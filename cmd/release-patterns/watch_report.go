@@ -15,7 +15,6 @@ import (
 
 // report is what changed under one key between two commits, rendered.
 type report struct {
-	key      watchKey
 	title    string
 	labels   []string
 	intro    string
@@ -104,7 +103,6 @@ func (w *watcher) cfReport(ctx context.Context, k watchKey, from, to string) (*r
 
 func (w *watcher) cfHeader(k watchKey) *report {
 	r := &report{
-		key:    k,
 		labels: []string{labelCandidate},
 		footer: "Score-only changes are ignored. " + listedUntil,
 	}
@@ -486,7 +484,6 @@ func flip(now bool, what string) string {
 func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) (*report, error) {
 	arr := k.upstream
 	r := &report{
-		key:    k,
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
 		labels: []string{labelCandidate},
 		intro:  display(arr) + " changed parsing logic outside the patterns subflux imports from this file.",
