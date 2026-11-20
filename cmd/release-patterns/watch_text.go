@@ -9,8 +9,9 @@ import (
 )
 
 // Issue text quotes upstream strings only through these helpers: sanitized
-// to one line, bounded, and inside a code span or block that no backtick in
-// the text can close, so it neither mentions anyone nor renders markdown.
+// to one line, bounded, inside a code span or block no backtick in the text
+// can close, and with no HTML comment opener, since ci refuses an issue that
+// shows its last-line marker comment as text, code included.
 
 const (
 	maxSpanRunes = 300
@@ -21,7 +22,7 @@ const (
 )
 
 func codeSpan(s string) string {
-	s = textsafe.SanitizeSingleLineBounded(s, maxSpanRunes)
+	s = quotable(textsafe.SanitizeSingleLineBounded(s, maxSpanRunes))
 	if s == "" {
 		return "(empty)"
 	}
@@ -31,6 +32,8 @@ func codeSpan(s string) string {
 	}
 	return fence + s + fence
 }
+
+func quotable(s string) string { return strings.ReplaceAll(s, "<!--", "<! --") }
 
 func runesafeName(s string) string { return textsafe.SanitizeSingleLineBounded(s, maxSpanRunes) }
 
@@ -43,7 +46,7 @@ func codeBlock(lang string, lines []string, limit int) string {
 	clean := make([]string, len(lines))
 	run := 0
 	for i, l := range lines {
-		clean[i] = textsafe.SanitizeSingleLine(l)
+		clean[i] = quotable(textsafe.SanitizeSingleLine(l))
 		run = max(run, longestRun(clean[i], '`'))
 	}
 	fence := strings.Repeat("`", max(3, run+1))

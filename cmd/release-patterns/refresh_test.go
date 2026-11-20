@@ -86,7 +86,11 @@ func readProposal(t *testing.T, out string) (changes []string, notices []notice)
 	t.Helper()
 	var doc struct{ Changes []string }
 	readJSONFile(t, filepath.Join(out, "proposal.json"), &doc)
-	readJSONFile(t, filepath.Join(out, "notices.json"), &notices)
+	name := filepath.Join(out, "notices.json")
+	readJSONFile(t, name, &notices)
+	if err := ciRefusal([]byte(readText(t, name))); err != nil {
+		t.Errorf("ci refuses notices.json: %v", err)
+	}
 	return doc.Changes, notices
 }
 

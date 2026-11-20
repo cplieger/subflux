@@ -19,7 +19,7 @@ type report struct {
 	title    string
 	labels   []string
 	intro    string
-	file     string // the watched file's link, for a logic key
+	file     string // the watched file as a code span, for a logic key
 	why      string
 	footer   string
 	sections []string
@@ -66,10 +66,6 @@ func (w *watcher) report(ctx context.Context, k watchKey, from, to string) (*rep
 		return w.logicReport(ctx, k, from, to)
 	}
 	return w.cfReport(ctx, k, from, to)
-}
-
-func (w *watcher) fileLink(upstream, ref, p string) string {
-	return "[" + p + "](https://github.com/" + w.repos[upstream] + "/blob/" + ref + "/" + p + ")"
 }
 
 // listedUntil says when ci closes a notice's issue: once a refresh no longer
@@ -202,20 +198,20 @@ func (w *watcher) fileSection(ctx context.Context, arr, stem, from, to string, l
 	if err != nil {
 		return "", err
 	}
-	p, at := w.cfPath(arr, stem), to
+	p := w.cfPath(arr, stem)
 	var lines []string
 	switch {
 	case !inFrom:
 		lines, err = w.addedLines(ctx, arr, stem, from, to, mv.from[stem])
 	case !inTo:
-		at, lines = from, w.removedLines(arr, to, mv.to[stem])
+		lines = w.removedLines(arr, mv.to[stem])
 	default:
 		lines, err = w.changedLines(ctx, p, from, to)
 	}
 	if err != nil || len(lines) == 0 {
 		return "", err
 	}
-	return "**" + display(arr) + "**, " + w.fileLink(upstreamTrash, at, p) + ":\n\n- " + strings.Join(lines, "\n- "), nil
+	return "**" + display(arr) + "**, " + codeSpan(p) + ":\n\n- " + strings.Join(lines, "\n- "), nil
 }
 
 // addedLines describes a file new at to; old is the stem it moved from, or "".
@@ -231,17 +227,17 @@ func (w *watcher) addedLines(ctx context.Context, arr, stem, from, to, old strin
 	if err != nil {
 		return nil, err
 	}
-	return append([]string{"Moved from " + w.fileLink(upstreamTrash, from, w.cfPath(arr, old)) + "."}, specLines(prev, cur)...), nil
+	return append([]string{"Moved from " + codeSpan(w.cfPath(arr, old)) + "."}, specLines(prev, cur)...), nil
 }
 
 // removedLines describes a file gone at to; dest is the stem it moved to,
 // or "". A move to another watched stem is reported there, so it is nil.
-func (w *watcher) removedLines(arr, to, dest string) []string {
+func (w *watcher) removedLines(arr, dest string) []string {
 	switch {
 	case dest == "":
 		return []string{"Removed."}
 	case w.imported[arr][dest]:
-		return []string{"Moved to " + w.fileLink(upstreamTrash, to, w.cfPath(arr, dest)) + ", a path the import reads."}
+		return []string{"Moved to " + codeSpan(w.cfPath(arr, dest)) + ", a path the import reads."}
 	}
 	return nil
 }
@@ -494,7 +490,7 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
 		labels: []string{labelCandidate},
 		intro:  display(arr) + " changed parsing logic outside the patterns subflux imports from this file.",
-		file:   w.fileLink(arr, to, k.name),
+		file:   codeSpan(k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
 		footer: "Comment and whitespace changes are ignored. " + listedUntil,
 	}
@@ -509,10 +505,10 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	case prevErr != nil && curErr != nil:
 		return r, nil
 	case curErr != nil:
-		r.sections = []string{"The file is gone at " + to[:7] + ": removed or moved."}
+		r.sections = []string{"The file is gone at " + codeSpan(to[:7]) + ": removed or moved."}
 		return r, nil
 	case prevErr != nil:
-		r.sections = []string{"The file is new since " + from[:7] + "."}
+		r.sections = []string{"The file is new since " + codeSpan(from[:7]) + "."}
 		return r, nil
 	}
 	a, aErr := w.codeLines(prev, k)

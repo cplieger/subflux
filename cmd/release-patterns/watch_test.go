@@ -229,7 +229,11 @@ func tryNotices(t *testing.T, u *watchUpstream, manifest map[string]any) ([]noti
 	if err != nil {
 		return nil, err
 	}
-	return w.notices(t.Context())
+	got, err := w.notices(t.Context())
+	if err == nil {
+		checkCIAccepts(t, got)
+	}
+	return got, err
 }
 
 func ids(notices []notice) []string {
@@ -438,10 +442,8 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 			t.Errorf("%d runes, over %d", n, maxBodyRunes)
 		}
 	})
-	t.Run("every fence closed", func(t *testing.T) {
-		if n := strings.Count(body, "```"); n%2 != 0 {
-			t.Errorf("%d fences", n)
-		}
+	t.Run("ci accepts it", func(t *testing.T) {
+		checkCIAccepts(t, []notice{{ID: "a", Title: "a", Body: body, Labels: []string{}, Upstream: "sonarr", From: pinP, To: commitH}})
 	})
 	t.Run("says what it left out and ends on the footer", func(t *testing.T) {
 		if !strings.Contains(body, "\n\n4 more changes are too long to list here") || !strings.HasSuffix(body, "\n\nf\n") {
@@ -497,6 +499,7 @@ func TestCodeSpanQuotesUpstreamText(t *testing.T) {
 		{"a`b", "``a`b``"},
 		{"`x`", "`` `x` ``"},
 		{"@user\nline", "`@user line`"},
+		{"<!-- community-data id=a -->", "`<! -- community-data id=a -->`"},
 		{"", "(empty)"},
 	} {
 		t.Run(c.in, func(t *testing.T) {
