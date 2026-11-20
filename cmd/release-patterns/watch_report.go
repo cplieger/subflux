@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // report is what changed under one key between two commits, rendered.
@@ -26,32 +27,38 @@ type report struct {
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
 
-// maxBodyRunes stays under GitHub's 65,536-character issue body.
-const maxBodyRunes = 60000
+// maxBodyRunes leaves room within maxIssueRunes for the compare link and the
+// marker ci writes around a notice's body.
+const maxBodyRunes = maxIssueRunes - 512
 
-// body renders the issue over since..head; the marker is its last line.
-func (r *report) body(w *watcher, since, head string) string {
-	var b strings.Builder
-	b.WriteString(r.intro + "\n\n")
+// body renders the notice; ci adds the compare link above it. Sections that
+// would take it past maxBodyRunes are left out whole, so no cut leaves a
+// code block open.
+func (r *report) body() string {
+	var head strings.Builder
+	head.WriteString(r.intro + "\n\n")
 	if r.file != "" {
-		b.WriteString("- File: " + r.file + "\n")
+		head.WriteString("- File: " + r.file + "\n")
 	}
-	b.WriteString("- Changes: " + w.compareLink(r.key.upstream, since, head) + "\n")
 	if r.why != "" {
-		b.WriteString("- Why it is watched: " + r.why + "\n")
+		head.WriteString("- Why it is watched: " + r.why + "\n")
 	}
-	b.WriteString("\n")
-	if r.empty() {
-		b.WriteString("Net of these commits, nothing watched differs from " + since[:7] + ".")
-	} else {
-		b.WriteString(strings.Join(r.sections, "\n\n"))
+	tail := "\n\n" + r.footer + "\n"
+	budget := maxBodyRunes - utf8.RuneCountInString(head.String()) - utf8.RuneCountInString(tail) - 200
+	var kept []string
+	for _, s := range r.sections {
+		n := utf8.RuneCountInString(s) + 2
+		if n > budget {
+			break
+		}
+		kept = append(kept, s)
+		budget -= n
 	}
-	b.WriteString("\n\n" + r.footer)
-	text := b.String()
-	if runes := []rune(text); len(runes) > maxBodyRunes {
-		text = string(runes[:maxBodyRunes]) + "\n\n(Cut here; the compare link lists every change.)"
+	text := head.String() + "\n" + strings.Join(kept, "\n\n")
+	if left := len(r.sections) - len(kept); left > 0 {
+		text += fmt.Sprintf("\n\n%d more changes are too long to list here; the compare link shows them.", left)
 	}
-	return text + "\n\n" + marker(r.key.key, since, head) + "\n"
+	return text + tail
 }
 
 func (w *watcher) report(ctx context.Context, k watchKey, from, to string) (*report, error) {
@@ -61,13 +68,13 @@ func (w *watcher) report(ctx context.Context, k watchKey, from, to string) (*rep
 	return w.cfReport(ctx, k, from, to)
 }
 
-func (w *watcher) compareLink(upstream, from, to string) string {
-	return "[" + from[:7] + "..." + to[:7] + "](https://github.com/" + w.repos[upstream] + "/compare/" + from + "..." + to + ")"
-}
-
 func (w *watcher) fileLink(upstream, ref, p string) string {
 	return "[" + p + "](https://github.com/" + w.repos[upstream] + "/blob/" + ref + "/" + p + ")"
 }
+
+// listedUntil says when ci closes a notice's issue: once a refresh no longer
+// lists it, which a merged refresh past the change brings about.
+const listedUntil = "This issue closes once a merged refresh records an upstream commit past this change."
 
 func display(upstream string) string {
 	if upstream == upstreamTrash {
@@ -102,8 +109,8 @@ func (w *watcher) cfReport(ctx context.Context, k watchKey, from, to string) (*r
 func (w *watcher) cfHeader(k watchKey) *report {
 	r := &report{
 		key:    k,
-		labels: []string{labelWatch, "upstream: " + upstreamTrash, labelCandidate},
-		footer: "Score-only changes are ignored. Close this issue after review; a later change reopens it.",
+		labels: []string{labelCandidate},
+		footer: "Score-only changes are ignored. " + listedUntil,
 	}
 	switch k.kind {
 	case keyNew:
@@ -111,7 +118,7 @@ func (w *watcher) cfHeader(k watchKey) *report {
 		r.intro = "TRaSH Guides has a file for a custom format subflux imports, at a path the import manifest does not list."
 		r.why = "the manifest lists each arr's file of an imported format, so this one needs an entry or a decision to leave it out."
 	case keyClass:
-		r.labels[2] = labelOutOfModel
+		r.labels = []string{labelOutOfModel}
 		r.title, r.intro = "TRaSH "+k.name+" formats changed (digest)", "TRaSH Guides changed custom formats that subflux leaves out of its model."
 		if c := w.class(k.name); c != nil {
 			r.title = "TRaSH " + c.Title + " formats changed (digest)"
@@ -485,11 +492,11 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	r := &report{
 		key:    k,
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
-		labels: []string{labelWatch, "upstream: " + arr, labelCandidate},
+		labels: []string{labelCandidate},
 		intro:  display(arr) + " changed parsing logic outside the patterns subflux imports from this file.",
 		file:   w.fileLink(arr, to, k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
-		footer: "Comment and whitespace changes are ignored. Close this issue after review; a later change reopens it.",
+		footer: "Comment and whitespace changes are ignored. " + listedUntil,
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)

@@ -37,8 +37,8 @@ type fixtureMethod struct {
 }
 
 func (g *generator) fixture(ctx context.Context, f *fixtureDecl) {
-	repo, pin := g.ref(f.Upstream)
-	src, err := g.up.file(ctx, repo, pin, f.Path)
+	repo, commit := g.ref(f.Upstream)
+	src, err := g.up.file(ctx, repo, commit, f.Path)
 	if err != nil {
 		g.refuse(&refusal{id: f.ID, reason: err.Error()})
 		return

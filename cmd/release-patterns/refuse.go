@@ -26,13 +26,6 @@ func (r refusal) String() string { return r.id + ": " + r.reason }
 
 var commitHex = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-func checkPin(name, value string) *refusal {
-	if !commitHex.MatchString(value) {
-		return &refusal{id: name, reason: fmt.Sprintf("pin %q is not a 40-hex commit", value)}
-	}
-	return nil
-}
-
 func patternSHA256(pattern string) string {
 	sum := sha256.Sum256([]byte(pattern))
 	return hex.EncodeToString(sum[:])

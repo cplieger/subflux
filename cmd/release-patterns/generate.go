@@ -19,7 +19,7 @@ import (
 type generator struct {
 	m         *manifest
 	up        *upstream
-	pins      map[string]string
+	commits   map[string]string // upstream name -> the commit imported
 	sources   map[string]bool
 	overrides map[string]string // override name -> upstream pattern sha256
 	used      map[string]bool   // override names an entry uses
@@ -75,28 +75,16 @@ func (g *generator) refuse(r *refusal) bool {
 	return true
 }
 
-// build runs every check and returns the files to write, or the refusals.
-func build(ctx context.Context, dir string, up *upstream) (outputs, []refusal, error) {
-	m, err := loadManifest(filepath.Join(dir, manifestFile))
-	if err != nil {
-		return outputs{}, nil, err
-	}
-	g := &generator{m: m, up: up, enums: map[string]map[int]string{}, share: map[string]string{}, originals: map[string]original{}, fixtures: map[string]fixtureFile{}, used: map[string]bool{}}
-	if g.pins, err = readConsts(filepath.Join(dir, sourceFile)); err != nil {
-		return outputs{}, nil, err
-	}
+// build runs every check at commits, an upstream name to commit map, and
+// returns the files to write, or the refusals.
+func build(ctx context.Context, dir string, m *manifest, up *upstream, commits map[string]string) (outputs, []refusal, error) {
+	g := &generator{m: m, up: up, commits: commits, enums: map[string]map[int]string{}, share: map[string]string{}, originals: map[string]original{}, fixtures: map[string]fixtureFile{}, used: map[string]bool{}}
+	var err error
 	if g.sources, err = readSourceNames(filepath.Join(dir, typesFile)); err != nil {
 		return outputs{}, nil, err
 	}
 	if g.overrides, err = readOverrides(filepath.Join(dir, overrideFile)); err != nil {
 		return outputs{}, nil, err
-	}
-	for _, name := range slices.Sorted(maps.Keys(m.Upstreams)) {
-		pin := m.Upstreams[name].Pin
-		g.refuse(checkPin(pin, g.pins[pin]))
-	}
-	if len(g.refusals) > 0 {
-		return outputs{}, g.refusals, nil
 	}
 	for i := range m.Symbols {
 		g.symbol(ctx, &m.Symbols[i])
@@ -114,6 +102,22 @@ func build(ctx context.Context, dir string, up *upstream) (outputs, []refusal, e
 		return outputs{}, g.refusals, nil
 	}
 	return g.outputs()
+}
+
+// buildAll is build with the refusals as one error naming each.
+func buildAll(ctx context.Context, dir string, m *manifest, up *upstream, commits map[string]string) (outputs, error) {
+	out, refusals, err := build(ctx, dir, m, up, commits)
+	if err != nil {
+		return outputs{}, err
+	}
+	if len(refusals) > 0 {
+		lines := make([]string, len(refusals))
+		for i, r := range refusals {
+			lines[i] = "refused " + r.String()
+		}
+		return outputs{}, fmt.Errorf("%s\n%d refusals; nothing written", strings.Join(lines, "\n"), len(refusals))
+	}
+	return out, nil
 }
 
 func (g *generator) outputs() (outputs, []refusal, error) {
@@ -141,14 +145,13 @@ func indentJSON(v any) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-func (g *generator) ref(upstreamName string) (repo, pin string) {
-	u := g.m.Upstreams[upstreamName]
-	return u.Repo, g.pins[u.Pin]
+func (g *generator) ref(upstreamName string) (repo, commit string) {
+	return g.m.Upstreams[upstreamName].Repo, g.commits[upstreamName]
 }
 
 func (g *generator) symbol(ctx context.Context, s *symbolDecl) {
-	repo, pin := g.ref(s.Upstream)
-	src, err := g.up.file(ctx, repo, pin, s.Path)
+	repo, commit := g.ref(s.Upstream)
+	src, err := g.up.file(ctx, repo, commit, s.Path)
 	if err != nil {
 		g.refuse(&refusal{id: s.ID, reason: err.Error()})
 		return
@@ -254,8 +257,8 @@ var specKinds = map[string]string{
 func (g *generator) format(ctx context.Context, f *formatDecl) {
 	for _, arr := range slices.Sorted(maps.Keys(f.Files)) {
 		file := f.Files[arr]
-		repo, pin := g.ref("trash")
-		cf, r := fetchFormat(ctx, g.up, repo, pin, f.ID, &file)
+		repo, commit := g.ref(upstreamTrash)
+		cf, r := fetchFormat(ctx, g.up, repo, commit, f.ID, &file)
 		if g.refuse(r) {
 			continue
 		}
