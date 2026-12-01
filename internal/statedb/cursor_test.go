@@ -179,8 +179,10 @@ type listPage[T any] func(c ListCursor, limit int) ([]T, ListCursor, error)
 
 // pagedAcross reads the first page of read at limit 2, runs change, then
 // walks the rest of the list from the first page's cursor, and checks both
-// against want, the rows' keys as key spells them.
-func pagedAcross[T any](t *testing.T, read listPage[T], key func(*T) string, change func(), wantFirst, wantRest []string) {
+// against want, the rows' keys as key spells them. change must remove
+// deleted, a row of the first page, which a read of the whole list after it
+// must not hold.
+func pagedAcross[T any](t *testing.T, read listPage[T], key func(*T) string, change func(), deleted string, wantFirst, wantRest []string) {
 	t.Helper()
 	const limit = 2
 	keys := func(rows []T) []string {
@@ -190,27 +192,33 @@ func pagedAcross[T any](t *testing.T, read listPage[T], key func(*T) string, cha
 		}
 		return out
 	}
+	walk := func(c ListCursor) []string {
+		var rows []T
+		for range 100 {
+			page, next, err := read(c, limit)
+			if err != nil {
+				t.Fatalf("page after %q: %v", c, err)
+			}
+			rows = append(rows, page...)
+			if c = next; c == "" {
+				break
+			}
+		}
+		return keys(rows)
+	}
 	first, c, err := read("", limit)
 	if err != nil || c == "" {
 		t.Fatalf("first page: cursor %q, %v", c, err)
 	}
-	if got := keys(first); !slices.Equal(got, wantFirst) {
-		t.Errorf("first page %v, want %v", got, wantFirst)
+	if got := keys(first); !slices.Equal(got, wantFirst) || !slices.Contains(got, deleted) {
+		t.Errorf("first page %v, want %v holding %s", got, wantFirst, deleted)
 	}
 	change()
-	var rest []T
-	for range 100 {
-		page, next, err := read(c, limit)
-		if err != nil {
-			t.Fatalf("page after %q: %v", c, err)
-		}
-		rest = append(rest, page...)
-		if c = next; c == "" {
-			break
-		}
-	}
-	if got := keys(rest); !slices.Equal(got, wantRest) {
+	if got := walk(c); !slices.Equal(got, wantRest) {
 		t.Errorf("pages after the change %v, want %v", got, wantRest)
+	}
+	if all := walk(""); slices.Contains(all, deleted) {
+		t.Errorf("the whole list after the change %v still holds %s", all, deleted)
 	}
 }
 
@@ -226,10 +234,12 @@ func plantOldest(t *testing.T, s *Store, d Download) {
 	update(t, s, func(tx *bolttable.Tx) error { return s.t.downloads.Put(tx, 0, &row) })
 }
 
-// TestPagingAcrossChanges inserts one row before a first page's cursor and
-// one after it and removes a row that page returned: the pages after it
-// list each row still present past the cursor once, in list order, the row
-// inserted after the cursor included and nothing of the first page again.
+// TestPagingAcrossChanges inserts two rows before a first page's cursor and
+// one after it and removes a row that page returned, so the rows before the
+// cursor grow by one and a position counted in rows would repeat one: the
+// pages after it list each row still present past the cursor once, in list
+// order, the row inserted after the cursor included and nothing of the first
+// page again.
 func TestPagingAcrossChanges(t *testing.T) {
 	t.Run("Roots", func(t *testing.T) {
 		s, _ := newLibrary(t, "radarr")
@@ -246,8 +256,8 @@ func TestPagingAcrossChanges(t *testing.T) {
 		pagedAcross(t,
 			func(c ListCursor, n int) ([]RootRow, ListCursor, error) { return s.Roots(t.Context(), c, n) },
 			func(r *RootRow) string { return r.Key.String() },
-			func() { passOver(t, s, "radarr", films(15, 20, 30, 35, 40, 50)...) },
-			[]string{root(10), root(20)}, []string{root(30), root(35), root(40), root(50)})
+			func() { passOver(t, s, "radarr", films(5, 15, 20, 30, 35, 40, 50)...) },
+			root(10), []string{root(10), root(20)}, []string{root(30), root(35), root(40), root(50)})
 	})
 	t.Run("Items", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
@@ -266,8 +276,8 @@ func TestPagingAcrossChanges(t *testing.T) {
 				return s.Items(t.Context(), epKey(t, 100, 1, 2).Root(), c, n)
 			},
 			func(row *ItemRow) string { return row.Key.String() },
-			func() { passOver(t, s, "sonarr", eps(3, 4, 5, 6, 8, 10)) },
-			[]string{ep(2), ep(4)}, []string{ep(5), ep(6), ep(8), ep(10)})
+			func() { passOver(t, s, "sonarr", eps(1, 3, 4, 5, 6, 8, 10)) },
+			ep(2), []string{ep(2), ep(4)}, []string{ep(5), ep(6), ep(8), ep(10)})
 	})
 	t.Run("Unidentified", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
@@ -285,8 +295,8 @@ func TestPagingAcrossChanges(t *testing.T) {
 				return s.Unidentified(t.Context(), c, n)
 			},
 			func(u *UnidentifiedRow) string { return string(u.Item.Native) },
-			func() { passOver(t, s, "sonarr", eps(53, 54, 55, 56, 58, 60)) },
-			[]string{"52", "54"}, []string{"55", "56", "58", "60"})
+			func() { passOver(t, s, "sonarr", eps(51, 53, 54, 55, 56, 58, 60)) },
+			"52", []string{"52", "54"}, []string{"55", "56", "58", "60"})
 	})
 	for _, sc := range []struct {
 		scope func(media.Key) HistoryScope
@@ -313,11 +323,11 @@ func TestPagingAcrossChanges(t *testing.T) {
 				},
 				func(d *Download) string { return strconv.Itoa(d.Attempt) },
 				func() {
-					recordAttempts(t, s, attempt(6))
+					recordAttempts(t, s, attempt(6), attempt(7))
 					plantOldest(t, s, attempt(0))
 					deleteAttempt(t, s, k, 5)
 				},
-				[]string{"5", "4"}, []string{"3", "2", "1", "0"})
+				"5", []string{"5", "4"}, []string{"3", "2", "1", "0"})
 		})
 	}
 }

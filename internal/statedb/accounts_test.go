@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -769,10 +770,19 @@ func TestTokenChangesMarkAccounts(t *testing.T) {
 	})
 }
 
-// TestPeerRefsAreNotFound names ada's key, session and passkey under bob's
-// user ID: every write is account.ErrNotFound and ada's rows stay as they
-// were.
-func TestPeerRefsAreNotFound(t *testing.T) {
+// peerFixture is a fresh accounts store holding ada's key, session and
+// passkey, with refs naming each under bob's user ID.
+type peerFixture struct {
+	a          *AccountStore
+	key        *access.Key
+	keyRef     access.KeyRef
+	sessionRef access.SessionRef
+	passkeyRef access.PasskeyRef
+	ada        int64
+}
+
+func newPeerFixture(t *testing.T) *peerFixture {
+	t.Helper()
 	_, a := newAccounts(t)
 	ctx := t.Context()
 	ada, bob := mustCreateUser(t, a, "ada"), mustCreateUser(t, a, "bob")
@@ -785,38 +795,54 @@ func TestPeerRefsAreNotFound(t *testing.T) {
 	if err := a.CreatePasskey(ctx, cred); err != nil {
 		t.Fatal(err)
 	}
-	keyRef := access.KeyRef{ID: key.ID, UserID: bob.ID}
-	sessionRef := access.SessionRef{ID: "s1", UserID: bob.ID}
-	passkeyRef := access.PasskeyRef{ID: cred.ID, UserID: bob.ID}
-	for name, call := range map[string]func() error{
-		"DeleteAPIKey":      func() error { return a.DeleteAPIKey(ctx, keyRef) },
-		"UpdateAPIKeyLabel": func() error { return a.UpdateAPIKeyLabel(ctx, keyRef, "bob's") },
-		"UpdateAPIKeySecret": func() error {
-			return a.UpdateAPIKeySecret(ctx, keyRef, access.KeySecret{KeyHash: access.NewHash("k2")})
-		},
-		"UpdateSessionLabel": func() error { return a.UpdateSessionLabel(ctx, sessionRef, "bob's") },
-		"DeleteSession":      func() error { return a.DeleteSession(ctx, sessionRef) },
-		"RenamePasskey":      func() error { return a.RenamePasskey(ctx, passkeyRef, "bob's") },
-		"DeletePasskey":      func() error { return a.DeletePasskey(ctx, passkeyRef) },
+	return &peerFixture{
+		a:          a,
+		key:        key,
+		keyRef:     access.KeyRef{ID: key.ID, UserID: bob.ID},
+		sessionRef: access.SessionRef{ID: "s1", UserID: bob.ID},
+		passkeyRef: access.PasskeyRef{ID: cred.ID, UserID: bob.ID},
+		ada:        ada.ID,
+	}
+}
+
+// TestPeerRefsAreNotFound names ada's key, session and passkey under bob's
+// user ID, one write per fresh store: each write is account.ErrNotFound and
+// ada's rows stay as they were.
+func TestPeerRefsAreNotFound(t *testing.T) {
+	for _, tc := range []struct {
+		call func(context.Context, *peerFixture) error
+		name string
+	}{
+		{func(ctx context.Context, f *peerFixture) error { return f.a.DeleteAPIKey(ctx, f.keyRef) }, "DeleteAPIKey"},
+		{func(ctx context.Context, f *peerFixture) error { return f.a.UpdateAPIKeyLabel(ctx, f.keyRef, "bob's") }, "UpdateAPIKeyLabel"},
+		{func(ctx context.Context, f *peerFixture) error {
+			return f.a.UpdateAPIKeySecret(ctx, f.keyRef, access.KeySecret{KeyHash: access.NewHash("k2")})
+		}, "UpdateAPIKeySecret"},
+		{func(ctx context.Context, f *peerFixture) error {
+			return f.a.UpdateSessionLabel(ctx, f.sessionRef, "bob's")
+		}, "UpdateSessionLabel"},
+		{func(ctx context.Context, f *peerFixture) error { return f.a.DeleteSession(ctx, f.sessionRef) }, "DeleteSession"},
+		{func(ctx context.Context, f *peerFixture) error { return f.a.RenamePasskey(ctx, f.passkeyRef, "bob's") }, "RenamePasskey"},
+		{func(ctx context.Context, f *peerFixture) error { return f.a.DeletePasskey(ctx, f.passkeyRef) }, "DeletePasskey"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if err := call(); !errors.Is(err, account.ErrNotFound) {
-				t.Errorf("%s with bob's user ID on ada's row = %v, want ErrNotFound", name, err)
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPeerFixture(t)
+			ctx := t.Context()
+			if err := tc.call(ctx, f); !errors.Is(err, account.ErrNotFound) {
+				t.Errorf("%s with bob's user ID on ada's row = %v, want ErrNotFound", tc.name, err)
+			}
+			keys, kerr := f.a.ListAPIKeysByUserID(ctx, f.ada)
+			if kerr != nil || len(keys) != 1 || keys[0].Label != "ada's key" || !keys[0].KeyHash.Equal(f.key.KeyHash) {
+				t.Errorf("ada's keys %+v, %v; want her one key unchanged", keys, kerr)
+			}
+			sessions, serr := f.a.SessionsByUserID(ctx, f.ada)
+			if serr != nil || len(sessions) != 1 || sessions[0].Label != "" {
+				t.Errorf("ada's sessions %+v, %v; want s1 unlabelled", sessions, serr)
+			}
+			passkeys, perr := f.a.PasskeysByUserID(ctx, f.ada)
+			if perr != nil || len(passkeys) != 1 || passkeys[0].Name != "ada's passkey" {
+				t.Errorf("ada's passkeys %+v, %v; want her one passkey unrenamed", passkeys, perr)
 			}
 		})
 	}
-	t.Run("ada's rows unchanged", func(t *testing.T) {
-		keys, kerr := a.ListAPIKeysByUserID(ctx, ada.ID)
-		if kerr != nil || len(keys) != 1 || keys[0].Label != "ada's key" || !keys[0].KeyHash.Equal(key.KeyHash) {
-			t.Errorf("ada's keys %+v, %v; want her one key unchanged", keys, kerr)
-		}
-		sessions, serr := a.SessionsByUserID(ctx, ada.ID)
-		if serr != nil || len(sessions) != 1 || sessions[0].Label != "" {
-			t.Errorf("ada's sessions %+v, %v; want s1 unlabelled", sessions, serr)
-		}
-		passkeys, perr := a.PasskeysByUserID(ctx, ada.ID)
-		if perr != nil || len(passkeys) != 1 || passkeys[0].Name != "ada's passkey" {
-			t.Errorf("ada's passkeys %+v, %v; want her one passkey unrenamed", passkeys, perr)
-		}
-	})
 }
