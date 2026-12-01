@@ -76,7 +76,7 @@ func New[T any](found func(T) bool) *Cache[T] {
 func NonEmpty[E any](s []E) bool { return len(s) > 0 }
 
 // GetOrFetch returns key's live value, else fn's, which it keeps when fn
-// succeeds; an error is never kept. Concurrent calls for one key share one fn,
+// succeeds while its fetch is still the key's; an error is never kept. Concurrent calls for one key share one fn,
 // run with the first caller's context values. A caller whose ctx ends first
 // gets ctx's error while the others keep waiting; fn's context ends at Close
 // or when every caller waiting on it has left, a later call then starting
@@ -143,28 +143,35 @@ func (c *Cache[T]) fetch(ctx context.Context, key string, f *flight[T], fn func(
 				err = errFetchExited
 			}
 		}
-		f.cancel()
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.flights[key] == f {
-			delete(c.flights, key)
-		}
-		f.value, f.err, f.panicked = v, err, p
-		close(f.done)
-		c.running--
-		if c.running == 0 && c.idle != nil {
-			close(c.idle)
-			c.idle = nil
-		}
-		if p != nil && f.waiters == 0 {
-			slog.Error("cache: a fetch panicked after every caller left", "key", key, "panic", p.value, "stack", string(p.stack))
-		}
+		c.finish(key, f, v, err, p)
 	}()
 	v, err = fn(ctx)
-	if err == nil {
-		c.set(key, v)
-	}
 	returned = true
+}
+
+// finish ends f with its result. Only the flight still listed for key keeps
+// a value: one every caller left was unlisted, and a newer flight may
+// already have kept a fresher value that this older one must not overwrite.
+func (c *Cache[T]) finish(key string, f *flight[T], v T, err error, p *panicError) {
+	f.cancel()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.flights[key] == f {
+		delete(c.flights, key)
+		if err == nil && p == nil {
+			c.setLocked(key, v)
+		}
+	}
+	f.value, f.err, f.panicked = v, err, p
+	close(f.done)
+	c.running--
+	if c.running == 0 && c.idle != nil {
+		close(c.idle)
+		c.idle = nil
+	}
+	if p != nil && f.waiters == 0 {
+		slog.Error("cache: a fetch panicked after every caller left", "key", key, "panic", p.value, "stack", string(p.stack))
+	}
 }
 
 // Close ends every fetch in flight, including one every caller has left,
@@ -229,16 +236,15 @@ func (c *Cache[T]) live(key string) (T, bool) {
 	return e.value, true
 }
 
-// set keeps value, first dropping every expired entry and then the least
-// recently used ones while a new key would pass maxEntries.
-func (c *Cache[T]) set(key string, value T) {
+// setLocked keeps value, first dropping every expired entry and then the
+// least recently used ones while a new key would pass maxEntries; the caller
+// holds c.mu.
+func (c *Cache[T]) setLocked(key string, value T) {
 	now := time.Now()
 	ttl := emptyTTL
 	if c.found(value) {
 		ttl = hitTTL
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if _, ok := c.entries[key]; !ok && len(c.entries) >= maxEntries {
 		for k, e := range c.entries {
 			if !now.Before(e.expires) {
