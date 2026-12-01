@@ -38,12 +38,16 @@ func constBlocks(f *ast.File) [][]*ast.ValueSpec {
 	return blocks
 }
 
-const recordHeader = "// Imported from patterns.manifest.json at:"
+const (
+	recordHeader = "// Imported from patterns.manifest.json at:"
+	recordLine   = "//   - "
+)
 
 var recordLineRE = regexp.MustCompile(`^// {3}- (\S+) ([0-9a-f]{40})$`)
 
 // readRecorded reads the commit of each of m's upstreams from the header
-// emit writes, refusing a header that lacks one or names another repository.
+// emit writes, refusing a header that lacks one, holds a malformed line or
+// names another repository.
 func readRecorded(name string, m *manifest) (map[string]string, error) {
 	b, err := os.ReadFile(name)
 	if err != nil {
@@ -55,9 +59,12 @@ func readRecorded(name string, m *manifest) (map[string]string, error) {
 	}
 	byRepo := map[string]string{}
 	for line := range strings.SplitSeq(after, "\n") {
+		if !strings.HasPrefix(line, recordLine) {
+			break
+		}
 		r := recordLineRE.FindStringSubmatch(line)
 		if r == nil {
-			break
+			return nil, fmt.Errorf("%s: header line %q is not %q with a 40-hex commit", name, line, recordLine+"<owner>/<repo> <commit>")
 		}
 		byRepo[r[1]] = r[2]
 	}
@@ -66,7 +73,7 @@ func readRecorded(name string, m *manifest) (map[string]string, error) {
 		repo := m.Upstreams[upstream].Repo
 		c, ok := byRepo[repo]
 		if !ok {
-			return nil, fmt.Errorf("%s records no commit of %s: to import it, add the line %q under the header", name, repo, "//   - "+repo+" <commit>")
+			return nil, fmt.Errorf("%s records no commit of %s: to import it, add the line %q under the header", name, repo, recordLine+repo+" <commit>")
 		}
 		commits[upstream] = c
 		delete(byRepo, repo)
@@ -161,7 +168,7 @@ func (g *generator) emit() ([]byte, error) {
 	b.WriteString(recordHeader + "\n")
 	for _, name := range slices.Sorted(maps.Keys(g.m.Upstreams)) {
 		repo, commit := g.ref(name)
-		fmt.Fprintf(&b, "//   - %s %s\n", repo, commit)
+		fmt.Fprintf(&b, "%s%s %s\n", recordLine, repo, commit)
 	}
 	b.WriteString("\npackage release\n\nimport \"github.com/cplieger/subflux/internal/release/netregex\"\n\nvar symbolTable = []symbolEntry{\n")
 	for i := range g.symbols {

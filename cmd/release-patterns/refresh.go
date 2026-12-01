@@ -202,10 +202,14 @@ func copyModule(root, dst string) error {
 	})
 }
 
-// recordLabels runs the generate directive that re-records labels.json, the
-// one in internal/release's doc.go naming TestGoldenLabels.
+// goldenDirective is go generate's -run pattern for internal/release's
+// doc.go directive that re-records labels.json; go generate exits 0 when
+// no directive matches.
+const goldenDirective = "TestGoldenLabels"
+
+// recordLabels runs the generate directive goldenDirective selects.
 func recordLabels(ctx context.Context, module string) error {
-	cmd := exec.CommandContext(ctx, "go", "generate", "-run", "TestGoldenLabels", "./"+releaseDir+"/")
+	cmd := exec.CommandContext(ctx, "go", "generate", "-run", goldenDirective, "./"+releaseDir+"/")
 	cmd.Dir = module
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()

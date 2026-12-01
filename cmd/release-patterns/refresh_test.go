@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -378,17 +379,20 @@ func TestRefreshMatchesCIsRow(t *testing.T) {
 			t.Errorf("got %v, want %v", got, ciRow.upstreams)
 		}
 	})
-	t.Run("ci renders each watch class's title and reason as text", func(t *testing.T) {
+	t.Run("ci accepts each watch class's digest notice", func(t *testing.T) {
 		m, err := loadManifest(filepath.Join("..", "..", releaseDir, manifestFile))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range m.Watch.Classes {
-			for field, text := range map[string]string{"title": c.Title, "reason": c.Reason} {
-				if err := ciRenderRefusal(text); err != nil {
-					t.Errorf("class %s %s: %v", c.Key, field, err)
-				}
-			}
+		w, err := newWatcher(m, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range m.Watch.Classes {
+			k := classKey(&m.Watch.Classes[i])
+			t.Run(k.name, func(t *testing.T) {
+				checkCIAccepts(t, []notice{newNotice(k, w.cfHeader(k), recordedP, commitH)})
+			})
 		}
 	})
 	t.Run("the notice labels are the row's", func(t *testing.T) {
@@ -440,4 +444,64 @@ func TestRunRefreshUsage(t *testing.T) {
 	if code := run(t.Context(), []string{"refresh"}, &bytes.Buffer{}, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage:") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
+}
+
+func TestProposalCountsItsNotices(t *testing.T) {
+	const share = "release-patterns: 1 of 1 shared"
+	m := &manifest{Upstreams: map[string]upstreamDecl{"sonarr": {Repo: fixtureRepo, Branch: "develop"}}}
+	from, to := map[string]string{"sonarr": fixtureRecorded}, map[string]string{"sonarr": fixtureHead}
+	changed := []changedFile{{name: releaseDir + "/" + generated, data: []byte("x")}}
+	for _, c := range []struct {
+		name, body, log string
+		notices         int
+	}{
+		{"one notice", "\n1 notice lists an upstream change outside the import, as a `community-data` issue. Merging records the commits above, which closes that issue, so review it first.\n", "\n1 notice\n", 1},
+		{"two notices", "\n2 notices list upstream changes outside the import, one `community-data` issue each. Merging records the commits above, which closes those issues, so review them first.\n", "\n2 notices\n", 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := propose(m, from, to, share, changed, make([]notice, c.notices))
+			if !strings.HasSuffix(p.body, c.body) {
+				t.Errorf("body:\n%s\nwant it to end with:\n%s", p.body, c.body)
+			}
+			if got := p.log(m, from, to, share); !strings.HasSuffix(got, c.log) {
+				t.Errorf("log:\n%s\nwant it to end with %q", got, c.log)
+			}
+		})
+	}
+}
+
+// TestGoldenDirectiveIsDocGos holds recordLabels' -run pattern to the one
+// doc.go directive that re-records labels.json, since go generate runs
+// nothing and exits 0 when no directive matches.
+func TestGoldenDirectiveIsDocGos(t *testing.T) {
+	dir := filepath.Join("..", "..", releaseDir)
+	re := regexp.MustCompile(goldenDirective)
+	var matched []string
+	for line := range strings.SplitSeq(readText(t, filepath.Join(dir, "doc.go")), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "//go:generate ") && re.MatchString(line) {
+			matched = append(matched, line)
+		}
+	}
+	if len(matched) != 1 {
+		t.Fatalf("%q selects %d directives: %q", goldenDirective, len(matched), matched)
+	}
+	t.Run("the directive re-records TestGoldenLabels", func(t *testing.T) {
+		fields := strings.Fields(matched[0])
+		i := slices.Index(fields, "-run")
+		if !slices.Contains(fields, "UPDATE_GOLDEN=1") || !slices.Contains(fields, "test") || i < 0 || i+1 == len(fields) || fields[i+1] != "^TestGoldenLabels$" {
+			t.Errorf("directive %q does not run go test -run ^TestGoldenLabels$ with UPDATE_GOLDEN=1", matched[0])
+		}
+	})
+	t.Run("the release package declares TestGoldenLabels", func(t *testing.T) {
+		names, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := slices.ContainsFunc(names, func(name string) bool {
+			return strings.Contains(readText(t, name), "\nfunc TestGoldenLabels(t *testing.T) {\n")
+		})
+		if !found {
+			t.Error("no func TestGoldenLabels in internal/release")
+		}
+	})
 }

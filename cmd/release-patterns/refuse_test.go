@@ -344,7 +344,7 @@ func TestImportRefusesDrift(t *testing.T) {
 	}{
 		{"a recorded commit missing", func(f *fixture) { delete(f.recorded, fixtureRepo) }, "records no commit of " + fixtureRepo},
 		{"a recorded repository not imported", func(f *fixture) { f.recorded["Other/Repo"] = fixtureRecorded }, "records Other/Repo, which the manifest does not import"},
-		{"a recorded commit not 40 hex", func(f *fixture) { f.recorded[trashRepo] = "master" }, "records no commit of " + trashRepo},
+		{"a recorded commit not 40 hex", func(f *fixture) { f.recorded[trashRepo] = "master" }, `header line "//   - ` + trashRepo + ` master" is not "//   - <owner>/<repo> <commit>" with a 40-hex commit`},
 		{"two upstreams for one repository", func(f *fixture) {
 			f.manifest["upstreams"].(map[string]any)["other"] = map[string]any{"repo": fixtureRepo, "branch": "main"}
 		}, "both name " + fixtureRepo},

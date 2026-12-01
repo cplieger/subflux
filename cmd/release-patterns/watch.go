@@ -141,14 +141,19 @@ func (w *watcher) stemKey(stem string) watchKey {
 			return watchKey{key: upstreamTrash + "-new-" + stem, upstream: upstreamTrash, kind: keyNew, name: stem}
 		}
 	}
-	for _, c := range w.m.Watch.Classes {
-		for _, p := range c.Stems {
+	for i := range w.m.Watch.Classes {
+		for _, p := range w.m.Watch.Classes[i].Stems {
 			if ok, _ := path.Match(p, stem); ok {
-				return watchKey{key: upstreamTrash + "-class-" + c.Key, upstream: upstreamTrash, kind: keyClass, name: c.Key}
+				return classKey(&w.m.Watch.Classes[i])
 			}
 		}
 	}
 	return watchKey{key: upstreamTrash + "-cf-" + stem, upstream: upstreamTrash, kind: keyCandidate, name: stem}
+}
+
+// classKey is the key of c's digest notice.
+func classKey(c *classDecl) watchKey {
+	return watchKey{key: upstreamTrash + "-class-" + c.Key, upstream: upstreamTrash, kind: keyClass, name: c.Key}
 }
 
 // keys lists every key with something to compare: each logic file and each
@@ -201,7 +206,7 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 		if r.empty() {
 			continue
 		}
-		n := notice{ID: noticeID(k.key), Title: bounded(r.title, maxTitleRunes), Body: r.body(), Labels: r.labels, Upstream: k.upstream, From: from, To: to}
+		n := newNotice(k, r, from, to)
 		if prev, dup := seen[n.ID]; dup {
 			return nil, fmt.Errorf("notices %s and %s share the id %s", prev, k.key, n.ID)
 		}
@@ -209,6 +214,11 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 		out = append(out, n)
 	}
 	return capNotices(out), nil
+}
+
+// newNotice is k's notice of r between the commits from and to.
+func newNotice(k watchKey, r *report, from, to string) notice {
+	return notice{ID: noticeID(k.key), Title: bounded(r.title, maxTitleRunes), Body: r.body(), Labels: r.labels, Upstream: k.upstream, From: from, To: to}
 }
 
 // capNotices keeps the first maxNotices-1 notices and lists the titles of
