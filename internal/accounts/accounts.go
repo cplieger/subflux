@@ -44,7 +44,8 @@ type Deps struct {
 	Metrics   droppedCounter
 	Breach    *http.Client
 	// OIDC is the client for discovery, JWKS and token calls; its Timeout
-	// bounds discovery (10 s when zero).
+	// bounds discovery (10 s when zero). The service uses a copy that
+	// follows no redirect (noRedirects).
 	OIDC   *http.Client
 	Logger *slog.Logger
 	// Boot is the auth section settings' Boot left in force, the defaults
@@ -67,7 +68,7 @@ type Service struct {
 	deps     Deps
 }
 
-// setupTokenTTL is how long the setup token New logs stays valid.
+// setupTokenTTL is how long a setup token SetupToken prints stays valid.
 const setupTokenTTL = 24 * time.Hour
 
 // newLimiter and newAccount are the constructors of the two long-lived
@@ -78,8 +79,8 @@ var (
 )
 
 // New builds the hash budget, authenticator, limiter and account service,
-// and mints and logs a setup token when no user exists. Their goroutines run
-// on context.WithoutCancel(ctx), so only Run's shutdown stops them.
+// and logs how to create the first account when no user exists. Their
+// goroutines run on context.WithoutCancel(ctx), so only Run's shutdown stops them.
 func New(ctx context.Context, d Deps) (*Service, error) { //nolint:gocritic // hugeParam: built once at boot
 	if err := d.check(); err != nil {
 		return nil, err
@@ -88,7 +89,7 @@ func New(ctx context.Context, d Deps) (*Service, error) { //nolint:gocritic // h
 	if err != nil {
 		return nil, err
 	}
-	if err := s.logSetupToken(ctx, d.Store); err != nil {
+	if err := s.logSetupNeeded(ctx, d.Store); err != nil {
 		return nil, errors.Join(err, s.shutdown(context.WithoutCancel(ctx)))
 	}
 	return s, nil
@@ -128,6 +129,18 @@ func (d *Deps) check() error {
 	return fmt.Errorf("accounts: New needs Deps.%s", missing)
 }
 
+// errOIDCRedirect refuses an identity provider's redirect.
+var errOIDCRedirect = errors.New("accounts: the identity provider answered with a redirect, which is not followed; configure its final URL")
+
+// noRedirects is a copy of c that follows no redirect. A 307 or 308 keeps a
+// POST and its body, so a followed token call would send the authorization
+// code and the client secret to the redirect's host (RFC 9700 section 4.11).
+func noRedirects(c *http.Client) *http.Client {
+	cp := *c
+	cp.CheckRedirect = func(*http.Request, []*http.Request) error { return errOIDCRedirect }
+	return &cp
+}
+
 // compose is New's wiring over store, every field the library's
 // constructors take named here.
 func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error) {
@@ -143,7 +156,7 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		hasher:   &Hasher{h},
 		users:    store,
 		passkeys: &relyingParties{logger: d.Logger},
-		oidc:     &oidcProviders{flows: access.NewEphemeralSealer(), client: d.OIDC, logger: d.Logger, now: time.Now},
+		oidc:     &oidcProviders{flows: access.NewEphemeralSealer(), client: noRedirects(d.OIDC), logger: d.Logger, now: time.Now},
 		audit:    newAuditSink(d.Metrics, d.Logger),
 		deps:     *d,
 	}
@@ -212,18 +225,16 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 	return s.deps.Resolver().Client(r)
 }
 
-// logSetupToken mints a setup token and logs it at WARN when no user exists.
-func (s *Service) logSetupToken(ctx context.Context, users account.UserStore) error {
+// logSetupNeeded logs at WARN, when no user exists, how to create the first
+// one. It mints no token: a secret never reaches a log, which may leave the
+// host. `subflux setup-token` prints one on the admin socket (SetupToken).
+func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) error {
 	n, err := users.UserCount(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
-	tok, err := s.account.IssueSetupToken(ctx, account.OutOfBand("startup"), setupTokenTTL)
-	if err != nil {
-		return err
-	}
-	s.deps.Logger.Warn("accounts: no account exists yet; open subflux to set one up. Setting up from a hostname? add it to server.allowed_hosts, or paste this token",
-		"setup_token", tok.Reveal(), "expires", time.Now().Add(setupTokenTTL).UTC().Format(time.RFC3339))
+	s.deps.Logger.Warn("accounts: no account exists yet; to set one up, open subflux from your network at its IP address or a name in server.allowed_hosts, " +
+		"or run `subflux setup-token` and paste the token it prints")
 	return nil
 }
 

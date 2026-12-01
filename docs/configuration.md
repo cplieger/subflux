@@ -18,7 +18,7 @@ A file that does not load starts subflux with the errors shown on the web page a
 
 ## First start
 
-Every first start runs one guided flow. You create the admin account, walk the setup wizard and can then add a passkey. The wizard steps are Sonarr and Radarr, media roots, subtitle sites, languages, search and post-processing. Creating the admin account from another network, through a reverse proxy, or at a host name `server.allowed_hosts` does not list, asks for the setup token that subflux writes to its log, as [Security](hardening.md#the-first-admin-account) explains.
+Every first start runs one guided flow. You create the admin account, walk the setup wizard and can then add a passkey. The wizard steps are Sonarr and Radarr, media roots, subtitle sites, languages, search and post-processing. Creating the admin account from another network, through a reverse proxy, or at a host name `server.allowed_hosts` does not list, asks for a setup token from `subflux setup-token`, as [Security](hardening.md#the-first-admin-account) explains.
 
 - From scratch, every step is prefilled with defaults.
 - With a `config.yaml` you wrote, every step the file already answers is prefilled and collapsed. Saved secrets show as present without their values. A fully valid file goes straight to a review screen with a **Finish** button, and collapsed steps stay open for review before you finish.
@@ -151,7 +151,7 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `auth.disable_auth` | `false` | Turn login off and treat every request as an admin. Read only at start: edit `config.yaml` and restart, since a settings save cannot change it |
 | `auth.passkey_origins` | `[]` | The addresses passkeys sign in from, such as `https://subflux.example.com`: each an `https` origin with a host name, or `http://localhost` with an optional port, and no path. Empty turns passkeys off. See [Security](hardening.md#passkeys) |
 | `auth.oidc_enabled` | `false` | Single sign-on through an OIDC provider |
-| `auth.oidc_issuer` | _(unset)_ | The provider's issuer URL, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes |
+| `auth.oidc_issuer` | _(unset)_ | The provider's issuer URL, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes. subflux follows no redirect from the provider, so give its final address |
 | `auth.oidc_client_id` | _(unset)_ | The client ID the provider gave subflux. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_client_secret` | _(unset)_ | The client secret. Required while `oidc_enabled` is on |
 | `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes |
@@ -195,7 +195,7 @@ The other commands ask the running server to act, through a socket only processe
 | `recovery-link <user>` | Prints a `/recover#<token>` link, valid for 15 minutes, that lets the user set a new password. Open it at subflux's own address |
 | `create-user <user> [--role admin\|user]` | Creates a user, `user` by default, with a password read as `reset-password` reads one |
 | `create-key <user> --label <text> [--scope <scope>]...` | Creates an API key for the user and prints it once. The label is required and must differ from the label of every unexpired key the user holds. Each `--scope` is one of `read`, `operate`, `admin`, `manage_users` and `create_keys`; with none, the key has the user's full access |
-| `setup-token` | Prints a fresh setup token while no account exists, replacing the one in the log |
+| `setup-token` | Prints a one-time setup token, valid for 24 hours, while no account exists; a new one voids the last |
 | `enable-password-login` | Saves `auth.password_login: true` into the settings in force, for when no other sign-in method works. It prints the errors instead when the file would still not load, and changes nothing when there is no `config.yaml`, since password sign-in is then already on |
 | `store [--verify [--repair]]` | Prints the database's counts and sizes, as [Database maintenance](database-maintenance.md#inspecting-the-database) describes |
 

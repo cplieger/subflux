@@ -207,3 +207,55 @@ func TestOIDCBuildOutlivesBootContext(t *testing.T) {
 		}
 	})
 }
+
+// tokenRedirect answers the IdP's token call (its one POST) with a 307 to
+// another host and counts the requests that host receives.
+type tokenRedirect struct {
+	next http.RoundTripper
+	mu   sync.Mutex
+	hits int
+}
+
+const redirectHost = "elsewhere.example"
+
+func (r *tokenRedirect) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == redirectHost {
+		r.mu.Lock()
+		r.hits++
+		r.mu.Unlock()
+		return &http.Response{StatusCode: http.StatusInternalServerError, Body: http.NoBody, Request: req, Header: http.Header{}}, nil
+	}
+	if req.Method != http.MethodPost {
+		return r.next.RoundTrip(req)
+	}
+	h := http.Header{"Location": {"https://" + redirectHost + req.URL.Path}}
+	return &http.Response{StatusCode: http.StatusTemporaryRedirect, Body: http.NoBody, Request: req, Header: h}, nil
+}
+
+func (r *tokenRedirect) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hits
+}
+
+// TestOIDCRefusesRedirects pins FA7 (RFC 9700 section 4.11): a 307 keeps the
+// POST and its body, so a followed token-call redirect would hand the
+// authorization code and the client secret to another host.
+func TestOIDCRefusesRedirects(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+	rt := &tokenRedirect{next: idp.Client().Transport}
+	e := newEnv()
+	e.auth = oidcSection(t, idp, siteCallback, nil)
+	st := newSite(t, e, accesstest.NewMemStore(), func(d *Deps) {
+		d.OIDC = &http.Client{Transport: rt, Timeout: 5 * time.Second}
+	})
+	createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
+	b := newBrowser(t, siteOrigin, "192.0.2.10")
+	code, loc := b.signInOIDC(t, st, idp)
+	if hasSession(b) || loc == "/" {
+		t.Errorf("callback over a redirected token call = %d %q, want no session", code, loc)
+	}
+	if n := rt.count(); n != 0 {
+		t.Errorf("the redirect target got %d requests, want 0: the token call followed the redirect", n)
+	}
+}
