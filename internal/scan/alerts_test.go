@@ -73,7 +73,7 @@ func TestCancelledPassRaisesNoSourceAlert(t *testing.T) {
 		}
 		synctest.Wait()
 		walkStarted(t, started)
-		if err := r.jobs.Cancel(j.ID); err != nil {
+		if err := r.jobs.Cancel(j.ID, status.Caller{Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

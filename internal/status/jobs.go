@@ -61,6 +61,7 @@ var (
 	ErrJobCapacity    = errors.New("status: job record capacity reached")
 	ErrNotCancellable = errors.New("status: job is not cancellable")
 	ErrUnknownJob     = errors.New("status: unknown job")
+	ErrJobNotOwned    = errors.New("status: job is another owner's")
 )
 
 // JobKey is an Idempotency-Key as its owner sent it; the owner is Job.Owner.
@@ -243,15 +244,20 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 	}
 }
 
-// Cancel calls a live job's stop handle; the job's own work then ends it.
-// A Done job, or one started without a handle, is ErrNotCancellable; a job
-// that is not live is ErrUnknownJob.
-func (s *Store) Cancel(id JobID) error {
+// Cancel calls a live job's stop handle for its starter or an admin; the
+// job's own work then ends it. A job that is not live is ErrUnknownJob, one
+// another owner started is ErrJobNotOwned unless by is an admin, and a Done
+// job, or one started without a handle, is ErrNotCancellable.
+func (s *Store) Cancel(id JobID, by Caller) error {
 	s.mu.Lock()
 	l, ok := s.live[id]
 	if !ok {
 		s.mu.Unlock()
 		return ErrUnknownJob
+	}
+	if !by.Admin && l.job.Owner != by.Owner {
+		s.mu.Unlock()
+		return ErrJobNotOwned
 	}
 	stop := l.stop
 	cancellable := l.job.Cancellable

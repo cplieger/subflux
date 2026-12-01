@@ -90,12 +90,6 @@ type SourceParams struct {
 	Source media.SourceID `json:"source"`
 }
 
-// ChangesQuery asks for the library changes after Since in Epoch.
-type ChangesQuery struct {
-	Epoch Hex16  `json:"epoch"`
-	Since uint64 `json:"since"`
-}
-
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
 	FromMs FromMs `json:"from_ms,omitempty"`

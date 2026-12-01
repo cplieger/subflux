@@ -322,7 +322,7 @@ func TestCancelledScheduledPassDoesNotRestart(t *testing.T) {
 		if len(live) != 1 || live[0].Owner != status.SystemOwner || live[0].State != status.Running {
 			t.Fatalf("the scheduled pass holds %+v, want one running SystemOwner job", live)
 		}
-		if err := r.jobs.Cancel(live[0].ID); err != nil {
+		if err := r.jobs.Cancel(live[0].ID, status.Caller{Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -363,7 +363,7 @@ func TestCancelledManualPassKeepsSchedule(t *testing.T) {
 				t.Errorf("a requested pass carries SystemOwner job %s", live.ID)
 			}
 		}
-		if err := r.jobs.Cancel(j.ID); err != nil {
+		if err := r.jobs.Cancel(j.ID, status.Caller{Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

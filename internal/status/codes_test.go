@@ -67,9 +67,11 @@ func TestCodesCoverFailureTable(t *testing.T) {
 	s := open(t, statustest.NewMemPersister())
 	done := begin(t, s, 7, nil, func() {})
 	finish(s, done.ID, status.Succeeded)
+	live := begin(t, s, 7, nil, func() {})
 	arms := append(startArms(t),
-		codeArm{func() error { return s.Cancel("00000000000000000000000000000000") }, "Cancel of an unknown id", "job_unknown"},
-		codeArm{func() error { return s.Cancel(done.ID) }, "Cancel of a Done job", "job_not_cancellable"},
+		codeArm{func() error { return s.Cancel("00000000000000000000000000000000", status.Caller{Owner: 7}) }, "Cancel of an unknown id", "job_unknown"},
+		codeArm{func() error { return s.Cancel(done.ID, status.Caller{Owner: 7}) }, "Cancel of a Done job", "job_not_cancellable"},
+		codeArm{func() error { return s.Cancel(live.ID, status.Caller{Owner: 8}) }, "Cancel of another owner's job", "job_not_owned"},
 	)
 	for _, arm := range arms {
 		t.Run(arm.name, func(t *testing.T) {

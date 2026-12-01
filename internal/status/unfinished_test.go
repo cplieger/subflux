@@ -29,7 +29,11 @@ func newestFirst(jobs []status.Job) []status.JobID {
 }
 
 func pageAll(s *status.Store, limit int) (ids []status.JobID, pages int) {
-	var c status.UnfinishedCursor
+	return pageFrom(s, status.UnfinishedCursor{}, limit)
+}
+
+// pageFrom pages Unfinished from c to its last page.
+func pageFrom(s *status.Store, c status.UnfinishedCursor, limit int) (ids []status.JobID, pages int) {
 	for {
 		jobs, next := s.Unfinished(c, limit)
 		pages++
@@ -120,5 +124,50 @@ func TestUnfinishedPastWindow(t *testing.T) {
 				t.Errorf("Unfinished %d after two ended, want 98", snap.Unfinished)
 			}
 		})
+	})
+}
+
+// TestUnfinishedPagingAcrossChanges begins 20 jobs in one instant, so their
+// order is by ID, and reads a page of 10. It then begins jobs in that
+// instant until one sorts before the cursor by ID and one after it, begins
+// one a second later, which is newest, and ends one the first page listed:
+// the pages after the cursor list every unfinished job past it once, in
+// order.
+func TestUnfinishedPagingAcrossChanges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := open(t, statustest.NewMemPersister())
+		var jobs []status.Job
+		for range 20 {
+			jobs = append(jobs, begin(t, s, 7, nil, nil))
+		}
+		first, c := s.Unfinished(status.UnfinishedCursor{}, 10)
+		firstIDs := make([]status.JobID, len(first))
+		for i, j := range first {
+			firstIDs[i] = j.ID
+		}
+		if want := newestFirst(jobs)[:10]; !slices.Equal(firstIDs, want) {
+			t.Fatalf("first page %v, want %v", firstIDs, want)
+		}
+		var before, after bool
+		for range 200 {
+			j := begin(t, s, 7, nil, nil)
+			jobs = append(jobs, j)
+			before, after = before || j.ID < c.ID, after || j.ID > c.ID
+			if before && after {
+				break
+			}
+		}
+		if !before || !after {
+			t.Fatal("200 jobs begun in the cursor's instant did not fall on both sides of it")
+		}
+		time.Sleep(time.Second)
+		jobs = append(jobs, begin(t, s, 7, nil, nil))
+		finish(s, first[3].ID, status.Succeeded)
+		live := slices.DeleteFunc(slices.Clone(jobs), func(j status.Job) bool { return j.ID == first[3].ID })
+		order := newestFirst(live)
+		want := order[slices.Index(order, c.ID)+1:]
+		if got, _ := pageFrom(s, c, 10); !slices.Equal(got, want) {
+			t.Errorf("pages after the cursor %v, want %v", got, want)
+		}
 	})
 }
