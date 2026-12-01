@@ -18,7 +18,7 @@ A file that does not load starts subflux with the errors shown on the web page a
 
 ## First start
 
-Every first start runs one guided flow. You create the admin account, walk the setup wizard and can then add a passkey. The wizard steps are Sonarr and Radarr, media roots, subtitle sites, languages, search and post-processing. Creating the admin account from another network, through a reverse proxy, or at a host name `server.allowed_hosts` does not list, asks for a setup token from `subflux setup-token`, as [Security](hardening.md#the-first-admin-account) explains.
+Every first start runs one guided flow. You create the admin account, walk the setup wizard and can then add a passkey. The wizard steps are Sonarr and Radarr, media roots, subtitle sites, languages, search and post-processing. Creating the admin account from another network, through a reverse proxy, or at any host name rather than an IP address, asks for a setup token from `subflux setup-token`, as [Security](hardening.md#the-first-admin-account) explains.
 
 - From scratch, every step is prefilled with defaults.
 - With a `config.yaml` you wrote, every step the file already answers is prefilled and collapsed. Saved secrets show as present without their values. A fully valid file goes straight to a review screen with a **Finish** button, and collapsed steps stay open for review before you finish.
@@ -136,7 +136,7 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | Key | Default | Description |
 | --- | --- | --- |
 | `server.trusted_proxies` | `[]` | Your reverse proxies, each an address or a CIDR range, whose `X-Forwarded-For` subflux believes. See [Security](hardening.md#running-behind-a-reverse-proxy) |
-| `server.allowed_hosts` | `[]` | The host names or addresses subflux answers for, each with an optional port, such as `subflux.example.com` or `192.0.2.5:8374`. Leave empty to accept any. `/healthz` and `/metrics`, on port 8375, answer every host. A host listed here also lets the first admin account be created from your network without the setup token |
+| `server.allowed_hosts` | `[]` | The host names or addresses subflux answers for, each with an optional port, such as `subflux.example.com` or `192.0.2.5:8374`. Leave empty to accept any. `/healthz` and `/metrics`, on port 8375, answer every host |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
 | `server.log_format` | `json` | `json` or `text`. A change takes effect at the next restart |
 

@@ -129,7 +129,6 @@ func newWorld(t *testing.T, text string) *world {
 		Store: db.Accounts(), Secrets: secrets,
 		Config:       func() (accounts.Config, bool) { return w.svc.Snapshot().Auth() },
 		ServerParsed: func() bool { _, ok := w.svc.Snapshot().Server(); return ok },
-		AllowedHosts: func() []string { return nil },
 		Resolver:     func() clientaddr.Resolver { return clientaddr.New(nil) },
 		Forwarder:    func(netip.Addr) bool { return false },
 		Metrics:      noDrops{},

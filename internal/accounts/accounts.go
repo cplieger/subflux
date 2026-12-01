@@ -32,9 +32,6 @@ type Deps struct {
 	// ServerParsed is false while the server section failed to parse; setup
 	// then needs the token from every address.
 	ServerParsed func() bool
-	// AllowedHosts is the server section's allowed_hosts in force: the names
-	// a token-free setup may send as its Host.
-	AllowedHosts func() []string
 	// Resolver is the client resolver in force.
 	Resolver func() clientaddr.Resolver
 	// Forwarder reports whether a direct peer is one of this host's own
@@ -109,8 +106,6 @@ func (d *Deps) check() error {
 		missing = "Boot"
 	case d.ServerParsed == nil:
 		missing = "ServerParsed"
-	case d.AllowedHosts == nil:
-		missing = "AllowedHosts"
 	case d.Resolver == nil:
 		missing = "Resolver"
 	case d.Forwarder == nil:
@@ -233,7 +228,7 @@ func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) e
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("accounts: no account exists yet; to set one up, open subflux from your network at its IP address or a name in server.allowed_hosts, " +
+	s.deps.Logger.Warn("accounts: no account exists yet; to set one up, open subflux at its IP address from your network, " +
 		"or run `subflux setup-token` and paste the token it prints")
 	return nil
 }
