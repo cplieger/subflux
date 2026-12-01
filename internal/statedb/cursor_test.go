@@ -178,8 +178,9 @@ func TestCursorAfterDeletePositions(t *testing.T) {
 type listPage[T any] func(c ListCursor, limit int) ([]T, ListCursor, error)
 
 // pagedAcross reads the first page of read at limit 2, runs change, then
-// walks the rest of the list from the first page's cursor, and checks both
-// against want, the rows' keys as key spells them. change must remove
+// walks the rest of the list from the first page's cursor to the empty
+// cursor, failing on one that does not advance, and checks both against
+// want, the rows' keys as key spells them. change must remove
 // deleted, a row of the first page, which a read of the whole list after it
 // must not hold.
 func pagedAcross[T any](t *testing.T, read listPage[T], key func(*T) string, change func(), deleted string, wantFirst, wantRest []string) {
@@ -200,11 +201,16 @@ func pagedAcross[T any](t *testing.T, read listPage[T], key func(*T) string, cha
 				t.Fatalf("page after %q: %v", c, err)
 			}
 			rows = append(rows, page...)
-			if c = next; c == "" {
-				break
+			if next == "" {
+				return keys(rows)
 			}
+			if next == c {
+				t.Fatalf("page after %q answered its own cursor", c)
+			}
+			c = next
 		}
-		return keys(rows)
+		t.Fatalf("100 pages did not reach the empty cursor")
+		return nil
 	}
 	first, c, err := read("", limit)
 	if err != nil || c == "" {

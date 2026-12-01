@@ -171,14 +171,14 @@ func TestRequestPassCancelRules(t *testing.T) {
 			close(queued)
 			synctest.Wait()
 			walkStarted(t, started)
-			if err := r.jobs.Cancel(a.ID, status.Caller{Admin: true}); err != nil {
+			if err := r.jobs.Cancel(a.ID, status.Caller{Owner: 1}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
 			if got := r.job(t, b.ID); got.State != status.Running {
 				t.Fatalf("cancelling one requester left the other %v %v, want running", got.State, got.Outcome)
 			}
-			if err := r.jobs.Cancel(b.ID, status.Caller{Admin: true}); err != nil {
+			if err := r.jobs.Cancel(b.ID, status.Caller{Owner: 2}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
@@ -210,7 +210,7 @@ func TestRequestPassCancelRules(t *testing.T) {
 			if got := r.job(t, req.ID); got.State != status.Running {
 				t.Fatalf("the request is %v, want carried by the due pass", got.State)
 			}
-			if err := r.jobs.Cancel(req.ID, status.Caller{Admin: true}); err != nil {
+			if err := r.jobs.Cancel(req.ID, status.Caller{Owner: 1}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()

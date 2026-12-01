@@ -770,44 +770,90 @@ func TestTokenChangesMarkAccounts(t *testing.T) {
 	})
 }
 
-// peerFixture is a fresh accounts store holding ada's key, session and
-// passkey, with refs naming each under bob's user ID.
+// peerFixture is a fresh accounts store holding one key, session and passkey
+// each for ada and bob, with refs naming ada's under bob's user ID.
 type peerFixture struct {
 	a          *AccountStore
-	key        *access.Key
+	rows       map[int64]peerRows
 	keyRef     access.KeyRef
 	sessionRef access.SessionRef
 	passkeyRef access.PasskeyRef
-	ada        int64
+	ada, bob   int64
 }
+
+// peerRows is one user's rows as newPeerFixture created them.
+type peerRows struct {
+	key     access.Key
+	session access.Session
+	passkey access.PasskeyCredential
+}
+
+// peerRotatedHash is the token hash a refused peer rotation carries.
+var peerRotatedHash = access.NewHash("session-rotated")
 
 func newPeerFixture(t *testing.T) *peerFixture {
 	t.Helper()
 	_, a := newAccounts(t)
 	ctx := t.Context()
-	ada, bob := mustCreateUser(t, a, "ada"), mustCreateUser(t, a, "bob")
-	key := &access.Key{KeyHash: access.NewHash("k1"), UserID: ada.ID, Label: "ada's key"}
-	if err := a.CreateAPIKey(ctx, key); err != nil {
-		t.Fatal(err)
+	f := &peerFixture{a: a, rows: map[int64]peerRows{}}
+	for _, name := range []string{"ada", "bob"} {
+		u := mustCreateUser(t, a, name)
+		key := access.Key{KeyHash: access.NewHash("k-" + name), UserID: u.ID, Label: name + "'s key"}
+		if err := a.CreateAPIKey(ctx, &key); err != nil {
+			t.Fatal(err)
+		}
+		sess := testSession(u.ID, "s-"+name, accountsAt)
+		mustCreateSession(t, a, sess)
+		cred := access.PasskeyCredential{UserID: u.ID, CredentialID: []byte("c-" + name), Name: name + "'s passkey", SignCount: 5, RawFlags: 0x05}
+		if err := a.CreatePasskey(ctx, &cred); err != nil {
+			t.Fatal(err)
+		}
+		f.rows[u.ID] = peerRows{key: key, session: *sess, passkey: cred}
+		if name == "ada" {
+			f.ada = u.ID
+		} else {
+			f.bob = u.ID
+		}
 	}
-	mustCreateSession(t, a, testSession(ada.ID, "s1", accountsAt))
-	cred := &access.PasskeyCredential{UserID: ada.ID, CredentialID: []byte("c1"), Name: "ada's passkey"}
-	if err := a.CreatePasskey(ctx, cred); err != nil {
-		t.Fatal(err)
-	}
-	return &peerFixture{
-		a:          a,
-		key:        key,
-		keyRef:     access.KeyRef{ID: key.ID, UserID: bob.ID},
-		sessionRef: access.SessionRef{ID: "s1", UserID: bob.ID},
-		passkeyRef: access.PasskeyRef{ID: cred.ID, UserID: bob.ID},
-		ada:        ada.ID,
+	ada := f.rows[f.ada]
+	f.keyRef = access.KeyRef{ID: ada.key.ID, UserID: f.bob}
+	f.sessionRef = access.SessionRef{ID: ada.session.ID, UserID: f.bob}
+	f.passkeyRef = access.PasskeyRef{ID: ada.passkey.ID, UserID: f.bob}
+	return f
+}
+
+// wantRows fails t unless each of users lists exactly its own fixture rows,
+// unchanged, and its session's token hash still resolves to that session.
+func (f *peerFixture) wantRows(t *testing.T, users ...int64) {
+	t.Helper()
+	ctx := t.Context()
+	for _, u := range users {
+		w := f.rows[u]
+		keys, err := f.a.ListAPIKeysByUserID(ctx, u)
+		if err != nil || len(keys) != 1 || keys[0].ID != w.key.ID || keys[0].UserID != u || keys[0].Label != w.key.Label || !keys[0].KeyHash.Equal(w.key.KeyHash) {
+			t.Errorf("user %d's keys %+v, %v; want only key %d unchanged", u, keys, err, w.key.ID)
+		}
+		sessions, err := f.a.SessionsByUserID(ctx, u)
+		if err != nil || len(sessions) != 1 || sessions[0].ID != w.session.ID || sessions[0].UserID != u || sessions[0].Label != "" || !sessions[0].TokenHash.Equal(w.session.TokenHash) {
+			t.Errorf("user %d's sessions %+v, %v; want only %s unchanged", u, sessions, err, w.session.ID)
+		}
+		if got, ok, err := f.a.SessionByHash(ctx, w.session.TokenHash); err != nil || !ok || got.ID != w.session.ID || got.UserID != u {
+			t.Errorf("user %d's session hash resolves to %+v, %t, %v; want %s", u, got, ok, err, w.session.ID)
+		}
+		passkeys, err := f.a.PasskeysByUserID(ctx, u)
+		if err != nil || len(passkeys) != 1 {
+			t.Errorf("user %d's passkeys %+v, %v; want only %d", u, passkeys, err, w.passkey.ID)
+			continue
+		}
+		if p := passkeys[0]; p.ID != w.passkey.ID || p.UserID != u || p.Name != w.passkey.Name || p.SignCount != w.passkey.SignCount || p.RawFlags != w.passkey.RawFlags || p.CloneWarning {
+			t.Errorf("user %d's passkey %+v; want %d unchanged", u, p, w.passkey.ID)
+		}
 	}
 }
 
 // TestPeerRefsAreNotFound names ada's key, session and passkey under bob's
 // user ID, one write per fresh store: each write is account.ErrNotFound and
-// ada's rows stay as they were.
+// both users' rows stay as they were.
 func TestPeerRefsAreNotFound(t *testing.T) {
 	for _, tc := range []struct {
 		call func(context.Context, *peerFixture) error
@@ -821,28 +867,72 @@ func TestPeerRefsAreNotFound(t *testing.T) {
 		{func(ctx context.Context, f *peerFixture) error {
 			return f.a.UpdateSessionLabel(ctx, f.sessionRef, "bob's")
 		}, "UpdateSessionLabel"},
+		{func(ctx context.Context, f *peerFixture) error {
+			next := f.rows[f.ada].session
+			next.UserID, next.TokenHash = f.bob, peerRotatedHash
+			return f.a.RotateSession(ctx, account.Rotation{ID: next.ID, UserID: f.bob, Next: next})
+		}, "RotateSession"},
 		{func(ctx context.Context, f *peerFixture) error { return f.a.DeleteSession(ctx, f.sessionRef) }, "DeleteSession"},
 		{func(ctx context.Context, f *peerFixture) error { return f.a.RenamePasskey(ctx, f.passkeyRef, "bob's") }, "RenamePasskey"},
+		{func(ctx context.Context, f *peerFixture) error {
+			upd := access.PasskeyLoginUpdate{At: accountsAt.Add(time.Hour), SignCount: 9, RawFlags: 0x1d, CloneWarning: true}
+			return f.a.UpdatePasskeyAfterLogin(ctx, f.bob, f.rows[f.ada].passkey.CredentialID, upd)
+		}, "UpdatePasskeyAfterLogin"},
 		{func(ctx context.Context, f *peerFixture) error { return f.a.DeletePasskey(ctx, f.passkeyRef) }, "DeletePasskey"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPeerFixture(t)
-			ctx := t.Context()
-			if err := tc.call(ctx, f); !errors.Is(err, account.ErrNotFound) {
+			if err := tc.call(t.Context(), f); !errors.Is(err, account.ErrNotFound) {
 				t.Errorf("%s with bob's user ID on ada's row = %v, want ErrNotFound", tc.name, err)
 			}
-			keys, kerr := f.a.ListAPIKeysByUserID(ctx, f.ada)
-			if kerr != nil || len(keys) != 1 || keys[0].Label != "ada's key" || !keys[0].KeyHash.Equal(f.key.KeyHash) {
-				t.Errorf("ada's keys %+v, %v; want her one key unchanged", keys, kerr)
+			f.wantRows(t, f.ada, f.bob)
+			if _, ok, err := f.a.SessionByHash(t.Context(), peerRotatedHash); ok || err != nil {
+				t.Errorf("the refused rotation's hash resolves: %t, %v", ok, err)
 			}
-			sessions, serr := f.a.SessionsByUserID(ctx, f.ada)
-			if serr != nil || len(sessions) != 1 || sessions[0].Label != "" {
-				t.Errorf("ada's sessions %+v, %v; want s1 unlabelled", sessions, serr)
+		})
+	}
+}
+
+// TestPeerBulkDeletes deletes one kind of bob's rows per fresh store: the
+// delete returns bob's row's ID only, bob lists none of that kind, and ada
+// keeps every row.
+func TestPeerBulkDeletes(t *testing.T) {
+	for _, tc := range []struct {
+		del  func(context.Context, *peerFixture) (got, want string, err error)
+		left func(context.Context, *peerFixture) (int, error)
+		name string
+	}{
+		{func(ctx context.Context, f *peerFixture) (string, string, error) {
+			ids, err := f.a.DeleteUserAPIKeys(ctx, f.bob)
+			return fmt.Sprint(ids), fmt.Sprint([]int64{f.rows[f.bob].key.ID}), err
+		}, func(ctx context.Context, f *peerFixture) (int, error) {
+			keys, err := f.a.ListAPIKeysByUserID(ctx, f.bob)
+			return len(keys), err
+		}, "DeleteUserAPIKeys"},
+		{func(ctx context.Context, f *peerFixture) (string, string, error) {
+			ids, err := f.a.DeleteUserSessions(ctx, f.bob, "")
+			return fmt.Sprint(ids), fmt.Sprint([]string{f.rows[f.bob].session.ID}), err
+		}, func(ctx context.Context, f *peerFixture) (int, error) {
+			sessions, err := f.a.SessionsByUserID(ctx, f.bob)
+			return len(sessions), err
+		}, "DeleteUserSessions"},
+		{func(ctx context.Context, f *peerFixture) (string, string, error) {
+			ids, err := f.a.DeleteUserPasskeys(ctx, f.bob)
+			return fmt.Sprint(ids), fmt.Sprint([]int64{f.rows[f.bob].passkey.ID}), err
+		}, func(ctx context.Context, f *peerFixture) (int, error) {
+			passkeys, err := f.a.PasskeysByUserID(ctx, f.bob)
+			return len(passkeys), err
+		}, "DeleteUserPasskeys"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPeerFixture(t)
+			if got, want, err := tc.del(t.Context(), f); err != nil || got != want {
+				t.Errorf("%s(bob) = %s, %v; want %s", tc.name, got, err, want)
 			}
-			passkeys, perr := f.a.PasskeysByUserID(ctx, f.ada)
-			if perr != nil || len(passkeys) != 1 || passkeys[0].Name != "ada's passkey" {
-				t.Errorf("ada's passkeys %+v, %v; want her one passkey unrenamed", passkeys, perr)
+			if n, err := tc.left(t.Context(), f); n != 0 || err != nil {
+				t.Errorf("bob lists %d after %s, %v; want none", n, tc.name, err)
 			}
+			f.wantRows(t, f.ada)
 		})
 	}
 }

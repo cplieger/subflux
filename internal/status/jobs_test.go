@@ -592,6 +592,7 @@ func TestCancelByStarterOrAdmin(t *testing.T) {
 		{status.ErrJobNotOwned, "another user", status.Caller{Owner: 8}, 7},
 		{status.ErrJobNotOwned, "the bypass principal without admin", status.Caller{Owner: status.BypassOwner}, 7},
 		{status.ErrJobNotOwned, "a user on scheduled work", status.Caller{Owner: 8}, status.SystemOwner},
+		{status.ErrJobNotOwned, "the zero caller on scheduled work", status.Caller{}, status.SystemOwner},
 		{nil, "the starter", status.Caller{Owner: 7}, 7},
 		{nil, "an admin on another user's job", status.Caller{Owner: 8, Admin: true}, 7},
 		{nil, "an admin on scheduled work", status.Caller{Owner: 8, Admin: true}, status.SystemOwner},

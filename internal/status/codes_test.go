@@ -75,7 +75,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 	)
 	for _, arm := range arms {
 		t.Run(arm.name, func(t *testing.T) {
-			if got := codeOf(arm.call(), status.Owner); got != arm.want {
+			if got := codeOf(arm.call(), status.Owner, status.CancelOwner); got != arm.want {
 				t.Errorf("code %q, want %q", got, arm.want)
 			}
 		})

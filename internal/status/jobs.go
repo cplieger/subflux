@@ -245,9 +245,10 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 }
 
 // Cancel calls a live job's stop handle for its starter or an admin; the
-// job's own work then ends it. A job that is not live is ErrUnknownJob, one
-// another owner started is ErrJobNotOwned unless by is an admin, and a Done
-// job, or one started without a handle, is ErrNotCancellable.
+// job's own work then ends it. A job that is not live is ErrUnknownJob; one
+// another owner started, or any job for a by.Owner of SystemOwner (no
+// principal's), is ErrJobNotOwned unless by is an admin; a Done job, or one
+// started without a handle, is ErrNotCancellable.
 func (s *Store) Cancel(id JobID, by Caller) error {
 	s.mu.Lock()
 	l, ok := s.live[id]
@@ -255,7 +256,7 @@ func (s *Store) Cancel(id JobID, by Caller) error {
 		s.mu.Unlock()
 		return ErrUnknownJob
 	}
-	if !by.Admin && l.job.Owner != by.Owner {
+	if !by.Admin && (by.Owner == SystemOwner || l.job.Owner != by.Owner) {
 		s.mu.Unlock()
 		return ErrJobNotOwned
 	}

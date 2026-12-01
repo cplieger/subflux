@@ -363,7 +363,7 @@ func TestCancelledManualPassKeepsSchedule(t *testing.T) {
 				t.Errorf("a requested pass carries SystemOwner job %s", live.ID)
 			}
 		}
-		if err := r.jobs.Cancel(j.ID, status.Caller{Admin: true}); err != nil {
+		if err := r.jobs.Cancel(j.ID, status.Caller{Owner: 1}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

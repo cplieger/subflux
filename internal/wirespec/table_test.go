@@ -129,6 +129,20 @@ func TestOwnerCodesListed(t *testing.T) {
 	}
 }
 
+// TestJobNotOwnedOnCancelOnly: job_not_owned is Cancel's refusal, so no
+// other derived row declares it.
+func TestJobNotOwnedOnCancelOnly(t *testing.T) {
+	var rows []string
+	for _, ep := range derived(t).Endpoints {
+		if slices.Contains(ep.Errors, "job_not_owned") {
+			rows = append(rows, ep.Name)
+		}
+	}
+	if !slices.Equal(rows, []string{"jobs.cancel"}) {
+		t.Errorf("rows declaring job_not_owned %v, want only jobs.cancel", rows)
+	}
+}
+
 func TestListedCodesOwned(t *testing.T) {
 	tbl := wirespec.Table()
 	for _, ep := range tbl.Endpoints {
