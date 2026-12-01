@@ -30,7 +30,6 @@ const testPassword = "correct horse battery staple 42"
 // env is the settings a test service reads through its Deps getters.
 type env struct {
 	auth       Config
-	hosts      []string
 	trusted    []netip.Prefix
 	forwarders []netip.Addr
 	mu         sync.Mutex
@@ -63,11 +62,6 @@ func (e *env) deps() Deps {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			return e.serverOK
-		},
-		AllowedHosts: func() []string {
-			e.mu.Lock()
-			defer e.mu.Unlock()
-			return e.hosts
 		},
 		Resolver: func() clientaddr.Resolver {
 			e.mu.Lock()
@@ -354,7 +348,6 @@ func TestSetupTokenRequired(t *testing.T) {
 	listed := []netip.Prefix{netip.MustParsePrefix("192.168.1.2/32"), netip.MustParsePrefix("192.168.1.3/32")}
 	cases := []struct {
 		name, peer, host, xff string
-		hosts                 []string
 		trusted               []netip.Prefix
 		forwarders            []netip.Addr
 		serverFailed          bool
@@ -364,11 +357,11 @@ func TestSetupTokenRequired(t *testing.T) {
 		{name: "loopback at the IPv6 loopback", peer: "::1", host: "[::1]"},
 		{name: "private at its own address", peer: "192.168.1.10", host: "192.168.1.5"},
 		{name: "loopback at localhost", peer: "127.0.0.1", host: "localhost:8374"},
-		{name: "private at a listed name", peer: "192.168.1.10", host: "nas.lan:8374", hosts: []string{"nas.lan"}},
-		{name: "private at a name with no list", peer: "192.168.1.10", host: "nas.lan:8374", want: true},
-		{name: "private at an unlisted name", peer: "192.168.1.10", host: "evil.example", hosts: []string{"nas.lan"}, want: true},
+		// A host name can arrive through a proxy that forwards no client
+		// address, so only an IP literal or localhost sets up with no token.
+		{name: "private at a host name", peer: "192.168.1.10", host: "nas.lan:8374", want: true},
 		{name: "public at an IP literal", peer: "203.0.113.9", host: "127.0.0.1:8374", want: true},
-		{name: "public at a listed name", peer: "203.0.113.9", host: "nas.lan", hosts: []string{"nas.lan"}, want: true},
+		{name: "public at a host name", peer: "203.0.113.9", host: "nas.lan", want: true},
 		{name: "loopback while the server section failed", peer: "127.0.0.1", host: "127.0.0.1:8374", serverFailed: true, want: true},
 		{name: "a listed proxy forwarding a private client", peer: "192.168.1.2", host: "192.168.1.5", xff: "192.168.1.10", trusted: listed, want: true},
 		{name: "a listed proxy forwarding a loopback client", peer: "192.168.1.2", host: "127.0.0.1:8374", xff: "127.0.0.1", trusted: listed, want: true},
@@ -380,23 +373,13 @@ func TestSetupTokenRequired(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e.set(func(e *env) {
-				e.hosts, e.trusted, e.forwarders, e.serverOK = c.hosts, c.trusted, c.forwarders, !c.serverFailed
+				e.trusted, e.forwarders, e.serverOK = c.trusted, c.forwarders, !c.serverFailed
 			})
 			if got := ask(c.peer, c.host, c.xff); got != c.want {
 				t.Errorf("token required = %v, want %v", got, c.want)
 			}
 		})
 	}
-	t.Run("an allowed_hosts change reaches the next call", func(t *testing.T) {
-		e.set(func(e *env) { e.hosts, e.trusted, e.serverOK = nil, nil, true })
-		if !ask("192.168.1.10", "nas.lan:8374", "") {
-			t.Fatal("an unlisted name needs no token")
-		}
-		e.set(func(e *env) { e.hosts = []string{"nas.lan"} })
-		if ask("192.168.1.10", "nas.lan:8374", "") {
-			t.Error("the newly listed name still needs a token")
-		}
-	})
 }
 
 func TestNewNamesMissingDependency(t *testing.T) {
@@ -412,7 +395,6 @@ func TestNewNamesMissingDependency(t *testing.T) {
 		"Config":       func(d *Deps) { d.Config = nil },
 		"Boot":         func(d *Deps) { d.Boot = nil },
 		"ServerParsed": func(d *Deps) { d.ServerParsed = nil },
-		"AllowedHosts": func(d *Deps) { d.AllowedHosts = nil },
 		"Resolver":     func(d *Deps) { d.Resolver = nil },
 		"Forwarder":    func(d *Deps) { d.Forwarder = nil },
 		"Metrics":      func(d *Deps) { d.Metrics = nil },

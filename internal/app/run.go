@@ -392,13 +392,12 @@ func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Servic
 			_, ok := svc.Snapshot().Server()
 			return ok
 		},
-		AllowedHosts: func() []string { return server().AllowedHosts() },
-		Resolver:     func() clientaddr.Resolver { return clientaddr.New(server().TrustedProxies()) },
-		Forwarder:    httpserver.NewForwarderCheck().IsForwarder,
-		Metrics:      m,
-		Breach:       &http.Client{Timeout: authHTTPTimeout},
-		OIDC:         &http.Client{Timeout: authHTTPTimeout},
-		Logger:       slog.Default(),
+		Resolver:  func() clientaddr.Resolver { return clientaddr.New(server().TrustedProxies()) },
+		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
+		Metrics:   m,
+		Breach:    &http.Client{Timeout: authHTTPTimeout},
+		OIDC:      &http.Client{Timeout: authHTTPTimeout},
+		Logger:    slog.Default(),
 		Boot: func() accounts.Config {
 			c, _ := svc.Booted().Auth()
 			return c
