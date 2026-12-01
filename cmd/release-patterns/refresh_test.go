@@ -196,7 +196,7 @@ func TestRefreshProposesAPatternChange(t *testing.T) {
 			t.Errorf("title %q", got)
 		}
 		body := readText(t, filepath.Join(out, "body.md"))
-		if !strings.Contains(body, "https://github.com/"+trashRepo+"/compare/"+fixturePin+"..."+fixtureHead) {
+		if !strings.Contains(body, "https://github.com/"+trashRepo+"/compare/"+fixtureRecorded+"..."+fixtureHead) {
 			t.Errorf("body:\n%s", body)
 		}
 	})
@@ -228,7 +228,7 @@ func TestRefreshProposesTheCommitsWhenNoticesAreListed(t *testing.T) {
 			t.Fatalf("notices %v", ids(notices))
 		}
 		n := notices[0]
-		if n.ID != "sonarr-logic-qualityparser-cs" || n.Upstream != "sonarr" || n.From != fixturePin || n.To != fixtureHead {
+		if n.ID != "sonarr-logic-qualityparser-cs" || n.Upstream != "sonarr" || n.From != fixtureRecorded || n.To != fixtureHead {
 			t.Errorf("got %+v", n)
 		}
 	})
@@ -237,8 +237,42 @@ func TestRefreshProposesTheCommitsWhenNoticesAreListed(t *testing.T) {
 			t.Errorf("title %q", got)
 		}
 		body := readText(t, filepath.Join(out, "body.md"))
-		if !strings.Contains(body, "1 notices list upstream changes") || !strings.Contains(body, "Only the recorded commits change") {
+		if !strings.Contains(body, "\n1 notice lists an upstream change outside the import, as a `community-data` issue.") || !strings.Contains(body, "Only the recorded commits change") {
 			t.Errorf("body:\n%s", body)
+		}
+	})
+}
+
+func TestRefreshProposesATestCaseChange(t *testing.T) {
+	m := newRefreshModule(t)
+	m.f.atHead[fixtureRepo+"/"+fixtureTest] = strings.Replace(fixtureTests, "        [TestCase(\"Show.S01E01.WEB-DL\", false)]\n",
+		"        [TestCase(\"Show.S01E01.WEB-DL\", false)]\n        [TestCase(\"Show.S01E02.WEBDL\", false)]\n", 1)
+	committed := readText(t, filepath.Join(m.f.dir, generated))
+	out, err := m.refresh(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, notices := readProposal(t, out)
+	if !slices.Contains(changes, "internal/release/testdata/golden/fixtures.json") {
+		t.Fatalf("changes %v, want fixtures.json among them", changes)
+	}
+	t.Run("the table moves only by its recorded commits", func(t *testing.T) {
+		gen := readText(t, filepath.Join(out, "files", "internal", "release", generated))
+		if gen != strings.ReplaceAll(committed, fixtureRecorded, fixtureHead) {
+			t.Errorf("patterns_gen.go:\n%s", gen)
+		}
+	})
+	t.Run("a test title and a body naming no commit-only change", func(t *testing.T) {
+		if got := readText(t, filepath.Join(out, "title")); got != "test: update the upstream release-name test cases\n" {
+			t.Errorf("title %q", got)
+		}
+		if body := readText(t, filepath.Join(out, "body.md")); strings.Contains(body, "Only the recorded commits change") {
+			t.Errorf("body:\n%s", body)
+		}
+	})
+	t.Run("no notice", func(t *testing.T) {
+		if len(notices) != 0 {
+			t.Errorf("notices %v", ids(notices))
 		}
 	})
 }
@@ -342,6 +376,19 @@ func TestRefreshMatchesCIsRow(t *testing.T) {
 		}
 		if !maps.Equal(got, ciRow.upstreams) {
 			t.Errorf("got %v, want %v", got, ciRow.upstreams)
+		}
+	})
+	t.Run("ci renders each watch class's title and reason as text", func(t *testing.T) {
+		m, err := loadManifest(filepath.Join("..", "..", releaseDir, manifestFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range m.Watch.Classes {
+			for field, text := range map[string]string{"title": c.Title, "reason": c.Reason} {
+				if err := ciRenderRefusal(text); err != nil {
+					t.Errorf("class %s %s: %v", c.Key, field, err)
+				}
+			}
 		}
 	})
 	t.Run("the notice labels are the row's", func(t *testing.T) {

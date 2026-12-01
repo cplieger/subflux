@@ -187,8 +187,8 @@ func methodBody(toks []csToken, open int) (body []string, end int, err error) {
 	return nil, 0, errors.New("unterminated method body")
 }
 
-// fixturesJSON writes one case per line, so a pin bump's diff reads as the
-// cases upstream added, changed or dropped.
+// fixturesJSON writes one case per line, so a refresh pull request's diff
+// reads as the cases upstream added, changed or dropped.
 func fixturesJSON(files map[string]fixtureFile) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString("{")

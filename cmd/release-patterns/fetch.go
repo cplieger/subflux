@@ -124,21 +124,14 @@ func (u *upstream) head(ctx context.Context, repo, branch string) (string, error
 		return "", err
 	}
 	var ref struct {
-		Ref    string `json:"ref"`
 		Object struct {
-			SHA  string `json:"sha"`
-			Type string `json:"type"`
+			SHA string `json:"sha"`
 		} `json:"object"`
 	}
 	if err := json.Unmarshal(b, &ref); err != nil {
 		return "", fmt.Errorf("%s %s head: %w", repo, branch, err)
 	}
-	switch want := "refs/heads/" + branch; {
-	case ref.Ref != want:
-		return "", fmt.Errorf("%s: GitHub answered ref %q, want %q", repo, textsafe.SanitizeSingleLineBounded(ref.Ref, 80), want)
-	case ref.Object.Type != "commit":
-		return "", fmt.Errorf("%s %s names a %q, want a commit", repo, branch, textsafe.SanitizeSingleLineBounded(ref.Object.Type, 80))
-	case !commitHex.MatchString(ref.Object.SHA):
+	if !commitHex.MatchString(ref.Object.SHA) {
 		return "", fmt.Errorf("%s %s: head %q is not a 40-hex commit", repo, branch, textsafe.SanitizeSingleLineBounded(ref.Object.SHA, 80))
 	}
 	return ref.Object.SHA, nil

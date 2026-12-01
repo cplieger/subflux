@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	fixturePin  = "1111111111111111111111111111111111111111"
-	fixtureRepo = "Arr/Arr"
-	trashRepo   = "Trash/Guides"
-	parserPath  = "src/Parser/QualityParser.cs"
-	enumPath    = "src/Qualities/QualitySource.cs"
-	cfPath      = "docs/json/sonarr/cf/amzn.json"
-	cfTrashID   = "d660701077794679fd59e8bdf4ce3a29"
-	fixtureTest = "src/Test/QualityParserFixture.cs"
+	fixtureRecorded = "1111111111111111111111111111111111111111"
+	fixtureRepo     = "Arr/Arr"
+	trashRepo       = "Trash/Guides"
+	parserPath      = "src/Parser/QualityParser.cs"
+	enumPath        = "src/Qualities/QualitySource.cs"
+	cfPath          = "docs/json/sonarr/cf/amzn.json"
+	cfTrashID       = "d660701077794679fd59e8bdf4ce3a29"
+	fixtureTest     = "src/Test/QualityParserFixture.cs"
 )
 
 // fixtureParser is a QualityParser.cs in the arrs' shape: a free-spacing
@@ -159,7 +159,7 @@ func newFixture(t *testing.T) *fixture {
 		statuses: map[string]int{},
 		heads:    map[string]string{fixtureRepo: fixtureHead, trashRepo: fixtureHead},
 		manifest: fixtureManifest(),
-		recorded: map[string]string{fixtureRepo: fixturePin, trashRepo: fixturePin},
+		recorded: map[string]string{fixtureRepo: fixtureRecorded, trashRepo: fixtureRecorded},
 	}
 }
 
@@ -343,7 +343,7 @@ func TestImportRefusesDrift(t *testing.T) {
 		want   string
 	}{
 		{"a recorded commit missing", func(f *fixture) { delete(f.recorded, fixtureRepo) }, "records no commit of " + fixtureRepo},
-		{"a recorded repository not imported", func(f *fixture) { f.recorded["Other/Repo"] = fixturePin }, "records Other/Repo, which the manifest does not import"},
+		{"a recorded repository not imported", func(f *fixture) { f.recorded["Other/Repo"] = fixtureRecorded }, "records Other/Repo, which the manifest does not import"},
 		{"a recorded commit not 40 hex", func(f *fixture) { f.recorded[trashRepo] = "master" }, "records no commit of " + trashRepo},
 		{"two upstreams for one repository", func(f *fixture) {
 			f.manifest["upstreams"].(map[string]any)["other"] = map[string]any{"repo": fixtureRepo, "branch": "main"}

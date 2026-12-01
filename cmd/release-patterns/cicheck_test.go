@@ -22,7 +22,7 @@ func checkCIAccepts(t *testing.T, notices []notice) {
 func ciNotice() map[string]any {
 	return map[string]any{
 		"id": "trash-guides-cf-hfr", "title": "t", "labels": []string{"candidate", "out-of-model"},
-		"upstream": "sonarr", "from": pinP, "to": commitH,
+		"upstream": "sonarr", "from": recordedP, "to": commitH,
 		"body": "Quoted `@x #12 https://e.example $y$ [a](b) <b>` and ``a`b``.\n\n" +
 			"**Sonarr**, `docs/a.json`:\n\n- Removed.\n\n```diff\n- @x #12 GH-12\n+ ![i](https://e.example/i.png)\n```\n",
 	}
@@ -69,7 +69,7 @@ func TestCIRefusalFollowsCIsRules(t *testing.T) {
 			"an upstream outside":       func(n map[string]any) { n["upstream"] = "trash" },
 			"a window with no upstream": func(n map[string]any) { delete(n, "upstream") },
 			"one end of the window":     func(n map[string]any) { delete(n, "to") },
-			"a short commit":            func(n map[string]any) { n["from"] = pinP[:7] },
+			"a short commit":            func(n map[string]any) { n["from"] = recordedP[:7] },
 			"a two-line title":          func(n map[string]any) { n["title"] = "a\nb" },
 			"a blank title":             func(n map[string]any) { n["title"] = " " },
 			"a 257-character title":     func(n map[string]any) { n["title"] = strings.Repeat("t", 257) },

@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	pinP     = "1111111111111111111111111111111111111111"
-	commitH  = "3333333333333333333333333333333333333333"
-	sonarrRp = "Sonarr/Sonarr"
-	radarrRp = "Radarr/Radarr"
-	sonarrCF = "docs/json/sonarr/cf"
-	radarrCF = "docs/json/radarr/cf"
+	recordedP = "1111111111111111111111111111111111111111"
+	commitH   = "3333333333333333333333333333333333333333"
+	sonarrRp  = "Sonarr/Sonarr"
+	radarrRp  = "Radarr/Radarr"
+	sonarrCF  = "docs/json/sonarr/cf"
+	radarrCF  = "docs/json/radarr/cf"
 )
 
 const watchParser = `namespace Arr
@@ -117,7 +117,7 @@ func newWatchUpstream() *watchUpstream {
 		heads: map[string]string{trashRepo: commitH, sonarrRp: commitH, radarrRp: commitH},
 		files: map[string]string{},
 	}
-	for _, ref := range []string{pinP, commitH} {
+	for _, ref := range []string{recordedP, commitH} {
 		for _, repo := range []string{sonarrRp, radarrRp} {
 			u.put(repo, ref, enumPath, watchEnum)
 		}
@@ -219,7 +219,7 @@ func tryNotices(t *testing.T, u *watchUpstream, manifest map[string]any) ([]noti
 	up := newUpstream(srv.URL+"/raw", srv.URL+"/api", "")
 	from := map[string]string{}
 	for name := range m.Upstreams {
-		from[name] = pinP
+		from[name] = recordedP
 	}
 	to, err := heads(t.Context(), m, up)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestNoticesNothingWithoutAChange(t *testing.T) {
 	t.Run("heads at the recorded commits", func(t *testing.T) {
 		u := newWatchUpstream()
 		for repo := range u.heads {
-			u.heads[repo] = pinP
+			u.heads[repo] = recordedP
 		}
 		if got := runNotices(t, u); len(got) != 0 {
 			t.Errorf("got %v", ids(got))
@@ -275,7 +275,7 @@ func TestNoticeCandidateChange(t *testing.T) {
 		}
 	})
 	t.Run("the window is the recorded commit to the head", func(t *testing.T) {
-		if n.Upstream != "trash-guides" || n.From != pinP || n.To != commitH {
+		if n.Upstream != "trash-guides" || n.From != recordedP || n.To != commitH {
 			t.Errorf("got %s %s..%s", n.Upstream, n.From, n.To)
 		}
 	})
@@ -443,7 +443,7 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 		}
 	})
 	t.Run("ci accepts it", func(t *testing.T) {
-		checkCIAccepts(t, []notice{{ID: "a", Title: "a", Body: body, Labels: []string{}, Upstream: "sonarr", From: pinP, To: commitH}})
+		checkCIAccepts(t, []notice{{ID: "a", Title: "a", Body: body, Labels: []string{}, Upstream: "sonarr", From: recordedP, To: commitH}})
 	})
 	t.Run("says what it left out and ends on the footer", func(t *testing.T) {
 		if !strings.Contains(body, "\n\n4 more changes are too long to list here") || !strings.HasSuffix(body, "\n\nf\n") {

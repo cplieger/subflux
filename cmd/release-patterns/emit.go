@@ -66,7 +66,7 @@ func readRecorded(name string, m *manifest) (map[string]string, error) {
 		repo := m.Upstreams[upstream].Repo
 		c, ok := byRepo[repo]
 		if !ok {
-			return nil, fmt.Errorf("%s records no commit of %s", name, repo)
+			return nil, fmt.Errorf("%s records no commit of %s: to import it, add the line %q under the header", name, repo, "//   - "+repo+" <commit>")
 		}
 		commits[upstream] = c
 		delete(byRepo, repo)

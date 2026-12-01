@@ -202,11 +202,11 @@ func copyModule(root, dst string) error {
 	})
 }
 
-// recordLabels runs the generate directive that re-records labels.json.
+// recordLabels runs the generate directive that re-records labels.json, the
+// one in internal/release's doc.go naming TestGoldenLabels.
 func recordLabels(ctx context.Context, module string) error {
-	cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run", "^TestGoldenLabels$", "./"+releaseDir+"/")
+	cmd := exec.CommandContext(ctx, "go", "generate", "-run", "TestGoldenLabels", "./"+releaseDir+"/")
 	cmd.Dir = module
-	cmd.Env = append(os.Environ(), "UPDATE_GOLDEN=1")
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()
 }
@@ -284,10 +284,20 @@ func prBody(m *manifest, from, to map[string]string, share string, changed []nam
 		names[i] = "`" + path.Base(f.name) + "`"
 	}
 	fmt.Fprintf(&b, "\nChanged: %s. %s.\n", strings.Join(names, ", "), strings.TrimPrefix(share, "release-patterns: "))
-	if notices > 0 {
+	switch {
+	case notices == 1:
+		b.WriteString("\n1 notice lists an upstream change outside the import, as a `community-data` issue. Merging records the commits above, which closes that issue, so review it first.\n")
+	case notices > 1:
 		fmt.Fprintf(&b, "\n%d notices list upstream changes outside the import, one `community-data` issue each. Merging records the commits above, which closes those issues, so review them first.\n", notices)
 	}
 	return b.String()
+}
+
+func noticeCount(n int) string {
+	if n == 1 {
+		return "1 notice"
+	}
+	return fmt.Sprintf("%d notices", n)
 }
 
 func (p *proposal) write(dir string) error {
@@ -357,6 +367,6 @@ func (p *proposal) log(m *manifest, from, to map[string]string, share string) st
 	if len(p.changes) == 0 {
 		b.WriteString("no change proposed\n")
 	}
-	fmt.Fprintf(&b, "%d notices\n", len(p.notices))
+	b.WriteString(noticeCount(len(p.notices)) + "\n")
 	return b.String()
 }
