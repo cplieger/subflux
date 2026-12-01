@@ -432,3 +432,38 @@ func BenchmarkGetOrFetch(b *testing.B) {
 		}
 	})
 }
+
+// TestLeftFetchNeverOverwrites pins that only the fetch still listed for a
+// key keeps its result: a fetch every caller left that ends after a newer
+// one would otherwise overwrite the newer value with older data.
+func TestLeftFetchNeverOverwrites(t *testing.T) {
+	c := New(NonEmpty[int])
+	started, release := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	left := make(chan error, 1)
+	go func() {
+		_, err := c.GetOrFetch(ctx, "k", func(context.Context) ([]int, error) {
+			close(started)
+			<-release
+			return []int{1}, nil
+		})
+		left <- err
+	}()
+	<-started
+	cancel()
+	if err := <-left; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the leaving caller got %v, want context.Canceled", err)
+	}
+	if got, called := fetch(t, c, "k", []int{2}); !called || !slices.Equal(got, []int{2}) {
+		t.Fatalf("the newer fetch = %v (ran %v), want [2] from its own fn", got, called)
+	}
+	close(release)
+	if err := c.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.entries["k"]; e == nil || !slices.Equal(e.value, []int{2}) {
+		t.Errorf("kept value after the left fetch ended = %v, want [2]", e)
+	}
+}
