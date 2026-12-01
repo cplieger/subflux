@@ -50,19 +50,25 @@ func FuzzDecode_secretNeverMarked(f *testing.F) {
 }
 
 // hasMarkedScalar reports a PlainTag scalar beneath n, following aliases;
-// value "" matches any text.
+// value "" matches any text. An alias can name its own ancestor (`&a` on a
+// mapping holding `*a`), so each node is walked once.
 func hasMarkedScalar(n *yaml.Node, value string) bool {
-	if n == nil {
+	return markedBelow(n, value, map[*yaml.Node]bool{})
+}
+
+func markedBelow(n *yaml.Node, value string, seen map[*yaml.Node]bool) bool {
+	if n == nil || seen[n] {
 		return false
 	}
+	seen[n] = true
 	if n.Kind == yaml.AliasNode {
-		return hasMarkedScalar(n.Alias, value)
+		return markedBelow(n.Alias, value, seen)
 	}
 	if n.Kind == yaml.ScalarNode && n.Tag == PlainTag && (value == "" || n.Value == value) {
 		return true
 	}
 	for _, c := range n.Content {
-		if hasMarkedScalar(c, value) {
+		if markedBelow(c, value, seen) {
 			return true
 		}
 	}
