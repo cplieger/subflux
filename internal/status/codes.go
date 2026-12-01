@@ -5,8 +5,8 @@ import "github.com/cplieger/go/httpwire"
 const jobNotOwned = "ErrJobNotOwned"
 
 // Owner maps every sentinel the job calls the API makes (Keyed, Begin, Get,
-// Cancel) return to the code the API answers for it, but ErrJobNotOwned:
-// CancelOwner answers that one, so only jobs.cancel declares job_not_owned.
+// Cancel) return to the code the API answers for it, but ErrJobNotOwned, the
+// one sentinel CancelOwner answers.
 var Owner = &httpwire.Owner{
 	Name: "status",
 	Sentinels: map[string]error{
@@ -29,8 +29,7 @@ var Owner = &httpwire.Owner{
 	},
 }
 
-// CancelOwner answers Cancel's ErrJobNotOwned; jobs.cancel lists it after
-// Owner.
+// CancelOwner answers Cancel's ErrJobNotOwned.
 var CancelOwner = &httpwire.Owner{
 	Name:      "status.cancel",
 	Sentinels: map[string]error{jobNotOwned: ErrJobNotOwned},
