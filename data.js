@@ -1,6 +1,6 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795561920429,
-  "repoUrl": "https://github.com/cplieger/subflux",
+  "lastUpdate": 1796166882533,
+  "repoUrl": "https://github.com/cplieger/ci",
   "entries": {
     "Benchmark": [
       {
@@ -32956,6 +32956,910 @@ window.BENCHMARK_DATA = {
             "name": "BenchmarkWorstCaseAtTheClamp/ma_",
             "value": 2825878,
             "range": "± 14825",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "tribble-trouble[bot]",
+            "username": "tribble-trouble[bot]",
+            "email": "338123824+tribble-trouble[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "4df9f5ca9ba20dac638a228f854196891cb50a91",
+          "message": "chore(deps): update cplieger/ci digest to c135e35 (#1284)\n\nCo-authored-by: tribble-trouble[bot] <338123824+tribble-trouble[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-01T19:28:16Z",
+          "url": "https://github.com/cplieger/ci/commit/4df9f5ca9ba20dac638a228f854196891cb50a91"
+        },
+        "date": 1796166882095,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "BenchmarkActivatePolicyChange - B/op",
+            "value": 1489847744,
+            "range": "± 85812",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkActivatePolicyChange - allocs/op",
+            "value": 19268232.5,
+            "range": "± 788.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkActivatePolicyChange",
+            "value": 3326964816,
+            "range": "± 116884353",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFirefly - B/op",
+            "value": 569367.5,
+            "range": "± 510",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFirefly - allocs/op",
+            "value": 3910,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFirefly",
+            "value": 835778.5,
+            "range": "± 22987",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFuturamaSeason - B/op",
+            "value": 6292539.5,
+            "range": "± 5598.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFuturamaSeason - allocs/op",
+            "value": 51645,
+            "range": "± 1.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkAssignFuturamaSeason",
+            "value": 15212752.5,
+            "range": "± 179500.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/after_the_advance - B/op",
+            "value": 16,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/after_the_advance - allocs/op",
+            "value": 2,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/after_the_advance",
+            "value": 19454,
+            "range": "± 97",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/before_the_advance - B/op",
+            "value": 2284486,
+            "range": "± 3.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/before_the_advance - allocs/op",
+            "value": 50,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkChangesQuietAfterBurst/before_the_advance",
+            "value": 955723.5,
+            "range": "± 33874.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/16MiB - B/op",
+            "value": 169793576,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/16MiB - allocs/op",
+            "value": 426139,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/16MiB",
+            "value": 363291551,
+            "range": "± 13133707.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/1MiB - B/op",
+            "value": 9749949,
+            "range": "± 60.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/1MiB - allocs/op",
+            "value": 26802,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/1MiB",
+            "value": 22279105.5,
+            "range": "± 438359",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/4MiB - B/op",
+            "value": 41815616,
+            "range": "± 8.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/4MiB - allocs/op",
+            "value": 106768,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCleanSize/4MiB",
+            "value": 90220558.5,
+            "range": "± 3610958",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/16_concurrent - B/op",
+            "value": 117803688.5,
+            "range": "± 9153.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/16_concurrent - allocs/op",
+            "value": 4148,
+            "range": "± 36",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/16_concurrent",
+            "value": 145623682,
+            "range": "± 52511062",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/1_concurrent - B/op",
+            "value": 7371790.5,
+            "range": "± 646.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/1_concurrent - allocs/op",
+            "value": 315,
+            "range": "± 1.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCountCommit/1_concurrent",
+            "value": 31185878,
+            "range": "± 11741538",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Asymmetric_5000x50000 - B/op",
+            "value": 8680.5,
+            "range": "± 4430.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Asymmetric_5000x50000 - allocs/op",
+            "value": 5,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Asymmetric_5000x50000",
+            "value": 3270730,
+            "range": "± 84535.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Long_100000 - B/op",
+            "value": 77775.5,
+            "range": "± 80661",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Long_100000 - allocs/op",
+            "value": 5,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Long_100000",
+            "value": 14516712.5,
+            "range": "± 308142",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Medium_10000 - B/op",
+            "value": 1096.5,
+            "range": "± 1021.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Medium_10000 - allocs/op",
+            "value": 5,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Medium_10000",
+            "value": 1550910,
+            "range": "± 41881",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Short_1000 - B/op",
+            "value": 104.5,
+            "range": "± 7",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Short_1000 - allocs/op",
+            "value": 5,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkCrossCorrelateEdges/Short_1000",
+            "value": 102004,
+            "range": "± 3719",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkDetectorLLR - B/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkDetectorLLR - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkDetectorLLR",
+            "value": 948.35,
+            "range": "± 6.2",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/1024 - B/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/1024 - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/1024",
+            "value": 13676,
+            "range": "± 126",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/256 - B/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/256 - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/256",
+            "value": 2941.5,
+            "range": "± 20.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/4096 - B/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/4096 - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkFFT/4096",
+            "value": 65661.5,
+            "range": "± 362",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkGetOrFetch - B/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkGetOrFetch - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkGetOrFetch",
+            "value": 85.775,
+            "range": "± 11.555",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkItemsPage - B/op",
+            "value": 5149369,
+            "range": "± 1072",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkItemsPage - allocs/op",
+            "value": 75602,
+            "range": "± 7",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkItemsPage",
+            "value": 9764789.5,
+            "range": "± 503168.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkLogTrim - B/op",
+            "value": 73938,
+            "range": "± 494",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkLogTrim - allocs/op",
+            "value": 349.5,
+            "range": "± 2",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkLogTrim",
+            "value": 16032363.5,
+            "range": "± 8499349.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParse - B/op",
+            "value": 3771823,
+            "range": "± 182700",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParse - allocs/op",
+            "value": 220358,
+            "range": "± 893.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParse",
+            "value": 305821960.5,
+            "range": "± 1551992",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/-x - B/op",
+            "value": 78478.5,
+            "range": "± 4136.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/-x - allocs/op",
+            "value": 1086,
+            "range": "± 1",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/-x",
+            "value": 39551109,
+            "range": "± 1694743",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/Special. - B/op",
+            "value": 12323,
+            "range": "± 887",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/Special. - allocs/op",
+            "value": 363,
+            "range": "± 1",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/Special.",
+            "value": 3977464,
+            "range": "± 87786.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/[a - B/op",
+            "value": 42010.5,
+            "range": "± 957.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/[a - allocs/op",
+            "value": 299,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/[a",
+            "value": 4253937,
+            "range": "± 25673",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/a- - B/op",
+            "value": 80673.5,
+            "range": "± 4371.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/a- - allocs/op",
+            "value": 1084.5,
+            "range": "± 1",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/a-",
+            "value": 39477576,
+            "range": "± 1433095.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/ma - B/op",
+            "value": 43015.5,
+            "range": "± 2325",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/ma - allocs/op",
+            "value": 301,
+            "range": "± 1.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/ma",
+            "value": 8516558,
+            "range": "± 66832",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/www. - B/op",
+            "value": 20754.5,
+            "range": "± 585",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/www. - allocs/op",
+            "value": 298,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkParseWorstCase/www.",
+            "value": 4195737,
+            "range": "± 152922",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPruneFailures - B/op",
+            "value": 66793757,
+            "range": "± 18266",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPruneFailures - allocs/op",
+            "value": 809233.5,
+            "range": "± 19.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPruneFailures",
+            "value": 123752347.5,
+            "range": "± 22809757",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPublishFailures - B/op",
+            "value": 21261,
+            "range": "± 319.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPublishFailures - allocs/op",
+            "value": 170,
+            "range": "± 3.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkPublishFailures",
+            "value": 16429104.5,
+            "range": "± 5028735",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_1_item - B/op",
+            "value": 84334.5,
+            "range": "± 847",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_1_item - allocs/op",
+            "value": 608,
+            "range": "± 1",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_1_item",
+            "value": 458044.5,
+            "range": "± 219189",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_2000_items - B/op",
+            "value": 25693138.5,
+            "range": "± 5076",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_2000_items - allocs/op",
+            "value": 254940,
+            "range": "± 10",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/lock_toggle_2000_items",
+            "value": 62292081.5,
+            "range": "± 19428569.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/recount_2000_items - B/op",
+            "value": 26762051.5,
+            "range": "± 4341",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/recount_2000_items - allocs/op",
+            "value": 285441.5,
+            "range": "± 8",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkRecountLargestRoot/recount_2000_items",
+            "value": 57390321.5,
+            "range": "± 874108",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSignInBurst - B/op",
+            "value": 323248,
+            "range": "± 993",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSignInBurst - allocs/op",
+            "value": 4730,
+            "range": "± 6.5",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSignInBurst",
+            "value": 56680138,
+            "range": "± 18207146.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSince20000Changes - B/op",
+            "value": 5594291.5,
+            "range": "± 30",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSince20000Changes - allocs/op",
+            "value": 140555,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSince20000Changes",
+            "value": 6360257.5,
+            "range": "± 110557",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSingleRowCommit - B/op",
+            "value": 13793,
+            "range": "± 15.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSingleRowCommit - allocs/op",
+            "value": 114,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSingleRowCommit",
+            "value": 207842,
+            "range": "± 75720.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSweep - B/op",
+            "value": 0,
+            "range": "± 10.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSweep - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkSweep",
+            "value": 4536435.5,
+            "range": "± 19563.5",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkViewDuringBackup - B/op",
+            "value": 2273250616,
+            "range": "± 69364012",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkViewDuringBackup - allocs/op",
+            "value": 29459932.5,
+            "range": "± 1601208",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkViewDuringBackup",
+            "value": 1422336536,
+            "range": "± 118185068",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a - B/op",
+            "value": 276,
+            "range": "± 203.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a",
+            "value": 4311148,
+            "range": "± 202379",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a#01 - B/op",
+            "value": 643,
+            "range": "± 621.5",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a#01 - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/a#01",
+            "value": 12819628,
+            "range": "± 568506",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ab - B/op",
+            "value": 78,
+            "range": "± 105",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ab - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ab",
+            "value": 2225651.5,
+            "range": "± 102658",
+            "unit": "ns/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ma_ - B/op",
+            "value": 10,
+            "range": "± 110",
+            "unit": "B/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ma_ - allocs/op",
+            "value": 0,
+            "range": "± 0",
+            "unit": "allocs/op",
+            "extra": "10 samples, median"
+          },
+          {
+            "name": "BenchmarkWorstCaseAtTheClamp/ma_",
+            "value": 2189992.5,
+            "range": "± 50979",
             "unit": "ns/op",
             "extra": "10 samples, median"
           }
