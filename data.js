@@ -1,6 +1,6 @@
 window.BENCHMARK_DATA = {
   "lastUpdate": 1796166882533,
-  "repoUrl": "https://github.com/cplieger/ci",
+  "repoUrl": "https://github.com/cplieger/subflux",
   "entries": {
     "Benchmark": [
       {
@@ -32964,19 +32964,19 @@ window.BENCHMARK_DATA = {
       {
         "commit": {
           "author": {
-            "name": "tribble-trouble[bot]",
-            "username": "tribble-trouble[bot]",
-            "email": "338123824+tribble-trouble[bot]@users.noreply.github.com"
+            "name": "Christopher Plieger",
+            "username": "cplieger",
+            "email": "917744+cplieger@users.noreply.github.com"
           },
           "committer": {
             "name": "GitHub",
             "username": "web-flow",
             "email": "noreply@github.com"
           },
-          "id": "4df9f5ca9ba20dac638a228f854196891cb50a91",
-          "message": "chore(deps): update cplieger/ci digest to c135e35 (#1284)\n\nCo-authored-by: tribble-trouble[bot] <338123824+tribble-trouble[bot]@users.noreply.github.com>",
-          "timestamp": "2026-12-01T19:28:16Z",
-          "url": "https://github.com/cplieger/ci/commit/4df9f5ca9ba20dac638a228f854196891cb50a91"
+          "id": "156a0885bda44fc6f27df9159a2dd4230dee8d29",
+          "message": "fix: stop an abandoned fetch overwriting a newer cached lookup (#1731)\n\n## Release note\n\nFixed: an abandoned provider lookup that finished late could replace a newer cached result with older data for up to 6 hours.",
+          "timestamp": "2026-12-01T12:33:06Z",
+          "url": "https://github.com/cplieger/subflux/commit/156a0885bda44fc6f27df9159a2dd4230dee8d29"
         },
         "date": 1796166882095,
         "tool": "customSmallerIsBetter",
