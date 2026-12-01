@@ -12,20 +12,20 @@ Sign-in attempts are rate-limited. One client address may fail 10 times in 15 mi
 
 ## The first admin account
 
-Until the first account exists, subflux writes a one-time setup token to its log at every start, valid for 24 hours:
+Until the first account exists, subflux logs this line at every start:
 
 ```text
-accounts: no account exists yet; open subflux to set one up. Setting up from a hostname? add it to server.allowed_hosts, or paste this token
+accounts: no account exists yet; to set one up, open subflux from your network at its IP address or a name in server.allowed_hosts, or run `subflux setup-token` and paste the token it prints
 ```
 
-Run `docker logs subflux` to read it, or `docker exec subflux subflux setup-token` for a fresh one. The setup page needs no token when both of these hold:
+The log never carries the token itself, because logs often leave the machine, to a log collector for example. Run `docker exec subflux subflux setup-token` to get one. It prints a one-time token, valid for 24 hours, and a new one voids the last. The setup page needs no token when both of these hold:
 
 - the browser connects to subflux directly, not through a proxy, from a loopback or private address (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) that is not one of the host's own forwarders, such as Docker's bridge gateway;
 - the address in the browser's bar is an IP address, `localhost`, or a host name listed in `server.allowed_hosts`.
 
 A request through a proxy listed in `server.trusted_proxies` always needs the token, whatever client address the proxy forwards, since subflux cannot check what sits in front of that proxy: if you first open subflux through your own reverse proxy, paste the token once. A request from an address under which the host relays other machines' connections, such as a container runtime's gateway, a tunnel's endpoint or a router, needs the token too, and so does every request while subflux cannot read the host's routes.
 
-So `http://192.0.2.10:8374` from your network needs no token, while `http://nas.lan:8374` asks for it until you add `nas.lan` to `server.allowed_hosts` or paste the token. This stops a malicious web page from creating the admin account through DNS rebinding: such a page makes its own host name resolve to subflux's address, so its requests carry that name, which is not on your list. While the `server` section of `config.yaml` does not load, every client needs the token.
+So `http://192.0.2.10:8374` from your network needs no token, while `http://nas.lan:8374` asks for it until you add `nas.lan` to `server.allowed_hosts` or paste a token from `subflux setup-token`. This stops a malicious web page from creating the admin account through DNS rebinding: such a page makes its own host name resolve to subflux's address, so its requests carry that name, which is not on your list. While the `server` section of `config.yaml` does not load, every client needs the token.
 
 ## What subflux checks
 
@@ -93,7 +93,7 @@ subflux is built for your own network. If you expose it to the internet anyway:
 
 - **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
 - **List the proxy in `server.trusted_proxies` before exposing it**, and set `server.allowed_hosts` to the public host name.
-- **Create the admin account before you expose it.** Until one exists, a visitor with the setup token from the log can create it, and the token never leaves the log.
+- **Create the admin account before you expose it.** Until one exists, a visitor with a setup token can create it, and only `subflux setup-token`, run on the host, prints one.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.

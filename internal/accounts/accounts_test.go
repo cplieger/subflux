@@ -531,7 +531,9 @@ func TestBypassReadsBootOnly(t *testing.T) {
 	}
 }
 
-func TestSetupTokenLoggedWhenNoUser(t *testing.T) {
+// TestSetupLoggedWhenNoUser pins FB18: the first-start line says how to set
+// up and carries no token, since a log can leave the host.
+func TestSetupLoggedWhenNoUser(t *testing.T) {
 	t.Run("no user", func(t *testing.T) {
 		logger, rec := capture.New()
 		e := newEnv()
@@ -545,28 +547,26 @@ func TestSetupTokenLoggedWhenNoUser(t *testing.T) {
 		defer func() { _ = s.shutdown(context.Background()) }()
 		var found bool
 		for _, r := range rec.Records() {
-			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "server.allowed_hosts") {
+			r.Attrs(func(a slog.Attr) bool {
+				if strings.Contains(strings.ToLower(a.Key), "token") {
+					t.Errorf("%q logs attribute %s", r.Message, a.Key)
+				}
+				return true
+			})
+			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "`subflux setup-token`") {
 				continue
 			}
 			found = true
-			attrs := map[string]string{}
-			r.Attrs(func(a slog.Attr) bool {
-				attrs[a.Key] = a.Value.String()
-				return true
-			})
-			if attrs["setup_token"] == "" {
-				t.Error("the WARN line carries no setup token")
-			}
-			if _, err := time.Parse(time.RFC3339, attrs["expires"]); err != nil {
-				t.Errorf("expires = %q, want an RFC 3339 time", attrs["expires"])
-			}
-			state, err := s.account.State(t.Context())
-			if err != nil || !state.SetupRequired {
-				t.Errorf("State = %+v, %v; want setup required", state, err)
+			if r.NumAttrs() != 0 {
+				t.Errorf("the setup line carries %d attributes, want none", r.NumAttrs())
 			}
 		}
 		if !found {
-			t.Errorf("no WARN line names server.allowed_hosts beside a token: %v", rec.Records())
+			t.Errorf("no WARN line names `subflux setup-token`: %v", rec.Records())
+		}
+		state, err := s.account.State(t.Context())
+		if err != nil || !state.SetupRequired {
+			t.Errorf("State = %+v, %v; want setup required", state, err)
 		}
 	})
 	t.Run("a user exists", func(t *testing.T) {

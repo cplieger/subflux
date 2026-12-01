@@ -83,7 +83,7 @@ services:
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder Sonarr and Radarr show under Settings, then Media Management. If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
 4. From another device on your network, open the host's address on port 8374 in a browser, for example `http://192.0.2.10:8374`.
-5. Create the admin account. Opened at a host name instead, such as `http://nas.lan:8374`, through a reverse proxy, or from outside your network, the page asks for the setup token that `docker logs subflux` shows.
+5. Create the admin account. Opened at a host name instead, such as `http://nas.lan:8374`, through a reverse proxy, or from outside your network, the page asks for a setup token: run `docker exec subflux subflux setup-token` and paste the token it prints.
 6. In the setup wizard, enter Sonarr's address as you open it from another device, not `localhost`, and the API key from the General page of Sonarr's Settings. Do the same for Radarr.
 7. Enter the right-hand paths from step 2 as media roots, pick your subtitle sites and languages, then click **Finish**.
 
@@ -133,7 +133,7 @@ Every other setting, the command line and environment references in `config.yaml
 
 ## Security
 
-Create the admin account right after the first start. Until one exists, a browser on your own network that connects directly at an IP address creates it, and any other visitor, one coming through your reverse proxy included, needs the one-time setup token subflux writes to `docker logs subflux`. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` before you expose subflux: until then, setup through a proxy that adds no `X-Forwarded-For` header looks like a direct visit from your network and needs no token. Keep port 8374 on your own network, or put the proxy with HTTPS in front of it and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+Create the admin account right after the first start. Until one exists, a browser on your own network that connects directly at an IP address creates it, and any other visitor, one coming through your reverse proxy included, needs a one-time setup token from `docker exec subflux subflux setup-token`. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` before you expose subflux: until then, setup through a proxy that adds no `X-Forwarded-For` header looks like a direct visit from your network and needs no token. Keep port 8374 on your own network, or put the proxy with HTTPS in front of it and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 
