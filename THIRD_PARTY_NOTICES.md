@@ -835,7 +835,7 @@ property of their respective owners.
 
 ## Release-name patterns
 
-<https://github.com/Sonarr/Sonarr>, <https://github.com/Radarr/Radarr> and <https://github.com/TRaSH-Guides/Guides>, at the commits `internal/release/patterns_source.go` pins
+<https://github.com/Sonarr/Sonarr>, <https://github.com/Radarr/Radarr> and <https://github.com/TRaSH-Guides/Guides>, at the commits the header of `internal/release/patterns_gen.go` records
 
 ### Code included
 

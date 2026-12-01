@@ -1,17 +1,17 @@
 {
   "version": 1,
   "upstreams": {
-    "trash": {
+    "trash-guides": {
       "repo": "TRaSH-Guides/Guides",
-      "pin": "trashCommit"
+      "branch": "master"
     },
     "sonarr": {
       "repo": "Sonarr/Sonarr",
-      "pin": "sonarrCommit"
+      "branch": "develop"
     },
     "radarr": {
       "repo": "Radarr/Radarr",
-      "pin": "radarrCommit"
+      "branch": "develop"
     }
   },
   "symbols": [

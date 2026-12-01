@@ -89,10 +89,12 @@ func providertestRule(module string) importRule {
 	return importRule{imported: module + "/internal/provider/providertest", production: true}
 }
 
-// execRule keeps child processes behind the one ffmpeg runner, which owns
-// their deadlines, output caps and stderr bound.
+// execRule keeps the service's child processes behind the one ffmpeg
+// runner, which owns their deadlines, output caps and stderr bound.
+// release-patterns, which the image never ships, runs the go toolchain to
+// re-record labels.json against regenerated patterns.
 func execRule(module string) importRule {
-	return importRule{imported: "os/exec", allowed: []string{module + "/internal/subsync/ffmpeg"}, production: true}
+	return importRule{imported: "os/exec", allowed: []string{module + "/internal/subsync/ffmpeg", module + "/cmd/release-patterns"}, production: true}
 }
 
 // sysRule keeps raw system calls in the one writer of files beside videos,
@@ -217,6 +219,12 @@ func TestConfinementChecker(t *testing.T) {
 		}
 		if got := execRule(fixture).violation(fixture+"/internal/subsync/ffmpeg", "os/exec"); got != "" {
 			t.Errorf("the runner may not run a child process: %s", got)
+		}
+		if got := execRule(fixture).violation(fixture+"/cmd/release-patterns", "os/exec"); got != "" {
+			t.Errorf("release-patterns may not run the go toolchain: %s", got)
+		}
+		if execRule(fixture).violation(fixture+"/cmd/subflux", "os/exec") == "" {
+			t.Error("the service binary may run a child process")
 		}
 		if sysRule(fixture).violation(fixture+"/internal/statedb", "golang.org/x/sys/unix") == "" {
 			t.Error("statedb may make a raw system call")

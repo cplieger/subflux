@@ -10,19 +10,21 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
 const (
-	fixturePin  = "1111111111111111111111111111111111111111"
-	fixtureRepo = "Arr/Arr"
-	trashRepo   = "Trash/Guides"
-	parserPath  = "src/Parser/QualityParser.cs"
-	enumPath    = "src/Qualities/QualitySource.cs"
-	cfPath      = "docs/json/sonarr/cf/amzn.json"
-	cfTrashID   = "d660701077794679fd59e8bdf4ce3a29"
-	fixtureTest = "src/Test/QualityParserFixture.cs"
+	fixtureRecorded = "1111111111111111111111111111111111111111"
+	fixtureRepo     = "Arr/Arr"
+	trashRepo       = "Trash/Guides"
+	parserPath      = "src/Parser/QualityParser.cs"
+	enumPath        = "src/Qualities/QualitySource.cs"
+	cfPath          = "docs/json/sonarr/cf/amzn.json"
+	cfTrashID       = "d660701077794679fd59e8bdf4ce3a29"
+	fixtureTest     = "src/Test/QualityParserFixture.cs"
 )
 
 // fixtureParser is a QualityParser.cs in the arrs' shape: a free-spacing
@@ -95,8 +97,8 @@ func fixtureManifest() map[string]any {
 	return map[string]any{
 		"version": 1,
 		"upstreams": map[string]any{
-			"trash":  map[string]any{"repo": trashRepo, "pin": "trashCommit"},
-			"sonarr": map[string]any{"repo": fixtureRepo, "pin": "sonarrCommit"},
+			"trash-guides": map[string]any{"repo": trashRepo, "branch": "master"},
+			"sonarr":       map[string]any{"repo": fixtureRepo, "branch": "develop"},
 		},
 		"symbols": []any{
 			map[string]any{
@@ -125,14 +127,23 @@ func fixtureManifest() map[string]any {
 }
 
 // fixture is one fake upstream and one package directory to generate into.
+// files hold every commit's content; atHead overrides it at fixtureHead,
+// where an empty body is a deleted file.
 type fixture struct {
 	dir      string
 	files    map[string]string // "<repo>/<path>" -> body
+	atHead   map[string]string
 	statuses map[string]int
+	heads    map[string]string // repo -> the commit its branch names
 	manifest map[string]any
-	pins     map[string]string
-	extra    string // an override no entry names
+	recorded map[string]string // repo -> the commit patterns_gen.go records
+	extra    string            // an override no entry names
+	mu       sync.Mutex
+	apiAuth  []string
+	rawAuth  []string
 }
+
+const fixtureHead = "3333333333333333333333333333333333333333"
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
@@ -144,25 +155,47 @@ func newFixture(t *testing.T) *fixture {
 			trashRepo + "/" + cfPath:        fixtureCF,
 			fixtureRepo + "/" + fixtureTest: fixtureTests,
 		},
+		atHead:   map[string]string{},
 		statuses: map[string]int{},
+		heads:    map[string]string{fixtureRepo: fixtureHead, trashRepo: fixtureHead},
 		manifest: fixtureManifest(),
-		pins:     map[string]string{"trashCommit": fixturePin, "sonarrCommit": fixturePin},
+		recorded: map[string]string{fixtureRepo: fixtureRecorded, trashRepo: fixtureRecorded},
 	}
+}
+
+func (f *fixture) body(repo, ref, p string) (string, bool) {
+	key := repo + "/" + p
+	if ref == fixtureHead {
+		if body, ok := f.atHead[key]; ok {
+			return body, body != ""
+		}
+	}
+	body, ok := f.files[key]
+	return body, ok
 }
 
 func (f *fixture) serve(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/repos/"); ok {
-			f.list(w, rest)
+			f.apiAuth = append(f.apiAuth, r.Header.Get("Authorization"))
+			f.api(w, r, rest)
 			return
 		}
-		key := strings.Replace(strings.TrimPrefix(r.URL.Path, "/raw/"), "/"+fixturePin+"/", "/", 1)
-		if code := f.statuses[key]; code != 0 {
+		f.rawAuth = append(f.rawAuth, r.Header.Get("Authorization"))
+		parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/raw/"), "/", 4)
+		if len(parts) < 4 {
+			http.NotFound(w, r)
+			return
+		}
+		repo := parts[0] + "/" + parts[1]
+		if code := f.statuses[repo+"/"+parts[3]]; code != 0 {
 			w.WriteHeader(code)
 			return
 		}
-		body, ok := f.files[key]
+		body, ok := f.body(repo, parts[2], parts[3])
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -173,34 +206,54 @@ func (f *fixture) serve(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// list answers the contents API for one directory.
-func (f *fixture) list(w http.ResponseWriter, rest string) {
+// api answers git/ref/heads/<branch> with the repository's head, whatever the
+// branch, and the contents API for one directory.
+func (f *fixture) api(w http.ResponseWriter, r *http.Request, rest string) {
+	if repo, branch, ok := strings.Cut(rest, "/git/ref/heads/"); ok {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ref": "refs/heads/" + branch, "object": map[string]string{"sha": f.heads[repo], "type": "commit"},
+		})
+		return
+	}
 	repo, dir, _ := strings.Cut(rest, "/contents/")
-	type entry struct{ Path, Type string }
-	var entries []entry
+	ref := r.URL.Query().Get("ref")
+	entries := []dirEntry{}
 	for key := range f.files {
 		p, ok := strings.CutPrefix(key, repo+"/")
-		if ok && path.Dir(p) == dir {
-			entries = append(entries, entry{Path: p, Type: "file"})
+		if body, live := f.body(repo, ref, p); ok && live && path.Dir(p) == dir {
+			entries = append(entries, dirEntry{Path: p, Type: "file", SHA: patternSHA256(body)[:40]})
+		}
+	}
+	for key, body := range f.atHead {
+		p, ok := strings.CutPrefix(key, repo+"/")
+		if _, base := f.files[key]; ok && !base && body != "" && ref == fixtureHead && path.Dir(p) == dir {
+			entries = append(entries, dirEntry{Path: p, Type: "file", SHA: patternSHA256(body)[:40]})
 		}
 	}
 	_ = json.NewEncoder(w).Encode(entries)
 }
 
+// recordedHeader is the header patterns_gen.go records commits in.
+func recordedHeader(commits map[string]string) string {
+	var b strings.Builder
+	b.WriteString("// Code generated by release-patterns generate; DO NOT EDIT.\n\n" + recordHeader + "\n")
+	for _, repo := range slices.Sorted(maps.Keys(commits)) {
+		b.WriteString("//   - " + repo + " " + commits[repo] + "\n")
+	}
+	return b.String() + "\npackage release\n"
+}
+
+// write writes the package directory, with a patterns_gen.go that holds only
+// the header recording f.recorded.
 func (f *fixture) write(t *testing.T) {
 	t.Helper()
 	b, err := json.Marshal(f.manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var src strings.Builder
-	src.WriteString("package release\n\n")
-	for _, name := range []string{"trashCommit", "sonarrCommit"} {
-		src.WriteString("const " + name + " = \"" + f.pins[name] + "\"\n")
-	}
 	files := map[string]string{
 		manifestFile: string(b),
-		sourceFile:   src.String(),
+		generated:    recordedHeader(f.recorded),
 		typesFile:    "package release\n\ntype Source uint8\n\nconst (\n\tSourceUnknown Source = iota\n\tBluRay\n\tWebDL\n)\n",
 		overrideFile: fixtureOverrides(f.extra),
 	}
@@ -289,7 +342,13 @@ func TestImportRefusesDrift(t *testing.T) {
 		change func(*fixture)
 		want   string
 	}{
-		{"pin not 40 hex", func(f *fixture) { f.pins["sonarrCommit"] = "develop" }, `pin "develop" is not a 40-hex commit`},
+		{"a recorded commit missing", func(f *fixture) { delete(f.recorded, fixtureRepo) }, "records no commit of " + fixtureRepo},
+		{"a recorded repository not imported", func(f *fixture) { f.recorded["Other/Repo"] = fixtureRecorded }, "records Other/Repo, which the manifest does not import"},
+		{"a recorded commit not 40 hex", func(f *fixture) { f.recorded[trashRepo] = "master" }, `header line "//   - ` + trashRepo + ` master" is not "//   - <owner>/<repo> <commit>" with a 40-hex commit`},
+		{"two upstreams for one repository", func(f *fixture) {
+			f.manifest["upstreams"].(map[string]any)["other"] = map[string]any{"repo": fixtureRepo, "branch": "main"}
+		}, "both name " + fixtureRepo},
+		{"no trash-guides upstream", func(f *fixture) { delete(f.manifest["upstreams"].(map[string]any), "trash-guides") }, "no trash-guides upstream"},
 		{"fetch not 200", func(f *fixture) { f.statuses[fixtureRepo+"/"+enumPath] = http.StatusBadGateway }, "status 502"},
 		{"cf path missing", func(f *fixture) { delete(f.files, trashRepo+"/"+cfPath) }, "streaming/amzn: " + cfPath + " missing"},
 		{"cf path moved", func(f *fixture) {

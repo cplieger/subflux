@@ -115,17 +115,26 @@ func (u *upstream) dir(ctx context.Context, repo, ref, path string) ([]string, e
 	return files, nil
 }
 
-// head resolves branch to its commit.
+// head resolves branch to its commit. git/ref/ answers one exact ref, where
+// commits/ also takes a tag or a SHA prefix:
+// https://docs.github.com/en/rest/git/refs#get-a-reference
 func (u *upstream) head(ctx context.Context, repo, branch string) (string, error) {
-	b, err := u.get(ctx, u.apiBase+"/repos/"+repo+"/commits/"+url.PathEscape(branch), "application/vnd.github.sha")
+	b, err := u.get(ctx, u.apiBase+"/repos/"+repo+"/git/ref/heads/"+branch, "application/vnd.github+json")
 	if err != nil {
 		return "", err
 	}
-	sha := strings.TrimSpace(string(b))
-	if !commitHex.MatchString(sha) {
-		return "", fmt.Errorf("%s %s: head %q is not a 40-hex commit", repo, branch, textsafe.SanitizeSingleLineBounded(sha, 80))
+	var ref struct {
+		Object struct {
+			SHA string `json:"sha"`
+		} `json:"object"`
 	}
-	return sha, nil
+	if err := json.Unmarshal(b, &ref); err != nil {
+		return "", fmt.Errorf("%s %s head: %w", repo, branch, err)
+	}
+	if !commitHex.MatchString(ref.Object.SHA) {
+		return "", fmt.Errorf("%s %s: head %q is not a 40-hex commit", repo, branch, textsafe.SanitizeSingleLineBounded(ref.Object.SHA, 80))
+	}
+	return ref.Object.SHA, nil
 }
 
 func (u *upstream) cached(ctx context.Context, link, accept string) ([]byte, error) {
@@ -143,14 +152,14 @@ func (u *upstream) cached(ctx context.Context, link, accept string) ([]byte, err
 // get reads link, which is always the -raw or -api base joined with a
 // manifest path and a commit or branch; the operator picks the bases.
 func (u *upstream) get(ctx context.Context, link, accept string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, http.NoBody) //nolint:gosec // G704: see get's doc
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, http.NoBody)
 	if err != nil {
 		return nil, err
 	}
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
-	resp, err := u.client.Do(req) //nolint:gosec // G704: see get's doc
+	resp, err := u.client.Do(req)
 	if err != nil {
 		return nil, err
 	}

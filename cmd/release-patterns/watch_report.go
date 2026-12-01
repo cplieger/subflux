@@ -10,15 +10,15 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // report is what changed under one key between two commits, rendered.
 type report struct {
-	key      watchKey
 	title    string
 	labels   []string
 	intro    string
-	file     string // the watched file's link, for a logic key
+	file     string // the watched file as a code span, for a logic key
 	why      string
 	footer   string
 	sections []string
@@ -26,32 +26,38 @@ type report struct {
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
 
-// maxBodyRunes stays under GitHub's 65,536-character issue body.
-const maxBodyRunes = 60000
+// maxBodyRunes leaves room within maxIssueRunes for the compare link and the
+// marker ci writes around a notice's body.
+const maxBodyRunes = maxIssueRunes - 512
 
-// body renders the issue over since..head; the marker is its last line.
-func (r *report) body(w *watcher, since, head string) string {
-	var b strings.Builder
-	b.WriteString(r.intro + "\n\n")
+// body renders the notice; ci adds the compare link above it. Sections that
+// would take it past maxBodyRunes are left out whole, so no cut leaves a
+// code block open.
+func (r *report) body() string {
+	var head strings.Builder
+	head.WriteString(r.intro + "\n\n")
 	if r.file != "" {
-		b.WriteString("- File: " + r.file + "\n")
+		head.WriteString("- File: " + r.file + "\n")
 	}
-	b.WriteString("- Changes: " + w.compareLink(r.key.upstream, since, head) + "\n")
 	if r.why != "" {
-		b.WriteString("- Why it is watched: " + r.why + "\n")
+		head.WriteString("- Why it is watched: " + r.why + "\n")
 	}
-	b.WriteString("\n")
-	if r.empty() {
-		b.WriteString("Net of these commits, nothing watched differs from " + since[:7] + ".")
-	} else {
-		b.WriteString(strings.Join(r.sections, "\n\n"))
+	tail := "\n\n" + r.footer + "\n"
+	budget := maxBodyRunes - utf8.RuneCountInString(head.String()) - utf8.RuneCountInString(tail) - 200
+	var kept []string
+	for _, s := range r.sections {
+		n := utf8.RuneCountInString(s) + 2
+		if n > budget {
+			break
+		}
+		kept = append(kept, s)
+		budget -= n
 	}
-	b.WriteString("\n\n" + r.footer)
-	text := b.String()
-	if runes := []rune(text); len(runes) > maxBodyRunes {
-		text = string(runes[:maxBodyRunes]) + "\n\n(Cut here; the compare link lists every change.)"
+	text := head.String() + "\n" + strings.Join(kept, "\n\n")
+	if left := len(r.sections) - len(kept); left > 0 {
+		text += fmt.Sprintf("\n\n%d more changes are too long to list here; the compare link shows them.", left)
 	}
-	return text + "\n\n" + marker(r.key.key, since, head) + "\n"
+	return text + tail
 }
 
 func (w *watcher) report(ctx context.Context, k watchKey, from, to string) (*report, error) {
@@ -61,13 +67,9 @@ func (w *watcher) report(ctx context.Context, k watchKey, from, to string) (*rep
 	return w.cfReport(ctx, k, from, to)
 }
 
-func (w *watcher) compareLink(upstream, from, to string) string {
-	return "[" + from[:7] + "..." + to[:7] + "](https://github.com/" + w.repos[upstream] + "/compare/" + from + "..." + to + ")"
-}
-
-func (w *watcher) fileLink(upstream, ref, p string) string {
-	return "[" + p + "](https://github.com/" + w.repos[upstream] + "/blob/" + ref + "/" + p + ")"
-}
+// listedUntil says when ci closes a notice's issue: once a refresh no longer
+// lists it, which a merged refresh past the change brings about.
+const listedUntil = "This issue closes once a merged refresh records an upstream commit past this change."
 
 func display(upstream string) string {
 	if upstream == upstreamTrash {
@@ -101,9 +103,8 @@ func (w *watcher) cfReport(ctx context.Context, k watchKey, from, to string) (*r
 
 func (w *watcher) cfHeader(k watchKey) *report {
 	r := &report{
-		key:    k,
-		labels: []string{labelWatch, "upstream: " + upstreamTrash, labelCandidate},
-		footer: "Score-only changes are ignored. Close this issue after review; a later change reopens it.",
+		labels: []string{labelCandidate},
+		footer: "Score-only changes are ignored. " + listedUntil,
 	}
 	switch k.kind {
 	case keyNew:
@@ -111,7 +112,7 @@ func (w *watcher) cfHeader(k watchKey) *report {
 		r.intro = "TRaSH Guides has a file for a custom format subflux imports, at a path the import manifest does not list."
 		r.why = "the manifest lists each arr's file of an imported format, so this one needs an entry or a decision to leave it out."
 	case keyClass:
-		r.labels[2] = labelOutOfModel
+		r.labels = []string{labelOutOfModel}
 		r.title, r.intro = "TRaSH "+k.name+" formats changed (digest)", "TRaSH Guides changed custom formats that subflux leaves out of its model."
 		if c := w.class(k.name); c != nil {
 			r.title = "TRaSH " + c.Title + " formats changed (digest)"
@@ -195,20 +196,20 @@ func (w *watcher) fileSection(ctx context.Context, arr, stem, from, to string, l
 	if err != nil {
 		return "", err
 	}
-	p, at := w.cfPath(arr, stem), to
+	p := w.cfPath(arr, stem)
 	var lines []string
 	switch {
 	case !inFrom:
 		lines, err = w.addedLines(ctx, arr, stem, from, to, mv.from[stem])
 	case !inTo:
-		at, lines = from, w.removedLines(arr, to, mv.to[stem])
+		lines = w.removedLines(arr, mv.to[stem])
 	default:
 		lines, err = w.changedLines(ctx, p, from, to)
 	}
 	if err != nil || len(lines) == 0 {
 		return "", err
 	}
-	return "**" + display(arr) + "**, " + w.fileLink(upstreamTrash, at, p) + ":\n\n- " + strings.Join(lines, "\n- "), nil
+	return "**" + display(arr) + "**, " + codeSpan(p) + ":\n\n- " + strings.Join(lines, "\n- "), nil
 }
 
 // addedLines describes a file new at to; old is the stem it moved from, or "".
@@ -224,17 +225,17 @@ func (w *watcher) addedLines(ctx context.Context, arr, stem, from, to, old strin
 	if err != nil {
 		return nil, err
 	}
-	return append([]string{"Moved from " + w.fileLink(upstreamTrash, from, w.cfPath(arr, old)) + "."}, specLines(prev, cur)...), nil
+	return append([]string{"Moved from " + codeSpan(w.cfPath(arr, old)) + "."}, specLines(prev, cur)...), nil
 }
 
 // removedLines describes a file gone at to; dest is the stem it moved to,
 // or "". A move to another watched stem is reported there, so it is nil.
-func (w *watcher) removedLines(arr, to, dest string) []string {
+func (w *watcher) removedLines(arr, dest string) []string {
 	switch {
 	case dest == "":
 		return []string{"Removed."}
 	case w.imported[arr][dest]:
-		return []string{"Moved to " + w.fileLink(upstreamTrash, to, w.cfPath(arr, dest)) + ", a path the import reads."}
+		return []string{"Moved to " + codeSpan(w.cfPath(arr, dest)) + ", a path the import reads."}
 	}
 	return nil
 }
@@ -483,13 +484,12 @@ func flip(now bool, what string) string {
 func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) (*report, error) {
 	arr := k.upstream
 	r := &report{
-		key:    k,
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
-		labels: []string{labelWatch, "upstream: " + arr, labelCandidate},
+		labels: []string{labelCandidate},
 		intro:  display(arr) + " changed parsing logic outside the patterns subflux imports from this file.",
-		file:   w.fileLink(arr, to, k.name),
+		file:   codeSpan(k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
-		footer: "Comment and whitespace changes are ignored. Close this issue after review; a later change reopens it.",
+		footer: "Comment and whitespace changes are ignored. " + listedUntil,
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)
@@ -502,10 +502,10 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	case prevErr != nil && curErr != nil:
 		return r, nil
 	case curErr != nil:
-		r.sections = []string{"The file is gone at " + to[:7] + ": removed or moved."}
+		r.sections = []string{"The file is gone at " + codeSpan(to[:7]) + ": removed or moved."}
 		return r, nil
 	case prevErr != nil:
-		r.sections = []string{"The file is new since " + from[:7] + "."}
+		r.sections = []string{"The file is new since " + codeSpan(from[:7]) + "."}
 		return r, nil
 	}
 	a, aErr := w.codeLines(prev, k)

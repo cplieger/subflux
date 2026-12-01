@@ -1,201 +1,58 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
-	"errors"
-	"flag"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io"
 	"maps"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/cplieger/go/filesafe"
 )
 
-// maxOpens bounds the issues one run creates or reopens; the rest are
-// listed in the bulk issue and opened by the next runs.
-const maxOpens = 10
-
 const (
-	labelWatch      = "upstream-watch"
 	labelCandidate  = "candidate"
 	labelOutOfModel = "out-of-model"
-	bulkKey         = "bulk"
-	upstreamTrash   = "trash"
-	stateOpen       = "open"
-	stateClosed     = "closed"
+	upstreamTrash   = "trash-guides"
 )
 
 var (
 	watchKeyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	stemRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
-	branchRE   = regexp.MustCompile(`renovate: datasource=git-refs depName=\S+ packageName=https://github\.com/(\S+) branch=(\S+)`)
 )
 
-func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("dir", "internal/release", "the internal/release directory")
-	existing := fs.String("existing", "", "the upstream-watch issues, one JSON object per line")
-	out := fs.String("out", "", "the action plan to write")
-	raw := fs.String("raw", defaultRawBase, "base URL of raw upstream files")
-	api := fs.String("api", defaultAPIBase, "base URL of the GitHub REST API")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if *existing == "" || *out == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, usage)
-		return 2
-	}
-	if err := watch(ctx, *dir, *existing, *out, newUpstream(*raw, *api, os.Getenv("GH_TOKEN")), stdout); err != nil {
-		fmt.Fprintln(stderr, "release-patterns watch:", err)
-		return 1
-	}
-	return 0
+// notice is one entry of the proposal's notices.json, in the format of
+// cplieger/ci's docs/workflows.md; ci opens, edits and closes one issue per id.
+type notice struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body"`
+	Upstream string   `json:"upstream,omitempty"`
+	From     string   `json:"from,omitempty"`
+	To       string   `json:"to,omitempty"`
+	Labels   []string `json:"labels"`
 }
 
-// watch writes the plan to out as a JSON array, [] when nothing changed,
-// since scripts/apply-issues.sh iterates it and fails on null.
-func watch(ctx context.Context, dir, existing, out string, up *upstream, stdout io.Writer) error {
-	issues, err := readIssues(existing)
-	if err != nil {
-		return err
-	}
-	w, err := newWatcher(ctx, dir, up)
-	if err != nil {
-		return err
-	}
-	actions, err := w.plan(ctx, issues)
-	if err != nil {
-		return err
-	}
-	if actions == nil {
-		actions = []action{}
-	}
-	b, err := json.MarshalIndent(actions, "", "  ")
-	if err != nil {
-		return err
-	}
-	target, err := filepath.Abs(out)
-	if err != nil {
-		return err
-	}
-	if _, err := filesafe.WriteFile(ctx, target, append(b, '\n'), filesafe.WithMode(0o644)); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "%d actions planned\n", len(actions))
-	return nil
-}
-
-// watchIssue is one existing issue, as scripts/upstream-watch.sh lists it.
-type watchIssue struct {
-	State  string `json:"state"`
-	Title  string `json:"title"`
-	Body   string `json:"body"`
-	Number int    `json:"number"`
-}
-
-func readIssues(name string) ([]watchIssue, error) {
-	f, err := os.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	dec := json.NewDecoder(bufio.NewReader(f))
-	dec.DisallowUnknownFields()
-	var issues []watchIssue
-	for {
-		var is watchIssue
-		err := dec.Decode(&is)
-		if errors.Is(err, io.EOF) {
-			return issues, nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-		if is.Number <= 0 || is.State != stateOpen && is.State != stateClosed {
-			return nil, fmt.Errorf("%s: issue %d with state %q", name, is.Number, is.State)
-		}
-		issues = append(issues, is)
-	}
-}
-
-// action is one planned issue change; scripts/apply-issues.sh has one case
-// per kind and stops on any other. Number is 0 for a create.
-type action struct {
-	Kind   string   `json:"kind"`
-	Title  string   `json:"title"`
-	Body   string   `json:"body"`
-	Labels []string `json:"labels,omitempty"`
-	Number int      `json:"number,omitempty"`
-}
-
+// The limits ci's scripts/community_data_refresh.py refuses a notices.json
+// over: NOTICES_MAX, NOTICE_ID_MAX, TITLE_MAX, BODY_MAX and FILES_MAX.
 const (
-	actCreate = "create"
-	actReopen = "reopen"
-	actEdit   = "edit"
+	maxNotices     = 50
+	maxNoticeID    = 64
+	maxTitleRunes  = 256
+	maxIssueRunes  = 65536
+	maxNoticeBytes = 8 << 20
 )
 
-// marked is an issue with its marker read: since and through bound the
-// upstream commits its body covers, empty on the bulk issue.
-type marked struct {
-	since, through string
-	watchIssue
-}
-
-var markerRE = regexp.MustCompile(`^<!-- subflux:upstream key=([A-Za-z0-9._:+-]+)(?: since=([0-9a-f]{40}) through=([0-9a-f]{40}))? -->$`)
-
-func marker(key, since, through string) string {
-	if since == "" {
-		return "<!-- subflux:upstream key=" + key + " -->"
-	}
-	return "<!-- subflux:upstream key=" + key + " since=" + since + " through=" + through + " -->"
-}
-
-// indexIssues keys the marked issues, an open one before a closed one and
-// the newest first. Only a body's last line is read as its marker, so text
-// quoted from upstream above it cannot claim a key.
-func indexIssues(issues []watchIssue) map[string]marked {
-	byKey := map[string]marked{}
-	for _, is := range issues {
-		body := strings.TrimRight(is.Body, " \t\r\n")
-		m := markerRE.FindStringSubmatch(body[strings.LastIndexByte(body, '\n')+1:])
-		if m == nil {
-			continue
-		}
-		if cur, ok := byKey[m[1]]; ok && !outranks(&is, &cur.watchIssue) {
-			continue
-		}
-		byKey[m[1]] = marked{since: m[2], through: m[3], watchIssue: is}
-	}
-	return byKey
-}
-
-func outranks(a, b *watchIssue) bool {
-	if a.State != b.State {
-		return a.State == stateOpen
-	}
-	return a.Number > b.Number
-}
-
-// watcher compares upstream heads against the pins and the commits each
-// issue last covered.
+// watcher compares each upstream between the commit patterns_gen.go records
+// and its branch head, outside what the manifest imports.
 type watcher struct {
 	m        *manifest
 	up       *upstream
 	repos    map[string]string            // upstream -> owner/name
-	pins     map[string]string            // upstream -> pinned commit
-	heads    map[string]string            // upstream -> branch head
+	from     map[string]string            // upstream -> recorded commit
+	to       map[string]string            // upstream -> branch head
 	dirs     map[string]string            // arr -> its TRaSH CF directory
 	imported map[string]map[string]bool   // arr -> imported CF stems
 	lists    map[string]map[string]string // arr@ref -> stem -> blob hash
@@ -203,32 +60,14 @@ type watcher struct {
 	logic    []logicFile
 }
 
-func newWatcher(ctx context.Context, dir string, up *upstream) (*watcher, error) {
-	m, err := loadManifest(filepath.Join(dir, manifestFile))
-	if err != nil {
-		return nil, err
-	}
-	src := filepath.Join(dir, sourceFile)
-	consts, err := readConsts(src)
-	if err != nil {
-		return nil, err
-	}
-	branches, err := readBranches(src)
-	if err != nil {
-		return nil, err
-	}
+func newWatcher(m *manifest, up *upstream, from, to map[string]string) (*watcher, error) {
 	w := &watcher{
-		m: m, up: up, repos: map[string]string{}, pins: map[string]string{}, heads: map[string]string{},
+		m: m, up: up, repos: map[string]string{}, from: from, to: to,
 		dirs: map[string]string{}, imported: map[string]map[string]bool{}, logic: m.logicFiles(),
 		lists: map[string]map[string]string{}, moved: map[string]moves{},
 	}
-	for _, name := range slices.Sorted(maps.Keys(m.Upstreams)) {
-		if err := w.addUpstream(ctx, name, consts, branches[m.Upstreams[name].Pin]); err != nil {
-			return nil, fmt.Errorf("%s: %w", src, err)
-		}
-	}
-	if _, ok := w.repos[upstreamTrash]; !ok {
-		return nil, errors.New("the manifest declares no trash upstream")
+	for name, u := range m.Upstreams {
+		w.repos[name] = u.Repo
 	}
 	for i := range m.CustomFormats {
 		if err := w.addFormat(&m.CustomFormats[i]); err != nil {
@@ -236,24 +75,6 @@ func newWatcher(ctx context.Context, dir string, up *upstream) (*watcher, error)
 		}
 	}
 	return w, nil
-}
-
-// addUpstream resolves one upstream's head; branch is its pin's renovate
-// comment as [repo, branch].
-func (w *watcher) addUpstream(ctx context.Context, name string, consts map[string]string, branch [2]string) error {
-	decl := w.m.Upstreams[name]
-	if r := checkPin(decl.Pin, consts[decl.Pin]); r != nil {
-		return errors.New(r.String())
-	}
-	if branch[0] != decl.Repo {
-		return fmt.Errorf("%s has no renovate comment naming https://github.com/%s", decl.Pin, decl.Repo)
-	}
-	head, err := w.up.head(ctx, decl.Repo, branch[1])
-	if err != nil {
-		return err
-	}
-	w.heads[name], w.repos[name], w.pins[name] = head, decl.Repo, consts[decl.Pin]
-	return nil
 }
 
 func (w *watcher) addFormat(f *formatDecl) error {
@@ -269,26 +90,6 @@ func (w *watcher) addFormat(f *formatDecl) error {
 		w.imported[arr][stem] = true
 	}
 	return nil
-}
-
-// readBranches reads each pin's renovate comment: const name -> [repo, branch].
-func readBranches(name string) (map[string][2]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string][2]string{}
-	for _, decl := range f.Decls {
-		gd, ok := decl.(*ast.GenDecl)
-		if !ok || gd.Tok != token.CONST || gd.Doc == nil || len(gd.Specs) != 1 {
-			continue
-		}
-		m := branchRE.FindStringSubmatch(gd.Doc.Text())
-		if vs, ok := gd.Specs[0].(*ast.ValueSpec); ok && m != nil && len(vs.Names) == 1 {
-			out[vs.Names[0].Name] = [2]string{m[1], m[2]}
-		}
-	}
-	return out, nil
 }
 
 // logicFile is a C# file the manifest imports symbols from; its code
@@ -313,9 +114,9 @@ func (m *manifest) logicFiles() []logicFile {
 	return files
 }
 
-func logicKey(upstream, file string) string { return upstream + ":" + path.Base(file) + ":logic" }
+func logicKey(upstream, file string) string { return upstream + "-logic-" + slug(path.Base(file)) }
 
-// watchKey is one issue identity and what it covers.
+// watchKey is one notice identity and what it covers.
 type watchKey struct {
 	key      string
 	upstream string
@@ -337,38 +138,43 @@ const (
 func (w *watcher) stemKey(stem string) watchKey {
 	for _, set := range w.imported {
 		if set[stem] {
-			return watchKey{key: "trash:new:" + stem, upstream: upstreamTrash, kind: keyNew, name: stem}
+			return watchKey{key: upstreamTrash + "-new-" + stem, upstream: upstreamTrash, kind: keyNew, name: stem}
 		}
 	}
-	for _, c := range w.m.Watch.Classes {
-		for _, p := range c.Stems {
+	for i := range w.m.Watch.Classes {
+		for _, p := range w.m.Watch.Classes[i].Stems {
 			if ok, _ := path.Match(p, stem); ok {
-				return watchKey{key: "trash:class:" + c.Key, upstream: upstreamTrash, kind: keyClass, name: c.Key}
+				return classKey(&w.m.Watch.Classes[i])
 			}
 		}
 	}
-	return watchKey{key: "trash:cf:" + stem, upstream: upstreamTrash, kind: keyCandidate, name: stem}
+	return watchKey{key: upstreamTrash + "-cf-" + stem, upstream: upstreamTrash, kind: keyCandidate, name: stem}
 }
 
-// keys lists every key with something to compare: each logic file, each
-// stem at the pin or the head, and each TRaSH key an issue holds, whose
-// stems may exist only at the commit it covered through. An
-// imported stem's key compares only the arrs that do not import it.
-func (w *watcher) keys(ctx context.Context, issues map[string]marked) ([]watchKey, error) {
+// classKey is the key of c's digest notice.
+func classKey(c *classDecl) watchKey {
+	return watchKey{key: upstreamTrash + "-class-" + c.Key, upstream: upstreamTrash, kind: keyClass, name: c.Key}
+}
+
+// keys lists every key with something to compare: each logic file and each
+// stem at the recorded commit or the head. An imported stem's key compares
+// only the arrs that do not import it.
+func (w *watcher) keys(ctx context.Context) ([]watchKey, error) {
 	byKey := map[string]watchKey{}
 	for _, f := range w.logic {
 		k := watchKey{key: logicKey(f.upstream, f.path), upstream: f.upstream, kind: keyLogic, name: f.path}
 		byKey[k.key] = k
 	}
-	if err := w.stemKeys(ctx, byKey); err != nil {
-		return nil, err
-	}
-	for key, is := range issues {
-		if _, ok := byKey[key]; ok || is.since == "" {
-			continue
-		}
-		if k, ok := w.issueKey(key); ok {
-			byKey[key] = k
+	for _, ref := range []string{w.from[upstreamTrash], w.to[upstreamTrash]} {
+		for _, arr := range slices.Sorted(maps.Keys(w.dirs)) {
+			list, err := w.listing(ctx, arr, ref)
+			if err != nil {
+				return nil, fmt.Errorf("%s %s: %w", w.repos[upstreamTrash], w.dirs[arr], err)
+			}
+			for stem := range list {
+				k := w.stemKey(stem)
+				byKey[k.key] = k
+			}
 		}
 	}
 	keys := slices.Collect(maps.Values(byKey))
@@ -381,125 +187,97 @@ func (w *watcher) keys(ctx context.Context, issues map[string]marked) ([]watchKe
 	return keys, nil
 }
 
-// stemKeys adds the key of every stem at the TRaSH pin and head.
-func (w *watcher) stemKeys(ctx context.Context, byKey map[string]watchKey) error {
-	for _, ref := range []string{w.pins[upstreamTrash], w.heads[upstreamTrash]} {
-		for _, arr := range slices.Sorted(maps.Keys(w.dirs)) {
-			list, err := w.listing(ctx, arr, ref)
-			if err != nil {
-				return fmt.Errorf("%s %s: %w", w.repos[upstreamTrash], w.dirs[arr], err)
-			}
-			for stem := range list {
-				k := w.stemKey(stem)
-				byKey[k.key] = k
-			}
-		}
-	}
-	return nil
-}
-
-// issueKey reads a TRaSH key an issue holds, if the manifest still routes
-// it.
-func (w *watcher) issueKey(key string) (watchKey, bool) {
-	for _, prefix := range []string{"trash:cf:", "trash:new:"} {
-		if stem, ok := strings.CutPrefix(key, prefix); ok && stemRE.MatchString(stem) {
-			k := w.stemKey(stem)
-			return k, k.key == key
-		}
-	}
-	if c, ok := strings.CutPrefix(key, "trash:class:"); ok && w.class(c) != nil {
-		return watchKey{key: key, upstream: upstreamTrash, kind: keyClass, name: c}, true
-	}
-	return watchKey{}, false
-}
-
-// plan compares each key from the commit its issue last covered, or the
-// pin, to the head. A change edits an open issue (keeping its since),
-// reopens a closed one from its through, or creates one; nothing closes an
-// issue, since only a person can tell a never-imported change was handled.
-func (w *watcher) plan(ctx context.Context, issues []watchIssue) ([]action, error) {
-	byKey := indexIssues(issues)
-	keys, err := w.keys(ctx, byKey)
+// notices reports each key whose watched content differs between the
+// recorded commit and the head, at most maxNotices with the last one
+// listing the rest.
+func (w *watcher) notices(ctx context.Context) ([]notice, error) {
+	keys, err := w.keys(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var actions []action
-	var deferred []string
-	opens := 0
+	out := []notice{}
+	seen := map[string]string{}
 	for _, k := range keys {
-		var is *marked
-		if found, ok := byKey[k.key]; ok {
-			is = &found
-		}
-		a, from, err := w.planKey(ctx, k, is)
-		switch {
-		case err != nil:
+		from, to := w.from[k.upstream], w.to[k.upstream]
+		r, err := w.report(ctx, k, from, to)
+		if err != nil {
 			return nil, err
-		case a == nil:
-		case a.Kind == actEdit:
-			actions = append(actions, *a)
-		case opens >= maxOpens:
-			deferred = append(deferred, "- "+a.Title+": "+w.compareLink(k.upstream, from, w.heads[k.upstream]))
-		default:
-			opens++
-			actions = append(actions, *a)
 		}
+		if r.empty() {
+			continue
+		}
+		n := newNotice(k, r, from, to)
+		if prev, dup := seen[n.ID]; dup {
+			return nil, fmt.Errorf("notices %s and %s share the id %s", prev, k.key, n.ID)
+		}
+		seen[n.ID] = k.key
+		out = append(out, n)
 	}
-	if len(deferred) > 0 {
-		bulk := byKey[bulkKey]
-		actions = append(actions, bulkAction(&bulk, deferred))
-	}
-	return actions, nil
+	return capNotices(out), nil
 }
 
-// planKey is k's action, nil when nothing changed, and the commit its
-// window starts from; is is k's issue, nil when it has none.
-func (w *watcher) planKey(ctx context.Context, k watchKey, is *marked) (*action, string, error) {
-	head, from := w.heads[k.upstream], w.pins[k.upstream]
-	if is != nil && is.through != "" {
-		from = is.through
-	}
-	if from == head {
-		return nil, from, nil
-	}
-	r, err := w.report(ctx, k, from, head)
-	if err != nil || r.empty() {
-		return nil, from, err
-	}
-	switch {
-	case is == nil:
-		return &action{Kind: actCreate, Title: r.title, Body: r.body(w, from, head), Labels: r.labels}, from, nil
-	case is.State != stateOpen:
-		return &action{Kind: actReopen, Number: is.Number, Title: r.title, Body: r.body(w, from, head)}, from, nil
-	}
-	since := w.pins[k.upstream]
-	if is.since != "" {
-		since = is.since
-	}
-	if since != from {
-		if r, err = w.report(ctx, k, since, head); err != nil {
-			return nil, from, err
-		}
-	}
-	return &action{Kind: actEdit, Number: is.Number, Title: r.title, Body: r.body(w, since, head)}, from, nil
+// newNotice is k's notice of r between the commits from and to.
+func newNotice(k watchKey, r *report, from, to string) notice {
+	return notice{ID: noticeID(k.key), Title: bounded(r.title, maxTitleRunes), Body: r.body(), Labels: r.labels, Upstream: k.upstream, From: from, To: to}
 }
 
-// bulkAction lists the changes over this run's limit in the one bulk
-// issue, which no limit holds back.
-func bulkAction(is *marked, deferred []string) action {
-	a := action{
-		Kind:  actCreate,
-		Title: "Upstream changes over one run's issue limit",
-		Body: fmt.Sprintf("The upstream watch found more changes than it opens issues for in one run (%d). Later runs open these, at most %d a run:\n\n%s\n\nClose this issue once each has its own.\n\n%s\n",
-			maxOpens, maxOpens, strings.Join(deferred, "\n"), marker(bulkKey, "", "")),
-		Labels: []string{labelWatch},
+// capNotices keeps the first maxNotices-1 notices and lists the titles of
+// the rest in one more, since ci refuses a longer list.
+func capNotices(all []notice) []notice {
+	if len(all) <= maxNotices {
+		return all
 	}
-	switch {
-	case is.Number == 0:
-	case is.State == stateOpen:
-		a.Kind, a.Number, a.Labels = actEdit, is.Number, nil
-	default:
-		a.Kind, a.Number, a.Labels = actReopen, is.Number, nil
+	kept, rest := all[:maxNotices-1], all[maxNotices-1:]
+	var b strings.Builder
+	fmt.Fprintf(&b, "These %d upstream changes are over the %d notices one refresh lists:\n\n", len(rest), maxNotices)
+	for i := range rest {
+		line := "- " + codeSpan(rest[i].Title) + "\n"
+		if b.Len()+len(line) > maxBodyRunes-100 {
+			fmt.Fprintf(&b, "\nAnd %d more.\n", len(rest)-i)
+			break
+		}
+		b.WriteString(line)
 	}
-	return a
+	more := notice{ID: "more", Title: fmt.Sprintf("%d more upstream changes outside the imported patterns", len(rest)), Body: b.String(), Labels: []string{labelCandidate}}
+	return append(slices.Clone(kept), more)
+}
+
+// noticeID is key when ci accepts it as an id, else key's slug cut short
+// with 8 hex of its hash, so two keys never share an id.
+func noticeID(key string) string {
+	if watchKeyRE.MatchString(key) && len(key) <= maxNoticeID {
+		return key
+	}
+	sum := sha256.Sum256([]byte(key))
+	s := slug(key)
+	if len(s) > maxNoticeID-9 {
+		s = strings.TrimRight(s[:maxNoticeID-9], "-")
+	}
+	return s + "-" + hex.EncodeToString(sum[:4])
+}
+
+// slug lowercases s and turns each run of other characters than [a-z0-9]
+// into one dash.
+func slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
+}
+
+func bounded(s string, limit int) string {
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit-1]) + "…"
+	}
+	return s
 }

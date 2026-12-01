@@ -548,24 +548,6 @@
       "reason": "The test dial seam: providertest, which only tests import, sets it, and dialhookRule (internal/testrig) keeps every other production importer out."
     },
     {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/subflux/internal/release#trashCommit",
-      "path": "internal/release/patterns_source.go",
-      "reason": "cmd/release-patterns reads it from the source through go/ast, as patterns.manifest.json's pin names it, and Renovate's regex manager bumps it, so no Go reader exists."
-    },
-    {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/subflux/internal/release#sonarrCommit",
-      "path": "internal/release/patterns_source.go",
-      "reason": "cmd/release-patterns reads it from the source through go/ast, as patterns.manifest.json's pin names it, and Renovate's regex manager bumps it, so no Go reader exists."
-    },
-    {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/subflux/internal/release#radarrCommit",
-      "path": "internal/release/patterns_source.go",
-      "reason": "cmd/release-patterns reads it from the source through go/ast, as patterns.manifest.json's pin names it, and Renovate's regex manager bumps it, so no Go reader exists."
-    },
-    {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/accounts#Service.Hasher",
       "path": "internal/accounts/accounts.go",

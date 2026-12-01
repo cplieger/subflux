@@ -1,18 +1,18 @@
 // Command release-patterns imports the arr and TRaSH patterns
-// internal/release parses with, from patterns.manifest.json at the commits
-// patterns_source.go pins. generate writes patterns_gen.go and
-// its testdata snapshots only when every check passes; otherwise it names
-// each refusal and writes nothing. watch plans the upstream-watch issues
-// for what changed upstream outside the imported entries, which ride the
-// pin bump instead.
+// internal/release parses with, as patterns.manifest.json declares them.
 //
-// Usage, from internal/release (go generate ./internal/release):
+// generate imports at the commits patterns_gen.go's header records and
+// writes patterns_gen.go and its testdata snapshots only when every check
+// passes; otherwise it names each refusal and writes nothing. Run it from
+// internal/release (go generate ./internal/release):
 //
 //	release-patterns generate [-dir .]
 //
-// and from the repository root (scripts/upstream-watch.sh):
+// refresh, run from the module root, imports at each upstream branch's head
+// and writes cplieger/ci's community data refresh proposal to an empty -out,
+// with a notice for each upstream change outside the import:
 //
-//	release-patterns watch -dir internal/release -existing issues.jsonl -out actions.json
+//	release-patterns refresh -out dir
 package main
 
 import (
@@ -25,18 +25,19 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 
 	"github.com/cplieger/go/filesafe"
 )
 
 const (
 	manifestFile = "patterns.manifest.json"
-	sourceFile   = "patterns_source.go"
 	typesFile    = "release.go"
 	overrideFile = "overrides.go"
 	generated    = "patterns_gen.go"
 	upstreamFile = "testdata/upstream.json"
 	fixturesFile = "testdata/golden/fixtures.json"
+	labelsFile   = "testdata/golden/labels.json"
 )
 
 func main() {
@@ -44,15 +45,15 @@ func main() {
 }
 
 const usage = `usage: release-patterns generate [-dir dir]
-       release-patterns watch [-dir dir] -existing issues.jsonl -out actions.json`
+       release-patterns refresh -out dir`
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
 		case "generate":
 			return runGenerate(ctx, args[1:], stdout, stderr)
-		case "watch":
-			return runWatch(ctx, args[1:], stdout, stderr)
+		case "refresh":
+			return runRefresh(ctx, args[1:], stdout, stderr)
 		}
 	}
 	fmt.Fprintln(stderr, usage)
@@ -68,24 +69,35 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	out, refusals, err := build(ctx, *dir, newUpstream(*raw, *api, ""))
-	if err != nil {
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if err := generate(ctx, *dir, newUpstream(*raw, *api, ""), stdout); err != nil {
 		fmt.Fprintln(stderr, "release-patterns:", err)
 		return 1
 	}
-	if len(refusals) > 0 {
-		for _, r := range refusals {
-			fmt.Fprintln(stderr, "refused", r)
-		}
-		fmt.Fprintf(stderr, "release-patterns: %d refusals; nothing written\n", len(refusals))
-		return 1
-	}
-	if err := out.write(ctx, *dir); err != nil {
-		fmt.Fprintln(stderr, "release-patterns:", err)
-		return 1
-	}
-	fmt.Fprintln(stdout, out.share)
 	return 0
+}
+
+func generate(ctx context.Context, dir string, up *upstream, stdout io.Writer) error {
+	m, err := loadManifest(filepath.Join(dir, manifestFile))
+	if err != nil {
+		return err
+	}
+	commits, err := readRecorded(filepath.Join(dir, generated), m)
+	if err != nil {
+		return err
+	}
+	out, err := buildAll(ctx, dir, m, up, commits)
+	if err != nil {
+		return err
+	}
+	err = out.write(ctx, dir)
+	if err == nil {
+		_, err = fmt.Fprintln(stdout, out.share)
+	}
+	return err
 }
 
 // outputs is what one successful run writes.
@@ -94,14 +106,21 @@ type outputs struct {
 	gen, upstream, fixtures []byte
 }
 
+// files are the outputs by internal/release path, the generated table last.
+func (o *outputs) files() []namedFile {
+	return []namedFile{{upstreamFile, o.upstream}, {fixturesFile, o.fixtures}, {generated, o.gen}}
+}
+
+type namedFile struct {
+	name string
+	data []byte
+}
+
 // write puts the generated table last, so a run failing between writes
 // leaves the old table beside new snapshots; re-running go generate and
 // diffing the package catches it.
 func (o *outputs) write(ctx context.Context, dir string) error {
-	for _, f := range []struct {
-		name string
-		data []byte
-	}{{upstreamFile, o.upstream}, {fixturesFile, o.fixtures}, {generated, o.gen}} {
+	for _, f := range o.files() {
 		target, err := filepath.Abs(filepath.Join(dir, f.name))
 		if err != nil {
 			return err
@@ -127,7 +146,7 @@ type manifest struct {
 }
 
 // watchDecl routes unimported TRaSH stems: one matching a class's stems
-// goes to that class's digest issue, any other is a candidate of its own.
+// goes to that class's digest notice, any other is a candidate of its own.
 type watchDecl struct {
 	Classes []classDecl `json:"classes"`
 }
@@ -141,9 +160,10 @@ type classDecl struct {
 	Stems  []string `json:"stems"`
 }
 
+// upstreamDecl is one upstream repository; refresh imports at Branch's head.
 type upstreamDecl struct {
-	Repo string `json:"repo"`
-	Pin  string `json:"pin"`
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
 }
 
 // symbolDecl is one imported C# symbol. Groups maps a source pattern's named
@@ -189,10 +209,21 @@ func loadManifest(name string) (*manifest, error) {
 	if m.Version != 1 {
 		return nil, fmt.Errorf("%s: version %d, want 1", name, m.Version)
 	}
-	return &m, m.validate()
+	if err := m.validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return &m, nil
 }
 
+var (
+	repoRE   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	branchRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$`)
+)
+
 func (m *manifest) validate() error {
+	if err := m.validateUpstreams(); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for i := range m.Symbols {
 		if err := m.validateSymbol(&m.Symbols[i], seen); err != nil {
@@ -217,6 +248,28 @@ func (m *manifest) validate() error {
 	return m.validateWatch()
 }
 
+// validateUpstreams refuses two names for one repository, since
+// patterns_gen.go's header records each commit by repository.
+func (m *manifest) validateUpstreams() error {
+	if _, ok := m.Upstreams[upstreamTrash]; !ok {
+		return fmt.Errorf("no %s upstream, which the custom formats are read from", upstreamTrash)
+	}
+	repos := map[string]string{}
+	for name, u := range m.Upstreams {
+		if !watchKeyRE.MatchString(name) {
+			return fmt.Errorf("upstream %q: a name is of [a-z0-9-]", name)
+		}
+		if !repoRE.MatchString(u.Repo) || !branchRE.MatchString(u.Branch) {
+			return fmt.Errorf("upstream %s: repo %q or branch %q is not one GitHub accepts", name, u.Repo, u.Branch)
+		}
+		if prev, ok := repos[u.Repo]; ok {
+			return fmt.Errorf("upstreams %s and %s both name %s", prev, name, u.Repo)
+		}
+		repos[u.Repo] = name
+	}
+	return nil
+}
+
 func (m *manifest) validateWatch() error {
 	seen := map[string]bool{}
 	for i := range m.Watch.Classes {
@@ -233,7 +286,7 @@ func (m *manifest) validateWatch() error {
 	for _, f := range m.logicFiles() {
 		k := logicKey(f.upstream, f.path)
 		if prev, ok := files[k]; ok && prev != f.path {
-			return fmt.Errorf("watch: %s and %s share the issue key %s", prev, f.path, k)
+			return fmt.Errorf("watch: %s and %s share the notice key %s", prev, f.path, k)
 		}
 		files[k] = f.path
 	}
