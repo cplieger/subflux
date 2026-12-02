@@ -76,13 +76,13 @@ func New[T any](found func(T) bool) *Cache[T] {
 func NonEmpty[E any](s []E) bool { return len(s) > 0 }
 
 // GetOrFetch returns key's live value, else fn's, which it keeps when fn
-// succeeds while its fetch is still the key's; an error is never kept. Concurrent calls for one key share one fn,
-// run with the first caller's context values. A caller whose ctx ends first
-// gets ctx's error while the others keep waiting; fn's context ends at Close
-// or when every caller waiting on it has left, a later call then starting
-// afresh. After Close it answers an error and starts nothing. A panic in fn
-// is kept nowhere: every caller still waiting re-panics with an error
-// carrying fn's panic value and stack, and with none left it is logged.
+// succeeds and a caller still waits on it; an error is never kept.
+// Concurrent calls for one key share one fn, run with the first caller's
+// context values. A caller whose ctx ends first gets ctx's error while the
+// others keep waiting; fn's context ends at Close or when every caller
+// waiting on it has left, a later call then starting afresh. After Close it
+// answers an error and starts nothing. A panic in fn is kept nowhere: each
+// caller still waiting re-panics with its value and stack, else it is logged.
 func (c *Cache[T]) GetOrFetch(ctx context.Context, key string, fn func(context.Context) (T, error)) (T, error) {
 	c.mu.Lock()
 	if c.closed {
@@ -132,6 +132,8 @@ func (c *Cache[T]) fetch(ctx context.Context, key string, f *flight[T], fn func(
 	var (
 		v        T
 		err      error
+		hit      bool
+		at       time.Time
 		returned bool
 	)
 	defer func() {
@@ -143,23 +145,29 @@ func (c *Cache[T]) fetch(ctx context.Context, key string, f *flight[T], fn func(
 				err = errFetchExited
 			}
 		}
-		c.finish(key, f, v, err, p)
+		c.finish(key, f, v, hit, at, err, p)
 	}()
 	v, err = fn(ctx)
+	// found is the caller's code, so it runs here, under the recover and
+	// before c.mu: a panic in it reaches every waiter.
+	if err == nil {
+		at = time.Now()
+		hit = c.found(v)
+	}
 	returned = true
 }
 
 // finish ends f with its result. Only the flight still listed for key keeps
 // a value: one every caller left was unlisted, and a newer flight may
 // already have kept a fresher value that this older one must not overwrite.
-func (c *Cache[T]) finish(key string, f *flight[T], v T, err error, p *panicError) {
+func (c *Cache[T]) finish(key string, f *flight[T], v T, hit bool, at time.Time, err error, p *panicError) {
 	f.cancel()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.flights[key] == f {
 		delete(c.flights, key)
 		if err == nil && p == nil {
-			c.setLocked(key, v)
+			c.setLocked(key, v, hit, at)
 		}
 	}
 	f.value, f.err, f.panicked = v, err, p
@@ -236,13 +244,13 @@ func (c *Cache[T]) live(key string) (T, bool) {
 	return e.value, true
 }
 
-// setLocked keeps value, first dropping every expired entry and then the
-// least recently used ones while a new key would pass maxEntries; the caller
-// holds c.mu.
-func (c *Cache[T]) setLocked(key string, value T) {
-	now := time.Now()
+// setLocked keeps value for the hit or the empty TTL counted from now, the
+// time fn returned, first dropping every expired entry and then the least
+// recently used ones while a new key would pass maxEntries; the caller holds
+// c.mu.
+func (c *Cache[T]) setLocked(key string, value T, hit bool, now time.Time) {
 	ttl := emptyTTL
-	if c.found(value) {
+	if hit {
 		ttl = hitTTL
 	}
 	if _, ok := c.entries[key]; !ok && len(c.entries) >= maxEntries {
