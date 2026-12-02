@@ -35,6 +35,7 @@ var retained = []struct{ pattern, until string }{
 	{"internal/clientaddr#NoTrustedProxies", "AP-1"},
 	{"internal/clientaddr#PlainHTTP", "AP-1"},
 	{"internal/clientaddr#Reason.UnmarshalText", "AP-1"},
+	{"internal/embedded#New", "AP-1"},
 	{"internal/formschema#Field.Help", "AP-1"},
 	{"internal/formschema#Field.Label", "AP-1"},
 	{"internal/formschema#Kind.MarshalText", "AP-1"},
