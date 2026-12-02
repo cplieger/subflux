@@ -34,12 +34,16 @@ const (
 
 var show = series("73", showTVDB)
 
+// covAt is covLib's clock. A reopen of a covLib store sets it too: on the
+// wall clock an instance orphaned at covAt expires 30 days later.
+var covAt = time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+
 // covLib is a store at path with source sonarr active under p, ignoring
 // codecs.
 func covLib(t *testing.T, path string, p language.Policy, codecs ...string) *Store {
 	t.Helper()
 	cfg := productionConfig()
-	cfg.now = (&testClock{now: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)}).Now
+	cfg.now = (&testClock{now: covAt}).Now
 	s := mustOpen(t, path, cfg)
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: p, IgnoredCodecs: codecs})
 	return s
@@ -168,6 +172,7 @@ func TestOwnerlessInstanceKeepsAudioRuleLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := productionConfig()
+	cfg.now = (&testClock{now: covAt}).Now
 	s = mustOpen(t, path, cfg)
 	activate(t, s, Activation{Sources: []media.SourceID{"radarr"}, Languages: p})
 	if got := headRev(t, s); got != head {
