@@ -4,8 +4,8 @@ github.com/cplieger/access v1.0.0-dev.12 h1:7tYwe9JFGIRzFQIjIy2Ddxkz7e1wtITGzo63
 github.com/cplieger/access v1.0.0-dev.12/go.mod h1:xYyhwhkl/KdaaCjIoNaT8QaB2UfpbURnxZ86x+6gOto=
 github.com/cplieger/animap/mapread v0.3.3 h1:XnS20I/ixfByqGAIOkIutobnSCEviKlafOE8QRwN1Vk=
 github.com/cplieger/animap/mapread v0.3.3/go.mod h1:5MCQ30ymux0zORYhhfbNOgfKEZiqv8VX7f8sfWPppaI=
-github.com/cplieger/arrapi/v3 v3.2.0-dev.19 h1:c39tRNaLoL/x3Q6tzSzO6DHdT1E7XZ7441WS7anx3Uo=
-github.com/cplieger/arrapi/v3 v3.2.0-dev.19/go.mod h1:48eoSNuIblVN7HHvUQSfoJrkNk1xaHzsk0lN63+Tlwk=
+github.com/cplieger/arrapi/v3 v3.2.0-dev.20 h1:gOy+HhaiWh8jI1PvA3zn/riu9WokYpvHEELnuc+RMUg=
+github.com/cplieger/arrapi/v3 v3.2.0-dev.20/go.mod h1:48eoSNuIblVN7HHvUQSfoJrkNk1xaHzsk0lN63+Tlwk=
 github.com/cplieger/bolttable v1.2.0-dev.16 h1:Ko3STABJLT2ExWHW7jVZyQXNaiHmEH081D+r6ppMCuI=
 github.com/cplieger/bolttable v1.2.0-dev.16/go.mod h1:Z3aUSedxYAJaBT+ZFT60cKhHzcFkWjMyF5vB1EwZV04=
 github.com/cplieger/go/filesafe v1.2.0 h1:gSl9nLKDhrWee2SvBX2CD8CJKVlrpG1OJ4Sz0veLN2c=
@@ -14,8 +14,8 @@ github.com/cplieger/go/health/v2 v2.0.0 h1:WHZiSYIyvmaFvkohJopPptEg9oW4QxRSV5HUx
 github.com/cplieger/go/health/v2 v2.0.0/go.mod h1:Dmp78r+0ZHF2xMfOQqZ7c5pBiZF1el3QhLHA1y9um2A=
 github.com/cplieger/go/httpclient v1.2.0 h1:E+lbIpiNkUkcq3fxdMDYn116cwx6tU1XWmn4mDdBGU0=
 github.com/cplieger/go/httpclient v1.2.0/go.mod h1:couTQSCNdgNwOotbaQREGcM4CjUKZJ4Bdb7FSkNwL8U=
-github.com/cplieger/go/httpserver/v2 v2.0.0-dev.14 h1:oXdmyc/ciX/T8Q4l9UizY4BxUTf8H0li5YVBhWDdVKc=
-github.com/cplieger/go/httpserver/v2 v2.0.0-dev.14/go.mod h1:9hLy9zR2SLEC/2SNIjcJNbqDFlS54THthyUQ5gIB3rk=
+github.com/cplieger/go/httpserver/v2 v2.0.0-dev.15 h1:Xg9kMenyDyMYYhLpO9g8nBSfImrxmLlX5WsO5HYC8/A=
+github.com/cplieger/go/httpserver/v2 v2.0.0-dev.15/go.mod h1:9hLy9zR2SLEC/2SNIjcJNbqDFlS54THthyUQ5gIB3rk=
 github.com/cplieger/go/httpwire v1.0.0-dev.3 h1:vIyRXgrM8REDAxDoAjjXvaO0XXfhWCth4LL5z4xnGx4=
 github.com/cplieger/go/httpwire v1.0.0-dev.3/go.mod h1:69ckU3vd1xrnxjJo47xGeMLDZUAqu4BbF3OFYPCYxF8=
 github.com/cplieger/go/jsonx v1.1.0 h1:/XBHr3vJVqKYVDteO8cZEMAdTgmT3Df/SeyNw1pdak8=
