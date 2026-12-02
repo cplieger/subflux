@@ -437,33 +437,129 @@ func BenchmarkGetOrFetch(b *testing.B) {
 // key keeps its result: a fetch every caller left that ends after a newer
 // one would otherwise overwrite the newer value with older data.
 func TestLeftFetchNeverOverwrites(t *testing.T) {
-	c := New(NonEmpty[int])
-	started, release := make(chan struct{}), make(chan struct{})
-	ctx, cancel := context.WithCancel(t.Context())
-	left := make(chan error, 1)
-	go func() {
-		_, err := c.GetOrFetch(ctx, "k", func(context.Context) ([]int, error) {
-			close(started)
-			<-release
-			return []int{1}, nil
+	synctest.Test(t, func(t *testing.T) {
+		c := New(NonEmpty[int])
+		release := make(chan struct{})
+		ctx, cancel := context.WithCancel(t.Context())
+		var left error
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, left = c.GetOrFetch(ctx, "k", func(context.Context) ([]int, error) { <-release; return []int{1}, nil })
 		})
-		left <- err
+		synctest.Wait()
+		cancel()
+		wg.Wait()
+		if !errors.Is(left, context.Canceled) {
+			t.Errorf("the leaving caller got %v, want context.Canceled", left)
+		}
+		if got, called := fetch(t, c, "k", []int{2}); !called || !slices.Equal(got, []int{2}) {
+			t.Errorf("the newer fetch = %v (ran %v), want [2] from its own fn", got, called)
+		}
+		close(release)
+		synctest.Wait()
+		if got, called := fetch(t, c, "k", []int{3}); called || !slices.Equal(got, []int{2}) {
+			t.Errorf("after the left fetch ended: %v (fetched %v), want the kept [2]", got, called)
+		}
+	})
+}
+
+// TestFoundPanicReachesCallers pins that a panic in New's found runs under
+// the fetch's recover: every waiting caller re-panics with it, nothing is
+// kept, and a later call fetches again.
+func TestFoundPanicReachesCallers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		c := New(func([]int) bool {
+			if calls.Add(1) == 1 {
+				panic("found failed")
+			}
+			return true
+		})
+		release := make(chan struct{})
+		fn := func(context.Context) ([]int, error) { <-release; return []int{1}, nil }
+		var first, second outcome
+		var wg sync.WaitGroup
+		wg.Go(func() { first = callRecovering(t.Context(), c, fn) })
+		synctest.Wait()
+		wg.Go(func() { second = callRecovering(t.Context(), c, fn) })
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+		for i, o := range []outcome{first, second} {
+			if o.panicked != "found failed" {
+				t.Errorf("caller %d = %v, want a re-panic with found's value", i, o)
+			}
+		}
+		if got, called := fetch(t, c, "k", []int{2}); !called || !slices.Equal(got, []int{2}) {
+			t.Errorf("after found panicked: %v (fetched %v), want a fresh fetch of [2]", got, called)
+		}
+	})
+}
+
+// TestLeftFetchSparesARunningReplacement pins that an abandoned fetch ending
+// while its replacement still runs neither unlists the replacement nor keeps
+// its own value: a later caller joins the replacement and gets its answer.
+func TestLeftFetchSparesARunningReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := New(NonEmpty[int])
+		releaseOld, releaseNew := make(chan struct{}), make(chan struct{})
+		ctx, cancel := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, _ = c.GetOrFetch(ctx, "k", func(context.Context) ([]int, error) { <-releaseOld; return []int{1}, nil })
+		})
+		synctest.Wait()
+		cancel()
+		wg.Wait()
+		var second []int
+		wg.Go(func() {
+			second, _ = c.GetOrFetch(t.Context(), "k", func(context.Context) ([]int, error) { <-releaseNew; return []int{2}, nil })
+		})
+		synctest.Wait()
+		close(releaseOld)
+		synctest.Wait()
+		var third []int
+		var thirdRan bool
+		wg.Go(func() {
+			third, _ = c.GetOrFetch(t.Context(), "k", func(context.Context) ([]int, error) { thirdRan = true; return []int{3}, nil })
+		})
+		synctest.Wait()
+		close(releaseNew)
+		wg.Wait()
+		if !slices.Equal(second, []int{2}) || !slices.Equal(third, []int{2}) || thirdRan {
+			t.Errorf("second %v, third %v (ran its own fn %v); want both [2] from the running replacement", second, third, thirdRan)
+		}
+	})
+}
+
+// TestFoundReadsAnotherKey pins that found runs outside c.mu: a found that
+// reads another cached key through GetOrFetch completes, and that key is a
+// hit. A found run under c.mu blocks on the mutex, which no synctest bubble
+// can wait out, so this test bounds it in real time.
+func TestFoundReadsAnotherKey(t *testing.T) {
+	var c *Cache[[]int]
+	var bHit atomic.Bool
+	c = New(func(v []int) bool {
+		if slices.Equal(v, []int{1}) {
+			got, err := c.GetOrFetch(t.Context(), "b", func(context.Context) ([]int, error) { return nil, errors.New("b refetched") })
+			bHit.Store(err == nil && slices.Equal(got, []int{9}))
+		}
+		return len(v) > 0
+	})
+	if got, _ := fetch(t, c, "b", []int{9}); !slices.Equal(got, []int{9}) {
+		t.Fatalf("preload b = %v", got)
+	}
+	done := make(chan []int, 1)
+	go func() {
+		got, _ := c.GetOrFetch(t.Context(), "a", func(context.Context) ([]int, error) { return []int{1}, nil })
+		done <- got
 	}()
-	<-started
-	cancel()
-	if err := <-left; !errors.Is(err, context.Canceled) {
-		t.Fatalf("the leaving caller got %v, want context.Canceled", err)
-	}
-	if got, called := fetch(t, c, "k", []int{2}); !called || !slices.Equal(got, []int{2}) {
-		t.Fatalf("the newer fetch = %v (ran %v), want [2] from its own fn", got, called)
-	}
-	close(release)
-	if err := c.Close(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if e := c.entries["k"]; e == nil || !slices.Equal(e.value, []int{2}) {
-		t.Errorf("kept value after the left fetch ended = %v, want [2]", e)
+	select {
+	case got := <-done:
+		if !slices.Equal(got, []int{1}) || !bHit.Load() {
+			t.Errorf("a = %v, b read as a hit %v; want [1] and true", got, bHit.Load())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a found reading key b never completed: found runs under c.mu")
 	}
 }
