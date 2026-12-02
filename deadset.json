@@ -32,6 +32,7 @@
       "go://github.com/cplieger/subflux/internal/clientaddr#NoTrustedProxies",
       "go://github.com/cplieger/subflux/internal/clientaddr#PlainHTTP",
       "go://github.com/cplieger/subflux/internal/clientaddr#Reason.UnmarshalText",
+      "go://github.com/cplieger/subflux/internal/embedded#New",
       "go://github.com/cplieger/subflux/internal/formschema#Field.Help",
       "go://github.com/cplieger/subflux/internal/formschema#Field.Label",
       "go://github.com/cplieger/subflux/internal/formschema#Kind.MarshalText",
