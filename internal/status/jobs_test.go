@@ -141,6 +141,9 @@ func TestCancellableDerived(t *testing.T) {
 		if j.Cancellable {
 			t.Error("a job with no stop handle is cancellable")
 		}
+		if err := s.Cancel(j.ID, status.Caller{Owner: 8}); !errors.Is(err, status.ErrJobNotOwned) {
+			t.Errorf("a peer's Cancel = %v, want ErrJobNotOwned before ErrNotCancellable", err)
+		}
 		if err := s.Cancel(j.ID, status.Caller{Owner: 7}); !errors.Is(err, status.ErrNotCancellable) {
 			t.Errorf("Cancel = %v, want ErrNotCancellable", err)
 		}
@@ -581,7 +584,8 @@ func TestJobIDText(t *testing.T) {
 }
 
 // TestCancelByStarterOrAdmin: a job's starter or an admin may cancel it;
-// anyone else is ErrJobNotOwned and the job keeps its stop handle.
+// anyone else is ErrJobNotOwned and the job keeps its stop handle, which an
+// admin's cancel of the same job then calls.
 func TestCancelByStarterOrAdmin(t *testing.T) {
 	cases := []struct {
 		want  error
@@ -610,6 +614,11 @@ func TestCancelByStarterOrAdmin(t *testing.T) {
 			}
 			if want := map[bool]int{true: 1, false: 0}[tc.want == nil]; stopped != want {
 				t.Errorf("stop called %d times, want %d", stopped, want)
+			}
+			if tc.want != nil {
+				if err := s.Cancel(j.ID, status.Caller{Admin: true}); err != nil || stopped != 1 {
+					t.Errorf("an admin's Cancel after the refusal = %v with stop called %d times, want nil and once", err, stopped)
+				}
 			}
 			if !get(t, s, j.ID).Cancellable {
 				t.Error("the job lost Cancellable before its work ended it")
