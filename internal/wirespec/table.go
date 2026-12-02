@@ -220,7 +220,7 @@ func jobRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "jobs.cancel", Method: http.MethodDelete, Path: "/api/jobs/{id}", Access: scoped(Operate),
-			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Codes: []string{"job_not_owned"}, Owners: statusOwners(),
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: []*httpwire.Owner{status.Owner, status.CancelOwner},
 			Summary: "Cancel a job", Description: "Asks a running job to stop; its starter or an admin may. Answers 200 with the job; status.get reports when it is Done.",
 		},
 	}

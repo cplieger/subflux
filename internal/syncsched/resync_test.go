@@ -238,7 +238,7 @@ func TestStopCancelsJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.status.Cancel(job.ID); err != nil {
+	if err := r.status.Cancel(job.ID, status.Caller{Owner: owner}); err != nil {
 		t.Fatal(err)
 	}
 	if j := r.wait(t, job.ID); !ended(&j, status.Cancelled, "") {

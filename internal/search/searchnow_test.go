@@ -275,7 +275,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 			j := r.searchNow(e, inst, nil)
 			time.Sleep(time.Minute)
 			synctest.Wait()
-			if err := r.st.Cancel(j.ID); err != nil {
+			if err := r.st.Cancel(j.ID, status.Caller{Owner: owner}); err != nil {
 				t.Fatal(err)
 			}
 			if got := r.settled(j.ID); got.Outcome != status.Cancelled {
@@ -304,7 +304,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 			j := r.searchNow(e, inst, nil)
 			time.Sleep(time.Minute)
 			synctest.Wait()
-			if err := r.st.Cancel(j.ID); err != nil {
+			if err := r.st.Cancel(j.ID, status.Caller{Owner: owner}); err != nil {
 				t.Fatal(err)
 			}
 			if got := r.settled(j.ID); got.Outcome != status.Cancelled {
@@ -342,7 +342,7 @@ func TestSearchNowCancel(t *testing.T) {
 		a, b := r.searchNow(e, inst, nil), r.searchNow(e, inst, nil)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if err := r.st.Cancel(a.ID); err != nil {
+		if err := r.st.Cancel(a.ID, status.Caller{Owner: owner}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -367,7 +367,7 @@ func TestSearchNowCancelledAtBegin(t *testing.T) {
 			return func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error) {
 				j, replayed, err := inner(ctx, job, stop)
 				if err == nil {
-					if cerr := r.st.Cancel(j.ID); cerr != nil {
+					if cerr := r.st.Cancel(j.ID, status.Caller{Owner: owner}); cerr != nil {
 						t.Errorf("Cancel: %v", cerr)
 					}
 				}

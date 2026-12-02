@@ -9,6 +9,14 @@ const (
 	BypassOwner int64 = -1
 )
 
+// Caller is who makes a job call that only the job's starter or an admin
+// may: Owner as OwnerOf maps its principal, Admin when that principal has
+// admin scope.
+type Caller struct {
+	Owner int64
+	Admin bool
+}
+
 // OwnerOf is the one mapping from a principal to Job.Owner: BypassOwner for
 // the bypass principal, else its user ID.
 func OwnerOf(userID int64, bypass bool) int64 {

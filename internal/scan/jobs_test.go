@@ -46,7 +46,7 @@ func TestExpiredWholePassCarriesSystemJob(t *testing.T) {
 		if n := len(r.liveJobs(status.Scan)); n != 1 {
 			t.Errorf("%d Scan jobs live, want only the SystemOwner one", n)
 		}
-		if err := r.jobs.Cancel(j.ID); err != nil {
+		if err := r.jobs.Cancel(j.ID, status.Caller{Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -82,7 +82,7 @@ func TestFailedManualPassRetryCarriesSystemJob(t *testing.T) {
 			t.Errorf("ticks during the retry left its job %v %v, want it still running", got.State, got.Outcome)
 		}
 		r.ad.setItems(nil)
-		if err := r.jobs.Cancel(sys.ID); err != nil {
+		if err := r.jobs.Cancel(sys.ID, status.Caller{Admin: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -171,14 +171,14 @@ func TestRequestPassCancelRules(t *testing.T) {
 			close(queued)
 			synctest.Wait()
 			walkStarted(t, started)
-			if err := r.jobs.Cancel(a.ID); err != nil {
+			if err := r.jobs.Cancel(a.ID, status.Caller{Owner: 1}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
 			if got := r.job(t, b.ID); got.State != status.Running {
 				t.Fatalf("cancelling one requester left the other %v %v, want running", got.State, got.Outcome)
 			}
-			if err := r.jobs.Cancel(b.ID); err != nil {
+			if err := r.jobs.Cancel(b.ID, status.Caller{Owner: 2}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
@@ -210,14 +210,14 @@ func TestRequestPassCancelRules(t *testing.T) {
 			if got := r.job(t, req.ID); got.State != status.Running {
 				t.Fatalf("the request is %v, want carried by the due pass", got.State)
 			}
-			if err := r.jobs.Cancel(req.ID); err != nil {
+			if err := r.jobs.Cancel(req.ID, status.Caller{Owner: 1}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
 			if got := r.job(t, sys.ID); got.State != status.Running {
 				t.Fatalf("a requester's cancel ended the scheduled pass: %v", got.Outcome)
 			}
-			if err := r.jobs.Cancel(sys.ID); err != nil {
+			if err := r.jobs.Cancel(sys.ID, status.Caller{Admin: true}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
@@ -240,7 +240,7 @@ func TestRequestPassCancelRules(t *testing.T) {
 			advance(2 * time.Minute)
 			walkStarted(t, started)
 			sys := oneRunningSystemJob(t, r)
-			if err := r.jobs.Cancel(sys.ID); err != nil {
+			if err := r.jobs.Cancel(sys.ID, status.Caller{Admin: true}); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()

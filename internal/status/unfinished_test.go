@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/cryptotest"
 	"testing/synctest"
 	"time"
 
@@ -28,19 +29,31 @@ func newestFirst(jobs []status.Job) []status.JobID {
 	return ids
 }
 
-func pageAll(s *status.Store, limit int) (ids []status.JobID, pages int) {
-	var c status.UnfinishedCursor
-	for {
+func pageAll(t *testing.T, s *status.Store, limit int) (ids []status.JobID, pages int) {
+	t.Helper()
+	return pageFrom(t, s, status.UnfinishedCursor{}, limit)
+}
+
+// pageFrom pages Unfinished from c until it answers the zero cursor, failing
+// t on a cursor that does not advance or after 100 pages.
+func pageFrom(t *testing.T, s *status.Store, c status.UnfinishedCursor, limit int) (ids []status.JobID, pages int) {
+	t.Helper()
+	for range 100 {
 		jobs, next := s.Unfinished(c, limit)
 		pages++
 		for _, j := range jobs {
 			ids = append(ids, j.ID)
 		}
-		if next == (status.UnfinishedCursor{}) || pages > 100 {
+		if next == (status.UnfinishedCursor{}) {
 			return ids, pages
+		}
+		if next == c {
+			t.Fatalf("page %d answered its own cursor %+v", pages, c)
 		}
 		c = next
 	}
+	t.Fatalf("100 pages did not reach the zero cursor")
+	return nil, 0
 }
 
 // pastWindow is a store holding 100 unfinished jobs, begun in pairs that
@@ -76,7 +89,7 @@ func TestUnfinishedPastWindow(t *testing.T) {
 	t.Run("pages of 30 reach every unfinished job once, in order", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, want := pastWindow(t)
-			got, pages := pageAll(s, 30)
+			got, pages := pageAll(t, s, 30)
 			if !slices.Equal(got, want) || pages != 4 {
 				t.Errorf("%d pages listed %d jobs, want 4 pages listing the 100 unfinished newest started first", pages, len(got))
 			}
@@ -120,5 +133,54 @@ func TestUnfinishedPastWindow(t *testing.T) {
 				t.Errorf("Unfinished %d after two ended, want 98", snap.Unfinished)
 			}
 		})
+	})
+}
+
+// TestUnfinishedPagingAcrossChanges begins 20 jobs in one instant, so their
+// order is by ID, and reads a page of 10. It then begins jobs in that
+// instant until one sorts before the page's last job by ID and one after it,
+// begins one a second later, which is newest, and ends one the first page
+// listed: the pages after the cursor list every unfinished job past the
+// page's last job once, in order. The expected rest is derived from the page,
+// never from the cursor under test, and the seeded IDs make the draw the same
+// every run.
+func TestUnfinishedPagingAcrossChanges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cryptotest.SetGlobalRandom(t, 1)
+		s := open(t, statustest.NewMemPersister())
+		var jobs []status.Job
+		for range 20 {
+			jobs = append(jobs, begin(t, s, 7, nil, nil))
+		}
+		first, c := s.Unfinished(status.UnfinishedCursor{}, 10)
+		firstIDs := make([]status.JobID, len(first))
+		for i, j := range first {
+			firstIDs[i] = j.ID
+		}
+		if want := newestFirst(jobs)[:10]; !slices.Equal(firstIDs, want) {
+			t.Fatalf("first page %v, want %v", firstIDs, want)
+		}
+		last := firstIDs[len(firstIDs)-1]
+		var before, after bool
+		for range 200 {
+			j := begin(t, s, 7, nil, nil)
+			jobs = append(jobs, j)
+			before, after = before || j.ID < last, after || j.ID > last
+			if before && after {
+				break
+			}
+		}
+		if !before || !after {
+			t.Fatal("200 jobs begun in the page's instant did not fall on both sides of its last job")
+		}
+		time.Sleep(time.Second)
+		jobs = append(jobs, begin(t, s, 7, nil, nil))
+		finish(s, first[3].ID, status.Succeeded)
+		live := slices.DeleteFunc(slices.Clone(jobs), func(j status.Job) bool { return j.ID == first[3].ID })
+		order := newestFirst(live)
+		want := order[slices.Index(order, last)+1:]
+		if got, _ := pageFrom(t, s, c, 10); !slices.Equal(got, want) {
+			t.Errorf("pages after the cursor %v, want %v", got, want)
+		}
 	})
 }

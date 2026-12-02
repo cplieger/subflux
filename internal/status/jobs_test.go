@@ -103,7 +103,7 @@ func TestCancellableDerived(t *testing.T) {
 			t.Errorf("after update %d the job lost Cancellable while its stop is set", i)
 		}
 	}
-	if err := s.Cancel(j.ID); err != nil || stopped != 1 {
+	if err := s.Cancel(j.ID, status.Caller{Owner: 7}); err != nil || stopped != 1 {
 		t.Fatalf("Cancel = %v, stop called %d times; want nil and once", err, stopped)
 	}
 	finish(s, j.ID, status.Cancelled)
@@ -111,7 +111,7 @@ func TestCancellableDerived(t *testing.T) {
 	if done.Cancellable || done.State != status.Done || done.Outcome != status.Cancelled || done.Ended.IsZero() {
 		t.Errorf("ended job %+v; want Done, Cancelled, Ended set, not cancellable", done)
 	}
-	if err := s.Cancel(j.ID); !errors.Is(err, status.ErrNotCancellable) {
+	if err := s.Cancel(j.ID, status.Caller{Owner: 7}); !errors.Is(err, status.ErrNotCancellable) {
 		t.Errorf("Cancel of a Done job = %v, want ErrNotCancellable", err)
 	}
 	if stopped != 1 {
@@ -132,7 +132,7 @@ func TestCancellableDerived(t *testing.T) {
 		if stored, _, _ := mem.GetJob(t.Context(), rec.ID); stored.Outcome != status.Interrupted || stored.Cancellable || stored.Rev <= rec.Rev {
 			t.Errorf("stored record %+v; want Interrupted, not cancellable, rev above %d", stored, rec.Rev)
 		}
-		if err := s.Cancel(rec.ID); !errors.Is(err, status.ErrNotCancellable) {
+		if err := s.Cancel(rec.ID, status.Caller{Owner: 7}); !errors.Is(err, status.ErrNotCancellable) {
 			t.Errorf("Cancel of an interrupted record = %v, want ErrNotCancellable", err)
 		}
 	})
@@ -141,12 +141,15 @@ func TestCancellableDerived(t *testing.T) {
 		if j.Cancellable {
 			t.Error("a job with no stop handle is cancellable")
 		}
-		if err := s.Cancel(j.ID); !errors.Is(err, status.ErrNotCancellable) {
+		if err := s.Cancel(j.ID, status.Caller{Owner: 8}); !errors.Is(err, status.ErrJobNotOwned) {
+			t.Errorf("a peer's Cancel = %v, want ErrJobNotOwned before ErrNotCancellable", err)
+		}
+		if err := s.Cancel(j.ID, status.Caller{Owner: 7}); !errors.Is(err, status.ErrNotCancellable) {
 			t.Errorf("Cancel = %v, want ErrNotCancellable", err)
 		}
 	})
 	t.Run("unknown", func(t *testing.T) {
-		if err := s.Cancel("ffffffffffffffffffffffffffffffff"); !errors.Is(err, status.ErrUnknownJob) {
+		if err := s.Cancel("ffffffffffffffffffffffffffffffff", status.Caller{Owner: 7}); !errors.Is(err, status.ErrUnknownJob) {
 			t.Errorf("Cancel of an unknown id = %v, want ErrUnknownJob", err)
 		}
 	})
@@ -577,5 +580,49 @@ func TestJobIDText(t *testing.T) {
 		if _, err := status.JobID(bad).MarshalText(); err == nil {
 			t.Errorf("MarshalText(%q) accepted", bad)
 		}
+	}
+}
+
+// TestCancelByStarterOrAdmin: a job's starter or an admin may cancel it;
+// anyone else is ErrJobNotOwned and the job keeps its stop handle, which an
+// admin's cancel of the same job then calls.
+func TestCancelByStarterOrAdmin(t *testing.T) {
+	cases := []struct {
+		want  error
+		name  string
+		by    status.Caller
+		owner int64
+	}{
+		{status.ErrJobNotOwned, "another user", status.Caller{Owner: 8}, 7},
+		{status.ErrJobNotOwned, "the bypass principal without admin", status.Caller{Owner: status.BypassOwner}, 7},
+		{status.ErrJobNotOwned, "a user on scheduled work", status.Caller{Owner: 8}, status.SystemOwner},
+		{status.ErrJobNotOwned, "the zero caller on scheduled work", status.Caller{}, status.SystemOwner},
+		{status.ErrJobNotOwned, "the zero caller on a user's job", status.Caller{}, 7},
+		{nil, "the starter", status.Caller{Owner: 7}, 7},
+		{nil, "an admin on another user's job", status.Caller{Owner: 8, Admin: true}, 7},
+		{nil, "an admin on scheduled work", status.Caller{Owner: 8, Admin: true}, status.SystemOwner},
+		{nil, "an admin with no owner on scheduled work", status.Caller{Admin: true}, status.SystemOwner},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := open(t, statustest.NewMemPersister())
+			stopped := 0
+			j := begin(t, s, tc.owner, nil, func() { stopped++ })
+			err := s.Cancel(j.ID, tc.by)
+			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
+				t.Errorf("Cancel = %v, want %v", err, tc.want)
+			}
+			if want := map[bool]int{true: 1, false: 0}[tc.want == nil]; stopped != want {
+				t.Errorf("stop called %d times, want %d", stopped, want)
+			}
+			if tc.want != nil {
+				if err := s.Cancel(j.ID, status.Caller{Admin: true}); err != nil || stopped != 1 {
+					t.Errorf("an admin's Cancel after the refusal = %v with stop called %d times, want nil and once", err, stopped)
+				}
+			}
+			if !get(t, s, j.ID).Cancellable {
+				t.Error("the job lost Cancellable before its work ended it")
+			}
+		})
 	}
 }

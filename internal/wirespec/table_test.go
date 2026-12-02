@@ -3,6 +3,7 @@ package wirespec_test
 import (
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"reflect"
 	"slices"
@@ -125,6 +126,42 @@ func TestOwnerCodesListed(t *testing.T) {
 	} {
 		if !slices.Contains(row(t, tbl, name).Errors, code) {
 			t.Errorf("%s's union lacks %s", name, code)
+		}
+	}
+}
+
+// TestJobNotOwnedOnCancelOnly: job_not_owned is Cancel's refusal, so no
+// other derived row declares it.
+func TestJobNotOwnedOnCancelOnly(t *testing.T) {
+	var rows []string
+	for _, ep := range derived(t).Endpoints {
+		if slices.Contains(ep.Errors, "job_not_owned") {
+			rows = append(rows, ep.Name)
+		}
+	}
+	if !slices.Equal(rows, []string{"jobs.cancel"}) {
+		t.Errorf("rows declaring job_not_owned %v, want only jobs.cancel", rows)
+	}
+}
+
+// TestCancelRowMapsCancelRefusals: each refusal Cancel returns resolves,
+// through the jobs.cancel row's own owners, to the code that row answers.
+func TestCancelRowMapsCancelRefusals(t *testing.T) {
+	owners := row(t, wirespec.Table(), "jobs.cancel").Owners
+	for err, want := range map[error]string{
+		status.ErrJobNotOwned:    "job_not_owned",
+		status.ErrUnknownJob:     "job_unknown",
+		status.ErrNotCancellable: "job_not_cancellable",
+	} {
+		got := ""
+		for _, o := range owners {
+			if i := slices.IndexFunc(o.Codes, func(c httpwire.OwnerCode) bool { return errors.Is(err, c.Err) }); i >= 0 {
+				got = o.Codes[i].Code
+				break
+			}
+		}
+		if got != want {
+			t.Errorf("jobs.cancel answers %v as %q, want %q", err, got, want)
 		}
 	}
 }
