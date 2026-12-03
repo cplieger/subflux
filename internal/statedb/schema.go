@@ -351,16 +351,21 @@ type authTables struct {
 	secrets        *bolttable.Table[constKey, secretsRow]
 	attributions   *bolttable.Table[int64, attributionRow]
 	methodState    *bolttable.Table[constKey, methodStateRow]
+	totp           *bolttable.Table[int64, totpRow]
+	recoveryCodes  *bolttable.Table[int64, recoveryCodeRow]
+	temporary      *bolttable.Table[int64, temporaryPasswordRow]
+	ssoMode        *bolttable.Table[constKey, ssoModeRow]
 	byUsername     *bolttable.Index[int64, userRow]
 	byOIDC         *bolttable.Index[int64, userRow]
 	byHandle       *bolttable.Index[int64, userRow]
+	waiting        *bolttable.Index[int64, userRow]
 	userCount      *bolttable.Counter[int64, userRow]
 	sessionByHash  *bolttable.Index[access.SessionRef, sessionRow]
 	sessionByID    *bolttable.Index[access.SessionRef, sessionRow]
 	byCredential   *bolttable.Index[access.PasskeyRef, passkeyRow]
 	keyByHash      *bolttable.Index[int64, keyRow]
 	keysByUser     *bolttable.Index[int64, keyRow]
-	tokensBySub    *bolttable.Index[string, tokenRow]
+	tokensByPurp   *bolttable.Index[string, tokenRow]
 	tokensByExpiry *bolttable.Index[string, tokenRow]
 	tokensByIssuer *bolttable.Index[string, tokenRow]
 	unreported     *bolttable.Index[account.FailureRef, failureRow]
@@ -387,6 +392,10 @@ const (
 	pMethodState  byte = 0x2B
 	pLog          byte = 0x2C
 	pLogClasses   byte = 0x2D
+	pTOTP         byte = 0x2E
+	pRecovery     byte = 0x2F
+	pTemporary    byte = 0x30
+	pSSOMode      byte = 0x31
 )
 
 // The unique indexes whose conflict answers an account sentinel (rule 4).
@@ -398,20 +407,24 @@ const (
 
 // The auth value codecs' own versions; auth holds no tag or timing data.
 var (
-	userCodec        = rowCodec[userRow, *userRow]{version: 1}
-	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 1}
+	userCodec        = rowCodec[userRow, *userRow]{version: 2}
+	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 2}
 	activityCodec    = rowCodec[activityRow, *activityRow]{version: 1}
-	passkeyCodec     = rowCodec[passkeyRow, *passkeyRow]{version: 1}
+	passkeyCodec     = rowCodec[passkeyRow, *passkeyRow]{version: 2}
 	passkeyUseCodec  = rowCodec[passkeyUseRow, *passkeyUseRow]{version: 1}
 	apiKeyCodec      = rowCodec[keyRow, *keyRow]{version: 2}
 	keyUseCodec      = rowCodec[keyUseRow, *keyUseRow]{version: 1}
-	tokenCodec       = rowCodec[tokenRow, *tokenRow]{version: 1}
+	tokenCodec       = rowCodec[tokenRow, *tokenRow]{version: 2}
 	failureCodec     = rowCodec[failureRow, *failureRow]{version: 1}
 	secretsCodec     = rowCodec[secretsRow, *secretsRow]{version: 1}
 	attributionCodec = rowCodec[attributionRow, *attributionRow]{version: 1}
 	methodStateCodec = rowCodec[methodStateRow, *methodStateRow]{version: 1}
-	logCodec         = rowCodec[logRow, *logRow]{version: 1}
+	logCodec         = rowCodec[logRow, *logRow]{version: 2}
 	logClassCodec    = rowCodec[logClassRow, *logClassRow]{version: 1}
+	totpCodec        = rowCodec[totpRow, *totpRow]{version: 1}
+	recoveryCodec    = rowCodec[recoveryCodeRow, *recoveryCodeRow]{version: 1}
+	temporaryCodec   = rowCodec[temporaryPasswordRow, *temporaryPasswordRow]{version: 1}
+	ssoModeCodec     = rowCodec[ssoModeRow, *ssoModeRow]{version: 1}
 	logSeqKeys       bolttable.Uint64Key
 )
 
@@ -422,32 +435,37 @@ func defineAuthIn(ns *bolttable.Namespace) (*authTables, error) {
 	silent := bolttable.TableOptions{Silent: true}
 	live := bolttable.TableOptions{}
 	a := &authTables{
-		users:        define(&d, ns, pUsers, "users", idKeys, userCodec, live),
-		sessions:     define(&d, ns, pSessions, "sessions", sessionKeys, sessionCodec, live),
-		activity:     define(&d, ns, pActivity, "session_activity", sessionKeys, activityCodec, silent),
-		passkeys:     define(&d, ns, pPasskeys, "passkeys", passkeyKeys, passkeyCodec, live),
-		passkeyUse:   define(&d, ns, pPasskeyUse, "passkey_use", passkeyKeys, passkeyUseCodec, silent),
-		keys:         define(&d, ns, pKeys, "keys", idKeys, apiKeyCodec, live),
-		keyUse:       define(&d, ns, pKeyUse, "key_use", idKeys, keyUseCodec, silent),
-		tokens:       define(&d, ns, pTokens, "tokens", textKeys, tokenCodec, silent),
-		failures:     define(&d, ns, pFailures, "failures", failureKeys, failureCodec, silent),
-		secrets:      define(&d, ns, pSecrets, "secrets", constKeys, secretsCodec, silent),
-		attributions: define(&d, ns, pAttributions, "key_attributions", idKeys, attributionCodec, live),
-		methodState:  define(&d, ns, pMethodState, "auth_method_state", constKeys, methodStateCodec, silent),
-		log:          define(&d, ns, pLog, "security_log", logSeqKeys, logCodec, silent),
-		logClasses:   define(&d, ns, pLogClasses, "log_classes", logClassKeys, logClassCodec, silent),
+		users:         define(&d, ns, pUsers, "users", idKeys, userCodec, live),
+		sessions:      define(&d, ns, pSessions, "sessions", sessionKeys, sessionCodec, live),
+		activity:      define(&d, ns, pActivity, "session_activity", sessionKeys, activityCodec, silent),
+		passkeys:      define(&d, ns, pPasskeys, "passkeys", passkeyKeys, passkeyCodec, live),
+		passkeyUse:    define(&d, ns, pPasskeyUse, "passkey_use", passkeyKeys, passkeyUseCodec, silent),
+		keys:          define(&d, ns, pKeys, "keys", idKeys, apiKeyCodec, live),
+		keyUse:        define(&d, ns, pKeyUse, "key_use", idKeys, keyUseCodec, silent),
+		tokens:        define(&d, ns, pTokens, "tokens", textKeys, tokenCodec, silent),
+		failures:      define(&d, ns, pFailures, "failures", failureKeys, failureCodec, silent),
+		secrets:       define(&d, ns, pSecrets, "secrets", constKeys, secretsCodec, silent),
+		attributions:  define(&d, ns, pAttributions, "key_attributions", idKeys, attributionCodec, live),
+		methodState:   define(&d, ns, pMethodState, "auth_method_state", constKeys, methodStateCodec, silent),
+		log:           define(&d, ns, pLog, "security_log", logSeqKeys, logCodec, silent),
+		logClasses:    define(&d, ns, pLogClasses, "log_classes", logClassKeys, logClassCodec, silent),
+		totp:          define(&d, ns, pTOTP, "totp", idKeys, totpCodec, live),
+		recoveryCodes: define(&d, ns, pRecovery, "recovery_codes", idKeys, recoveryCodec, live),
+		temporary:     define(&d, ns, pTemporary, "temporary_passwords", idKeys, temporaryCodec, live),
+		ssoMode:       define(&d, ns, pSSOMode, "sso_mode", constKeys, ssoModeCodec, live),
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
 	a.byUsername = index(&d, a.users, ixUsername, unique, usernameEntries)
 	a.byOIDC = index(&d, a.users, ixOIDC, unique, oidcEntries)
 	a.byHandle = index(&d, a.users, "handle", unique, handleEntries)
+	a.waiting = index(&d, a.users, "waiting", plain, waitingEntries)
 	a.sessionByHash = index(&d, a.sessions, "session_hash", unique, sessionHashEntries)
 	a.sessionByID = index(&d, a.sessions, "session_id", unique, sessionIDEntries)
 	a.byCredential = index(&d, a.passkeys, ixCredential, unique, credentialEntries)
 	a.keyByHash = index(&d, a.keys, "key_hash", bolttable.IndexOptions{Version: 2, Unique: true}, keyHashEntries)
 	a.keysByUser = index(&d, a.keys, "key_user", plain, keyUserEntries)
-	a.tokensBySub = index(&d, a.tokens, "token_subject", plain, tokenSubjectEntries)
+	a.tokensByPurp = index(&d, a.tokens, "token_purpose", plain, tokenPurposeEntries)
 	a.tokensByExpiry = index(&d, a.tokens, "token_expires", plain, tokenExpiryEntries)
 	a.tokensByIssuer = index(&d, a.tokens, "token_issued_by", plain, tokenIssuerEntries)
 	a.unreported = index(&d, a.failures, "unreported", plain, unreportedEntries)
@@ -471,7 +489,9 @@ func defineAuthIn(ns *bolttable.Namespace) (*authTables, error) {
 	cascade(&d, a.users, a.sessions, byID)
 	cascade(&d, a.users, a.passkeys, byID)
 	cascadeIndex(&d, a.users, a.keysByUser, byID)
-	cascadeIndex(&d, a.users, a.tokensBySub, byID)
+	cascade(&d, a.users, a.totp, byID)
+	cascade(&d, a.users, a.recoveryCodes, byID)
+	cascade(&d, a.users, a.temporary, byID)
 	cascadeIndex(&d, a.users, a.attrsByUser, byID)
 	cascade(&d, a.sessions, a.activity, func(r access.SessionRef) []byte { return sessionKeys.AppendKey(nil, r) })
 	cascade(&d, a.passkeys, a.passkeyUse, func(r access.PasskeyRef) []byte { return passkeyKeys.AppendKey(nil, r) })
@@ -506,6 +526,15 @@ func handleEntries(_ int64, v *userRow) []bolttable.Entry {
 	return one(appendText(nil, string(v.WebAuthnHandle)))
 }
 
+// waitingEntries is sparse: only a user waiting for approval has an entry,
+// keyed by CreatedAt then ID, so UsersWaiting scans oldest first (rule 25).
+func waitingEntries(id int64, v *userRow) []bolttable.Entry {
+	if !v.WaitingApproval {
+		return nil
+	}
+	return one(idKeys.AppendKey(appendTime(nil, v.CreatedAt), id))
+}
+
 func sessionHashEntries(_ access.SessionRef, v *sessionRow) []bolttable.Entry {
 	return one(appendText(nil, v.TokenHash))
 }
@@ -532,8 +561,8 @@ func keyUserEntries(_ int64, v *keyRow) []bolttable.Entry {
 	return one(idKeys.AppendKey(nil, v.UserID))
 }
 
-func tokenSubjectEntries(_ string, v *tokenRow) []bolttable.Entry {
-	return one(appendText(idKeys.AppendKey(nil, v.Subject), v.Purpose))
+func tokenPurposeEntries(_ string, v *tokenRow) []bolttable.Entry {
+	return one(appendText(nil, v.Purpose))
 }
 
 func tokenExpiryEntries(_ string, v *tokenRow) []bolttable.Entry {

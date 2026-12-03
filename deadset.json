@@ -21,7 +21,6 @@
   },
   "roots": {
     "patterns": [
-      "go://github.com/cplieger/subflux/internal/accounts#Config.OIDCLabel",
       "go://github.com/cplieger/subflux/internal/accounts#Descriptors",
       "go://github.com/cplieger/subflux/internal/accounts#Hasher*",
       "go://github.com/cplieger/subflux/internal/accounts#Service.Authenticator",

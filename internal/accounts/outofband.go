@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
@@ -15,36 +14,23 @@ import (
 // its events.
 const adminSocket = "admin-socket"
 
-// recoveryTTL is how long a recovery link the admin socket prints stays
-// valid.
-const recoveryTTL = 15 * time.Minute
-
 // ErrUnknownRole is a CreateUser role other than admin or user.
 var ErrUnknownRole = errors.New("accounts: the role must be admin or user")
 
-// ResetPassword sets username's password and, in the same transaction,
-// revokes its sessions and keys and clears its sign-in locks.
-func (s *Service) ResetPassword(ctx context.Context, username, password string) error {
-	u, err := s.lookup(ctx, username)
-	if err != nil {
-		return err
-	}
-	return s.account.RecoverOutOfBand(ctx, account.OutOfBand(adminSocket), u.ID, access.NewSecret(password), account.RecoverOptions{})
-}
-
-// RecoveryLink mints a recovery token for username, voiding its earlier
-// ones, and answers the link path /recover#<token>: the token rides in the
-// fragment, which no browser sends to a server log.
-func (s *Service) RecoveryLink(ctx context.Context, username string) (string, error) {
+// TemporaryPassword issues username a temporary password and answers it,
+// shown once: valid for 24 hours and for one sign-in, which then asks the
+// user to set a password. It clears the user's password, ends their
+// sessions and sign-in locks and revokes their API keys, in one transaction.
+func (s *Service) TemporaryPassword(ctx context.Context, username string) (string, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
 		return "", err
 	}
-	tok, err := s.account.IssueRecovery(ctx, account.OutOfBand(adminSocket), u.ID, recoveryTTL)
+	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
 	if err != nil {
 		return "", err
 	}
-	return "/recover#" + tok.Plaintext.Reveal(), nil
+	return issued.Password.Reveal(), nil
 }
 
 // CreateUser creates username with role admin or user (empty is user) and

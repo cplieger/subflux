@@ -12,7 +12,7 @@ func userRowOf(u *access.User) userRow {
 	return userRow{
 		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, Username: u.Username, Email: u.Email, DisplayName: u.DisplayName,
 		PasswordHash: u.PasswordHash.Reveal(), Role: string(u.Role), OIDCIssuer: u.OIDC.Issuer, OIDCSubject: u.OIDC.Subject,
-		WebAuthnHandle: u.WebAuthnHandle, Enabled: u.Enabled,
+		WebAuthnHandle: u.WebAuthnHandle, Enabled: u.Enabled, Owner: u.Owner, WaitingApproval: u.WaitingApproval,
 	}
 }
 
@@ -21,7 +21,7 @@ func userOf(id int64, r *userRow) *access.User {
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Username: r.Username, Email: r.Email, DisplayName: r.DisplayName,
 		PasswordHash: access.NewHash(r.PasswordHash), Role: access.Role(r.Role),
 		OIDC: access.OIDCIdentity{Issuer: r.OIDCIssuer, Subject: r.OIDCSubject}, WebAuthnHandle: r.WebAuthnHandle,
-		ID: id, Enabled: r.Enabled,
+		ID: id, Enabled: r.Enabled, Owner: r.Owner, WaitingApproval: r.WaitingApproval,
 	}
 }
 
@@ -65,6 +65,27 @@ func (r authReader) users() ([]access.User, error) {
 	err := r.a.users.Scan(r.r, bolttable.Range{}, func(id int64, row *userRow) (bool, error) {
 		out = append(out, *userOf(id, row))
 		return true, nil
+	})
+	return out, err
+}
+
+// usersWaiting reads at most limit users waiting for approval, oldest
+// CreatedAt first and equal times in ascending ID, through the sparse
+// waiting index (rule 25).
+func (r authReader) usersWaiting(limit int) ([]access.User, error) {
+	if limit < 1 {
+		return nil, errListLimit
+	}
+	out := []access.User{}
+	err := r.a.waiting.Scan(r.r, bolttable.Range{}, func(_ []byte, id int64, _ []byte) (bool, error) {
+		u, ok, err := r.user(id)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			out = append(out, *u)
+		}
+		return len(out) < limit, nil
 	})
 	return out, err
 }
@@ -132,7 +153,8 @@ func (x *accountTx) UpdateUser(_ context.Context, user *access.User) error {
 }
 
 // DeleteUser deletes the user; the cascades take its sessions, passkeys,
-// keys, the tokens whose Subject it is and its key attributions with it.
+// keys, key attributions, TOTP record, recovery code and temporary password
+// with it.
 func (x *accountTx) DeleteUser(_ context.Context, id int64) error {
 	ok, err := x.s.a.users.Delete(x.tx, id)
 	if err != nil {
@@ -145,6 +167,10 @@ func (x *accountTx) DeleteUser(_ context.Context, id int64) error {
 }
 
 func (x *accountTx) UserCount(context.Context) (int, error) { return x.read().userCount() }
+
+func (x *accountTx) UsersWaiting(_ context.Context, limit int) ([]access.User, error) {
+	return x.read().usersWaiting(limit)
+}
 
 // CreateUser assigns user.ID once the user is stored.
 func (a *AccountStore) CreateUser(ctx context.Context, user *access.User) error {
@@ -199,4 +225,9 @@ func (a *AccountStore) DeleteUser(ctx context.Context, id int64) error {
 // UserCount reads the users counter.
 func (a *AccountStore) UserCount(ctx context.Context) (int, error) {
 	return viewList(ctx, a, authReader.userCount)
+}
+
+// UsersWaiting reads at most limit users waiting for approval, oldest first.
+func (a *AccountStore) UsersWaiting(ctx context.Context, limit int) ([]access.User, error) {
+	return viewList(ctx, a, func(r authReader) ([]access.User, error) { return r.usersWaiting(limit) })
 }

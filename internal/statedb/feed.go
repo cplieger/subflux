@@ -14,7 +14,8 @@ import (
 const (
 	// MarkHistory: a download attempt was recorded.
 	MarkHistory = "history"
-	// MarkAccounts: a user, invite, session, passkey or API key changed.
+	// MarkAccounts: a user, invite, session, passkey, API key, second factor,
+	// temporary password or the stored SSO mode changed.
 	MarkAccounts = "accounts"
 	// MarkUnidentified: an unidentified sighting appeared, changed or went.
 	MarkUnidentified = "unidentified"
@@ -240,7 +241,7 @@ func (s *Store) mapSubject(tx *bolttable.Tx, out *subjects, sub bolttable.Subjec
 	case pDownloads:
 		tx.Mark(MarkHistory)
 		return s.addDownloadRoots(r, out, b)
-	case pUsers, pSessions, pPasskeys, pKeys, pAttributions:
+	case pUsers, pSessions, pPasskeys, pKeys, pAttributions, pTOTP, pRecovery, pTemporary, pSSOMode:
 		tx.Mark(MarkAccounts)
 		return nil
 	}

@@ -15,8 +15,7 @@ import (
 
 // commandUsage is each local command's argument line.
 var commandUsage = map[adminsock.Command]string{
-	adminsock.ResetPassword:       "<user>",
-	adminsock.RecoveryLink:        "<user>",
+	adminsock.TemporaryPassword:   "<user>",
 	adminsock.CreateUser:          "<user> [--role admin|user]",
 	adminsock.CreateKey:           "<user> --label <text> [--scope <scope>]...",
 	adminsock.SetupToken:          "",
@@ -63,7 +62,7 @@ func parse(c adminsock.Command, args []string, stdin io.Reader, stderr io.Writer
 	if fs.Parse(args) != nil || fs.NArg() != 0 || (req.Repair && !req.Verify) || (c == adminsock.CreateKey && req.Label == "") {
 		return nil, errUsage
 	}
-	if c == adminsock.ResetPassword || c == adminsock.CreateUser {
+	if c == adminsock.CreateUser {
 		pw, err := password(stdin, stderr)
 		if err != nil {
 			return nil, err
@@ -98,8 +97,9 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, stdout, stderr io.Writer) int {
 	user := textsafe.SanitizeSingleLine(req.Username)
 	switch c {
-	case adminsock.ResetPassword:
-		_, _ = fmt.Fprintf(stdout, "reset the password of %s; their sessions and keys are revoked\n", user)
+	case adminsock.TemporaryPassword:
+		_, _ = fmt.Fprintln(stdout, r.Secret)
+		_, _ = fmt.Fprintf(stdout, "%s signs in once with it within 24 hours, then sets a password; their password, sessions and keys are revoked\n", user)
 	case adminsock.CreateUser:
 		_, _ = fmt.Fprintf(stdout, "created %s\n", user)
 	case adminsock.EnablePasswordLogin:

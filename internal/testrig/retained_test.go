@@ -24,7 +24,6 @@ const refPrefix = "go://github.com/cplieger/subflux/"
 // production caller yet, kept live until the landing that calls, rebuilds or
 // deletes it, which drops the pattern and the row together.
 var retained = []struct{ pattern, until string }{
-	{"internal/accounts#Config.OIDCLabel", "AP-1"},
 	{"internal/accounts#Descriptors", "AP-1"},
 	{"internal/accounts#Hasher*", "AP-1"},
 	{"internal/accounts#Service.Authenticator", "AP-1"},

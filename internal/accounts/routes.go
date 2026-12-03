@@ -19,15 +19,13 @@ const (
 const routeLoginPassword = "authLoginPassword" //nolint:gosec // G101: a route name, not a credential
 
 // unmounted names the access routes subflux does not serve (v7 §13.3):
-// passkey setup and recovery, a link started from a signed-in session, and
-// password removal.
+// passkey setup, a link started from a signed-in session, and password
+// removal.
 var unmounted = []string{
 	"authSetupPasskeyBegin",
 	"authSetupPasskeyFinish",
 	"authOIDCStartLink",
 	"authPasswordRemove",
-	"authRecoveryPasskeyBegin",
-	"authRecoveryPasskeyFinish",
 }
 
 func isUnmounted(name string) bool { return slices.Contains(unmounted, name) }
@@ -77,7 +75,7 @@ func (s *Service) passwordGate(next http.Handler, errs access.ErrorWriter) http.
 			return
 		}
 		addr := s.clientAddr(r)
-		if s.local(addr) {
+		if s.locality().Local(addr) {
 			next.ServeHTTP(w, r)
 			return
 		}

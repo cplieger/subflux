@@ -12,7 +12,7 @@ import (
 func tokenOf(hash string, r *tokenRow) access.OneTimeToken {
 	return access.OneTimeToken{
 		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Hash: access.NewHash(hash), Purpose: access.TokenPurpose(r.Purpose),
-		Role: access.Role(r.Role), Subject: r.Subject, IssuedByKey: r.IssuedByKey,
+		Role: access.Role(r.Role), IssuedByKey: r.IssuedByKey,
 	}
 }
 
@@ -51,7 +51,7 @@ func (x *accountTx) CreateOneTimeToken(_ context.Context, tok access.OneTimeToke
 	}
 	row := tokenRow{
 		CreatedAt: tok.CreatedAt, ExpiresAt: tok.ExpiresAt, Purpose: string(tok.Purpose), Role: string(tok.Role),
-		Subject: tok.Subject, IssuedByKey: tok.IssuedByKey,
+		IssuedByKey: tok.IssuedByKey,
 	}
 	if err := x.s.a.tokens.Put(x.tx, hash, &row); err != nil {
 		return err
@@ -81,8 +81,10 @@ func (x *accountTx) ConsumeOneTimeToken(_ context.Context, hash access.Hash, now
 	return tok, true, nil
 }
 
-func (x *accountTx) DeleteOneTimeTokens(_ context.Context, purpose access.TokenPurpose, subject int64) (int, error) {
-	return x.deleteTokensIn(x.s.a.tokensBySub, bolttable.Exact(appendText(idKeys.AppendKey(nil, subject), string(purpose))))
+// DeleteOneTimeTokens deletes every token of purpose, through the
+// token_purpose index.
+func (x *accountTx) DeleteOneTimeTokens(_ context.Context, purpose access.TokenPurpose) (int, error) {
+	return x.deleteTokensIn(x.s.a.tokensByPurp, bolttable.Exact(appendText(nil, string(purpose))))
 }
 
 func (x *accountTx) LiveOneTimeTokens(_ context.Context, purposes []access.TokenPurpose, now time.Time) ([]access.OneTimeToken, error) {
@@ -150,9 +152,9 @@ func (a *AccountStore) ConsumeOneTimeToken(ctx context.Context, hash access.Hash
 	return c.tok, c.found, err
 }
 
-// DeleteOneTimeTokens deletes subject's tokens of purpose and returns how many.
-func (a *AccountStore) DeleteOneTimeTokens(ctx context.Context, purpose access.TokenPurpose, subject int64) (int, error) {
-	return singleValue(ctx, a, "delete tokens", func(x *accountTx) (int, error) { return x.DeleteOneTimeTokens(ctx, purpose, subject) })
+// DeleteOneTimeTokens deletes every token of purpose and returns how many.
+func (a *AccountStore) DeleteOneTimeTokens(ctx context.Context, purpose access.TokenPurpose) (int, error) {
+	return singleValue(ctx, a, "delete tokens", func(x *accountTx) (int, error) { return x.DeleteOneTimeTokens(ctx, purpose) })
 }
 
 // LiveOneTimeTokens lists, in one View, every token of a listed purpose

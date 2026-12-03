@@ -10,9 +10,8 @@ import (
 
 func passkeyRowOf(c *access.PasskeyCredential) passkeyRow {
 	return passkeyRow{
-		CreatedAt: c.CreatedAt, Discoverable: c.Discoverable, AttestationType: c.AttestationType, AttestationFormat: c.AttestationFormat,
-		RPID: c.RPID, Transport: c.Transport, Name: c.Name, Attachment: string(c.Attachment),
-		CredentialID: c.CredentialID, PublicKey: c.PublicKey, AAGUID: c.AAGUID, RawAttestation: c.RawAttestation,
+		CreatedAt: c.CreatedAt, Discoverable: c.Discoverable, RPID: c.RPID, Transport: c.Transport, Name: c.Name,
+		Attachment: string(c.Attachment), CredentialID: c.CredentialID, PublicKey: c.PublicKey, AAGUID: c.AAGUID,
 	}
 }
 
@@ -24,10 +23,9 @@ func (r authReader) passkey(ref access.PasskeyRef, row *passkeyRow) (access.Pass
 		return access.PasskeyCredential{}, err
 	}
 	c := access.PasskeyCredential{
-		CreatedAt: row.CreatedAt, LastUsedAt: use.At, Discoverable: row.Discoverable, AttestationType: row.AttestationType,
-		AttestationFormat: row.AttestationFormat, RPID: row.RPID, Transport: row.Transport, Name: row.Name,
-		Attachment: access.AuthenticatorAttachment(row.Attachment), CredentialID: row.CredentialID, PublicKey: row.PublicKey,
-		AAGUID: row.AAGUID, RawAttestation: row.RawAttestation, ID: ref.ID, UserID: ref.UserID,
+		CreatedAt: row.CreatedAt, LastUsedAt: use.At, Discoverable: row.Discoverable, RPID: row.RPID, Transport: row.Transport,
+		Name: row.Name, Attachment: access.AuthenticatorAttachment(row.Attachment), CredentialID: row.CredentialID,
+		PublicKey: row.PublicKey, AAGUID: row.AAGUID, ID: ref.ID, UserID: ref.UserID,
 		SignCount: use.SignCount, RawFlags: use.RawFlags, CloneWarning: use.CloneWarning,
 	}
 	c.UserPresent, c.UserVerified, c.BackupEligible, c.BackupState = access.DecodePasskeyFlags(use.RawFlags)

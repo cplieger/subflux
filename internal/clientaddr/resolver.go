@@ -24,7 +24,10 @@ func New(trusted []netip.Prefix) Resolver {
 // Client is the one client resolver access is given: the
 // httpserver.ResolveClient walk over the trusted list, with its provenance.
 func (r Resolver) Client(req *http.Request) access.ClientAddr {
-	return addrOf(r.resolve(req))
+	res := r.resolve(req)
+	c := addrOf(res)
+	c.Secure = https(req, res)
+	return c
 }
 
 // Local reports whether c is a local client: it reached subflux directly
@@ -43,11 +46,11 @@ func (r Resolver) resolve(req *http.Request) httpserver.ClientResolution {
 	return httpserver.ResolveClient(req, r.trusted...)
 }
 
-// https reports r.TLS, or a first X-Forwarded-Proto of https from a peer res
-// trusted. Only the exposure detector reads it: the session cookie takes
-// access.RequestIsHTTPS, since this is false behind an unlisted TLS proxy.
+// https reports r.TLS, or a peer res trusted saying the client reached it
+// over TLS (res.ForwardedHTTPS): access.ClientAddr.Secure and the exposure
+// detector's plain-HTTP rule. It is false behind an unlisted TLS proxy.
 func https(req *http.Request, res httpserver.ClientResolution) bool {
-	return req.TLS != nil || (res.PeerTrusted && forwardedHTTPS(req))
+	return req.TLS != nil || res.ForwardedHTTPS
 }
 
 func forwardedHTTPS(req *http.Request) bool {

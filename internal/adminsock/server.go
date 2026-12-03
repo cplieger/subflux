@@ -29,8 +29,7 @@ const (
 )
 
 type accountActions interface {
-	ResetPassword(ctx context.Context, username, password string) error
-	RecoveryLink(ctx context.Context, username string) (string, error)
+	TemporaryPassword(ctx context.Context, username string) (string, error)
 	CreateUser(ctx context.Context, username, password, role string) error
 	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
 	SetupToken(ctx context.Context) (string, error)
@@ -133,11 +132,9 @@ func decode(w http.ResponseWriter, r *http.Request) (Request, error) {
 func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	a := s.deps.Accounts
 	switch req.Command {
-	case ResetPassword:
-		return Reply{}, a.ResetPassword(ctx, req.Username, req.Password)
-	case RecoveryLink:
-		link, err := a.RecoveryLink(ctx, req.Username)
-		return Reply{Secret: link}, err
+	case TemporaryPassword:
+		pw, err := a.TemporaryPassword(ctx, req.Username)
+		return Reply{Secret: pw}, err
 	case CreateUser:
 		return Reply{}, a.CreateUser(ctx, req.Username, req.Password, req.Role)
 	case CreateKey:

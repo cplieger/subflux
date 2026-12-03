@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/subflux/internal/formschema"
 )
@@ -44,23 +45,23 @@ func parseOrigins(entries []string) (origins, hosts []string, rpID string, errs 
 // passes the logged-value rule as soon as the entry parses as a URL, before
 // the origin rules, since that host may become the RP ID the security log
 // records.
-func parseOrigin(entry string) (o webauthn.Origin, msg string) {
+func parseOrigin(entry string) (o access.Origin, msg string) {
 	u, err := url.Parse(entry)
 	if err != nil {
-		return webauthn.Origin{}, msgOrigin
+		return access.Origin{}, msgOrigin
 	}
 	if msg = checkLogged(u.Hostname(), hostBound); msg != "" {
-		return webauthn.Origin{}, msg
+		return access.Origin{}, msg
 	}
-	o, err = webauthn.ParseOrigin(entry)
+	o, err = access.ParseOrigin(entry)
 	if err != nil {
-		return webauthn.Origin{}, msgOrigin
+		return access.Origin{}, msgOrigin
 	}
 	if _, err := netip.ParseAddr(o.Host()); err == nil {
-		return webauthn.Origin{}, "must name a domain host: passkeys never run at an IP address"
+		return access.Origin{}, "must name a domain host: passkeys never run at an IP address"
 	}
-	if strings.HasPrefix(o.String(), "http:") && o.Host() != "localhost" {
-		return webauthn.Origin{}, "must use https: plain http runs passkeys only at localhost"
+	if o.Scheme() == "http" && o.Host() != "localhost" {
+		return access.Origin{}, "must use https: plain http runs passkeys only at localhost"
 	}
 	return o, ""
 }

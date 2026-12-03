@@ -33,7 +33,7 @@ type oidcProviders struct {
 	mu     sync.Mutex
 }
 
-type oidcKey struct{ issuer, clientID, secret, redirect string }
+type oidcKey struct{ issuer, clientID, secret, redirect, name string }
 
 // get answers c's provider, nil while OIDC is off or unavailable. The lock
 // is held across discovery, so no request waits on more than one; ctx is
@@ -43,7 +43,7 @@ func (o *oidcProviders) get(ctx context.Context, c Config) *oidc.Provider {
 	if !cfg.oidcEnabled {
 		return nil
 	}
-	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect}
+	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect, name: cfg.providerName}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.provider != nil && o.built == k {
@@ -53,7 +53,7 @@ func (o *oidcProviders) get(ctx context.Context, c Config) *oidc.Provider {
 		return nil
 	}
 	p, err := oidc.NewProvider(ctx, oidc.Config{
-		HTTPClient: o.client, FlowSealer: o.flows,
+		HTTPClient: o.client, FlowSealer: o.flows, Name: cfg.providerName,
 		IssuerURL: cfg.issuer, ClientID: cfg.clientID, ClientSecret: access.NewSecret(cfg.secret), RedirectURL: cfg.redirect,
 	})
 	if err != nil {

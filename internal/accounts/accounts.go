@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -63,7 +64,21 @@ type Service struct {
 	oidc     *oidcProviders
 	audit    *auditSink
 	deps     Deps
+	// ready is set once account is assigned, so the OIDC getter that
+	// account.New already calls reads account only after it exists.
+	ready atomic.Bool
+	// sso is the stored-mode migration's progress: ssoPending, ssoRunning
+	// or ssoDone.
+	sso atomic.Int32
 }
+
+// The progress of the one MigrateSSO call that sets single sign-on's stored
+// mode.
+const (
+	ssoPending int32 = iota
+	ssoRunning
+	ssoDone
+)
 
 // setupTokenTTL is how long a setup token SetupToken prints stays valid.
 const setupTokenTTL = 24 * time.Hour
@@ -156,7 +171,7 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		deps:     *d,
 	}
 	if s.authn, err = access.New(store, access.Config{
-		Cookie:           access.CookieConfig{Posture: access.PosturePerRequest, Name: "sfx_session", HTTPS: access.RequestIsHTTPS},
+		Cookie:           access.CookieConfig{Posture: access.PosturePerRequest, Name: "sfx_session"},
 		TimeoutSource:    func() access.SessionTimeouts { return s.config().timeouts() },
 		ActivityThrottle: time.Minute,
 		ClientAddr:       s.clientAddr,
@@ -177,12 +192,12 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	}
 	s.account, err = newAccount(detached, account.Config{
 		Store:            store,
-		Policy:           account.RolePolicy{KeepLocalAdmin: true, KeysAdminOnly: true},
+		Policy:           account.RolePolicy{KeysAdminOnly: true},
 		Authenticator:    s.authn,
 		Hasher:           h,
 		Limiter:          s.limiter,
-		RP:               func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) },
-		OIDC:             func() *oidc.Provider { return s.oidc.get(detached, s.config()) },
+		Passkeys:         webauthn.Method(func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) }),
+		OIDC:             oidc.Method(func() *oidc.Provider { return s.currentOIDC(detached) }),
 		Rules:            s.rules,
 		Breach:           d.Breach,
 		Logger:           d.Logger,
@@ -194,7 +209,27 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	if err != nil {
 		return nil, errors.Join(err, s.limiter.Shutdown(detached))
 	}
+	s.ready.Store(true)
 	return s, nil
+}
+
+// currentOIDC is account's OIDC getter: the provider in force, and on the
+// first one built, the stored mode set to SSOForLinked, so a linked user
+// signs in only by single sign-on. MigrateSSO resolves this getter again,
+// which ssoRunning answers without a second call; a failed call leaves the
+// mode unset and runs again at the next resolution.
+func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
+	p := s.oidc.get(ctx, s.config())
+	if p == nil || !s.ready.Load() || !s.sso.CompareAndSwap(ssoPending, ssoRunning) {
+		return p
+	}
+	if err := s.account.MigrateSSO(ctx, account.SSOForLinked); err != nil {
+		s.sso.Store(ssoPending)
+		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; it is retried at the next sign-in", "error", err)
+		return p
+	}
+	s.sso.Store(ssoDone)
+	return p
 }
 
 // config is the auth section in force, the defaults while it failed.

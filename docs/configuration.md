@@ -155,9 +155,9 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `auth.oidc_client_id` | _(unset)_ | The client ID the provider gave subflux. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_client_secret` | _(unset)_ | The client secret. Required while `oidc_enabled` is on |
 | `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes |
-| `auth.oidc_label` | `Single sign-on` | The sign-in button's text, at most 64 characters |
-| `auth.oidc_auto_provision` | `false` | Create an account at a person's first OIDC sign-in, when their `groups` claim holds one of `oidc_allowed_groups`. Without it, an OIDC identity signs in only once it is linked to an existing account |
-| `auth.oidc_allowed_groups` | `[]` | The `groups` claim values that may create an account. Required while `oidc_auto_provision` is on |
+| `auth.oidc_provider_name` | _(unset)_ | The provider's name as the sign-in screens show it, such as `Authelia`. Required while `oidc_enabled` is on, at most 64 characters. It follows RFC 8266's rules for names people read: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector |
+| `auth.oidc_auto_provision` | `false` | Create an account at a person's first OIDC sign-in. While it is on, every OIDC sign-in, link and step-up also needs a `groups` claim that holds one of `oidc_allowed_groups`. Without it, an OIDC identity signs in only once it is linked to an existing account |
+| `auth.oidc_allowed_groups` | `[]` | The `groups` claim values that may sign in by OIDC while `oidc_auto_provision` is on. Required while `oidc_auto_provision` is on |
 
 ### `backup`
 
@@ -191,9 +191,8 @@ The other commands ask the running server to act, through a socket only processe
 
 | Command | What it does |
 | --- | --- |
-| `reset-password <user>` | Sets a new password, read twice from the terminal or once from piped input, and signs the user out everywhere: their sessions and API keys are revoked and their sign-in locks cleared |
-| `recovery-link <user>` | Prints a `/recover#<token>` link, valid for 15 minutes, that lets the user set a new password. Open it at subflux's own address |
-| `create-user <user> [--role admin\|user]` | Creates a user, `user` by default, with a password read as `reset-password` reads one |
+| `temporary-password <user>` | Prints a temporary password, valid for 24 hours and for one sign-in, after which the user sets a password of their own. It signs the user out everywhere: their password is cleared, their sessions and API keys are revoked and their sign-in locks cleared |
+| `create-user <user> [--role admin\|user]` | Creates a user, `user` by default, with a password read twice from the terminal or once from piped input |
 | `create-key <user> --label <text> [--scope <scope>]...` | Creates an API key for the user and prints it once. The label is required and must differ from the label of every unexpired key the user holds. Each `--scope` is one of `read`, `operate`, `admin`, `manage_users` and `create_keys`; with none, the key has the user's full access |
 | `setup-token` | Prints a one-time setup token, valid for 24 hours, while no account exists; a new one voids the last |
 | `enable-password-login` | Saves `auth.password_login: true` into the settings in force, for when no other sign-in method works. It prints the errors instead when the file would still not load, and changes nothing when there is no `config.yaml`, since password sign-in is then already on |

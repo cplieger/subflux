@@ -17,8 +17,7 @@ type Command uint8
 
 // The commands, in Words order.
 const (
-	ResetPassword Command = iota + 1
-	RecoveryLink
+	TemporaryPassword Command = iota + 1
 	CreateUser
 	CreateKey
 	SetupToken
@@ -27,8 +26,7 @@ const (
 )
 
 var words = [...]string{
-	ResetPassword:       "reset-password",
-	RecoveryLink:        "recovery-link",
+	TemporaryPassword:   "temporary-password",
 	CreateUser:          "create-user",
 	CreateKey:           "create-key",
 	SetupToken:          "setup-token",
@@ -49,7 +47,7 @@ func (c Command) MarshalText() ([]byte, error) {
 
 // UnmarshalText reads a CLI word.
 func (c *Command) UnmarshalText(b []byte) error {
-	for w := ResetPassword; int(w) < len(words); w++ {
+	for w := TemporaryPassword; int(w) < len(words); w++ {
 		if words[w] == string(b) {
 			*c = w
 			return nil
@@ -71,7 +69,7 @@ func Words() []string { return slices.Clone(words[1:]) }
 // Request is one command and its arguments.
 type Request struct {
 	Username string   `json:"username,omitempty"`
-	Password string   `json:"password,omitempty"` // ResetPassword, CreateUser; never logged
+	Password string   `json:"password,omitempty"` // CreateUser; never logged
 	Role     string   `json:"role,omitempty"`     // CreateUser: admin or user
 	Label    string   `json:"label,omitempty"`    // CreateKey
 	Scopes   []string `json:"scopes,omitempty"`   // CreateKey; none is full access
@@ -84,7 +82,7 @@ type Request struct {
 type Reply struct {
 	// Inspection is Store's answer.
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
-	// Secret is the key, link or token, shown once.
+	// Secret is the key, temporary password or token, shown once.
 	Secret string `json:"secret,omitempty"`
 	// Fields are EnablePasswordLogin's refusal: the Save's field errors, or
 	// the load's when there is no document to save.

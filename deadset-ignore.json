@@ -561,12 +561,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Config.OIDCLabel",
-      "path": "internal/accounts/config.go",
-      "reason": "Retained until AP-1 (internal/accounts#Config.OIDCLabel): its first caller outside the package, /api/session, lands there."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/accounts#Descriptors",
       "path": "internal/accounts/routes.go",
       "reason": "Retained until AP-1 (internal/accounts#Descriptors): its first caller outside the package, the wire generator, lands there."

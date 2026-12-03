@@ -48,6 +48,12 @@ func (x *accountTx) UnreportedLocks(context.Context) ([]account.FailureCount, er
 	return x.read().unreported()
 }
 
+// DeleteAuthFailure deletes ref's one record, skipping an absent one.
+func (x *accountTx) DeleteAuthFailure(_ context.Context, ref account.FailureRef) error {
+	_, err := x.s.a.failures.Delete(x.tx, ref)
+	return err
+}
+
 // DeleteAuthFailures deletes name's records of each listed method in both
 // trust contexts, skipping absent ones.
 func (x *accountTx) DeleteAuthFailures(_ context.Context, name string, methods []access.Method) error {
@@ -98,6 +104,11 @@ func (a *AccountStore) PutAuthFailure(ctx context.Context, f account.FailureCoun
 // UnreportedLocks lists the records with Unreported set.
 func (a *AccountStore) UnreportedLocks(ctx context.Context) ([]account.FailureCount, error) {
 	return viewList(ctx, a, authReader.unreported)
+}
+
+// DeleteAuthFailure deletes ref's one record.
+func (a *AccountStore) DeleteAuthFailure(ctx context.Context, ref account.FailureRef) error {
+	return a.single(ctx, "delete failure", func(x *accountTx) error { return x.DeleteAuthFailure(ctx, ref) })
 }
 
 // DeleteAuthFailures deletes name's records of each listed method in both trust contexts.
