@@ -499,21 +499,21 @@ func appliedRating(ref []Span, maxRef int64, spans []Span, d int64) float64 {
 
 // piecewiseOf builds the Timing of per-cue offsets over base, the baseline
 // cues sorted by start: a segment starts at the first cue whose offset or
-// drop differs from the segment's, unless that cue starts where the
-// segment's first cue does, when it joins it. ok is false for a mapping
-// Validate refuses, which bounds the segment count; the mapping is still
-// returned.
+// drop differs from the segment's, unless that cue starts no later than the
+// segment's start or its first cue, when it joins it. ok is false for a
+// mapping Validate refuses, which bounds the segment count; the mapping is
+// still returned.
 func piecewiseOf(base []Span, offs []int64, scale float64) (timing.Piecewise, bool) {
 	var segs []timing.Segment
 	// first is the start of the last segment's first cue; the first segment
-	// begins at 0, before it.
+	// begins at 0, which a negative first cue precedes.
 	var first int64
 	for i, s := range base {
 		drop, off := offs[i] == droppedOffset, offs[i]
 		if drop {
 			off = 0
 		}
-		if n := len(segs); n > 0 && (segs[n-1].Drop == drop && segs[n-1].OffsetMs == off || s.StartMs <= first) {
+		if n := len(segs); n > 0 && (segs[n-1].Drop == drop && segs[n-1].OffsetMs == off || s.StartMs <= max(first, segs[n-1].FromMs)) {
 			continue
 		}
 		first = s.StartMs
