@@ -20,7 +20,7 @@ import (
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"reset-password", "recovery-link", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
+	want := []string{"temporary-password", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -78,12 +78,8 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *fakes) ResetPassword(_ context.Context, u, p string) error {
-	return f.record("reset %s %s", u, p)
-}
-
-func (f *fakes) RecoveryLink(_ context.Context, u string) (string, error) {
-	return "/recover#tok", f.record("link %s", u)
+func (f *fakes) TemporaryPassword(_ context.Context, u string) (string, error) {
+	return "temp-pw", f.record("temporary %s", u)
 }
 
 func (f *fakes) CreateUser(_ context.Context, u, p, r string) error {
@@ -150,8 +146,7 @@ func TestServerRunsEachCommand(t *testing.T) {
 		secret    string
 		wantField bool
 	}{
-		{Request{Command: ResetPassword, Username: "alice", Password: password}, "reset alice " + password, "", false},
-		{Request{Command: RecoveryLink, Username: "alice"}, "link alice", "/recover#tok", false},
+		{Request{Command: TemporaryPassword, Username: "alice"}, "temporary alice", "temp-pw", false},
 		{Request{Command: CreateUser, Username: "bob", Password: password, Role: "admin"}, "create bob " + password + " admin", "", false},
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
@@ -206,7 +201,7 @@ func TestServerStorePassesFlags(t *testing.T) {
 func TestServerRefusals(t *testing.T) {
 	t.Run("an unknown user is a JSON not_found error", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: account.ErrNotFound})
-		_, err := Call(t.Context(), path, &Request{Command: RecoveryLink, Username: "nobody"})
+		_, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "nobody"})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message == "" {
 			t.Errorf("Call: %v, want a not_found Error", err)
 		}

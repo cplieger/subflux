@@ -85,6 +85,12 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	st, e, idp, disc := oidcSite(t, accesstest.IdPOptions{})
 	clock := &fakeClock{at: time.Unix(1_000_000, 0)}
 	st.s.oidc.now = clock.now
+	// account.New built the provider at compose; a renamed provider makes
+	// the next resolution rebuild it, so discovery is counted from here.
+	retried := map[string]any{keyOIDCName: "Retried IdP"}
+	e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, retried) })
+	base := disc.count()
+	calls := func() int { return disc.count() - base }
 	unavailable := func(t *testing.T, peer string) {
 		t.Helper()
 		b := newBrowser(t, siteOrigin, peer)
@@ -95,7 +101,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	}
 	disc.set(true)
 	unavailable(t, "192.0.2.10")
-	if got := disc.count(); got != 1 {
+	if got := calls(); got != 1 {
 		t.Fatalf("discovery calls after a failed start = %d, want 1", got)
 	}
 
@@ -108,7 +114,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	wg.Wait()
 	disc.set(false)
 	unavailable(t, "192.0.2.12")
-	if got := disc.count(); got != 1 {
+	if got := calls(); got != 1 {
 		t.Errorf("discovery calls within %s of a failure = %d, want 1", oidcRetry, got)
 	}
 
@@ -117,18 +123,17 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	if code, loc := b.signInOIDC(t, st, idp); code != http.StatusFound || loc != "/" || !hasSession(b) {
 		t.Errorf("sign-in after recovery = %d %q, session %v; want a signed-in redirect to /", code, loc, hasSession(b))
 	}
-	if got := disc.count(); got != 2 {
+	if got := calls(); got != 2 {
 		t.Errorf("discovery calls after recovery = %d, want 2", got)
 	}
 
 	t.Run("an unchanged configuration reuses the provider", func(t *testing.T) {
-		label := map[string]any{keyOIDCLabel: "Sign in with the IdP"}
-		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, label) })
+		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, retried) })
 		if code, _ := newBrowser(t, siteOrigin, "192.0.2.14").startSignIn(t, st); code != http.StatusFound {
 			t.Fatalf("start = %d, want 302", code)
 		}
-		if got := disc.count(); got != 2 {
-			t.Errorf("discovery calls = %d, want 2: a label change rebuilt the provider", got)
+		if got := calls(); got != 2 {
+			t.Errorf("discovery calls = %d, want 2: an unchanged configuration rebuilt the provider", got)
 		}
 	})
 	t.Run("a changed OIDC field rebuilds it", func(t *testing.T) {
@@ -137,7 +142,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 		if code != http.StatusFound || !strings.Contains(loc, url.QueryEscape("https://nas.example:8443"+callbackPath)) {
 			t.Fatalf("start = %d %q, want a redirect naming the new redirect URL", code, loc)
 		}
-		if got := disc.count(); got != 3 {
+		if got := calls(); got != 3 {
 			t.Errorf("discovery calls = %d, want 3", got)
 		}
 	})

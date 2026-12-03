@@ -24,22 +24,7 @@ func New(trusted []netip.Prefix) Resolver {
 // Client is the one client resolver access is given: the
 // httpserver.ResolveClient walk over the trusted list, with its provenance.
 func (r Resolver) Client(req *http.Request) access.ClientAddr {
-	res := r.resolve(req)
-	c := addrOf(res)
-	c.Secure = https(req, res)
-	return c
-}
-
-// Local reports whether c is a local client: it reached subflux directly
-// (ViaDirect), from a loopback or private peer, an IPv4-mapped one read as
-// IPv4, that forwarder does not name as one of the host's own forwarders. A
-// forwarded address is never local, whatever trusted_proxies lists. A nil
-// forwarder makes no client local.
-func Local(c access.ClientAddr, forwarder func(netip.Addr) bool) bool {
-	if c.Via != access.ViaDirect || forwarder == nil {
-		return false
-	}
-	return (c.Peer.IsLoopback() || c.Peer.IsPrivate()) && !forwarder(c.Peer)
+	return addrOf(req, r.resolve(req))
 }
 
 func (r Resolver) resolve(req *http.Request) httpserver.ClientResolution {
@@ -60,9 +45,9 @@ func forwardedHTTPS(req *http.Request) bool {
 
 // addrOf maps res onto access's provenance: a trusted peer either forwarded
 // a client or none, and an untrusted one either sent forwarding headers or
-// is the client.
-func addrOf(res httpserver.ClientResolution) access.ClientAddr {
-	c := access.ClientAddr{Peer: res.Peer}
+// is the client. Secure is https's answer for req.
+func addrOf(req *http.Request, res httpserver.ClientResolution) access.ClientAddr {
+	c := access.ClientAddr{Peer: res.Peer, Secure: https(req, res)}
 	switch {
 	case res.Forwarded:
 		c.Via, c.Forwarded = access.ViaProxy, res.IP

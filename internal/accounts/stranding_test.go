@@ -37,7 +37,7 @@ const (
 
 // oidcOn is an enabled OIDC block for issuer, as auth keys.
 func oidcOn(issuer string) string {
-	return "  oidc_enabled: true\n  oidc_issuer: " + issuer + "\n  oidc_client_id: subflux\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n"
+	return "  oidc_enabled: true\n  oidc_issuer: " + issuer + "\n  oidc_client_id: subflux\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n  oidc_provider_name: Test IdP\n"
 }
 
 func passkeysAt(rp string) string { return "  passkey_origins: [https://" + rp + "]\n" }
@@ -71,6 +71,19 @@ type world struct {
 // newWorld boots over config text, no file when empty, on a fresh store.
 func newWorld(t *testing.T, text string) *world {
 	t.Helper()
+	return buildWorld(t, text, false)
+}
+
+// newAlongsideWorld is newWorld with the stored SSO mode SSOAlongside, so a
+// linked user keeps its password beside the link and the issuer window is
+// the only rule that decides.
+func newAlongsideWorld(t *testing.T, text string) *world {
+	t.Helper()
+	return buildWorld(t, text, true)
+}
+
+func buildWorld(t *testing.T, text string, alongside bool) *world {
+	t.Helper()
 	dir := t.TempDir()
 	w := &world{path: filepath.Join(dir, "config.yaml")}
 	if text != "" {
@@ -84,6 +97,11 @@ func newWorld(t *testing.T, text string) *world {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	w.db = db
+	if alongside {
+		if err := db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+	}
 	guard := func() statedb.MethodGuard {
 		g := w.s.MethodGuard()
 		return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
@@ -337,7 +355,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		before := w.mustRecord(t)
 		w.commits(t, languages+"auth:\n  passkey_origins: [https://nas.example, https://app.nas.example]\n"+oidcOn(issuerA))
 		w.commits(t, languages+"auth:\n  passkey_origins: [https://nas.example, https://app.nas.example]\n"+
-			"  oidc_enabled: true\n  oidc_issuer: "+issuerA+"\n  oidc_client_id: another\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n")
+			"  oidc_enabled: true\n  oidc_issuer: "+issuerA+"\n  oidc_client_id: another\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n  oidc_provider_name: Test IdP\n")
 		after := w.mustRecord(t)
 		if after.SignIn.OIDCClientID != "another" || after.SignIn.PasskeyOrigins == before.SignIn.PasskeyOrigins || after.RPID != rpA {
 			t.Errorf("record after the two Saves = %+v, want the new client id and origin set under RP ID %s", after, rpA)
@@ -399,17 +417,19 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 
 // signIn signs name in with its password from loopback and answers the
 // session's principal.
+// loopbackClient is a direct request from loopback over HTTPS.
+var loopbackClient = account.Client{ClientAddr: access.ClientAddr{Peer: netip.MustParseAddr("127.0.0.1"), Via: access.ViaDirect, Secure: true}}
+
 func (w *world) signIn(t *testing.T, name string) access.Principal {
 	t.Helper()
-	loopback := netip.MustParseAddr("127.0.0.1")
-	in, err := w.acct.PasswordLogin(t.Context(), account.Client{Peer: loopback, Via: access.ViaDirect}, account.Credentials{Username: name, Password: access.NewSecret(password)})
+	in, err := w.acct.PasswordLogin(t.Context(), loopbackClient, account.Credentials{Username: name, Password: access.NewSecret(password)})
 	if err != nil {
 		t.Fatalf("sign in %s: %v", name, err)
 	}
-	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8374/api/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:8374/api/session", nil)
 	r.RemoteAddr = "127.0.0.1:40000"
 	cookie := w.s.Authenticator().Cookie()
-	r.AddCookie(&http.Cookie{Name: cookie.CookieName(r), Value: in.Token.Reveal()})
+	r.AddCookie(&http.Cookie{Name: cookie.CookieName(true), Value: in.SignedIn.Token.Reveal()})
 	p, err := w.s.Authenticator().Authenticate(r)
 	if err != nil {
 		t.Fatalf("authenticate %s: %v", name, err)
@@ -435,7 +455,7 @@ func TestMethodGuardRefusesStrandingRaces(t *testing.T) {
 		p := w.signIn(t, "nia")
 		w.beforeActivate = func() {
 			w.beforeActivate = nil
-			if err := w.acct.RemovePasskey(t.Context(), p, pk); err != nil {
+			if err := w.acct.RemovePasskey(t.Context(), loopbackClient, p, pk, account.SecondFactorProof{}); err != nil {
 				t.Errorf("RemovePasskey before the Update = %v, want it committed", err)
 			}
 		}
@@ -452,7 +472,9 @@ func TestMethodGuardRefusesStrandingRaces(t *testing.T) {
 		removed := make(chan error, 1)
 		w.inUpdate = func() {
 			w.inUpdate = nil
-			go func() { removed <- w.acct.RemovePasskey(context.WithoutCancel(t.Context()), p, pk) }()
+			go func() {
+				removed <- w.acct.RemovePasskey(context.WithoutCancel(t.Context()), loopbackClient, p, pk, account.SecondFactorProof{})
+			}()
 		}
 		w.commits(t, passwordOff)
 		if err := <-removed; !errors.Is(err, account.ErrLastMethod) {
@@ -468,8 +490,7 @@ var errNotRun = errors.New("the removal did not run")
 
 func (w *world) removePassword(t *testing.T, p access.Principal) error {
 	t.Helper()
-	loopback := netip.MustParseAddr("127.0.0.1")
-	_, err := w.acct.RemovePassword(t.Context(), account.Client{Peer: loopback, Via: access.ViaDirect}, p, access.NewSecret(password))
+	_, err := w.acct.RemovePassword(t.Context(), loopbackClient, p, access.NewSecret(password))
 	return err
 }
 
@@ -498,7 +519,7 @@ func TestMethodGuardRefusesStrandingAroundPublish(t *testing.T) {
 		removed := errNotRun
 		w.afterActivate = func() {
 			w.afterActivate = nil
-			removed = w.acct.RemovePasskey(t.Context(), p, p2)
+			removed = w.acct.RemovePasskey(t.Context(), loopbackClient, p, p2, account.SecondFactorProof{})
 		}
 		w.commits(t, rpSave)
 		if !errors.Is(removed, account.ErrLastMethod) {
@@ -517,7 +538,7 @@ func TestMethodGuardRefusesStrandingAroundPublish(t *testing.T) {
 		w.dropPassword(t, ray)
 		w.beforeActivate = func() {
 			w.beforeActivate = nil
-			if err := w.acct.RemovePasskey(t.Context(), p, p2); err != nil {
+			if err := w.acct.RemovePasskey(t.Context(), loopbackClient, p, p2, account.SecondFactorProof{}); err != nil {
 				t.Errorf("RemovePasskey before the Update = %v, want it committed", err)
 			}
 		}
@@ -530,7 +551,7 @@ func TestMethodGuardRefusesStrandingAroundPublish(t *testing.T) {
 	i2 := accesstest.NewIdP(t, accesstest.IdPOptions{})
 	issuerSave := languages + "auth:\n" + oidcOn(i2.Issuer())
 	t.Run("a password removed inside the issuer window", func(t *testing.T) {
-		w := newWorld(t, languages+"auth:\n"+oidcOn(i1.Issuer()))
+		w := newAlongsideWorld(t, languages+"auth:\n"+oidcOn(i1.Issuer()))
 		sam, tia := w.user(t, "sam"), w.user(t, "tia")
 		w.link(t, sam, i1.Issuer())
 		w.link(t, tia, i2.Issuer())
@@ -554,7 +575,7 @@ func TestMethodGuardRefusesStrandingAroundPublish(t *testing.T) {
 		}
 	})
 	t.Run("a password removed before the issuer Save's Update", func(t *testing.T) {
-		w := newWorld(t, languages+"auth:\n"+oidcOn(i1.Issuer()))
+		w := newAlongsideWorld(t, languages+"auth:\n"+oidcOn(i1.Issuer()))
 		uma := w.user(t, "uma")
 		w.link(t, uma, i1.Issuer())
 		p := w.signIn(t, "uma")

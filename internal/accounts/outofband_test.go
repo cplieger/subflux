@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 
@@ -57,6 +56,11 @@ func (t *recordingTx) UpdateUser(ctx context.Context, u *access.User) error {
 func (t *recordingTx) DeleteUserSessions(ctx context.Context, id int64, except string) ([]string, error) {
 	t.s.record(t.n, "DeleteUserSessions")
 	return t.Tx.DeleteUserSessions(ctx, id, except)
+}
+
+func (t *recordingTx) SetTemporaryPassword(ctx context.Context, rec access.TemporaryPassword) error { //nolint:gocritic // hugeParam: account.TemporaryPasswordStore's signature
+	t.s.record(t.n, "SetTemporaryPassword")
+	return t.Tx.SetTemporaryPassword(ctx, rec)
 }
 
 func (t *recordingTx) DeleteAuthFailures(ctx context.Context, name string, methods []access.Method) error {
@@ -112,7 +116,7 @@ func actedAsSocket(t *testing.T, events []account.Event, kind account.EventKind)
 }
 
 func authenticates(s *Service, with func(*http.Request)) bool {
-	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8374/api/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:8374/api/session", nil)
 	r.RemoteAddr = "127.0.0.1:40000"
 	with(r)
 	_, err := s.authn.Authenticate(r)
@@ -120,8 +124,7 @@ func authenticates(s *Service, with func(*http.Request)) bool {
 }
 
 func TestCommandsActAsAdminSocket(t *testing.T) {
-	const newPassword = "an entirely different passphrase 7"
-	t.Run("reset-password revokes sessions and keys and clears locks in one transaction", func(t *testing.T) {
+	t.Run("temporary-password clears the password and ends sessions, keys and locks in one transaction", func(t *testing.T) {
 		s, store, events := eventService(t)
 		createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		in, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)})
@@ -134,52 +137,41 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 		cfg := s.authn.Cookie()
 		cookie := func(r *http.Request) {
-			r.AddCookie(&http.Cookie{Name: cfg.CookieName(r), Value: in.Token.Reveal()})
+			r.AddCookie(&http.Cookie{Name: cfg.CookieName(true), Value: in.SignedIn.Token.Reveal()})
 		}
 		keyed := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+key) }
 		if !authenticates(s, cookie) || !authenticates(s, keyed) {
-			t.Fatal("the session or key does not authenticate before the reset")
+			t.Fatal("the session or key does not authenticate before the issue")
 		}
 		store.reset()
 		events()
-		if err := s.ResetPassword(t.Context(), "Alice", newPassword); err != nil {
-			t.Fatal(err)
+		temp, err := s.TemporaryPassword(t.Context(), "Alice")
+		if err != nil || temp == "" {
+			t.Fatalf("TemporaryPassword = %q, %v", temp, err)
 		}
 		if len(store.updates) != 1 {
-			t.Fatalf("ResetPassword ran %d Updates, want 1", len(store.updates))
+			t.Fatalf("TemporaryPassword ran %d Updates, want 1", len(store.updates))
 		}
-		for _, op := range []string{"UpdateUser", "DeleteUserSessions", "DeleteAuthFailures"} {
+		for _, op := range []string{"UpdateUser", "DeleteUserSessions", "DeleteAuthFailures", "SetTemporaryPassword"} {
 			if !slices.Contains(store.updates[0], op) {
-				t.Errorf("the reset's Update made no %s; it made %v", op, store.updates[0])
+				t.Errorf("the issue's Update made no %s; it made %v", op, store.updates[0])
 			}
 		}
 		if authenticates(s, cookie) {
-			t.Error("the session still authenticates after the reset")
+			t.Error("the session still authenticates after the issue")
 		}
 		if authenticates(s, keyed) {
-			t.Error("the key still authenticates after the reset")
+			t.Error("the key still authenticates after the issue")
 		}
 		ev := events()
-		actedAsSocket(t, ev, account.EventRecoveryCompleted)
+		actedAsSocket(t, ev, account.EventTemporaryPasswordSet)
 		actedAsSocket(t, ev, account.EventKeyRevoked)
-		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(newPassword)}); err != nil {
-			t.Errorf("the new password does not sign in: %v", err)
+		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)}); err == nil {
+			t.Error("the cleared password still signs in")
 		}
-	})
-	t.Run("recovery-link prints a fragment link", func(t *testing.T) {
-		s, _, events := eventService(t)
-		createUser(t, s, "bob", access.RoleUser, testPassword)
-		link, err := s.RecoveryLink(t.Context(), "BOB")
-		if err != nil {
-			t.Fatal(err)
-		}
-		tok, ok := strings.CutPrefix(link, "/recover#")
-		if !ok || tok == "" {
-			t.Fatalf("link = %q, want /recover#<token>", link)
-		}
-		actedAsSocket(t, events(), account.EventRecoveryIssued)
-		if _, err := s.account.StartRecovery(t.Context(), clientAt("127.0.0.1"), access.NewSecret(tok)); err != nil {
-			t.Errorf("the link's token does not start a recovery: %v", err)
+		got, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(temp)})
+		if err != nil || got.Pending == nil {
+			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that asks for a new password", got, err)
 		}
 	})
 	t.Run("create-user normalises the name and takes the role", func(t *testing.T) {
@@ -226,15 +218,14 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 	t.Run("an unknown user is not found", func(t *testing.T) {
 		s, _, _ := eventService(t)
 		for name, call := range map[string]func() error{
-			"reset-password": func() error { return s.ResetPassword(t.Context(), "nobody", newPassword) },
-			"recovery-link":  func() error { _, err := s.RecoveryLink(t.Context(), "nobody"); return err },
-			"create-key":     func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
+			"temporary-password": func() error { _, err := s.TemporaryPassword(t.Context(), "nobody"); return err },
+			"create-key":         func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
 		} {
 			if err := call(); !errors.Is(err, account.ErrNotFound) {
 				t.Errorf("%s: %v, want account.ErrNotFound", name, err)
 			}
 		}
-		if err := s.ResetPassword(t.Context(), " \x00", newPassword); !errors.Is(err, access.ErrUsernameInvalid) && !errors.Is(err, access.ErrUsernameEmpty) {
+		if _, err := s.TemporaryPassword(t.Context(), " \x00"); !errors.Is(err, access.ErrUsernameInvalid) && !errors.Is(err, access.ErrUsernameEmpty) {
 			t.Errorf("an invalid username: %v, want the username rule's error", err)
 		}
 	})

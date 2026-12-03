@@ -50,10 +50,10 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	}
 	want := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return slices.Contains(unmounted, n) })
 	if got := names(routeDescriptors(t, s)); !slices.Equal(got, want) {
-		t.Errorf("Routes names\n%v\nwant access's routes less the six unmounted\n%v", got, want)
+		t.Errorf("Routes names\n%v\nwant access's routes less the four unmounted\n%v", got, want)
 	}
-	if len(all)-len(want) != 6 {
-		t.Errorf("Routes drops %d routes, want 6", len(all)-len(want))
+	if len(all)-len(want) != 4 {
+		t.Errorf("Routes drops %d routes, want 4", len(all)-len(want))
 	}
 }
 
@@ -82,15 +82,6 @@ func TestDescriptorsMatchRoutes(t *testing.T) {
 			t.Error("cmd/subflux links accesstest")
 		}
 	})
-}
-
-func TestOIDCLabel(t *testing.T) {
-	if got := (Config{}).OIDCLabel(); got != "Single sign-on" {
-		t.Errorf("default OIDCLabel = %q, want Single sign-on", got)
-	}
-	if got := parsed(t, map[string]any{keyOIDCLabel: "Sign in with Authelia"}).OIDCLabel(); got != "Sign in with Authelia" {
-		t.Errorf("OIDCLabel = %q, want the parsed oidc_label", got)
-	}
 }
 
 func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
@@ -140,8 +131,8 @@ func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 		createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
 		e.set(func(e *env) { e.auth = parsed(t, map[string]any{keyPasswordLogin: no}) })
 		for _, peer := range []string{"127.0.0.1", "203.0.113.7"} {
-			if code, answer := login(t, st, peer); code != http.StatusForbidden || answer != string(access.CodePasswordLoginDisabled) {
-				t.Errorf("sign-in from %s = %d %s, want 403 %s", peer, code, answer, access.CodePasswordLoginDisabled)
+			if code, answer := login(t, st, peer); code != http.StatusUnauthorized || answer != string(access.CodeInvalidCredentials) {
+				t.Errorf("sign-in from %s = %d %s, want 401 %s: password login off verifies only a temporary password", peer, code, answer, access.CodeInvalidCredentials)
 			}
 		}
 	})

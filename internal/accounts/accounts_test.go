@@ -128,13 +128,14 @@ func createUser(t *testing.T, s *Service, name string, role access.Role, passwor
 	return u
 }
 
+// clientAt is a direct client at ip over HTTPS.
 func clientAt(ip string) account.Client {
 	a := netip.MustParseAddr(ip)
-	return account.Client{Peer: a, Via: access.ViaDirect}
+	return account.Client{ClientAddr: access.ClientAddr{Peer: a, Via: access.ViaDirect, Secure: true}}
 }
 
-// signIn signs name in with a password from loopback and answers the
-// session's principal.
+// signIn signs name in with a password from loopback over HTTPS and answers
+// the session's principal.
 func signIn(t *testing.T, s *Service, name string) access.Principal {
 	t.Helper()
 	in, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: name, Password: access.NewSecret(testPassword)})
@@ -143,7 +144,7 @@ func signIn(t *testing.T, s *Service, name string) access.Principal {
 	}
 	return authenticate(t, s, func(r *http.Request) {
 		cookie := s.authn.Cookie()
-		r.AddCookie(&http.Cookie{Name: cookie.CookieName(r), Value: in.Token.Reveal()})
+		r.AddCookie(&http.Cookie{Name: cookie.CookieName(true), Value: in.SignedIn.Token.Reveal()})
 	})
 }
 
@@ -154,7 +155,7 @@ func bearer(t *testing.T, s *Service, key access.Secret) access.Principal {
 
 func authenticate(t *testing.T, s *Service, with func(*http.Request)) access.Principal {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8374/api/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:8374/api/session", nil)
 	r.RemoteAddr = "127.0.0.1:40000"
 	with(r)
 	p, err := s.authn.Authenticate(r)
@@ -546,7 +547,7 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 		if !found {
 			t.Errorf("no WARN line names `subflux setup-token`: %v", rec.Records())
 		}
-		state, err := s.account.State(t.Context())
+		state, err := s.account.State(t.Context(), clientAt("127.0.0.1"))
 		if err != nil || !state.SetupRequired {
 			t.Errorf("State = %+v, %v; want setup required", state, err)
 		}
@@ -577,16 +578,35 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 	})
 }
 
-func TestCookieSecureBehindUnlistedTLSProxy(t *testing.T) {
-	s, _ := memService(t, newEnv())
-	r := httptest.NewRequest(http.MethodPost, "http://nas.example/api/auth/login", nil)
-	r.RemoteAddr = "172.18.0.2:40000"
-	r.Header.Set("X-Forwarded-Proto", "https")
-	w := httptest.NewRecorder()
-	cookie := s.authn.Cookie()
-	cookie.SetCookie(w, r, "token", 60)
-	got := w.Result().Cookies()
-	if len(got) != 1 || !got[0].Secure || got[0].Name != "__Host-sfx_session" {
-		t.Errorf("cookie behind an unlisted TLS proxy = %+v, want one Secure __Host-sfx_session", got)
+func TestCookieTransportFollowsTrustedProxy(t *testing.T) {
+	proxy := netip.MustParsePrefix("172.18.0.2/32")
+	for _, c := range []struct {
+		name    string
+		trusted []netip.Prefix
+		secure  bool
+		cookie  string
+	}{
+		{"a listed TLS proxy makes the request secure", []netip.Prefix{proxy}, true, "__Host-sfx_session"},
+		{"an unlisted proxy's X-Forwarded-Proto leaves it plain", nil, false, "sfx_session"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv()
+			e.trusted = c.trusted
+			s, _ := memService(t, e)
+			r := httptest.NewRequest(http.MethodPost, "http://nas.example/api/auth/login", nil)
+			r.RemoteAddr = "172.18.0.2:40000"
+			r.Header.Set("X-Forwarded-Proto", "https")
+			secure := s.clientAddr(r).Secure
+			if secure != c.secure {
+				t.Fatalf("ClientAddr.Secure = %v, want %v", secure, c.secure)
+			}
+			w := httptest.NewRecorder()
+			cookie := s.authn.Cookie()
+			cookie.SetCookie(w, secure, "token", 60)
+			got := w.Result().Cookies()
+			if len(got) != 1 || got[0].Secure != c.secure || got[0].Name != c.cookie {
+				t.Errorf("cookie = %+v, want one %s with Secure %v", got, c.cookie, c.secure)
+			}
+		})
 	}
 }

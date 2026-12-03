@@ -336,8 +336,8 @@ type eventRow struct {
 	KeyID           int64         `json:"key_id"`
 	PasskeyID       int64         `json:"passkey_id"`
 	IssuerUserID    int64         `json:"issuer_user_id"`
-	SSOMode         uint8         `json:"sso_mode"`
-	PreviousSSOMode uint8         `json:"previous_sso_mode"`
+	SSOMode         int64         `json:"sso_mode"`
+	PreviousSSOMode int64         `json:"previous_sso_mode"`
 	Trusted         bool          `json:"trusted"`
 	Plain           bool          `json:"plain"`
 }
@@ -370,14 +370,6 @@ func (r *logRow) check() error {
 			return err
 		}
 	}
-	for _, m := range []struct {
-		what string
-		v    uint8
-	}{{"event sso mode", r.Event.SSOMode}, {"event previous sso mode", r.Event.PreviousSSOMode}} {
-		if err := enumIn(m.what, m.v, uint8(account.SSOAlongside), uint8(account.SSOOnly)); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -390,7 +382,7 @@ func logRowOf(e *account.LogEntry) logRow {
 			At: ev.At, Kind: string(ev.Kind), Method: string(ev.Method), Role: string(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  eventActorRow{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
 			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
-			SSOMode: ssoModeByte(ev.SSOMode), PreviousSSOMode: ssoModeByte(ev.PreviousSSOMode), Trusted: ev.Trusted, Plain: ev.Plain,
+			SSOMode: int64(ev.SSOMode), PreviousSSOMode: int64(ev.PreviousSSOMode), Trusted: ev.Trusted, Plain: ev.Plain,
 		},
 	}
 }

@@ -19,7 +19,7 @@ func Middleware(current func() Resolver, d *Detector) func(http.Handler) http.Ha
 			r := current()
 			res := r.resolve(req)
 			d.observe(r, req, res)
-			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), addrKey{}, addrOf(res))))
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), addrKey{}, addrOf(req, res))))
 		})
 	}
 }

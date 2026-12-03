@@ -34,7 +34,7 @@ import (
 const (
 	adminPassword = "correct horse battery staple 42"
 	issuerA       = "https://idp.example/a"
-	oidcA         = "  oidc_enabled: true\n  oidc_issuer: " + issuerA + "\n  oidc_client_id: subflux\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n"
+	oidcA         = "  oidc_enabled: true\n  oidc_issuer: " + issuerA + "\n  oidc_client_id: subflux\n  oidc_client_secret: s3cret\n  oidc_redirect_url: https://nas.example/api/auth/oidc/callback\n  oidc_provider_name: Test IdP\n"
 	stranded      = "would leave 1 user with no way to sign in"
 	publicPeer    = "203.0.113.7"
 )
@@ -299,7 +299,11 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		}
 	})
 	t.Run("an Unconfigured boot stranding an OIDC-only admin", func(t *testing.T) {
-		s := bootSite(t, "", seedStore(&offWithOIDC, admin(t, "eve", false, issuerA)))
+		// An owner's link never counts as a method, so the owner holds a
+		// password and eve, linked with none, is the admin it strands.
+		owner := admin(t, "dan", true, "")
+		owner.Owner = true
+		s := bootSite(t, "", seedStore(&offWithOIDC, owner, admin(t, "eve", false, issuerA)))
 		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Message: stranded})
 		server, ok := s.svc.Snapshot().Server()
 		if !ok || len(server.AllowedHosts()) != 0 || len(server.TrustedProxies()) != 0 {

@@ -105,7 +105,7 @@ func seedOwned(t *testing.T, a *AccountStore) seeded {
 	mustCreateSession(t, a, testSession(u.ID, "drop", accountsAt))
 	for _, h := range []string{"seed-tok-a", "seed-tok-b"} {
 		tok := testToken(h, access.PurposeInvite, accountsAt)
-		tok.Subject, tok.IssuedByKey = u.ID, 5
+		tok.IssuedByKey = 5
 		mustCreateToken(t, a, tok)
 	}
 	if err := a.PutAuthFailure(ctx, account.FailureCount{Name: "gone", Method: access.MethodPassword, Count: 1}); err != nil {
@@ -171,7 +171,7 @@ func TestBatchRerunKeepsCommittedRun(t *testing.T) {
 			}
 		}},
 		{"ConsumeOneTimeToken", func(t *testing.T, a *AccountStore, marked context.Context, sd seeded) {
-			tok := testToken("live", access.PurposeRecovery, accountsAt.Add(time.Hour))
+			tok := testToken("live", access.PurposeSetup, accountsAt.Add(time.Hour))
 			mustCreateToken(t, a, tok)
 			got, found, err := a.ConsumeOneTimeToken(marked, tok.Hash, accountsAt)
 			if err != nil || !found || !got.Hash.Equal(tok.Hash) {
@@ -197,7 +197,7 @@ func TestBatchRerunKeepsCommittedRun(t *testing.T) {
 			}
 		}},
 		{"DeleteOneTimeTokens", func(t *testing.T, a *AccountStore, marked context.Context, sd seeded) {
-			if n, err := a.DeleteOneTimeTokens(marked, access.PurposeInvite, sd.u.ID); err != nil || n != 2 {
+			if n, err := a.DeleteOneTimeTokens(marked, access.PurposeInvite); err != nil || n != 2 {
 				t.Errorf("DeleteOneTimeTokens = %d, %v; want 2", n, err)
 			}
 		}},
@@ -343,7 +343,7 @@ func TestFailedWriteReturnsNothing(t *testing.T) {
 			return err
 		}},
 		{"DeleteOneTimeTokens", func(t *testing.T, a *AccountStore, marked context.Context, sd seeded) error {
-			n, err := a.DeleteOneTimeTokens(marked, access.PurposeInvite, sd.u.ID)
+			n, err := a.DeleteOneTimeTokens(marked, access.PurposeInvite)
 			wantZero(t, n)
 			return err
 		}},

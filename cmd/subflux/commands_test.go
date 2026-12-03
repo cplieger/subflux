@@ -43,12 +43,8 @@ func (f *socketFake) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *socketFake) ResetPassword(_ context.Context, u, p string) error {
-	return f.record("reset %s %q", u, p)
-}
-
-func (f *socketFake) RecoveryLink(_ context.Context, u string) (string, error) {
-	return "/recover#tok", f.record("link %s", u)
+func (f *socketFake) TemporaryPassword(_ context.Context, u string) (string, error) {
+	return "temp-pw", f.record("temporary %s", u)
 }
 
 func (f *socketFake) CreateUser(_ context.Context, u, p, r string) error {
@@ -137,16 +133,16 @@ func terminal(t *testing.T, typed ...string) *int {
 	return &reads
 }
 
-func TestResetPasswordPrompts(t *testing.T) {
+func TestPasswordPrompts(t *testing.T) {
 	t.Run("twice on a terminal", func(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
 		reads := terminal(t, "a long new passphrase", "a long new passphrase")
-		code, out, errOut := cli(t, nil, "reset-password", "alice")
+		code, out, errOut := cli(t, nil, "create-user", "alice")
 		if code != 0 || *reads != 2 {
 			t.Fatalf("exit %d after %d reads, stderr %q", code, *reads, errOut)
 		}
-		if calls, _ := f.take(); !slices.Equal(calls, []string{`reset alice "a long new passphrase"`}) {
+		if calls, _ := f.take(); !slices.Equal(calls, []string{`create alice "a long new passphrase" user`}) {
 			t.Errorf("calls = %q", calls)
 		}
 		if strings.Count(errOut, "password") != 1 || strings.Contains(errOut+out, "passphrase") {
@@ -157,7 +153,7 @@ func TestResetPasswordPrompts(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
 		terminal(t, "first passphrase", "second passphrase")
-		code, _, errOut := cli(t, nil, "reset-password", "alice")
+		code, _, errOut := cli(t, nil, "create-user", "alice")
 		if code != 1 || !strings.Contains(errOut, "differ") {
 			t.Errorf("exit %d, stderr %q; want 1 naming the mismatch", code, errOut)
 		}
@@ -183,17 +179,17 @@ func TestResetPasswordPrompts(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
 		pw := strings.Repeat("p", maxPasswordBytes)
-		if code, _, errOut := cli(t, strings.NewReader(pw+"\r\n"), "reset-password", "alice"); code != 0 {
+		if code, _, errOut := cli(t, strings.NewReader(pw+"\r\n"), "create-user", "alice"); code != 0 {
 			t.Fatalf("exit %d, stderr %q", code, errOut)
 		}
-		if calls, _ := f.take(); !slices.Equal(calls, []string{fmt.Sprintf("reset alice %q", pw)}) {
+		if calls, _ := f.take(); !slices.Equal(calls, []string{fmt.Sprintf("create alice %q user", pw)}) {
 			t.Errorf("calls = %q, want the %d-byte password whole", calls, maxPasswordBytes)
 		}
 	})
 	t.Run("a pipe over the bound sends nothing", func(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
-		code, _, errOut := cli(t, strings.NewReader(strings.Repeat("p", maxPasswordBytes+1)+"\n"), "reset-password", "alice")
+		code, _, errOut := cli(t, strings.NewReader(strings.Repeat("p", maxPasswordBytes+1)+"\n"), "create-user", "alice")
 		if code != 1 || !strings.Contains(errOut, fmt.Sprintf("over %d bytes", maxPasswordBytes)) {
 			t.Errorf("exit %d, stderr %q; want 1 naming the bound", code, errOut)
 		}
@@ -205,7 +201,7 @@ func TestResetPasswordPrompts(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
 		in := strings.Repeat("a", 20) + strings.Repeat("\r", 2000) + "SECRET\n"
-		code, _, errOut := cli(t, strings.NewReader(in), "reset-password", "alice")
+		code, _, errOut := cli(t, strings.NewReader(in), "create-user", "alice")
 		if code != 1 || !strings.Contains(errOut, fmt.Sprintf("over %d bytes", maxPasswordBytes)) {
 			t.Errorf("exit %d, stderr %q; want 1 naming the bound", code, errOut)
 		}
@@ -216,7 +212,7 @@ func TestResetPasswordPrompts(t *testing.T) {
 	t.Run("an empty pipe sends nothing", func(t *testing.T) {
 		f := &socketFake{}
 		fakeSocket(t, f)
-		if code, _, _ := cli(t, strings.NewReader(""), "reset-password", "alice"); code != 1 {
+		if code, _, _ := cli(t, strings.NewReader(""), "create-user", "alice"); code != 1 {
 			t.Errorf("exit %d, want 1", code)
 		}
 		if calls, _ := f.take(); len(calls) != 0 {
@@ -234,7 +230,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		code       int
 		errContain string
 	}{
-		{[]string{"recovery-link", "alice"}, "link alice", "/recover#tok\n", 0, ""},
+		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\nalice signs in once with it within 24 hours, then sets a password; their password, sessions and keys are revoked\n", 0, ""},
 		{[]string{"create-key", "alice", "--label", "ci", "--scope", "read", "--scope", "operate"}, "key alice ci [read operate]", "sfx_key\n", 0, ""},
 		{[]string{"create-user", "carol"}, `create carol "pw" user`, "created carol\n", 0, ""},
 		{[]string{"setup-token"}, "setup", "setup-tok\n", 0, ""},
@@ -261,7 +257,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 	t.Run("an unknown user is a JSON error and exit 1", func(t *testing.T) {
 		f.err = account.ErrNotFound
 		defer func() { f.err = nil }()
-		code, out, errOut := cli(t, nil, "recovery-link", "nobody")
+		code, out, errOut := cli(t, nil, "temporary-password", "nobody")
 		if e := jsonError(t, errOut); code != 1 || e.Code != "not_found" || out != "" {
 			t.Errorf("exit %d, stdout %q, error %+v", code, out, e)
 		}
@@ -286,7 +282,7 @@ func TestEachWordDispatches(t *testing.T) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"reset-password"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"recovery-link", "a", "b"}, {"setup-token", "x"}} {
+	for _, args := range [][]string{{"temporary-password"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}} {
 		if code, _, _ := cli(t, nil, args...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}

@@ -182,11 +182,14 @@ func coreFixtures(t *testing.T) []fixture {
 // The hash and handle texts the auth fixtures hold, as Reveal() returns
 // them; none is a real credential.
 const (
-	fixturePasswordHash = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g"
-	fixtureSessionHash  = "session-hash-fixture"
-	fixtureKeyHash      = "api-key-hash-fixture"
-	fixturePreviousHash = "api-key-previous-hash-fixture"
-	fixtureTokenHash    = "one-time-hash-fixture"
+	fixturePasswordHash  = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g"
+	fixtureSessionHash   = "session-hash-fixture"
+	fixtureKeyHash       = "api-key-hash-fixture"
+	fixturePreviousHash  = "api-key-previous-hash-fixture"
+	fixtureTokenHash     = "one-time-hash-fixture"
+	fixtureTOTPSealed    = "totp-sealed-fixture"
+	fixtureRecoveryHash  = "recovery-code-hash-fixture"
+	fixtureTemporaryHash = "temporary-password-hash-fixture"
 )
 
 // authFixtures holds one row per auth table, in prefix order, and one
@@ -194,7 +197,7 @@ const (
 func authFixtures(t *testing.T) []fixture {
 	t.Helper()
 	b64 := base64.StdEncoding.EncodeToString
-	handle, credID, publicKey, aaguid, attestation := []byte("handle-1"), []byte("credential-1"), []byte("public-key-1"), []byte("aaguid-1"), []byte("attestation-1")
+	handle, credID, publicKey, aaguid := []byte("handle-1"), []byte("credential-1"), []byte("public-key-1"), []byte("aaguid-1")
 	session := access.SessionRef{UserID: 3, ID: "0123456789abcdef"}
 	passkey := access.PasskeyRef{UserID: 3, ID: 4}
 	discoverable := true
@@ -203,22 +206,22 @@ func authFixtures(t *testing.T) []fixture {
 			3, userRow{
 				CreatedAt: fixtureAt, UpdatedAt: fixtureAt.Add(time.Second), Username: "ada", Email: "ada@example.com", DisplayName: "Ada",
 				PasswordHash: fixturePasswordHash, Role: string(access.RoleAdmin), OIDCIssuer: "https://idp.example", OIDCSubject: "sub-1",
-				WebAuthnHandle: handle, Enabled: true,
+				WebAuthnHandle: handle, Enabled: true, Owner: true, WaitingApproval: true,
 			}, fixturePasswordHash, b64(handle)),
 		authFix(t, "sessions", func(a *authTables) *bolttable.Table[access.SessionRef, sessionRow] { return a.sessions }, sessionKeys, sessionCodec,
 			session, sessionRow{
 				CreatedAt: fixtureAt, AuthTime: fixtureAt.Add(time.Second), TokenHash: fixtureSessionHash, AuthMethod: string(access.MethodPasskey),
-				Kind: string(access.SessionRecovery), UserAgent: "Firefox", Label: "laptop", IssuedByKey: 5,
-				IdleCap: int64(30 * time.Minute), AbsoluteCap: int64(12 * time.Hour),
+				UserAgent: "Firefox", Label: "laptop",
+				IdleCap: int64(30 * time.Minute), AbsoluteCap: int64(12 * time.Hour), Secure: true,
 			}, fixtureSessionHash),
 		authFix(t, "session_activity", func(a *authTables) *bolttable.Table[access.SessionRef, activityRow] { return a.activity }, sessionKeys, activityCodec,
 			session, activityRow{LastActivity: fixtureAt.Add(time.Minute), LastIP: "2001:db8::1"}),
 		authFix(t, "passkeys", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyRow] { return a.passkeys }, passkeyKeys, passkeyCodec,
 			passkey, passkeyRow{
-				CreatedAt: fixtureAt, Discoverable: &discoverable, AttestationType: "none", AttestationFormat: "packed", RPID: "subflux.example",
+				CreatedAt: fixtureAt, Discoverable: &discoverable, RPID: "subflux.example",
 				Transport: "internal", Name: "phone", Attachment: string(access.AttachmentPlatform),
-				CredentialID: credID, PublicKey: publicKey, AAGUID: aaguid, RawAttestation: attestation,
-			}, b64(credID), b64(publicKey), b64(attestation)),
+				CredentialID: credID, PublicKey: publicKey, AAGUID: aaguid,
+			}, b64(credID), b64(publicKey)),
 		authFix(t, "passkey_use", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyUseRow] { return a.passkeyUse }, passkeyKeys, passkeyUseCodec,
 			passkey, passkeyUseRow{At: fixtureAt.Add(time.Hour), SignCount: 7, RawFlags: 0x1D, CloneWarning: true}),
 		authFix(t, "keys", func(a *authTables) *bolttable.Table[int64, keyRow] { return a.keys }, idKeys, apiKeyCodec,
@@ -241,8 +244,8 @@ func authFixtures(t *testing.T) []fixture {
 			constKey{}, secretsRow{FailureKey: sum32{8}, DeviceKey: sum32{9}}),
 	}
 	for i, action := range []access.AttributionAction{
-		access.AttributionCreated, access.AttributionInviteAccepted, access.AttributionRecoveryStarted,
-		access.AttributionRecovered, access.AttributionEnabled, access.AttributionDisabled,
+		access.AttributionCreated, access.AttributionInviteAccepted, access.AttributionEnabled,
+		access.AttributionDisabled, access.AttributionTemporaryPasswordSet,
 	} {
 		f := authFix(t, "key_attributions", func(a *authTables) *bolttable.Table[int64, attributionRow] { return a.attributions }, idKeys, attributionCodec,
 			int64(i+1), attributionRow{At: fixtureAt, Action: string(action), KeyLineage: []int64{1, 2, 5}, UserID: 3})
@@ -254,7 +257,18 @@ func authFixtures(t *testing.T) []fixture {
 		authFix(t, "security_log", func(a *authTables) *bolttable.Table[uint64, logRow] { return a.log }, logSeqKeys, logCodec,
 			entry.Event.Seq, logRowOf(&entry)),
 		authFix(t, "log_classes", func(a *authTables) *bolttable.Table[account.LogClass, logClassRow] { return a.logClasses }, logClassKeys, logClassCodec,
-			account.LogClassChange, logClassRow{Evicted: 7}))
+			account.LogClassChange, logClassRow{Evicted: 7}),
+		authFix(t, "totp", func(a *authTables) *bolttable.Table[int64, totpRow] { return a.totp }, idKeys, totpCodec,
+			3, totpRow{CreatedAt: fixtureAt, Sealed: fixtureTOTPSealed, LastStep: 59}, fixtureTOTPSealed),
+		authFix(t, "recovery_codes", func(a *authTables) *bolttable.Table[int64, recoveryCodeRow] { return a.recoveryCodes }, idKeys, recoveryCodec,
+			3, recoveryCodeRow{CreatedAt: fixtureAt, Hash: fixtureRecoveryHash}, fixtureRecoveryHash),
+		authFix(t, "temporary_passwords", func(a *authTables) *bolttable.Table[int64, temporaryPasswordRow] { return a.temporary }, idKeys, temporaryCodec,
+			3, temporaryPasswordRow{
+				CreatedAt: fixtureAt, ExpiresAt: fixtureAt.Add(24 * time.Hour), Hash: fixtureTemporaryHash,
+				IssuedByUser: 4, IssuedByKey: 5, Dormant: true,
+			}, fixtureTemporaryHash),
+		authFix(t, "sso_mode", func(a *authTables) *bolttable.Table[constKey, ssoModeRow] { return a.ssoMode }, constKeys, ssoModeCodec,
+			constKey{}, ssoModeRow{Mode: uint8(account.SSOForLinked)}))
 	return append(fs, authFix(t, "auth_method_state", func(a *authTables) *bolttable.Table[constKey, methodStateRow] { return a.methodState }, constKeys, methodStateCodec,
 		constKey{}, methodStateRow{
 			PasswordLogin: true, OIDCIssuer: "https://idp.example", RPID: "subflux.example",
@@ -277,7 +291,8 @@ func fixtureLogEntry() account.LogEntry {
 			At: at, Kind: account.EventKeyMinted, Method: access.MethodPasskey, Role: access.RoleAdmin,
 			SessionIDs: []string{"0123456789abcdef", "fedcba9876543210"},
 			Actor:      account.EventActor{SessionID: "0123456789abcdef", OutOfBand: "cli", UserID: 3, KeyID: 5},
-			UserID:     4, KeyID: 6, PasskeyID: 7, Seq: 9, Trusted: true,
+			UserID:     4, KeyID: 6, PasskeyID: 7, IssuerUserID: 3, Seq: 9, Trusted: true, Plain: true,
+			SSOMode: account.SSOOnly, PreviousSSOMode: account.SSOForLinked,
 		},
 	}
 }
