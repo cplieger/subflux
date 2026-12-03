@@ -3,7 +3,7 @@ module github.com/cplieger/subflux
 go 1.27.4
 
 require (
-	github.com/cplieger/access v1.0.0-dev.12
+	github.com/cplieger/access v1.0.0-dev.21
 	github.com/cplieger/animap/mapread v0.3.3
 	github.com/cplieger/arrapi/v3 v3.2.0-dev.20
 	github.com/cplieger/bolttable v1.2.0-dev.18
