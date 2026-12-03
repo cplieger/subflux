@@ -31,7 +31,7 @@ func (r Resolver) resolve(req *http.Request) httpserver.ClientResolution {
 	return httpserver.ResolveClient(req, r.trusted...)
 }
 
-// https reports r.TLS, or a peer res trusted saying the client reached it
+// https reports req.TLS, or a peer res trusted saying the client reached it
 // over TLS (res.ForwardedHTTPS): access.ClientAddr.Secure and the exposure
 // detector's plain-HTTP rule. It is false behind an unlisted TLS proxy.
 func https(req *http.Request, res httpserver.ClientResolution) bool {

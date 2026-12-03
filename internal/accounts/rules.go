@@ -60,12 +60,11 @@ func (c Config) timeouts() access.SessionTimeouts {
 }
 
 // setupTokenRequired is Rules.SetupTokenRequired: s.locality() with no host
-// names, so only a Host
-// that is an IP literal or localhost sets up without the token. A host name
-// can arrive through a proxy that forwards no client address, which makes a
-// remote visitor look like a direct local peer. Every client is asked for
-// the token while the server section failed, since its proxy list may be
-// incomplete.
+// names, so only a Host that is an IP literal or localhost sets up without
+// the token. A host name can arrive through a proxy that forwards no client
+// address, which makes a remote visitor look like a direct local peer. Every
+// client is asked for the token while the server section failed, since its
+// proxy list may be incomplete.
 func (s *Service) setupTokenRequired(ctx context.Context, c account.Client) bool { //nolint:gocritic // hugeParam: Rules.SetupTokenRequired's signature
 	if !s.deps.ServerParsed() {
 		return true
