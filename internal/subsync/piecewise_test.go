@@ -332,6 +332,14 @@ func TestPiecewiseSelection(t *testing.T) {
 	if _, ok := piecewiseOf([]Span{{1_000, 2_000}, {3_000, 4_000}}, []int64{droppedOffset, droppedOffset}, 1); ok {
 		t.Error("every cue dropped: ok, want refused")
 	}
+	t.Run("a cue starting with the first segment's first cue joins it", func(t *testing.T) {
+		base := []Span{{1_000, 2_000}, {1_000, 1_500}, {3_000, 4_000}}
+		pw, ok := piecewiseOf(base, []int64{0, 200, 400}, 1)
+		want := []timing.Segment{{FromMs: 0, ToMs: 3_000}, {FromMs: 3_000, OffsetMs: 400}}
+		if !ok || !slices.Equal(pw.Segments, want) {
+			t.Errorf("segments %+v ok %v, want %+v: a segment opened at 1000 would leave the first one holding no cue", pw.Segments, ok, want)
+		}
+	})
 	t.Run("a cue starting with the segment joins it", func(t *testing.T) {
 		base := []Span{{1_000, 2_000}, {3_000, 4_000}, {3_000, 3_500}, {5_000, 6_000}}
 		pw, ok := piecewiseOf(base, []int64{0, 200, 400, droppedOffset}, 1)

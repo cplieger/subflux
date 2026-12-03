@@ -27,6 +27,7 @@ func TestCheckOrigins(t *testing.T) {
 		{"a path", []string{"https://nas.example/subflux"}, "auth.passkey_origins[0]"},
 		{"a query", []string{"https://nas.example?x=1"}, "auth.passkey_origins[0]"},
 		{"plain http off localhost", []string{"http://nas.example"}, "auth.passkey_origins[0]"},
+		{"plain http in capitals off localhost", []string{"HTTP://nas.example"}, "auth.passkey_origins[0]"},
 		{"no scheme", []string{"nas.example"}, "auth.passkey_origins[0]"},
 		{"a single-label host", []string{"https://nas"}, "auth.passkey_origins"},
 	}

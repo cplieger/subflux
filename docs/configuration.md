@@ -144,13 +144,13 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `auth.password_login` | `true` | Password sign-in. A save that would leave a user with no way to sign in, such as turning this off while an admin has only a password, is refused |
+| `auth.password_login` | `true` | Password sign-in. While it is off, only a temporary password from `subflux temporary-password` signs in by password. A save that would leave a user with no way to sign in, such as turning this off while an admin has only a password, is refused |
 | `auth.session_idle_timeout` | `24h` | Sign a session out after this long without use, from `5m` to 30 days |
 | `auth.session_absolute_timeout` | `168h` | Sign a session out after this long in any case, from the idle timeout to 90 days |
 | `auth.check_breached_passwords` | `false` | Refuse a new password found in known data breaches. When the check cannot be reached, the password is accepted |
 | `auth.disable_auth` | `false` | Turn login off and treat every request as an admin. Read only at start: edit `config.yaml` and restart, since a settings save cannot change it |
 | `auth.passkey_origins` | `[]` | The addresses passkeys sign in from, such as `https://subflux.example.com`: each an `https` origin with a host name, or `http://localhost` with an optional port, and no path. Empty turns passkeys off. See [Security](hardening.md#passkeys) |
-| `auth.oidc_enabled` | `false` | Single sign-on through an OIDC provider |
+| `auth.oidc_enabled` | `false` | Single sign-on through an OIDC provider. Once a provider is set up, an account linked to it signs in only by single sign-on, except the owner, which keeps its password and passkeys |
 | `auth.oidc_issuer` | _(unset)_ | The provider's issuer URL, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes. subflux follows no redirect from the provider, so give its final address |
 | `auth.oidc_client_id` | _(unset)_ | The client ID the provider gave subflux. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_client_secret` | _(unset)_ | The client secret. Required while `oidc_enabled` is on |

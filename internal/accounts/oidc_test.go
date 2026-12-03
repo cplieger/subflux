@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
+	"github.com/cplieger/access/account"
 )
 
 const siteCallback = siteOrigin + callbackPath
@@ -263,4 +264,28 @@ func TestOIDCRefusesRedirects(t *testing.T) {
 	if n := rt.count(); n != 0 {
 		t.Errorf("the redirect target got %d requests, want 0: the token call followed the redirect", n)
 	}
+}
+
+func TestOIDCSetsTheStoredModeForLinked(t *testing.T) {
+	t.Run("the first provider built stores SSOForLinked", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		if code, _ := newBrowser(t, siteOrigin, "192.0.2.30").startSignIn(t, st); code != http.StatusFound {
+			t.Fatalf("start = %d, want 302", code)
+		}
+		if mode, set, err := store.SSOMode(t.Context()); err != nil || !set || mode != account.SSOForLinked {
+			t.Errorf("stored mode %v set %v, %v; want SSOForLinked set", mode, set, err)
+		}
+	})
+	t.Run("no provider stores no mode", func(t *testing.T) {
+		store := accesstest.NewMemStore()
+		st := newSite(t, newEnv(), store, nil)
+		createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
+		if _, set, err := store.SSOMode(t.Context()); err != nil || set {
+			t.Errorf("stored mode set %v, %v; want none while single sign-on is off", set, err)
+		}
+	})
 }
