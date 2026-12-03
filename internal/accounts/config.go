@@ -226,7 +226,7 @@ func (c *config) checkOIDC(refused map[string]bool) []formschema.FieldError {
 // refuses it: oidc.Config.Name's rule, access.NormalizeDisplayName at 64
 // code points (RFC 8266's Nickname profile). The message names the rule,
 // never the value.
-func providerName(raw string) (string, string) {
+func providerName(raw string) (name, msg string) {
 	name, err := access.NormalizeDisplayName(raw, maxProviderNameRunes)
 	switch {
 	case errors.Is(err, access.ErrDisplayNameEmpty):

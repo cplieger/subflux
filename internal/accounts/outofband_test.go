@@ -58,7 +58,7 @@ func (t *recordingTx) DeleteUserSessions(ctx context.Context, id int64, except s
 	return t.Tx.DeleteUserSessions(ctx, id, except)
 }
 
-func (t *recordingTx) SetTemporaryPassword(ctx context.Context, rec access.TemporaryPassword) error { //nolint:gocritic // hugeParam: account.TemporaryPasswordStore's signature
+func (t *recordingTx) SetTemporaryPassword(ctx context.Context, rec access.TemporaryPassword) error {
 	t.s.record(t.n, "SetTemporaryPassword")
 	return t.Tx.SetTemporaryPassword(ctx, rec)
 }

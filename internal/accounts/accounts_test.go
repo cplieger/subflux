@@ -131,7 +131,7 @@ func createUser(t *testing.T, s *Service, name string, role access.Role, passwor
 // clientAt is a direct client at ip over HTTPS.
 func clientAt(ip string) account.Client {
 	a := netip.MustParseAddr(ip)
-	return account.Client{ClientAddr: access.ClientAddr{Peer: a, Via: access.ViaDirect, Secure: true}}
+	return account.Client{Peer: a, Via: access.ViaDirect, Secure: true}
 }
 
 // signIn signs name in with a password from loopback over HTTPS and answers

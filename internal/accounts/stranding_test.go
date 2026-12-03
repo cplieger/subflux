@@ -418,7 +418,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 // signIn signs name in with its password from loopback and answers the
 // session's principal.
 // loopbackClient is a direct request from loopback over HTTPS.
-var loopbackClient = account.Client{ClientAddr: access.ClientAddr{Peer: netip.MustParseAddr("127.0.0.1"), Via: access.ViaDirect, Secure: true}}
+var loopbackClient = account.Client{Peer: netip.MustParseAddr("127.0.0.1"), Via: access.ViaDirect, Secure: true}
 
 func (w *world) signIn(t *testing.T, name string) access.Principal {
 	t.Helper()
