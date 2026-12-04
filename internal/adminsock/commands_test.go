@@ -12,9 +12,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -78,8 +80,14 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *fakes) TemporaryPassword(_ context.Context, u string) (string, error) {
-	return "temp-pw", f.record("temporary %s", u)
+// fakeIssued is what the fake's temporary-password issue decided.
+var fakeIssued = accounts.IssuedPassword{
+	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw",
+	HTTPSOrigin: "https://subflux.example", HTTPSOnly: true, Dormant: true, PasswordKept: true,
+}
+
+func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("temporary %s", u)
 }
 
 func (f *fakes) CreateUser(_ context.Context, u, p, r string) error {
@@ -169,6 +177,14 @@ func TestServerRunsEachCommand(t *testing.T) {
 			}
 		})
 	}
+	t.Run("temporary-password carries what the issue decided", func(t *testing.T) {
+		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "alice"})
+		f.take()
+		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, HTTPSOnly: true, Dormant: true, PasswordKept: true}
+		if err != nil || reply.Issued == nil || *reply.Issued != want {
+			t.Errorf("Issued = %+v, %v; want %+v", reply.Issued, err, want)
+		}
+	})
 	if strings.Contains(logged(rec), password) {
 		t.Errorf("a password reached the log:\n%s", logged(rec))
 	}

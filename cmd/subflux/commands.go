@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/adminsock"
@@ -99,7 +100,7 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 	switch c {
 	case adminsock.TemporaryPassword:
 		_, _ = fmt.Fprintln(stdout, r.Secret)
-		_, _ = fmt.Fprintf(stdout, "%s signs in once with it within 24 hours, then sets a password; their password, sessions and keys are revoked\n", user)
+		issuedNote(stderr, user, r.Issued)
 	case adminsock.CreateUser:
 		_, _ = fmt.Fprintf(stdout, "created %s\n", user)
 	case adminsock.EnablePasswordLogin:
@@ -123,6 +124,30 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 		_, _ = fmt.Fprintln(stdout, r.Secret)
 	}
 	return 0
+}
+
+// issuedNote writes on stderr how user uses the temporary password the
+// issue answered, so stdout holds the secret alone.
+func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
+	if in == nil {
+		return
+	}
+	expiry := in.ExpiresAt.UTC().Format(time.RFC3339)
+	if in.Dormant {
+		kept := ""
+		if in.PasswordKept {
+			kept = "; their own password is kept, and single sign-on stays their only way in"
+		}
+		_, _ = fmt.Fprintf(stderr, "%s signs in at the identity provider, then links this account with their user name and this password, once, before %s; their sessions and API keys are revoked%s\n", user, expiry, kept)
+	} else {
+		_, _ = fmt.Fprintf(stderr, "%s signs in once with it before %s, then sets a password or passkey; their password, sessions and API keys are revoked\n", user, expiry)
+	}
+	switch {
+	case in.HTTPSOnly && in.HTTPSOrigin != "":
+		_, _ = fmt.Fprintf(stderr, "it works only over HTTPS, at %s: sent over plain HTTP it is spent without signing in\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))
+	case in.HTTPSOnly:
+		_, _ = fmt.Fprintln(stderr, "it works only over HTTPS: sent over plain HTTP it is spent without signing in")
+	}
 }
 
 // fail prints err as one JSON error on stderr and answers exit code 1.

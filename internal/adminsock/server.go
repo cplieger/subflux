@@ -29,7 +29,7 @@ const (
 )
 
 type accountActions interface {
-	TemporaryPassword(ctx context.Context, username string) (string, error)
+	TemporaryPassword(ctx context.Context, username string) (accounts.IssuedPassword, error)
 	CreateUser(ctx context.Context, username, password, role string) error
 	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
 	SetupToken(ctx context.Context) (string, error)
@@ -134,7 +134,12 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	switch req.Command {
 	case TemporaryPassword:
 		pw, err := a.TemporaryPassword(ctx, req.Username)
-		return Reply{Secret: pw}, err
+		if err != nil {
+			return Reply{}, err
+		}
+		return Reply{Secret: pw.Secret, Issued: &Issued{
+			ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, HTTPSOnly: pw.HTTPSOnly, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
+		}}, nil
 	case CreateUser:
 		return Reply{}, a.CreateUser(ctx, req.Username, req.Password, req.Role)
 	case CreateKey:

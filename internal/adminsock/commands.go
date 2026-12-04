@@ -6,6 +6,7 @@ package adminsock
 import (
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -84,10 +85,28 @@ type Reply struct {
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
 	// Secret is the key, temporary password or token, shown once.
 	Secret string `json:"secret,omitempty"`
+	// Issued is what TemporaryPassword's issue decided, beside its Secret.
+	Issued *Issued `json:"issued,omitempty"`
 	// Fields are EnablePasswordLogin's refusal: the Save's field errors, or
 	// the load's when there is no document to save.
 	Fields []formschema.FieldError `json:"fields,omitempty"`
 	// AlreadyOn is EnablePasswordLogin with no file: password sign-in is on
 	// and nothing was written.
 	AlreadyOn bool `json:"already_on,omitempty"`
+}
+
+// Issued is how a temporary password is used, as its issue decided.
+type Issued struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	// HTTPSOrigin is the HTTPS address to sign in at, empty when none is
+	// set.
+	HTTPSOrigin string `json:"https_origin,omitempty"`
+	// HTTPSOnly is a password that works only over HTTPS: sent over plain
+	// HTTP, it is spent without signing in.
+	HTTPSOnly bool `json:"https_only,omitempty"`
+	// Dormant is an account kept on single sign-on: the password's one use
+	// links the user's identity provider sign-in.
+	Dormant bool `json:"dormant,omitempty"`
+	// PasswordKept is a Dormant issue that kept the user's own password.
+	PasswordKept bool `json:"password_kept,omitempty"`
 }

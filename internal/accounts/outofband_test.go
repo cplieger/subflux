@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
@@ -20,6 +21,8 @@ type recordingStore struct {
 	*accesstest.MemStore
 	mu      sync.Mutex
 	updates [][]string
+	// failures are the failure records the transactions wrote.
+	failures []account.FailureRef
 }
 
 func (s *recordingStore) Update(ctx context.Context, fn func(account.Tx) error) error {
@@ -63,14 +66,21 @@ func (t *recordingTx) SetTemporaryPassword(ctx context.Context, rec access.Tempo
 	return t.Tx.SetTemporaryPassword(ctx, rec)
 }
 
+func (t *recordingTx) PutAuthFailure(ctx context.Context, f account.FailureCount) error { //nolint:gocritic // hugeParam: account.FailureStore's signature
+	t.s.mu.Lock()
+	t.s.failures = append(t.s.failures, f.FailureRef)
+	t.s.mu.Unlock()
+	return t.Tx.PutAuthFailure(ctx, f)
+}
+
 func (t *recordingTx) DeleteAuthFailures(ctx context.Context, name string, methods []access.Method) error {
 	t.s.record(t.n, "DeleteAuthFailures")
 	return t.Tx.DeleteAuthFailures(ctx, name, methods)
 }
 
-// eventService composes a service over a recording MemStore whose account
-// events the returned func answers.
-func eventService(t *testing.T) (*Service, *recordingStore, func() []account.Event) {
+// eventService composes a service over e and a recording MemStore whose
+// account events the returned func answers.
+func eventService(t *testing.T, e *env) (*Service, *recordingStore, func() []account.Event) {
 	t.Helper()
 	var (
 		mu     sync.Mutex
@@ -85,7 +95,7 @@ func eventService(t *testing.T) (*Service, *recordingStore, func() []account.Eve
 		return account.New(ctx, c)
 	})
 	store := &recordingStore{MemStore: accesstest.NewMemStore()}
-	d := newEnv().deps()
+	d := e.deps()
 	s, err := compose(t.Context(), &d, store)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +135,7 @@ func authenticates(s *Service, with func(*http.Request)) bool {
 
 func TestCommandsActAsAdminSocket(t *testing.T) {
 	t.Run("temporary-password clears the password and ends sessions, keys and locks in one transaction", func(t *testing.T) {
-		s, store, events := eventService(t)
+		s, store, events := eventService(t, newEnv())
 		createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		in, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)})
 		if err != nil {
@@ -143,11 +153,22 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		if !authenticates(s, cookie) || !authenticates(s, keyed) {
 			t.Fatal("the session or key does not authenticate before the issue")
 		}
+		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret("not the password")}); err == nil {
+			t.Fatal("a wrong password signed in")
+		}
+		if len(store.failures) == 0 {
+			t.Fatal("the wrong password wrote no failure record")
+		}
+		lock := store.failures[len(store.failures)-1]
 		store.reset()
 		events()
-		temp, err := s.TemporaryPassword(t.Context(), "Alice")
+		issued, err := s.TemporaryPassword(t.Context(), "Alice")
+		temp := issued.Secret
 		if err != nil || temp == "" {
-			t.Fatalf("TemporaryPassword = %q, %v", temp, err)
+			t.Fatalf("TemporaryPassword = %+v, %v", issued, err)
+		}
+		if issued.Dormant || issued.PasswordKept || issued.HTTPSOnly || !issued.ExpiresAt.After(time.Now().Add(23*time.Hour)) {
+			t.Errorf("issue = %+v; want an ordinary password, usable over plain HTTP, for 24 hours", issued)
 		}
 		if len(store.updates) != 1 {
 			t.Fatalf("TemporaryPassword ran %d Updates, want 1", len(store.updates))
@@ -156,6 +177,9 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			if !slices.Contains(store.updates[0], op) {
 				t.Errorf("the issue's Update made no %s; it made %v", op, store.updates[0])
 			}
+		}
+		if _, found, err := store.AuthFailure(t.Context(), lock); err != nil || found {
+			t.Errorf("the failure record after the issue: found %v, %v; want it deleted", found, err)
 		}
 		if authenticates(s, cookie) {
 			t.Error("the session still authenticates after the issue")
@@ -170,12 +194,39 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Error("the cleared password still signs in")
 		}
 		got, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(temp)})
-		if err != nil || got.Pending == nil {
-			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that asks for a new password", got, err)
+		if err != nil || got.Pending == nil || got.Pending.Next != account.NextSetCredential {
+			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that asks for a credential", got, err)
+		}
+		if again, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(temp)}); !errors.Is(err, account.ErrInvalidCredentials) {
+			t.Errorf("the temporary password's second sign-in = %+v, %v; want ErrInvalidCredentials", again, err)
+		}
+	})
+	t.Run("temporary-password with password sign-in off works only over HTTPS", func(t *testing.T) {
+		e := newEnv()
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
+		s, _, _ := eventService(t, e)
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		issued, err := s.TemporaryPassword(t.Context(), "alice")
+		if err != nil || !issued.HTTPSOnly || issued.Dormant {
+			t.Errorf("issue = %+v, %v; want an HTTPS-only ordinary password", issued, err)
+		}
+	})
+	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
+		s, store, _ := eventService(t, newEnv())
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		issued, err := s.TemporaryPassword(t.Context(), "alice")
+		if err != nil || !issued.Dormant || !issued.PasswordKept || !issued.HTTPSOnly {
+			t.Errorf("issue = %+v, %v; want a dormant HTTPS-only issue that kept the password", issued, err)
+		}
+		if u, _, _ := store.UserByUsername(t.Context(), "alice"); u == nil || u.PasswordHash.IsZero() {
+			t.Error("the issue cleared the dormant user's password")
 		}
 	})
 	t.Run("create-user normalises the name and takes the role", func(t *testing.T) {
-		s, store, events := eventService(t)
+		s, store, events := eventService(t, newEnv())
 		if err := s.CreateUser(t.Context(), "Carol", testPassword, "admin"); err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +252,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 	})
 	t.Run("create-key answers the key once, under the configured scopes", func(t *testing.T) {
-		s, _, events := eventService(t)
+		s, _, events := eventService(t, newEnv())
 		createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		key, err := s.CreateKey(t.Context(), "alice", "backup", []string{scopeRead})
 		if err != nil {
@@ -216,7 +267,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 	})
 	t.Run("an unknown user is not found", func(t *testing.T) {
-		s, _, _ := eventService(t)
+		s, _, _ := eventService(t, newEnv())
 		for name, call := range map[string]func() error{
 			"temporary-password": func() error { _, err := s.TemporaryPassword(t.Context(), "nobody"); return err },
 			"create-key":         func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
@@ -232,7 +283,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 }
 
 func TestSetupTokenRefusedWithUsers(t *testing.T) {
-	s, _, events := eventService(t)
+	s, _, events := eventService(t, newEnv())
 	tok, err := s.SetupToken(t.Context())
 	if err != nil || tok == "" {
 		t.Fatalf("SetupToken with no user = %q, %v", tok, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
@@ -17,20 +18,44 @@ const adminSocket = "admin-socket"
 // ErrUnknownRole is a CreateUser role other than admin or user.
 var ErrUnknownRole = errors.New("accounts: the role must be admin or user")
 
-// TemporaryPassword issues username a temporary password and answers it,
-// shown once: valid for 24 hours and for one sign-in, which then asks the
-// user to set a password. It clears the user's password, ends their
-// sessions and sign-in locks and revokes their API keys, in one transaction.
-func (s *Service) TemporaryPassword(ctx context.Context, username string) (string, error) {
+// IssuedPassword is a temporary password and what its issue decided, for
+// the admin to pass on with it.
+type IssuedPassword struct {
+	ExpiresAt time.Time
+	// Secret is the password, shown once.
+	Secret string
+	// HTTPSOrigin is the HTTPS address to sign in at, empty when the
+	// settings name none.
+	HTTPSOrigin string
+	// HTTPSOnly is a password that works only over HTTPS: over plain HTTP
+	// it is spent without signing in.
+	HTTPSOnly bool
+	// Dormant is an account the SSO mode keeps on single sign-on: the
+	// password's one use links the user's identity provider sign-in.
+	Dormant bool
+	// PasswordKept is a Dormant issue that kept a password the user holds.
+	PasswordKept bool
+}
+
+// TemporaryPassword issues username a temporary password, valid for 24
+// hours and for one sign-in, which then asks the user to set a credential;
+// for an account the SSO mode keeps on single sign-on, its one use links
+// the identity provider sign-in instead. It ends the user's sessions and
+// sign-in locks and revokes their API keys in one transaction, and clears
+// their password unless the account is on single sign-on.
+func (s *Service) TemporaryPassword(ctx context.Context, username string) (IssuedPassword, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
-		return "", err
+		return IssuedPassword{}, err
 	}
 	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
 	if err != nil {
-		return "", err
+		return IssuedPassword{}, err
 	}
-	return issued.Password.Reveal(), nil
+	return IssuedPassword{
+		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), HTTPSOrigin: issued.HTTPSOrigin,
+		HTTPSOnly: s.account.TemporaryPasswordHTTPSOnly(issued), Dormant: issued.Dormant, PasswordKept: issued.PasswordKept,
+	}, nil
 }
 
 // CreateUser creates username with role admin or user (empty is user) and

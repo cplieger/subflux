@@ -85,7 +85,7 @@ Changing the list so the relying party ID moves makes the existing passkeys stop
 An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. Two permissions are never implied, by `admin` or by full access, and must be ticked one by one:
 
 - `manage_users` creates, invites, resets, disables and deletes regular accounts, and never touches an admin account. The accounts a key creates or takes over stay after the key is revoked, and Settings lists the users each key acted on, so treat it as the power to create and take over regular accounts.
-- `create_keys` creates further keys, each with a subset of its own scopes and an expiry no later than its own. Revoking or expiring a key revokes every key it created, and every invite or recovery link it issued.
+- `create_keys` creates further keys, each with a subset of its own scopes and an expiry no later than its own. Revoking or expiring a key revokes every key it created and every invite it issued, and a temporary password it issued stops working.
 
 ## Running subflux on the internet
 
@@ -97,7 +97,7 @@ subflux is built for your own network. If you expose it to the internet anyway:
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.
-- **Know what answers without a login.** On port 8375, `/healthz` and `/metrics`; never route that port through the proxy. On port 8374, the web page's own files and the sign-in endpoints under `/api/auth` (setup, password and passkey sign-in, sign-out, the OIDC start and callback, recovery and invite links) are public. The rate limits above apply to the sign-in endpoints.
+- **Know what answers without a login.** On port 8375, `/healthz` and `/metrics`; never route that port through the proxy. On port 8374, the web page's own files and the sign-in endpoints under `/api/auth` (setup, password and passkey sign-in with its temporary-password and second steps, sign-out, the OIDC start, callback and pending link, and invites) are public. The rate limits above apply to the sign-in endpoints.
 
 subflux watches for exposure it can see. When a client with a public address reaches it over plain HTTP, through a proxy `server.trusted_proxies` does not list, or with that list empty, admins see a warning in Settings, under Access, for 24 hours after the last such request, and subflux logs it at most once an hour per reason. A save that changes the `server` section clears the warning, so it returns only if the cause remains.
 

@@ -12,8 +12,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -22,6 +24,7 @@ import (
 // socketFake answers the admin socket's commands and records each call.
 type socketFake struct {
 	err     error
+	issued  accounts.IssuedPassword
 	login   adminsock.PasswordLogin
 	calls   []string
 	options []statedb.InspectOptions
@@ -43,8 +46,10 @@ func (f *socketFake) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *socketFake) TemporaryPassword(_ context.Context, u string) (string, error) {
-	return "temp-pw", f.record("temporary %s", u)
+func (f *socketFake) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	issued := f.issued
+	issued.Secret = "temp-pw"
+	return issued, f.record("temporary %s", u)
 }
 
 func (f *socketFake) CreateUser(_ context.Context, u, p, r string) error {
@@ -222,7 +227,10 @@ func TestPasswordPrompts(t *testing.T) {
 }
 
 func TestCommandsReachTheSocket(t *testing.T) {
-	f := &socketFake{login: adminsock.PasswordLogin{Fields: []formschema.FieldError{{Path: "languages", Message: "must be a mapping"}}}}
+	f := &socketFake{
+		login:  adminsock.PasswordLogin{Fields: []formschema.FieldError{{Path: "languages", Message: "must be a mapping"}}},
+		issued: accounts.IssuedPassword{ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)},
+	}
 	fakeSocket(t, f)
 	for _, c := range []struct {
 		args       []string
@@ -230,7 +238,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		code       int
 		errContain string
 	}{
-		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\nalice signs in once with it within 24 hours, then sets a password; their password, sessions and keys are revoked\n", 0, ""},
+		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their password, sessions and API keys are revoked\n"},
 		{[]string{"create-key", "alice", "--label", "ci", "--scope", "read", "--scope", "operate"}, "key alice ci [read operate]", "sfx_key\n", 0, ""},
 		{[]string{"create-user", "carol"}, `create carol "pw" user`, "created carol\n", 0, ""},
 		{[]string{"setup-token"}, "setup", "setup-tok\n", 0, ""},
@@ -246,6 +254,38 @@ func TestCommandsReachTheSocket(t *testing.T) {
 			}
 		})
 	}
+	t.Run("temporary-password names its transport and its use, and stdout holds the secret alone", func(t *testing.T) {
+		at := f.issued.ExpiresAt
+		defer func() { f.issued = accounts.IssuedPassword{ExpiresAt: at} }()
+		for _, c := range []struct {
+			name   string
+			issued accounts.IssuedPassword
+			want   []string
+			absent []string
+		}{
+			{"ordinary", accounts.IssuedPassword{ExpiresAt: at}, []string{"then sets a password or passkey"}, []string{"HTTPS", "identity provider"}},
+			{"https only", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "only over HTTPS, at https://subflux.example: sent over plain HTTP it is spent without signing in"}, nil},
+			{"https only with no address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true}, []string{"it works only over HTTPS: sent over plain HTTP"}, nil},
+			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"signs in at the identity provider, then links this account with their user name and this password", "their own password is kept"}, []string{"sets a password", "HTTPS"}},
+		} {
+			f.issued = c.issued
+			code, out, errOut := cli(t, nil, "temporary-password", "alice")
+			f.take()
+			if code != 0 || out != "temp-pw\n" {
+				t.Errorf("%s: exit %d, stdout %q; want 0 and the secret alone", c.name, code, out)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(errOut, w) {
+					t.Errorf("%s: stderr %q, want it to say %q", c.name, errOut, w)
+				}
+			}
+			for _, w := range c.absent {
+				if strings.Contains(errOut, w) {
+					t.Errorf("%s: stderr %q says %q", c.name, errOut, w)
+				}
+			}
+		}
+	})
 	t.Run("enable-password-login with no file", func(t *testing.T) {
 		f.login = adminsock.PasswordLogin{AlreadyOn: true}
 		code, out, _ := cli(t, nil, "enable-password-login")
