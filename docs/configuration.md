@@ -20,6 +20,8 @@ A file that does not load starts subflux with the errors shown on the web page a
 
 At the first start, create the admin account with `subflux create-user <name> --role admin`, as [Security](hardening.md#the-first-admin-account) explains. This build serves no setup page or wizard, so write the settings below into `config.yaml`.
 
+Once the web interface returns, the first start runs a guided setup:
+
 - From scratch, every step is prefilled with defaults.
 - With a `config.yaml` you wrote, every step the file already answers is prefilled and collapsed. Saved secrets show as present without their values. A fully valid file goes straight to a review screen with a **Finish** button, and collapsed steps stay open for review before you finish.
 

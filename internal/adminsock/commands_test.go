@@ -113,8 +113,6 @@ func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.In
 	return statedb.Inspection{Rev: 7, FileBytes: 4096}, f.err
 }
 
-// served serves a Server over f on a socket, answering its path and the
-// log it writes.
 // post sends r over the socket at path and answers the raw status and the
 // body's JSON object.
 func post(t *testing.T, path string, r *Request) (int, map[string]any) {
@@ -145,6 +143,8 @@ func post(t *testing.T, path string, r *Request) (int, map[string]any) {
 	return resp.StatusCode, out
 }
 
+// served serves a Server over f on a socket, answering its path and the
+// log it writes.
 func served(t *testing.T, f *fakes) (string, *capture.Recorder) {
 	t.Helper()
 	logger, rec := capture.New()

@@ -156,7 +156,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 
 - [Configuration](docs/configuration.md) lists every setting and command, for anyone writing `config.yaml` by hand.
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
-- [Security](docs/hardening.md) covers the setup token, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
+- [Security](docs/hardening.md) covers the first admin account, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the kinds of problem each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers format resets, a database that cannot be opened and compaction.
 

@@ -44,7 +44,7 @@ server:
 
 Entries are single addresses or CIDR ranges. `X-Forwarded-For` is read only when the direct peer is in one of them, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
 
-List the proxy before you expose subflux. A proxy that is not listed and adds no `X-Forwarded-For` header looks like a browser connecting directly from its own address, which is usually private, so subflux treats a visitor from the internet as one on your network: the setup page then needs no token. A listed proxy never makes a client local, and neither does a proxy that is not listed but adds the header, as Caddy does by default, since a client sending forwarding headers it is not trusted for is never local.
+List the proxy before you expose subflux. A proxy that is not listed and adds no `X-Forwarded-For` header looks like a browser connecting directly from its own address, which is usually private, so subflux treats a visitor from the internet as one on your network: while the `auth` section fails to load, that visitor may still use password sign-in. A listed proxy never makes a client local, and neither does a proxy that is not listed but adds the header, as Caddy does by default, since a client sending forwarding headers it is not trusted for is never local.
 
 ## Blocking DNS rebinding
 
