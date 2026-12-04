@@ -149,9 +149,9 @@ func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
 	}
 	switch {
 	case in.HTTPSOnly && in.HTTPSOrigin != "":
-		_, _ = fmt.Fprintf(stderr, "it works only over HTTPS, at %s: sent over plain HTTP it is spent without signing in\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))
+		_, _ = fmt.Fprintf(stderr, "use it over HTTPS, at %s: sent over plain HTTP it can be spent without signing in\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))
 	case in.HTTPSOnly:
-		_, _ = fmt.Fprintln(stderr, "it works only over HTTPS: sent over plain HTTP it is spent without signing in")
+		_, _ = fmt.Fprintln(stderr, "use it over HTTPS: sent over plain HTTP it can be spent without signing in")
 	}
 	_, _ = fmt.Fprintln(stderr, noSignInPage)
 }

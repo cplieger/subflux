@@ -264,8 +264,8 @@ func TestCommandsReachTheSocket(t *testing.T) {
 			absent []string
 		}{
 			{"ordinary", accounts.IssuedPassword{ExpiresAt: at}, []string{"then sets a password or passkey"}, []string{"HTTPS", "identity provider"}},
-			{"https only", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "only over HTTPS, at https://subflux.example: sent over plain HTTP it is spent without signing in"}, nil},
-			{"https only with no address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true}, []string{"it works only over HTTPS: sent over plain HTTP"}, nil},
+			{"https only", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "use it over HTTPS, at https://subflux.example: sent over plain HTTP it can be spent without signing in"}, nil},
+			{"https only with no address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOnly: true}, []string{"use it over HTTPS: sent over plain HTTP it can be spent"}, nil},
 			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"signs in at the identity provider, then links this account with their user name and this password", "their own password is kept"}, []string{"sets a password", "HTTPS"}},
 		} {
 			f.issued = c.issued
