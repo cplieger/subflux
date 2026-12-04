@@ -68,7 +68,7 @@ func (t *recordingTx) SetTemporaryPassword(ctx context.Context, rec access.Tempo
 	return t.Tx.SetTemporaryPassword(ctx, rec)
 }
 
-func (t *recordingTx) PutAuthFailure(ctx context.Context, f account.FailureCount) error { //nolint:gocritic // hugeParam: account.FailureStore's signature
+func (t *recordingTx) PutAuthFailure(ctx context.Context, f account.FailureCount) error {
 	t.s.mu.Lock()
 	t.s.failures = append(t.s.failures, f.FailureRef)
 	t.s.mu.Unlock()

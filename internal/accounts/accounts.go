@@ -64,18 +64,18 @@ type Service struct {
 	passkeys *relyingParties
 	oidc     *oidcProviders
 	audit    *auditSink
-	deps     Deps
+	// grant is the provider the MigrateSSO in flight resolves through the
+	// getter, taken once.
+	grant atomic.Pointer[oidc.Provider]
+	deps  Deps
+	// migrating is held across the one MigrateSSO call in flight.
+	migrating sync.Mutex
 	// ready is set once account is assigned. Until then the OIDC getter
 	// answers nil, so account.New runs no discovery.
 	ready atomic.Bool
 	// migrated is set once MigrateSSO has committed, or found a mode
 	// stored; until then the OIDC getter answers nil to every operation.
 	migrated atomic.Bool
-	// migrating is held across the one MigrateSSO call in flight.
-	migrating sync.Mutex
-	// grant is the provider the MigrateSSO in flight resolves through the
-	// getter, taken once.
-	grant atomic.Pointer[oidc.Provider]
 }
 
 // setupTokenTTL is how long a setup token SetupToken prints stays valid.

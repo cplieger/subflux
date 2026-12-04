@@ -181,7 +181,7 @@ func linksBySSO(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMe
 	if err != nil || !found {
 		return false, err
 	}
-	return !(u.Owner && u.Enabled && u.Role == access.RoleAdmin), nil
+	return !u.Owner || !u.Enabled || u.Role != access.RoleAdmin, nil
 }
 
 func strandedMessage(n int) string {
