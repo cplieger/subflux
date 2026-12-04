@@ -74,6 +74,7 @@ func TestParseConfigFieldErrors(t *testing.T) {
 		{"OIDC with an empty redirect", withOIDC(map[string]any{keyOIDCRedirect: ""}), "auth.oidc_redirect_url"},
 		{"an issuer over plain http", withOIDC(map[string]any{keyOIDCIssuer: "http://idp.example"}), "auth.oidc_issuer"},
 		{"a redirect over plain http", withOIDC(map[string]any{keyOIDCRedirect: "http://nas.example" + callbackPath}), "auth.oidc_redirect_url"},
+		{"a redirect over plain http at loopback", withOIDC(map[string]any{keyOIDCRedirect: "http://localhost:8374" + callbackPath}), "auth.oidc_redirect_url"},
 		{"a relative issuer", withOIDC(map[string]any{keyOIDCIssuer: "idp.example"}), "auth.oidc_issuer"},
 		{"an issuer with a query", withOIDC(map[string]any{keyOIDCIssuer: "https://idp.example/?tenant=a"}), "auth.oidc_issuer"},
 		{"an issuer with a user name", withOIDC(map[string]any{keyOIDCIssuer: "https://admin@idp.example"}), "auth.oidc_issuer"},
@@ -109,7 +110,7 @@ func TestParseConfigAccepts(t *testing.T) {
 	}{
 		{"no section", nil},
 		{"https OIDC", withOIDC(nil)},
-		{"loopback http OIDC", withOIDC(map[string]any{keyOIDCIssuer: "http://127.0.0.1:8080/realm", keyOIDCRedirect: "http://localhost:8374" + callbackPath})},
+		{"a loopback http issuer", withOIDC(map[string]any{keyOIDCIssuer: "http://127.0.0.1:8080/realm", keyOIDCRedirect: "https://localhost:8374" + callbackPath})},
 		{"a 64-rune provider name", withOIDC(map[string]any{keyOIDCName: strings.Repeat("é", maxProviderNameRunes)})},
 		{"OIDC off with no provider name", map[string]any{keyOIDCIssuer: "https://idp.example"}},
 		{"the timeout bounds", map[string]any{keyIdleTimeout: "5m", keyAbsoluteTimeout: "2160h"}},

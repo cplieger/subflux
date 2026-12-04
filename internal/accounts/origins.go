@@ -12,7 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
-const msgOrigin = "must be an https origin with a domain host and no path, such as https://subflux.example, or http://localhost with an optional port"
+const msgOrigin = "must be an https origin with a domain host and no path, such as https://subflux.example or https://localhost:8374"
 
 // parseOrigins reads passkey_origins: each entry an origin passkeys run at,
 // and together one relying party, the host every other host equals or is a
@@ -60,8 +60,8 @@ func parseOrigin(entry string) (o access.Origin, msg string) {
 	if _, err := netip.ParseAddr(o.Host()); err == nil {
 		return access.Origin{}, "must name a domain host: passkeys never run at an IP address"
 	}
-	if o.Scheme() == "http" && o.Host() != "localhost" {
-		return access.Origin{}, "must use https: plain http runs passkeys only at localhost"
+	if o.Scheme() == "http" {
+		return access.Origin{}, "must use https: passkeys never run over plain http, localhost included"
 	}
 	return o, ""
 }

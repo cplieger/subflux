@@ -239,11 +239,18 @@ func providerName(raw string) (name, msg string) {
 	return name, ""
 }
 
+// redirectURL is the redirect's rule: settingURL's, then https, since a
+// single sign-on callback never completes over plain http, loopback
+// included, and the callback path.
 func redirectURL(raw string) string {
 	if msg := settingURL(raw, false); msg != "" {
 		return msg
 	}
-	if u, _ := url.Parse(raw); u.Path != callbackPath {
+	u, _ := url.Parse(raw)
+	switch {
+	case u.Scheme != "https":
+		return "must use https: single sign-on never completes over plain http, loopback included"
+	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}
 	return ""

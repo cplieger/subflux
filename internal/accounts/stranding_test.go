@@ -300,6 +300,18 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 			t.Errorf("record = %+v, want password off and OIDC at %s", rec, issuerA)
 		}
 	})
+	t.Run("a plain http passkey origin, which no ceremony uses, is refused at the save", func(t *testing.T) {
+		w := newWorld(t, languages+"auth:\n  passkey_origins: [https://localhost]\n")
+		file, rec := w.file(t), w.mustRecord(t)
+		errs, err := w.save(t, languages+"auth:\n  passkey_origins: [\"http://localhost:8374\"]\n")
+		if err != nil || len(errs) != 1 || errs[0].Path != "auth.passkey_origins[0]" {
+			t.Errorf("Save = %v, %v; want one field error at auth.passkey_origins[0]", errs, err)
+		}
+		if !bytes.Equal(w.file(t), file) || w.mustRecord(t) != rec {
+			t.Error("a refused Save changed the file or the record")
+		}
+	})
+
 	t.Run("passkeys alone carry every user with OIDC off", func(t *testing.T) {
 		w := newWorld(t, languages+"auth:\n"+passkeysAt(rpA))
 		bob, carol := w.user(t, "bob"), w.user(t, "carol")

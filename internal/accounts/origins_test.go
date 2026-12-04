@@ -31,6 +31,8 @@ func TestCheckOrigins(t *testing.T) {
 		{"a query", []string{"https://nas.example?x=1"}, "auth.passkey_origins[0]"},
 		{"plain http off localhost", []string{"http://nas.example"}, "auth.passkey_origins[0]"},
 		{"plain http in capitals off localhost", []string{"HTTP://nas.example"}, "auth.passkey_origins[0]"},
+		{"plain http at localhost", []string{"http://localhost:8374"}, "auth.passkey_origins[0]"},
+		{"https at localhost replaced by plain http", []string{"https://localhost", "http://localhost:8374"}, "auth.passkey_origins[1]"},
 		{"no scheme", []string{"nas.example"}, "auth.passkey_origins[0]"},
 		{"a single-label host", []string{"https://nas"}, "auth.passkey_origins"},
 	}
@@ -48,8 +50,8 @@ func TestCheckOrigins(t *testing.T) {
 			t.Errorf("RP IDs %q and %q, want nas.example for both", a.get().rpID, b.get().rpID)
 		}
 	})
-	t.Run("localhost over plain http", func(t *testing.T) {
-		if c := originsConfig(t, "http://localhost:8374").get(); c.rpID != "localhost" {
+	t.Run("localhost over https", func(t *testing.T) {
+		if c := originsConfig(t, "https://localhost:8374").get(); c.rpID != "localhost" {
 			t.Errorf("RP ID %q, want localhost", c.rpID)
 		}
 	})

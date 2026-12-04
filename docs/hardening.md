@@ -74,7 +74,7 @@ auth:
     - https://subflux.example.com
 ```
 
-Each entry is an `https` address with a host name and no path, or `http://localhost` with an optional port, which the WebAuthn specification treats as trustworthy. A passkey belongs to one host name, its relying party ID: the listed host that every other listed host equals or sits under, so `https://subflux.example.com` and `https://tv.subflux.example.com` together use `subflux.example.com`, and a list with no such host is refused. subflux accepts a passkey only from an address on the list, so a sibling host such as `https://other.example.com` cannot use it.
+Each entry is an `https` address with a host name and no path, `https://localhost` included. Passkeys never run over plain `http`, localhost included, so an `http` entry is refused. A passkey belongs to one host name, its relying party ID: the listed host that every other listed host equals or sits under, so `https://subflux.example.com` and `https://tv.subflux.example.com` together use `subflux.example.com`, and a list with no such host is refused. subflux accepts a passkey only from an address on the list, so a sibling host such as `https://other.example.com` cannot use it.
 
 A deployment reached by IP address cannot use passkeys, because an IP address is not a legal passkey host. With `server.allowed_hosts` set, every listed origin's host must be on it too.
 
