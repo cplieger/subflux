@@ -559,7 +559,7 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 				}
 				return true
 			})
-			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "`subflux setup-token`") {
+			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "`subflux create-user <name> --role admin`") || !strings.Contains(r.Message, "`subflux enable-password-login`") {
 				continue
 			}
 			found = true
@@ -568,7 +568,7 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("no WARN line names `subflux setup-token`: %v", rec.Records())
+			t.Errorf("no WARN line names `subflux create-user <name> --role admin` and `subflux enable-password-login`: %v", rec.Records())
 		}
 		state, err := s.account.State(t.Context(), clientAt("127.0.0.1"))
 		if err != nil || !state.SetupRequired {

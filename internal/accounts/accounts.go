@@ -268,15 +268,14 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 }
 
 // logSetupNeeded logs at WARN, when no user exists, how to create the first
-// one. It mints no token: a secret never reaches a log, which may leave the
-// host. `subflux setup-token` prints one on the admin socket (SetupToken).
+// one over the admin socket, the only way while run mounts no account route.
 func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) error {
 	n, err := users.UserCount(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("accounts: no account exists yet; to set one up, open subflux at its IP address from your network, " +
-		"or run `subflux setup-token` and paste the token it prints")
+	s.deps.Logger.Warn("accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
+		"after `subflux enable-password-login` if auth.password_login is false")
 	return nil
 }
 

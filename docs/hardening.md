@@ -15,17 +15,12 @@ Sign-in attempts are rate-limited. One client address may fail 10 times in 15 mi
 Until the first account exists, subflux logs this line at every start:
 
 ```text
-accounts: no account exists yet; to set one up, open subflux at its IP address from your network, or run `subflux setup-token` and paste the token it prints
+accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
 ```
 
-The log never carries the token itself, because logs often leave the machine, to a log collector for example. Run `docker exec subflux subflux setup-token` to get one. It prints a one-time token, valid for 24 hours, and a new one voids the last. The setup page needs no token when both of these hold:
+Run `docker exec -it subflux subflux create-user <name> --role admin`. The command reaches subflux through a socket only processes inside the container can open, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on: with `auth.password_login: false`, run `docker exec subflux subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
 
-- the browser connects to subflux directly, not through a proxy, from a loopback or private address (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) that is not one of the host's own forwarders, such as Docker's bridge gateway;
-- the address in the browser's bar is an IP address or `localhost`.
-
-A request through a proxy listed in `server.trusted_proxies` always needs the token, whatever client address the proxy forwards, since subflux cannot check what sits in front of that proxy: if you first open subflux through your own reverse proxy, paste the token once. A request from an address under which the host relays other machines' connections, such as a container runtime's gateway, a tunnel's endpoint or a router, needs the token too, and so does every request while subflux cannot read the host's routes.
-
-So `http://192.0.2.10:8374` from your network needs no token, while `http://nas.lan:8374` always asks for a token from `subflux setup-token`, even when `nas.lan` is in `server.allowed_hosts`. A host name can reach subflux through a reverse proxy that forwards no client address, so a visitor from anywhere would look like a direct visit from your network. The rule also stops a malicious web page from creating the admin account through DNS rebinding: such a page makes its own host name resolve to subflux's address, so its requests carry a name, never an IP address. While the `server` section of `config.yaml` does not load, every client needs the token.
+After an upgrade that resets the accounts, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-the-accounts-reset) explains.
 
 ## What subflux checks
 
@@ -93,11 +88,11 @@ subflux is built for your own network. If you expose it to the internet anyway:
 
 - **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
 - **List the proxy in `server.trusted_proxies` before exposing it**, and set `server.allowed_hosts` to the public host name.
-- **Create the admin account before you expose it.** Until one exists, a visitor with a setup token can create it, and only `subflux setup-token`, run on the host, prints one.
+- **Create the admin account before you expose it**, with `subflux create-user <name> --role admin` on the host.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.
-- **Know what answers without a login.** On port 8375, `/healthz` and `/metrics`; never route that port through the proxy. On port 8374, the web page's own files and the sign-in endpoints under `/api/auth` (setup, password and passkey sign-in with its temporary-password and second steps, sign-out, the OIDC start, callback and pending link, and invites) are public. The rate limits above apply to the sign-in endpoints.
+- **Know what answers without a login.** On port 8375, `/healthz` and `/metrics`; never route that port through the proxy. On port 8374, this build serves only a placeholder page, and no sign-in or account endpoint. The rate limits above apply to the sign-in endpoints once a build serves them.
 
 subflux watches for exposure it can see. When a client with a public address reaches it over plain HTTP, through a proxy `server.trusted_proxies` does not list, or with that list empty, admins see a warning in Settings, under Access, for 24 hours after the last such request, and subflux logs it at most once an hour per reason. A save that changes the `server` section clears the warning, so it returns only if the cause remains.
 
