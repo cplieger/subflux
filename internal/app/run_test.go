@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/importer"
@@ -988,6 +989,36 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 			t.Errorf("setup-token over the socket = %+v, %v; want a token", reply, err)
 		}
 	})
+}
+
+// TestSocketCreateUserRefusesNoPassword pins create-user over the socket
+// with the password omitted or empty: password_rejected and nothing
+// stored, so the same name then creates the owner.
+func TestSocketCreateUserRefusesNoPassword(t *testing.T) {
+	b := boot(t, "", nil)
+	for name, body := range map[string]string{
+		"omitted": `{"command":"create-user","username":"alice","role":"admin"}`,
+		"empty":   `{"command":"create-user","username":"alice","role":"admin","password":""}`,
+	} {
+		var req adminsock.Request
+		if err := json.Unmarshal([]byte(body), &req); err != nil {
+			t.Fatal(err)
+		}
+		_, err := adminsock.Call(t.Context(), b.paths.Socket, &req)
+		if e, ok := errors.AsType[*adminsock.Error](err); !ok || e.Code != "password_rejected" {
+			t.Errorf("create-user with the password %s = %v; want password_rejected", name, err)
+		}
+	}
+	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
+		Command: adminsock.CreateUser, Username: "alice", Role: "admin", Password: "correct horse battery staple 42",
+	}); err != nil {
+		t.Fatalf("the same name with a password: %v; want the owner created", err)
+	}
+	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
+		Command: adminsock.CreateUser, Username: "bob", Password: "correct horse battery staple 42",
+	}); err != nil {
+		t.Errorf("a regular account beside alice: %v; want alice the owner", err)
+	}
 }
 
 func TestBootRaisesAuthDisabled(t *testing.T) {

@@ -95,7 +95,10 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 }
 
 // CreateUser creates username with role admin or user (empty is user) and
-// password, under the HTTP plane's username and password rules. While no
+// password, under the HTTP plane's username and password rules; a password
+// outside access's length bounds, an empty one included, is refused before
+// access is called, since access stores an account with no password
+// unchecked. While no
 // owner exists, policy allows only one admin, which is then made the owner;
 // access has no out-of-band call doing both in one Update (decisions.md
 // D7). So the owner flag can lag the user by one failed SetOwner, until
@@ -104,6 +107,9 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
 	r, err := parseRole(role)
 	if err != nil {
+		return err
+	}
+	if err := access.ValidatePasswordLength(password); err != nil {
 		return err
 	}
 	u, err := s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Password: access.NewSecret(password), Role: r})

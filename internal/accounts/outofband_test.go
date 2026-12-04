@@ -535,6 +535,22 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 			t.Errorf("alice = %+v, %v; want the owner", u, err)
 		}
 	})
+	t.Run("no password refuses the first admin before writing", func(t *testing.T) {
+		st := open(t)
+		s := start(t, newEnv(), st.Accounts())
+		if _, ok := errors.AsType[*access.PasswordError](s.CreateUser(t.Context(), "alice", "", "admin")); !ok {
+			t.Error("CreateUser with no password: want an *access.PasswordError")
+		}
+		if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
+			t.Errorf("users after the refusal = %d, %v; want none", n, err)
+		}
+		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err != nil {
+			t.Fatalf("the retry with a password: %v", err)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
+			t.Errorf("alice = %+v, %v; want the owner", u, err)
+		}
+	})
 	t.Run("concurrent first admins make one owner", func(t *testing.T) {
 		for range 20 {
 			st := open(t)
