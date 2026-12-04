@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/statedb"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -205,6 +207,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		e := newEnv()
 		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
 		s, _, _ := eventService(t, e)
+		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		issued, err := s.TemporaryPassword(t.Context(), "alice")
 		if err != nil || !issued.HTTPSOnly || issued.Dormant {
@@ -213,6 +216,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 	})
 	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
 		s, store, _ := eventService(t, newEnv())
+		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
 			t.Fatal(err)
@@ -227,6 +231,8 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 	})
 	t.Run("create-user normalises the name and takes the role", func(t *testing.T) {
 		s, store, events := eventService(t, newEnv())
+		createOwner(t, s, "root")
+		events()
 		if err := s.CreateUser(t.Context(), "Carol", testPassword, "admin"); err != nil {
 			t.Fatal(err)
 		}
@@ -317,5 +323,63 @@ func TestWithPasswordLogin(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", out, c.want)
 			}
 		})
+	}
+}
+
+// TestCreateUserOnEmptyStoreMakesTheOwner pins create-user on an empty real
+// store: a regular first account is refused, since the next start would
+// find users and no admin, and a first admin is the owner at once and after
+// the store reopens.
+func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	start := func() (*Service, *statedb.Store) {
+		t.Helper()
+		st, err := statedb.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := newEnv().deps()
+		d.Store = st.Accounts()
+		s, err := New(t.Context(), d)
+		if err != nil {
+			_ = st.Close()
+			t.Fatalf("New: %v", err)
+		}
+		return s, st
+	}
+	owner := func(st *statedb.Store) bool {
+		t.Helper()
+		u, ok, err := st.Accounts().UserByUsername(t.Context(), "alice")
+		if err != nil || !ok {
+			t.Fatalf("alice not stored: %v", err)
+		}
+		return u.Owner
+	}
+	s, st := start()
+	if err := s.CreateUser(t.Context(), "bob", testPassword, "user"); !errors.Is(err, account.ErrPolicyRefused) {
+		t.Errorf("a regular first account: %v, want a policy refusal", err)
+	}
+	if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
+		t.Errorf("users after the refusal = %d, %v; want none", n, err)
+	}
+	if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if !owner(st) {
+		t.Error("the first admin is not the owner")
+	}
+	if err := s.CreateUser(t.Context(), "bob", testPassword, "user"); err != nil {
+		t.Errorf("a regular account beside the owner: %v", err)
+	}
+	if err := s.shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, st = start()
+	t.Cleanup(func() { _ = s.shutdown(context.Background()); _ = st.Close() })
+	if !owner(st) {
+		t.Error("the first admin is not the owner after the store reopens")
 	}
 }

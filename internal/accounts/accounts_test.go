@@ -128,6 +128,19 @@ func createUser(t *testing.T, s *Service, name string, role access.Role, passwor
 	return u
 }
 
+// createOwner creates an admin and stores it as the owner, as account.New
+// marks the first enabled admin at the next start, so a test can then
+// create regular accounts.
+func createOwner(t *testing.T, s *Service, name string) *access.User {
+	t.Helper()
+	u := createUser(t, s, name, access.RoleAdmin, testPassword)
+	u.Owner = true
+	if err := s.users.UpdateUser(t.Context(), u); err != nil {
+		t.Fatalf("mark %s the owner: %v", name, err)
+	}
+	return u
+}
+
 // clientAt is a direct client at ip over HTTPS.
 func clientAt(ip string) account.Client {
 	a := netip.MustParseAddr(ip)
@@ -439,7 +452,7 @@ func TestKeyPermissionScopes(t *testing.T) {
 			t.Errorf("Rules.Scopes lacks %s", scope)
 		}
 	}
-	root := createUser(t, s, "root", access.RoleAdmin, testPassword)
+	root := createOwner(t, s, "root")
 	mint := func(scopes ...string) account.CreatedKey {
 		k, err := s.account.CreateAPIKey(ctx, account.OutOfBand("test"), root.ID, account.NewKey{Label: strings.Join(scopes, "+"), Scopes: scopes})
 		if err != nil {

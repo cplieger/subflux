@@ -193,7 +193,7 @@ func storeSite(t *testing.T, idp *accesstest.IdP, auth Config) (*site, *statedb.
 	e := newEnv()
 	e.auth = auth
 	st := newSite(t, e, db.Accounts(), func(d *Deps) { d.Store, d.OIDC = db.Accounts(), idp.Client() })
-	createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
+	createOwner(t, st.s, "admin")
 	return st, db
 }
 

@@ -192,7 +192,7 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	}
 	s.account, err = newAccount(detached, account.Config{
 		Store:            store,
-		Policy:           account.RolePolicy{KeysAdminOnly: true},
+		Policy:           policy{account.RolePolicy{KeysAdminOnly: true}},
 		Authenticator:    s.authn,
 		Hasher:           h,
 		Limiter:          s.limiter,

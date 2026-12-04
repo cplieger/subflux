@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access"
@@ -59,13 +60,27 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 }
 
 // CreateUser creates username with role admin or user (empty is user) and
-// password, under the HTTP plane's username and password rules.
+// password, under the HTTP plane's username and password rules. While no
+// owner exists, a regular account is refused (policy) and an admin is made
+// the owner. A failure between the two writes leaves an enabled admin with
+// a password, which account.New marks the owner at the next start.
 func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
 	r, err := parseRole(role)
 	if err != nil {
 		return err
 	}
-	_, err = s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Password: access.NewSecret(password), Role: r})
+	u, err := s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Password: access.NewSecret(password), Role: r})
+	if err != nil || r != access.RoleAdmin {
+		return err
+	}
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %w", access.ErrAuthBackend, err)
+	}
+	if slices.ContainsFunc(users, func(o access.User) bool { return o.Owner && o.Enabled && o.Role == access.RoleAdmin }) {
+		return nil
+	}
+	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)
 	return err
 }
 
