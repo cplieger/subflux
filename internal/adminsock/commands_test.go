@@ -206,6 +206,16 @@ func TestServerRefusals(t *testing.T) {
 			t.Errorf("Call: %v, want a not_found Error", err)
 		}
 	})
+	t.Run("a temporary password for an SSO-only linked user is sso_linked", func(t *testing.T) {
+		path, _ := served(t, &fakes{err: account.ErrSSOLinked})
+		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "carol"})
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "sso_linked" || !strings.Contains(e.Message, "single sign-on") {
+			t.Errorf("Call: %v, want an sso_linked Error saying the account uses single sign-on", err)
+		}
+		if reply.Secret != "" {
+			t.Errorf("Secret = %q, want none", reply.Secret)
+		}
+	})
 	t.Run("a label another key of the user holds is label_taken", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: account.ErrKeyLabelTaken})
 		_, err := Call(t.Context(), path, &Request{Command: CreateKey, Username: "alice", Label: "ci"})

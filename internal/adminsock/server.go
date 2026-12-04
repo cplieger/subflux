@@ -211,6 +211,7 @@ var refusals = []refusal{
 	{typed[*account.TextError](), "label_invalid", http.StatusBadRequest, slog.LevelInfo},
 	{sentinel(account.ErrKeyLabelTaken), "label_taken", http.StatusConflict, slog.LevelInfo},
 	{sentinel(account.ErrSetupComplete), "setup_complete", http.StatusConflict, slog.LevelInfo},
+	{sentinel(account.ErrSSOLinked), "sso_linked", http.StatusForbidden, slog.LevelInfo},
 	{sentinel(account.ErrPolicyRefused), "forbidden", http.StatusForbidden, slog.LevelInfo},
 	{typed[*inspectError](), "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
