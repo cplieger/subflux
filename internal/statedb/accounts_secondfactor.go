@@ -25,16 +25,18 @@ func (r authReader) totp(userID int64) (access.TOTP, bool, error) {
 }
 
 // totps reads at most limit records whose UserID is above afterUserID, in
-// ascending UserID.
+// ascending UserID. The scan starts at ID 1 for a negative cursor, whose key
+// would sort above every ID's, and stops at maxID, past which no ID exists.
 func (r authReader) totps(afterUserID int64, limit int) ([]access.TOTP, error) {
 	if limit < 1 {
 		return nil, errListLimit
 	}
 	out := []access.TOTP{}
-	err := r.a.totp.Scan(r.r, bolttable.Range{From: idKeys.AppendKey(nil, afterUserID+1)}, func(id int64, row *totpRow) (bool, error) {
-		if id <= afterUserID {
-			return true, nil
-		}
+	if afterUserID >= maxID {
+		return out, nil
+	}
+	from := max(afterUserID, 0) + 1
+	err := r.a.totp.Scan(r.r, bolttable.Range{From: idKeys.AppendKey(nil, from)}, func(id int64, row *totpRow) (bool, error) {
 		out = append(out, totpOf(id, row))
 		return len(out) < limit, nil
 	})
