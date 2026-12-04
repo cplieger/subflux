@@ -453,7 +453,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		alice := mustUser(t, store.MemStore, "alice")
 		alice.Enabled = false
-		if err := store.MemStore.UpdateUser(t.Context(), alice); err != nil {
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
 			t.Fatal(err)
 		}
 		_, err := s.TemporaryPassword(t.Context(), "alice")
@@ -826,4 +826,3 @@ func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
 	}
 	return s.AccountStore.ListUsers(ctx)
 }
-

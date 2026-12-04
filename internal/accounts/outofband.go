@@ -126,8 +126,8 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 	if err != nil {
 		return err
 	}
-	if err := access.ValidatePasswordLength(password); err != nil {
-		return err
+	if pwErr := access.ValidatePasswordLength(password); pwErr != nil {
+		return pwErr
 	}
 	owned, err := s.hasOwner(ctx)
 	if err != nil {
