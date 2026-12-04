@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
@@ -591,34 +593,71 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 	})
 }
 
+// named is the cookie name w sets, nil when none.
+func named(w *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
 func TestCookieTransportFollowsTrustedProxy(t *testing.T) {
 	proxy := netip.MustParsePrefix("172.18.0.2/32")
 	for _, c := range []struct {
 		name    string
 		trusted []netip.Prefix
+		origin  string
 		secure  bool
 		cookie  string
 	}{
-		{"a listed TLS proxy makes the request secure", []netip.Prefix{proxy}, true, "__Host-sfx_session"},
-		{"an unlisted proxy's X-Forwarded-Proto leaves it plain", nil, false, "sfx_session"},
+		{"a listed TLS proxy makes the request secure", []netip.Prefix{proxy}, "https://nas.example", true, "__Host-sfx_session"},
+		{"an unlisted proxy's X-Forwarded-Proto leaves it plain", nil, "http://nas.example", false, "sfx_session"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv()
 			e.trusted = c.trusted
-			s, _ := memService(t, e)
-			r := httptest.NewRequest(http.MethodPost, "http://nas.example/api/auth/login", nil)
-			r.RemoteAddr = "172.18.0.2:40000"
-			r.Header.Set("X-Forwarded-Proto", "https")
-			secure := s.clientAddr(r).Secure
-			if secure != c.secure {
-				t.Fatalf("ClientAddr.Secure = %v, want %v", secure, c.secure)
+			st := newSite(t, e, accesstest.NewMemStore(), nil)
+			createOwner(t, st.s, "admin")
+			b := newBrowser(t, c.origin, "172.18.0.2")
+			proto := http.Header{"X-Forwarded-Proto": {"https"}}
+			// The proxy reaches subflux over plain http, whatever the
+			// browser used.
+			at := func(name string) string { return "http://nas.example" + st.path(t, name) }
+			body, err := json.Marshal(accesshttp.LoginRequest{Username: "admin", Password: testPassword})
+			if err != nil {
+				t.Fatal(err)
 			}
-			w := httptest.NewRecorder()
-			cookie := s.authn.Cookie()
-			cookie.SetCookie(w, secure, "token", 60)
-			got := w.Result().Cookies()
-			if len(got) != 1 || got[0].Secure != c.secure || got[0].Name != c.cookie {
-				t.Errorf("cookie = %+v, want one %s with Secure %v", got, c.cookie, c.secure)
+			w := b.sendWith(st, http.MethodPost, at(routeLoginPassword), string(body), proto)
+			if w.Code != http.StatusOK {
+				t.Fatalf("sign-in through the proxy = %d %s", w.Code, w.Body)
+			}
+			session := named(w, c.cookie)
+			if session == nil || session.Secure != c.secure || session.Value == "" {
+				t.Fatalf("sign-in cookies = %+v, want %s with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
+			}
+			withSession := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: session.Name, Value: session.Value}) }
+			r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
+			r.RemoteAddr, r.Header = "172.18.0.2:40000", proto.Clone()
+			withSession(r)
+			if _, err := st.s.authn.Authenticate(r); err != nil {
+				t.Fatalf("the session does not authenticate on its transport: %v", err)
+			}
+			// The browser's jar sends a plain cookie to the proxy's http
+			// address but never a secure one, so the sign-out presents the
+			// session itself, from a jar of its own.
+			hdr := proto.Clone()
+			hdr.Set("Cookie", session.Name+"="+session.Value)
+			w = newBrowser(t, c.origin, "172.18.0.2").sendWith(st, http.MethodPost, at("authLogout"), "", hdr)
+			if w.Code/100 != 2 {
+				t.Fatalf("sign-out through the proxy = %d %s", w.Code, w.Body)
+			}
+			if cleared := named(w, c.cookie); cleared == nil || cleared.Secure != c.secure || cleared.MaxAge >= 0 {
+				t.Errorf("sign-out cookies = %+v, want %s cleared with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
+			}
+			if _, err := st.s.authn.Authenticate(r); err == nil {
+				t.Error("the session still authenticates after the sign-out")
 			}
 		})
 	}

@@ -44,6 +44,11 @@ func routeDescriptors(t *testing.T, s *Service) []accesshttp.Descriptor {
 func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	s, _ := memService(t, newEnv())
 	all := names(accesshttp.Descriptors(descriptorConfig()))
+	// The four routes subflux does not serve, written out here so a change
+	// to the production table fails this test.
+	if want := []string{"authSetupPasskeyBegin", "authSetupPasskeyFinish", "authOIDCStartLink", "authPasswordRemove"}; !slices.Equal(unmounted, want) {
+		t.Errorf("unmounted = %v, want %v", unmounted, want)
+	}
 	for _, n := range unmounted {
 		if !slices.Contains(all, n) {
 			t.Errorf("the drop table names %s, which access does not serve", n)
