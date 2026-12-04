@@ -300,6 +300,19 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 			t.Errorf("record = %+v, want password off and OIDC at %s", rec, issuerA)
 		}
 	})
+	t.Run("a temporary password no sign-in can finish keeps no user in", func(t *testing.T) {
+		w := newWorld(t, languages)
+		w.user(t, "alice")
+		issued, err := w.s.TemporaryPassword(t.Context(), "alice")
+		if err != nil || issued.Secret == "" {
+			t.Fatalf("TemporaryPassword = %+v, %v", issued, err)
+		}
+		// Password sign-in off and no passkeys: the temporary password's
+		// set-credential step would offer nothing to set.
+		w.refused(t, languages+"auth:\n  password_login: false\n", "auth.password_login", 1)
+		// With a passkey to enrol, the step finishes.
+		w.commits(t, languages+"auth:\n  password_login: false\n"+passkeysAt(rpA))
+	})
 	t.Run("a plain http passkey origin, which no ceremony uses, is refused at the save", func(t *testing.T) {
 		w := newWorld(t, languages+"auth:\n  passkey_origins: [https://localhost]\n")
 		file, rec := w.file(t), w.mustRecord(t)

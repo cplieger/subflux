@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -145,7 +146,11 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
-// carries what methodUsable answers, so the count runs without it.
+// carries what methodUsable answers, so the count runs without it. With
+// password sign-in off, a password account counts can only be a live
+// temporary password, which counts only when its holder can finish with
+// it: a passkey to enrol, or, for a user SSOOnly keeps dormant, single
+// sign-on to link.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil
@@ -153,7 +158,30 @@ func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *stat
 	if err != nil {
 		return false, err
 	}
+	if av.HasPassword && !st.PasswordLogin && st.RPID == "" {
+		if av.HasPassword, err = linksBySSO(ctx, tx, id, st); err != nil {
+			return false, err
+		}
+	}
 	return av.HasPassword || av.PasskeyCount > 0 || av.OIDCEnabled, nil
+}
+
+// linksBySSO reports whether user id's temporary password finishes as a
+// single sign-on link under st: the provider is on and SSOOnly keeps the
+// user, no owner, dormant.
+func linksBySSO(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
+	if st.OIDCIssuer == "" {
+		return false, nil
+	}
+	mode, _, err := tx.SSOMode(ctx)
+	if err != nil || mode != account.SSOOnly {
+		return false, err
+	}
+	u, found, err := tx.UserByID(ctx, id)
+	if err != nil || !found {
+		return false, err
+	}
+	return !(u.Owner && u.Enabled && u.Role == access.RoleAdmin), nil
 }
 
 func strandedMessage(n int) string {
