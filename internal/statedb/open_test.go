@@ -480,6 +480,55 @@ func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
 	}
 }
 
+// TestAuthResetKeepsDeletedUserIDsAcrossReopen pins the same rule across a
+// restart between the reset and the first allocation: the highest ID was a
+// deleted user's whose keyed job is kept, and the user created after a
+// reopen under the same schema still gets an ID above it.
+func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	m := &jobMaker{}
+	seed := mustOpen(t, path, withTables(production))
+	ada := &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}
+	bob := &access.User{Username: "bob", Role: access.RoleUser, Enabled: true}
+	for _, u := range []*access.User{ada, bob} {
+		if err := seed.Accounts().CreateUser(t.Context(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keyed := insertJob(t, seed, m.job(bob.ID, "idem", jobAt), status.DefaultLimits)
+	if err := seed.Accounts().DeleteUser(t.Context(), bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	schema := bumped(t, "auth")
+	reset := mustOpen(t, path, withTables(schema))
+	if r := reset.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+		t.Fatalf("reset %v, want auth alone", r.Reset)
+	}
+	if err := reset.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := mustOpen(t, path, withTables(schema))
+	if r := s.db.OpenReport(); len(r.Reset) != 0 {
+		t.Fatalf("the reopen reset %v, want nothing", r.Reset)
+	}
+	eve := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
+	if err := s.Accounts().CreateUser(t.Context(), eve); err != nil {
+		t.Fatal(err)
+	}
+	if eve.ID <= bob.ID {
+		t.Errorf("the user created after the reset and a reopen has ID %d, want one above the deleted user's %d", eve.ID, bob.ID)
+	}
+	if j, found, err := s.JobByKey(t.Context(), bob.ID, "idem"); err != nil || !found || j.ID != keyed.ID {
+		t.Errorf("JobByKey for the deleted user = %+v, %v, %v; want its kept job %v", j, found, err, keyed.ID)
+	}
+	if j, found, err := s.JobByKey(t.Context(), eve.ID, "idem"); err != nil || found {
+		t.Errorf("JobByKey for the new user = %+v, %v, %v; want none", j, found, err)
+	}
+}
+
 func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
 	path := tempPath(t)
 	core := coreOnly(t)
