@@ -42,7 +42,23 @@ func descriptorConfig() accesshttp.DescriptorConfig {
 // static data with no store, so a generator or the CLI reads them without an
 // account service.
 func Descriptors() []accesshttp.Descriptor {
-	return slices.DeleteFunc(accesshttp.Descriptors(descriptorConfig()), func(d accesshttp.Descriptor) bool { return isUnmounted(d.Name) })
+	ds := slices.DeleteFunc(accesshttp.Descriptors(descriptorConfig()), func(d accesshttp.Descriptor) bool { return isUnmounted(d.Name) })
+	for i := range ds {
+		gated(&ds[i])
+	}
+	return ds
+}
+
+// gated adds to d, when it is password sign-in, the code passwordGate
+// answers, in access.Codes order.
+func gated(d *accesshttp.Descriptor) {
+	if d.Name != routeLoginPassword || slices.Contains(d.Codes, access.CodePasswordLoginDisabled) {
+		return
+	}
+	codes := append(slices.Clone(d.Codes), access.CodePasswordLoginDisabled)
+	order := access.Codes()
+	slices.SortStableFunc(codes, func(a, b access.Code) int { return slices.Index(order, a) - slices.Index(order, b) })
+	d.Codes = codes
 }
 
 // Routes is every access route subflux serves, each refusal written through
@@ -61,6 +77,7 @@ func (s *Service) Routes(errs access.ErrorWriter) ([]accesshttp.Route, error) {
 	for i := range routes {
 		if routes[i].Name == routeLoginPassword {
 			routes[i].Handler = s.passwordGate(routes[i].Handler, errs)
+			gated(&routes[i].Descriptor)
 		}
 	}
 	return routes, nil

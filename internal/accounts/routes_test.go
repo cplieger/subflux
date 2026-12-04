@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -59,11 +60,11 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 
 func TestDescriptorsMatchRoutes(t *testing.T) {
 	s, _ := memService(t, newEnv())
-	type shape struct{ name, method, path, class, scope string }
+	type shape struct{ name, method, path, class, scope, codes string }
 	of := func(ds []accesshttp.Descriptor) []shape {
 		out := make([]shape, len(ds))
 		for i, d := range ds {
-			out[i] = shape{d.Name, d.Method, d.Path, string(d.Class), d.Scope}
+			out[i] = shape{d.Name, d.Method, d.Path, string(d.Class), d.Scope, fmt.Sprint(d.Codes)}
 		}
 		return out
 	}
@@ -97,6 +98,12 @@ func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 		e.set(func(e *env) { e.authOK = false })
 		if code, answer := login(t, st, "203.0.113.7"); code != http.StatusForbidden || answer != string(access.CodePasswordLoginDisabled) {
 			t.Errorf("public sign-in = %d %s, want 403 %s", code, answer, access.CodePasswordLoginDisabled)
+		}
+		for name, ds := range map[string][]accesshttp.Descriptor{"Descriptors": Descriptors(), "Routes": routeDescriptors(t, st.s)} {
+			i := slices.IndexFunc(ds, func(d accesshttp.Descriptor) bool { return d.Name == routeLoginPassword })
+			if i < 0 || !slices.Contains(ds[i].Codes, access.CodePasswordLoginDisabled) {
+				t.Errorf("%s: the password sign-in descriptor does not list %s, which the gate answers", name, access.CodePasswordLoginDisabled)
+			}
 		}
 		select {
 		case ev := <-st.s.audit.events:
