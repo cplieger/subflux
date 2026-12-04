@@ -213,20 +213,11 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	return s, nil
 }
 
-// currentOIDC is account's OIDC getter: nil before account exists, and
-// otherwise the provider in force, admitted only once the stored mode is
-// set. The first resolution with a provider runs MigrateSSO(SSOForLinked),
-// which keeps a mode already stored, so a linked user signs in only by
-// single sign-on. MigrateSSO resolves this getter again, and grant admits
-// the provider to one resolution. While MigrateSSO runs, and after it
-// fails, every other operation reads single sign-on as unavailable, with
-// one exception: an operation that resolves the getter after grant is
-// stored and before MigrateSSO's own resolution takes the grant and runs
-// with single sign-on under the unset mode, and MigrateSSO, left without
-// it, fails. The getter receives no operation context, so it cannot keep
-// the grant for MigrateSSO's call; on this build only concurrent
-// admin-socket commands reach that window, as no listener mounts Routes.
-// A failure logs a WARN and runs again at the next resolution.
+// currentOIDC is account's OIDC getter: nil before account exists, then the
+// provider in force once a stored mode is set. The first resolution runs
+// MigrateSSO(SSOForLinked), which keeps a stored mode and resolves the getter
+// again through grant; a concurrent resolution can take grant first and act
+// under the unset mode, failing that attempt, which the next resolution retries.
 func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	if !s.ready.Load() {
 		return nil
