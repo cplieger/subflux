@@ -126,6 +126,11 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 	return 0
 }
 
+// noSignInPage is issuedNote's last line while run mounts none of the
+// account routes (app.Config.Routes is unset), so no sign-in can spend the
+// password on this build.
+const noSignInPage = "this build serves no sign-in page: the password is spent at a build that serves one, before it expires"
+
 // issuedNote writes on stderr how user uses the temporary password the
 // issue answered, so stdout holds the secret alone.
 func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
@@ -148,6 +153,7 @@ func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
 	case in.HTTPSOnly:
 		_, _ = fmt.Fprintln(stderr, "it works only over HTTPS: sent over plain HTTP it is spent without signing in")
 	}
+	_, _ = fmt.Fprintln(stderr, noSignInPage)
 }
 
 // fail prints err as one JSON error on stderr and answers exit code 1.

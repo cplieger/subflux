@@ -274,7 +274,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 			if code != 0 || out != "temp-pw\n" {
 				t.Errorf("%s: exit %d, stdout %q; want 0 and the secret alone", c.name, code, out)
 			}
-			for _, w := range c.want {
+			for _, w := range append(c.want, "this build serves no sign-in page") {
 				if !strings.Contains(errOut, w) {
 					t.Errorf("%s: stderr %q, want it to say %q", c.name, errOut, w)
 				}

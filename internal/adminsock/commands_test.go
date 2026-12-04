@@ -1,11 +1,13 @@
 package adminsock
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -113,6 +115,36 @@ func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.In
 
 // served serves a Server over f on a socket, answering its path and the
 // log it writes.
+// post sends r over the socket at path and answers the raw status and the
+// body's JSON object.
+func post(t *testing.T, path string, r *Request) (int, map[string]any) {
+	t.Helper()
+	body, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		},
+	}}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("answer %s is no JSON object: %v", resp.Status, err)
+	}
+	return resp.StatusCode, out
+}
+
 func served(t *testing.T, f *fakes) (string, *capture.Recorder) {
 	t.Helper()
 	logger, rec := capture.New()
@@ -222,16 +254,27 @@ func TestServerRefusals(t *testing.T) {
 			t.Errorf("Call: %v, want a not_found Error", err)
 		}
 	})
-	t.Run("a temporary password for an SSO-only linked user is sso_linked", func(t *testing.T) {
-		path, _ := served(t, &fakes{err: account.ErrSSOLinked})
-		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "carol"})
-		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "sso_linked" || !strings.Contains(e.Message, "single sign-on") {
-			t.Errorf("Call: %v, want an sso_linked Error saying the account uses single sign-on", err)
-		}
-		if reply.Secret != "" {
-			t.Errorf("Secret = %q, want none", reply.Secret)
-		}
-	})
+	for _, c := range []struct {
+		err    error
+		name   string
+		code   string
+		status int
+	}{
+		{account.ErrSSOLinked, "an SSO-only linked user", "sso_linked", http.StatusForbidden},
+		{accounts.ErrNoRecoveryMethod, "a user no sign-in could finish it for", "no_recovery_method", http.StatusConflict},
+	} {
+		t.Run("a temporary password for "+c.name+" is "+c.code, func(t *testing.T) {
+			path, _ := served(t, &fakes{err: c.err})
+			req := &Request{Command: TemporaryPassword, Username: "carol"}
+			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.err.Error() {
+				t.Errorf("Call: %v, want the refusal's text %q", err, c.err)
+			}
+			status, body := post(t, path, req)
+			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.err.Error() {
+				t.Errorf("answer = %d %v, want %d with only code %s and its message", status, body, c.status, c.code)
+			}
+		})
+	}
 	t.Run("a label another key of the user holds is label_taken", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: account.ErrKeyLabelTaken})
 		_, err := Call(t.Context(), path, &Request{Command: CreateKey, Username: "alice", Label: "ci"})

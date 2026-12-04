@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -205,7 +206,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 	})
 	t.Run("temporary-password with password sign-in off works only over HTTPS", func(t *testing.T) {
 		e := newEnv()
-		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
 		s, _, _ := eventService(t, e)
 		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
@@ -215,7 +216,11 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 	})
 	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
-		s, store, _ := eventService(t, newEnv())
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		s := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() }).s
 		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
@@ -284,6 +289,80 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 		if _, err := s.TemporaryPassword(t.Context(), " \x00"); !errors.Is(err, access.ErrUsernameInvalid) && !errors.Is(err, access.ErrUsernameEmpty) {
 			t.Errorf("an invalid username: %v, want the username rule's error", err)
+		}
+	})
+}
+
+// TestTemporaryPasswordRefusedBeforeClearing pins recoverable: an issue no
+// sign-in could finish, and one access would make under the unset mode for
+// a linked user SSOForLinked keeps on single sign-on, are refused with the
+// password, sessions and records untouched; the owner and a stored
+// SSOAlongside still recover.
+func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
+	untouched := func(t *testing.T, store account.Store, u *access.User, sessions int) {
+		t.Helper()
+		got, _, err := store.UserByID(t.Context(), u.ID)
+		if err != nil || got == nil || !got.PasswordHash.Equal(u.PasswordHash) {
+			t.Errorf("%s after the refusal = %+v, %v; want its password kept", u.Username, got, err)
+		}
+		if _, found, err := store.TemporaryPasswordByUserID(t.Context(), u.ID); err != nil || found {
+			t.Errorf("a temporary password is stored for %s: %v, %v", u.Username, found, err)
+		}
+		if got, err := store.SessionsByUserID(t.Context(), u.ID); err != nil || len(got) != sessions {
+			t.Errorf("%s's sessions after the refusal = %d, %v; want %d", u.Username, len(got), err, sessions)
+		}
+	}
+	t.Run("password sign-in off with no passkey origin, then on", func(t *testing.T) {
+		e := newEnv()
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
+		s, store, _ := eventService(t, e)
+		createOwner(t, s, "root")
+		alice := createUser(t, s, "alice", access.RoleUser, testPassword)
+		_, err := s.TemporaryPassword(t.Context(), "alice")
+		if !errors.Is(err, ErrNoRecoveryMethod) || !strings.Contains(err.Error(), "enable-password-login") || !strings.Contains(err.Error(), keyPasskeyOrigins) {
+			t.Errorf("TemporaryPassword = %v, want ErrNoRecoveryMethod naming enable-password-login and %s", err, keyPasskeyOrigins)
+		}
+		untouched(t, store, alice, 0)
+		e.set(func(e *env) { e.auth = parsed(t, map[string]any{keyPasswordLogin: "true"}) })
+		issued, err := s.TemporaryPassword(t.Context(), "alice")
+		if err != nil {
+			t.Fatalf("TemporaryPassword with password sign-in on: %v", err)
+		}
+		got, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(issued.Secret)})
+		if err != nil || got.Pending == nil || got.Pending.Next != account.NextSetCredential || !slices.Contains(got.Pending.Methods, access.MethodPassword) {
+			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that sets a password", got, err)
+		}
+	})
+	t.Run("a linked user while setting the mode fails", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := &modeStore{MemStore: accesstest.NewMemStore(), fail: errors.New("disk full")}
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		createOwner(t, st.s, "root")
+		createUser(t, st.s, "carol", access.RoleUser, testPassword)
+		linked := map[string]*access.User{}
+		for _, name := range []string{"root", "carol"} {
+			u := mustUser(t, store.MemStore, name)
+			u.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: name}
+			if err := store.UpdateUser(t.Context(), u); err != nil {
+				t.Fatal(err)
+			}
+			linked[name] = u
+		}
+		signIn(t, st.s, "carol")
+		if _, err := st.s.TemporaryPassword(t.Context(), "carol"); !errors.Is(err, account.ErrSSOLinked) {
+			t.Errorf("TemporaryPassword(carol) = %v, want account.ErrSSOLinked", err)
+		}
+		untouched(t, store, linked["carol"], 1)
+		if issued, err := st.s.TemporaryPassword(t.Context(), "root"); err != nil || issued.Secret == "" {
+			t.Errorf("the owner's TemporaryPassword = %+v, %v; want it issued", issued, err)
+		}
+		if err := store.SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+		if issued, err := st.s.TemporaryPassword(t.Context(), "carol"); err != nil || issued.Dormant {
+			t.Errorf("TemporaryPassword(carol) under a stored SSOAlongside = %+v, %v; want an ordinary issue", issued, err)
 		}
 	})
 }

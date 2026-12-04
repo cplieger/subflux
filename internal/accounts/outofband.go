@@ -19,6 +19,10 @@ const adminSocket = "admin-socket"
 // ErrUnknownRole is a CreateUser role other than admin or user.
 var ErrUnknownRole = errors.New("accounts: the role must be admin or user")
 
+// ErrNoRecoveryMethod is a temporary password no sign-in could finish under
+// the settings in force; its message names the setting that would let one.
+var ErrNoRecoveryMethod = errors.New("accounts: no sign-in could finish a temporary password")
+
 // IssuedPassword is a temporary password and what its issue decided, for
 // the admin to pass on with it.
 type IssuedPassword struct {
@@ -43,10 +47,14 @@ type IssuedPassword struct {
 // for an account the SSO mode keeps on single sign-on, its one use links
 // the identity provider sign-in instead. It ends the user's sessions and
 // sign-in locks and revokes their API keys in one transaction, and clears
-// their password unless the account is on single sign-on.
+// their password unless the account is on single sign-on. recoverable's
+// refusals come first, before anything is cleared.
 func (s *Service) TemporaryPassword(ctx context.Context, username string) (IssuedPassword, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
+		return IssuedPassword{}, err
+	}
+	if err := s.recoverable(ctx, u); err != nil {
 		return IssuedPassword{}, err
 	}
 	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
@@ -57,6 +65,33 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), HTTPSOrigin: issued.HTTPSOrigin,
 		HTTPSOnly: s.account.TemporaryPasswordHTTPSOnly(issued), Dormant: issued.Dormant, PasswordKept: issued.PasswordKept,
 	}, nil
+}
+
+// recoverable refuses a temporary password u could not spend under the
+// settings in force and the stored SSO mode: ErrNoRecoveryMethod, or
+// account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
+// While single sign-on is on and no mode is stored, u is judged under
+// SSOForLinked, the mode currentOIDC stores: access reads the unset mode as
+// SSOAlongside and would clear a linked user's credentials (decisions.md D3a).
+func (s *Service) recoverable(ctx context.Context, u *access.User) error {
+	c := s.config()
+	cfg := c.get()
+	mode, set, err := s.account.SSO(ctx)
+	if err != nil {
+		return err
+	}
+	if !set && cfg.oidcEnabled {
+		mode = account.SSOForLinked
+	}
+	switch {
+	case dormant(mode, u) && !u.OIDC.IsZero():
+		return account.ErrSSOLinked
+	case dormant(mode, u) && !cfg.oidcEnabled:
+		return fmt.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
+	case dormant(mode, u), cfg.passwordLogin, s.passkeys.id(c) != "":
+		return nil
+	}
+	return fmt.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
 }
 
 // CreateUser creates username with role admin or user (empty is user) and
