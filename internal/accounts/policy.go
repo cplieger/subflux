@@ -25,8 +25,8 @@ const (
 // refusals above to an actor's creation, on the user set read inside the
 // creating Update. passwordLogin is auth.password_login in force.
 type policy struct {
-	account.RolePolicy
 	passwordLogin func() bool
+	account.RolePolicy
 }
 
 // Authorize applies the rules above, then RolePolicy's.
@@ -34,7 +34,7 @@ func (p policy) Authorize(ctx context.Context, d account.Decision) error { //nol
 	if d.Op != account.OpCreateUser || d.Via != account.ViaActor || slices.ContainsFunc(d.Users, isOwner) {
 		return p.RolePolicy.Authorize(ctx, d)
 	}
-	reason := ""
+	var reason string
 	switch {
 	case d.Role != access.RoleAdmin:
 		reason = reasonFirstAccountAdmin

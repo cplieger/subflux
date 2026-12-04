@@ -181,13 +181,21 @@ func (w *world) stop() {
 // an owner exists, and these fixtures hold several.
 func (w *world) user(t *testing.T, name string) *access.User {
 	t.Helper()
-	hash, err := w.s.Hasher().Hash(t.Context(), password)
+	budget, err := access.NewHashBudget(19 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := access.NewHasher(access.HasherConfig{Budget: budget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := h.Hash(t.Context(), password)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	u := &access.User{
-		Username: name, PasswordHash: access.NewHash(hash), Role: access.RoleAdmin, Enabled: true,
+		Username: name, PasswordHash: hash, Role: access.RoleAdmin, Enabled: true,
 		WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now,
 	}
 	if err := w.db.Accounts().CreateUser(t.Context(), u); err != nil {

@@ -54,8 +54,8 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 	if err != nil {
 		return IssuedPassword{}, err
 	}
-	if err := s.recoverable(ctx, u); err != nil {
-		return IssuedPassword{}, err
+	if refused := s.recoverable(ctx, u); refused != nil {
+		return IssuedPassword{}, refused
 	}
 	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
 	if err != nil {
