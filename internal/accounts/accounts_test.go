@@ -130,15 +130,23 @@ func createUser(t *testing.T, s *Service, name string, role access.Role, passwor
 	return u
 }
 
-// createOwner creates an admin and stores it as the owner, as account.New
-// marks the first enabled admin at the next start, so a test can then
-// create regular accounts.
+// createOwner stores an admin holding testPassword as the owner, as
+// account.New marks the first enabled admin at the next start, so a test can
+// then create regular accounts. It writes the row itself, so it seeds an
+// owner under any settings, password sign-in off included.
 func createOwner(t *testing.T, s *Service, name string) *access.User {
 	t.Helper()
-	u := createUser(t, s, name, access.RoleAdmin, testPassword)
-	u.Owner = true
-	if err := s.users.UpdateUser(t.Context(), u); err != nil {
-		t.Fatalf("mark %s the owner: %v", name, err)
+	hash, err := s.hasher.Hash(t.Context(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	u := &access.User{
+		Username: name, PasswordHash: access.NewHash(hash), Role: access.RoleAdmin, Enabled: true, Owner: true,
+		WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now,
+	}
+	if err := s.users.CreateUser(t.Context(), u); err != nil {
+		t.Fatalf("store the owner %s: %v", name, err)
 	}
 	return u
 }

@@ -462,3 +462,130 @@ func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
 		t.Error("the first admin is not the owner after the store reopens")
 	}
 }
+
+// ownerFault is a store whose Update fails a write of the owner flag.
+type ownerFault struct{ account.Store }
+
+func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error {
+	return s.Store.Update(ctx, func(tx account.Tx) error { return fn(ownerFaultTx{tx}) })
+}
+
+type ownerFaultTx struct{ account.Tx }
+
+func (t ownerFaultTx) UpdateUser(ctx context.Context, u *access.User) error {
+	if u.Owner {
+		return errors.New("disk full")
+	}
+	return t.Tx.UpdateUser(ctx, u)
+}
+
+// TestCreateUserFirstOwnerOnRealStore pins the policy's first-owner rules
+// on a real store: with password sign-in off the first admin is refused
+// before any write, so a retry is not username_taken; of two concurrent
+// first admins exactly one is created and made the owner; and an admin
+// left unmarked by a failed owner write refuses other admins until the next
+// start marks it.
+func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
+	open := func(t *testing.T) *statedb.Store {
+		t.Helper()
+		st, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		return st
+	}
+	start := func(t *testing.T, e *env, store account.Store) *Service {
+		t.Helper()
+		d := e.deps()
+		s, err := compose(t.Context(), &d, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.shutdown(context.Background()) })
+		return s
+	}
+	refusedFor := func(t *testing.T, err error, reason string) {
+		t.Helper()
+		if pe, ok := errors.AsType[*account.PolicyError](err); !ok || pe.Reason != reason {
+			t.Errorf("CreateUser = %v, want a policy refusal %s", err, reason)
+		}
+	}
+	t.Run("password sign-in off refuses the first admin before writing", func(t *testing.T) {
+		st := open(t)
+		e := newEnv()
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
+		s := start(t, e, st.Accounts())
+		refusedFor(t, s.CreateUser(t.Context(), "alice", testPassword, "admin"), reasonFirstOwnerPassword)
+		if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
+			t.Errorf("users after the refusal = %d, %v; want none", n, err)
+		}
+		e.set(func(e *env) { e.auth = parsed(t, map[string]any{keyPasswordLogin: "true"}) })
+		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err != nil {
+			t.Fatalf("the retry with password sign-in on: %v", err)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
+			t.Errorf("alice = %+v, %v; want the owner", u, err)
+		}
+	})
+	t.Run("concurrent first admins make one owner", func(t *testing.T) {
+		for range 20 {
+			st := open(t)
+			s := start(t, newEnv(), st.Accounts())
+			var wg sync.WaitGroup
+			errs := make([]error, 2)
+			for i, name := range []string{"alice", "bob"} {
+				wg.Go(func() { errs[i] = s.CreateUser(t.Context(), name, testPassword, "admin") })
+			}
+			wg.Wait()
+			users, err := st.Accounts().ListUsers(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			owners := 0
+			for i := range users {
+				if users[i].Owner {
+					owners++
+				}
+			}
+			// One admin is the owner; the other was refused while it was
+			// being marked, or created beside it once it was.
+			if owners != 1 || len(users) != 2-countErrs(errs) {
+				t.Fatalf("users %+v, errors %v; want one owner and every other admin refused or beside it", users, errs)
+			}
+			for _, err := range errs {
+				if err != nil {
+					refusedFor(t, err, reasonFirstOwnerUnmarked)
+				}
+			}
+		}
+	})
+	t.Run("an admin a failed owner write left refuses others until the next start", func(t *testing.T) {
+		st := open(t)
+		s := start(t, newEnv(), ownerFault{st.Accounts()})
+		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err == nil {
+			t.Fatal("CreateUser succeeded with the owner write failing")
+		}
+		refusedFor(t, s.CreateUser(t.Context(), "bob", testPassword, "admin"), reasonFirstOwnerUnmarked)
+		if err := s.shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		s = start(t, newEnv(), st.Accounts())
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
+			t.Errorf("alice after the next start = %+v, %v; want the owner", u, err)
+		}
+		if err := s.CreateUser(t.Context(), "bob", testPassword, "admin"); err != nil {
+			t.Errorf("an admin beside the owner: %v", err)
+		}
+	})
+}
+
+func countErrs(errs []error) int {
+	n := 0
+	for _, err := range errs {
+		if err != nil {
+			n++
+		}
+	}
+	return n
+}

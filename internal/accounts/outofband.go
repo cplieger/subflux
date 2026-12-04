@@ -96,9 +96,10 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 
 // CreateUser creates username with role admin or user (empty is user) and
 // password, under the HTTP plane's username and password rules. While no
-// owner exists, a regular account is refused (policy) and an admin is made
-// the owner. A failure between the two writes leaves an enabled admin with
-// a password, which account.New marks the owner at the next start.
+// owner exists, policy allows only one admin, which is then made the owner;
+// access has no out-of-band call doing both in one Update (decisions.md
+// D7). A failure between the two leaves that admin, which account.New marks
+// the owner at the next start, and refuses other creations until then.
 func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
 	r, err := parseRole(role)
 	if err != nil {
@@ -112,7 +113,7 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 	if err != nil {
 		return fmt.Errorf("%w: %w", access.ErrAuthBackend, err)
 	}
-	if slices.ContainsFunc(users, func(o access.User) bool { return o.Owner && o.Enabled && o.Role == access.RoleAdmin }) {
+	if slices.ContainsFunc(users, isOwner) {
 		return nil
 	}
 	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)

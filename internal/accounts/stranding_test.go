@@ -176,11 +176,21 @@ func (w *world) stop() {
 	_ = w.s.Run(ctx)
 }
 
-// user creates name holding a password.
+// user stores name, an admin that is no owner, holding a password. It
+// writes the row itself: the admin socket creates no second admin before
+// an owner exists, and these fixtures hold several.
 func (w *world) user(t *testing.T, name string) *access.User {
 	t.Helper()
-	u, err := w.acct.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Password: access.NewSecret(password), Role: access.RoleAdmin})
+	hash, err := w.s.Hasher().Hash(t.Context(), password)
 	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	u := &access.User{
+		Username: name, PasswordHash: access.NewHash(hash), Role: access.RoleAdmin, Enabled: true,
+		WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now,
+	}
+	if err := w.db.Accounts().CreateUser(t.Context(), u); err != nil {
 		t.Fatalf("create %s: %v", name, err)
 	}
 	return u

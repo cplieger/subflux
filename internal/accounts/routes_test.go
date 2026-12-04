@@ -222,6 +222,11 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, nil))
 	long := "/" + strings.Repeat("a", 3<<10)
+	// The first resolution stores the SSO mode, the one commit before any
+	// start is counted.
+	if st.s.currentOIDC(t.Context()) == nil {
+		t.Fatal("no provider")
+	}
 
 	before := commits(t, db)
 	for i := range 1_000 {
