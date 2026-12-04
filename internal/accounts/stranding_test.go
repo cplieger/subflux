@@ -204,6 +204,17 @@ func (w *world) user(t *testing.T, name string) *access.User {
 	return u
 }
 
+// dormantTemporaryPassword stores u an unexpired dormant temporary
+// password, the record a dormant issue writes.
+func (w *world) dormantTemporaryPassword(t *testing.T, u *access.User) {
+	t.Helper()
+	now := time.Now()
+	rec := access.TemporaryPassword{UserID: u.ID, Hash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Dormant: true}
+	if err := w.db.Accounts().Update(t.Context(), func(tx account.Tx) error { return tx.SetTemporaryPassword(t.Context(), rec) }); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // edit rewrites u's stored row through f.
 func (w *world) edit(t *testing.T, u *access.User, f func(*access.User)) {
 	t.Helper()
@@ -320,7 +331,8 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 	})
 	t.Run("a temporary password no sign-in can finish keeps no user in", func(t *testing.T) {
 		w := newWorld(t, languages)
-		w.user(t, "alice")
+		alice := w.user(t, "alice")
+		w.edit(t, alice, func(u *access.User) { u.Owner = true })
 		issued, err := w.s.TemporaryPassword(t.Context(), "alice")
 		if err != nil || issued.Secret == "" {
 			t.Fatalf("TemporaryPassword = %+v, %v", issued, err)
@@ -337,14 +349,14 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 				w := newWorld(t, languages+"auth:\n"+extra+oidcOn(issuerA))
 				root := w.user(t, "root")
 				w.edit(t, root, func(u *access.User) { u.Owner = true })
-				w.user(t, "bob")
+				bob := w.user(t, "bob")
 				if err := w.db.Accounts().SetSSOMode(t.Context(), account.SSOOnly); err != nil {
 					t.Fatal(err)
 				}
-				issued, err := w.s.TemporaryPassword(t.Context(), "bob")
-				if err != nil || !issued.Dormant {
-					t.Fatalf("TemporaryPassword = %+v, %v; want a dormant issue", issued, err)
-				}
+				// The issue itself needs the provider resolved, which this
+				// issuer never is, so the dormant record is stored as the
+				// issue stores it.
+				w.dormantTemporaryPassword(t, bob)
 				// bob's only way back is linking with it at the provider.
 				w.refused(t, languages+"auth:\n"+extra, "auth.oidc_enabled", 1)
 			})

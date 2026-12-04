@@ -139,7 +139,7 @@ func authenticates(s *Service, with func(*http.Request)) bool {
 func TestCommandsActAsAdminSocket(t *testing.T) {
 	t.Run("temporary-password clears the password and ends sessions, keys and locks in one transaction", func(t *testing.T) {
 		s, store, events := eventService(t, newEnv())
-		createUser(t, s, "alice", access.RoleAdmin, testPassword)
+		createOwner(t, s, "alice")
 		in, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)})
 		if err != nil {
 			t.Fatal(err)
@@ -372,6 +372,101 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("TemporaryPassword(carol) under a stored SSOAlongside = %+v, %v; want an ordinary issue", issued, err)
 		}
 	})
+	t.Run("a linked user while the auth section failed to load and no mode is stored", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.authOK = false
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		createOwner(t, st.s, "root")
+		createUser(t, st.s, "carol", access.RoleUser, testPassword)
+		carol := mustUser(t, store, "carol")
+		carol.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: "carol"}
+		if err := store.UpdateUser(t.Context(), carol); err != nil {
+			t.Fatal(err)
+		}
+		signIn(t, st.s, "carol")
+		key, err := st.s.CreateKey(t.Context(), "carol", "ci", []string{scopeRead})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.s.TemporaryPassword(t.Context(), "carol"); !errors.Is(err, ErrNoRecoveryMethod) || !strings.Contains(err.Error(), "config.yaml") {
+			t.Errorf("TemporaryPassword(carol) = %v, want ErrNoRecoveryMethod naming config.yaml", err)
+		}
+		untouched(t, store, carol, 1)
+		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+			t.Error("carol's key no longer authenticates after the refusal")
+		}
+		// The file repaired with single sign-on on: SSOForLinked keeps her
+		// on it, and the issue stays refused.
+		e.set(func(e *env) { e.authOK, e.auth = true, oidcSection(t, idp, siteCallback, nil) })
+		if _, err := st.s.TemporaryPassword(t.Context(), "carol"); !errors.Is(err, account.ErrSSOLinked) {
+			t.Errorf("TemporaryPassword(carol) after the repair = %v, want account.ErrSSOLinked", err)
+		}
+		untouched(t, store, carol, 1)
+	})
+	t.Run("a disabled account", func(t *testing.T) {
+		s, store, _ := eventService(t, newEnv())
+		createOwner(t, s, "root")
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		alice := mustUser(t, store.MemStore, "alice")
+		alice.Enabled = false
+		if err := store.MemStore.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.TemporaryPassword(t.Context(), "alice")
+		if pe, ok := errors.AsType[*account.PolicyError](err); !ok || pe.Reason != reasonTargetDisabled {
+			t.Errorf("TemporaryPassword(disabled alice) = %v, want a policy refusal %s", err, reasonTargetDisabled)
+		}
+		untouched(t, store, alice, 0)
+	})
+	t.Run("a dormant user while the provider is unavailable, then available", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		disc := &discovery{next: idp.Client().Transport}
+		disc.set(true)
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = &http.Client{Transport: disc, Timeout: 5 * time.Second} })
+		clock := &fakeClock{at: time.Unix(1_000_000, 0)}
+		st.s.oidc.now = clock.now
+		createOwner(t, st.s, "root")
+		alice := createUser(t, st.s, "alice", access.RoleUser, testPassword)
+		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.s.TemporaryPassword(t.Context(), "alice"); !errors.Is(err, ErrNoRecoveryMethod) {
+			t.Errorf("TemporaryPassword(alice) with discovery failing = %v, want ErrNoRecoveryMethod", err)
+		}
+		untouched(t, store, alice, 0)
+		disc.set(false)
+		clock.advance(oidcRetry)
+		if issued, err := st.s.TemporaryPassword(t.Context(), "alice"); err != nil || !issued.Dormant {
+			t.Errorf("TemporaryPassword(alice) once discovery answers = %+v, %v; want a dormant issue", issued, err)
+		}
+	})
+}
+
+// TestSetupTokenWithUsersResolvesNoProvider pins SetupToken's refusal with
+// a user stored coming before access resolves the OIDC provider, whose
+// first resolution stores the SSO mode.
+func TestSetupTokenWithUsersResolvesNoProvider(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+	disc := &discovery{next: idp.Client().Transport}
+	e := newEnv()
+	e.auth = oidcSection(t, idp, siteCallback, nil)
+	store := accesstest.NewMemStore()
+	st := newSite(t, e, store, func(d *Deps) { d.OIDC = &http.Client{Transport: disc, Timeout: 5 * time.Second} })
+	createOwner(t, st.s, "root")
+	if _, err := st.s.SetupToken(t.Context()); !errors.Is(err, account.ErrSetupComplete) {
+		t.Errorf("SetupToken with a user = %v, want ErrSetupComplete", err)
+	}
+	if _, set, err := st.s.account.SSO(t.Context()); err != nil || set {
+		t.Errorf("SSO mode stored after the refusal: %v, %v; want none", set, err)
+	}
+	if n := disc.count(); n != 0 {
+		t.Errorf("the refusal made %d discovery requests, want none", n)
+	}
 }
 
 func TestSetupTokenRefusedWithUsers(t *testing.T) {
@@ -551,6 +646,23 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 			t.Errorf("alice = %+v, %v; want the owner", u, err)
 		}
 	})
+	t.Run("an auth section that failed to load refuses the first admin before writing", func(t *testing.T) {
+		st := open(t)
+		e := newEnv()
+		e.authOK = false
+		s := start(t, e, st.Accounts())
+		refusedFor(t, s.CreateUser(t.Context(), "alice", testPassword, "admin"), reasonFirstOwnerSettings)
+		if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
+			t.Errorf("users after the refusal = %d, %v; want none", n, err)
+		}
+		e.set(func(e *env) { e.authOK = true })
+		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err != nil {
+			t.Fatalf("the retry with the defaults parsed (no file): %v", err)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
+			t.Errorf("alice = %+v, %v; want the owner", u, err)
+		}
+	})
 	t.Run("concurrent first admins make one owner", func(t *testing.T) {
 		for range 20 {
 			st := open(t)
@@ -590,6 +702,17 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 			t.Fatal("CreateUser succeeded with the owner write failing")
 		}
 		refusedFor(t, s.CreateUser(t.Context(), "bob", testPassword, "admin"), reasonFirstOwnerUnmarked)
+		pending, _, err := st.Accounts().UserByUsername(t.Context(), "alice")
+		if err != nil || pending == nil {
+			t.Fatalf("alice not stored: %v", err)
+		}
+		_, err = s.TemporaryPassword(t.Context(), "alice")
+		if pe, ok := errors.AsType[*account.PolicyError](err); !ok || pe.Reason != reasonOwnerPending {
+			t.Errorf("TemporaryPassword(alice) while unmarked = %v, want a policy refusal %s", err, reasonOwnerPending)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.PasswordHash.Equal(pending.PasswordHash) {
+			t.Errorf("alice after the refusal = %+v, %v; want her password kept", u, err)
+		}
 		if err := s.shutdown(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -600,7 +723,36 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		if err := s.CreateUser(t.Context(), "bob", testPassword, "admin"); err != nil {
 			t.Errorf("an admin beside the owner: %v", err)
 		}
+		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)}); err != nil {
+			t.Errorf("the owner's own password after the next start: %v", err)
+		}
 	})
+	t.Run("beside an owner a creation reads the users once, before access creates it", func(t *testing.T) {
+		st := open(t)
+		store := &listAfter{AccountStore: st.Accounts(), name: "carol"}
+		s := start(t, newEnv(), store)
+		createOwner(t, s, "root")
+		if err := s.CreateUser(t.Context(), "carol", testPassword, "admin"); err != nil {
+			t.Errorf("CreateUser beside the owner = %v, want the one CreateUser's result", err)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "carol"); err != nil || u == nil || u.Owner {
+			t.Errorf("carol = %+v, %v; want an admin that is no owner", u, err)
+		}
+	})
+}
+
+// listAfter is a store whose ListUsers outside a transaction fails once the
+// user name is stored.
+type listAfter struct {
+	*statedb.AccountStore
+	name string
+}
+
+func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
+	if _, ok, err := s.UserByUsername(ctx, s.name); err != nil || ok {
+		return nil, errors.New("read failed")
+	}
+	return s.AccountStore.ListUsers(ctx)
 }
 
 func countErrs(errs []error) int {
