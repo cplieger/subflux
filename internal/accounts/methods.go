@@ -146,11 +146,8 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
-// carries what methodUsable answers, so the count runs without it. With
-// password sign-in off, a password that the account counts can only be a
-// live temporary password, which counts only when its holder can finish
-// with it: a passkey to enrol, or, for a user SSOOnly keeps dormant,
-// single sign-on to link.
+// carries what methodUsable answers, so the count runs without it. A
+// password counts only where passwordFinishes says its sign-in can finish.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil
@@ -158,30 +155,47 @@ func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *stat
 	if err != nil {
 		return false, err
 	}
-	if av.HasPassword && !st.PasswordLogin && st.RPID == "" {
-		if av.HasPassword, err = linksBySSO(ctx, tx, id, st); err != nil {
+	if av.HasPassword {
+		if av.HasPassword, err = passwordFinishes(ctx, tx, id, st); err != nil {
 			return false, err
 		}
 	}
 	return av.HasPassword || av.PasskeyCount > 0 || av.OIDCEnabled, nil
 }
 
-// linksBySSO reports whether user id's temporary password finishes as a
-// single sign-on link under st: the provider is on and SSOOnly keeps the
-// user, no owner, dormant.
-func linksBySSO(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
-	if st.OIDCIssuer == "" {
-		return false, nil
-	}
-	mode, _, err := tx.SSOMode(ctx)
-	if err != nil || mode != account.SSOOnly {
-		return false, err
-	}
+// passwordFinishes reports whether the password UsableMethods counted for
+// user id finishes a sign-in under st. For a user the stored mode keeps
+// dormant it is a temporary password whose one use links single sign-on,
+// so it needs the provider on. For any other user it is a password that
+// signs in while password sign-in is on, and otherwise a temporary password
+// whose set-credential step needs a passkey to enrol.
+func passwordFinishes(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	u, found, err := tx.UserByID(ctx, id)
 	if err != nil || !found {
 		return false, err
 	}
-	return !u.Owner || !u.Enabled || u.Role != access.RoleAdmin, nil
+	mode, _, err := tx.SSOMode(ctx)
+	if err != nil {
+		return false, err
+	}
+	if dormant(mode, u) {
+		return st.OIDCIssuer != "", nil
+	}
+	return st.PasswordLogin || st.RPID != "", nil
+}
+
+// dormant reports whether mode keeps u's local methods dormant, as access
+// decides: never for the owner, always under SSOOnly, and under
+// SSOForLinked for a linked user.
+func dormant(mode account.SSOMode, u *access.User) bool {
+	switch {
+	case u.Owner && u.Enabled && u.Role == access.RoleAdmin:
+		return false
+	case mode == account.SSOOnly:
+		return true
+	default:
+		return mode == account.SSOForLinked && !u.OIDC.IsZero()
+	}
 }
 
 func strandedMessage(n int) string {

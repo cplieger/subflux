@@ -313,6 +313,25 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		// With a passkey to enrol, the step finishes.
 		w.commits(t, languages+"auth:\n  password_login: false\n"+passkeysAt(rpA))
 	})
+	t.Run("a dormant user's temporary password counts only while single sign-on stays", func(t *testing.T) {
+		for name, extra := range map[string]string{"password sign-in on": "", "a passkey origin too": passkeysAt(rpA)} {
+			t.Run(name, func(t *testing.T) {
+				w := newWorld(t, languages+"auth:\n"+extra+oidcOn(issuerA))
+				root := w.user(t, "root")
+				w.edit(t, root, func(u *access.User) { u.Owner = true })
+				w.user(t, "bob")
+				if err := w.db.Accounts().SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+					t.Fatal(err)
+				}
+				issued, err := w.s.TemporaryPassword(t.Context(), "bob")
+				if err != nil || !issued.Dormant {
+					t.Fatalf("TemporaryPassword = %+v, %v; want a dormant issue", issued, err)
+				}
+				// bob's only way back is linking with it at the provider.
+				w.refused(t, languages+"auth:\n"+extra, "auth.oidc_enabled", 1)
+			})
+		}
+	})
 	t.Run("a plain http passkey origin, which no ceremony uses, is refused at the save", func(t *testing.T) {
 		w := newWorld(t, languages+"auth:\n  passkey_origins: [https://localhost]\n")
 		file, rec := w.file(t), w.mustRecord(t)
