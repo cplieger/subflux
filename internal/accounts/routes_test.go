@@ -263,7 +263,7 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}}))
-	createUser(t, st.s, "carol", access.RoleUser, testPassword)
+	carol := createUser(t, st.s, "carol", access.RoleUser, testPassword)
 	var locations []string
 	record := func(w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 		if loc := w.Header().Get("Location"); loc != "" {
@@ -289,8 +289,8 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	if w := link(a); w.Code != http.StatusOK {
 		t.Fatalf("the starting browser's link = %d %s, want 200", w.Code, w.Body)
 	}
-	if _, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok {
-		t.Errorf("the link is not stored: %v, %v", ok, err)
+	if u, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok || u.ID != carol.ID {
+		t.Errorf("the link is stored on %+v, %v, %v; want carol's account, ID %d", u, ok, err, carol.ID)
 	}
 	for _, loc := range locations {
 		for _, c := range a.jar.Cookies(a.origin) {
