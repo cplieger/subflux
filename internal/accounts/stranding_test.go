@@ -414,6 +414,23 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		w.commits(t, languages+"auth:\n"+oidcOn(issuerB))
 		w.commits(t, languages)
 	})
+	t.Run("turning OIDC on with no mode stored keeps a linked user's password only by its link", func(t *testing.T) {
+		w := newWorld(t, languages)
+		root := w.user(t, "root")
+		w.edit(t, root, func(u *access.User) { u.Owner = true })
+		w.link(t, w.user(t, "bob"), issuerA)
+		// The first resolution stores SSOForLinked: bob's password goes
+		// dormant and his link to A cannot sign in at B.
+		w.refused(t, languages+"auth:\n"+oidcOn(issuerB), "auth.oidc_enabled", 1)
+		w.commits(t, languages+"auth:\n"+oidcOn(issuerA))
+	})
+	t.Run("turning OIDC on under a stored SSOAlongside keeps a linked user's password", func(t *testing.T) {
+		w := newAlongsideWorld(t, languages)
+		root := w.user(t, "root")
+		w.edit(t, root, func(u *access.User) { u.Owner = true })
+		w.link(t, w.user(t, "bob"), issuerA)
+		w.commits(t, languages+"auth:\n"+oidcOn(issuerB))
+	})
 	t.Run("a linked user's temporary password counts only when its one use links", func(t *testing.T) {
 		w := newAlongsideWorld(t, languages+"auth:\n"+oidcOn(issuerA))
 		root := w.user(t, "root")

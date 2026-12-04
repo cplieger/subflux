@@ -90,9 +90,19 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 }
 
 // guardMethods is the one count of MethodGuard and PreCheckMethods, read
-// through tx. A change that takes no method away reads no user.
+// through tx. A change that takes no method away reads no user. Turning
+// single sign-on on with no mode stored can take one away, at
+// oidc_enabled: the first resolution stores SSOForLinked, which keeps a
+// linked user's password dormant (decisions.md D3a).
 func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
 	key, ok := firstRemoval(before, next)
+	if !ok && before.OIDCIssuer == "" && next.OIDCIssuer != "" {
+		_, set, err := tx.SSOMode(ctx)
+		if err != nil {
+			return err
+		}
+		key, ok = keyOIDCEnabled, !set
+	}
 	if !ok {
 		return nil
 	}

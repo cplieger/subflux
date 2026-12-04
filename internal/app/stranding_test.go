@@ -180,6 +180,30 @@ func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testin
 	}
 }
 
+// linkedSeed seeds rec, the owner dan and eve, an admin holding a password
+// and a link of issuerA, with SSOAlongside stored when alongside.
+func linkedSeed(t *testing.T, rec *statedb.AuthMethodState, alongside bool) func(*testing.T, string) {
+	t.Helper()
+	owner := admin(t, "dan", true, "")
+	owner.Owner = true
+	users := seedStore(rec, owner, admin(t, "eve", true, issuerA))
+	return func(t *testing.T, path string) {
+		t.Helper()
+		users(t, path)
+		if !alongside {
+			return
+		}
+		db, err := statedb.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		if err := db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // admin is an enabled admin holding adminPassword when withPassword, and a
 // link of issuer when it is set.
 func admin(t *testing.T, name string, withPassword bool, issuer string) *access.User {
@@ -302,26 +326,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		const issuerB = "https://idp.example/b"
 		withA := recordOf(t, validLanguages+"auth:\n"+oidcA)
 		textB := validLanguages + "auth:\n" + strings.ReplaceAll(oidcA, issuerA, issuerB)
-		seed := func(alongside bool) func(*testing.T, string) {
-			owner := admin(t, "dan", true, "")
-			owner.Owner = true
-			users := seedStore(&withA, owner, admin(t, "eve", true, issuerA))
-			return func(t *testing.T, path string) {
-				t.Helper()
-				users(t, path)
-				if !alongside {
-					return
-				}
-				db, err := statedb.Open(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = db.Close() }()
-				if err := db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
+		seed := func(alongside bool) func(*testing.T, string) { return linkedSeed(t, &withA, alongside) }
 		// No mode stored: the first resolution stores SSOForLinked, under
 		// which eve's password is dormant and her link to A is her way in.
 		s := bootSite(t, textB, seed(false))
@@ -336,6 +341,26 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		}
 		if rec, _ := s.record(t); rec.OIDCIssuer != issuerB {
 			t.Errorf("record = %+v, want issuer %s", rec, issuerB)
+		}
+	})
+	t.Run("a boot turning OIDC on beside a linked admin", func(t *testing.T) {
+		off := recordOf(t, validLanguages+"auth:\n  password_login: true\n")
+		textB := validLanguages + "auth:\n" + strings.ReplaceAll(oidcA, issuerA, "https://idp.example/b")
+		// No mode stored: the first resolution stores SSOForLinked, under
+		// which eve's password is dormant and her link to A cannot sign in
+		// at B.
+		s := bootSite(t, textB, linkedSeed(t, &off, false))
+		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Message: stranded})
+		if rec, _ := s.record(t); rec != off {
+			t.Errorf("record = %+v, want the stored one kept", rec)
+		}
+		s = bootSite(t, validLanguages+"auth:\n"+oidcA, linkedSeed(t, &off, false))
+		if m := s.svc.Snapshot().Mode(); m != settings.ModeActive {
+			t.Errorf("mode with eve's issuer = %v, want Active", m)
+		}
+		s = bootSite(t, textB, linkedSeed(t, &off, true))
+		if m := s.svc.Snapshot().Mode(); m != settings.ModeActive {
+			t.Errorf("mode under a stored SSOAlongside = %v, want Active", m)
 		}
 	})
 	t.Run("an Unconfigured boot stranding an OIDC-only admin", func(t *testing.T) {
