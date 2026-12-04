@@ -88,6 +88,17 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 				if hasSession(b) || users(t, store) != 1 {
 					t.Errorf("session %v, users %d; want none and the owner alone", hasSession(b), users(t, store))
 				}
+				// The refused identity leaves no pending link to attach.
+				createUser(t, st.s, "carol", access.RoleUser, testPassword)
+				b.signInPassword(t, st, "carol")
+				if w := b.call(t, st, "authOIDCLinkPending", nil); w.Code == http.StatusOK {
+					t.Errorf("a pending link after the refused callback = %d %s, want a refusal", w.Code, w.Body)
+				}
+				carol := mustUser(t, store, "carol")
+				sessions, err := store.SessionsByUserID(t.Context(), carol.ID)
+				if !carol.OIDC.IsZero() || err != nil || len(sessions) != 1 || sessions[0].AuthMethod != access.MethodPassword {
+					t.Errorf("carol after the link attempt: link %+v, sessions %+v, %v; want no link and the password session alone", carol.OIDC, sessions, err)
+				}
 			})
 			for _, who := range []string{"carol", "admin"} {
 				t.Run("a linked sign-in and step-up of "+who, func(t *testing.T) {
@@ -134,7 +145,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 		})
 	}
 	t.Run("with auto-provisioning off no groups rule applies", func(t *testing.T) {
-		st, store, idp := admissionSite(t, []string{"other"}, map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}})
+		st, store, idp := admissionSite(t, []string{"other"}, map[string]any{keyAutoProvision: no})
 		createUser(t, st.s, "carol", access.RoleUser, testPassword)
 		linkTo(t, store, idp, "carol")
 		b := newBrowser(t, siteOrigin, "192.0.2.44")
@@ -158,21 +169,30 @@ func mustUser(t *testing.T, store *accesstest.MemStore, name string) *access.Use
 
 // TestStateNamesTheNormalizedProvider pins the provider name the sign-in
 // screens read: the configured name in its RFC 8266 form, over https and
-// over plain http.
+// over plain http, and a renamed provider's new name on the same service.
 func TestStateNamesTheNormalizedProvider(t *testing.T) {
-	const raw, want = "\uff21uthelia", "Authelia"
+	const raw, want, renamed = "\uff21uthelia", "Authelia", "Keycloak"
 	if got, err := access.NormalizeDisplayName(raw, maxProviderNameRunes); err != nil || got != want {
 		t.Fatalf("NormalizeDisplayName(%q) = %q, %v; want %q", raw, got, err, want)
 	}
-	st, _, _ := admissionSite(t, []string{"media"}, map[string]any{keyOIDCName: raw})
-	for _, origin := range []string{siteOrigin, "http://nas.example"} {
-		w := newBrowser(t, origin, "192.0.2.46").send(st, http.MethodGet, st.path(t, "authState"), "")
-		var state accesshttp.StateResponse
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil {
-			t.Fatalf("state at %s = %d %s", origin, w.Code, w.Body)
-		}
-		if state.OIDCProvider != want {
-			t.Errorf("state at %s names %q, want %q", origin, state.OIDCProvider, want)
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+	e := newEnv()
+	e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyOIDCName: raw})
+	st := newSite(t, e, accesstest.NewMemStore(), func(d *Deps) { d.OIDC = idp.Client() })
+	names := func(name string) {
+		t.Helper()
+		for _, origin := range []string{siteOrigin, "http://nas.example"} {
+			w := newBrowser(t, origin, "192.0.2.46").send(st, http.MethodGet, st.path(t, "authState"), "")
+			var state accesshttp.StateResponse
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil {
+				t.Fatalf("state at %s = %d %s", origin, w.Code, w.Body)
+			}
+			if state.OIDCProvider != name {
+				t.Errorf("state at %s names %q, want %q", origin, state.OIDCProvider, name)
+			}
 		}
 	}
+	names(want)
+	e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyOIDCName: renamed}) })
+	names(renamed)
 }
