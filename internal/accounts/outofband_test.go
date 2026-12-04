@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,15 +213,47 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Errorf("the temporary password's second sign-in = %+v, %v; want ErrInvalidCredentials", again, err)
 		}
 	})
-	t.Run("temporary-password with password sign-in off works only over HTTPS", func(t *testing.T) {
+	t.Run("temporary-password with password sign-in off works only over HTTPS and enrols a passkey", func(t *testing.T) {
+		db := openStore(t)
 		e := newEnv()
 		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
-		s, _, _ := eventService(t, e)
+		if err := db.ActivateAuth(t.Context(), MethodRecord(e.auth), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		d := e.deps()
+		s, err := compose(t.Context(), &d, db.Accounts())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.shutdown(context.Background()) })
 		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		issued, err := s.TemporaryPassword(t.Context(), "alice")
 		if err != nil || !issued.HTTPSOnly || issued.Dormant {
-			t.Errorf("issue = %+v, %v; want an HTTPS-only ordinary password", issued, err)
+			t.Fatalf("issue = %+v, %v; want an HTTPS-only ordinary password", issued, err)
+		}
+		client := clientAt("127.0.0.1")
+		got, err := s.account.PasswordLogin(t.Context(), client, account.Credentials{Username: "alice", Password: access.NewSecret(issued.Secret)})
+		if err != nil || got.Pending == nil || got.Pending.Next != account.NextSetCredential || !slices.Equal(got.Pending.Methods, []access.Method{access.MethodPasskey}) {
+			t.Fatalf("the temporary password's sign-in = %+v, %v; want a pending sign-in that enrols a passkey", got, err)
+		}
+		origin, err := access.ParseOrigin(siteOrigin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.account.SetCredentialPasskeyBegin(t.Context(), client, got.Pending.Ticket, origin)
+		if err != nil {
+			t.Fatalf("SetCredentialPasskeyBegin: %v", err)
+		}
+		dev := accesstest.NewPasskeyDevice(t)
+		in, err := s.account.SetCredentialPasskeyFinish(t.Context(), client, c.ID, bytes.NewReader(dev.Register(c.Options)))
+		if err != nil || in.Token.Reveal() == "" {
+			t.Fatalf("SetCredentialPasskeyFinish = %+v, %v; want a session", in, err)
+		}
+		if n, err := db.Accounts().PasskeysByUserID(t.Context(), mustUserIn(t, db, "alice").ID); err != nil || len(n) != 1 {
+			t.Errorf("alice's passkeys = %d, %v; want the one enrolled", len(n), err)
 		}
 	})
 	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
@@ -337,7 +371,15 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		}
 		got, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(issued.Secret)})
 		if err != nil || got.Pending == nil || got.Pending.Next != account.NextSetCredential || !slices.Contains(got.Pending.Methods, access.MethodPassword) {
-			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that sets a password", got, err)
+			t.Fatalf("the temporary password's sign-in = %+v, %v; want a pending sign-in that sets a password", got, err)
+		}
+		const chosen = "a new password of alice's own 7"
+		set, err := s.account.SetCredentialPassword(t.Context(), clientAt("127.0.0.1"), got.Pending.Ticket, access.NewSecret(chosen))
+		if err != nil || set.Pending != nil || set.SignedIn.Token.Reveal() == "" {
+			t.Fatalf("SetCredentialPassword = %+v, %v; want a session", set, err)
+		}
+		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(chosen)}); err != nil {
+			t.Errorf("the chosen password's sign-in: %v", err)
 		}
 	})
 	t.Run("a linked user while setting the mode fails", func(t *testing.T) {
@@ -565,28 +607,37 @@ func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
 	}
 }
 
-// ownerFault is a store whose Update fails a write of the owner flag.
-type ownerFault struct{ account.Store }
+// errOwnerCommit is ownerFault's injected failure.
+var errOwnerCommit = errors.New("disk full")
+
+// ownerFault is a store whose Update hands access the real transaction and
+// fails, before commit, any Update that left an owner stored, so the owner
+// flag access set is rolled back.
+type ownerFault struct{ *statedb.AccountStore }
 
 func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error {
-	return s.Store.Update(ctx, func(tx account.Tx) error { return fn(ownerFaultTx{tx}) })
-}
-
-type ownerFaultTx struct{ account.Tx }
-
-func (t ownerFaultTx) UpdateUser(ctx context.Context, u *access.User) error {
-	if u.Owner {
-		return errors.New("disk full")
-	}
-	return t.Tx.UpdateUser(ctx, u)
+	return s.AccountStore.Update(ctx, func(tx account.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		users, err := tx.ListUsers(ctx)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(users, isOwner) {
+			return errOwnerCommit
+		}
+		return nil
+	})
 }
 
 // TestCreateUserFirstOwnerOnRealStore pins the policy's first-owner rules
-// on a real store: with password sign-in off the first admin is refused
-// before any write, so a retry is not username_taken; of two concurrent
-// first admins exactly one is created and made the owner; and an admin
-// left unmarked by a failed owner write refuses other admins until the next
-// start marks it.
+// on a real store: with no password, password sign-in off or the auth
+// section unparsed the first admin is refused before any write, so a retry
+// is not username_taken; a second admin while the first is being marked is
+// refused, and the first owns the flag; an admin left unmarked by a failed
+// owner commit refuses other admins and a temporary password until the
+// next start marks it; beside an owner a creation is access's one call.
 func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 	open := func(t *testing.T) *statedb.Store {
 		t.Helper()
@@ -663,43 +714,34 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 			t.Errorf("alice = %+v, %v; want the owner", u, err)
 		}
 	})
-	t.Run("concurrent first admins make one owner", func(t *testing.T) {
-		for range 20 {
-			st := open(t)
-			s := start(t, newEnv(), st.Accounts())
-			var wg sync.WaitGroup
-			errs := make([]error, 2)
-			for i, name := range []string{"alice", "bob"} {
-				wg.Go(func() { errs[i] = s.CreateUser(t.Context(), name, testPassword, "admin") })
-			}
-			wg.Wait()
-			users, err := st.Accounts().ListUsers(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			owners := 0
-			for i := range users {
-				if users[i].Owner {
-					owners++
-				}
-			}
-			// One admin is the owner; the other was refused while it was
-			// being marked, or created beside it once it was.
-			if owners != 1 || len(users) != 2-countErrs(errs) {
-				t.Fatalf("users %+v, errors %v; want one owner and every other admin refused or beside it", users, errs)
-			}
-			for _, err := range errs {
-				if err != nil {
-					refusedFor(t, err, reasonFirstOwnerUnmarked)
-				}
-			}
+	t.Run("a first admin being marked refuses a second, then owns the flag", func(t *testing.T) {
+		st := open(t)
+		store := &holdAfter{AccountStore: st.Accounts(), name: "alice", entered: make(chan struct{}), release: make(chan struct{})}
+		s := start(t, newEnv(), store)
+		first := make(chan error, 1)
+		go func() { first <- s.CreateUser(t.Context(), "alice", testPassword, "admin") }()
+		<-store.entered
+		refusedFor(t, s.CreateUser(t.Context(), "bob", testPassword, "admin"), reasonFirstOwnerUnmarked)
+		close(store.release)
+		if err := <-first; err != nil {
+			t.Fatalf("CreateUser(alice) = %v", err)
+		}
+		users, err := st.Accounts().ListUsers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(users) != 1 || users[0].Username != "alice" || !users[0].Owner {
+			t.Errorf("users = %+v; want alice alone, the owner", users)
 		}
 	})
 	t.Run("an admin a failed owner write left refuses others until the next start", func(t *testing.T) {
 		st := open(t)
 		s := start(t, newEnv(), ownerFault{st.Accounts()})
-		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err == nil {
-			t.Fatal("CreateUser succeeded with the owner write failing")
+		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); !errors.Is(err, errOwnerCommit) {
+			t.Fatalf("CreateUser = %v, want the injected owner commit failure", err)
+		}
+		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || u.Owner {
+			t.Fatalf("alice after the failed owner commit = %+v, %v; want her stored, not the owner", u, err)
 		}
 		refusedFor(t, s.CreateUser(t.Context(), "bob", testPassword, "admin"), reasonFirstOwnerUnmarked)
 		pending, _, err := st.Accounts().UserByUsername(t.Context(), "alice")
@@ -741,6 +783,36 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 	})
 }
 
+// mustUserIn reads name from db's accounts.
+func mustUserIn(t *testing.T, db *statedb.Store, name string) *access.User {
+	t.Helper()
+	u, ok, err := db.Accounts().UserByUsername(t.Context(), name)
+	if err != nil || !ok {
+		t.Fatalf("%s not stored: %v", name, err)
+	}
+	return u
+}
+
+// holdAfter is a store that, once the Update storing the user name has
+// committed, signals entered and waits for release before returning.
+type holdAfter struct {
+	*statedb.AccountStore
+	entered, release chan struct{}
+	name             string
+	held             atomic.Bool
+}
+
+func (s *holdAfter) Update(ctx context.Context, fn func(account.Tx) error) error {
+	if err := s.AccountStore.Update(ctx, fn); err != nil {
+		return err
+	}
+	if _, ok, err := s.UserByUsername(ctx, s.name); err == nil && ok && s.held.CompareAndSwap(false, true) {
+		close(s.entered)
+		<-s.release
+	}
+	return nil
+}
+
 // listAfter is a store whose ListUsers outside a transaction fails once the
 // user name is stored.
 type listAfter struct {
@@ -755,12 +827,3 @@ func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
 	return s.AccountStore.ListUsers(ctx)
 }
 
-func countErrs(errs []error) int {
-	n := 0
-	for _, err := range errs {
-		if err != nil {
-			n++
-		}
-	}
-	return n
-}
