@@ -147,10 +147,10 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
 // carries what methodUsable answers, so the count runs without it. With
-// password sign-in off, a password account counts can only be a live
-// temporary password, which counts only when its holder can finish with
-// it: a passkey to enrol, or, for a user SSOOnly keeps dormant, single
-// sign-on to link.
+// password sign-in off, a password that the account counts can only be a
+// live temporary password, which counts only when its holder can finish
+// with it: a passkey to enrol, or, for a user SSOOnly keeps dormant,
+// single sign-on to link.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil

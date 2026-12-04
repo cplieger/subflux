@@ -64,8 +64,9 @@ type Service struct {
 	passkeys *relyingParties
 	oidc     *oidcProviders
 	audit    *auditSink
-	// grant is the provider the MigrateSSO in flight resolves through the
-	// getter, taken once.
+	// grant is the provider for the MigrateSSO in flight, taken once by the
+	// first resolution after it is stored, which is meant to be
+	// MigrateSSO's own.
 	grant atomic.Pointer[oidc.Provider]
 	deps  Deps
 	// migrating is held across the one MigrateSSO call in flight.
@@ -74,7 +75,8 @@ type Service struct {
 	// answers nil, so account.New runs no discovery.
 	ready atomic.Bool
 	// migrated is set once MigrateSSO has committed, or found a mode
-	// stored; until then the OIDC getter answers nil to every operation.
+	// stored; until then the OIDC getter answers nil to every operation
+	// but the one resolution that takes grant.
 	migrated atomic.Bool
 }
 
@@ -215,10 +217,15 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 // otherwise the provider in force, admitted only once the stored mode is
 // set. The first resolution with a provider runs MigrateSSO(SSOForLinked),
 // which keeps a mode already stored, so a linked user signs in only by
-// single sign-on; its own resolution takes grant. While it runs, and after
-// it fails, every other operation reads single sign-on as unavailable, so
-// none acts under the unset mode; a failure runs again at the next
-// resolution.
+// single sign-on. MigrateSSO resolves this getter again, and grant admits
+// the provider to one resolution. While MigrateSSO runs, and after it
+// fails, every other operation reads single sign-on as unavailable, with
+// one exception: an operation that resolves the getter after grant is
+// stored and before MigrateSSO's own resolution takes the grant and runs
+// with single sign-on under the unset mode, and MigrateSSO, left without
+// it, fails. The getter receives no operation context, so it cannot keep
+// the grant for MigrateSSO's call. A failure logs a WARN and runs again at
+// the next resolution.
 func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	if !s.ready.Load() {
 		return nil
