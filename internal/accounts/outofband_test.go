@@ -163,6 +163,13 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Fatal("the wrong password wrote no failure record")
 		}
 		lock := store.failures[len(store.failures)-1]
+		locked := account.FailureCount{FailureRef: lock, Count: 100, Locked: true, LockedAt: time.Now()}
+		if err := store.MemStore.Update(t.Context(), func(tx account.Tx) error { return tx.PutAuthFailure(t.Context(), locked) }); err != nil {
+			t.Fatal(err)
+		}
+		if f, found, err := store.AuthFailure(t.Context(), lock); err != nil || !found || !f.Locked {
+			t.Fatalf("the seeded failure record = %+v, %v, %v; want it locked", f, found, err)
+		}
 		store.reset()
 		events()
 		issued, err := s.TemporaryPassword(t.Context(), "Alice")
