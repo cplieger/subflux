@@ -224,8 +224,9 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 // stored and before MigrateSSO's own resolution takes the grant and runs
 // with single sign-on under the unset mode, and MigrateSSO, left without
 // it, fails. The getter receives no operation context, so it cannot keep
-// the grant for MigrateSSO's call. A failure logs a WARN and runs again at
-// the next resolution.
+// the grant for MigrateSSO's call; on this build only concurrent
+// admin-socket commands reach that window, as no listener mounts Routes.
+// A failure logs a WARN and runs again at the next resolution.
 func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	if !s.ready.Load() {
 		return nil
