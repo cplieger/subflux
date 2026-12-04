@@ -298,6 +298,46 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 			t.Errorf("record = %+v, want the defaults'", rec)
 		}
 	})
+	t.Run("a boot moving a linked admin's issuer", func(t *testing.T) {
+		const issuerB = "https://idp.example/b"
+		withA := recordOf(t, validLanguages+"auth:\n"+oidcA)
+		textB := validLanguages + "auth:\n" + strings.ReplaceAll(oidcA, issuerA, issuerB)
+		seed := func(alongside bool) func(*testing.T, string) {
+			owner := admin(t, "dan", true, "")
+			owner.Owner = true
+			users := seedStore(&withA, owner, admin(t, "eve", true, issuerA))
+			return func(t *testing.T, path string) {
+				t.Helper()
+				users(t, path)
+				if !alongside {
+					return
+				}
+				db, err := statedb.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = db.Close() }()
+				if err := db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		// No mode stored: the first resolution stores SSOForLinked, under
+		// which eve's password is dormant and her link to A is her way in.
+		s := bootSite(t, textB, seed(false))
+		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_issuer", Message: stranded})
+		if rec, _ := s.record(t); rec != withA {
+			t.Errorf("record = %+v, want the stored one kept", rec)
+		}
+		// A stored SSOAlongside keeps her password beside the link.
+		s = bootSite(t, textB, seed(true))
+		if m := s.svc.Snapshot().Mode(); m != settings.ModeActive {
+			t.Errorf("mode under a stored SSOAlongside = %v, want Active", m)
+		}
+		if rec, _ := s.record(t); rec.OIDCIssuer != issuerB {
+			t.Errorf("record = %+v, want issuer %s", rec, issuerB)
+		}
+	})
 	t.Run("an Unconfigured boot stranding an OIDC-only admin", func(t *testing.T) {
 		// An owner's link never counts as a method, so the owner holds a
 		// password and eve, linked with none, is the admin it strands.

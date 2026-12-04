@@ -204,12 +204,12 @@ func (w *world) user(t *testing.T, name string) *access.User {
 	return u
 }
 
-// dormantTemporaryPassword stores u an unexpired dormant temporary
-// password, the record a dormant issue writes.
-func (w *world) dormantTemporaryPassword(t *testing.T, u *access.User) {
+// temporaryPassword stores u an unexpired temporary password, the record
+// an issue writes, dormant or not.
+func (w *world) temporaryPassword(t *testing.T, u *access.User, dormant bool) {
 	t.Helper()
 	now := time.Now()
-	rec := access.TemporaryPassword{UserID: u.ID, Hash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Dormant: true}
+	rec := access.TemporaryPassword{UserID: u.ID, Hash: u.PasswordHash, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Dormant: dormant}
 	if err := w.db.Accounts().Update(t.Context(), func(tx account.Tx) error { return tx.SetTemporaryPassword(t.Context(), rec) }); err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 				// The issue itself needs the provider resolved, which this
 				// issuer never is, so the dormant record is stored as the
 				// issue stores it.
-				w.dormantTemporaryPassword(t, bob)
+				w.temporaryPassword(t, bob, true)
 				// bob's only way back is linking with it at the provider.
 				w.refused(t, languages+"auth:\n"+extra, "auth.oidc_enabled", 1)
 			})
@@ -404,8 +404,37 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		w.refused(t, languages, "auth.oidc_enabled", 1)
 		w.refused(t, languages+"auth:\n"+oidcOn(issuerB), "auth.oidc_issuer", 1)
 		w.edit(t, erin, func(u *access.User) { u.PasswordHash = hash })
+		// With no mode stored, the first resolution stores SSOForLinked,
+		// which keeps a linked user's password dormant: only the link
+		// counts while OIDC stays on.
+		w.refused(t, languages+"auth:\n"+oidcOn(issuerB), "auth.oidc_issuer", 1)
+		if err := w.db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
 		w.commits(t, languages+"auth:\n"+oidcOn(issuerB))
 		w.commits(t, languages)
+	})
+	t.Run("a linked user's temporary password counts only when its one use links", func(t *testing.T) {
+		w := newAlongsideWorld(t, languages+"auth:\n"+oidcOn(issuerA))
+		root := w.user(t, "root")
+		w.edit(t, root, func(u *access.User) { u.Owner = true })
+		bob := w.user(t, "bob")
+		w.link(t, bob, issuerA)
+		w.dropPassword(t, bob)
+		// Issued under SSOAlongside, then kept as SSOForLinked makes bob
+		// dormant: access refuses its local use and links no linked user.
+		w.temporaryPassword(t, bob, false)
+		if err := w.db.Accounts().SetSSOMode(t.Context(), account.SSOForLinked); err != nil {
+			t.Fatal(err)
+		}
+		w.refused(t, languages+"auth:\n"+oidcOn(issuerB), "auth.oidc_issuer", 1)
+		// Unlinked under SSOOnly, its one use links bob at the new issuer.
+		w.edit(t, bob, func(u *access.User) { u.OIDC = access.OIDCIdentity{} })
+		w.temporaryPassword(t, bob, true)
+		if err := w.db.Accounts().SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		w.commits(t, languages+"auth:\n"+oidcOn(issuerB))
 	})
 	t.Run("one Save turning OIDC on and password off for linked users", func(t *testing.T) {
 		w := newWorld(t, languages)

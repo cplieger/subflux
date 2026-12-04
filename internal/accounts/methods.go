@@ -146,8 +146,16 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
-// carries what methodUsable answers, so the count runs without it. A
-// password counts only where passwordFinishes says its sign-in can finish.
+// carries what methodUsable answers, so the count runs without it. With
+// single sign-on on in st and no mode stored, id is judged under
+// SSOForLinked, the mode currentOIDC stores at the first resolution, since
+// access reads the unset mode as SSOAlongside (decisions.md D3a). A user
+// that mode keeps dormant signs in by its link alone, or, unlinked under
+// SSOOnly, by a temporary password whose one use links single sign-on,
+// while st keeps the provider on; access refuses any other user's dormant
+// temporary password. Any other user's password counts where its sign-in
+// finishes: while password sign-in is on, and otherwise as a temporary
+// password whose set-credential step needs a passkey to enrol.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil
@@ -155,33 +163,25 @@ func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *stat
 	if err != nil {
 		return false, err
 	}
-	if av.HasPassword {
-		if av.HasPassword, err = passwordFinishes(ctx, tx, id, st); err != nil {
-			return false, err
-		}
-	}
-	return av.HasPassword || av.PasskeyCount > 0 || av.OIDCEnabled, nil
-}
-
-// passwordFinishes reports whether the password UsableMethods counted for
-// user id finishes a sign-in under st. For a user the stored mode keeps
-// dormant it is a temporary password whose one use links single sign-on,
-// so it needs the provider on. For any other user it is a password that
-// signs in while password sign-in is on, and otherwise a temporary password
-// whose set-credential step needs a passkey to enrol.
-func passwordFinishes(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	u, found, err := tx.UserByID(ctx, id)
 	if err != nil || !found {
 		return false, err
 	}
-	mode, _, err := tx.SSOMode(ctx)
+	mode, set, err := tx.SSOMode(ctx)
 	if err != nil {
 		return false, err
 	}
-	if dormant(mode, u) {
-		return st.OIDCIssuer != "", nil
+	if !set && st.OIDCIssuer != "" {
+		mode = account.SSOForLinked
 	}
-	return st.PasswordLogin || st.RPID != "", nil
+	switch {
+	case dormant(mode, u):
+		av.PasskeyCount = 0
+		av.HasPassword = av.HasPassword && mode == account.SSOOnly && u.OIDC.IsZero() && st.OIDCIssuer != ""
+	case av.HasPassword:
+		av.HasPassword = st.PasswordLogin || st.RPID != ""
+	}
+	return av.HasPassword || av.PasskeyCount > 0 || av.OIDCEnabled, nil
 }
 
 // dormant reports whether mode keeps u's local methods dormant, as access
