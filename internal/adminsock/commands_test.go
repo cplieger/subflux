@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"fmt"
 	"log/slog"
 	"net"
@@ -114,7 +115,7 @@ func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.In
 }
 
 // post sends r over the socket at path and answers the raw status and the
-// body's JSON object.
+// body, which must be one JSON object and nothing more.
 func post(t *testing.T, path string, r *Request) (int, map[string]any) {
 	t.Helper()
 	body, err := json.Marshal(r)
@@ -136,9 +137,13 @@ func post(t *testing.T, path string, r *Request) (int, map[string]any) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		t.Fatalf("answer %s is no JSON object: %v", resp.Status, err)
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("answer %s is not one JSON object and nothing more: %v: %q", resp.Status, err, raw)
 	}
 	return resp.StatusCode, out
 }
