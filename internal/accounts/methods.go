@@ -147,15 +147,11 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
 // carries what methodUsable answers, so the count runs without it. With
-// single sign-on on in st and no mode stored, id is judged under
-// SSOForLinked, the mode currentOIDC stores at the first resolution, since
-// access reads the unset mode as SSOAlongside (decisions.md D3a). A user
-// that mode keeps dormant signs in by its link alone, or, unlinked under
-// SSOOnly, by a temporary password whose one use links single sign-on,
-// while st keeps the provider on; access refuses any other user's dormant
-// temporary password. Any other user's password counts where its sign-in
-// finishes: while password sign-in is on, and otherwise as a temporary
-// password whose set-credential step needs a passkey to enrol.
+// single sign-on on and no mode stored, id is judged under SSOForLinked,
+// since access reads the unset mode as SSOAlongside (decisions.md D3a). A
+// dormant user counts by its link or, unlinked under SSOOnly with the
+// provider kept, by a temporary password whose one use links single sign-on;
+// any other password, while a temporary one can finish by passkey enrolment.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil

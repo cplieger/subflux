@@ -73,14 +73,11 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 // recoverable refuses a temporary password u could not spend under the
 // settings in force and the stored SSO mode: ErrNoRecoveryMethod, or
 // account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
-// While single sign-on is on and no mode is stored, u is judged under
-// SSOForLinked, the mode currentOIDC stores: access reads the unset mode as
-// SSOAlongside and would clear a linked user's credentials (decisions.md D3a).
-// While the auth section failed to load and no mode is stored, a linked
-// non-owner is refused: the fallback settings say single sign-on is off,
-// and the repaired file can turn it on before the issue commits. An issue
-// whose one use links single sign-on needs the provider resolved first,
-// outside the issue's Update, since its sign-in is the only way back.
+// With single sign-on on and no mode stored, u is judged under SSOForLinked,
+// since access reads the unset mode as SSOAlongside (decisions.md D3a). With
+// the auth section unparsed and no mode stored, a linked non-owner is
+// refused: the repaired file can turn single sign-on on before the issue
+// commits. A dormant issue needs the provider resolved, its only way back.
 func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	c, parsed := s.deps.Config()
 	if !parsed {
@@ -110,17 +107,12 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 }
 
 // CreateUser creates username with role admin or user (empty is user) and
-// password, under the HTTP plane's username and password rules; a password
-// outside access's length bounds, an empty one included, is refused before
-// access is called, since access stores an account with no password
-// unchecked. Beside an owner it is access's one CreateUser. While no owner
-// exists, policy allows only one admin, which is then made the owner;
-// access has no out-of-band call doing both in one Update (decisions.md
-// D7). So after every first-admin commit the owner flag lags the user:
-// a failed read or SetOwner, a crash or a cancelled call leaves the admin
-// stored and unmarked, which other creations and temporary passwords
-// refuse as first_owner_pending, and account.New marks it the owner at the
-// next start, with a warning when no local credential of its qualifies.
+// password, under the HTTP plane's username and password rules. A password
+// outside access's length bounds, empty included, is refused first, since
+// access stores an account with no password unchecked. Beside an owner it
+// is access's one CreateUser. While no owner exists, policy allows one
+// admin, made the owner in a second write, so the flag can lag the user
+// (first_owner_pending until the next start marks it; decisions.md D7).
 func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
 	r, err := parseRole(role)
 	if err != nil {

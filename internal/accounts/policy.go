@@ -8,15 +8,13 @@ import (
 	"github.com/cplieger/access/account"
 )
 
-// The policy's refusals of a creation while no owner exists, when the
-// store would hold users and no owner at the next start or the first admin
-// could not be made the owner: a regular account; an admin while the auth
-// section failed to load, since its fallback defaults are not the settings
-// SetOwner judges under; an admin while password sign-in is off, since
-// SetOwner needs a local method and a new account's password counts only
-// while it is on; an admin beside one already created, which CreateUser is
-// marking the owner or account.New marks at the next start, so two first
-// admins never both take the flag.
+// The policy's refusals of a creation while no owner exists, so the store
+// never holds users and no owner, or a first admin SetOwner refuses: a
+// regular account; an admin while the auth section failed to load, since
+// SetOwner judges the stored settings, not the fallback; an admin while
+// password sign-in is off, since SetOwner needs a local method and a new
+// password counts only while it is on; an admin beside one already
+// created, so two first admins never both take the flag.
 const (
 	reasonFirstAccountAdmin  = "first_account_admin"
 	reasonFirstOwnerSettings = "first_owner_needs_auth_settings"
