@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -64,21 +65,18 @@ type Service struct {
 	oidc     *oidcProviders
 	audit    *auditSink
 	deps     Deps
-	// ready is set once account is assigned, so the OIDC getter that
-	// account.New already calls reads account only after it exists.
+	// ready is set once account is assigned. Until then the OIDC getter
+	// answers nil, so account.New runs no discovery.
 	ready atomic.Bool
-	// sso is the stored-mode migration's progress: ssoPending, ssoRunning
-	// or ssoDone.
-	sso atomic.Int32
+	// migrated is set once MigrateSSO has committed, or found a mode
+	// stored; until then the OIDC getter answers nil to every operation.
+	migrated atomic.Bool
+	// migrating is held across the one MigrateSSO call in flight.
+	migrating sync.Mutex
+	// grant is the provider the MigrateSSO in flight resolves through the
+	// getter, taken once.
+	grant atomic.Pointer[oidc.Provider]
 }
-
-// The progress of the one MigrateSSO call that sets single sign-on's stored
-// mode.
-const (
-	ssoPending int32 = iota
-	ssoRunning
-	ssoDone
-)
 
 // setupTokenTTL is how long a setup token SetupToken prints stays valid.
 const setupTokenTTL = 24 * time.Hour
@@ -213,22 +211,37 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	return s, nil
 }
 
-// currentOIDC is account's OIDC getter: the provider in force, and on the
-// first one built, the stored mode set to SSOForLinked, so a linked user
-// signs in only by single sign-on. MigrateSSO resolves this getter again,
-// which ssoRunning answers without a second call; a failed call leaves the
-// mode unset and runs again at the next resolution.
+// currentOIDC is account's OIDC getter: nil before account exists, and
+// otherwise the provider in force, admitted only once the stored mode is
+// set. The first resolution with a provider runs MigrateSSO(SSOForLinked),
+// which keeps a mode already stored, so a linked user signs in only by
+// single sign-on; its own resolution takes grant. While it runs, and after
+// it fails, every other operation reads single sign-on as unavailable, so
+// none acts under the unset mode; a failure runs again at the next
+// resolution.
 func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
+	if !s.ready.Load() {
+		return nil
+	}
 	p := s.oidc.get(ctx, s.config())
-	if p == nil || !s.ready.Load() || !s.sso.CompareAndSwap(ssoPending, ssoRunning) {
+	if p == nil || s.migrated.Load() || s.grant.CompareAndSwap(p, nil) {
 		return p
 	}
-	if err := s.account.MigrateSSO(ctx, account.SSOForLinked); err != nil {
-		s.sso.Store(ssoPending)
-		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; it is retried at the next sign-in", "error", err)
+	if !s.migrating.TryLock() {
+		return nil
+	}
+	defer s.migrating.Unlock()
+	if s.migrated.Load() {
 		return p
 	}
-	s.sso.Store(ssoDone)
+	s.grant.Store(p)
+	err := s.account.MigrateSSO(ctx, account.SSOForLinked)
+	s.grant.Store(nil)
+	if err != nil {
+		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", err)
+		return nil
+	}
+	s.migrated.Store(true)
 	return p
 }
 
