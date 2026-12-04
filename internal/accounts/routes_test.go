@@ -333,3 +333,58 @@ func TestOIDCMaxLengthFieldsSignIn(t *testing.T) {
 		t.Errorf("sign-in at the longest issuer, client id and redirect = %d %q, session %v; want signed in", code, loc, hasSession(b))
 	}
 }
+
+// TestPlainLoopbackRefusedAtTheHandlers pins that dev.21's transport rule
+// holds at the mounted handlers, loopback included: with every setting
+// https, a passkey ceremony and a single sign-on callback reaching
+// subflux over plain http from 127.0.0.1 answer auth_https_required and
+// sign no one in.
+func TestPlainLoopbackRefusedAtTheHandlers(t *testing.T) {
+	const plainOrigin = "http://127.0.0.1:8374"
+	t.Run("a passkey ceremony", func(t *testing.T) {
+		st := passkeySite(t, newEnv(), siteOrigin)
+		owner := newBrowser(t, siteOrigin, "127.0.0.1")
+		owner.signInPassword(t, st, "admin")
+		dev := accesstest.NewPasskeyDevice(t)
+		owner.enrol(t, st, dev)
+		plain := newBrowser(t, plainOrigin, "127.0.0.1")
+		if _, code, answer := plain.ceremony(t, st, "authLoginPasskeyBegin"); code != http.StatusForbidden || answer != string(access.CodeHTTPSRequired) {
+			t.Errorf("begin over plain http = %d %s, want 403 %s", code, answer, access.CodeHTTPSRequired)
+		}
+		c, code, answer := newBrowser(t, siteOrigin, "127.0.0.1").ceremony(t, st, "authLoginPasskeyBegin")
+		if code != http.StatusOK {
+			t.Fatalf("begin over https = %d %s", code, answer)
+		}
+		dev.Origin = siteOrigin
+		if code, answer := plain.finish(t, st, "authLoginPasskeyFinish", c, dev.Assert(c.PublicKey)); code != http.StatusForbidden || answer != string(access.CodeHTTPSRequired) {
+			t.Errorf("finish over plain http = %d %s, want 403 %s", code, answer, access.CodeHTTPSRequired)
+		}
+		if hasSession(plain) {
+			t.Error("a plain http ceremony signed in")
+		}
+	})
+	t.Run("a single sign-on callback", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+		st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, nil))
+		b := newBrowser(t, siteOrigin, "127.0.0.1")
+		_, loc := b.startSignIn(t, st)
+		callback := strings.Replace(authorize(t, idp, loc), siteOrigin, plainOrigin, 1)
+		hdr := http.Header{}
+		for _, c := range b.jar.Cookies(b.origin) {
+			hdr.Add("Cookie", c.Name+"="+c.Value)
+		}
+		w := b.sendWith(st, http.MethodGet, callback, "", hdr)
+		u, err := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusFound || err != nil || u.Query().Get("auth_error") != string(access.CodeHTTPSRequired) {
+			t.Errorf("callback over plain http = %d %q, want a redirect with auth_error=%s", w.Code, w.Header().Get("Location"), access.CodeHTTPSRequired)
+		}
+		for _, c := range w.Result().Cookies() {
+			if strings.HasSuffix(c.Name, "sfx_session") && c.Value != "" {
+				t.Errorf("the plain callback set session cookie %s", c.Name)
+			}
+		}
+		if n, err := db.Accounts().UserCount(t.Context()); err != nil || n != 1 {
+			t.Errorf("users after the plain callback = %d, %v; want the owner alone", n, err)
+		}
+	})
+}
