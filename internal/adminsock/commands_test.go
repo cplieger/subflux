@@ -115,8 +115,9 @@ func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.In
 }
 
 // post sends r over the socket at path and answers the raw status and the
-// body, which must be one JSON object and nothing more.
-func post(t *testing.T, path string, r *Request) (int, map[string]any) {
+// body's members, which must be one JSON object of distinct string members
+// and nothing more, within maxReply.
+func post(t *testing.T, path string, r *Request) (int, map[string]string) {
 	t.Helper()
 	body, err := json.Marshal(r)
 	if err != nil {
@@ -137,15 +138,50 @@ func post(t *testing.T, path string, r *Request) (int, map[string]any) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("answer %s is not one JSON object and nothing more: %v: %q", resp.Status, err, raw)
+	if len(raw) > maxReply {
+		t.Fatalf("answer %s is over %d bytes", resp.Status, maxReply)
+	}
+	out, err := members(raw)
+	if err != nil {
+		t.Fatalf("answer %s is not one JSON object of distinct string members and nothing more: %v: %q", resp.Status, err, raw)
 	}
 	return resp.StatusCode, out
+}
+
+// members reads raw as one JSON object whose members are distinct strings,
+// with nothing after it.
+func members(raw []byte) (map[string]string, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, fmt.Errorf("no object: %v", err)
+	}
+	out := map[string]string{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, _ := tok.(string)
+		if _, dup := out[key]; dup {
+			return nil, fmt.Errorf("member %q twice", key)
+		}
+		var v string
+		if err := dec.Decode(&v); err != nil {
+			return nil, fmt.Errorf("member %q: %w", key, err)
+		}
+		out[key] = v
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("data after the object: %v", err)
+	}
+	return out, nil
 }
 
 // served serves a Server over f on a socket, answering its path and the

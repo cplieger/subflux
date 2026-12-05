@@ -1000,13 +1000,8 @@ func TestSocketCreateUserRefusesNoPassword(t *testing.T) {
 		"omitted": `{"command":"create-user","username":"alice","role":"admin"}`,
 		"empty":   `{"command":"create-user","username":"alice","role":"admin","password":""}`,
 	} {
-		var req adminsock.Request
-		if err := json.Unmarshal([]byte(body), &req); err != nil {
-			t.Fatal(err)
-		}
-		_, err := adminsock.Call(t.Context(), b.paths.Socket, &req)
-		if e, ok := errors.AsType[*adminsock.Error](err); !ok || e.Code != "password_rejected" {
-			t.Errorf("create-user with the password %s = %v; want password_rejected", name, err)
+		if status, code := postRaw(t, b.paths.Socket, body); status != http.StatusBadRequest || code != "password_rejected" {
+			t.Errorf("create-user with the password %s = %d %s; want 400 password_rejected", name, status, code)
 		}
 	}
 	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
@@ -1019,6 +1014,31 @@ func TestSocketCreateUserRefusesNoPassword(t *testing.T) {
 	}); err != nil {
 		t.Errorf("a regular account beside alice: %v; want alice the owner", err)
 	}
+}
+
+// postRaw POSTs body, as written, to the admin socket at path and answers
+// the status and the refusal's code.
+func postRaw(t *testing.T, path, body string) (int, string) {
+	t.Helper()
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		},
+	}}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var e adminsock.Error
+	_ = json.NewDecoder(resp.Body).Decode(&e)
+	return resp.StatusCode, e.Code
 }
 
 func TestBootRaisesAuthDisabled(t *testing.T) {
