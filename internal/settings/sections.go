@@ -130,7 +130,7 @@ type crossCheck struct {
 
 var crossChecks = []crossCheck{{
 	reads: []string{"server", accounts.SectionKey}, owner: accounts.SectionKey,
-	check: func(a Active) []formschema.FieldError { return accounts.CheckOrigins(a.Auth, a.Server.AllowedHosts()) },
+	check: func(a Active) []formschema.FieldError { return accounts.CheckHosts(a.Auth, a.Server.AllowedHosts()) },
 }}
 
 // run parses the row's one node, nil when absent, unless the row it needs

@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
@@ -128,13 +130,35 @@ func createUser(t *testing.T, s *Service, name string, role access.Role, passwor
 	return u
 }
 
-func clientAt(ip string) account.Client {
-	a := netip.MustParseAddr(ip)
-	return account.Client{Peer: a, Via: access.ViaDirect}
+// createOwner stores an admin holding testPassword as the owner, as
+// account.New marks the first enabled admin at the next start, so a test can
+// then create regular accounts. It writes the row itself, so it seeds an
+// owner under any settings, password sign-in off included.
+func createOwner(t *testing.T, s *Service, name string) *access.User {
+	t.Helper()
+	hash, err := s.hasher.Hash(t.Context(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	u := &access.User{
+		Username: name, PasswordHash: access.NewHash(hash), Role: access.RoleAdmin, Enabled: true, Owner: true,
+		WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now,
+	}
+	if err := s.users.CreateUser(t.Context(), u); err != nil {
+		t.Fatalf("store the owner %s: %v", name, err)
+	}
+	return u
 }
 
-// signIn signs name in with a password from loopback and answers the
-// session's principal.
+// clientAt is a direct client at ip over HTTPS.
+func clientAt(ip string) account.Client {
+	a := netip.MustParseAddr(ip)
+	return account.Client{Peer: a, Via: access.ViaDirect, Secure: true}
+}
+
+// signIn signs name in with a password from loopback over HTTPS and answers
+// the session's principal.
 func signIn(t *testing.T, s *Service, name string) access.Principal {
 	t.Helper()
 	in, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: name, Password: access.NewSecret(testPassword)})
@@ -143,7 +167,7 @@ func signIn(t *testing.T, s *Service, name string) access.Principal {
 	}
 	return authenticate(t, s, func(r *http.Request) {
 		cookie := s.authn.Cookie()
-		r.AddCookie(&http.Cookie{Name: cookie.CookieName(r), Value: in.Token.Reveal()})
+		r.AddCookie(&http.Cookie{Name: cookie.CookieName(true), Value: in.SignedIn.Token.Reveal()})
 	})
 }
 
@@ -154,7 +178,7 @@ func bearer(t *testing.T, s *Service, key access.Secret) access.Principal {
 
 func authenticate(t *testing.T, s *Service, with func(*http.Request)) access.Principal {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8374/api/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:8374/api/session", nil)
 	r.RemoteAddr = "127.0.0.1:40000"
 	with(r)
 	p, err := s.authn.Authenticate(r)
@@ -438,7 +462,7 @@ func TestKeyPermissionScopes(t *testing.T) {
 			t.Errorf("Rules.Scopes lacks %s", scope)
 		}
 	}
-	root := createUser(t, s, "root", access.RoleAdmin, testPassword)
+	root := createOwner(t, s, "root")
 	mint := func(scopes ...string) account.CreatedKey {
 		k, err := s.account.CreateAPIKey(ctx, account.OutOfBand("test"), root.ID, account.NewKey{Label: strings.Join(scopes, "+"), Scopes: scopes})
 		if err != nil {
@@ -535,7 +559,7 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 				}
 				return true
 			})
-			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "`subflux setup-token`") {
+			if r.Level != slog.LevelWarn || !strings.Contains(r.Message, "`subflux create-user <name> --role admin`") || !strings.Contains(r.Message, "`subflux enable-password-login`") {
 				continue
 			}
 			found = true
@@ -544,9 +568,9 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("no WARN line names `subflux setup-token`: %v", rec.Records())
+			t.Errorf("no WARN line names `subflux create-user <name> --role admin` and `subflux enable-password-login`: %v", rec.Records())
 		}
-		state, err := s.account.State(t.Context())
+		state, err := s.account.State(t.Context(), clientAt("127.0.0.1"))
 		if err != nil || !state.SetupRequired {
 			t.Errorf("State = %+v, %v; want setup required", state, err)
 		}
@@ -577,16 +601,72 @@ func TestSetupLoggedWhenNoUser(t *testing.T) {
 	})
 }
 
-func TestCookieSecureBehindUnlistedTLSProxy(t *testing.T) {
-	s, _ := memService(t, newEnv())
-	r := httptest.NewRequest(http.MethodPost, "http://nas.example/api/auth/login", nil)
-	r.RemoteAddr = "172.18.0.2:40000"
-	r.Header.Set("X-Forwarded-Proto", "https")
-	w := httptest.NewRecorder()
-	cookie := s.authn.Cookie()
-	cookie.SetCookie(w, r, "token", 60)
-	got := w.Result().Cookies()
-	if len(got) != 1 || !got[0].Secure || got[0].Name != "__Host-sfx_session" {
-		t.Errorf("cookie behind an unlisted TLS proxy = %+v, want one Secure __Host-sfx_session", got)
+// named is the cookie name w sets, nil when none.
+func named(w *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestCookieTransportFollowsTrustedProxy(t *testing.T) {
+	proxy := netip.MustParsePrefix("172.18.0.2/32")
+	for _, c := range []struct {
+		name    string
+		trusted []netip.Prefix
+		origin  string
+		secure  bool
+		cookie  string
+	}{
+		{"a listed TLS proxy makes the request secure", []netip.Prefix{proxy}, "https://nas.example", true, "__Host-sfx_session"},
+		{"an unlisted proxy's X-Forwarded-Proto leaves it plain", nil, "http://nas.example", false, "sfx_session"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv()
+			e.trusted = c.trusted
+			st := newSite(t, e, accesstest.NewMemStore(), nil)
+			createOwner(t, st.s, "admin")
+			b := newBrowser(t, c.origin, "172.18.0.2")
+			proto := http.Header{"X-Forwarded-Proto": {"https"}}
+			// The proxy reaches subflux over plain http, whatever the
+			// browser used.
+			at := func(name string) string { return "http://nas.example" + st.path(t, name) }
+			body, err := json.Marshal(accesshttp.LoginRequest{Username: "admin", Password: testPassword})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := b.sendWith(st, http.MethodPost, at(routeLoginPassword), string(body), proto)
+			if w.Code != http.StatusOK {
+				t.Fatalf("sign-in through the proxy = %d %s", w.Code, w.Body)
+			}
+			session := named(w, c.cookie)
+			if session == nil || session.Secure != c.secure || session.Value == "" {
+				t.Fatalf("sign-in cookies = %+v, want %s with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
+			}
+			withSession := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: session.Name, Value: session.Value}) }
+			r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
+			r.RemoteAddr, r.Header = "172.18.0.2:40000", proto.Clone()
+			withSession(r)
+			if _, err := st.s.authn.Authenticate(r); err != nil {
+				t.Fatalf("the session does not authenticate on its transport: %v", err)
+			}
+			// The browser's jar sends a plain cookie to the proxy's http
+			// address but never a secure one, so the sign-out presents the
+			// session itself, from a jar of its own.
+			hdr := proto.Clone()
+			hdr.Set("Cookie", session.Name+"="+session.Value)
+			w = newBrowser(t, c.origin, "172.18.0.2").sendWith(st, http.MethodPost, at("authLogout"), "", hdr)
+			if w.Code/100 != 2 {
+				t.Fatalf("sign-out through the proxy = %d %s", w.Code, w.Body)
+			}
+			if cleared := named(w, c.cookie); cleared == nil || cleared.Secure != c.secure || cleared.MaxAge >= 0 {
+				t.Errorf("sign-out cookies = %+v, want %s cleared with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
+			}
+			if _, err := st.s.authn.Authenticate(r); err == nil {
+				t.Error("the session still authenticates after the sign-out")
+			}
+		})
 	}
 }

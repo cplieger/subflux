@@ -29,8 +29,7 @@ const (
 )
 
 type accountActions interface {
-	ResetPassword(ctx context.Context, username, password string) error
-	RecoveryLink(ctx context.Context, username string) (string, error)
+	TemporaryPassword(ctx context.Context, username string) (accounts.IssuedPassword, error)
 	CreateUser(ctx context.Context, username, password, role string) error
 	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
 	SetupToken(ctx context.Context) (string, error)
@@ -133,11 +132,14 @@ func decode(w http.ResponseWriter, r *http.Request) (Request, error) {
 func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	a := s.deps.Accounts
 	switch req.Command {
-	case ResetPassword:
-		return Reply{}, a.ResetPassword(ctx, req.Username, req.Password)
-	case RecoveryLink:
-		link, err := a.RecoveryLink(ctx, req.Username)
-		return Reply{Secret: link}, err
+	case TemporaryPassword:
+		pw, err := a.TemporaryPassword(ctx, req.Username)
+		if err != nil {
+			return Reply{}, err
+		}
+		return Reply{Secret: pw.Secret, Issued: &Issued{
+			ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, HTTPSOnly: pw.HTTPSOnly, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
+		}}, nil
 	case CreateUser:
 		return Reply{}, a.CreateUser(ctx, req.Username, req.Password, req.Role)
 	case CreateKey:
@@ -214,6 +216,8 @@ var refusals = []refusal{
 	{typed[*account.TextError](), "label_invalid", http.StatusBadRequest, slog.LevelInfo},
 	{sentinel(account.ErrKeyLabelTaken), "label_taken", http.StatusConflict, slog.LevelInfo},
 	{sentinel(account.ErrSetupComplete), "setup_complete", http.StatusConflict, slog.LevelInfo},
+	{sentinel(account.ErrSSOLinked), "sso_linked", http.StatusForbidden, slog.LevelInfo},
+	{sentinel(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
 	{sentinel(account.ErrPolicyRefused), "forbidden", http.StatusForbidden, slog.LevelInfo},
 	{typed[*inspectError](), "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }

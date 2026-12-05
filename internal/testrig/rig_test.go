@@ -141,7 +141,8 @@ func TestBootOverRealStore(t *testing.T) {
 	}
 }
 
-// addUser adds an admin to the stopped rig's store.
+// addUser adds an owner admin to the stopped rig's store; one that is no
+// owner would be marked one at the next start, a write of its own.
 func addUser(t *testing.T, path string) {
 	t.Helper()
 	s, err := statedb.Open(path)
@@ -150,7 +151,7 @@ func addUser(t *testing.T, path string) {
 	}
 	defer func() { _ = s.Close() }()
 	now := time.Now()
-	u := &access.User{Username: "admin", Role: access.RoleAdmin, Enabled: true, WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now}
+	u := &access.User{Username: "admin", Role: access.RoleAdmin, Enabled: true, Owner: true, WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now}
 	if err := s.Accounts().CreateUser(t.Context(), u); err != nil {
 		t.Fatal(err)
 	}

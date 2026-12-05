@@ -33,31 +33,48 @@ type oidcProviders struct {
 	mu     sync.Mutex
 }
 
-type oidcKey struct{ issuer, clientID, secret, redirect string }
+type oidcKey struct{ issuer, clientID, secret, redirect, name string }
 
 // get answers c's provider, nil while OIDC is off or unavailable. The lock
 // is held across discovery, so no request waits on more than one; ctx is
 // detached from boot, and Deps.OIDC's timeout bounds discovery.
 func (o *oidcProviders) get(ctx context.Context, c Config) *oidc.Provider {
+	return o.resolve(ctx, c, false)
+}
+
+// refresh builds c's provider again whatever is cached, as get does, and
+// reports whether discovery answered: a dormant recovery's check that the
+// identity provider is up before it revokes anything.
+func (o *oidcProviders) refresh(ctx context.Context, c Config) bool {
+	return o.resolve(ctx, c, true) != nil
+}
+
+// resolve is get, and with fresh, refresh. A failure the caller's
+// cancellation caused is not kept, so the next caller builds at once; any
+// other failure drops the cached provider.
+func (o *oidcProviders) resolve(ctx context.Context, c Config, fresh bool) *oidc.Provider {
 	cfg := c.get()
 	if !cfg.oidcEnabled {
 		return nil
 	}
-	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect}
+	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect, name: cfg.providerName}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.provider != nil && o.built == k {
+	if !fresh && o.provider != nil && o.built == k {
 		return o.provider
 	}
 	if !o.failedAt.IsZero() && o.failed == k && o.now().Sub(o.failedAt) < oidcRetry {
 		return nil
 	}
 	p, err := oidc.NewProvider(ctx, oidc.Config{
-		HTTPClient: o.client, FlowSealer: o.flows,
+		HTTPClient: o.client, FlowSealer: o.flows, Name: cfg.providerName,
 		IssuerURL: cfg.issuer, ClientID: cfg.clientID, ClientSecret: access.NewSecret(cfg.secret), RedirectURL: cfg.redirect,
 	})
-	if err != nil {
-		o.failedAt, o.failed = o.now(), k
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return nil
+	case err != nil:
+		o.provider, o.failedAt, o.failed = nil, o.now(), k
 		o.logger.Warn("accounts: the OIDC provider is unavailable; single sign-on is off until a later build succeeds",
 			"issuer", cfg.issuer, "retry_after", oidcRetry, "error", err)
 		return nil

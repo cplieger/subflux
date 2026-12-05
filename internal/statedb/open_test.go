@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // copyFixture copies testdata/name to a fresh directory as subflux.bolt.
@@ -441,6 +442,90 @@ func TestAuthBumpKeepsCore(t *testing.T) {
 	core, auth := heldRows(t, s, secrets)
 	if !core || auth {
 		t.Errorf("after an auth bump: core row held %v, auth rows held %v; want true, false", core, auth)
+	}
+}
+
+// TestAuthResetKeepsUserIDsFresh pins what keeps core's job records from
+// answering a recreated account: bolttable keeps a reset table's sequence
+// above every ID it issued, so a user created after the auth reset never
+// takes a former user's ID, and that user's kept keyed job answers no one.
+func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	m := &jobMaker{}
+	seed := mustOpen(t, path, withTables(production))
+	u := &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}
+	if err := seed.Accounts().CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	keyed := insertJob(t, seed, m.job(u.ID, "idem", jobAt), status.DefaultLimits)
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := mustOpen(t, path, withTables(bumped(t, "auth")))
+	if r := s.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+		t.Fatalf("reset %v, want auth alone", r.Reset)
+	}
+	reborn := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
+	if err := s.Accounts().CreateUser(t.Context(), reborn); err != nil {
+		t.Fatal(err)
+	}
+	if reborn.ID <= u.ID {
+		t.Errorf("the user created after the reset has ID %d, want one above the former user's %d", reborn.ID, u.ID)
+	}
+	if j, found, err := s.JobByKey(t.Context(), reborn.ID, "idem"); err != nil || found {
+		t.Errorf("JobByKey for the new user = %+v, %v, %v; want none of the former user's", j, found, err)
+	}
+	if j, found, err := s.GetJob(t.Context(), keyed.ID); err != nil || !found || j.Owner != u.ID {
+		t.Errorf("the former user's job = %+v, %v, %v; want it kept under its own owner", j, found, err)
+	}
+}
+
+// TestAuthResetKeepsDeletedUserIDsAcrossReopen pins the same rule across a
+// restart between the reset and the first allocation: the highest ID was a
+// deleted user's whose keyed job is kept, and the user created after a
+// reopen under the same schema still gets an ID above it.
+func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	m := &jobMaker{}
+	seed := mustOpen(t, path, withTables(production))
+	ada := &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}
+	bob := &access.User{Username: "bob", Role: access.RoleUser, Enabled: true}
+	for _, u := range []*access.User{ada, bob} {
+		if err := seed.Accounts().CreateUser(t.Context(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keyed := insertJob(t, seed, m.job(bob.ID, "idem", jobAt), status.DefaultLimits)
+	if err := seed.Accounts().DeleteUser(t.Context(), bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	schema := bumped(t, "auth")
+	reset := mustOpen(t, path, withTables(schema))
+	if r := reset.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+		t.Fatalf("reset %v, want auth alone", r.Reset)
+	}
+	if err := reset.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := mustOpen(t, path, withTables(schema))
+	if r := s.db.OpenReport(); len(r.Reset) != 0 {
+		t.Fatalf("the reopen reset %v, want nothing", r.Reset)
+	}
+	eve := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
+	if err := s.Accounts().CreateUser(t.Context(), eve); err != nil {
+		t.Fatal(err)
+	}
+	if eve.ID <= bob.ID {
+		t.Errorf("the user created after the reset and a reopen has ID %d, want one above the deleted user's %d", eve.ID, bob.ID)
+	}
+	if j, found, err := s.JobByKey(t.Context(), bob.ID, "idem"); err != nil || !found || j.ID != keyed.ID {
+		t.Errorf("JobByKey for the deleted user = %+v, %v, %v; want its kept job %v", j, found, err, keyed.ID)
+	}
+	if j, found, err := s.JobByKey(t.Context(), eve.ID, "idem"); err != nil || found {
+		t.Errorf("JobByKey for the new user = %+v, %v, %v; want none", j, found, err)
 	}
 }
 

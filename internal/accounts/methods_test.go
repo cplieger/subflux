@@ -179,7 +179,7 @@ func TestMethodUsableReadsRecord(t *testing.T) {
 		s, st := recordService(t, &statedb.AuthMethodState{RPID: published})
 		u := createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		pk := addPasskey(t, st, u.ID, published)
-		if err := s.account.RemovePasskey(t.Context(), signIn(t, s, "alice"), pk); !errors.Is(err, account.ErrLastMethod) {
+		if err := s.account.RemovePasskey(t.Context(), clientAt("127.0.0.1"), signIn(t, s, "alice"), pk, account.SecondFactorProof{}); !errors.Is(err, account.ErrLastMethod) {
 			t.Errorf("RemovePasskey = %v, want ErrLastMethod: the password the record turns off counted", err)
 		}
 	})
@@ -198,7 +198,7 @@ func TestMethodUsableReadsRecord(t *testing.T) {
 		p1 := addPasskey(t, st, u.ID, moved)
 		addPasskey(t, st, u.ID, published)
 		dropPassword(t, st, u)
-		if err := s.account.RemovePasskey(t.Context(), p, p1); !errors.Is(err, account.ErrLastMethod) {
+		if err := s.account.RemovePasskey(t.Context(), clientAt("127.0.0.1"), p, p1, account.SecondFactorProof{}); !errors.Is(err, account.ErrLastMethod) {
 			t.Errorf("RemovePasskey(P1) = %v, want ErrLastMethod: P2 counted under the published RP ID the record has left", err)
 		}
 	})
@@ -206,7 +206,7 @@ func TestMethodUsableReadsRecord(t *testing.T) {
 		s, st := recordService(t, nil)
 		u := createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		pk := addPasskey(t, st, u.ID, published)
-		if err := s.account.RemovePasskey(t.Context(), signIn(t, s, "alice"), pk); err != nil {
+		if err := s.account.RemovePasskey(t.Context(), clientAt("127.0.0.1"), signIn(t, s, "alice"), pk, account.SecondFactorProof{}); err != nil {
 			t.Errorf("RemovePasskey = %v, want the password to count with no record", err)
 		}
 	})

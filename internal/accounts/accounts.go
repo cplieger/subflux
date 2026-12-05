@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -62,7 +64,20 @@ type Service struct {
 	passkeys *relyingParties
 	oidc     *oidcProviders
 	audit    *auditSink
-	deps     Deps
+	// grant is the provider for the MigrateSSO in flight, taken once by the
+	// first resolution after it is stored, which is meant to be
+	// MigrateSSO's own.
+	grant atomic.Pointer[oidc.Provider]
+	deps  Deps
+	// migrating is held across the one MigrateSSO call in flight.
+	migrating sync.Mutex
+	// ready is set once account is assigned. Until then the OIDC getter
+	// answers nil, so account.New runs no discovery.
+	ready atomic.Bool
+	// migrated is set once MigrateSSO has committed, or found a mode
+	// stored; until then the OIDC getter answers nil to every operation
+	// but the one resolution that takes grant.
+	migrated atomic.Bool
 }
 
 // setupTokenTTL is how long a setup token SetupToken prints stays valid.
@@ -156,7 +171,7 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		deps:     *d,
 	}
 	if s.authn, err = access.New(store, access.Config{
-		Cookie:           access.CookieConfig{Posture: access.PosturePerRequest, Name: "sfx_session", HTTPS: access.RequestIsHTTPS},
+		Cookie:           access.CookieConfig{Posture: access.PosturePerRequest, Name: "sfx_session"},
 		TimeoutSource:    func() access.SessionTimeouts { return s.config().timeouts() },
 		ActivityThrottle: time.Minute,
 		ClientAddr:       s.clientAddr,
@@ -177,12 +192,12 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	}
 	s.account, err = newAccount(detached, account.Config{
 		Store:            store,
-		Policy:           account.RolePolicy{KeepLocalAdmin: true, KeysAdminOnly: true},
+		Policy:           policy{RolePolicy: account.RolePolicy{KeysAdminOnly: true}, auth: d.Config},
 		Authenticator:    s.authn,
 		Hasher:           h,
 		Limiter:          s.limiter,
-		RP:               func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) },
-		OIDC:             func() *oidc.Provider { return s.oidc.get(detached, s.config()) },
+		Passkeys:         webauthn.Method(func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) }),
+		OIDC:             oidc.Method(func() *oidc.Provider { return s.currentOIDC(detached) }),
 		Rules:            s.rules,
 		Breach:           d.Breach,
 		Logger:           d.Logger,
@@ -194,7 +209,39 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 	if err != nil {
 		return nil, errors.Join(err, s.limiter.Shutdown(detached))
 	}
+	s.ready.Store(true)
 	return s, nil
+}
+
+// currentOIDC is account's OIDC getter: nil before account exists, then the
+// provider in force once a stored mode is set. The first resolution runs
+// MigrateSSO(SSOForLinked), which keeps a stored mode and resolves the getter
+// again through grant; a concurrent resolution can take grant first and act
+// under the unset mode, failing that attempt, which the next resolution retries.
+func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
+	if !s.ready.Load() {
+		return nil
+	}
+	p := s.oidc.get(ctx, s.config())
+	if p == nil || s.migrated.Load() || s.grant.CompareAndSwap(p, nil) {
+		return p
+	}
+	if !s.migrating.TryLock() {
+		return nil
+	}
+	defer s.migrating.Unlock()
+	if s.migrated.Load() {
+		return p
+	}
+	s.grant.Store(p)
+	err := s.account.MigrateSSO(ctx, account.SSOForLinked)
+	s.grant.Store(nil)
+	if err != nil {
+		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", err)
+		return nil
+	}
+	s.migrated.Store(true)
+	return p
 }
 
 // config is the auth section in force, the defaults while it failed.
@@ -221,15 +268,14 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 }
 
 // logSetupNeeded logs at WARN, when no user exists, how to create the first
-// one. It mints no token: a secret never reaches a log, which may leave the
-// host. `subflux setup-token` prints one on the admin socket (SetupToken).
+// one over the admin socket, the only way while run mounts no account route.
 func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) error {
 	n, err := users.UserCount(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("accounts: no account exists yet; to set one up, open subflux at its IP address from your network, " +
-		"or run `subflux setup-token` and paste the token it prints")
+	s.deps.Logger.Warn("accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
+		"after `subflux enable-password-login` if auth.password_login is false")
 	return nil
 }
 

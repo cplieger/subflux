@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -89,11 +90,14 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 }
 
 // guardMethods is the one count of MethodGuard and PreCheckMethods, read
-// through tx. A change that takes no method away reads no user.
+// through tx. A change that takes no method away reads no user. Turning
+// single sign-on on with no mode stored can take one away, at
+// oidc_enabled: the first resolution stores SSOForLinked, which keeps a
+// linked user's password dormant (decisions.md D3a).
 func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
-	key, ok := firstRemoval(before, next)
-	if !ok {
-		return nil
+	key, ok, err := removal(ctx, tx, before, next)
+	if err != nil || !ok {
+		return err
 	}
 	users, err := tx.ListUsers(ctx)
 	if err != nil {
@@ -125,6 +129,16 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
 }
 
+// removal is firstRemoval's key, or oidc_enabled for single sign-on turned
+// on while tx stores no SSO mode.
+func removal(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) (key string, ok bool, err error) {
+	if key, ok = firstRemoval(before, next); ok || before.OIDCIssuer != "" || next.OIDCIssuer == "" {
+		return key, ok, nil
+	}
+	_, set, err := tx.SSOMode(ctx)
+	return keyOIDCEnabled, !set && err == nil, err
+}
+
 // firstRemoval is the first key, in the order password_login, oidc_enabled,
 // oidc_issuer, passkey_origins, whose change from before to next takes a
 // method away; false when none does, since a change that only adds a method
@@ -145,7 +159,12 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 
 // signsIn reports whether user id keeps a usable method under st: a
 // password, a passkey under its RP ID, or a link of its issuer. The state
-// carries what methodUsable answers, so the count runs without it.
+// carries what methodUsable answers, so the count runs without it. With
+// single sign-on on and no mode stored, id is judged under SSOForLinked,
+// since access reads the unset mode as SSOAlongside (decisions.md D3a). A
+// dormant user counts by its link or, unlinked under SSOOnly with the
+// provider kept, by a temporary password whose one use links single sign-on;
+// any other password, while a temporary one can finish by passkey enrolment.
 func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil
@@ -153,7 +172,39 @@ func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *stat
 	if err != nil {
 		return false, err
 	}
+	u, found, err := tx.UserByID(ctx, id)
+	if err != nil || !found {
+		return false, err
+	}
+	mode, set, err := tx.SSOMode(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !set && st.OIDCIssuer != "" {
+		mode = account.SSOForLinked
+	}
+	switch {
+	case dormant(mode, u):
+		av.PasskeyCount = 0
+		av.HasPassword = av.HasPassword && mode == account.SSOOnly && u.OIDC.IsZero() && st.OIDCIssuer != ""
+	case av.HasPassword:
+		av.HasPassword = st.PasswordLogin || st.RPID != ""
+	}
 	return av.HasPassword || av.PasskeyCount > 0 || av.OIDCEnabled, nil
+}
+
+// dormant reports whether mode keeps u's local methods dormant, as access
+// decides: never for the owner, always under SSOOnly, and under
+// SSOForLinked for a linked user.
+func dormant(mode account.SSOMode, u *access.User) bool {
+	switch {
+	case u.Owner && u.Enabled && u.Role == access.RoleAdmin:
+		return false
+	case mode == account.SSOOnly:
+		return true
+	default:
+		return mode == account.SSOForLinked && !u.OIDC.IsZero()
+	}
 }
 
 func strandedMessage(n int) string {

@@ -79,8 +79,8 @@ func TestRelyingPartyBuiltOncePerOrigins(t *testing.T) {
 			t.Fatalf("passkey begin = %d %s", code, answer)
 		}
 	}
-	if got := builds.Load(); got != 1 {
-		t.Errorf("relying parties built for two ceremonies under one origin set = %d, want 1", got)
+	if got := builds.Load(); got != 0 {
+		t.Errorf("relying parties built for two ceremonies under one origin set = %d, want 0: the one account.New resolved serves both", got)
 	}
 	e.set(func(e *env) {
 		e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://app.nas.example", siteOrigin}})
@@ -88,8 +88,8 @@ func TestRelyingPartyBuiltOncePerOrigins(t *testing.T) {
 	if code, answer := begin(t); code != http.StatusOK {
 		t.Fatalf("passkey begin after the change = %d %s", code, answer)
 	}
-	if got := builds.Load(); got != 2 {
-		t.Errorf("relying parties built after an origin change = %d, want 2", got)
+	if got := builds.Load(); got != 1 {
+		t.Errorf("relying parties built after an origin change = %d, want 1", got)
 	}
 
 	t.Run("a build error turns passkeys off", func(t *testing.T) {

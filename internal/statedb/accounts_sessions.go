@@ -12,8 +12,7 @@ import (
 func sessionRowOf(s *access.Session) sessionRow {
 	return sessionRow{
 		CreatedAt: s.CreatedAt, AuthTime: s.AuthTime, TokenHash: s.TokenHash.Reveal(), AuthMethod: string(s.AuthMethod),
-		Kind: string(s.Kind), UserAgent: s.UserAgent, Label: s.Label, IssuedByKey: s.IssuedByKey,
-		IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap),
+		UserAgent: s.UserAgent, Label: s.Label, IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap), Secure: s.Secure,
 	}
 }
 
@@ -25,9 +24,9 @@ func (r authReader) session(ref access.SessionRef, row *sessionRow) (*access.Ses
 	}
 	return &access.Session{
 		CreatedAt: row.CreatedAt, LastActivity: act.LastActivity, AuthTime: row.AuthTime, ID: ref.ID,
-		TokenHash: access.NewHash(row.TokenHash), AuthMethod: access.Method(row.AuthMethod), Kind: access.SessionKind(row.Kind),
-		UserAgent: row.UserAgent, Label: row.Label, LastIP: act.LastIP, UserID: ref.UserID, IssuedByKey: row.IssuedByKey,
-		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap),
+		TokenHash: access.NewHash(row.TokenHash), AuthMethod: access.Method(row.AuthMethod),
+		UserAgent: row.UserAgent, Label: row.Label, LastIP: act.LastIP, UserID: ref.UserID,
+		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap), Secure: row.Secure,
 	}, nil
 }
 

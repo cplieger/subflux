@@ -4,6 +4,7 @@
 package accounts
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -29,7 +31,7 @@ const (
 	keyOIDCClientID    = "oidc_client_id"
 	keyOIDCSecret      = "oidc_client_secret" //nolint:gosec // G101: a settings key name, not a credential
 	keyOIDCRedirect    = "oidc_redirect_url"  //nolint:gosec // G101: a settings key name, not a credential
-	keyOIDCLabel       = "oidc_label"
+	keyOIDCName        = "oidc_provider_name"
 	keyAutoProvision   = "oidc_auto_provision"
 	keyAllowedGroups   = "oidc_allowed_groups"
 )
@@ -37,8 +39,9 @@ const (
 // callbackPath is the one OIDC redirect path the routes serve.
 const callbackPath = "/api/auth/oidc/callback"
 
-// maxLabelRunes bounds the sign-in button's text.
-const maxLabelRunes = 64
+// maxProviderNameRunes bounds the provider's name, as oidc.Config.Name
+// does.
+const maxProviderNameRunes = 64
 
 const (
 	yes = "true"
@@ -74,16 +77,19 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 		Key: keyOIDCRedirect, Label: "OIDC redirect URL", Kind: formschema.String,
 		Help: "This server's address followed by " + callbackPath + ".",
 	},
-	{Key: keyOIDCLabel, Label: "Sign-in button text", Kind: formschema.String, Default: "Single sign-on"},
+	{
+		Key: keyOIDCName, Label: "OIDC provider name", Kind: formschema.String,
+		Help: "The provider's name as the sign-in screens show it, such as Authelia.",
+	},
 	{Key: keyAutoProvision, Label: "Create accounts on first sign-in", Kind: formschema.Bool, Default: no},
 	{
 		Key: keyAllowedGroups, Label: "Allowed groups", Kind: formschema.StringList,
-		Help: "The groups claim values that may create an account.",
+		Help: "The groups claim values that may sign in by single sign-on while accounts are created on first sign-in.",
 	},
 }}
 
 // SectionKey is the auth section's key in config.yaml; every error path
-// ParseConfig and CheckOrigins answer starts with it.
+// ParseConfig and CheckHosts answer starts with it.
 const SectionKey = "auth"
 
 // Config is the auth section, immutable. Its zero value is the defaults:
@@ -91,7 +97,9 @@ const SectionKey = "auth"
 type Config struct{ p *config }
 
 type config struct {
-	issuer, clientID, secret, redirect, label string
+	issuer, clientID, secret, redirect string
+	// providerName is oidc_provider_name in its RFC 8266 enforced form.
+	providerName string
 	// rpID is the host every passkey origin equals or is a subdomain of;
 	// empty while passkeys are off.
 	rpID          string
@@ -147,7 +155,6 @@ func parse(n *yaml.Node) (*config, []formschema.FieldError) {
 		clientID:      vals.String(keyOIDCClientID),
 		secret:        vals.Secret(keyOIDCSecret),
 		redirect:      vals.String(keyOIDCRedirect),
-		label:         vals.String(keyOIDCLabel),
 		autoProvision: vals.Bool(keyAutoProvision),
 		groups:        vals.StringList(keyAllowedGroups),
 	}
@@ -155,15 +162,16 @@ func parse(n *yaml.Node) (*config, []formschema.FieldError) {
 	errs = append(errs, lerrs...)
 	if c.oidcEnabled {
 		errs = append(errs, c.checkOIDC(refused)...)
+		var msg string
+		if c.providerName, msg = providerName(vals.String(keyOIDCName)); msg != "" {
+			errs = append(errs, formschema.FieldError{Path: keyOIDCName, Message: msg})
+		}
 	}
 	var oerrs []formschema.FieldError
 	c.origins, c.hosts, c.rpID, oerrs = parseOrigins(vals.StringList(keyPasskeyOrigins))
 	errs = append(errs, oerrs...)
 	if c.idle > 0 && c.absolute > 0 && c.absolute < c.idle {
 		errs = append(errs, formschema.FieldError{Path: keyAbsoluteTimeout, Message: "must be at least " + keyIdleTimeout})
-	}
-	if utf8.RuneCountInString(c.label) > maxLabelRunes {
-		errs = append(errs, formschema.FieldError{Path: keyOIDCLabel, Message: fmt.Sprintf("must be at most %d characters", maxLabelRunes)})
 	}
 	if c.autoProvision && len(c.groups) == 0 {
 		errs = append(errs, formschema.FieldError{Path: keyAutoProvision, Message: "needs at least one " + keyAllowedGroups + " entry, or every identity the provider signs in gets an account"})
@@ -214,11 +222,35 @@ func (c *config) checkOIDC(refused map[string]bool) []formschema.FieldError {
 	return errs
 }
 
+// providerName is oidc_provider_name's enforced form, or the message that
+// refuses it: oidc.Config.Name's rule, access.NormalizeDisplayName at 64
+// code points (RFC 8266's Nickname profile). The message names the rule,
+// never the value.
+func providerName(raw string) (name, msg string) {
+	name, err := access.NormalizeDisplayName(raw, maxProviderNameRunes)
+	switch {
+	case errors.Is(err, access.ErrDisplayNameEmpty):
+		return "", "required while " + keyOIDCEnabled + " is true"
+	case errors.Is(err, access.ErrDisplayNameTooLong):
+		return "", fmt.Sprintf("must be at most %d characters", maxProviderNameRunes)
+	case err != nil:
+		return "", "must be a name RFC 8266 allows: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector"
+	}
+	return name, ""
+}
+
+// redirectURL is the redirect's rule: settingURL's, then https, since a
+// single sign-on callback never completes over plain http, loopback
+// included, and the callback path.
 func redirectURL(raw string) string {
 	if msg := settingURL(raw, false); msg != "" {
 		return msg
 	}
-	if u, _ := url.Parse(raw); u.Path != callbackPath {
+	u, _ := url.Parse(raw)
+	switch {
+	case u.Scheme != "https":
+		return "must use https: single sign-on never completes over plain http, loopback included"
+	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}
 	return ""
@@ -265,9 +297,6 @@ func loopbackHost(host string) bool {
 // BypassEnabled reports c's disable_auth; the bypass reads it only from
 // Deps.Boot.
 func BypassEnabled(c Config) bool { return c.get().disableAuth }
-
-// OIDCLabel is the single sign-on button's text.
-func (c Config) OIDCLabel() string { return c.get().label }
 
 // loggedField is one record field the security log carries verbatim, its
 // source key and the byte bound its Detail needs.

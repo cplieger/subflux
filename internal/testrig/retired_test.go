@@ -11,7 +11,7 @@ import (
 var retiredModules = []struct{ module, until string }{
 	{"github.com/cplieger/auth/v6", ""},
 	{"github.com/cplieger/go/wiregen", ""},
-	{"github.com/cplieger/go/sse", "AP-1"},
+	{"github.com/cplieger/go/sse", ""},
 	{"github.com/evanw/esbuild", "WC-1"},
 }
 

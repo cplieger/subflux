@@ -7,11 +7,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
-const msgOrigin = "must be an https origin with a domain host and no path, such as https://subflux.example, or http://localhost with an optional port"
+const msgOrigin = "must be an https origin with a domain host and no path, such as https://subflux.example or https://localhost:8374"
 
 // parseOrigins reads passkey_origins: each entry an origin passkeys run at,
 // and together one relying party, the host every other host equals or is a
@@ -44,23 +45,23 @@ func parseOrigins(entries []string) (origins, hosts []string, rpID string, errs 
 // passes the logged-value rule as soon as the entry parses as a URL, before
 // the origin rules, since that host may become the RP ID the security log
 // records.
-func parseOrigin(entry string) (o webauthn.Origin, msg string) {
+func parseOrigin(entry string) (o access.Origin, msg string) {
 	u, err := url.Parse(entry)
 	if err != nil {
-		return webauthn.Origin{}, msgOrigin
+		return access.Origin{}, msgOrigin
 	}
 	if msg = checkLogged(u.Hostname(), hostBound); msg != "" {
-		return webauthn.Origin{}, msg
+		return access.Origin{}, msg
 	}
-	o, err = webauthn.ParseOrigin(entry)
+	o, err = access.ParseOrigin(entry)
 	if err != nil {
-		return webauthn.Origin{}, msgOrigin
+		return access.Origin{}, msgOrigin
 	}
 	if _, err := netip.ParseAddr(o.Host()); err == nil {
-		return webauthn.Origin{}, "must name a domain host: passkeys never run at an IP address"
+		return access.Origin{}, "must name a domain host: passkeys never run at an IP address"
 	}
-	if strings.HasPrefix(o.String(), "http:") && o.Host() != "localhost" {
-		return webauthn.Origin{}, "must use https: plain http runs passkeys only at localhost"
+	if o.Scheme() == "http" {
+		return access.Origin{}, "must use https: passkeys never run over plain http, localhost included"
 	}
 	return o, ""
 }
@@ -76,17 +77,20 @@ func sharedHost(hosts []string) (string, bool) {
 	return "", false
 }
 
-// CheckOrigins refuses each passkey origin whose host is outside a non-empty
+// CheckHosts refuses each passkey origin whose host is outside a non-empty
 // allowedHosts, which holds httpserver.CanonicalHost forms (an origin's host
 // is already one: lowercase, no port, never an IP), with paths at
-// auth.passkey_origins[i], so the host gate never refuses a page passkeys run
-// on. settings runs it once both sections parse, at Load and on every Save.
-func CheckOrigins(c Config, allowedHosts []string) []formschema.FieldError {
+// auth.passkey_origins[i], and, while OIDC is on, a redirect URL whose host
+// is outside it, at auth.oidc_redirect_url, so the host gate never refuses a
+// page passkeys run on or the single sign-on callback. settings runs it once
+// both sections parse, at Load and on every Save.
+func CheckHosts(c Config, allowedHosts []string) []formschema.FieldError {
 	if len(allowedHosts) == 0 {
 		return nil
 	}
+	cfg := c.get()
 	var errs []formschema.FieldError
-	for i, h := range c.get().hosts {
+	for i, h := range cfg.hosts {
 		if !slices.Contains(allowedHosts, h) {
 			errs = append(errs, formschema.FieldError{
 				Path:    fmt.Sprintf("%s.%s[%d]", SectionKey, keyPasskeyOrigins, i),
@@ -94,5 +98,26 @@ func CheckOrigins(c Config, allowedHosts []string) []formschema.FieldError {
 			})
 		}
 	}
+	if h := callbackHost(cfg.redirect); cfg.oidcEnabled && !slices.Contains(allowedHosts, h) {
+		errs = append(errs, formschema.FieldError{
+			Path:    SectionKey + "." + keyOIDCRedirect,
+			Message: "its host " + h + " must be listed in server.allowed_hosts",
+		})
+	}
 	return errs
+}
+
+// callbackHost is the host of redirect, which redirectURL accepted, in
+// httpserver.CanonicalHost's form: lowercase, no port, brackets or
+// trailing dot, and an IP in its canonical spelling.
+func callbackHost(redirect string) string {
+	u, err := url.Parse(redirect)
+	if err != nil {
+		return ""
+	}
+	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip, err := netip.ParseAddr(h); err == nil {
+		return ip.Unmap().String()
+	}
+	return h
 }

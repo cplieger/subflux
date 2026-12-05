@@ -2,16 +2,21 @@ package accounts
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/access/oidc"
 )
 
 const siteCallback = siteOrigin + callbackPath
@@ -85,6 +90,12 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	st, e, idp, disc := oidcSite(t, accesstest.IdPOptions{})
 	clock := &fakeClock{at: time.Unix(1_000_000, 0)}
 	st.s.oidc.now = clock.now
+	// account.New built the provider at compose; a renamed provider makes
+	// the next resolution rebuild it, so discovery is counted from here.
+	retried := map[string]any{keyOIDCName: "Retried IdP"}
+	e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, retried) })
+	base := disc.count()
+	calls := func() int { return disc.count() - base }
 	unavailable := func(t *testing.T, peer string) {
 		t.Helper()
 		b := newBrowser(t, siteOrigin, peer)
@@ -95,7 +106,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	}
 	disc.set(true)
 	unavailable(t, "192.0.2.10")
-	if got := disc.count(); got != 1 {
+	if got := calls(); got != 1 {
 		t.Fatalf("discovery calls after a failed start = %d, want 1", got)
 	}
 
@@ -108,7 +119,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	wg.Wait()
 	disc.set(false)
 	unavailable(t, "192.0.2.12")
-	if got := disc.count(); got != 1 {
+	if got := calls(); got != 1 {
 		t.Errorf("discovery calls within %s of a failure = %d, want 1", oidcRetry, got)
 	}
 
@@ -117,18 +128,17 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 	if code, loc := b.signInOIDC(t, st, idp); code != http.StatusFound || loc != "/" || !hasSession(b) {
 		t.Errorf("sign-in after recovery = %d %q, session %v; want a signed-in redirect to /", code, loc, hasSession(b))
 	}
-	if got := disc.count(); got != 2 {
+	if got := calls(); got != 2 {
 		t.Errorf("discovery calls after recovery = %d, want 2", got)
 	}
 
 	t.Run("an unchanged configuration reuses the provider", func(t *testing.T) {
-		label := map[string]any{keyOIDCLabel: "Sign in with the IdP"}
-		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, label) })
+		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, retried) })
 		if code, _ := newBrowser(t, siteOrigin, "192.0.2.14").startSignIn(t, st); code != http.StatusFound {
 			t.Fatalf("start = %d, want 302", code)
 		}
-		if got := disc.count(); got != 2 {
-			t.Errorf("discovery calls = %d, want 2: a label change rebuilt the provider", got)
+		if got := calls(); got != 2 {
+			t.Errorf("discovery calls = %d, want 2: an unchanged configuration rebuilt the provider", got)
 		}
 	})
 	t.Run("a changed OIDC field rebuilds it", func(t *testing.T) {
@@ -137,7 +147,7 @@ func TestOIDCProviderRetriesWithoutCaching(t *testing.T) {
 		if code != http.StatusFound || !strings.Contains(loc, url.QueryEscape("https://nas.example:8443"+callbackPath)) {
 			t.Fatalf("start = %d %q, want a redirect naming the new redirect URL", code, loc)
 		}
-		if got := disc.count(); got != 3 {
+		if got := calls(); got != 3 {
 			t.Errorf("discovery calls = %d, want 3", got)
 		}
 	})
@@ -257,5 +267,201 @@ func TestOIDCRefusesRedirects(t *testing.T) {
 	}
 	if n := rt.count(); n != 0 {
 		t.Errorf("the redirect target got %d requests, want 0: the token call followed the redirect", n)
+	}
+}
+
+func TestOIDCSetsTheStoredModeForLinked(t *testing.T) {
+	t.Run("the first provider built stores SSOForLinked", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		if code, _ := newBrowser(t, siteOrigin, "192.0.2.30").startSignIn(t, st); code != http.StatusFound {
+			t.Fatalf("start = %d, want 302", code)
+		}
+		if mode, set, err := store.SSOMode(t.Context()); err != nil || !set || mode != account.SSOForLinked {
+			t.Errorf("stored mode %v set %v, %v; want SSOForLinked set", mode, set, err)
+		}
+	})
+	t.Run("an owner's stored SSOAlongside stays", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		if err := store.SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		if st.s.currentOIDC(t.Context()) == nil {
+			t.Fatal("no provider with a mode stored")
+		}
+		if mode, set, err := store.SSOMode(t.Context()); err != nil || !set || mode != account.SSOAlongside {
+			t.Errorf("stored mode %v set %v, %v; want the owner's SSOAlongside kept", mode, set, err)
+		}
+	})
+	t.Run("no operation gets the provider while the mode is being stored", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := &modeStore{MemStore: accesstest.NewMemStore(), entered: make(chan struct{}), release: make(chan struct{})}
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		first := make(chan *oidc.Provider, 1)
+		go func() { first <- st.s.currentOIDC(t.Context()) }()
+		<-store.entered
+		if p := st.s.currentOIDC(t.Context()); p != nil {
+			t.Error("an operation got the provider while MigrateSSO had not committed")
+		}
+		close(store.release)
+		if p := <-first; p == nil {
+			t.Fatal("the migrating resolution got no provider once MigrateSSO committed")
+		}
+		if st.s.currentOIDC(t.Context()) == nil {
+			t.Error("no provider after the mode was stored")
+		}
+	})
+	t.Run("a failed SetSSOMode admits no provider and runs again", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := &modeStore{MemStore: accesstest.NewMemStore(), fail: errors.New("disk full")}
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		if st.s.currentOIDC(t.Context()) != nil {
+			t.Error("a provider was admitted after SetSSOMode failed")
+		}
+		if _, set, _ := store.SSOMode(t.Context()); set {
+			t.Error("a mode is stored after SetSSOMode failed")
+		}
+		store.mu.Lock()
+		store.fail = nil
+		store.mu.Unlock()
+		if st.s.currentOIDC(t.Context()) == nil {
+			t.Error("no provider once SetSSOMode works again")
+		}
+		if mode, set, err := store.SSOMode(t.Context()); err != nil || !set || mode != account.SSOForLinked {
+			t.Errorf("stored mode %v set %v, %v; want SSOForLinked once the retry commits", mode, set, err)
+		}
+	})
+	t.Run("no provider stores no mode", func(t *testing.T) {
+		store := accesstest.NewMemStore()
+		st := newSite(t, newEnv(), store, nil)
+		createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
+		if _, set, err := store.SSOMode(t.Context()); err != nil || set {
+			t.Errorf("stored mode set %v, %v; want none while single sign-on is off", set, err)
+		}
+	})
+}
+
+// modeStore is a MemStore whose SetSSOMode fails with fail, or signals
+// entered and waits for release when those are set.
+type modeStore struct {
+	*accesstest.MemStore
+	fail    error
+	entered chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+}
+
+func (m *modeStore) Update(ctx context.Context, fn func(account.Tx) error) error {
+	return m.MemStore.Update(ctx, func(tx account.Tx) error { return fn(&modeTx{Tx: tx, m: m}) })
+}
+
+type modeTx struct {
+	account.Tx
+	m *modeStore
+}
+
+func (t *modeTx) SetSSOMode(ctx context.Context, mode account.SSOMode) error {
+	t.m.mu.Lock()
+	fail := t.m.fail
+	t.m.mu.Unlock()
+	if fail != nil {
+		return fail
+	}
+	if t.m.entered != nil {
+		close(t.m.entered)
+		<-t.m.release
+	}
+	return t.Tx.SetSSOMode(ctx, mode)
+}
+
+// heldDiscovery is an IdP transport that holds every discovery request
+// until release closes, counting them.
+type heldDiscovery struct {
+	next    http.RoundTripper
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (h *heldDiscovery) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, "/.well-known/openid-configuration") {
+		h.calls.Add(1)
+		select {
+		case <-h.release:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
+	return h.next.RoundTrip(r)
+}
+
+// TestStartupRunsNoDiscovery pins decision D3: building the service, whose
+// account.New resolves both methods while marking the owner, never waits on
+// the identity provider's discovery.
+func TestStartupRunsNoDiscovery(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+	held := &heldDiscovery{next: idp.Client().Transport, release: make(chan struct{})}
+	defer close(held.release)
+	e := newEnv()
+	e.auth = oidcSection(t, idp, siteCallback, nil)
+	store := accesstest.NewMemStore()
+	now := time.Now()
+	if err := store.CreateUser(t.Context(), &access.User{Username: "admin", Role: access.RoleAdmin, Enabled: true, WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	built := make(chan error, 1)
+	go func() {
+		d := e.deps()
+		d.OIDC = &http.Client{Transport: held, Timeout: time.Minute}
+		s, err := compose(context.Background(), &d, store)
+		if err == nil {
+			t.Cleanup(func() { _ = s.shutdown(context.Background()) })
+		}
+		built <- err
+	}()
+	select {
+	case err := <-built:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("building the service waited on the held discovery")
+	}
+	if n := held.calls.Load(); n != 0 {
+		t.Errorf("building the service made %d discovery requests, want none", n)
+	}
+	if u, _, _ := store.UserByUsername(t.Context(), "admin"); u == nil || !u.Owner {
+		t.Error("account.New did not mark the owner")
+	}
+}
+
+// TestOIDCDiscoveryCancelled pins that a discovery the caller cancelled is
+// not kept as a failure: the next caller builds at once, within oidcRetry.
+func TestOIDCDiscoveryCancelled(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+	disc := &discovery{next: idp.Client().Transport}
+	clock := &fakeClock{at: time.Unix(1_000_000, 0)}
+	o := &oidcProviders{
+		flows: access.NewEphemeralSealer(), client: &http.Client{Transport: disc, Timeout: 5 * time.Second},
+		logger: slog.New(slog.DiscardHandler), now: clock.now,
+	}
+	c := oidcSection(t, idp, siteCallback, linkOnly)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if p := o.get(cancelled, c); p != nil {
+		t.Fatal("a cancelled discovery built a provider")
+	}
+	if p := o.get(t.Context(), c); p == nil {
+		t.Error("the next caller after a cancelled discovery got no provider, want one built at once")
 	}
 }

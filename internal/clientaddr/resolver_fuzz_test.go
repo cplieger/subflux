@@ -35,7 +35,7 @@ func FuzzLocal_untrustedHeadersNeverLocalize(f *testing.F) {
 		if c.IP() != peer || c.Via == access.ViaProxy {
 			t.Fatalf("Client = %+v, want the peer %v unproxied", c, peer)
 		}
-		if Local(c, noForwarder) {
+		if local(c, noForwarder) {
 			t.Fatalf("public peer %v with headers %q %q %q is local", peer, xff, realIP, forwarded)
 		}
 	})

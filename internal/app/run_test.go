@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/importer"
@@ -988,6 +989,56 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 			t.Errorf("setup-token over the socket = %+v, %v; want a token", reply, err)
 		}
 	})
+}
+
+// TestSocketCreateUserRefusesNoPassword pins create-user over the socket
+// with the password omitted or empty: password_rejected and nothing
+// stored, so the same name then creates the owner.
+func TestSocketCreateUserRefusesNoPassword(t *testing.T) {
+	b := boot(t, "", nil)
+	for name, body := range map[string]string{
+		"omitted": `{"command":"create-user","username":"alice","role":"admin"}`,
+		"empty":   `{"command":"create-user","username":"alice","role":"admin","password":""}`,
+	} {
+		if status, code := postRaw(t, b.paths.Socket, body); status != http.StatusBadRequest || code != "password_rejected" {
+			t.Errorf("create-user with the password %s = %d %s; want 400 password_rejected", name, status, code)
+		}
+	}
+	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
+		Command: adminsock.CreateUser, Username: "alice", Role: "admin", Password: "correct horse battery staple 42",
+	}); err != nil {
+		t.Fatalf("the same name with a password: %v; want the owner created", err)
+	}
+	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
+		Command: adminsock.CreateUser, Username: "bob", Password: "correct horse battery staple 42",
+	}); err != nil {
+		t.Errorf("a regular account beside alice: %v; want alice the owner", err)
+	}
+}
+
+// postRaw POSTs body, as written, to the admin socket at path and answers
+// the status and the refusal's code.
+func postRaw(t *testing.T, path, body string) (int, string) {
+	t.Helper()
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		},
+	}}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var e adminsock.Error
+	_ = json.NewDecoder(resp.Body).Decode(&e)
+	return resp.StatusCode, e.Code
 }
 
 func TestBootRaisesAuthDisabled(t *testing.T) {

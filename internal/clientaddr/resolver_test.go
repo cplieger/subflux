@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/httpserver/v2"
 )
 
@@ -30,6 +31,11 @@ func request(remote string, header ...string) *http.Request {
 
 // noForwarder is a host with no forwarders.
 func noForwarder(netip.Addr) bool { return false }
+
+// local is the locality rule access applies to a resolved client.
+func local(c access.ClientAddr, forwarder func(netip.Addr) bool) bool {
+	return account.Locality{Forwarder: forwarder}.Local(c)
+}
 
 func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 	r := New(listedProxy)
@@ -63,8 +69,8 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Local(r.Client(c.req), noForwarder); got != c.local {
-				t.Errorf("Local(Client) = %v, want %v (client %+v)", got, c.local, r.Client(c.req))
+			if got := local(r.Client(c.req), noForwarder); got != c.local {
+				t.Errorf("local(Client) = %v, want %v (client %+v)", got, c.local, r.Client(c.req))
 			}
 		})
 	}
@@ -76,12 +82,12 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 			{Peer: loop, Via: access.ViaProxyNoClient},
 			{Peer: loop, Via: access.ViaUntrustedForwarding},
 		} {
-			if Local(c, noForwarder) {
-				t.Errorf("Local(%+v) = true, want false", c)
+			if local(c, noForwarder) {
+				t.Errorf("local(%+v) = true, want false", c)
 			}
 		}
-		if !Local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, noForwarder) {
-			t.Error("Local(a direct loopback peer) = false, want true")
+		if !local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, noForwarder) {
+			t.Error("local(a direct loopback peer) = false, want true")
 		}
 	})
 	t.Run("a direct peer that is a forwarder is not local", func(t *testing.T) {
@@ -91,11 +97,11 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 			asked = append(asked, a)
 			return a == gateway
 		}
-		if Local(r.Client(request("172.17.0.1:5000")), forwarder) {
-			t.Error("Local(the host's bridge gateway) = true, want false")
+		if local(r.Client(request("172.17.0.1:5000")), forwarder) {
+			t.Error("local(the host's bridge gateway) = true, want false")
 		}
-		if !Local(r.Client(request("192.168.1.5:5000")), forwarder) {
-			t.Error("Local(a private peer that is no forwarder) = false, want true")
+		if !local(r.Client(request("192.168.1.5:5000")), forwarder) {
+			t.Error("local(a private peer that is no forwarder) = false, want true")
 		}
 		if want := []netip.Addr{gateway, netip.MustParseAddr("192.168.1.5")}; !slices.Equal(asked, want) {
 			t.Errorf("forwarder asked %v, want %v", asked, want)
@@ -106,7 +112,7 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 		noIfaces := httpserver.WithInterfaceAddrs(func() ([]httpserver.InterfaceAddrs, error) { return nil, nil })
 		direct := access.ClientAddr{Peer: netip.MustParseAddr("192.168.1.5"), Via: access.ViaDirect}
 		failed := httpserver.NewForwarderCheck(httpserver.WithRouteFiles(filepath.Join(t.TempDir(), "absent"), ""), noIfaces, quiet)
-		if Local(direct, failed.IsForwarder) {
+		if local(direct, failed.IsForwarder) {
 			t.Error("Local with an unreadable route table = true, want false")
 		}
 		routes := filepath.Join(t.TempDir(), "route")
@@ -115,19 +121,19 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 			t.Fatal(err)
 		}
 		read := httpserver.NewForwarderCheck(httpserver.WithRouteFiles(routes, filepath.Join(t.TempDir(), "absent6")), noIfaces, quiet)
-		if !Local(direct, read.IsForwarder) {
+		if !local(direct, read.IsForwarder) {
 			t.Error("Local with a readable host that forwards nothing = false, want true")
 		}
 	})
 	t.Run("a nil forwarder makes no client local", func(t *testing.T) {
-		if Local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, nil) {
-			t.Error("Local(direct loopback, nil) = true, want false")
+		if local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, nil) {
+			t.Error("local(direct loopback, nil) = true, want false")
 		}
 	})
 	t.Run("the zero resolver trusts no proxy", func(t *testing.T) {
 		var zero Resolver
 		c := zero.Client(request(proxyAddr+":443", "X-Forwarded-For", "192.168.1.9"))
-		if c.Via != access.ViaUntrustedForwarding || Local(c, noForwarder) {
+		if c.Via != access.ViaUntrustedForwarding || local(c, noForwarder) {
 			t.Errorf("zero resolver: %+v, want an untrusted forwarding, non-local client", c)
 		}
 	})
@@ -197,7 +203,8 @@ func TestHTTPSPredicate(t *testing.T) {
 		{"TLS connection", tlsReq, true},
 		{"plain connection", request("203.0.113.7:5000"), false},
 		{"listed peer forwarding https", request(proxyAddr+":80", "X-Forwarded-Proto", "https"), true},
-		{"listed peer forwarding HTTPS first", request(proxyAddr+":80", "X-Forwarded-Proto", " HTTPS , http"), true},
+		{"listed peer forwarding HTTPS in any case", request(proxyAddr+":80", "X-Forwarded-Proto", " HTTPS "), true},
+		{"listed peer forwarding a list starting https", request(proxyAddr+":80", "X-Forwarded-Proto", "https, http"), false},
 		{"listed peer forwarding http first", request(proxyAddr+":80", "X-Forwarded-Proto", "http, https"), false},
 		{"listed peer's first header field counts", request(proxyAddr+":80", "X-Forwarded-Proto", "http", "X-Forwarded-Proto", "https"), false},
 		{"listed peer forwarding nothing", request(proxyAddr + ":80"), false},

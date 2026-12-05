@@ -18,7 +18,9 @@ A file that does not load starts subflux with the errors shown on the web page a
 
 ## First start
 
-Every first start runs one guided flow. You create the admin account, walk the setup wizard and can then add a passkey. The wizard steps are Sonarr and Radarr, media roots, subtitle sites, languages, search and post-processing. Creating the admin account from another network, through a reverse proxy, or at any host name rather than an IP address, asks for a setup token from `subflux setup-token`, as [Security](hardening.md#the-first-admin-account) explains.
+At the first start, create the admin account with `subflux create-user <name> --role admin`, as [Security](hardening.md#the-first-admin-account) explains. This build serves no setup page or wizard, so write the settings below into `config.yaml`.
+
+Once the web interface returns, the first start runs a guided setup:
 
 - From scratch, every step is prefilled with defaults.
 - With a `config.yaml` you wrote, every step the file already answers is prefilled and collapsed. Saved secrets show as present without their values. A fully valid file goes straight to a review screen with a **Finish** button, and collapsed steps stay open for review before you finish.
@@ -144,20 +146,20 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `auth.password_login` | `true` | Password sign-in. A save that would leave a user with no way to sign in, such as turning this off while an admin has only a password, is refused |
+| `auth.password_login` | `true` | Password sign-in. While it is off, only a temporary password from `subflux temporary-password` signs in by password. A save that would leave a user with no way to sign in, such as turning this off while an admin has only a password, is refused |
 | `auth.session_idle_timeout` | `24h` | Sign a session out after this long without use, from `5m` to 30 days |
 | `auth.session_absolute_timeout` | `168h` | Sign a session out after this long in any case, from the idle timeout to 90 days |
 | `auth.check_breached_passwords` | `false` | Refuse a new password found in known data breaches. When the check cannot be reached, the password is accepted |
 | `auth.disable_auth` | `false` | Turn login off and treat every request as an admin. Read only at start: edit `config.yaml` and restart, since a settings save cannot change it |
-| `auth.passkey_origins` | `[]` | The addresses passkeys sign in from, such as `https://subflux.example.com`: each an `https` origin with a host name, or `http://localhost` with an optional port, and no path. Empty turns passkeys off. See [Security](hardening.md#passkeys) |
-| `auth.oidc_enabled` | `false` | Single sign-on through an OIDC provider |
+| `auth.passkey_origins` | `[]` | The addresses passkeys sign in from, such as `https://subflux.example.com`: each an `https` origin with a host name, `https://localhost` included, and no path. Passkeys never run over plain `http`, so an `http` entry is refused. Empty turns passkeys off. See [Security](hardening.md#passkeys) |
+| `auth.oidc_enabled` | `false` | Single sign-on through an OIDC provider. Once a provider is set up, an account linked to it signs in only by single sign-on, except the owner, which keeps its password and passkeys |
 | `auth.oidc_issuer` | _(unset)_ | The provider's issuer URL, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes. subflux follows no redirect from the provider, so give its final address |
 | `auth.oidc_client_id` | _(unset)_ | The client ID the provider gave subflux. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_client_secret` | _(unset)_ | The client secret. Required while `oidc_enabled` is on |
-| `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes |
-| `auth.oidc_label` | `Single sign-on` | The sign-in button's text, at most 64 characters |
-| `auth.oidc_auto_provision` | `false` | Create an account at a person's first OIDC sign-in, when their `groups` claim holds one of `oidc_allowed_groups`. Without it, an OIDC identity signs in only once it is linked to an existing account |
-| `auth.oidc_allowed_groups` | `[]` | The `groups` claim values that may create an account. Required while `oidc_auto_provision` is on |
+| `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` only: single sign-on never completes over plain `http`, a loopback address included. With `server.allowed_hosts` set, its host must be listed there too. Required while `oidc_enabled` is on, at most 255 bytes |
+| `auth.oidc_provider_name` | _(unset)_ | The provider's name as the sign-in screens show it, such as `Authelia`. Required while `oidc_enabled` is on, at most 64 characters. It follows RFC 8266's rules for names people read: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector |
+| `auth.oidc_auto_provision` | `false` | Create an account at a person's first OIDC sign-in. While it is on, every OIDC sign-in, link and step-up also needs a `groups` claim that holds one of `oidc_allowed_groups`. Without it, an OIDC identity signs in only once it is linked to an existing account |
+| `auth.oidc_allowed_groups` | `[]` | The `groups` claim values that may sign in by OIDC while `oidc_auto_provision` is on. Required while `oidc_auto_provision` is on |
 
 ### `backup`
 
@@ -191,11 +193,10 @@ The other commands ask the running server to act, through a socket only processe
 
 | Command | What it does |
 | --- | --- |
-| `reset-password <user>` | Sets a new password, read twice from the terminal or once from piped input, and signs the user out everywhere: their sessions and API keys are revoked and their sign-in locks cleared |
-| `recovery-link <user>` | Prints a `/recover#<token>` link, valid for 15 minutes, that lets the user set a new password. Open it at subflux's own address |
-| `create-user <user> [--role admin\|user]` | Creates a user, `user` by default, with a password read as `reset-password` reads one |
+| `temporary-password <user>` | Prints a temporary password alone on stdout, and on stderr when it expires and how the user spends it. It is valid for 24 hours and for one sign-in, after which the user sets a password or passkey of their own; it signs the user out everywhere: their password is cleared, their sessions and API keys are revoked and their sign-in locks cleared. For an account the SSO mode keeps on single sign-on, the user instead signs in at the identity provider and links the account with its name and this password, and their own password is kept. When password sign-in is off, or single sign-on is the only way in for everyone but the owner, stderr says to use the password over HTTPS, since sent over plain HTTP it can be spent without signing in. A linked account that signs in only by single sign-on is refused with `sso_linked`, and while single sign-on is on before its mode is first stored, every linked account but the owner's is. A disabled account is refused with `forbidden` (`account_disabled`) before any other check, and so is the first admin while it is not yet the owner (`first_owner_pending`). When no sign-in could spend the password, it is refused with `no_recovery_method` before anything is cleared: with password sign-in off and no `auth.passkey_origins`, run `enable-password-login` or list an HTTPS origin first; for an account kept on single sign-on, turn `auth.oidc_enabled` on, turn `auth.oidc_auto_provision` off, since a sign-in it provisions makes a new account instead of linking this one, and make sure the identity provider answers when the command runs; with config.yaml's auth section failing to load, repair it first for a linked account. This build serves no sign-in page, so stderr also says the password is spent at a build that serves one |
+| `create-user <user> [--role admin\|user]` | Creates a user, `user` by default, with a password read twice from the terminal or once from piped input. While no owner exists, such as on a new or reset database, it creates only one admin, which becomes the owner, and refuses with `forbidden` a regular user (`first_account_admin`), an admin while `auth.password_login` is off (`first_owner_needs_password_login`: run `enable-password-login` first) or while config.yaml's auth section fails to load (`first_owner_needs_auth_settings`: repair it first), and a second admin while the first is being made the owner (`first_owner_pending`). If that first admin was stored but not made the owner, because the command failed or subflux stopped, restart subflux: the start makes it the owner. An empty password is refused with `password_rejected` |
 | `create-key <user> --label <text> [--scope <scope>]...` | Creates an API key for the user and prints it once. The label is required and must differ from the label of every unexpired key the user holds. Each `--scope` is one of `read`, `operate`, `admin`, `manage_users` and `create_keys`; with none, the key has the user's full access |
-| `setup-token` | Prints a one-time setup token, valid for 24 hours, while no account exists; a new one voids the last |
+| `setup-token` | Prints a one-time setup token, valid for 24 hours, while no account exists; a new one voids the last. This build serves no setup page that accepts it: create the first account with `create-user` |
 | `enable-password-login` | Saves `auth.password_login: true` into the settings in force, for when no other sign-in method works. It prints the errors instead when the file would still not load, and changes nothing when there is no `config.yaml`, since password sign-in is then already on |
 | `store [--verify [--repair]]` | Prints the database's counts and sizes, as [Database maintenance](database-maintenance.md#inspecting-the-database) describes |
 

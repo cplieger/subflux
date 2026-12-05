@@ -33,10 +33,12 @@ func mustCreateUser(t *testing.T, a *AccountStore, name string) *access.User {
 	return u
 }
 
+// testSession is a session over HTTPS, so only the timeouts and caps a test
+// sets bound it.
 func testSession(userID int64, id string, last time.Time) *access.Session {
 	return &access.Session{
 		CreatedAt: accountsAt, LastActivity: last, AuthTime: accountsAt, ID: id, TokenHash: access.NewHash("session-" + id),
-		AuthMethod: access.MethodPassword, UserID: userID,
+		AuthMethod: access.MethodPassword, UserID: userID, Secure: true,
 	}
 }
 
@@ -71,7 +73,7 @@ func TestConsumeExpiredTokenAnswersNotFound(t *testing.T) {
 		{"expiring after now", now.Add(time.Nanosecond), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tok := testToken("consume-"+tc.name, access.PurposeRecovery, tc.expires)
+			tok := testToken("consume-"+tc.name, access.PurposeSetup, tc.expires)
 			mustCreateToken(t, a, tok)
 			got, found, err := a.ConsumeOneTimeToken(t.Context(), tok.Hash, now)
 			if err != nil || found != tc.found {
@@ -93,9 +95,9 @@ func TestLiveOneTimeTokens(t *testing.T) {
 	// Equal-length texts, as every stored token hash is: hex SHA-256.
 	invite := testToken("hash-b", access.PurposeInvite, now.Add(time.Hour))
 	invite.IssuedByKey = 7
-	recovery := testToken("hash-a", access.PurposeRecovery, now.Add(time.Hour))
+	setup := testToken("hash-a", access.PurposeSetup, now.Add(time.Hour))
 	for _, tok := range []access.OneTimeToken{
-		invite, recovery,
+		invite, setup,
 		testToken("hash-c", access.PurposeInvite, now.Add(-time.Hour)),
 		testToken("hash-d", access.PurposeInvite, now),
 	} {
@@ -109,7 +111,7 @@ func TestLiveOneTimeTokens(t *testing.T) {
 		return out
 	}
 	t.Run("both purposes in hash order", func(t *testing.T) {
-		got, err := a.LiveOneTimeTokens(t.Context(), []access.TokenPurpose{access.PurposeInvite, access.PurposeRecovery}, now)
+		got, err := a.LiveOneTimeTokens(t.Context(), []access.TokenPurpose{access.PurposeInvite, access.PurposeSetup}, now)
 		if err != nil || !slices.Equal(hashes(got), []string{"hash-a", "hash-b"}) {
 			t.Fatalf("LiveOneTimeTokens = %v, %v; want [hash-a hash-b]", hashes(got), err)
 		}
@@ -118,9 +120,9 @@ func TestLiveOneTimeTokens(t *testing.T) {
 		}
 	})
 	t.Run("a purposes filter", func(t *testing.T) {
-		got, err := a.LiveOneTimeTokens(t.Context(), []access.TokenPurpose{access.PurposeRecovery}, now)
+		got, err := a.LiveOneTimeTokens(t.Context(), []access.TokenPurpose{access.PurposeSetup}, now)
 		if err != nil || !slices.Equal(hashes(got), []string{"hash-a"}) {
-			t.Errorf("LiveOneTimeTokens([recovery]) = %v, %v; want [hash-a]", hashes(got), err)
+			t.Errorf("LiveOneTimeTokens([setup]) = %v, %v; want [hash-a]", hashes(got), err)
 		}
 	})
 }
@@ -231,6 +233,22 @@ func TestCleanupHonoursSessionCaps(t *testing.T) {
 	}
 	if _, ok := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "uncapped"}); !ok {
 		t.Error("the uncapped session was deleted")
+	}
+}
+
+func TestCleanupEndsPlainSessionsSooner(t *testing.T) {
+	s, a := newAccounts(t)
+	u := mustCreateUser(t, a, "ada")
+	plain := testSession(u.ID, "plain", accountsAt)
+	plain.Secure = false
+	mustCreateSession(t, a, plain)
+	mustCreateSession(t, a, testSession(u.ID, "secure", accountsAt))
+	refs, err := a.CleanupExpiredSessions(t.Context(), accountsAt.Add(access.PlainSessionIdle+time.Minute), cleanupTimeouts, 10)
+	if err != nil || !slices.Equal(refs, []access.SessionRef{{UserID: u.ID, ID: "plain"}}) {
+		t.Fatalf("CleanupExpiredSessions = %v, %v; want the plain session alone", refs, err)
+	}
+	if row, ok := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "secure"}); !ok || !row.Secure {
+		t.Errorf("the secure session is gone or stored plain: %+v, %v", row, ok)
 	}
 }
 
@@ -441,7 +459,7 @@ func TestCreateNeverOverwrites(t *testing.T) {
 	tok := testToken("dup", access.PurposeInvite, accountsAt.Add(time.Hour))
 	mustCreateToken(t, a, tok)
 	again := tok
-	again.Purpose = access.PurposeRecovery
+	again.Purpose = access.PurposeSetup
 	if err := a.CreateOneTimeToken(ctx, again); err == nil {
 		t.Error("a second token of the same hash was stored")
 	}
@@ -661,11 +679,11 @@ func TestCorruptTokenRowHidesHash(t *testing.T) {
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	const hash = "secret-token-hash-text"
-	mustCreateToken(t, s.Accounts(), testToken(hash, access.PurposeRecovery, accountsAt.Add(time.Hour)))
+	mustCreateToken(t, s.Accounts(), testToken(hash, access.PurposeSetup, accountsAt.Add(time.Hour)))
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	corruptStored(t, path, `"purpose":"recovery"`, `"purpose":9recovery"`)
+	corruptStored(t, path, `"purpose":"setup"`, `"purpose":9setup"`)
 	rec := capture.Default(t)
 	s = mustOpen(t, path, productionConfig())
 	_, _, err := s.Accounts().OneTimeTokenByHash(t.Context(), access.NewHash(hash))
@@ -761,7 +779,7 @@ func TestTokenChangesMarkAccounts(t *testing.T) {
 	}
 	t.Run("a delete matching nothing", func(t *testing.T) {
 		before := headRev(t, s)
-		if _, err := a.DeleteOneTimeTokens(ctx, access.PurposeInvite, 0); err != nil {
+		if _, err := a.DeleteOneTimeTokens(ctx, access.PurposeSetup); err != nil {
 			t.Fatal(err)
 		}
 		if rev := headRev(t, s); rev != before {

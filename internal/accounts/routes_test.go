@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -43,6 +44,11 @@ func routeDescriptors(t *testing.T, s *Service) []accesshttp.Descriptor {
 func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	s, _ := memService(t, newEnv())
 	all := names(accesshttp.Descriptors(descriptorConfig()))
+	// The four routes subflux does not serve, written out here so a change
+	// to the production table fails this test.
+	if want := []string{"authSetupPasskeyBegin", "authSetupPasskeyFinish", "authOIDCStartLink", "authPasswordRemove"}; !slices.Equal(unmounted, want) {
+		t.Errorf("unmounted = %v, want %v", unmounted, want)
+	}
 	for _, n := range unmounted {
 		if !slices.Contains(all, n) {
 			t.Errorf("the drop table names %s, which access does not serve", n)
@@ -50,20 +56,20 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	}
 	want := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return slices.Contains(unmounted, n) })
 	if got := names(routeDescriptors(t, s)); !slices.Equal(got, want) {
-		t.Errorf("Routes names\n%v\nwant access's routes less the six unmounted\n%v", got, want)
+		t.Errorf("Routes names\n%v\nwant access's routes less the four unmounted\n%v", got, want)
 	}
-	if len(all)-len(want) != 6 {
-		t.Errorf("Routes drops %d routes, want 6", len(all)-len(want))
+	if len(all)-len(want) != 4 {
+		t.Errorf("Routes drops %d routes, want 4", len(all)-len(want))
 	}
 }
 
 func TestDescriptorsMatchRoutes(t *testing.T) {
 	s, _ := memService(t, newEnv())
-	type shape struct{ name, method, path, class, scope string }
+	type shape struct{ name, method, path, class, scope, codes string }
 	of := func(ds []accesshttp.Descriptor) []shape {
 		out := make([]shape, len(ds))
 		for i, d := range ds {
-			out[i] = shape{d.Name, d.Method, d.Path, string(d.Class), d.Scope}
+			out[i] = shape{d.Name, d.Method, d.Path, string(d.Class), d.Scope, fmt.Sprint(d.Codes)}
 		}
 		return out
 	}
@@ -84,15 +90,6 @@ func TestDescriptorsMatchRoutes(t *testing.T) {
 	})
 }
 
-func TestOIDCLabel(t *testing.T) {
-	if got := (Config{}).OIDCLabel(); got != "Single sign-on" {
-		t.Errorf("default OIDCLabel = %q, want Single sign-on", got)
-	}
-	if got := parsed(t, map[string]any{keyOIDCLabel: "Sign in with Authelia"}).OIDCLabel(); got != "Sign in with Authelia" {
-		t.Errorf("OIDCLabel = %q, want the parsed oidc_label", got)
-	}
-}
-
 func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 	login := func(t *testing.T, st *site, peer string) (int, string) {
 		t.Helper()
@@ -106,6 +103,12 @@ func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 		e.set(func(e *env) { e.authOK = false })
 		if code, answer := login(t, st, "203.0.113.7"); code != http.StatusForbidden || answer != string(access.CodePasswordLoginDisabled) {
 			t.Errorf("public sign-in = %d %s, want 403 %s", code, answer, access.CodePasswordLoginDisabled)
+		}
+		for name, ds := range map[string][]accesshttp.Descriptor{"Descriptors": Descriptors(), "Routes": routeDescriptors(t, st.s)} {
+			i := slices.IndexFunc(ds, func(d accesshttp.Descriptor) bool { return d.Name == routeLoginPassword })
+			if i < 0 || !slices.Contains(ds[i].Codes, access.CodePasswordLoginDisabled) {
+				t.Errorf("%s: the password sign-in descriptor does not list %s, which the gate answers", name, access.CodePasswordLoginDisabled)
+			}
 		}
 		select {
 		case ev := <-st.s.audit.events:
@@ -140,8 +143,8 @@ func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 		createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
 		e.set(func(e *env) { e.auth = parsed(t, map[string]any{keyPasswordLogin: no}) })
 		for _, peer := range []string{"127.0.0.1", "203.0.113.7"} {
-			if code, answer := login(t, st, peer); code != http.StatusForbidden || answer != string(access.CodePasswordLoginDisabled) {
-				t.Errorf("sign-in from %s = %d %s, want 403 %s", peer, code, answer, access.CodePasswordLoginDisabled)
+			if code, answer := login(t, st, peer); code != http.StatusUnauthorized || answer != string(access.CodeInvalidCredentials) {
+				t.Errorf("sign-in from %s = %d %s, want 401 %s: password login off verifies only a temporary password", peer, code, answer, access.CodeInvalidCredentials)
 			}
 		}
 	})
@@ -202,7 +205,7 @@ func storeSite(t *testing.T, idp *accesstest.IdP, auth Config) (*site, *statedb.
 	e := newEnv()
 	e.auth = auth
 	st := newSite(t, e, db.Accounts(), func(d *Deps) { d.Store, d.OIDC = db.Accounts(), idp.Client() })
-	createUser(t, st.s, "admin", access.RoleAdmin, testPassword)
+	createOwner(t, st.s, "admin")
 	return st, db
 }
 
@@ -219,6 +222,11 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, nil))
 	long := "/" + strings.Repeat("a", 3<<10)
+	// The first resolution stores the SSO mode, the one commit before any
+	// start is counted.
+	if st.s.currentOIDC(t.Context()) == nil {
+		t.Fatal("no provider")
+	}
 
 	before := commits(t, db)
 	for i := range 1_000 {
@@ -260,7 +268,7 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}}))
-	createUser(t, st.s, "carol", access.RoleUser, testPassword)
+	carol := createUser(t, st.s, "carol", access.RoleUser, testPassword)
 	var locations []string
 	record := func(w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 		if loc := w.Header().Get("Location"); loc != "" {
@@ -286,8 +294,8 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	if w := link(a); w.Code != http.StatusOK {
 		t.Fatalf("the starting browser's link = %d %s, want 200", w.Code, w.Body)
 	}
-	if _, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok {
-		t.Errorf("the link is not stored: %v, %v", ok, err)
+	if u, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok || u.ID != carol.ID {
+		t.Errorf("the link is stored on %+v, %v, %v; want carol's account, ID %d", u, ok, err, carol.ID)
 	}
 	for _, loc := range locations {
 		for _, c := range a.jar.Cookies(a.origin) {
@@ -324,4 +332,59 @@ func TestOIDCMaxLengthFieldsSignIn(t *testing.T) {
 	if code, loc := b.signInOIDC(t, st, idp); code != http.StatusFound || loc != "/" || !hasSession(b) {
 		t.Errorf("sign-in at the longest issuer, client id and redirect = %d %q, session %v; want signed in", code, loc, hasSession(b))
 	}
+}
+
+// TestPlainLoopbackRefusedAtTheHandlers pins that dev.21's transport rule
+// holds at the mounted handlers, loopback included: with every setting
+// https, a passkey ceremony and a single sign-on callback reaching
+// subflux over plain http from 127.0.0.1 answer auth_https_required and
+// sign no one in.
+func TestPlainLoopbackRefusedAtTheHandlers(t *testing.T) {
+	const plainOrigin = "http://127.0.0.1:8374"
+	t.Run("a passkey ceremony", func(t *testing.T) {
+		st := passkeySite(t, newEnv(), siteOrigin)
+		owner := newBrowser(t, siteOrigin, "127.0.0.1")
+		owner.signInPassword(t, st, "admin")
+		dev := accesstest.NewPasskeyDevice(t)
+		owner.enrol(t, st, dev)
+		plain := newBrowser(t, plainOrigin, "127.0.0.1")
+		if _, code, answer := plain.ceremony(t, st, "authLoginPasskeyBegin"); code != http.StatusForbidden || answer != string(access.CodeHTTPSRequired) {
+			t.Errorf("begin over plain http = %d %s, want 403 %s", code, answer, access.CodeHTTPSRequired)
+		}
+		c, code, answer := newBrowser(t, siteOrigin, "127.0.0.1").ceremony(t, st, "authLoginPasskeyBegin")
+		if code != http.StatusOK {
+			t.Fatalf("begin over https = %d %s", code, answer)
+		}
+		dev.Origin = siteOrigin
+		if code, answer := plain.finish(t, st, "authLoginPasskeyFinish", c, dev.Assert(c.PublicKey)); code != http.StatusForbidden || answer != string(access.CodeHTTPSRequired) {
+			t.Errorf("finish over plain http = %d %s, want 403 %s", code, answer, access.CodeHTTPSRequired)
+		}
+		if hasSession(plain) {
+			t.Error("a plain http ceremony signed in")
+		}
+	})
+	t.Run("a single sign-on callback", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+		st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, nil))
+		b := newBrowser(t, siteOrigin, "127.0.0.1")
+		_, loc := b.startSignIn(t, st)
+		callback := strings.Replace(authorize(t, idp, loc), siteOrigin, plainOrigin, 1)
+		hdr := http.Header{}
+		for _, c := range b.jar.Cookies(b.origin) {
+			hdr.Add("Cookie", c.Name+"="+c.Value)
+		}
+		w := b.sendWith(st, http.MethodGet, callback, "", hdr)
+		u, err := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusFound || err != nil || u.Query().Get("auth_error") != string(access.CodeHTTPSRequired) {
+			t.Errorf("callback over plain http = %d %q, want a redirect with auth_error=%s", w.Code, w.Header().Get("Location"), access.CodeHTTPSRequired)
+		}
+		for _, c := range w.Result().Cookies() {
+			if strings.HasSuffix(c.Name, "sfx_session") && c.Value != "" {
+				t.Errorf("the plain callback set session cookie %s", c.Name)
+			}
+		}
+		if n, err := db.Accounts().UserCount(t.Context()); err != nil || n != 1 {
+			t.Errorf("users after the plain callback = %d, %v; want the owner alone", n, err)
+		}
+	})
 }

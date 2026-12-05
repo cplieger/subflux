@@ -98,6 +98,7 @@ var (
 	errIDRange        = errors.New("statedb: the next id is above 2^53 - 1")
 	errRotationRef    = errors.New("statedb: a rotation's next session changes its id or user")
 	errCleanupLimit   = errors.New("statedb: a cleanup limit below 1")
+	errListLimit      = errors.New("statedb: a list limit below 1")
 	errCleanupTimeout = errors.New("statedb: a cleanup with a timeout not above zero")
 )
 

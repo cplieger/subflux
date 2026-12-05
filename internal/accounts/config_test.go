@@ -49,6 +49,7 @@ func withOIDC(over map[string]any) map[string]any {
 		keyOIDCClientID: "subflux",
 		keyOIDCSecret:   "s3cret",
 		keyOIDCRedirect: "https://nas.example" + callbackPath,
+		keyOIDCName:     "Authelia",
 	}
 	maps.Copy(kv, over)
 	return kv
@@ -62,7 +63,6 @@ func only(t *testing.T, errs []formschema.FieldError, path, msg string) {
 }
 
 func TestParseConfigFieldErrors(t *testing.T) {
-	label := strings.Repeat("é", maxLabelRunes)
 	cases := []struct {
 		name string
 		kv   map[string]any
@@ -74,6 +74,7 @@ func TestParseConfigFieldErrors(t *testing.T) {
 		{"OIDC with an empty redirect", withOIDC(map[string]any{keyOIDCRedirect: ""}), "auth.oidc_redirect_url"},
 		{"an issuer over plain http", withOIDC(map[string]any{keyOIDCIssuer: "http://idp.example"}), "auth.oidc_issuer"},
 		{"a redirect over plain http", withOIDC(map[string]any{keyOIDCRedirect: "http://nas.example" + callbackPath}), "auth.oidc_redirect_url"},
+		{"a redirect over plain http at loopback", withOIDC(map[string]any{keyOIDCRedirect: "http://localhost:8374" + callbackPath}), "auth.oidc_redirect_url"},
 		{"a relative issuer", withOIDC(map[string]any{keyOIDCIssuer: "idp.example"}), "auth.oidc_issuer"},
 		{"an issuer with a query", withOIDC(map[string]any{keyOIDCIssuer: "https://idp.example/?tenant=a"}), "auth.oidc_issuer"},
 		{"an issuer with a user name", withOIDC(map[string]any{keyOIDCIssuer: "https://admin@idp.example"}), "auth.oidc_issuer"},
@@ -85,7 +86,10 @@ func TestParseConfigFieldErrors(t *testing.T) {
 		{"an absolute timeout below the idle one", map[string]any{keyIdleTimeout: "2h", keyAbsoluteTimeout: "1h"}, "auth.session_absolute_timeout"},
 		{"an absolute timeout over 90 days", map[string]any{keyAbsoluteTimeout: "2161h"}, "auth.session_absolute_timeout"},
 		{"auto-provisioning without groups", map[string]any{keyAutoProvision: "true"}, "auth.oidc_auto_provision"},
-		{"a 65-rune label", map[string]any{keyOIDCLabel: label + "x"}, "auth.oidc_label"},
+		{"OIDC with no provider name", withOIDC(map[string]any{keyOIDCName: ""}), "auth.oidc_provider_name"},
+		{"a 65-rune provider name", withOIDC(map[string]any{keyOIDCName: strings.Repeat("é", maxProviderNameRunes+1)}), "auth.oidc_provider_name"},
+		{"a provider name RFC 8266 refuses", withOIDC(map[string]any{keyOIDCName: "Auth\u202eelia"}), "auth.oidc_provider_name"},
+		{"the removed oidc_label", map[string]any{"oidc_label": "Single sign-on"}, "auth.oidc_label"},
 		{"an unknown key", map[string]any{"bogus": "1"}, "auth.bogus"},
 	}
 	for _, c := range cases {
@@ -106,8 +110,9 @@ func TestParseConfigAccepts(t *testing.T) {
 	}{
 		{"no section", nil},
 		{"https OIDC", withOIDC(nil)},
-		{"loopback http OIDC", withOIDC(map[string]any{keyOIDCIssuer: "http://127.0.0.1:8080/realm", keyOIDCRedirect: "http://localhost:8374" + callbackPath})},
-		{"a 64-rune label", map[string]any{keyOIDCLabel: strings.Repeat("é", maxLabelRunes)}},
+		{"a loopback http issuer", withOIDC(map[string]any{keyOIDCIssuer: "http://127.0.0.1:8080/realm", keyOIDCRedirect: "https://localhost:8374" + callbackPath})},
+		{"a 64-rune provider name", withOIDC(map[string]any{keyOIDCName: strings.Repeat("é", maxProviderNameRunes)})},
+		{"OIDC off with no provider name", map[string]any{keyOIDCIssuer: "https://idp.example"}},
 		{"the timeout bounds", map[string]any{keyIdleTimeout: "5m", keyAbsoluteTimeout: "2160h"}},
 		{"equal timeouts", map[string]any{keyIdleTimeout: "720h", keyAbsoluteTimeout: "720h"}},
 		{"auto-provisioning with groups", withOIDC(map[string]any{keyAutoProvision: "true", keyAllowedGroups: []string{"media"}})},
@@ -127,7 +132,7 @@ func TestParseConfigAccepts(t *testing.T) {
 			if !g.oidcEnabled {
 				return
 			}
-			cfg := oidc.Config{IssuerURL: g.issuer, ClientID: g.clientID, RedirectURL: g.redirect, ClientSecret: access.NewSecret(g.secret)}
+			cfg := oidc.Config{Name: g.providerName, IssuerURL: g.issuer, ClientID: g.clientID, RedirectURL: g.redirect, ClientSecret: access.NewSecret(g.secret)}
 			if err := cfg.Validate(); err != nil {
 				t.Errorf("an accepted section fails the provider's own rule: %v", err)
 			}
@@ -136,7 +141,7 @@ func TestParseConfigAccepts(t *testing.T) {
 	t.Run("the defaults", func(t *testing.T) {
 		d := Config{}.get()
 		if !d.passwordLogin || d.oidcEnabled || d.rpID != "" || d.disableAuth || d.breach ||
-			d.idle.Hours() != 24 || d.absolute.Hours() != 168 || d.label != "Single sign-on" {
+			d.idle.Hours() != 24 || d.absolute.Hours() != 168 || d.providerName != "" {
 			t.Errorf("Defaults = %+v, want password on, 24h idle, 168h absolute, no OIDC, no passkeys, no bypass", d)
 		}
 	})
@@ -271,4 +276,28 @@ func TestLoggedFieldsCoverRecord(t *testing.T) {
 	if !slices.Equal(fields, rows) {
 		t.Errorf("record string fields %v, loggedFields rows %v; want one row per field", fields, rows)
 	}
+}
+
+func TestProviderNameRefusalNamesTheRule(t *testing.T) {
+	for _, c := range []struct{ name, value, rule string }{
+		{"empty", "", "required while oidc_enabled is true"},
+		{"too long", strings.Repeat("é", maxProviderNameRunes+1), "at most 64 characters"},
+		{"a bidi override", "Auth\u202eelia", "RFC 8266"},
+		{"a control character", "Auth\x07elia", "RFC 8266"},
+		{"an emoji built with a joiner", "Authelia \U0001F3F3\uFE0F\u200D\U0001F308", "RFC 8266"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, errs := ParseConfig(section(withOIDC(map[string]any{keyOIDCName: c.value})))
+			only(t, errs, "auth.oidc_provider_name", "")
+			if len(errs) == 1 && (!strings.Contains(errs[0].Message, c.rule) || (c.value != "" && strings.Contains(errs[0].Message, c.value))) {
+				t.Errorf("message %q, want one naming %q and never the value", errs[0].Message, c.rule)
+			}
+		})
+	}
+	t.Run("an accepted name is stored in its enforced form", func(t *testing.T) {
+		got, errs := ParseConfig(section(withOIDC(map[string]any{keyOIDCName: "  Ａuthelia  "})))
+		if errs != nil || got.get().providerName != "Authelia" {
+			t.Errorf("providerName %q, %v; want the RFC 8266 enforced Authelia", got.get().providerName, errs)
+		}
+	})
 }

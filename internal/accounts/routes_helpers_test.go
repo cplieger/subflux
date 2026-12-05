@@ -207,16 +207,23 @@ func (d *discovery) count() int {
 
 // oidcSection is an auth section signing in through idp with redirect,
 // auto-provisioning members of the media group.
+// testProviderName is the provider name oidcSection configures.
+const testProviderName = "Test IdP"
+
 func oidcSection(t *testing.T, idp *accesstest.IdP, redirect string, over map[string]any) Config {
 	t.Helper()
 	kv := map[string]any{
 		keyOIDCEnabled: yes, keyOIDCIssuer: idp.Issuer(), keyOIDCClientID: idp.ClientID(),
-		keyOIDCSecret: idp.ClientSecret(), keyOIDCRedirect: redirect,
+		keyOIDCSecret: idp.ClientSecret(), keyOIDCRedirect: redirect, keyOIDCName: testProviderName,
 		keyAutoProvision: yes, keyAllowedGroups: []string{"media"},
 	}
 	maps.Copy(kv, over)
 	return parsed(t, kv)
 }
+
+// linkOnly is oidcSection's override for a dormant recovery: no
+// auto-provisioning, so a callback offers the pending link.
+var linkOnly = map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}}
 
 // authorize follows authURL at idp and returns the callback URL its
 // redirect names.

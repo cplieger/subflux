@@ -178,7 +178,7 @@ var sectionFixtures = map[string]struct {
 		text: "auth:\n  password_login: false\n  session_idle_timeout: 2h\n  session_absolute_timeout: 72h\n  check_breached_passwords: true\n" +
 			"  disable_auth: false\n  passkey_origins: ['https://nas.lan', 'https://nas.lan:8443']\n" +
 			"  oidc_enabled: true\n  oidc_issuer: 'https://idp.example/realm'\n  oidc_client_id: subflux\n  oidc_client_secret: s3\n" +
-			"  oidc_redirect_url: 'https://nas.lan/api/auth/oidc/callback'\n  oidc_label: Company login\n" +
+			"  oidc_redirect_url: 'https://nas.lan/api/auth/oidc/callback'\n  oidc_provider_name: Company login\n" +
 			"  oidc_auto_provision: true\n  oidc_allowed_groups: [media, admins]\n",
 		secrets: []string{"auth.oidc_client_secret"},
 	},

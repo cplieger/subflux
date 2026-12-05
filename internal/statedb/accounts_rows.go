@@ -72,17 +72,19 @@ func boolByte(b bool) byte {
 
 // 0x20 users, less ID, which the key holds.
 type userRow struct {
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	Username       string    `json:"username"`
-	Email          string    `json:"email"`
-	DisplayName    string    `json:"display_name"`
-	PasswordHash   string    `json:"password_hash"`
-	Role           string    `json:"role"`
-	OIDCIssuer     string    `json:"oidc_issuer"`
-	OIDCSubject    string    `json:"oidc_subject"`
-	WebAuthnHandle []byte    `json:"webauthn_handle"`
-	Enabled        bool      `json:"enabled"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	Username        string    `json:"username"`
+	Email           string    `json:"email"`
+	DisplayName     string    `json:"display_name"`
+	PasswordHash    string    `json:"password_hash"`
+	Role            string    `json:"role"`
+	OIDCIssuer      string    `json:"oidc_issuer"`
+	OIDCSubject     string    `json:"oidc_subject"`
+	WebAuthnHandle  []byte    `json:"webauthn_handle"`
+	Enabled         bool      `json:"enabled"`
+	Owner           bool      `json:"owner"`
+	WaitingApproval bool      `json:"waiting_approval"`
 }
 
 func (*userRow) check() error { return nil }
@@ -94,15 +96,14 @@ type sessionRow struct {
 	AuthTime    time.Time `json:"auth_time"`
 	TokenHash   string    `json:"token_hash"`
 	AuthMethod  string    `json:"auth_method"`
-	Kind        string    `json:"kind"`
 	UserAgent   string    `json:"user_agent"`
 	Label       string    `json:"label"`
-	IssuedByKey int64     `json:"issued_by_key"`
 	IdleCap     int64     `json:"idle_cap"`
 	AbsoluteCap int64     `json:"absolute_cap"`
+	Secure      bool      `json:"secure"`
 }
 
-func (r *sessionRow) check() error { return nonNegative("issued by key", r.IssuedByKey) }
+func (*sessionRow) check() error { return nil }
 
 // 0x22 session_activity: the stamps every verified request writes.
 type activityRow struct {
@@ -116,18 +117,15 @@ func (*activityRow) check() error { return nil }
 // login stamps, which 0x24 holds. The four flag booleans are never stored:
 // a read decodes them from 0x24's RawFlags (rule 8), so they cannot diverge.
 type passkeyRow struct {
-	CreatedAt         time.Time `json:"created_at"`
-	Discoverable      *bool     `json:"discoverable"`
-	AttestationType   string    `json:"attestation_type"`
-	AttestationFormat string    `json:"attestation_format"`
-	RPID              string    `json:"rp_id"`
-	Transport         string    `json:"transport"`
-	Name              string    `json:"name"`
-	Attachment        string    `json:"attachment"`
-	CredentialID      []byte    `json:"credential_id"`
-	PublicKey         []byte    `json:"public_key"`
-	AAGUID            []byte    `json:"aaguid"`
-	RawAttestation    []byte    `json:"raw_attestation"`
+	CreatedAt    time.Time `json:"created_at"`
+	Discoverable *bool     `json:"discoverable"`
+	RPID         string    `json:"rp_id"`
+	Transport    string    `json:"transport"`
+	Name         string    `json:"name"`
+	Attachment   string    `json:"attachment"`
+	CredentialID []byte    `json:"credential_id"`
+	PublicKey    []byte    `json:"public_key"`
+	AAGUID       []byte    `json:"aaguid"`
 }
 
 func (*passkeyRow) check() error { return nil }
@@ -178,16 +176,10 @@ type tokenRow struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 	Purpose     string    `json:"purpose"`
 	Role        string    `json:"role"`
-	Subject     int64     `json:"subject"`
 	IssuedByKey int64     `json:"issued_by_key"`
 }
 
-func (r *tokenRow) check() error {
-	if err := nonNegative("subject", r.Subject); err != nil {
-		return err
-	}
-	return nonNegative("issued by key", r.IssuedByKey)
-}
+func (r *tokenRow) check() error { return nonNegative("issued by key", r.IssuedByKey) }
 
 // 0x28 failures: account.FailureCount less its FailureRef, which the key
 // holds.
@@ -228,6 +220,51 @@ func (r *attributionRow) check() error {
 		return err
 	}
 	return positiveAll("lineage id", r.KeyLineage)
+}
+
+// 0x2E totp: access.TOTP less UserID, which the key holds.
+type totpRow struct {
+	CreatedAt time.Time `json:"created_at"`
+	Sealed    string    `json:"sealed"`
+	LastStep  int64     `json:"last_step"`
+}
+
+func (r *totpRow) check() error { return nonNegative("last step", r.LastStep) }
+
+// 0x2F recovery_codes: access.RecoveryCode less UserID, which the key holds.
+type recoveryCodeRow struct {
+	CreatedAt time.Time `json:"created_at"`
+	Hash      string    `json:"hash"`
+}
+
+func (*recoveryCodeRow) check() error { return nil }
+
+// 0x30 temporary_passwords: access.TemporaryPassword less UserID, which the
+// key holds.
+type temporaryPasswordRow struct {
+	CreatedAt    time.Time `json:"created_at"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	Hash         string    `json:"hash"`
+	IssuedByUser int64     `json:"issued_by_user"`
+	IssuedByKey  int64     `json:"issued_by_key"`
+	Dormant      bool      `json:"dormant"`
+}
+
+func (r *temporaryPasswordRow) check() error {
+	if err := nonNegative("issued by user", r.IssuedByUser); err != nil {
+		return err
+	}
+	return nonNegative("issued by key", r.IssuedByKey)
+}
+
+// 0x31 sso_mode: the stored account.SSOMode; its row existing is the mode
+// having been set.
+type ssoModeRow struct {
+	Mode uint8 `json:"mode"`
+}
+
+func (r *ssoModeRow) check() error {
+	return enumIn("sso mode", r.Mode, uint8(account.SSOAlongside), uint8(account.SSOOnly))
 }
 
 // 0x2B auth_method_state: AuthMethodState.
@@ -289,16 +326,20 @@ type logRow struct {
 }
 
 type eventRow struct {
-	At         time.Time     `json:"at"`
-	Kind       string        `json:"kind"`
-	Method     string        `json:"method"`
-	Role       string        `json:"role"`
-	SessionIDs []string      `json:"session_ids"`
-	Actor      eventActorRow `json:"actor"`
-	UserID     int64         `json:"user_id"`
-	KeyID      int64         `json:"key_id"`
-	PasskeyID  int64         `json:"passkey_id"`
-	Trusted    bool          `json:"trusted"`
+	At              time.Time     `json:"at"`
+	Kind            string        `json:"kind"`
+	Method          string        `json:"method"`
+	Role            string        `json:"role"`
+	SessionIDs      []string      `json:"session_ids"`
+	Actor           eventActorRow `json:"actor"`
+	UserID          int64         `json:"user_id"`
+	KeyID           int64         `json:"key_id"`
+	PasskeyID       int64         `json:"passkey_id"`
+	IssuerUserID    int64         `json:"issuer_user_id"`
+	SSOMode         int64         `json:"sso_mode"`
+	PreviousSSOMode int64         `json:"previous_sso_mode"`
+	Trusted         bool          `json:"trusted"`
+	Plain           bool          `json:"plain"`
 }
 
 type eventActorRow struct {
@@ -323,6 +364,7 @@ func (r *logRow) check() error {
 		{"event passkey id", r.Event.PasskeyID},
 		{"actor user id", r.Event.Actor.UserID},
 		{"actor key id", r.Event.Actor.KeyID},
+		{"event issuer user id", r.Event.IssuerUserID},
 	} {
 		if err := nonNegative(id.what, id.v); err != nil {
 			return err
@@ -339,9 +381,19 @@ func logRowOf(e *account.LogEntry) logRow {
 		Event: eventRow{
 			At: ev.At, Kind: string(ev.Kind), Method: string(ev.Method), Role: string(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  eventActorRow{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
-			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, Trusted: ev.Trusted,
+			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
+			SSOMode: int64(ev.SSOMode), PreviousSSOMode: int64(ev.PreviousSSOMode), Trusted: ev.Trusted, Plain: ev.Plain,
 		},
 	}
+}
+
+// ssoModeByte stores m as its byte; a mode outside account's three fails
+// the row's check, since it maps to no byte in range.
+func ssoModeByte(m account.SSOMode) uint8 {
+	if m < account.SSOAlongside || m > account.SSOOnly {
+		return uint8(account.SSOOnly) + 1
+	}
+	return uint8(m)
 }
 
 func logEntryOf(seq uint64, r *logRow) account.LogEntry {
@@ -352,7 +404,8 @@ func logEntryOf(seq uint64, r *logRow) account.LogEntry {
 		Event: account.Event{
 			At: ev.At, Kind: account.EventKind(ev.Kind), Method: access.Method(ev.Method), Role: access.Role(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  account.EventActor{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
-			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, Seq: seq, Trusted: ev.Trusted,
+			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
+			SSOMode: account.SSOMode(ev.SSOMode), PreviousSSOMode: account.SSOMode(ev.PreviousSSOMode), Seq: seq, Trusted: ev.Trusted, Plain: ev.Plain,
 		},
 	}
 }

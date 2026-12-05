@@ -541,7 +541,6 @@ type ExposureDoc struct {
 type SessionDoc struct {
 	Principal *PrincipalDoc   `json:"principal"`
 	Exposure  *ExposureDoc    `json:"exposure,omitempty"`
-	OIDCLabel string          `json:"oidc_label"`
 	Version   string          `json:"version"`
 	Failure   []FieldErrorDoc `json:"failure,omitempty"`
 	Boot      Hex16           `json:"boot"`

@@ -6,8 +6,6 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
-	"github.com/cplieger/access/oidc"
-	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
@@ -33,9 +31,11 @@ func rulesOf(c Config, setup func(context.Context, account.Client) bool, rpID fu
 	if cfg.breach {
 		breach = account.BreachFailOpen
 	}
-	var prov oidc.Provisioning
+	var prov account.Provisioning
+	var admission account.OIDCAdmission
 	if cfg.autoProvision {
-		prov = oidc.Provisioning{Enabled: true, Claim: groupsClaim, AllowedValues: cfg.groups}
+		prov = account.Provisioning{Enabled: true}
+		admission = account.OIDCAdmission{Claim: groupsClaim, AllowedValues: cfg.groups}
 	}
 	return account.Rules{
 		DisablePasswordLogin:         !cfg.passwordLogin,
@@ -43,12 +43,12 @@ func rulesOf(c Config, setup func(context.Context, account.Client) bool, rpID fu
 		MethodUsable:                 methodUsable(rpID),
 		RecentAuth:                   10 * time.Minute,
 		Breach:                       breach,
+		OIDCAdmission:                admission,
 		Provisioning:                 prov,
 		ForbiddenWords:               []string{"subflux"},
 		Scopes:                       []string{scopeRead, scopeOperate, scopeAdmin, scopeManageUsers, scopeCreateKeys},
 		KeyPrefix:                    "sfx_",
 		MaxSessionsPerUser:           50,
-		SSOGoverned:                  true,
 		RevokeKeysOnCredentialChange: true,
 	}
 }
@@ -59,23 +59,23 @@ func (c Config) timeouts() access.SessionTimeouts {
 	return access.SessionTimeouts{Idle: cfg.idle, Absolute: cfg.absolute}
 }
 
-// setupTokenRequired is Rules.SetupTokenRequired: SetupLocality over s.local
-// (clientaddr.Local and Deps.Forwarder) with no host names, so only a Host
-// that is an IP literal or localhost sets up without the token. A host name
-// can arrive through a proxy that forwards no client address, which makes a
-// remote visitor look like a direct local peer. Every client is asked for
-// the token while the server section failed, since its proxy list may be
-// incomplete.
+// setupTokenRequired is Rules.SetupTokenRequired: s.locality() with no host
+// names, so only a Host that is an IP literal or localhost sets up without
+// the token. A host name can arrive through a proxy that forwards no client
+// address, which makes a remote visitor look like a direct local peer. Every
+// client is asked for the token while the server section failed, since its
+// proxy list may be incomplete.
 func (s *Service) setupTokenRequired(ctx context.Context, c account.Client) bool { //nolint:gocritic // hugeParam: Rules.SetupTokenRequired's signature
 	if !s.deps.ServerParsed() {
 		return true
 	}
-	return account.SetupLocality{Local: s.local}.TokenRequired(ctx, c)
+	return s.locality().TokenRequired(ctx, c)
 }
 
-// local is the one locality rule setup and the password gate read.
-func (s *Service) local(c access.ClientAddr) bool {
-	return clientaddr.Local(c, s.deps.Forwarder)
+// locality is the one locality rule setup and the password gate read:
+// account.Locality over Deps.Forwarder.
+func (s *Service) locality() account.Locality {
+	return account.Locality{Forwarder: s.deps.Forwarder}
 }
 
 // methodUsable answers from table 2B's record read through tx, so a

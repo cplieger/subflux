@@ -15,6 +15,18 @@ The next scan refills the library from Sonarr, Radarr and the files on disk. A r
 
 The copy is complete before anything is recreated, and a reset that fails leaves the file as it was. The `.old` copies are only for you: subflux never reads them, so delete them once you no longer need them.
 
+### When the accounts reset
+
+A reset of the accounts part removes users, sessions, passkeys, single sign-on links, API keys, invite and setup tokens and the security log, and keeps media, subtitle and job data. To come back from one:
+
+1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
+2. Fix what the new release refuses in `config.yaml`, as its release notes list.
+3. Start the new release, which logs the reset and keeps the old file as a `.old` copy.
+4. Create the owner with `docker exec -it subflux subflux create-user <name> --role admin`. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux subflux enable-password-login` first.
+5. Recreate the other users with `create-user`, then mint new API keys with `create-key` and replace the old ones in every client.
+
+The users table keeps counting across the reset, so no recreated account takes a former user's ID or the job records kept under it. To roll back, stop subflux and start the old release with the two copied files. Opening the `.old` copy with the new release resets it again.
+
 ## When the database cannot be opened
 
 Every failure to open the database stops the boot, with an `app: could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.

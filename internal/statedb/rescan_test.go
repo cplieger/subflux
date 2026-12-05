@@ -818,7 +818,6 @@ type rescanKey struct {
 
 type rescanToken struct {
 	expires time.Time
-	subject int64
 }
 
 func newRescanAccounts() rescanAccounts {
@@ -929,7 +928,6 @@ func (r *rescan) deleteUser(a *AccountStore) string {
 	maps.DeleteFunc(r.acct.sessions, func(k access.SessionRef, _ rescanSession) bool { return k.UserID == id })
 	maps.DeleteFunc(r.acct.passkeys, func(k access.PasskeyRef, _ rescanPasskey) bool { return k.UserID == id })
 	maps.DeleteFunc(r.acct.keys, func(_ int64, k rescanKey) bool { return k.owner == id })
-	maps.DeleteFunc(r.acct.tokens, func(_ string, tok rescanToken) bool { return tok.subject == id })
 	maps.DeleteFunc(r.acct.attrs, func(_, owner int64) bool { return owner == id })
 	return fmt.Sprintf("DeleteUser %d", id)
 }
@@ -1099,21 +1097,21 @@ func (r *rescan) deleteKey(a *AccountStore) string {
 	return fmt.Sprintf("DeleteAPIKey %d", id)
 }
 
-// createToken creates an invite, or a recovery token for a user, expiring
+// createToken creates an invite, or a setup token, expiring
 // up to an hour either side of the store's clock.
 func (r *rescan) createToken(a *AccountStore) string {
 	tok := access.OneTimeToken{
 		CreatedAt: r.clock.Now(), ExpiresAt: r.clock.Now().Add(time.Duration(r.pick(121)-60) * time.Minute),
 		Hash: access.NewHash(fmt.Sprintf("token-%d", r.n)), Purpose: access.PurposeInvite, Role: access.RoleUser,
 	}
-	if len(r.acct.users) > 0 && r.chance(0.6) {
-		tok.Purpose, tok.Role, tok.Subject = access.PurposeRecovery, "", pickOf(r, r.acct.users, cmp.Compare[int64])
+	if r.chance(0.6) {
+		tok.Purpose, tok.Role = access.PurposeSetup, ""
 	}
 	if err := a.CreateOneTimeToken(r.t.Context(), tok); err != nil {
-		r.t.Fatalf("CreateOneTimeToken(%s, %d): %v", tok.Purpose, tok.Subject, err)
+		r.t.Fatalf("CreateOneTimeToken(%s): %v", tok.Purpose, err)
 	}
-	r.acct.tokens[tok.Hash.Reveal()] = rescanToken{expires: tok.ExpiresAt, subject: tok.Subject}
-	return fmt.Sprintf("CreateOneTimeToken %s %d", tok.Purpose, tok.Subject)
+	r.acct.tokens[tok.Hash.Reveal()] = rescanToken{expires: tok.ExpiresAt}
+	return fmt.Sprintf("CreateOneTimeToken %s", tok.Purpose)
 }
 
 // consumeToken consumes a token, or one no token has: found exactly when
@@ -1221,9 +1219,9 @@ func (r *rescan) checkAccounts(step string) {
 	}
 	tokens := map[string]rescanToken{}
 	for hash, row := range st.tokens {
-		tokens[hash] = rescanToken{expires: row.ExpiresAt, subject: row.Subject}
+		tokens[hash] = rescanToken{expires: row.ExpiresAt}
 	}
-	if !maps.EqualFunc(tokens, m.tokens, func(a, b rescanToken) bool { return a.subject == b.subject && a.expires.Equal(b.expires) }) {
+	if !maps.EqualFunc(tokens, m.tokens, func(a, b rescanToken) bool { return a.expires.Equal(b.expires) }) {
 		t.Errorf("%s: tokens %+v, the model %+v", step, tokens, m.tokens)
 	}
 	attrs := map[int64]int64{}
@@ -1276,11 +1274,6 @@ func (st *authState) checkCompanions(t *testing.T, step string) {
 	}
 	for id, row := range st.attrs {
 		owned("key attribution", id, row.UserID)
-	}
-	for hash, row := range st.tokens {
-		if row.Subject != 0 {
-			owned("token", hash, row.Subject)
-		}
 	}
 }
 

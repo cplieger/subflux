@@ -1,26 +1,31 @@
 package adminsock
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"reset-password", "recovery-link", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
+	want := []string{"temporary-password", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -78,12 +83,14 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *fakes) ResetPassword(_ context.Context, u, p string) error {
-	return f.record("reset %s %s", u, p)
+// fakeIssued is what the fake's temporary-password issue decided.
+var fakeIssued = accounts.IssuedPassword{
+	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw",
+	HTTPSOrigin: "https://subflux.example", HTTPSOnly: true, Dormant: true, PasswordKept: true,
 }
 
-func (f *fakes) RecoveryLink(_ context.Context, u string) (string, error) {
-	return "/recover#tok", f.record("link %s", u)
+func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("temporary %s", u)
 }
 
 func (f *fakes) CreateUser(_ context.Context, u, p, r string) error {
@@ -105,6 +112,76 @@ func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.In
 	f.options = append(f.options, o)
 	f.mu.Unlock()
 	return statedb.Inspection{Rev: 7, FileBytes: 4096}, f.err
+}
+
+// post sends r over the socket at path and answers the raw status and the
+// body's members, which must be one JSON object of distinct string members
+// and nothing more, within maxReply.
+func post(t *testing.T, path string, r *Request) (int, map[string]string) {
+	t.Helper()
+	body, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		},
+	}}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) > maxReply {
+		t.Fatalf("answer %s is over %d bytes", resp.Status, maxReply)
+	}
+	out, err := members(raw)
+	if err != nil {
+		t.Fatalf("answer %s is not one JSON object of distinct string members and nothing more: %v: %q", resp.Status, err, raw)
+	}
+	return resp.StatusCode, out
+}
+
+// members reads raw as one JSON object whose members are distinct strings,
+// with nothing after it.
+func members(raw []byte) (map[string]string, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, fmt.Errorf("no object: %v", err)
+	}
+	out := map[string]string{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, _ := tok.(string)
+		if _, dup := out[key]; dup {
+			return nil, fmt.Errorf("member %q twice", key)
+		}
+		var v string
+		if err := dec.Decode(&v); err != nil {
+			return nil, fmt.Errorf("member %q: %w", key, err)
+		}
+		out[key] = v
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("data after the object: %v", err)
+	}
+	return out, nil
 }
 
 // served serves a Server over f on a socket, answering its path and the
@@ -150,8 +227,7 @@ func TestServerRunsEachCommand(t *testing.T) {
 		secret    string
 		wantField bool
 	}{
-		{Request{Command: ResetPassword, Username: "alice", Password: password}, "reset alice " + password, "", false},
-		{Request{Command: RecoveryLink, Username: "alice"}, "link alice", "/recover#tok", false},
+		{Request{Command: TemporaryPassword, Username: "alice"}, "temporary alice", "temp-pw", false},
 		{Request{Command: CreateUser, Username: "bob", Password: password, Role: "admin"}, "create bob " + password + " admin", "", false},
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
@@ -174,6 +250,14 @@ func TestServerRunsEachCommand(t *testing.T) {
 			}
 		})
 	}
+	t.Run("temporary-password carries what the issue decided", func(t *testing.T) {
+		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "alice"})
+		f.take()
+		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, HTTPSOnly: true, Dormant: true, PasswordKept: true}
+		if err != nil || reply.Issued == nil || *reply.Issued != want {
+			t.Errorf("Issued = %+v, %v; want %+v", reply.Issued, err, want)
+		}
+	})
 	if strings.Contains(logged(rec), password) {
 		t.Errorf("a password reached the log:\n%s", logged(rec))
 	}
@@ -206,11 +290,32 @@ func TestServerStorePassesFlags(t *testing.T) {
 func TestServerRefusals(t *testing.T) {
 	t.Run("an unknown user is a JSON not_found error", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: account.ErrNotFound})
-		_, err := Call(t.Context(), path, &Request{Command: RecoveryLink, Username: "nobody"})
+		_, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "nobody"})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message == "" {
 			t.Errorf("Call: %v, want a not_found Error", err)
 		}
 	})
+	for _, c := range []struct {
+		err    error
+		name   string
+		code   string
+		status int
+	}{
+		{account.ErrSSOLinked, "an SSO-only linked user", "sso_linked", http.StatusForbidden},
+		{accounts.ErrNoRecoveryMethod, "a user no sign-in could finish it for", "no_recovery_method", http.StatusConflict},
+	} {
+		t.Run("a temporary password for "+c.name+" is "+c.code, func(t *testing.T) {
+			path, _ := served(t, &fakes{err: c.err})
+			req := &Request{Command: TemporaryPassword, Username: "carol"}
+			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.err.Error() {
+				t.Errorf("Call: %v, want the refusal's text %q", err, c.err)
+			}
+			status, body := post(t, path, req)
+			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.err.Error() {
+				t.Errorf("answer = %d %v, want %d with only code %s and its message", status, body, c.status, c.code)
+			}
+		})
+	}
 	t.Run("a label another key of the user holds is label_taken", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: account.ErrKeyLabelTaken})
 		_, err := Call(t.Context(), path, &Request{Command: CreateKey, Username: "alice", Label: "ci"})
