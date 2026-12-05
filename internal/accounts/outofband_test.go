@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -485,6 +486,165 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		clock.advance(oidcRetry)
 		if issued, err := st.s.TemporaryPassword(t.Context(), "alice"); err != nil || !issued.Dormant {
 			t.Errorf("TemporaryPassword(alice) once discovery answers = %+v, %v; want a dormant issue", issued, err)
+		}
+	})
+	t.Run("a disabled account with password sign-in off and no passkey origin", func(t *testing.T) {
+		e := newEnv()
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false"})
+		s, store, _ := eventService(t, e)
+		createOwner(t, s, "root")
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		if _, err := s.CreateKey(t.Context(), "alice", "ci", []string{scopeRead}); err != nil {
+			t.Fatal(err)
+		}
+		alice := mustUser(t, store.MemStore, "alice")
+		alice.Enabled = false
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.TemporaryPassword(t.Context(), "alice")
+		if pe, ok := errors.AsType[*account.PolicyError](err); !ok || pe.Reason != reasonTargetDisabled {
+			t.Errorf("TemporaryPassword(disabled alice) = %v, want a policy refusal %s, not a remedy", err, reasonTargetDisabled)
+		}
+		untouched(t, store, alice, 0)
+		if keys, err := store.ListAPIKeysByUserID(t.Context(), alice.ID); err != nil || len(keys) != 1 {
+			t.Errorf("alice's keys after the refusal = %d, %v; want the one kept", len(keys), err)
+		}
+	})
+	t.Run("a dormant user while a cached provider's identity provider is down", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		disc := &discovery{next: idp.Client().Transport}
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = &http.Client{Transport: disc, Timeout: 5 * time.Second} })
+		clock := &fakeClock{at: time.Unix(1_000_000, 0)}
+		st.s.oidc.now = clock.now
+		createOwner(t, st.s, "root")
+		alice := createUser(t, st.s, "alice", access.RoleUser, testPassword)
+		signIn(t, st.s, "alice")
+		key, err := st.s.CreateKey(t.Context(), "alice", "ci", []string{scopeRead})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		if st.s.currentOIDC(t.Context()) == nil {
+			t.Fatal("no provider cached while discovery answers")
+		}
+		disc.set(true)
+		if _, err := st.s.TemporaryPassword(t.Context(), "alice"); !errors.Is(err, ErrNoRecoveryMethod) {
+			t.Errorf("TemporaryPassword(alice) with the cached provider's IdP down = %v, want ErrNoRecoveryMethod", err)
+		}
+		untouched(t, store, alice, 1)
+		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+			t.Error("alice's key no longer authenticates after the refusal")
+		}
+		disc.set(false)
+		clock.advance(oidcRetry)
+		if issued, err := st.s.TemporaryPassword(t.Context(), "alice"); err != nil || !issued.Dormant {
+			t.Errorf("TemporaryPassword(alice) once the IdP answers = %+v, %v; want a dormant issue", issued, err)
+		}
+	})
+	t.Run("a dormant user while auto-provisioning is on, then linked once it is off", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, nil)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		createOwner(t, st.s, "root")
+		alice := createUser(t, st.s, "alice", access.RoleUser, testPassword)
+		signIn(t, st.s, "alice")
+		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		_, err := st.s.TemporaryPassword(t.Context(), "alice")
+		if !errors.Is(err, ErrNoRecoveryMethod) || !strings.Contains(err.Error(), keyAutoProvision) {
+			t.Errorf("TemporaryPassword(alice) with auto-provisioning on = %v, want ErrNoRecoveryMethod naming %s", err, keyAutoProvision)
+		}
+		untouched(t, store, alice, 1)
+		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, linkOnly) })
+		issued, err := st.s.TemporaryPassword(t.Context(), "alice")
+		if err != nil || !issued.Dormant {
+			t.Fatalf("TemporaryPassword(alice) with auto-provisioning off = %+v, %v; want a dormant issue", issued, err)
+		}
+		b := newBrowser(t, siteOrigin, "192.0.2.60")
+		if _, loc := b.signInOIDC(t, st, idp); hasSession(b) {
+			t.Fatalf("the callback signed someone in (%q), want a pending link", loc)
+		}
+		w := b.call(t, st, "authOIDCLinkByAdmin", accesshttp.PendingLinkByAdminRequest{Username: "alice", TemporaryPassword: issued.Secret})
+		if w.Code != http.StatusOK {
+			t.Fatalf("the admin link = %d %s, want 200", w.Code, w.Body)
+		}
+		u, ok, err := store.UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject})
+		if err != nil || !ok || u.ID != alice.ID {
+			t.Errorf("the link is stored on %+v, %v, %v; want alice's account, ID %d", u, ok, err, alice.ID)
+		}
+		if n, err := store.UserCount(t.Context()); err != nil || n != 2 {
+			t.Errorf("users = %d, %v; want root and alice alone", n, err)
+		}
+	})
+	t.Run("a linked user while the file is repaired mid-recovery and discovery fails", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		disc := &discovery{next: idp.Client().Transport}
+		disc.set(true)
+		e := newEnv()
+		e.authOK = false
+		store := accesstest.NewMemStore()
+		var armed atomic.Bool
+		entered, release := make(chan struct{}), make(chan struct{})
+		st := newSite(t, e, store, func(d *Deps) {
+			d.OIDC = &http.Client{Transport: disc, Timeout: 5 * time.Second}
+			config := d.Config
+			d.Config = func() (Config, bool) {
+				c, ok := config()
+				if armed.CompareAndSwap(true, false) {
+					close(entered)
+					<-release
+				}
+				return c, ok
+			}
+		})
+		createOwner(t, st.s, "root")
+		createUser(t, st.s, "carol", access.RoleUser, testPassword)
+		carol := mustUser(t, store, "carol")
+		carol.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: "carol"}
+		if err := store.UpdateUser(t.Context(), carol); err != nil {
+			t.Fatal(err)
+		}
+		signIn(t, st.s, "carol")
+		key, err := st.s.CreateKey(t.Context(), "carol", "ci", []string{scopeRead})
+		if err != nil {
+			t.Fatal(err)
+		}
+		armed.Store(true)
+		done := make(chan error, 1)
+		go func() {
+			_, err := st.s.TemporaryPassword(t.Context(), "carol")
+			done <- err
+		}()
+		releaseOnce := sync.OnceFunc(func() { close(release) })
+		t.Cleanup(releaseOnce)
+		select {
+		case <-entered:
+		case err := <-done:
+			t.Fatalf("TemporaryPassword(carol) = %v before its settings were read", err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("TemporaryPassword(carol) never read its settings")
+		}
+		// enable-password-login repairs the file with single sign-on on,
+		// between the recovery's settings read and its issue.
+		e.set(func(e *env) {
+			e.authOK, e.auth = true, oidcSection(t, idp, siteCallback, map[string]any{keyPasswordLogin: yes})
+		})
+		releaseOnce()
+		if err := <-done; !errors.Is(err, ErrNoRecoveryMethod) {
+			t.Errorf("TemporaryPassword(carol) across the repair = %v, want ErrNoRecoveryMethod", err)
+		}
+		untouched(t, store, carol, 1)
+		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+			t.Error("carol's key no longer authenticates after the refusal")
 		}
 	})
 }
