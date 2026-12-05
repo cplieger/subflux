@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -441,5 +442,26 @@ func TestStartupRunsNoDiscovery(t *testing.T) {
 	}
 	if u, _, _ := store.UserByUsername(t.Context(), "admin"); u == nil || !u.Owner {
 		t.Error("account.New did not mark the owner")
+	}
+}
+
+// TestOIDCDiscoveryCancelled pins that a discovery the caller cancelled is
+// not kept as a failure: the next caller builds at once, within oidcRetry.
+func TestOIDCDiscoveryCancelled(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+	disc := &discovery{next: idp.Client().Transport}
+	clock := &fakeClock{at: time.Unix(1_000_000, 0)}
+	o := &oidcProviders{
+		flows: access.NewEphemeralSealer(), client: &http.Client{Transport: disc, Timeout: 5 * time.Second},
+		logger: slog.New(slog.DiscardHandler), now: clock.now,
+	}
+	c := oidcSection(t, idp, siteCallback, linkOnly)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if p := o.get(cancelled, c); p != nil {
+		t.Fatal("a cancelled discovery built a provider")
+	}
+	if p := o.get(t.Context(), c); p == nil {
+		t.Error("the next caller after a cancelled discovery got no provider, want one built at once")
 	}
 }

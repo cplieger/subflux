@@ -859,6 +859,18 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 	})
 	t.Run("an auth section that failed to load refuses the first admin before writing", func(t *testing.T) {
 		st := open(t)
+		// A run with password sign-in off left its record; this boot's
+		// auth section fails, so the policy would read the fallback (on).
+		off := parsed(t, map[string]any{keyPasswordLogin: "false"})
+		activate := func(c Config) {
+			t.Helper()
+			if err := st.ActivateAuth(t.Context(), MethodRecord(c), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		activate(off)
 		e := newEnv()
 		e.authOK = false
 		s := start(t, e, st.Accounts())
@@ -866,9 +878,13 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
 			t.Errorf("users after the refusal = %d, %v; want none", n, err)
 		}
-		e.set(func(e *env) { e.authOK = true })
+		e.set(func(e *env) { e.authOK, e.auth = true, off })
+		refusedFor(t, s.CreateUser(t.Context(), "alice", testPassword, "admin"), reasonFirstOwnerPassword)
+		on := parsed(t, map[string]any{keyPasswordLogin: "true"})
+		activate(on)
+		e.set(func(e *env) { e.auth = on })
 		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); err != nil {
-			t.Fatalf("the retry with the defaults parsed (no file): %v", err)
+			t.Fatalf("the retry with password sign-in on: %v", err)
 		}
 		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
 			t.Errorf("alice = %+v, %v; want the owner", u, err)
@@ -880,9 +896,17 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		s := start(t, newEnv(), store)
 		first := make(chan error, 1)
 		go func() { first <- s.CreateUser(t.Context(), "alice", testPassword, "admin") }()
-		<-store.entered
+		release := sync.OnceFunc(func() { close(store.release) })
+		t.Cleanup(release)
+		select {
+		case <-store.entered:
+		case err := <-first:
+			t.Fatalf("CreateUser(alice) = %v before her user committed", err)
+		case <-time.After(10 * time.Second):
+			t.Fatal("CreateUser(alice) never committed her user")
+		}
 		refusedFor(t, s.CreateUser(t.Context(), "bob", testPassword, "admin"), reasonFirstOwnerUnmarked)
-		close(store.release)
+		release()
 		if err := <-first; err != nil {
 			t.Fatalf("CreateUser(alice) = %v", err)
 		}
@@ -895,7 +919,12 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		}
 	})
 	t.Run("an admin a failed owner write left refuses others until the next start", func(t *testing.T) {
-		st := open(t)
+		path := filepath.Join(t.TempDir(), "subflux.bolt")
+		st, err := statedb.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
 		s := start(t, newEnv(), ownerFault{st.Accounts()})
 		if err := s.CreateUser(t.Context(), "alice", testPassword, "admin"); !errors.Is(err, errOwnerCommit) {
 			t.Fatalf("CreateUser = %v, want the injected owner commit failure", err)
@@ -918,6 +947,12 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		if err := s.shutdown(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if st, err = statedb.Open(path); err != nil {
+			t.Fatal(err)
+		}
 		s = start(t, newEnv(), st.Accounts())
 		if u, _, err := st.Accounts().UserByUsername(t.Context(), "alice"); err != nil || u == nil || !u.Owner {
 			t.Errorf("alice after the next start = %+v, %v; want the owner", u, err)
@@ -927,6 +962,21 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		}
 		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(testPassword)}); err != nil {
 			t.Errorf("the owner's own password after the next start: %v", err)
+		}
+	})
+	t.Run("an admin created as an owner commits beside it reads nothing after", func(t *testing.T) {
+		st := open(t)
+		store := &ownerArrives{AccountStore: st.Accounts()}
+		s := start(t, newEnv(), store)
+		store.arrive = func() { createOwner(t, s, "alice") }
+		if err := s.CreateUser(t.Context(), "bob", testPassword, "admin"); err != nil {
+			t.Errorf("CreateUser(bob) beside alice's promotion = %v, want the one CreateUser's result", err)
+		}
+		if u := mustUserIn(t, st, "bob"); u.Owner {
+			t.Error("bob took the owner flag beside alice")
+		}
+		if u := mustUserIn(t, st, "alice"); !u.Owner {
+			t.Error("alice lost the owner flag")
 		}
 	})
 	t.Run("beside an owner a creation reads the users once, before access creates it", func(t *testing.T) {
@@ -985,4 +1035,29 @@ func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
 		return nil, errors.New("read failed")
 	}
 	return s.AccountStore.ListUsers(ctx)
+}
+
+// ownerArrives is a store that, before the first Update after arrive is
+// set, runs arrive, another caller's owner committing between a creation's
+// start and its Update, and whose ListUsers outside a transaction fails
+// once an owner is stored.
+type ownerArrives struct {
+	*statedb.AccountStore
+	arrive func()
+	once   sync.Once
+}
+
+func (s *ownerArrives) Update(ctx context.Context, fn func(account.Tx) error) error {
+	if s.arrive != nil {
+		s.once.Do(s.arrive)
+	}
+	return s.AccountStore.Update(ctx, fn)
+}
+
+func (s *ownerArrives) ListUsers(ctx context.Context) ([]access.User, error) {
+	users, err := s.AccountStore.ListUsers(ctx)
+	if err == nil && slices.ContainsFunc(users, isOwner) {
+		return nil, errors.New("read failed")
+	}
+	return users, err
 }
