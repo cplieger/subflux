@@ -95,16 +95,9 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 // oidc_enabled: the first resolution stores SSOForLinked, which keeps a
 // linked user's password dormant (decisions.md D3a).
 func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
-	key, ok := firstRemoval(before, next)
-	if !ok && before.OIDCIssuer == "" && next.OIDCIssuer != "" {
-		_, set, err := tx.SSOMode(ctx)
-		if err != nil {
-			return err
-		}
-		key, ok = keyOIDCEnabled, !set
-	}
-	if !ok {
-		return nil
+	key, ok, err := removal(ctx, tx, before, next)
+	if err != nil || !ok {
+		return err
 	}
 	users, err := tx.ListUsers(ctx)
 	if err != nil {
@@ -134,6 +127,16 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 		return nil
 	}
 	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
+}
+
+// removal is firstRemoval's key, or oidc_enabled for single sign-on turned
+// on while tx stores no SSO mode.
+func removal(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) (key string, ok bool, err error) {
+	if key, ok = firstRemoval(before, next); ok || before.OIDCIssuer != "" || next.OIDCIssuer == "" {
+		return key, ok, nil
+	}
+	_, set, err := tx.SSOMode(ctx)
+	return keyOIDCEnabled, !set && err == nil, err
 }
 
 // firstRemoval is the first key, in the order password_login, oidc_enabled,

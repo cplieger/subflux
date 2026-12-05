@@ -100,18 +100,30 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	switch {
 	case !set && !parsed && dormant(account.SSOForLinked, u):
 		return fmt.Errorf("%w: the auth section failed to load and the account links single sign-on; repair config.yaml first", ErrNoRecoveryMethod)
-	case dormant(mode, u) && !u.OIDC.IsZero():
-		return account.ErrSSOLinked
-	case dormant(mode, u) && !cfg.oidcEnabled:
-		return fmt.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
-	case dormant(mode, u) && cfg.autoProvision:
-		return fmt.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
-	case dormant(mode, u) && (!s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil):
-		return fmt.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
-	case dormant(mode, u), cfg.passwordLogin, s.passkeys.id(c) != "":
+	case dormant(mode, u):
+		return s.linkable(ctx, c, u)
+	case cfg.passwordLogin, s.passkeys.id(c) != "":
 		return nil
 	}
 	return fmt.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
+}
+
+// linkable refuses a dormant issue for u that single sign-on, its only way
+// back, could not finish under c: a linked u, OIDC off, auto-provisioning
+// on, or an identity provider that does not answer discovery now.
+func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error {
+	cfg := c.get()
+	switch {
+	case !u.OIDC.IsZero():
+		return account.ErrSSOLinked
+	case !cfg.oidcEnabled:
+		return fmt.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
+	case cfg.autoProvision:
+		return fmt.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
+	case !s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil:
+		return fmt.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
+	}
+	return nil
 }
 
 // CreateUser creates username with role admin or user (empty is user) and
