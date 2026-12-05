@@ -81,9 +81,7 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 // since access reads the unset mode as SSOAlongside (decisions.md D3a). With
 // the auth section unparsed and no mode stored, a linked non-owner is
 // refused: the repaired file can turn single sign-on on before the issue
-// commits. A dormant issue needs discovery to answer now, not a cached
-// provider, and auto-provisioning off, since a sign-in it provisions makes
-// another account instead of offering the link (decisions.md D9).
+// commits. A dormant issue is linkable's to judge.
 func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	c, parsed := s.deps.Config()
 	if !parsed {
@@ -110,7 +108,9 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 
 // linkable refuses a dormant issue for u that single sign-on, its only way
 // back, could not finish under c: a linked u, OIDC off, auto-provisioning
-// on, or an identity provider that does not answer discovery now.
+// on, since a sign-in it provisions makes another account instead of
+// offering the link (decisions.md D9), or an identity provider that does
+// not answer discovery now, a cached provider not counting.
 func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error {
 	cfg := c.get()
 	switch {
