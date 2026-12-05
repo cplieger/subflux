@@ -89,7 +89,7 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 }}
 
 // SectionKey is the auth section's key in config.yaml; every error path
-// ParseConfig and CheckOrigins answer starts with it.
+// ParseConfig and CheckHosts answer starts with it.
 const SectionKey = "auth"
 
 // Config is the auth section, immutable. Its zero value is the defaults:

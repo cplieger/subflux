@@ -63,21 +63,35 @@ func TestCheckOrigins(t *testing.T) {
 
 	c := originsConfig(t, "https://nas.example", "https://app.nas.example:8443")
 	t.Run("an origin outside allowed_hosts", func(t *testing.T) {
-		only(t, CheckOrigins(c, []string{"nas.example"}), "auth.passkey_origins[1]", "")
+		only(t, CheckHosts(c, []string{"nas.example"}), "auth.passkey_origins[1]", "")
 	})
 	t.Run("every origin listed", func(t *testing.T) {
-		if errs := CheckOrigins(c, []string{"app.nas.example", "nas.example"}); errs != nil {
+		if errs := CheckHosts(c, []string{"app.nas.example", "nas.example"}); errs != nil {
 			t.Errorf("errors %v, want none", errs)
 		}
 	})
 	t.Run("an empty allowed_hosts lists every host", func(t *testing.T) {
-		if errs := CheckOrigins(c, nil); errs != nil {
+		if errs := CheckHosts(c, nil); errs != nil {
 			t.Errorf("errors %v, want none", errs)
+		}
+	})
+	t.Run("the OIDC callback's host outside allowed_hosts", func(t *testing.T) {
+		on := parsed(t, map[string]any{
+			keyOIDCEnabled: yes, keyOIDCIssuer: "https://idp.example", keyOIDCClientID: "subflux", keyOIDCSecret: "s3cret",
+			keyOIDCRedirect: "https://Login.Example." + callbackPath, keyOIDCName: testProviderName,
+		})
+		only(t, CheckHosts(on, []string{"nas.example"}), "auth.oidc_redirect_url", "its host login.example must be listed in server.allowed_hosts")
+		if errs := CheckHosts(on, []string{"nas.example", "login.example"}); errs != nil {
+			t.Errorf("errors %v with the callback's host listed, want none", errs)
+		}
+		off := parsed(t, map[string]any{keyOIDCRedirect: "https://login.example" + callbackPath})
+		if errs := CheckHosts(off, []string{"nas.example"}); errs != nil {
+			t.Errorf("errors %v with OIDC off, want none", errs)
 		}
 	})
 	t.Run("each origin's host is compared in canonical form", func(t *testing.T) {
 		upper := originsConfig(t, "https://NAS.Example")
-		if errs := CheckOrigins(upper, []string{"nas.example"}); errs != nil {
+		if errs := CheckHosts(upper, []string{"nas.example"}); errs != nil {
 			t.Errorf("errors %v, want none", errs)
 		}
 		if got := upper.get().origins; !slices.Equal(got, []string{"https://nas.example"}) {

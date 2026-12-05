@@ -77,17 +77,20 @@ func sharedHost(hosts []string) (string, bool) {
 	return "", false
 }
 
-// CheckOrigins refuses each passkey origin whose host is outside a non-empty
+// CheckHosts refuses each passkey origin whose host is outside a non-empty
 // allowedHosts, which holds httpserver.CanonicalHost forms (an origin's host
 // is already one: lowercase, no port, never an IP), with paths at
-// auth.passkey_origins[i], so the host gate never refuses a page passkeys run
-// on. settings runs it once both sections parse, at Load and on every Save.
-func CheckOrigins(c Config, allowedHosts []string) []formschema.FieldError {
+// auth.passkey_origins[i], and, while OIDC is on, a redirect URL whose host
+// is outside it, at auth.oidc_redirect_url, so the host gate never refuses a
+// page passkeys run on or the single sign-on callback. settings runs it once
+// both sections parse, at Load and on every Save.
+func CheckHosts(c Config, allowedHosts []string) []formschema.FieldError {
 	if len(allowedHosts) == 0 {
 		return nil
 	}
+	cfg := c.get()
 	var errs []formschema.FieldError
-	for i, h := range c.get().hosts {
+	for i, h := range cfg.hosts {
 		if !slices.Contains(allowedHosts, h) {
 			errs = append(errs, formschema.FieldError{
 				Path:    fmt.Sprintf("%s.%s[%d]", SectionKey, keyPasskeyOrigins, i),
@@ -95,5 +98,26 @@ func CheckOrigins(c Config, allowedHosts []string) []formschema.FieldError {
 			})
 		}
 	}
+	if h := callbackHost(cfg.redirect); cfg.oidcEnabled && !slices.Contains(allowedHosts, h) {
+		errs = append(errs, formschema.FieldError{
+			Path:    SectionKey + "." + keyOIDCRedirect,
+			Message: "its host " + h + " must be listed in server.allowed_hosts",
+		})
+	}
 	return errs
+}
+
+// callbackHost is the host of redirect, which redirectURL accepted, in
+// httpserver.CanonicalHost's form: lowercase, no port, brackets or
+// trailing dot, and an IP in its canonical spelling.
+func callbackHost(redirect string) string {
+	u, err := url.Parse(redirect)
+	if err != nil {
+		return ""
+	}
+	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip, err := netip.ParseAddr(h); err == nil {
+		return ip.Unmap().String()
+	}
+	return h
 }

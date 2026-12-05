@@ -259,7 +259,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
 		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 		e := newEnv()
-		e.auth = oidcSection(t, idp, siteCallback, nil)
+		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
 		store := accesstest.NewMemStore()
 		s := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() }).s
 		createOwner(t, s, "root")
@@ -467,7 +467,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		disc := &discovery{next: idp.Client().Transport}
 		disc.set(true)
 		e := newEnv()
-		e.auth = oidcSection(t, idp, siteCallback, nil)
+		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
 		store := accesstest.NewMemStore()
 		st := newSite(t, e, store, func(d *Deps) { d.OIDC = &http.Client{Transport: disc, Timeout: 5 * time.Second} })
 		clock := &fakeClock{at: time.Unix(1_000_000, 0)}

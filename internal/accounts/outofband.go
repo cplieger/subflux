@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -50,12 +50,16 @@ type IssuedPassword struct {
 // for an account the SSO mode keeps on single sign-on, its one use links
 // the identity provider sign-in instead. It ends the user's sessions and
 // sign-in locks and revokes their API keys in one transaction, and clears
-// their password unless the account is on single sign-on. recoverable's
-// refusals come first, before anything is cleared.
+// their password unless the account is on single sign-on. A disabled
+// account, then recoverable's refusals, come first, before anything is
+// cleared; the policy checks the disabled account again inside the write.
 func (s *Service) TemporaryPassword(ctx context.Context, username string) (IssuedPassword, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
 		return IssuedPassword{}, err
+	}
+	if !u.Enabled {
+		return IssuedPassword{}, &account.PolicyError{Op: account.OpSetTemporaryPassword, Reason: reasonTargetDisabled}
 	}
 	if refused := s.recoverable(ctx, u); refused != nil {
 		return IssuedPassword{}, refused
@@ -77,7 +81,9 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 // since access reads the unset mode as SSOAlongside (decisions.md D3a). With
 // the auth section unparsed and no mode stored, a linked non-owner is
 // refused: the repaired file can turn single sign-on on before the issue
-// commits. A dormant issue needs the provider resolved, its only way back.
+// commits. A dormant issue needs discovery to answer now, not a cached
+// provider, and auto-provisioning off, since a sign-in it provisions makes
+// another account instead of offering the link (decisions.md D9).
 func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	c, parsed := s.deps.Config()
 	if !parsed {
@@ -98,7 +104,9 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 		return account.ErrSSOLinked
 	case dormant(mode, u) && !cfg.oidcEnabled:
 		return fmt.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
-	case dormant(mode, u) && s.currentOIDC(ctx) == nil:
+	case dormant(mode, u) && cfg.autoProvision:
+		return fmt.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
+	case dormant(mode, u) && (!s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil):
 		return fmt.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
 	case dormant(mode, u), cfg.passwordLogin, s.passkeys.id(c) != "":
 		return nil
@@ -109,10 +117,11 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 // CreateUser creates username with role admin or user (empty is user) and
 // password, under the HTTP plane's username and password rules. A password
 // outside access's length bounds, empty included, is refused first, since
-// access stores an account with no password unchecked. Beside an owner it
-// is access's one CreateUser. While no owner exists, policy allows one
-// admin, made the owner in a second write, so the flag can lag the user
-// (first_owner_pending until the next start marks it; decisions.md D7).
+// access stores an account with no password unchecked. The policy records
+// whether its creating transaction saw an owner: then the creation is
+// access's one CreateUser. Else it is the one pending bootstrap admin the
+// policy admits, made the owner in a second write, so the flag can lag the
+// user (first_owner_pending until the next start marks it; decisions.md D7).
 func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
 	r, err := parseRole(role)
 	if err != nil {
@@ -121,29 +130,14 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 	if pwErr := access.ValidatePasswordLength(password); pwErr != nil {
 		return pwErr
 	}
-	owned, err := s.hasOwner(ctx)
-	if err != nil {
-		return err
-	}
+	var owned atomic.Bool
+	ctx = context.WithValue(ctx, ownerSeenKey{}, &owned)
 	u, err := s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Password: access.NewSecret(password), Role: r})
-	if err != nil || owned || r != access.RoleAdmin {
-		return err
-	}
-	if owned, err = s.hasOwner(ctx); err != nil || owned {
+	if err != nil || owned.Load() || r != access.RoleAdmin {
 		return err
 	}
 	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)
 	return err
-}
-
-// hasOwner reports whether the store holds an owner; a read failure
-// matches access.ErrAuthBackend.
-func (s *Service) hasOwner(ctx context.Context) (bool, error) {
-	users, err := s.users.ListUsers(ctx)
-	if err != nil {
-		return false, fmt.Errorf("%w: %w", access.ErrAuthBackend, err)
-	}
-	return slices.ContainsFunc(users, isOwner), nil
 }
 
 // CreateKey mints a key for username and answers its plaintext, shown once.

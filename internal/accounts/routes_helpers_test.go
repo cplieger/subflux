@@ -221,6 +221,10 @@ func oidcSection(t *testing.T, idp *accesstest.IdP, redirect string, over map[st
 	return parsed(t, kv)
 }
 
+// linkOnly is oidcSection's override for a dormant recovery: no
+// auto-provisioning, so a callback offers the pending link.
+var linkOnly = map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}}
+
 // authorize follows authURL at idp and returns the callback URL its
 // redirect names.
 func authorize(t *testing.T, idp *accesstest.IdP, authURL string) string {

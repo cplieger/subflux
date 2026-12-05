@@ -3,18 +3,20 @@ package accounts
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 )
 
-// The policy's refusals of a creation while no owner exists, so the store
-// never holds users and no owner, or a first admin SetOwner refuses: a
-// regular account; an admin while the auth section failed to load, since
-// SetOwner judges the stored settings, not the fallback; an admin while
-// password sign-in is off, since SetOwner needs a local method and a new
-// password counts only while it is on; an admin beside one already
-// created, so two first admins never both take the flag.
+// The policy's refusals of a creation while no owner exists, so it admits
+// at most one pending bootstrap admin, one SetOwner can mark: a regular
+// account; an admin while the auth section failed to load, since SetOwner
+// judges the stored settings, not the fallback; an admin while password
+// sign-in is off, since SetOwner needs a local method and a new password
+// counts only while it is on; an admin beside one already created, so two
+// first admins never both take the flag. A failed SetOwner leaves that
+// admin stored with no owner until the next start marks it.
 const (
 	reasonFirstAccountAdmin  = "first_account_admin"
 	reasonFirstOwnerSettings = "first_owner_needs_auth_settings"
@@ -40,15 +42,24 @@ type policy struct {
 
 // Authorize applies the rules above, then RolePolicy's.
 func (p policy) Authorize(ctx context.Context, d account.Decision) error { //nolint:gocritic // hugeParam: account.Policy's signature
-	if reason := p.refusal(&d); reason != "" {
+	if reason := p.refusal(ctx, &d); reason != "" {
 		return &account.PolicyError{Op: d.Op, Reason: reason}
 	}
 	return p.RolePolicy.Authorize(ctx, d)
 }
 
+// ownerSeenKey is the context key under which CreateUser passes the
+// *atomic.Bool its creating transaction's decision sets: whether the users
+// it read hold an owner.
+type ownerSeenKey struct{}
+
 // refusal is the reason above that refuses d, empty when none does.
-func (p policy) refusal(d *account.Decision) string {
-	if slices.ContainsFunc(d.Users, isOwner) {
+func (p policy) refusal(ctx context.Context, d *account.Decision) string {
+	owned := slices.ContainsFunc(d.Users, isOwner)
+	if seen, ok := ctx.Value(ownerSeenKey{}).(*atomic.Bool); ok && d.Op == account.OpCreateUser {
+		seen.Store(owned)
+	}
+	if owned {
 		if d.Op == account.OpSetTemporaryPassword && d.Target != nil && !d.Target.Enabled {
 			return reasonTargetDisabled
 		}
