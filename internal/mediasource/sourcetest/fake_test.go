@@ -51,6 +51,9 @@ func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {
 func (h *fakeHarness) Requests() int                       { return int(h.requests.Load()) }
 func (h *fakeHarness) NativeID(n int) mediasource.NativeID { return h.id(n) }
 
+// Undecodable is false: the Fake's ids are any NativeID text.
+func (*fakeHarness) Undecodable() (mediasource.NativeID, bool) { return "", false }
+
 // counted counts every adapter call.
 type counted struct {
 	mediasource.Adapter

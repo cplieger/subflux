@@ -2,7 +2,6 @@ package radarr
 
 import (
 	"context"
-	"errors"
 	"io"
 	"time"
 
@@ -52,9 +51,9 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 
 // Root reads one movie fresh; a movie the server answers absent is false.
 func (a *Adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-	id, ok := arr.ID(ref, media.Movie)
-	if !ok {
-		return mediasource.Root{}, nil, false, nil
+	id, err := arr.ID(ref, media.Movie)
+	if err != nil {
+		return mediasource.Root{}, nil, false, err
 	}
 	m, found, err := a.c.MovieByID(ctx, id)
 	switch {
@@ -112,13 +111,11 @@ func (a *Adapter) RootFolders(ctx context.Context) ([]string, error) {
 	return arr.RootFolders(folders), nil
 }
 
-var errNoMovie = errors.New("no such movie")
-
 // Rescan queues RescanMovie, which arrapi sends at most once.
 func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
-	id, ok := arr.ID(ref, media.Movie)
-	if !ok {
-		return &mediasource.SourceError{Cause: mediasource.NotFound, Err: errNoMovie}
+	id, err := arr.ID(ref, media.Movie)
+	if err != nil {
+		return err
 	}
 	if err := a.c.RescanMovie(ctx, id); err != nil {
 		return arr.Classify(err)
@@ -129,9 +126,9 @@ func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 // Poster fetches the URL MediaCoverURL builds for poster.jpg through
 // arr.Poster.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
-	id, ok := arr.ID(ref, media.Movie)
-	if !ok {
-		return nil, "", false, nil
+	id, err := arr.ID(ref, media.Movie)
+	if err != nil {
+		return nil, "", false, err
 	}
 	u, err := a.c.MediaCoverURL(ctx, id, "poster.jpg")
 	if err != nil {

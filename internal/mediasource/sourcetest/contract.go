@@ -31,6 +31,9 @@ type Harness interface {
 	Requests() int
 	// NativeID is the n-th id, n from 1, in the upstream's id scheme.
 	NativeID(n int) mediasource.NativeID
+	// Undecodable is a valid NativeID that is no id in the upstream's
+	// scheme; false when every NativeID is one.
+	Undecodable() (mediasource.NativeID, bool)
 }
 
 const contractID media.SourceID = "contract"
@@ -43,7 +46,8 @@ var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 // false, the yield's error coming back unchanged, UnreadRootContinuesWalk,
 // Changes from the head naming each mutated root once with its cursor's
 // bytes round-tripping, every capable method answering, a refused credential
-// answering Unauthorized, and Unsupported for each false capability.
+// answering Unauthorized, Unsupported for each false capability, and every
+// reference method on a fresh Set before any Items (FreshAdapter).
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
@@ -76,6 +80,7 @@ func Contract(t *testing.T, h Harness) {
 		t.Run("Changes from the head", c.changesFromHead)
 	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
+	t.Run("FreshAdapter", func(t *testing.T) { c.freshAdapter(t, kind, &cfg) })
 	t.Run("refused credential", func(t *testing.T) {
 		refused := h.Refuse(t)
 		refused.ID, refused.Type = contractID, kind.Type
@@ -304,6 +309,59 @@ func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cf
 	if c.caps.Kinds[ref.Kind].Posters {
 		c.poster(t, ref)
 	}
+}
+
+// freshAdapter runs Root, Rescan and Poster on a new Set, as after a
+// restart, before any Items: each resolves its reference from the id alone.
+// An undecodable reference is Protocol from each, never an absent root,
+// which the change batch would retire.
+func (c *contract) freshAdapter(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
+	fresh := contractSet(t, kind, cfg)
+	if _, err := fresh.Probe(t.Context(), contractID); err != nil {
+		t.Fatalf("Probe = %v", err)
+	}
+	ref := c.listed()[0]
+	for op, a := range c.refAnswers(t, fresh, ref) {
+		if !a.found || a.err != nil {
+			t.Errorf("%s(%v) on a fresh Set = %v %v, want an answer", op, ref, a.found, a.err)
+		}
+	}
+	id, ok := c.h.Undecodable()
+	if !ok {
+		return
+	}
+	for op, a := range c.refAnswers(t, fresh, mediasource.NativeRef{ID: id, Kind: ref.Kind}) {
+		if a.found || cause(a.err) != mediasource.Protocol {
+			t.Errorf("%s(%q) = %v %v, want protocol", op, id, a.found, a.err)
+		}
+	}
+}
+
+type refAnswer struct {
+	err   error
+	found bool
+}
+
+// refAnswers runs Root, and Rescan and Poster where ref's kind has them, on
+// set; a Rescan that succeeds counts as found.
+func (c *contract) refAnswers(t *testing.T, set *mediasource.Set, ref mediasource.NativeRef) map[string]refAnswer {
+	ctx := t.Context()
+	out := map[string]refAnswer{}
+	_, _, found, err := set.Root(ctx, contractID, ref)
+	out["Root"] = refAnswer{err: err, found: found}
+	kc := c.caps.Kinds[ref.Kind]
+	if kc.Rescan {
+		err := set.Rescan(ctx, contractID, ref)
+		out["Rescan"] = refAnswer{err: err, found: err == nil}
+	}
+	if kc.Posters {
+		body, _, found, err := set.Poster(ctx, contractID, ref)
+		if body != nil {
+			_ = body.Close()
+		}
+		out["Poster"] = refAnswer{err: err, found: found}
+	}
+	return out
 }
 
 func (*contract) adapterTags(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config, tags map[mediasource.TagRef]string) {

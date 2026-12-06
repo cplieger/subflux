@@ -234,9 +234,12 @@ func TestEverySubscriberWakes(t *testing.T) {
 			chans = append(chans, ch)
 		}
 		synctest.Wait()
-		for i, ch := range chans {
-			if id := <-ch; id != "src" {
-				t.Errorf("subscriber %d woke for %q, want src", i, id)
+		// The first probe may publish before or after the subscriptions, so
+		// its wake is drained, not asserted.
+		for _, ch := range chans {
+			select {
+			case <-ch:
+			default:
 			}
 		}
 		rescan.Store(true)

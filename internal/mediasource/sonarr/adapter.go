@@ -70,9 +70,9 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 // Root reads one series and its episodes fresh through one pinned server
 // version; a series the server answers absent is false.
 func (a *Adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return mediasource.Root{}, nil, false, nil
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return mediasource.Root{}, nil, false, err
 	}
 	p, err := a.c.Pin(ctx)
 	if err != nil {
@@ -139,9 +139,9 @@ func (a *Adapter) RootFolders(ctx context.Context) ([]string, error) {
 
 // Rescan queues RescanSeries, which arrapi sends at most once.
 func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return &mediasource.SourceError{Cause: mediasource.NotFound, Err: errNoSeries}
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return err
 	}
 	if err := a.c.RescanSeries(ctx, id); err != nil {
 		return arr.Classify(err)
@@ -152,9 +152,9 @@ func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 // Poster fetches the URL MediaCoverURL builds for poster.jpg through
 // arr.Poster.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return nil, "", false, nil
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return nil, "", false, err
 	}
 	u, err := a.c.MediaCoverURL(ctx, id, "poster.jpg")
 	if err != nil {
@@ -162,8 +162,6 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	}
 	return a.poster.Fetch(ctx, u, a.v.APIKey)
 }
-
-var errNoSeries = errors.New("no such series")
 
 // root maps a series.
 func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {

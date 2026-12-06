@@ -45,6 +45,9 @@ func (*harness) Kind() mediasource.AdapterKind { return sonarr.Kind }
 func (h *harness) Requests() int                     { return len(h.srv.Requests()) }
 func (*harness) NativeID(n int) mediasource.NativeID { return mediasource.NativeID(itoa(n)) }
 
+// Undecodable is a legal NativeID that is no canonical decimal series id.
+func (*harness) Undecodable() (mediasource.NativeID, bool) { return "07", true }
+
 func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Config {
 	h.srv, h.lib, h.dated = arrtest.Load(t, h.dir), lib, map[uint64]time.Time{}
 	h.series = recorded(t, h.srv, "series.json", func(s map[string]any) bool { return s["id"] == float64(shoah) })

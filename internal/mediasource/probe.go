@@ -97,15 +97,13 @@ func (p *probeState) begin() uint64 {
 // finish publishes probe seq's answer unless a later-started one was
 // published, answering whether it did; se nil is a good probe. Its class
 // sets the outage noteAnswer clears, since a good probe is the re-probe an
-// outage owes.
-func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time) bool {
+// outage owes. good, when set, runs with the replaced snapshot once a good
+// probe is published, before any reader can see it.
+func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time, good func(prev *Snapshot)) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	defer p.endFirst()
 	p.inflight--
-	if !p.firstDone {
-		p.firstDone = true
-		close(p.first)
-	}
 	if seq <= p.applied {
 		return false
 	}
@@ -116,6 +114,7 @@ func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time
 		p.snap.Err = se
 		return true
 	}
+	prev := p.snap.clone()
 	p.snap.Err, p.snap.Probed, p.snap.Probe, p.snap.ProbedAt = nil, true, *pr, at
 	if p.snap.RescanEpoch == nil {
 		p.snap.RescanEpoch = map[media.Kind]uint64{}
@@ -125,7 +124,18 @@ func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time
 			p.snap.RescanEpoch[k]++
 		}
 	}
+	if good != nil {
+		good(&prev)
+	}
 	return true
+}
+
+// endFirst wakes the calls waiting on the first attempt; p.mu is held.
+func (p *probeState) endFirst() {
+	if !p.firstDone {
+		p.firstDone = true
+		close(p.first)
+	}
 }
 
 // Snapshot answers the source's published view; UnknownSource for an id
@@ -162,7 +172,7 @@ func (s *Set) runProbe(ctx context.Context, src *source) error {
 	if err != nil {
 		mapped := fail(pctx, a, err)
 		if errors.Is(mapped, context.Canceled) {
-			src.probe.finish(0, nil, nil, time.Time{})
+			src.probe.finish(0, nil, nil, time.Time{}, nil)
 			return mapped
 		}
 		se = probeClass(mapped)
@@ -172,13 +182,9 @@ func (s *Set) runProbe(ctx context.Context, src *source) error {
 	s.lifeMu.Lock()
 	var published bool
 	if s.closed {
-		src.probe.finish(0, nil, nil, time.Time{})
+		src.probe.finish(0, nil, nil, time.Time{}, nil)
 	} else {
-		prev := src.probe.snapshot()
-		published = src.probe.finish(seq, &pr, se, time.Now())
-		if published && se == nil {
-			s.warnTagless(src, &prev, &pr)
-		}
+		published = src.probe.finish(seq, &pr, se, time.Now(), func(prev *Snapshot) { s.warnTagless(src, prev, &pr) })
 	}
 	s.lifeMu.Unlock()
 	if published {
