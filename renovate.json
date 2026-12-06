@@ -1,18 +1,1 @@
-{
-  "extends": [
-    "github>cplieger/.github:two-branch"
-  ],
-  "packageRules": [
-    {
-      "description": "Interim block: httpserver/v2 and envx/v2 v2.0.0 lack security fixes their v2.0.0 dev releases carry. Remove once the shared preset blocks them.",
-      "matchDatasources": [
-        "go"
-      ],
-      "matchPackageNames": [
-        "github.com/cplieger/go/httpserver/v2",
-        "github.com/cplieger/go/envx/v2"
-      ],
-      "allowedVersions": "!/^v2\\.0\\.0$/"
-    }
-  ]
-}
+{ "extends": ["github>cplieger/.github:two-branch"] }
