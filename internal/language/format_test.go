@@ -58,9 +58,9 @@ var formatFoldExamples = []string{
 	"zh-TW", "zh-Hant-TW", "zh-HK", "cmn-Hant", "zh-SG", "cmn-MY", "sr",
 }
 
-// formatAliasExamples are the alias and variant inputs langtag's
-// docs/migrating.md change table names, since no generated axis states a
-// variant.
+// formatAliasExamples are alias, variant and malformed-region inputs from
+// langtag's docs/migrating.md that no generated axis reaches, since none
+// states a variant.
 var formatAliasExamples = []string{
 	"sgn-Latn-US", "sgn-Cyrl-GB", "hy-arevmda", "hy-AM-arevmda", "aa-saaho", "aa-ET-saaho",
 	"no-bokmal", "no-nynorsk", "no-NO-bokmal", "sv-aaland", "mo-aaland", "ja-hepburn",
@@ -196,9 +196,10 @@ func TestFormatComparatorCatchesRespelling(t *testing.T) {
 	})
 }
 
-// TestFormatGoldenCoversLangtagRespellings reads one input of each class
-// langtag v3.3.0-dev.1 respelled from the current golden, so a corpus that
-// drops a class fails here and not only at the next respelling.
+// TestFormatGoldenCoversLangtagRespellings reads inputs langtag
+// v3.3.0-dev.1 respelled, and inputs only formatAliasExamples holds, from
+// the current golden, so a corpus that drops one of them fails here and not
+// only at the next respelling.
 func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 	golden, err := os.ReadFile(formatGoldenPath(FormatVersion))
 	if err != nil {
@@ -219,6 +220,8 @@ func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 		"sv-Zmth": "sv-Zmth", "ozm-Zzzz": "ozm-Zzzz",
 		"hy-AM-arevmda": "hyw-AM", "no-NO-bokmal": "nb-NO",
 		"ja-hepburn": "!", "en-USA": "!", "i-default": "!",
+		"sv-aaland": "sv-AX", "en-1234": "en", "aa-ET-saaho": "ssy-ET",
+		"fr-1996": "!", "de-DEU": "!", "en-Latn-USA": "!",
 	} {
 		got, ok := read[in]
 		if !ok {
