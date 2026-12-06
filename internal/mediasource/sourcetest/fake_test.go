@@ -31,7 +31,7 @@ func (h *fakeHarness) Kind() mediasource.AdapterKind {
 	return mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		f := sourcetest.NewFake(h.lib, h.caps)
 		if cfg.Values.Secret("token") == "refused" {
-			for _, op := range []string{"Items", "Root", "Changes", "Tags", "RootFolders", "Ping", "Rescan", "Poster"} {
+			for _, op := range []string{"Probe", "Items", "Root", "Changes", "Tags", "RootFolders", "Rescan", "Poster"} {
 				f.Fail(op, &mediasource.SourceError{Cause: mediasource.Unauthorized})
 			}
 		}
@@ -51,15 +51,20 @@ func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {
 func (h *fakeHarness) Requests() int                       { return int(h.requests.Load()) }
 func (h *fakeHarness) NativeID(n int) mediasource.NativeID { return h.id(n) }
 
-// counted counts every adapter call but Capabilities.
+// counted counts every adapter call.
 type counted struct {
 	mediasource.Adapter
 	n *atomic.Int64
 }
 
-func (c *counted) Items(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
+func (c *counted) Probe(ctx context.Context) (mediasource.Probe, error) {
 	c.n.Add(1)
-	return c.Adapter.Items(ctx, y, u)
+	return c.Adapter.Probe(ctx)
+}
+
+func (c *counted) Items(ctx context.Context, k []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
+	c.n.Add(1)
+	return c.Adapter.Items(ctx, k, y, u)
 }
 
 func (c *counted) Root(ctx context.Context, r mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
@@ -82,11 +87,6 @@ func (c *counted) RootFolders(ctx context.Context) ([]string, error) {
 	return c.Adapter.RootFolders(ctx)
 }
 
-func (c *counted) Ping(ctx context.Context) error {
-	c.n.Add(1)
-	return c.Adapter.Ping(ctx)
-}
-
 func (c *counted) Rescan(ctx context.Context, r mediasource.NativeRef) error {
 	c.n.Add(1)
 	return c.Adapter.Rescan(ctx, r)
@@ -97,6 +97,8 @@ func (c *counted) Poster(ctx context.Context, r mediasource.NativeRef) (io.ReadC
 	return c.Adapter.Poster(ctx, r)
 }
 
+var movieOnly = map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}
+
 func decimal(n int) mediasource.NativeID { return mediasource.NativeID(fmt.Sprint(n)) }
 
 func uuid(n int) mediasource.NativeID {
@@ -104,18 +106,22 @@ func uuid(n int) mediasource.NativeID {
 }
 
 func TestContractOverFake(t *testing.T) {
-	kinds := map[string][]media.Kind{"episode": {media.Episode}, "movie": {media.Movie}, "both": {media.Episode, media.Movie}}
+	all := mediasource.KindCapabilities{Changes: true, Rescan: true, Posters: true, Listing: mediasource.ListConsistent}
+	kinds := map[string]map[media.Kind]mediasource.KindCapabilities{
+		"episode": {media.Episode: all}, "movie": {media.Movie: all}, "both": {media.Episode: all, media.Movie: all},
+		"rescan for films only": {media.Episode: {Changes: true, Posters: true}, media.Movie: all},
+	}
 	ids := map[string]func(int) mediasource.NativeID{"decimal": decimal, "uuid": uuid}
 	for kn, k := range kinds {
 		for idn, id := range ids {
 			t.Run(kn+" "+idn, func(t *testing.T) {
-				caps := mediasource.Capabilities{Kinds: k, Changes: true, Rescan: true, Tags: true, Posters: true}
+				caps := mediasource.Capabilities{Kinds: k, Tags: true, Folders: true}
 				sourcetest.Contract(t, &fakeHarness{caps: caps, id: id})
 			})
 		}
 	}
 	t.Run("no optional capability", func(t *testing.T) {
-		sourcetest.Contract(t, &fakeHarness{caps: mediasource.Capabilities{Kinds: []media.Kind{media.Movie}}, id: decimal})
+		sourcetest.Contract(t, &fakeHarness{caps: mediasource.Capabilities{Kinds: movieOnly}, id: decimal})
 	})
 }
 
@@ -125,7 +131,7 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 		ref := mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Movie}
 		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: ref}, Items: []mediasource.Item{{Native: ref.ID}}})
 	}
-	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}})
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
 	bad := mediasource.NativeRef{ID: "2", Kind: media.Movie}
 	f.FailRoot(bad, &mediasource.SourceError{Cause: mediasource.Unreachable})
 	ctx := t.Context()
@@ -136,16 +142,16 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 		t.Errorf("Root of another root = %v %v, want it found", ok, err)
 	}
 	var yielded, unread []mediasource.NativeID
-	err := f.Items(ctx, func(r mediasource.Root, _ []mediasource.Item) error {
+	err := f.Items(ctx, []media.Kind{media.Movie}, func(r mediasource.Root, _ []mediasource.Item) error {
 		yielded = append(yielded, r.Native.ID)
 		return nil
-	}, func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
+	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
 		if se.Cause != mediasource.Unreachable {
 			t.Errorf("unread cause %v, want the injected unreachable", se.Cause)
 		}
 		unread = append(unread, ref.ID)
 		return nil
-	})
+	}})
 	if err != nil || !slices.Equal(yielded, []mediasource.NativeID{"1", "3"}) || !slices.Equal(unread, []mediasource.NativeID{"2"}) {
 		t.Errorf("Items = %v yielded %v unread %v, want 1,3 yielded and 2 unread", err, yielded, unread)
 	}
@@ -156,7 +162,7 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 }
 
 func TestFakeKindServesTheFake(t *testing.T) {
-	f := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}})
+	f := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: movieOnly})
 	kind := sourcetest.FakeKind("fake-a", f)
 	if kind.Type != "fake-a" || !reflect.DeepEqual(kind.Schema, sourcetest.FakeSchema) {
 		t.Errorf("FakeKind = type %q, schema %+v; want fake-a over FakeSchema", kind.Type, kind.Schema)
@@ -170,7 +176,7 @@ func TestFakeKindServesTheFake(t *testing.T) {
 }
 
 func TestFakeChangesExpired(t *testing.T) {
-	f := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}, Changes: true})
+	f := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}})
 	var cur mediasource.Cursor
 	_ = cur.UnmarshalBinary([]byte{9, 9})
 	_, _, err := f.Changes(t.Context(), cur)

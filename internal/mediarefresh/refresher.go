@@ -1,5 +1,5 @@
 // Package mediarefresh tells the sources that can rescan that a root's
-// subtitle files changed: one sink per source reads statedb's change feed
+// subtitle files changed: one sink per configured source reads statedb's change feed
 // from its own cursor and rescans the roots it owns, so a write never waits
 // on a source and an outage delays a rescan without losing it.
 package mediarefresh
@@ -7,6 +7,7 @@ package mediarefresh
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/cplieger/subflux/internal/media"
@@ -21,14 +22,16 @@ type feed interface {
 	RootTargets(ctx context.Context, root media.RootKey) ([]statedb.RootTarget, error)
 }
 
-// sources is mediarefresh's subset of *mediasource.Set; Ping tells an
+// sources is mediarefresh's subset of *mediasource.Set; Probe tells an
 // outage from a root's own failure after a transient Rescan error.
 type sources interface {
 	Sources() []media.SourceID
-	Capabilities(media.SourceID) (mediasource.Capabilities, bool)
+	Snapshot(media.SourceID) (mediasource.Snapshot, error)
 	Rescan(context.Context, media.SourceID, mediasource.NativeRef) error
-	Ping(context.Context, media.SourceID) error
+	Probe(context.Context, media.SourceID) (mediasource.Snapshot, error)
 }
+
+var _ sources = (*mediasource.Set)(nil)
 
 // Deps are what a Refresher reads; a nil Logger is slog.Default().
 type Deps struct {
@@ -36,8 +39,8 @@ type Deps struct {
 	Logger *slog.Logger
 }
 
-// Refresher runs one sink per source that can rescan, from the first
-// ReloadSources on. Run it once; ReloadSources may come before or during it.
+// Refresher runs one sink per configured source, whatever its snapshot
+// says, from the first ReloadSources on. Run it once; ReloadSources may come before or during it.
 type Refresher struct {
 	store feed
 	log   *slog.Logger
@@ -74,15 +77,15 @@ func (r *Refresher) Run(ctx context.Context) error {
 }
 
 // ReloadSources hands the sinks src, the latest call winning. A sink whose
-// source src still lists as able to rescan calls src from its next call,
-// keeping its cursor, pending roots and retry state; every other sink is
-// cancelled, starting no source call afterwards; a source new to src gets a sink
-// once Run sees the call.
+// source src still lists calls src from its next call, keeping its cursor,
+// pending roots and retry state; every other sink is cancelled, starting no
+// source call afterwards; a source new to src gets a sink once Run sees the
+// call.
 func (r *Refresher) ReloadSources(src sources) {
 	r.mu.Lock()
 	r.src = src
 	for id, s := range r.sinks {
-		if canRescan(src, id) {
+		if slices.Contains(src.Sources(), id) {
 			s.use(src)
 			continue
 		}
@@ -96,8 +99,8 @@ func (r *Refresher) ReloadSources(src sources) {
 	}
 }
 
-// startSinks starts a sink for each source of the latest Set that can
-// rescan and has none.
+// startSinks starts a sink for each source of the latest Set that has
+// none.
 func (r *Refresher) startSinks(ctx context.Context, wg *sync.WaitGroup) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -105,7 +108,7 @@ func (r *Refresher) startSinks(ctx context.Context, wg *sync.WaitGroup) {
 		return
 	}
 	for _, id := range r.src.Sources() {
-		if _, running := r.sinks[id]; running || !canRescan(r.src, id) {
+		if _, running := r.sinks[id]; running {
 			continue
 		}
 		sctx, cancel := context.WithCancel(ctx)
@@ -115,7 +118,10 @@ func (r *Refresher) startSinks(ctx context.Context, wg *sync.WaitGroup) {
 	}
 }
 
-func canRescan(src sources, id media.SourceID) bool {
-	c, ok := src.Capabilities(id)
-	return ok && c.Rescan
+// cannotRescan reports whether the source's last good probe says it cannot
+// rescan ref's kind, so the sink drops ref; an unprobed source is asked,
+// and its first probe's error holds ref for a retry.
+func cannotRescan(src sources, id media.SourceID, ref mediasource.NativeRef) bool {
+	snap, err := src.Snapshot(id)
+	return err == nil && snap.Probed && !snap.Probe.Capabilities.Kinds[ref.Kind].Rescan
 }

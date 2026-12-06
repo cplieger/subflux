@@ -28,7 +28,7 @@ func TestYieldErrorPassesThrough(t *testing.T) {
 	}}
 	set, _ := oneSet(t, s, mediasource.Config{})
 	t.Run("yield", func(t *testing.T) {
-		err := set.Items(t.Context(), "src", func(mediasource.Root, []mediasource.Item) error { return sentinel }, nil)
+		err := set.Items(t.Context(), "src", allKinds, func(mediasource.Root, []mediasource.Item) error { return sentinel }, mediasource.Unread{})
 		if err != sentinel { //nolint:errorlint // the sentinel itself, unwrapped, is the contract
 			t.Errorf("Items = %v, want the yield's sentinel itself", err)
 		}
@@ -39,7 +39,7 @@ func TestYieldErrorPassesThrough(t *testing.T) {
 		s.items = func(ctx context.Context, yield func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
 			return bad.walk(ctx, yield, u)
 		}
-		err := set.Items(t.Context(), "src", (&walkLog{}).yield, func(mediasource.NativeRef, *mediasource.SourceError) error { return sentinel })
+		err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{Root: func(mediasource.NativeRef, *mediasource.SourceError) error { return sentinel }})
 		if err != sentinel { //nolint:errorlint // the sentinel itself, unwrapped, is the contract
 			t.Errorf("Items = %v, want the unread callback's sentinel itself", err)
 		}
@@ -53,7 +53,7 @@ func TestCancelledIsNotSourceError(t *testing.T) {
 	set, _ := oneSet(t, s, mediasource.Config{})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	err := set.Items(ctx, "src", (&walkLog{}).yield, (&walkLog{}).report)
+	err := set.Items(ctx, "src", allKinds, (&walkLog{}).yield, (&walkLog{}).reports())
 	var se *mediasource.SourceError
 	if !errors.Is(err, context.Canceled) || errors.As(err, &se) {
 		t.Errorf("Items on a cancelled context = %v, want context.Canceled and no *SourceError", err)
@@ -62,19 +62,19 @@ func TestCancelledIsNotSourceError(t *testing.T) {
 
 func TestDeadlineIsUnreachable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := &script{caps: allCaps, ping: func(ctx context.Context) error {
+		s := &script{caps: allCaps, probe: func(ctx context.Context) error {
 			<-ctx.Done()
 			return ctx.Err()
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
-		err := set.Ping(ctx, "src")
+		_, err := set.Probe(ctx, "src")
 		if got := causeOf(t, err); got != mediasource.Unreachable {
-			t.Errorf("Ping past its deadline: cause %v, want unreachable", got)
+			t.Errorf("Probe past its deadline: cause %v, want unreachable", got)
 		}
 		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not answer in time") {
-			t.Errorf("Ping past its deadline = %v, want a deadline the text names", err)
+			t.Errorf("Probe past its deadline = %v, want a deadline the text names", err)
 		}
 	})
 }
@@ -121,7 +121,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		l.add(series("C"), episode("3", 1, 1))
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
-		if err := set.Items(t.Context(), "src", w.yield, w.report); err != nil {
+		if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil {
 			t.Fatalf("Items = %v, want the walk to go on past B", err)
 		}
 		if got := joined(w.yielded); got != "A,C" {
@@ -137,7 +137,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		l.add(series("A"))
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
-		err := set.Items(t.Context(), "src", w.yield, w.report)
+		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
 		if causeOf(t, err) != mediasource.Protocol || joined(w.yielded) != "A" {
 			t.Errorf("Items = %v after yielding %s, want protocol after A alone", err, joined(w.yielded))
 		}
@@ -151,7 +151,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		l.add(series("E"))
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
-		err := set.Items(t.Context(), "src", w.yield, w.report)
+		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
 		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root D") {
 			t.Errorf("Items = %v, want the third unread root D's error", err)
 		}
@@ -167,7 +167,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		}
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
-		err := set.Items(t.Context(), "src", w.yield, w.report)
+		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
 		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root bad32") {
 			t.Errorf("Items = %v, want the 33rd unread root's error", err)
 		}
@@ -178,7 +178,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 	t.Run("the adapter's own reports count", func(t *testing.T) {
 		s := &script{caps: allCaps, items: func(_ context.Context, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
 			for _, id := range []string{"A", "B", "C"} {
-				if err := unread(series(id), &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("episodes: 500")}); err != nil {
+				if err := unread.Root(series(id), &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("episodes: 500")}); err != nil {
 					return err
 				}
 			}
@@ -186,7 +186,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
 		var w walkLog
-		err := set.Items(t.Context(), "src", w.yield, w.report)
+		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
 		if causeOf(t, err) != mediasource.Unreachable || joined(w.unread) != "A,B" || len(w.yielded) != 0 {
 			t.Errorf("Items = %v, unread %s, yielded %s: want C's unreachable after A,B", err, joined(w.unread), joined(w.yielded))
 		}
@@ -221,7 +221,7 @@ func TestAnswerTable(t *testing.T) {
 			}}
 			set, _ := oneSet(t, s, mapped)
 			var w walkLog
-			if err := set.Items(t.Context(), "src", w.yield, w.report); err != nil {
+			if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil {
 				t.Fatalf("Items = %v, want the walk to go on", err)
 			}
 			if joined(w.unread) != "A" || joined(w.yielded) != "B" || w.causes[0] != mediasource.Protocol {
@@ -239,7 +239,7 @@ func TestAnswerTable(t *testing.T) {
 		l.add(series("B"), ok)
 		set, _ := oneSet(t, &script{caps: allCaps, items: l.walk}, mediasource.Config{})
 		var w walkLog
-		if err := set.Items(t.Context(), "src", w.yield, w.report); err != nil || joined(w.unread) != "A" || joined(w.yielded) != "B" {
+		if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil || joined(w.unread) != "A" || joined(w.yielded) != "B" {
 			t.Errorf("Items = %v unread %s yielded %s, want A unread and B", err, joined(w.unread), joined(w.yielded))
 		}
 	})
@@ -251,7 +251,7 @@ func TestAnswerTable(t *testing.T) {
 		}{mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}}, []mediasource.Item{episode("9", 1, 1)}})
 		set, _ := oneSet(t, &script{caps: allCaps, items: l.walk}, mediasource.Config{})
 		var w walkLog
-		if err := set.Items(t.Context(), "src", w.yield, w.report); err != nil || joined(w.unread) != "9" {
+		if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil || joined(w.unread) != "9" {
 			t.Errorf("Items = %v unread %s, want 9 unread", err, joined(w.unread))
 		}
 	})
@@ -272,10 +272,10 @@ func TestAnswerTable(t *testing.T) {
 			l := lib{{mediasource.Root{Native: series("A"), External: media.ExternalIDs{TVDB: tc.tvdb}, Order: tc.order}, []mediasource.Item{it}}}
 			set, _ := oneSet(t, &script{caps: allCaps, items: l.walk}, mediasource.Config{})
 			var got mediasource.Item
-			if err := set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+			if err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 				got = items[0]
 				return nil
-			}, (&walkLog{}).report); err != nil {
+			}, (&walkLog{}).reports()); err != nil {
 				t.Fatal(err)
 			}
 			if got.Numbering != tc.want || got.Absolute != tc.absolute {
@@ -297,10 +297,10 @@ func TestAnswerTable(t *testing.T) {
 			l.add(ref)
 			l.add(series("C"))
 			caps := allCaps
-			caps.Kinds = []media.Kind{media.Episode}
+			caps.Kinds = map[media.Kind]mediasource.KindCapabilities{media.Episode: allKind}
 			set, _ := oneSet(t, &script{caps: caps, items: l.walk}, mediasource.Config{})
 			var w walkLog
-			err := set.Items(t.Context(), "src", w.yield, w.report)
+			err := set.Items(t.Context(), "src", episodes, w.yield, w.reports())
 			if causeOf(t, err) != mediasource.Protocol || joined(w.yielded) != "A" || len(w.unread) != 0 {
 				t.Errorf("Items = %v yielded %s unread %s, want a failed call after A", err, joined(w.yielded), joined(w.unread))
 			}
@@ -308,11 +308,11 @@ func TestAnswerTable(t *testing.T) {
 	}
 	t.Run("identity: an adapter unread report with a bad id", func(t *testing.T) {
 		s := &script{caps: allCaps, items: func(_ context.Context, _ func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
-			return unread(series("a/b"), &mediasource.SourceError{Cause: mediasource.Unreachable})
+			return unread.Root(series("a/b"), &mediasource.SourceError{Cause: mediasource.Unreachable})
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
 		var w walkLog
-		if err := set.Items(t.Context(), "src", w.yield, w.report); causeOf(t, err) != mediasource.Protocol || len(w.unread) != 0 {
+		if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); causeOf(t, err) != mediasource.Protocol || len(w.unread) != 0 {
 			t.Errorf("Items = %v unread %s, want protocol and nothing reported", err, joined(w.unread))
 		}
 	})
@@ -355,7 +355,7 @@ func TestAnswerTable(t *testing.T) {
 	for name, ch := range changes {
 		t.Run("identity: "+name, func(t *testing.T) {
 			caps := allCaps
-			caps.Kinds = []media.Kind{media.Episode}
+			caps.Kinds = map[media.Kind]mediasource.KindCapabilities{media.Episode: allKind}
 			s := &script{caps: caps, changes: func(context.Context, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
 				return ch, mediasource.Cursor{}, nil
 			}}
@@ -498,7 +498,7 @@ func TestAudioLangsCut(t *testing.T) {
 }
 
 func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
-	s := &script{caps: mediasource.Capabilities{Kinds: []media.Kind{media.Episode}}}
+	s := &script{caps: mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {}}}}
 	set, _ := oneSet(t, s, mediasource.Config{})
 	ctx := t.Context()
 	calls := map[string]func(id media.SourceID) error{
@@ -512,9 +512,10 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		}
 	}
 	unknown := map[string]func(id media.SourceID) error{
-		"Items":       func(id media.SourceID) error { return set.Items(ctx, id, nil, nil) },
+		"Items":       func(id media.SourceID) error { return set.Items(ctx, id, allKinds, nil, mediasource.Unread{}) },
 		"Root":        func(id media.SourceID) error { _, _, _, err := set.Root(ctx, id, series("1")); return err },
-		"Ping":        func(id media.SourceID) error { return set.Ping(ctx, id) },
+		"Probe":       func(id media.SourceID) error { _, err := set.Probe(ctx, id); return err },
+		"Snapshot":    func(id media.SourceID) error { _, err := set.Snapshot(id); return err },
 		"RootFolders": func(id media.SourceID) error { _, err := set.RootFolders(ctx, id); return err },
 		"LocalPath":   func(id media.SourceID) error { _, err := set.LocalPath(id, "/tv"); return err },
 	}
@@ -525,9 +526,6 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 	}
 	if n := s.calls.Load(); n != 0 {
 		t.Errorf("adapter called %d times, want none", n)
-	}
-	if _, ok := set.Capabilities("other"); ok {
-		t.Error("Capabilities of an unknown source answered true")
 	}
 }
 

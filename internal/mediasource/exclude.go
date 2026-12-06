@@ -71,7 +71,7 @@ func hasConfiguredLabel(labels map[string]struct{}) bool {
 // entry listing no labels, excludes nothing.
 func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef]struct{}, error) {
 	src := a.src
-	if len(src.labels) == 0 || !src.caps.Tags {
+	if len(src.labels) == 0 || !a.caps.Tags {
 		return nil, nil
 	}
 	if !fresh {

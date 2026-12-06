@@ -58,11 +58,12 @@ type source struct {
 	ping   func() error
 	calls  []call
 	pings  int
+	probes int
 	mu     sync.Mutex
 }
 
 func newSource() *source {
-	caps := mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Rescan: true}
+	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Rescan: true}}}
 	return &source{Fake: sourcetest.NewFake(&sourcetest.Library{}, caps)}
 }
 
@@ -92,14 +93,23 @@ func (s *source) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 	return err
 }
 
-func (s *source) Ping(context.Context) error {
+// Probe counts each probe after the Set's first, which only lets the
+// source be called, and fails it with ping's error.
+func (s *source) Probe(ctx context.Context) (mediasource.Probe, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pings++
-	if s.ping == nil {
-		return nil
+	s.probes++
+	var err error
+	if s.probes > 1 {
+		s.pings++
+		if s.ping != nil {
+			err = s.ping()
+		}
 	}
-	return s.ping()
+	s.mu.Unlock()
+	if err != nil {
+		return mediasource.Probe{}, err
+	}
+	return s.Fake.Probe(ctx)
 }
 
 // sent is every Rescan of ref.

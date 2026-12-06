@@ -115,7 +115,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	t.Helper()
 	lib := &sourcetest.Library{}
 	lib.SetFolders([]string{"/media"})
-	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}, Changes: true})
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}})
 	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}
 	if wrap != nil {
 		ad := wrap(f)

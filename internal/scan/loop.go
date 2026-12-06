@@ -178,11 +178,12 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 func (l *loop) tick(ctx context.Context, now time.Time) error {
 	l.lastTick = now
 	set, sched := l.s.current()
-	caps, ok := set.Capabilities(l.src)
-	if !ok {
+	snap, err := set.Snapshot(l.src)
+	if err != nil || !snap.Probed {
 		return errNoVerdict
 	}
-	if caps.Changes && !l.cursorRead {
+	caps := snap.Probe.Capabilities
+	if len(caps.CursorKinds()) > 0 && !l.cursorRead {
 		c, found, err := l.s.store.SourceCursor(ctx, l.src)
 		if err != nil {
 			if ctx.Err() == nil {

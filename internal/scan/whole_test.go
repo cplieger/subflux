@@ -389,7 +389,7 @@ func TestPassesNeverOverlap(t *testing.T) {
 		r.put(1, 3)
 		r.ad.setItems(func(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
 			time.Sleep(10 * time.Minute)
-			return r.ad.Fake.Items(ctx, y, u)
+			return r.ad.Fake.Items(ctx, bothKinds, y, u)
 		})
 		r.start(t)
 		advance(30 * time.Second)
@@ -426,7 +426,7 @@ func TestPassesNeverOverlap(t *testing.T) {
 
 // moviesOnly serves movies with no Changes, so only whole passes and the
 // retry set read the library.
-var moviesOnly = mediasource.Capabilities{Kinds: []media.Kind{media.Movie}}
+var moviesOnly = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}}
 
 func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -522,7 +522,7 @@ func TestUnreadRootsUnderFailedProbeFailPass(t *testing.T) {
 		r.ad.FailRoot(movieRef(2), unreachable("the read failed"))
 		r.lib.Remove(movieRef(3))
 		r.ad.setItems(func(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
-			err := r.ad.Fake.Items(ctx, y, u)
+			err := r.ad.Fake.Items(ctx, bothKinds, y, u)
 			r.ad.Fail("RootFolders", unreachable("connection refused"))
 			return err
 		})

@@ -21,8 +21,8 @@ import (
 // sources is scan's subset of *mediasource.Set.
 type sources interface {
 	Sources() []media.SourceID
-	Capabilities(media.SourceID) (mediasource.Capabilities, bool)
-	Items(context.Context, media.SourceID, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
+	Snapshot(media.SourceID) (mediasource.Snapshot, error)
+	Items(context.Context, media.SourceID, []media.Kind, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
 	RootFolders(context.Context, media.SourceID) ([]string, error)
@@ -156,8 +156,8 @@ func (s *Scanner) current() (sources, mediasource.Schedule) {
 	return s.set, s.sched
 }
 
-// source answers id's loop and capabilities; false when the Set in force
-// does not hold it.
+// source answers id's loop and probed capabilities; false when the Set in
+// force does not hold it.
 func (s *Scanner) source(id media.SourceID) (*loop, mediasource.Capabilities, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -165,6 +165,6 @@ func (s *Scanner) source(id media.SourceID) (*loop, mediasource.Capabilities, bo
 	if !ok {
 		return nil, mediasource.Capabilities{}, false
 	}
-	caps, ok := s.set.Capabilities(id)
-	return l, caps, ok
+	snap, err := s.set.Snapshot(id)
+	return l, snap.Probe.Capabilities, err == nil
 }

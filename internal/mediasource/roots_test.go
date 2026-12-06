@@ -117,7 +117,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		return map[mediasource.TagRef]string{"1": "no-subflux"}, nil
 	}}
 	prev := rebuild(t, up, cfg)
-	if err := prev.Items(t.Context(), "src", (&walkLog{}).yield, (&walkLog{}).report); err != nil {
+	if err := prev.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, (&walkLog{}).reports()); err != nil {
 		t.Fatal(err)
 	}
 	if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {

@@ -14,7 +14,7 @@ import (
 )
 
 // Kind is the registry row app adds to settings.Registries.Sources.
-var Kind = mediasource.AdapterKind{Type: "radarr", Schema: arr.Schema("Radarr"), New: newAdapter}
+var Kind = mediasource.AdapterKind{Type: "radarr", Display: "Radarr", Schema: arr.Schema("Radarr"), New: newAdapter}
 
 // Adapter answers for one Radarr entry. It is safe for concurrent use.
 type Adapter struct {

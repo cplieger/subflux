@@ -26,7 +26,7 @@ type pinger struct {
 func (p *pinger) kind(typ string, schema formschema.Schema) mediasource.AdapterKind {
 	return mediasource.AdapterKind{Type: typ, Schema: schema, New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		url := cfg.Values.String("url")
-		return &script{caps: allCaps, ping: func(context.Context) error {
+		return &script{caps: allCaps, probe: func(context.Context) error {
 			p.mu.Lock()
 			p.pinged = append(p.pinged, string(cfg.ID))
 			p.mu.Unlock()
@@ -115,37 +115,39 @@ func TestCheckSaved(t *testing.T) {
 	})
 }
 
-func TestPingEntry(t *testing.T) {
+func probeErr(_ mediasource.Probe, err error) error { return err }
+
+func TestProbeEntry(t *testing.T) {
 	p := &pinger{}
 	kinds := []mediasource.AdapterKind{p.kind("sonarr", arrSchema)}
 	ctx := t.Context()
-	if err := mediasource.PingEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "sonarr", "refused", "k", "")); causeOf(t, err) != mediasource.Unauthorized {
+	if err := probeErr(mediasource.ProbeEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "sonarr", "refused", "k", ""))); causeOf(t, err) != mediasource.Unauthorized {
 		t.Errorf("a refused key = %v, want unauthorized", err)
 	}
-	err := mediasource.PingEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "sonarr", "radarr", "k", ""))
+	err := probeErr(mediasource.ProbeEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "sonarr", "radarr", "k", "")))
 	if causeOf(t, err) != mediasource.Protocol {
 		t.Errorf("a Radarr URL in a Sonarr entry = %v, want protocol", err)
 	}
 	var se *mediasource.SourceError
-	if errors.As(err, &se); se.Source != "s" || se.Op != "Ping" {
-		t.Errorf("error names %q %q, want the entry and Ping, as a Set's would", se.Source, se.Op)
+	if errors.As(err, &se); se.Source != "s" || se.Op != "Probe" {
+		t.Errorf("error names %q %q, want the entry and Probe, as a Set's would", se.Source, se.Op)
 	}
-	err = mediasource.PingEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "plex", "http://a", "k", ""))
+	err = probeErr(mediasource.ProbeEntry(ctx, kinds, mediasource.Deps{}, entryOf(t, "s", "plex", "http://a", "k", "")))
 	if err == nil || errors.As(err, &se) {
 		t.Errorf("an unknown type = %v, want a plain error", err)
 	}
 	t.Run("a hung upstream is unreachable at 10s", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			hung := mediasource.AdapterKind{Type: "sonarr", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {
-				return &script{caps: allCaps, ping: func(ctx context.Context) error {
+				return &script{caps: allCaps, probe: func(ctx context.Context) error {
 					<-ctx.Done()
 					return &mediasource.SourceError{Cause: mediasource.Protocol, Err: ctx.Err()}
 				}}, nil
 			}}
 			start := time.Now()
-			err := mediasource.PingEntry(t.Context(), []mediasource.AdapterKind{hung}, mediasource.Deps{}, entryOf(t, "s", "sonarr", "http://a", "k", ""))
+			err := probeErr(mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{hung}, mediasource.Deps{}, entryOf(t, "s", "sonarr", "http://a", "k", "")))
 			if causeOf(t, err) != mediasource.Unreachable || time.Since(start) != 10*time.Second {
-				t.Errorf("PingEntry = %v after %v, want unreachable at 10s", err, time.Since(start))
+				t.Errorf("ProbeEntry = %v after %v, want unreachable at 10s", err, time.Since(start))
 			}
 		})
 	})

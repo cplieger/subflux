@@ -3,7 +3,6 @@ package scan
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -45,7 +44,7 @@ func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
 	}
 	job := status.Job{Kind: status.Scan, Owner: r.Owner, Scope: string(r.Source), Key: r.Key, Source: r.Source}
 	if r.Root != nil {
-		if !slices.Contains(caps.Kinds, r.Root.Kind) {
+		if !caps.Serves(r.Root.Kind) {
 			return status.Job{}, refused(r.Source, mediasource.Unsupported)
 		}
 		job.Kind, job.Scope = status.ItemScan, rootScope(r.Source, *r.Root)

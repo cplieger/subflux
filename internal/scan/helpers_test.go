@@ -85,7 +85,12 @@ func (a *adapter) record(c call) {
 	a.calls = append(a.calls, c)
 }
 
-func (a *adapter) Items(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
+// bothKinds is every kind a test's Fake may hold.
+var bothKinds = []media.Kind{media.Episode, media.Movie}
+
+// Items hands the walk to the items hook, which sees no kinds, else to the
+// Fake.
+func (a *adapter) Items(ctx context.Context, kinds []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
 	a.record(call{op: "Items"})
 	defer a.enter()()
 	a.mu.Lock()
@@ -94,7 +99,7 @@ func (a *adapter) Items(ctx context.Context, y func(mediasource.Root, []mediasou
 	if f != nil {
 		return f(ctx, y, u)
 	}
-	return a.Fake.Items(ctx, y, u)
+	return a.Fake.Items(ctx, kinds, y, u)
 }
 
 func (a *adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
@@ -577,6 +582,6 @@ func unreachable(msg string) *mediasource.SourceError {
 	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%s", msg)}
 }
 
-var movieCaps = mediasource.Capabilities{Kinds: []media.Kind{media.Movie}, Changes: true}
+var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}}
 
 func sameBytes(a, b []byte) bool { return bytes.Equal(a, b) }

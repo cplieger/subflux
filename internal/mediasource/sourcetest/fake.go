@@ -10,26 +10,52 @@ import (
 	"sync"
 
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 // Fake serves a Library as an adapter. Fail makes an operation's calls
-// answer an error and FailRoot makes one root's read fail, each until
-// cleared with a nil error. Its ids may be any NativeID text, decimal or
-// UUID-shaped, so Set and scan tests cover both. Safe for concurrent use.
+// answer an error, FailRoot makes one root's read fail and FailKind makes a
+// kind's enumeration fail, each until cleared with a nil error. Its ids
+// may be any NativeID text, decimal or UUID-shaped, so Set and scan tests
+// cover both. Safe for concurrent use.
 type Fake struct {
 	lib      *Library
 	fail     map[string]*mediasource.SourceError
 	failRoot map[mediasource.NativeRef]*mediasource.SourceError
-	caps     mediasource.Capabilities
+	failKind map[media.Kind]*mediasource.SourceError
+	probe    mediasource.Probe
 	mu       sync.Mutex
 }
 
 var _ mediasource.Adapter = (*Fake)(nil)
 
-// NewFake serves lib with caps.
+// NewFake serves lib, its probe answering caps with an empty Instance.
 func NewFake(lib *Library, caps mediasource.Capabilities) *Fake {
-	return &Fake{lib: lib, caps: caps, fail: map[string]*mediasource.SourceError{}, failRoot: map[mediasource.NativeRef]*mediasource.SourceError{}}
+	return &Fake{
+		lib: lib, probe: mediasource.Probe{Version: "fake", Capabilities: caps},
+		fail: map[string]*mediasource.SourceError{}, failRoot: map[mediasource.NativeRef]*mediasource.SourceError{},
+		failKind: map[media.Kind]*mediasource.SourceError{},
+	}
+}
+
+// SetProbe makes every later Probe answer p.
+func (f *Fake) SetProbe(p mediasource.Probe) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.probe = p
+}
+
+// FailKind makes Items report kind k to unread.Kind with err, before any of
+// its roots, and go on; a nil err clears it.
+func (f *Fake) FailKind(k media.Kind, err *mediasource.SourceError) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		delete(f.failKind, k)
+		return
+	}
+	f.failKind[k] = err
 }
 
 // Fail makes every call of op, an Adapter method's name, answer err; a nil
@@ -66,9 +92,10 @@ var FakeSchema = formschema.Schema{Fields: []formschema.Field{
 // that type is served by f.
 func FakeKind(typ string, f *Fake) mediasource.AdapterKind {
 	return mediasource.AdapterKind{
-		Type:   typ,
-		Schema: FakeSchema,
-		New:    func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return f, nil },
+		Type:    typ,
+		Display: "Fake",
+		Schema:  FakeSchema,
+		New:     func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return f, nil },
 	}
 }
 
@@ -104,12 +131,26 @@ func (f *Fake) rootFailure(r *LibRoot) *mediasource.SourceError {
 
 var errRootRead = errors.New("the upstream failed this root's read")
 
-// Capabilities answers the Fake's capabilities.
-func (f *Fake) Capabilities() mediasource.Capabilities { return f.caps }
+// Probe answers the set probe unless Fail("Probe") is set.
+func (f *Fake) Probe(ctx context.Context) (mediasource.Probe, error) {
+	if err := f.failed(ctx, "Probe"); err != nil {
+		return mediasource.Probe{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.probe
+	p.Capabilities.Kinds = maps.Clone(p.Capabilities.Kinds)
+	return p, nil
+}
 
-// Items walks the library in insertion order.
-func (f *Fake) Items(ctx context.Context, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+// Items walks the library's roots of kinds in insertion order, a failing
+// kind reported first and its roots left out.
+func (f *Fake) Items(ctx context.Context, kinds []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
 	if err := f.failed(ctx, "Items"); err != nil {
+		return err
+	}
+	want, err := f.readable(kinds, unread)
+	if err != nil {
 		return err
 	}
 	roots, _, _, _ := f.lib.Snapshot()
@@ -118,8 +159,11 @@ func (f *Fake) Items(ctx context.Context, yield func(mediasource.Root, []mediaso
 			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: err}
 		}
 		r := &roots[i]
+		if !want[r.Root.Native.Kind] {
+			continue
+		}
 		if se := f.rootFailure(r); se != nil {
-			if err := unread(r.Root.Native, se); err != nil {
+			if err := unread.Root(r.Root.Native, se); err != nil {
 				return err
 			}
 			continue
@@ -129,6 +173,26 @@ func (f *Fake) Items(ctx context.Context, yield func(mediasource.Root, []mediaso
 		}
 	}
 	return nil
+}
+
+// readable reports each failing kind of kinds to unread.Kind and answers
+// the others.
+func (f *Fake) readable(kinds []media.Kind, unread mediasource.Unread) (map[media.Kind]bool, error) {
+	want := map[media.Kind]bool{}
+	for _, k := range kinds {
+		f.mu.Lock()
+		se := f.failKind[k]
+		f.mu.Unlock()
+		if se == nil {
+			want[k] = true
+			continue
+		}
+		c := *se
+		if err := unread.Kind(k, &c); err != nil {
+			return nil, err
+		}
+	}
+	return want, nil
 }
 
 // Root reads one root; false when the library lists none.
@@ -209,9 +273,6 @@ func (f *Fake) RootFolders(ctx context.Context) ([]string, error) {
 	_, _, folders, _ := f.lib.Snapshot()
 	return folders, nil
 }
-
-// Ping answers nil unless Fail("Ping") is set.
-func (f *Fake) Ping(ctx context.Context) error { return f.failed(ctx, "Ping") }
 
 // Rescan answers nil unless Fail("Rescan") is set.
 func (f *Fake) Rescan(ctx context.Context, _ mediasource.NativeRef) error {

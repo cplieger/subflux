@@ -29,15 +29,15 @@ func TestNonAiredSeriesKeyedAired(t *testing.T) {
 		root  mediasource.Root
 		items []mediasource.Item
 	)
-	err = set.Items(t.Context(), source, func(got mediasource.Root, its []mediasource.Item) error {
+	err = set.Items(t.Context(), source, []media.Kind{media.Episode}, func(got mediasource.Root, its []mediasource.Item) error {
 		if got.External.TVDB == firefly {
 			root, items = got, its
 		}
 		return nil
-	}, func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
+	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
 		t.Errorf("unread %v: %v", ref, err)
 		return nil
-	})
+	}})
 	if err != nil || len(items) == 0 {
 		t.Fatalf("Items = %v with %d Firefly items", err, len(items))
 	}

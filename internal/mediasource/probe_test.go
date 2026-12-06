@@ -1,0 +1,324 @@
+package mediasource_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
+)
+
+func TestBeforeFirstGoodProbeCallsAnswerItsClass(t *testing.T) {
+	for _, c := range []mediasource.Cause{mediasource.Unauthorized, mediasource.NotFound, mediasource.Protocol, mediasource.Unreachable, mediasource.Expired} {
+		t.Run(c.String(), func(t *testing.T) {
+			s := &script{caps: allCaps, probe: func(context.Context) error {
+				return &mediasource.SourceError{Cause: c, Err: errors.New("refused")}
+			}}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			want := c
+			if c == mediasource.Expired {
+				want = mediasource.Unreachable
+			}
+			_, _, _, err := set.Root(t.Context(), "src", series("1"))
+			if got := causeOf(t, err); got != want {
+				t.Errorf("Root before a good probe: %v, want %v", got, want)
+			}
+			snap, err := set.Snapshot("src")
+			if err != nil || snap.Probed || snap.Err == nil {
+				t.Errorf("Snapshot = %+v %v, want unprobed with the probe's error", snap, err)
+			}
+			if n := s.calls.Load(); n != 0 {
+				t.Errorf("adapter called %d times before a good probe, want none", n)
+			}
+		})
+	}
+}
+
+func TestSnapshotOfUnknownSource(t *testing.T) {
+	set, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{})
+	if _, err := set.Snapshot("other"); causeOf(t, err) != mediasource.UnknownSource {
+		t.Errorf("Snapshot of an unknown id = %v, want unknown_source", err)
+	}
+}
+
+func TestFirstProbeRetriesOnBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var at []time.Duration
+		start := time.Now()
+		s := &script{caps: allCaps, probe: func(context.Context) error {
+			mu.Lock()
+			defer mu.Unlock()
+			at = append(at, time.Since(start))
+			if len(at) < 5 {
+				return &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			return nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		want := []time.Duration{0, 30 * time.Second, 90 * time.Second, 210 * time.Second, 450 * time.Second}
+		mu.Lock()
+		got := append([]time.Duration(nil), at...)
+		mu.Unlock()
+		if len(got) != len(want) {
+			t.Fatalf("probes at %v, want %v", got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("probe %d at %v, want %v", i, got[i], want[i])
+			}
+		}
+		snap, _ := set.Snapshot("src")
+		if !snap.Probed || !snap.ProbedAt.Equal(start.Add(450*time.Second)) || snap.Generation != 5 {
+			t.Errorf("snapshot %+v, want probed at 450s, generation 5", snap)
+		}
+	})
+}
+
+func TestReprobeTriggers(t *testing.T) {
+	t.Run("the first success after an outage", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			var down atomic.Bool
+			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+			s.root = func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+				if down.Load() {
+					return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Unreachable}
+				}
+				return mediasource.Root{}, nil, false, nil
+			}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			synctest.Wait()
+			down.Store(true)
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 1 {
+				t.Fatalf("%d probes after a failed call, want only the first", n)
+			}
+			down.Store(false)
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 2 {
+				t.Errorf("%d probes after recovery, want one re-probe", n)
+			}
+		})
+	})
+	t.Run("an unsupported answer for a declared capability", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+			s.rescan = func(context.Context, mediasource.NativeRef) error {
+				return &mediasource.SourceError{Cause: mediasource.Unsupported}
+			}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			_ = set.Rescan(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 2 {
+				t.Errorf("%d probes after a capability mismatch, want 2", n)
+			}
+		})
+	})
+	t.Run("a probe older than an hour", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			time.Sleep(59 * time.Minute)
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 1 {
+				t.Fatalf("%d probes before an hour, want 1", n)
+			}
+			time.Sleep(time.Minute)
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 2 {
+				t.Errorf("%d probes after an hour, want 2", n)
+			}
+		})
+	})
+}
+
+func TestLastGoodProbeKeptThroughOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var down atomic.Bool
+		s := &script{caps: allCaps, probe: func(context.Context) error {
+			if down.Load() {
+				return &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			return nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		down.Store(true)
+		snap, err := set.Probe(t.Context(), "src")
+		if causeOf(t, err) != mediasource.Unreachable || !snap.Probed || !snap.Probe.Capabilities.Serves(media.Movie) || snap.Err == nil {
+			t.Errorf("snapshot through an outage = %+v, want the last good probe and the error", snap)
+		}
+	})
+}
+
+func TestOverlappingProbesPublishTheLaterStarted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gates := []chan struct{}{make(chan struct{}), make(chan struct{})}
+		var n atomic.Int64
+		s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+			i := n.Add(1) - 1
+			if i == 0 {
+				return mediasource.Probe{Capabilities: allCaps}, nil
+			}
+			<-gates[i-1]
+			return mediasource.Probe{Version: []string{"early", "late"}[i-1], Capabilities: allCaps}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		var wg sync.WaitGroup
+		wg.Go(func() { _, _ = set.Probe(t.Context(), "src") })
+		synctest.Wait()
+		wg.Go(func() { _, _ = set.Probe(t.Context(), "src") })
+		synctest.Wait()
+		close(gates[1])
+		synctest.Wait()
+		close(gates[0])
+		wg.Wait()
+		snap, _ := set.Snapshot("src")
+		if snap.Probe.Version != "late" {
+			t.Errorf("version %q, want the later-started probe's", snap.Probe.Version)
+		}
+	})
+}
+
+func TestAnswerAfterCloseDiscarded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+			<-gate
+			return mediasource.Probe{Capabilities: allCaps}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		closed := make(chan struct{})
+		go func() { set.Close(); close(closed) }()
+		synctest.Wait()
+		close(gate)
+		<-closed
+		if snap, _ := set.Snapshot("src"); snap.Probed || snap.Generation != 0 {
+			t.Errorf("snapshot %+v after a late answer to a closed Set, want none published", snap)
+		}
+	})
+}
+
+func TestEverySubscriberWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var rescan atomic.Bool
+		s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+			caps := allCaps
+			caps.Kinds = map[media.Kind]mediasource.KindCapabilities{media.Episode: {Rescan: rescan.Load()}}
+			return mediasource.Probe{Capabilities: caps}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		var chans []<-chan media.SourceID
+		for range 3 {
+			ch, cancel := set.Subscribe()
+			t.Cleanup(cancel)
+			chans = append(chans, ch)
+		}
+		synctest.Wait()
+		for i, ch := range chans {
+			if id := <-ch; id != "src" {
+				t.Errorf("subscriber %d woke for %q, want src", i, id)
+			}
+		}
+		rescan.Store(true)
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		for i, ch := range chans {
+			select {
+			case <-ch:
+			default:
+				t.Errorf("subscriber %d did not wake on the capability change", i)
+			}
+		}
+	})
+}
+
+func TestSubscribeBeforeReadMissesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+			<-gate
+			return mediasource.Probe{Capabilities: allCaps}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		ch, cancel := set.Subscribe()
+		defer cancel()
+		if snap, _ := set.Snapshot("src"); snap.Probed {
+			t.Fatal("probed before the gate opened")
+		}
+		close(gate)
+		synctest.Wait()
+		select {
+		case <-ch:
+		default:
+			t.Fatal("a change published between Subscribe and the first read was missed")
+		}
+		if snap, _ := set.Snapshot("src"); !snap.Probed {
+			t.Error("the snapshot read after the wake is not probed")
+		}
+	})
+}
+
+func TestSubscriberNeverBlocksTheSet(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		set, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{})
+		ch, cancel := set.Subscribe()
+		defer cancel()
+		for range 10 {
+			if _, err := set.Probe(t.Context(), "src"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		n := 0
+		for {
+			select {
+			case <-ch:
+				n++
+				continue
+			default:
+			}
+			break
+		}
+		if n < 1 || n > 2 {
+			t.Errorf("%d wakes from 11 unread changes, want them coalesced to at most 2", n)
+		}
+	})
+}
+
+func TestLabelNamesIDAndDisplay(t *testing.T) {
+	k := scriptKind("script", &script{caps: allCaps})
+	k.Display = "Script"
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{k}, []mediasource.Config{{ID: "tv-4k", Type: "script"}}, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	if got := set.Label("tv-4k"); got != "tv-4k, Script" {
+		t.Errorf("Label = %q, want tv-4k, Script", got)
+	}
+	if got := set.Label("other"); got != "other" {
+		t.Errorf("Label of an unknown id = %q, want the id alone", got)
+	}
+}

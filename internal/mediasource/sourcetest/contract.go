@@ -61,23 +61,31 @@ func Contract(t *testing.T, h Harness) {
 		}
 	})
 	set := contractSet(t, kind, &cfg)
-	caps, _ := set.Capabilities(contractID)
-	fill(lib, h, caps.Kinds)
+	snap, err := set.Probe(t.Context(), contractID)
+	if err != nil {
+		t.Fatalf("Probe = %v", err)
+	}
+	caps := snap.Probe.Capabilities
+	fill(lib, h, caps.Served())
 	c := &contract{h: h, lib: lib, set: set, caps: caps}
 	t.Run("Root agrees with Items", c.rootAgrees)
 	t.Run("unknown root answers false", c.unknownRoot)
 	t.Run("yield error comes back unchanged", c.yieldError)
 	t.Run("UnreadRootContinuesWalk", c.unreadRootContinuesWalk)
-	if caps.Changes {
+	if len(caps.CursorKinds()) > 0 {
 		t.Run("Changes from the head", c.changesFromHead)
 	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
 	t.Run("refused credential", func(t *testing.T) {
 		refused := h.Refuse(t)
 		refused.ID, refused.Type = contractID, kind.Type
-		err := contractSet(t, kind, &refused).Ping(t.Context(), contractID)
+		set := contractSet(t, kind, &refused)
+		_, err := set.Probe(t.Context(), contractID)
 		if cause(err) != mediasource.Unauthorized {
-			t.Errorf("Ping with a refused credential = %v, want unauthorized", err)
+			t.Errorf("Probe with a refused credential = %v, want unauthorized", err)
+		}
+		if _, _, _, err := set.Root(t.Context(), contractID, mediasource.NativeRef{ID: h.NativeID(1), Kind: caps.Served()[0]}); cause(err) != mediasource.Unauthorized {
+			t.Errorf("Root before a good probe = %v, want the probe's unauthorized", err)
 		}
 	})
 	t.Run("a false capability is unsupported", c.unsupported)
@@ -109,6 +117,7 @@ func contractSet(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Co
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)
 	}
+	t.Cleanup(set.Close)
 	return set
 }
 
@@ -157,13 +166,19 @@ type walkedRoot struct {
 func (c *contract) walk(t *testing.T) walked {
 	t.Helper()
 	w := walked{roots: map[mediasource.NativeRef]*walkedRoot{}}
-	err := c.set.Items(t.Context(), contractID, func(r mediasource.Root, items []mediasource.Item) error {
+	err := c.set.Items(t.Context(), contractID, c.caps.Served(), func(r mediasource.Root, items []mediasource.Item) error {
 		w.roots[r.Native] = &walkedRoot{items: items, root: r}
 		w.order = append(w.order, r.Native)
 		return nil
-	}, func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
-		w.unread = append(w.unread, ref)
-		return nil
+	}, mediasource.Unread{
+		Root: func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
+			w.unread = append(w.unread, ref)
+			return nil
+		},
+		Kind: func(k media.Kind, se *mediasource.SourceError) error {
+			t.Errorf("Items reported kind %d unread: %v", k, se)
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatalf("Items = %v", err)
@@ -198,7 +213,7 @@ func (c *contract) rootAgrees(t *testing.T) {
 }
 
 func (c *contract) unknownRoot(t *testing.T) {
-	ref := mediasource.NativeRef{ID: c.h.NativeID(9999), Kind: c.caps.Kinds[0]}
+	ref := mediasource.NativeRef{ID: c.h.NativeID(9999), Kind: c.caps.Served()[0]}
 	if _, _, ok, err := c.set.Root(t.Context(), contractID, ref); ok || err != nil {
 		t.Errorf("Root of an unknown root = %v %v, want false and no error", ok, err)
 	}
@@ -207,7 +222,7 @@ func (c *contract) unknownRoot(t *testing.T) {
 var errContractSentinel = errors.New("contract: the caller's own error")
 
 func (c *contract) yieldError(t *testing.T) {
-	err := c.set.Items(t.Context(), contractID, func(mediasource.Root, []mediasource.Item) error { return errContractSentinel }, nil)
+	err := c.set.Items(t.Context(), contractID, c.caps.Served(), func(mediasource.Root, []mediasource.Item) error { return errContractSentinel }, mediasource.Unread{})
 	if err != errContractSentinel { //nolint:errorlint // the sentinel itself, unwrapped, is the contract
 		t.Errorf("Items = %v, want the yield's error itself", err)
 	}
@@ -277,16 +292,16 @@ func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cf
 	if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
 		t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
 	}
-	if err := c.set.Ping(ctx, contractID); err != nil {
-		t.Errorf("Ping = %v, want nil", err)
+	if _, err := c.set.Probe(ctx, contractID); err != nil {
+		t.Errorf("Probe = %v, want nil", err)
 	}
 	ref := c.listed()[0]
-	if c.caps.Rescan {
+	if c.caps.Kinds[ref.Kind].Rescan {
 		if err := c.set.Rescan(ctx, contractID, ref); err != nil {
 			t.Errorf("Rescan = %v, want nil", err)
 		}
 	}
-	if c.caps.Posters {
+	if c.caps.Kinds[ref.Kind].Posters {
 		c.poster(t, ref)
 	}
 }
@@ -319,9 +334,9 @@ func (c *contract) unsupported(t *testing.T) {
 		call func() error
 		has  bool
 	}{
-		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, c.caps.Changes},
-		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Rescan},
-		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Posters},
+		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
+		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
+		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
 	}
 	for name, m := range calls {
 		if !m.has && cause(m.call()) != mediasource.Unsupported {

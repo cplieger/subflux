@@ -83,7 +83,7 @@ func (s *Set) startFill(ctx context.Context, src *source) chan struct{} {
 	done := make(chan struct{})
 	fillCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rootFoldersWait)
 	src.roots.fill, src.roots.cancel = done, cancel
-	s.fills.Go(func() {
+	s.work.Go(func() {
 		defer close(done)
 		defer cancel()
 		if _, err := s.RootFolders(fillCtx, src.id); err != nil && !s.isClosed() {
@@ -93,11 +93,13 @@ func (s *Set) startFill(ctx context.Context, src *source) chan struct{} {
 	return done
 }
 
-// Close ends the root-folder fills the Set runs and returns once each has
-// returned; after it MediaRoots answers only what the Set already holds.
+// Close ends the probes, root-folder fills and subscriptions the Set runs
+// and returns once each has returned; after it MediaRoots answers only what
+// the Set already holds and no probe answer is published.
 func (s *Set) Close() {
 	s.lifeMu.Lock()
 	s.closed = true
+	s.cancel()
 	for _, src := range s.byID {
 		src.roots.mu.Lock()
 		if src.roots.cancel != nil {
@@ -105,8 +107,12 @@ func (s *Set) Close() {
 		}
 		src.roots.mu.Unlock()
 	}
+	for _, sub := range s.subs {
+		sub.stop()
+	}
+	s.subs = nil
 	s.lifeMu.Unlock()
-	s.fills.Wait()
+	s.work.Wait()
 }
 
 func (s *Set) isClosed() bool {
@@ -161,11 +167,12 @@ func valuesDiffer(schema formschema.Schema, a, b formschema.Values, counts func(
 // by, an unmatched path passing through. A path breaking the path rule, or
 // one aliasing a mapped path, is Protocol; an unknown source UnknownSource.
 func (s *Set) LocalPath(src media.SourceID, remote string) (string, error) {
-	a, err := s.call(src, "LocalPath", nil)
-	if err != nil {
-		return "", err
+	known, ok := s.byID[src]
+	if !ok {
+		return "", &SourceError{Source: src, Op: "LocalPath", Cause: UnknownSource}
 	}
-	local, err := a.src.m.Map(remote)
+	a := &answer{src: known, log: s.log, op: "LocalPath"}
+	local, err := known.m.Map(remote)
 	if err != nil {
 		return "", a.refuse("folder %q %w", quote(remote), err)
 	}

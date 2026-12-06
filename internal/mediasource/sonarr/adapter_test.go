@@ -189,17 +189,17 @@ func TestTitleSetFromTranslations(t *testing.T) {
 	})
 }
 
-func TestPingWrongApplication(t *testing.T) {
+func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, _ := adapter(t, arrtest.Load(t, "../radarr/testdata/api-v3"), "")
-		err := a.Ping(t.Context())
+		_, err := a.Probe(t.Context())
 		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "Radarr") || !strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Ping of a Radarr = %v, want protocol naming Radarr and Sonarr", err)
+			t.Errorf("Probe of a Radarr = %v, want protocol naming Radarr and Sonarr", err)
 		}
 	})
 }
 
-func TestPingIsInfo(t *testing.T) {
+func TestProbeIsInfo(t *testing.T) {
 	for _, dir := range []string{v4Dir, v5Dir} {
 		t.Run(dir, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -207,10 +207,10 @@ func TestPingIsInfo(t *testing.T) {
 				a, l := adapter(t, srv, "")
 				for range 2 {
 					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-					err := a.Ping(ctx)
+					_, err := a.Probe(ctx)
 					cancel()
 					if err != nil {
-						t.Fatalf("Ping = %v", err)
+						t.Fatalf("Probe = %v", err)
 					}
 				}
 				if n := strings.Count(l.String(), "source server version"); n != 1 || !strings.Contains(l.String(), srv.Version()) {
@@ -247,7 +247,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			srv := arrtest.Load(t, v5Dir)
 			a, _ := adapter(t, srv, "")
-			if err := a.Ping(t.Context()); err != nil {
+			if _, err := a.Probe(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			atStatus, release := make(chan struct{}), make(chan struct{})

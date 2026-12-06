@@ -60,8 +60,11 @@ func (l *loop) whole(ctx context.Context, set sources, caps mediasource.Capabili
 
 // walked is what a whole pass's walk did.
 type walked struct {
-	err  error
-	head mediasource.Cursor
+	err error
+	// kindErr is the first kind the walk could not finish; it fails the
+	// pass, so no root of that kind retires.
+	kindErr *mediasource.SourceError
+	head    mediasource.Cursor
 	// read lists the retry set's roots the walk observed.
 	read []mediasource.NativeRef
 	// unread lists the roots the Set reported unread, which the pass keeps.
@@ -83,7 +86,7 @@ type unreadRoot struct {
 // incomplete.
 func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilities, pj *passJobs) walked {
 	var w walked
-	if caps.Changes {
+	if len(caps.CursorKinds()) > 0 {
 		cctx, cancel := context.WithTimeout(ctx, changesTimeout)
 		_, w.head, w.err = set.Changes(cctx, l.src, mediasource.Cursor{})
 		cancel()
@@ -97,7 +100,7 @@ func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilit
 		w.err = err
 		return w
 	}
-	err = set.Items(ctx, l.src, func(r mediasource.Root, items []mediasource.Item) error {
+	err = set.Items(ctx, l.src, caps.Served(), func(r mediasource.Root, items []mediasource.Item) error {
 		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
 			return oerr
 		}
@@ -107,10 +110,10 @@ func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilit
 		w.roots++
 		pj.progress(w.roots, 0)
 		return nil
-	}, func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
-		w.unread = append(w.unread, unreadRoot{err: se, ref: ref})
-		return nil
-	})
+	}, w.reports())
+	if err == nil && w.kindErr != nil {
+		err = w.kindErr
+	}
 	if err == nil && len(w.unread) > 0 {
 		err = l.probe(ctx, set)
 	}
@@ -124,6 +127,22 @@ func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilit
 	w.err = err
 	l.abandon(ctx, pass)
 	return w
+}
+
+// reports collects the walk's unread roots and its first unfinished kind.
+func (w *walked) reports() mediasource.Unread {
+	return mediasource.Unread{
+		Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
+			w.unread = append(w.unread, unreadRoot{err: se, ref: ref})
+			return nil
+		},
+		Kind: func(_ media.Kind, se *mediasource.SourceError) error {
+			if w.kindErr == nil {
+				w.kindErr = se
+			}
+			return nil
+		},
+	}
 }
 
 // keep is the pass's keep list, nil when every root was read.

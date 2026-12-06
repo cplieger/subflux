@@ -150,7 +150,10 @@ func (s *sink) step(ctx context.Context, b *batch) bool {
 // failure keeps it for a retry; false once ctx ends.
 func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	ref, src := b.refs[0], s.source()
-	err := within(ctx, rescanTimeout, func(c context.Context) error { return src.Rescan(c, s.id, ref) })
+	var err error
+	if !cannotRescan(src, s.id, ref) {
+		err = within(ctx, rescanTimeout, func(c context.Context) error { return src.Rescan(c, s.id, ref) })
+	}
 	switch {
 	case ctx.Err() != nil:
 		return false
@@ -176,7 +179,7 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 // attempts, the last skipping it. Unless skipping, it waits the backoff. ok
 // is false once ctx ends.
 func (s *sink) unanswered(ctx context.Context, src sources, ref mediasource.NativeRef, err error) (skip, ok bool) {
-	perr := within(ctx, pingTimeout, func(c context.Context) error { return src.Ping(c, s.id) })
+	perr := within(ctx, pingTimeout, func(c context.Context) error { _, perr := src.Probe(c, s.id); return perr })
 	switch {
 	case ctx.Err() != nil:
 		return false, false

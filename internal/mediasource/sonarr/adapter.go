@@ -13,9 +13,25 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
 
-// Capabilities are Episode roots, Changes, Rescan, Tags and Posters.
-func (*Adapter) Capabilities() mediasource.Capabilities {
-	return mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Changes: true, Rescan: true, Tags: true, Posters: true}
+// capabilities are Episode roots with Changes, Rescan and Posters, listed
+// in one read, and Tags and Folders.
+var capabilities = mediasource.Capabilities{
+	Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {
+		Changes: true, Rescan: true, Posters: true, Listing: mediasource.ListConsistent,
+	}},
+	Tags: true, Folders: true,
+}
+
+// Probe is arrapi's Info: a fresh detection, which fails for another
+// application or an unreadable API. Sonarr reports no stable instance id,
+// so Instance is "".
+func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
+	info, err := a.c.Info(ctx)
+	if err != nil {
+		return mediasource.Probe{}, arr.Classify(err)
+	}
+	a.version.Note(a.log, info.Version, info.API)
+	return mediasource.Probe{Version: info.Version, Capabilities: capabilities}, nil
 }
 
 // Items reads the series list, then each series' episodes, in list order,
@@ -23,7 +39,7 @@ func (*Adapter) Capabilities() mediasource.Capabilities {
 // series list fails the call; a failed episode read reports that series to
 // unread and the walk goes on, except a server change, which fails the call
 // so no item read from another version is yielded.
-func (a *Adapter) Items(ctx context.Context, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
 	p, err := a.c.Pin(ctx)
 	if err != nil {
 		return arr.Classify(err)
@@ -43,7 +59,7 @@ func (a *Adapter) Items(ctx context.Context, yield func(mediasource.Root, []medi
 		case ctx.Err() != nil || errors.As(err, new(*arrapi.ServerChangedError)):
 			return arr.Classify(err)
 		default:
-			if uerr := unread(mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode}, arr.Classify(err)); uerr != nil {
+			if uerr := unread.Root(mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode}, arr.Classify(err)); uerr != nil {
 				return uerr
 			}
 		}
@@ -119,17 +135,6 @@ func (a *Adapter) RootFolders(ctx context.Context) ([]string, error) {
 		return nil, arr.Classify(err)
 	}
 	return arr.RootFolders(folders), nil
-}
-
-// Ping is arrapi's Info: a fresh detection, which fails for another
-// application or an unreadable API.
-func (a *Adapter) Ping(ctx context.Context) error {
-	info, err := a.c.Info(ctx)
-	if err != nil {
-		return arr.Classify(err)
-	}
-	a.version.Note(a.log, info.Version, info.API)
-	return nil
 }
 
 // Rescan queues RescanSeries, which arrapi sends at most once.

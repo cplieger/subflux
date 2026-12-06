@@ -31,7 +31,7 @@ func gated(a *adapter, release <-chan struct{}) <-chan struct{} {
 		case <-ctx.Done():
 			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 		}
-		return a.Fake.Items(ctx, y, u)
+		return a.Fake.Items(ctx, bothKinds, y, u)
 	})
 	return walking
 }

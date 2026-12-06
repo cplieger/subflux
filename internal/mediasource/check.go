@@ -6,19 +6,15 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
-// pingBudget bounds one entry's connection check, whoever asks for it.
-const pingBudget = 10 * time.Second
-
-// CheckSaved is the sources half of the Save check: it pings each entry of
+// CheckSaved is the sources half of the Save check: it probes each entry of
 // next that prev lacks, whose Type differs from prev's entry with its ID,
 // or whose value differs in a field its kind's schema marks Required or
 // Secret, so the adapter's own schema decides which fields name the
-// connection. The entries are pinged in parallel, so a Save waits at most
+// connection. The entries are probed in parallel, so a Save waits at most
 // one budget; each failure is a field error at sources[Index].
 func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next []Config) []formschema.FieldError {
 	var due []Config
@@ -30,7 +26,7 @@ func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next 
 	errs := make([]error, len(due))
 	var wg sync.WaitGroup
 	for i, c := range due {
-		wg.Go(func() { errs[i] = PingEntry(ctx, kinds, deps, c) })
+		wg.Go(func() { _, errs[i] = ProbeEntry(ctx, kinds, deps, c) })
 	}
 	wg.Wait()
 	var out []formschema.FieldError
@@ -68,21 +64,28 @@ func pingMessage(err error) string {
 	return line(msg, maxTitleBytes)
 }
 
-// PingEntry builds cfg's adapter with its kind's New and calls Ping under
-// pingBudget, its answer mapped as a Set call's is; it builds no Set, so the
-// save check and the connection test need nothing else a Set holds. An
-// unknown type or a failing New is a plain error.
-func PingEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) error { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
+// ProbeEntry builds cfg's adapter with its kind's New and calls Probe under
+// probeBudget, its answer checked and mapped as a Set's probe is; it builds
+// no Set, so the save check needs nothing else a Set holds. An unknown type
+// or a failing New is a plain error.
+func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return fmt.Errorf("mediasource: source %s: unknown type %q", cfg.ID, cfg.Type)
+		return Probe{}, fmt.Errorf("mediasource: source %s: unknown type %q", cfg.ID, cfg.Type)
 	}
 	ad, err := kinds[k].New(cfg, deps)
 	if err != nil {
-		return fmt.Errorf("mediasource: source %s: %w", cfg.ID, err)
+		return Probe{}, fmt.Errorf("mediasource: source %s: %w", cfg.ID, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, pingBudget)
+	ctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()
-	a := &answer{src: &source{id: cfg.ID}, op: "Ping"}
-	return fail(ctx, a, ad.Ping(ctx))
+	a := &answer{src: &source{id: cfg.ID}, op: opProbe}
+	p, err := ad.Probe(ctx)
+	if err != nil {
+		return Probe{}, fail(ctx, a, err)
+	}
+	if se := a.probe(&p); se != nil {
+		return Probe{}, se
+	}
+	return p, nil
 }

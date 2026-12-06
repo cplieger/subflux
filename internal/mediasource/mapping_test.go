@@ -59,13 +59,13 @@ func TestLocalPath(t *testing.T) {
 			for _, remote = range remotes {
 				var mapped string
 				var unread error
-				err := set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+				err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 					mapped = items[0].VideoPath
 					return nil
-				}, func(_ mediasource.NativeRef, se *mediasource.SourceError) error {
+				}, mediasource.Unread{Root: func(_ mediasource.NativeRef, se *mediasource.SourceError) error {
 					unread = se
 					return nil
-				})
+				}})
 				if err != nil {
 					t.Fatalf("Items over %q = %v", remote, err)
 				}
