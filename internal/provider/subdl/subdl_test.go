@@ -307,3 +307,49 @@ func TestForcedKept(t *testing.T) {
 		t.Errorf("Forced %v and %v, want true and false", got[0].Flags.Forced, got[1].Flags.Forced)
 	}
 }
+
+// TestEpisodePathsTakeTVDB: each episode path's recorded answer for The
+// Office (US) 4x3 places TVDB's 4x3, Dunder Mifflin Infinity, there, not
+// TMDB's Launch Party (testdata/README.md). The adapter drops that item, a
+// two-episode file, so the recording is read directly.
+func TestEpisodePathsTakeTVDB(t *testing.T) {
+	for _, file := range []string{"search-tv-tt0386676-s04e03-imdb.json", "search-tv-tmdb2316-s04e03.json", "search-tv-theoffice-s04e03-name.json"} {
+		t.Run(file, func(t *testing.T) {
+			b, err := os.ReadFile("testdata/" + file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var answer struct {
+				Subtitles []struct {
+					Release string `json:"release_name"`
+					Season  int    `json:"season"`
+					Episode int    `json:"episode"`
+				} `json:"subtitles"`
+			}
+			if err := json.Unmarshal(b, &answer); err != nil {
+				t.Fatal(err)
+			}
+			var at []string
+			for _, it := range answer.Subtitles {
+				if it.Season == 4 && it.Episode == 3 {
+					at = append(at, it.Release)
+				}
+			}
+			if len(at) == 0 || slices.ContainsFunc(at, func(r string) bool { return !strings.Contains(r, "Dunder Mifflin Infinity") }) {
+				t.Errorf("4x3 items %q, want only TVDB's 4x3, Dunder Mifflin Infinity", at)
+			}
+		})
+	}
+}
+
+// TestEntryDeclares: testdata/README.md records the capture placing each
+// episode path, imdb_id, tmdb_id and film_name, in TVDB's order.
+func TestEntryDeclares(t *testing.T) {
+	e := subdl.NewEntry()
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
+}

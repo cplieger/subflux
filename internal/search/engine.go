@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -38,8 +39,8 @@ type Deps struct {
 	Logger *slog.Logger
 }
 
-// maxSummary bounds an Entry's Summary, one line.
-const maxSummary = 120
+// maxLine bounds an Entry's Summary and its Credit's Text, one line each.
+const maxLine = 120
 
 // Engine is one configuration's search engine.
 type Engine struct {
@@ -94,7 +95,7 @@ type bound struct {
 // a configuration no parser returned, never a user's value.
 var errRegistry = errors.New("search: registry fault")
 
-// New checks every entry's Summary and repeats ParseConfig's and
+// New checks every entry's Summary and Credit and repeats ParseConfig's and
 // provider.ParseConfigs' checks, then binds each enabled provider to
 // deps.Funnel, its Automatic calls spaced by cfg.ScanDelay, and registers
 // each enabled entry's Data with a report reconciling
@@ -141,12 +142,15 @@ func checkDeps(d *Deps) error {
 	return nil
 }
 
-// build checks each entry's Summary and each config's provider, then
-// builds every enabled one, by priority then id.
+// build checks each entry's Summary and Credit and each config's provider,
+// then builds every enabled one, by priority then id.
 func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
 	for i := range entries {
-		if s := entries[i].Summary; s == "" || len(s) > maxSummary || strings.ContainsAny(s, "\r\n") {
-			return nil, fmt.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, entries[i].ID, maxSummary)
+		if !oneLine(entries[i].Summary) {
+			return nil, fmt.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, entries[i].ID, maxLine)
+		}
+		if !validCredit(entries[i].Credit) {
+			return nil, fmt.Errorf("%w: %s's Credit is not one line of 1 to %d bytes with an absolute https URL", errRegistry, entries[i].ID, maxLine)
 		}
 	}
 	var out []bound
@@ -178,6 +182,20 @@ func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
 		return strings.Compare(string(a.entry.ID), string(b.entry.ID))
 	})
 	return out, nil
+}
+
+func oneLine(s string) bool {
+	return s != "" && len(s) <= maxLine && !strings.ContainsAny(s, "\r\n")
+}
+
+// validCredit reports whether c is the zero Credit or one line of text with
+// an absolute https URL.
+func validCredit(c provider.Credit) bool {
+	if c == (provider.Credit{}) {
+		return true
+	}
+	u, err := url.Parse(c.URL)
+	return oneLine(c.Text) && err == nil && u.Scheme == "https" && u.Host != ""
 }
 
 // credential is what the funnel keys a provider's state on: the keyenc join

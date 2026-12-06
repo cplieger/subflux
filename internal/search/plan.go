@@ -169,10 +169,10 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
 		return nil, err
 	}
+	r.planQuery(probe)
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
-	r.planQuery(probe)
 	if len(r.asks) > 0 {
 		if err := r.readSeries(ctx, e); err != nil {
 			return nil, err

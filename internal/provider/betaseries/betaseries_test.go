@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,14 +83,10 @@ func TestSearchSkips(t *testing.T) {
 	var req http.Request
 	ctx := providertest.Serve(t, t.Context(), serveFile(t, http.StatusOK, "testdata/episodes-81189-s01e01.json", &req), apiHost)
 	a := providertest.Build(t, betaseries.NewEntry(), values)
-	movie := episode(t, "en")
-	movie.Kind = media.Movie
 	noID := episode(t, "en")
 	noID.External.TVDB = 0
-	for _, q := range []provider.Query{movie, noID} {
-		if _, err := a.Search(ctx, q); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
-			t.Errorf("%+v: err %v, want *Skipped", q, err)
-		}
+	if _, err := a.Search(ctx, noID); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
+		t.Errorf("no TVDB id: err %v, want *Skipped", err)
 	}
 	if req.URL != nil {
 		t.Errorf("sent %s", req.URL)
@@ -213,5 +210,39 @@ func TestProviderMaps(t *testing.T) {
 		if _, ok := m.Tag(s.Language); !ok && s.Language != "VOVF" {
 			t.Errorf("label %q maps to no tag", s.Language)
 		}
+	}
+}
+
+// TestEpisodeQueryTakesTVDB: the recorded answer for The Office (US) 4x3 is
+// TVDB's episode 7934960, Dunder Mifflin Infinity (1), not TMDB's Launch
+// Party (testdata/README.md).
+func TestEpisodeQueryTakesTVDB(t *testing.T) {
+	b, err := os.ReadFile("testdata/episodes-73244-s04e03.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer struct {
+		Episodes []struct {
+			Title  string `json:"title"`
+			TVDBID uint64 `json:"thetvdb_id"`
+		} `json:"episodes"`
+	}
+	if err := json.Unmarshal(b, &answer); err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.Episodes) != 1 || answer.Episodes[0].TVDBID != 7934960 || answer.Episodes[0].Title != "Dunder Mifflin Infinity (1)" {
+		t.Errorf("episodes %+v, want only TVDB's 4x3, Dunder Mifflin Infinity (1)", answer.Episodes)
+	}
+}
+
+// TestEntryDeclares: testdata/README.md records the capture placing
+// thetvdb_id with the numbers in TVDB's order.
+func TestEntryDeclares(t *testing.T) {
+	e := betaseries.NewEntry()
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if want := []media.Kind{media.Episode}; !slices.Equal(e.Kinds, want) {
+		t.Errorf("Kinds %v, want %v", e.Kinds, want)
 	}
 }

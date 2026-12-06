@@ -78,6 +78,43 @@ func TestEntrySummaryBounds(t *testing.T) {
 	})
 }
 
+func TestEntryCreditRule(t *testing.T) {
+	const site = "https://subs.example.test/about"
+	cases := []struct {
+		name   string
+		credit provider.Credit
+		ok     bool
+	}{
+		{"zero", provider.Credit{}, true},
+		{"120 bytes", provider.Credit{Text: strings.Repeat("c", 120), URL: site}, true},
+		{"empty text", provider.Credit{URL: site}, false},
+		{"121 bytes", provider.Credit{Text: strings.Repeat("c", 121), URL: site}, false},
+		{"line break", provider.Credit{Text: "Results from\nSubs", URL: site}, false},
+		{"carriage return", provider.Credit{Text: "Results from\rSubs", URL: site}, false},
+		{"no url", provider.Credit{Text: "Results from Subs"}, false},
+		{"http", provider.Credit{Text: "Results from Subs", URL: "http://subs.example.test"}, false},
+		{"relative", provider.Credit{Text: "Results from Subs", URL: "/about"}, false},
+		{"no host", provider.Credit{Text: "Results from Subs", URL: "https:///about"}, false},
+		{"unparsable", provider.Credit{Text: "Results from Subs", URL: "https://subs.example.test/%zz"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := testEntry("only")
+			e.Credit = c.credit
+			if err := newEngine(t, newDeps(t), []provider.Entry{e}, []provider.Config{enabled("only")}); (err == nil) != c.ok {
+				t.Errorf("New with Credit %+v = %v, want ok %v", c.credit, err, c.ok)
+			}
+		})
+	}
+	t.Run("an unconfigured entry's Credit is checked too", func(t *testing.T) {
+		bad := testEntry("bad")
+		bad.Credit = provider.Credit{URL: site}
+		if err := newEngine(t, newDeps(t), []provider.Entry{testEntry("good"), bad}, []provider.Config{enabled("good")}); err == nil {
+			t.Error("New accepted a registry holding a Credit with no text")
+		}
+	})
+}
+
 // TestRegistryBuilds builds every production entry, enabled with its
 // Required values set, so a registry fault fails here and not at a user's
 // activation.

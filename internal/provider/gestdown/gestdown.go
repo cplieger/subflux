@@ -64,6 +64,8 @@ func NewEntry() provider.Entry {
 		Hosts:     []string{apiHost},
 		Languages: languages,
 		Quirk:     quirk,
+		Schemes:   []media.Scheme{media.TVDB},
+		Kinds:     []media.Kind{media.Episode},
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
 			return &adapter{
 				c:       c,
@@ -100,13 +102,8 @@ func (a *adapter) Close(ctx context.Context) error {
 // Search asks each of q's languages in turn for the episode's season; a
 // failed language returns what the earlier ones found with its failure.
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
-	switch {
-	case q.Kind != media.Episode:
-		return nil, &provider.Skipped{Cause: "Gestdown has TV episodes only"}
-	case q.External.TVDB == 0:
+	if q.External.TVDB == 0 {
 		return nil, &provider.Skipped{Cause: "no TVDB id"}
-	case q.Numbering.Scheme != media.TVDB:
-		return nil, &provider.Skipped{Cause: "the episode is not numbered in TVDB's order"}
 	}
 	shows, err := a.shows.GetOrFetch(ctx, keyenc.Join("show", strconv.FormatUint(q.External.TVDB, 10)), func(ctx context.Context) ([]string, error) {
 		return a.findShows(ctx, q.External.TVDB)

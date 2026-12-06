@@ -86,14 +86,10 @@ func TestSearchRecorded(t *testing.T) {
 func TestSearchSkipsAndMisses(t *testing.T) {
 	ctx := providertest.Serve(t, t.Context(), http.NotFoundHandler(), host)
 	a := providertest.Build(t, yifysubtitles.NewEntry(), "")
-	ep := movie(t, "en")
-	ep.Kind = media.Episode
 	noID := movie(t, "en")
 	noID.External.IMDb = 0
-	for _, q := range []provider.Query{ep, noID} {
-		if _, err := a.Search(ctx, q); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
-			t.Errorf("%+v: err %v, want *Skipped", q, err)
-		}
+	if _, err := a.Search(ctx, noID); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
+		t.Errorf("no IMDb id: err %v, want *Skipped", err)
 	}
 	got, err := a.Search(ctx, movie(t, "en"))
 	if err != nil || len(got) != 0 {
@@ -143,5 +139,15 @@ func TestProviderMaps(t *testing.T) {
 	}
 	if w := m.Wires(tag(t, "zh-Hant")); !slices.Equal(w, []string{"Big 5 code"}) {
 		t.Errorf("zh-Hant asks %q", w)
+	}
+}
+
+func TestEntryDeclares(t *testing.T) {
+	e := yifysubtitles.NewEntry()
+	if e.Schemes != nil {
+		t.Errorf("Schemes %v, want nil", e.Schemes)
+	}
+	if want := []media.Kind{media.Movie}; !slices.Equal(e.Kinds, want) {
+		t.Errorf("Kinds %v, want %v", e.Kinds, want)
 	}
 }

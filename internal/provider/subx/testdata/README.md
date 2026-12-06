@@ -26,3 +26,7 @@ What the capture showed:
 - Titles read `<title> (<year>)` for a film and `<title> S01E03` or `<title> S01` for an episode or pack; descriptions often name the release as a dotted scene name (`Breaking.Bad.S01E03.DVDRip.XviD-ORPHEUS`).
 - Item ids are lower-case UUIDs, and no answer names a download URL: the download path is built from the id and answers the uploaded file directly, a rar or a zip.
 - An unknown or malformed id's download answers 404.
+
+## Numbering scheme capture (2026-12-06)
+
+`search-imdb-tt0386676-s4.json`: `/api/subtitles/search?imdb_id=tt0386676&video_type=episode&season=4&limit=200` at 22:1x UTC, 34 items. The Office (US) numbers 4x3 differently in TVDB's aired order (`Dunder Mifflin Infinity (1)`) and TMDB's (`Launch Party`); the 4x3 item (tt1031470) describes `S04E03&04 - Dunder Mifflin Infinity` and the 4x5 item `S04E05&06 - Launch Party`, so SubX's `season` and `episode` take TVDB's order. TMDB's order is its season page, `https://www.themoviedb.org/tv/2316/season/4`, recorded the same evening.

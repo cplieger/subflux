@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -524,4 +526,47 @@ func TestSubXVariety(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestEpisodeNumbersTakeTVDB: the recorded season answer for The Office
+// (US) describes its 4x3 item as Dunder Mifflin Infinity, TVDB's 4x3, and
+// its 4x5 as Launch Party, TMDB's 4x3 (testdata/README.md).
+func TestEpisodeNumbersTakeTVDB(t *testing.T) {
+	b, err := os.ReadFile("testdata/search-imdb-tt0386676-s4.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answer struct {
+		Items []struct {
+			Description string `json:"description"`
+			Season      int    `json:"season"`
+			Episode     int    `json:"episode"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(b, &answer); err != nil {
+		t.Fatal(err)
+	}
+	titled := map[int][]string{}
+	for _, it := range answer.Items {
+		for _, title := range []string{"Dunder Mifflin Infinity", "Launch Party"} {
+			if it.Season == 4 && strings.Contains(it.Description, title) {
+				titled[it.Episode] = append(titled[it.Episode], title)
+			}
+		}
+	}
+	if want := map[int][]string{3: {"Dunder Mifflin Infinity"}, 5: {"Launch Party"}}; !maps.EqualFunc(titled, want, slices.Equal) {
+		t.Errorf("titled episodes %v, want %v", titled, want)
+	}
+}
+
+// TestEntryDeclares: testdata/README.md records the capture placing the
+// season and episode in TVDB's order.
+func TestEntryDeclares(t *testing.T) {
+	e := subx.NewEntry()
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
 }
