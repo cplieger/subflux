@@ -143,7 +143,7 @@ func goldenDrift(w, g goldenLine) string {
 	case sameVersion:
 		return fmt.Sprintf("bytes changed from %x to %x under version %d; bump the codec's version", w.bytes, g.bytes, g.version)
 	case sameBytes:
-		return fmt.Sprintf("version moved from %d to %d with no byte change; revert the bump", w.version, g.version)
+		return fmt.Sprintf("version moved from %d to %d with no byte change; revert the bump, unless it is a language.FormatVersion bump, whose respelling no fixture byte shows: then run %s", w.version, g.version, regenerate)
 	}
 	return fmt.Sprintf("version %d to %d and bytes changed; review the new encoding, then run %s", w.version, g.version, regenerate)
 }

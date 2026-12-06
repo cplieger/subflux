@@ -58,10 +58,26 @@ var formatFoldExamples = []string{
 	"zh-TW", "zh-Hant-TW", "zh-HK", "cmn-Hant", "zh-SG", "cmn-MY", "sr",
 }
 
+// formatAliasExamples are alias, variant and malformed-region inputs from
+// langtag's docs/migrating.md that no generated axis reaches, since none
+// states a variant.
+var formatAliasExamples = []string{
+	"sgn-Latn-US", "sgn-Cyrl-GB", "hy-arevmda", "hy-AM-arevmda", "aa-saaho", "aa-ET-saaho",
+	"no-bokmal", "no-nynorsk", "no-NO-bokmal", "sv-aaland", "mo-aaland", "ja-hepburn",
+	"ja-Latn-hepburn", "es-valencia", "zh-pinyin", "grc-polyton", "sl-1994", "pt-PT-abl1943",
+	"en-USA", "en-Latn-USA", "i-default", "de-DEU", "fr-1996", "en-1234", "art-lojban-x-foo",
+}
+
+// formatScripts are the scripts langtag's census names as lost by x/text's
+// compact core.
+var formatScripts = []string{"Zmth", "Zzzz"}
+
 // formatCorpus is built from langtag's public surface only: every two- and
-// three-letter primary subtag Parse accepts, every region spelling Parse
-// accepts joined to each that is MultiScript (so every region row is
-// reached), every read exception key, every Names tag and the fold examples.
+// three-letter primary subtag Parse accepts, each joined to formatScripts,
+// every region spelling Parse accepts joined to sgn (the one primary whose
+// region names another language) and to each primary that is MultiScript
+// (so every region row is reached), every read exception key, every Names
+// tag, the fold examples and the alias examples.
 func formatCorpus() []string {
 	var regions []string
 	for a := byte('A'); a <= 'Z'; a++ {
@@ -79,7 +95,10 @@ func formatCorpus() []string {
 			continue
 		}
 		out = append(out, x)
-		if !t.t.MultiScript() {
+		for _, sc := range formatScripts {
+			out = append(out, x+"-"+sc)
+		}
+		if !t.t.MultiScript() && x != "sgn" {
 			continue
 		}
 		for _, r := range regions {
@@ -94,7 +113,7 @@ func formatCorpus() []string {
 	for _, n := range Names() {
 		out = append(out, n.Tag.String())
 	}
-	return append(out, formatFoldExamples...)
+	return slices.Concat(out, formatFoldExamples, formatAliasExamples)
 }
 
 // primaryCandidates are every two- and three-letter lowercase string, so
@@ -159,6 +178,58 @@ func TestFormatComparatorCatchesRespelling(t *testing.T) {
 			t.Error("the text half did not change when az-IR's text did")
 		}
 	})
+	t.Run("sgn-US no longer the sign language", func(t *testing.T) {
+		sgn := mustParse(t, "sgn")
+		parse := func(raw string) (Tag, bool) {
+			if raw == "sgn-US" {
+				return sgn, true
+			}
+			return Parse(raw)
+		}
+		gotSet, gotText := recordHalves(t, formatRecord(corpus, parse, multiScript))
+		if gotSet != set {
+			t.Error("the multiscript half changed though no language's MultiScript did")
+		}
+		if gotText == text {
+			t.Error("the text half did not change when sgn-US's text did")
+		}
+	})
+}
+
+// TestFormatGoldenCoversLangtagRespellings reads inputs langtag
+// v3.3.0-dev.1 respelled, and inputs only formatAliasExamples holds, from
+// the current golden, so a corpus that drops one of them fails here and not
+// only at the next respelling.
+func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
+	golden, err := os.ReadFile(formatGoldenPath(FormatVersion))
+	if err != nil {
+		t.Fatalf("%v: %s", err, formatRegenerate)
+	}
+	_, record := stripHeader(golden)
+	_, text := recordHalves(t, record)
+	read := map[string]string{}
+	for line := range strings.Lines(strings.TrimPrefix(text, "[text]\n")) {
+		in, out, found := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		if !found {
+			out = in
+		}
+		read[in] = out
+	}
+	for in, want := range map[string]string{
+		"sgn-US": "ase", "sgn-GB": "bfi", "sgn-Latn-US": "ase-Latn",
+		"sv-Zmth": "sv-Zmth", "ozm-Zzzz": "ozm-Zzzz",
+		"hy-AM-arevmda": "hyw-AM", "no-NO-bokmal": "nb-NO",
+		"ja-hepburn": "!", "en-USA": "!", "i-default": "!",
+		"sv-aaland": "sv-AX", "en-1234": "en", "aa-ET-saaho": "ssy-ET",
+		"fr-1996": "!", "de-DEU": "!", "en-Latn-USA": "!",
+	} {
+		got, ok := read[in]
+		if !ok {
+			t.Errorf("%s is not in %s's corpus", in, formatGoldenPath(FormatVersion))
+		} else if got != want {
+			t.Errorf("%s reads %q in the golden; want %q", in, got, want)
+		}
+	}
 }
 
 func formatGoldenPath(v uint16) string {
