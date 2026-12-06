@@ -9,10 +9,12 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
+	"github.com/cplieger/subflux/internal/mediasource/radarr"
 )
 
 func tag(t *testing.T, raw string) language.Tag {
@@ -174,6 +176,28 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 			}
 		})
 	})
+	t.Run("an unattributed 502 is unreachable and not resent", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			srv := arrtest.Load(t, dir)
+			srv.Handle(command, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+			err := first(adapter(t, srv, "")).Rescan(t.Context(), ref(totoro))
+			if causeOf(err) != mediasource.Unreachable || !errors.Is(err, mediasource.ErrRescanOutcomeUnknown) || posts(srv) != 1 {
+				t.Errorf("Rescan = %v after %d POSTs, want unreachable, outcome unknown, after one", err, posts(srv))
+			}
+		})
+	})
+	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
+		srv := arrtest.Load(t, dir)
+		url, client := srv.StartDropping(t, "/api/v3/system/status")
+		a, err := radarr.Kind.New(arrtest.Config(t, "Radarr", url, ""), mediasource.Deps{HTTP: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = a.(*radarr.Adapter).Rescan(t.Context(), ref(totoro))
+		if causeOf(err) != mediasource.Unreachable || !errors.Is(err, arrapi.ErrCommandNotSent) || errors.Is(err, mediasource.ErrRescanOutcomeUnknown) || posts(srv) != 0 {
+			t.Errorf("Rescan = %v after %d POSTs, want unreachable, not sent, outcome known, and none sent", err, posts(srv))
+		}
+	})
 	t.Run("a redirect is protocol", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			srv := arrtest.Load(t, dir)
@@ -243,8 +267,9 @@ func TestAudioTracksFromList(t *testing.T) {
 func TestRootLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for publicURL, want := range map[string]string{
-			"":                       base + "/movie/8392",
-			"https://movies.example": "https://movies.example/movie/8392",
+			"":                                 base + "/movie/8392",
+			"https://movies.example":           "https://movies.example/movie/8392",
+			"https://user:pass@movies.example": "https://movies.example/movie/8392",
 		} {
 			r, _, ok, err := first(adapter(t, arrtest.Load(t, dir), publicURL)).Root(t.Context(), ref(totoro))
 			if err != nil || !ok || r.Link != want {

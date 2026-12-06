@@ -129,6 +129,7 @@ func TestNewErrorsNeedNoRedaction(t *testing.T) {
 		"no scheme":                "url: 'sonarr:8989/" + key + "'",
 		"a public_url query":       "url: 'http://sonarr:8989'\n  public_url: 'https://s.example/?k=" + key + "'",
 		"a public_url scheme":      "url: 'http://sonarr:8989'\n  public_url: 'ftp://" + key + "'",
+		"user info in the url":     "url: 'http://user:" + key + "@sonarr:8989'",
 	}
 	for name, e := range entries {
 		var doc yaml.Node

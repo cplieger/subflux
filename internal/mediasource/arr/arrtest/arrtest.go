@@ -5,14 +5,18 @@ package arrtest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -203,6 +207,28 @@ func (s *Server) Start(t testing.TB) string {
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)
 	return ts.URL
+}
+
+// StartDropping serves s as Start does and returns its URL with a client
+// that dials afresh for every request and refuses every dial once a request
+// for probe has arrived, as a connection lost between a command's detection
+// and its send. Keep-alives are off so the send cannot reuse the probe's
+// connection.
+func (s *Server) StartDropping(t testing.TB, probe string) (string, *http.Client) {
+	t.Helper()
+	var probed atomic.Bool
+	s.Handle(probe, func(w http.ResponseWriter, r *http.Request) {
+		probed.Store(true)
+		s.Answer(w, r)
+	})
+	var d net.Dialer
+	tr := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if probed.Load() {
+			return nil, errors.New("arrtest: connection dropped")
+		}
+		return d.DialContext(ctx, network, addr)
+	}}
+	return s.Start(t), &http.Client{Transport: tr}
 }
 
 // Client is an *http.Client reaching s in process, with no socket, so a

@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
+	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 )
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -303,6 +304,29 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 			}
 		})
 	})
+	t.Run("an unattributed 502 is unreachable and not resent", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			srv := arrtest.Load(t, v5Dir)
+			srv.Handle(command, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+			a, _ := adapter(t, srv, "")
+			err := a.Rescan(t.Context(), ref(firefly))
+			if causeOf(err) != mediasource.Unreachable || !errors.Is(err, mediasource.ErrRescanOutcomeUnknown) || posts(srv) != 1 {
+				t.Errorf("Rescan = %v after %d POSTs, want unreachable, outcome unknown, after one", err, posts(srv))
+			}
+		})
+	})
+	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
+		srv := arrtest.Load(t, v5Dir)
+		url, client := srv.StartDropping(t, "/api/v5/system/status")
+		a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", url, ""), mediasource.Deps{HTTP: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = a.(*sonarr.Adapter).Rescan(t.Context(), ref(firefly))
+		if causeOf(err) != mediasource.Unreachable || !errors.Is(err, arrapi.ErrCommandNotSent) || errors.Is(err, mediasource.ErrRescanOutcomeUnknown) || posts(srv) != 0 {
+			t.Errorf("Rescan = %v after %d POSTs, want unreachable, not sent, outcome known, and none sent", err, posts(srv))
+		}
+	})
 }
 
 func TestPosterFetchesMediaCoverURL(t *testing.T) {
@@ -453,8 +477,9 @@ func TestFilelessEpisodeIsWanted(t *testing.T) {
 func TestRootLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for publicURL, want := range map[string]string{
-			"":                   base + "/series/firefly",
-			"https://tv.example": "https://tv.example/series/firefly",
+			"":                             base + "/series/firefly",
+			"https://tv.example":           "https://tv.example/series/firefly",
+			"https://user:pass@tv.example": "https://tv.example/series/firefly",
 		} {
 			a, _ := adapter(t, arrtest.Load(t, v5Dir), publicURL)
 			r, _, ok, err := a.Root(t.Context(), ref(firefly))
