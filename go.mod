@@ -22,7 +22,7 @@ require (
 	github.com/cplieger/go/textsafe v1.1.0
 	github.com/cplieger/go/yamlenv v1.1.0
 	github.com/cplieger/langtag/v3 v3.3.0-dev.2
-	github.com/cplieger/plexapi/v3 v3.0.0
+	github.com/cplieger/plexapi/v3 v3.1.0-dev.3
 	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18
@@ -41,7 +41,7 @@ require (
 	github.com/cplieger/go/xmlx v1.1.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	go.etcd.io/bbolt v1.5.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 )
