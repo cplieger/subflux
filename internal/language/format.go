@@ -4,4 +4,4 @@ package language
 // bump that respells one, a fold rule, a language entering or leaving
 // MultiScript. Storage folds it into every tag-holding codec version, so a
 // bump resets core state; testdata/format-v<N>.golden pins version N.
-const FormatVersion uint16 = 1
+const FormatVersion uint16 = 2

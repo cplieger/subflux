@@ -21,7 +21,7 @@ require (
 	github.com/cplieger/go/ssrf v1.1.0
 	github.com/cplieger/go/textsafe v1.1.0
 	github.com/cplieger/go/yamlenv v1.1.0
-	github.com/cplieger/langtag/v3 v3.2.0
+	github.com/cplieger/langtag/v3 v3.3.0-dev.2
 	github.com/cplieger/plexapi/v3 v3.0.0
 	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/nwaples/rardecode/v2 v2.4.6
