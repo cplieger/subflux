@@ -336,3 +336,146 @@ func TestProbeRefusesOrdersOnMovies(t *testing.T) {
 		t.Errorf("Probe declaring orders on movies = %+v %v, want protocol and unprobed", snap, err)
 	}
 }
+
+// A good first answer that a later-started failed probe outdated leaves the
+// source unprobed, so the first probe goes on retrying.
+func TestFirstProbeOutlivesAnOutdatedSuccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var n atomic.Int64
+		s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+			switch n.Add(1) {
+			case 1:
+				<-release
+			case 2:
+				return mediasource.Probe{}, &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			return mediasource.Probe{Capabilities: allCaps}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		_, _ = set.Probe(t.Context(), "src")
+		close(release)
+		synctest.Wait()
+		if snap, _ := set.Snapshot("src"); snap.Probed {
+			t.Fatalf("snapshot %+v, want unprobed: the later failure was published", snap)
+		}
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if snap, _ := set.Snapshot("src"); !snap.Probed || n.Load() != 3 {
+			t.Errorf("after the retry wait: snapshot %+v after %d probes, want probed by a third", snap, n.Load())
+		}
+	})
+}
+
+// A source down past probeMaxAge is renewed on a doubling wait, not at
+// every call, and readers expiring together start one probe.
+func TestAgeRenewalBacksOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var probes atomic.Int64
+		var down atomic.Bool
+		hold := make(chan struct{})
+		s := &script{caps: allCaps, probe: func(context.Context) error {
+			if probes.Add(1) == 2 {
+				<-hold
+			}
+			if down.Load() {
+				return &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			return nil
+		}}
+		s.rescan = func(context.Context, mediasource.NativeRef) error {
+			return &mediasource.SourceError{Cause: mediasource.Unreachable}
+		}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		down.Store(true)
+		time.Sleep(time.Hour)
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() { _ = set.Rescan(t.Context(), "src", series("1")) })
+		}
+		wg.Wait()
+		close(hold)
+		synctest.Wait()
+		if n := probes.Load(); n != 2 {
+			t.Fatalf("%d probes after eight expired readers, want one renewal", n)
+		}
+		calls := func(over time.Duration) {
+			for end := time.Now().Add(over); time.Now().Before(end); time.Sleep(10 * time.Second) {
+				_ = set.Rescan(t.Context(), "src", series("1"))
+			}
+			synctest.Wait()
+		}
+		calls(29 * time.Second)
+		if n := probes.Load(); n != 2 {
+			t.Errorf("%d probes 29 s into the outage, want no renewal before 30 s", n)
+		}
+		calls(91 * time.Second)
+		if n := probes.Load(); n != 4 {
+			t.Errorf("%d probes two minutes into the outage, want renewals at 30 s and 90 s", n)
+		}
+	})
+}
+
+// Every answer the Set reads counts toward the recovery re-probe: a root
+// the walk reported unread for an outage, and a tag read that succeeded.
+func TestEveryAnswerCountsTowardRecovery(t *testing.T) {
+	t.Run("an unread root's outage then the walk's success", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+			s.items = func(_ context.Context, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+				if err := unread.Root(series("1"), &mediasource.SourceError{Cause: mediasource.Unauthorized}); err != nil {
+					return err
+				}
+				return yield(mediasource.Root{Native: series("2"), Title: "T 2"}, nil)
+			}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			synctest.Wait()
+			var w walkLog
+			if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if n := probes.Load(); n != 2 {
+				t.Errorf("%d probes after a walk with an unauthorized root and a good one, want one renewal", n)
+			}
+		})
+	})
+	t.Run("a good tag read after an outage", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+			s.rescan = func(context.Context, mediasource.NativeRef) error {
+				return &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			s.tags = func(context.Context) (map[mediasource.TagRef]string, error) { return nil, nil }
+			s.root = func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+				return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Unreachable}
+			}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			synctest.Wait()
+			_ = set.Rescan(t.Context(), "src", series("1"))
+			_, _, _, _ = set.Root(t.Context(), "src", series("1"))
+			synctest.Wait()
+			if n := probes.Load(); n != 2 {
+				t.Errorf("%d probes after a good tag read ended an outage, want one renewal", n)
+			}
+		})
+	})
+}
+
+func TestRenewProbesEverySource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var probes atomic.Int64
+		s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		set.Renew()
+		synctest.Wait()
+		if n := probes.Load(); n != 2 {
+			t.Errorf("%d probes after Renew, want the first and one renewal", n)
+		}
+	})
+}

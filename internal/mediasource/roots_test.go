@@ -327,3 +327,32 @@ func TestMediaRootsWithoutFolders(t *testing.T) {
 		t.Errorf("MediaRoots = %q, want [/anime /films]: an unmapped source listing no folders contributes none", got)
 	}
 }
+
+// An edit to another source rebuilds every adapter; an entry it left alone
+// keeps its last good probe while it is down.
+func TestInheritKeepsLastGoodProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+		prev := rebuild(t, &script{caps: allCaps, answer: instanced("i1")}, cfg)
+		defer prev.Close()
+		synctest.Wait()
+		down := &script{caps: allCaps, probe: func(context.Context) error {
+			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
+		}}
+		next := rebuild(t, down, cfg)
+		defer next.Close()
+		next.Inherit(prev, nil)
+		synctest.Wait()
+		snap, err := next.Snapshot("src")
+		if err != nil || !snap.Probed || snap.Probe.Instance != "i1" || causeOf(t, snap.Err) != mediasource.Unreachable {
+			t.Errorf("snapshot of the untouched entry = %+v %v, want the inherited probe of i1 with the new probe's error", snap, err)
+		}
+		bumped := rebuild(t, down, cfg)
+		defer bumped.Close()
+		bumped.Inherit(prev, []media.SourceID{"src"})
+		synctest.Wait()
+		if snap, _ := bumped.Snapshot("src"); snap.Probed {
+			t.Errorf("snapshot of a bumped entry = %+v, want unprobed", snap)
+		}
+	})
+}

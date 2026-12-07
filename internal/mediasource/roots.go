@@ -83,16 +83,23 @@ func (s *Set) lostFolders(src *source) bool {
 
 // Unserved answers the condition a read of id does not end, for the
 // source:<id> alert: a source with no mappings whose probe lists no
-// folders, so the writer knows none of its roots. Nil otherwise, and for
-// an unknown id.
+// folders, so the writer knows none of its roots, or an explicit exclude
+// list on a source whose probe lists no tags, so no root of it is read.
+// Nil otherwise, before a good probe, and for an unknown id.
 func (s *Set) Unserved(id media.SourceID) *SourceError {
 	src, ok := s.byID[id]
-	if !ok || !s.lostFolders(src) {
+	if !ok {
 		return nil
 	}
-	return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
-		Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
-	}}
+	if s.lostFolders(src) {
+		return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
+			Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
+		}}
+	}
+	if snap := src.probe.snapshot(); snap.Probed {
+		return s.lostTags(src, &snap.Probe.Capabilities, "Tags")
+	}
+	return nil
 }
 
 // startFill starts src's one fill unless it started already, and answers
@@ -174,12 +181,12 @@ func (src *source) settleHeld(instance string) {
 	src.tags.inherit(&h.tags)
 }
 
-// Inherit copies prev's root-folder and tag caches into each entry not in
-// bumped whose edit from prev's entry with that ID is EntrySame or
-// EntryCosmetic. An EntryRekeyed entry's caches are held until its first
-// good probe answers the non-empty Instance prev's last probe answered,
-// since a new credential or address may reach another instance. App calls
-// it before publishing a rebuilt Set; a nil prev is a no-op.
+// Inherit copies prev's last good probe, root-folder and tag caches into
+// each entry not in bumped whose edit from prev's entry with that ID is
+// EntrySame or EntryCosmetic. An EntryRekeyed entry's caches are held
+// until its first good probe answers the non-empty Instance prev's last
+// probe answered, since a new credential or address may reach another
+// instance. App calls it before publishing a rebuilt Set; nil prev no-ops.
 func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 	if prev == nil {
 		return
@@ -198,6 +205,8 @@ func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 				src.roots.store(last)
 			}
 			src.tags.inherit(&old.tags)
+			src.probe.inherit(&old.probe)
+			s.notify(id)
 		}
 	}
 }

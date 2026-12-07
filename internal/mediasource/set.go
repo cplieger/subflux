@@ -330,7 +330,9 @@ func (w *walk) adapterUnread(ref NativeRef, se *SourceError) error {
 	if se == nil {
 		return w.skip(ref, w.a.refuse("root %s reported unread with no error", ref.ID))
 	}
-	return w.skip(ref, w.a.adapterError(se))
+	mapped := w.a.adapterError(se)
+	w.a.note(mapped)
+	return w.skip(ref, mapped)
 }
 
 // adapterUnreadKind passes on a kind the adapter could not finish, once per

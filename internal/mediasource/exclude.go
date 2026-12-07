@@ -65,10 +65,8 @@ func labelSet(labels []string) map[string]struct{} {
 // is never read.
 func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef]struct{}, error) {
 	src := a.src
-	if !a.caps.Tags && src.explicit && len(src.labels) > 0 {
-		return nil, &SourceError{Source: src.id, Op: a.op, Cause: Unsupported, Err: &UnservedSettingError{
-			Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
-		}}
+	if se := s.lostTags(src, &a.caps, a.op); se != nil {
+		return nil, se
 	}
 	if len(src.labels) == 0 || !a.caps.Tags {
 		return nil, nil
@@ -82,6 +80,7 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}
+	a.note(nil)
 	excluded := map[TagRef]struct{}{}
 	matched := map[string]bool{}
 	for ref, label := range tags {
@@ -96,6 +95,17 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 	}
 	src.tags.store(time.Now(), excluded)
 	return excluded, nil
+}
+
+// lostTags is the Unsupported refusal of an explicit exclude list on a
+// source whose probe caps declare no Tags, under op; nil otherwise.
+func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError {
+	if caps.Tags || !src.explicit || len(src.labels) == 0 {
+		return nil
+	}
+	return &SourceError{Source: src.id, Op: op, Cause: Unsupported, Err: &UnservedSettingError{
+		Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
+	}}
 }
 
 // warnUnmatched logs, once per whole pass, the configured labels that name

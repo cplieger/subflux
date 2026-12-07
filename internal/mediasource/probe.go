@@ -68,16 +68,20 @@ func (s *Snapshot) clone() Snapshot {
 // probeState is one source's probe bookkeeping. started numbers probes as
 // they begin and applied is the newest one published, so an answer older
 // than a published one is dropped. first is closed when the first attempt
-// ends, whatever it answered.
+// ends, whatever it answered. renewAfter bars an age renewal until then and
+// renewWait is the bar's last length; a good probe clears both, so an
+// outage past probeMaxAge renews on a doubling wait, not at every call.
 type probeState struct {
-	first     chan struct{}
-	snap      Snapshot
-	started   uint64
-	applied   uint64
-	inflight  int
-	mu        sync.Mutex
-	outage    bool
-	firstDone bool
+	renewAfter time.Time
+	first      chan struct{}
+	snap       Snapshot
+	started    uint64
+	applied    uint64
+	renewWait  time.Duration
+	inflight   int
+	mu         sync.Mutex
+	outage     bool
+	firstDone  bool
 }
 
 func (p *probeState) snapshot() Snapshot {
@@ -92,6 +96,48 @@ func (p *probeState) begin() uint64 {
 	p.started++
 	p.inflight++
 	return p.started
+}
+
+// reserve begins a background probe unless one is running or, for an age
+// renewal, the renewal bar has not passed at now, which it then extends.
+func (p *probeState) reserve(aged bool, now time.Time) (uint64, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.inflight > 0 || aged && now.Before(p.renewAfter) {
+		return 0, false
+	}
+	if aged {
+		p.renewWait = min(max(2*p.renewWait, probeRetryMin), probeMaxAge)
+		p.renewAfter = now.Add(p.renewWait)
+	}
+	p.started++
+	p.inflight++
+	return p.started, true
+}
+
+// inherit takes prev's last good probe while p has published none, so an
+// entry an edit left alone serves at once and keeps its last good view
+// through an outage; its own first probe still runs and replaces it.
+func (p *probeState) inherit(prev *probeState) {
+	prev.mu.Lock()
+	was, outage := prev.snap.clone(), prev.outage
+	prev.mu.Unlock()
+	if !was.Probed {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.snap.Probed {
+		return
+	}
+	err := p.snap.Err
+	if p.applied == 0 {
+		err, p.outage = was.Err, outage
+	}
+	gen := p.snap.Generation
+	p.snap = was
+	p.snap.Err, p.snap.Generation = err, gen+1
+	p.endFirst()
 }
 
 // finish publishes probe seq's answer unless a later-started one was
@@ -116,6 +162,7 @@ func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time
 	}
 	prev := p.snap.clone()
 	p.snap.Err, p.snap.Probed, p.snap.Probe, p.snap.ProbedAt = nil, true, *pr, at
+	p.renewAfter, p.renewWait = time.Time{}, 0
 	if p.snap.RescanEpoch == nil {
 		p.snap.RescanEpoch = map[media.Kind]uint64{}
 	}
@@ -155,15 +202,14 @@ func (s *Set) Probe(ctx context.Context, id media.SourceID) (Snapshot, error) {
 	if !ok {
 		return Snapshot{}, &SourceError{Source: id, Op: opProbe, Cause: UnknownSource}
 	}
-	err := s.runProbe(ctx, src)
+	err := s.runProbe(ctx, src, src.probe.begin())
 	return src.probe.snapshot(), err
 }
 
-// runProbe runs one probe and publishes its answer through finish; a probe
-// ended by its caller's cancellation, or answering after the Set closed,
-// publishes nothing.
-func (s *Set) runProbe(ctx context.Context, src *source) error {
-	seq := src.probe.begin()
+// runProbe runs probe seq, which begin or reserve numbered, and publishes
+// its answer through finish; a probe ended by its caller's cancellation,
+// or answering after the Set closed, publishes nothing.
+func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 	pctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()
 	a := &answer{src: src, log: s.log, op: opProbe}
@@ -244,16 +290,15 @@ func (a *answer) probe(p *Probe) *SourceError {
 	return nil
 }
 
-// firstProbe probes src until a probe answers well, the first retry after
-// probeRetryMin and each later one after twice the last wait, at most
+// firstProbe probes src until a good probe is published, the first retry
+// after probeRetryMin and each later one after twice the last wait, at most
 // probeMaxAge, since before a good probe no call can succeed to start one.
+// A good answer a later-started failed probe outdated does not end it.
 func (s *Set) firstProbe(src *source) {
 	wait := probeRetryMin
 	for {
-		if s.runProbe(s.ctx, src) == nil || s.ctx.Err() != nil {
-			return
-		}
-		if snap := src.probe.snapshot(); snap.Probed {
+		_ = s.runProbe(s.ctx, src, src.probe.begin())
+		if s.ctx.Err() != nil || src.probe.snapshot().Probed {
 			return
 		}
 		t := time.NewTimer(wait)
@@ -268,20 +313,25 @@ func (s *Set) firstProbe(src *source) {
 }
 
 // reprobe starts a probe of src in the background unless one is running or
-// the Set closed.
-func (s *Set) reprobe(src *source) {
+// the Set closed; an age renewal, aged, also waits for its renewal bar.
+func (s *Set) reprobe(src *source, aged bool) {
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
 	if s.closed {
 		return
 	}
-	src.probe.mu.Lock()
-	busy := src.probe.inflight > 0
-	src.probe.mu.Unlock()
-	if busy {
-		return
+	if seq, ok := src.probe.reserve(aged, time.Now()); ok {
+		s.work.Go(func() { _ = s.runProbe(s.ctx, src, seq) })
 	}
-	s.work.Go(func() { _ = s.runProbe(s.ctx, src) })
+}
+
+// Renew probes every source again in the background, one probe at a time
+// per source, moving nothing but the snapshots; a save of unchanged sources
+// calls it.
+func (s *Set) Renew() {
+	for _, id := range s.ids {
+		s.reprobe(s.byID[id], false)
+	}
 }
 
 // noteAnswer starts a re-probe after a call the source answered: the first
@@ -300,14 +350,14 @@ func (s *Set) noteAnswer(src *source, err error) {
 	}
 	src.probe.mu.Unlock()
 	if recovered || isSE && se.Cause == Unsupported {
-		s.reprobe(src)
+		s.reprobe(src, false)
 	}
 }
 
 // ready answers the source's snapshot for a call, waiting for the first
 // probe attempt when none has ended; before a good probe it answers that
 // probe's error under op. A good probe older than probeMaxAge starts a
-// re-probe and still serves the call.
+// renewal, at most one per renewal bar, and still serves the call.
 func (s *Set) ready(ctx context.Context, src *source, op string) (Snapshot, error) {
 	select {
 	case <-src.probe.first:
@@ -326,7 +376,7 @@ func (s *Set) ready(ctx context.Context, src *source, op string) (Snapshot, erro
 		return Snapshot{}, &out
 	}
 	if time.Since(snap.ProbedAt) >= probeMaxAge {
-		s.reprobe(src)
+		s.reprobe(src, true)
 	}
 	return snap, nil
 }

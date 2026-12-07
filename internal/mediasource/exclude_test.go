@@ -210,3 +210,31 @@ func TestNoTagsCapability(t *testing.T) {
 		}
 	}
 }
+
+// An explicit exclude list on a source whose probe lists no tags is an
+// unserved setting the alert reads on every tick, read or not.
+func TestUnservedTags(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		caps := allCaps
+		caps.Tags = false
+		for name, c := range map[string]struct {
+			labels []string
+			want   bool
+		}{"absent": {nil, false}, "explicit empty": {[]string{}, false}, "explicit": {[]string{"keep-out"}, true}} {
+			set, _ := oneSet(t, &script{caps: caps}, mediasource.Config{ExcludeTags: c.labels})
+			synctest.Wait()
+			se := set.Unserved("src")
+			if (se != nil) != c.want {
+				t.Errorf("%s: Unserved = %v, want unserved %v", name, se, c.want)
+				continue
+			}
+			if !c.want {
+				continue
+			}
+			ue, ok := errors.AsType[*mediasource.UnservedSettingError](se)
+			if se.Cause != mediasource.Unsupported || !ok || ue.Text != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
+				t.Errorf("%s: Unserved = %v, want Unsupported naming the exclude list", name, se)
+			}
+		}
+	})
+}
