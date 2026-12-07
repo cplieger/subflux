@@ -2,7 +2,9 @@ package statedb
 
 import (
 	"context"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 
 	"github.com/cplieger/bolttable"
 )
@@ -36,4 +38,16 @@ func (s *Store) AuthSecrets(ctx context.Context) (AuthSecrets, error) {
 		return AuthSecrets{}, err
 	}
 	return out, nil
+}
+
+// FingerprintKey is the HMAC key of the source fingerprints ReconcileScope
+// compares (mediasource.EntryFingerprints), derived from the failure-record
+// key with HKDF-SHA-256 under its own label (RFC 5869 section 3.2), so it
+// lives in auth and survives a core reset without changing auth's format.
+func (s *Store) FingerprintKey(ctx context.Context) ([]byte, error) {
+	sec, err := s.AuthSecrets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return hkdf.Key(sha256.New, sec.FailureKey[:], nil, "subflux source fingerprints", sha256.Size)
 }

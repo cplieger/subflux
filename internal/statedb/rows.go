@@ -195,7 +195,8 @@ func (r *cursorRow) check() error {
 }
 
 // 0x04 roots: mediasource.Root less Native, which the key holds, and
-// Evidence, which table 0x17 holds.
+// Evidence, which table 0x17 holds, and the source scope it was observed
+// under (table 0x19).
 type rootRow struct {
 	Language  rowTag      `json:"language"`
 	Order     orderRow    `json:"order"`
@@ -204,6 +205,7 @@ type rootRow struct {
 	AltTitles []string    `json:"alt_titles,omitempty"`
 	External  externalRow `json:"external"`
 	Year      int         `json:"year"`
+	Scope     uint64      `json:"scope"`
 }
 
 type orderRow struct {
@@ -215,7 +217,8 @@ type orderRow struct {
 func (*rootRow) check() error { return nil }
 
 // 0x05 sightings: the claimed key (nil while unidentified), the mapped
-// video path and the item's facts less Native, which the key holds.
+// video path, the item's facts less Native, which the key holds, and the
+// source scope it was observed under (table 0x19).
 type sightingRow struct {
 	Key          *rowKey              `json:"key,omitempty"`
 	OriginalLang rowTag               `json:"original_lang"`
@@ -229,6 +232,7 @@ type sightingRow struct {
 	Numbering    numberingRow         `json:"numbering"`
 	Series       numberingRow         `json:"series_numbering"`
 	Absolute     int                  `json:"absolute"`
+	Scope        uint64               `json:"scope"`
 	Excluded     bool                 `json:"excluded"`
 }
 
@@ -323,6 +327,18 @@ type countPair struct {
 	Locked     int    `json:"locked"`
 	Variant    uint8  `json:"variant"`
 }
+
+// 0x19 scopes: the source's scope counter and the fingerprints of the entry
+// it was last reconciled with. Pending marks a connection-only edit whose
+// scope the first good probe's Instance decides (ConfirmScope).
+type scopeRow struct {
+	Connection sum32  `json:"connection"`
+	Entry      sum32  `json:"entry"`
+	Scope      uint64 `json:"scope"`
+	Pending    bool   `json:"pending"`
+}
+
+func (*scopeRow) check() error { return nil }
 
 var errCountsPartition = errors.New("statedb: exact, substitute and missing do not partition items")
 

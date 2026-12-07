@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"bytes"
 	"sync"
 	"testing"
 )
@@ -34,5 +35,30 @@ func TestAuthSecretsCreatedOnce(t *testing.T) {
 	again, err := mustOpen(t, path, productionConfig()).AuthSecrets(t.Context())
 	if err != nil || again != got[0] {
 		t.Errorf("after a reopen: %v, keys equal %v; want the stored keys", err, again == got[0])
+	}
+}
+
+// TestFingerprintKeyStable: the key survives a reopen, or every boot would
+// see every source edited, and is none of the stored keys.
+func TestFingerprintKeyStable(t *testing.T) {
+	path := tempPath(t)
+	s := mustOpen(t, path, productionConfig())
+	key, err := s.FingerprintKey(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, err := s.AuthSecrets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(key) != 32 || bytes.Equal(key, sec.FailureKey[:]) || bytes.Equal(key, sec.DeviceKey[:]) {
+		t.Errorf("key %x: want 32 bytes apart from the stored keys", key)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := mustOpen(t, path, productionConfig()).FingerprintKey(t.Context())
+	if err != nil || !bytes.Equal(again, key) {
+		t.Errorf("after a reopen: %x, %v; want %x", again, err, key)
 	}
 }

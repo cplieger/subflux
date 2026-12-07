@@ -1,0 +1,337 @@
+package statedb
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+)
+
+func prints(conn, entry byte) mediasource.Fingerprints {
+	return mediasource.Fingerprints{Connection: [32]byte{conn}, Entry: [32]byte{entry}}
+}
+
+func reconcile(t *testing.T, s *Store, src media.SourceID, fp mediasource.Fingerprints) ScopeChange {
+	t.Helper()
+	c, err := s.ReconcileScope(t.Context(), src, fp)
+	if err != nil {
+		t.Fatalf("ReconcileScope(%s): %v", src, err)
+	}
+	return c
+}
+
+func confirm(t *testing.T, s *Store, src media.SourceID, instance string) bool {
+	t.Helper()
+	bumped, err := s.ConfirmScope(t.Context(), src, instance)
+	if err != nil {
+		t.Fatalf("ConfirmScope(%s, %q): %v", src, instance, err)
+	}
+	return bumped
+}
+
+func scopeOf(t *testing.T, s *Store, src media.SourceID) uint64 {
+	t.Helper()
+	row, _ := getRow(t, s, s.t.scopes, src)
+	return row.Scope
+}
+
+// storeCursor finishes a walk of src storing a cursor read from instance.
+func storeCursor(t *testing.T, s *Store, src media.SourceID, instance string) {
+	t.Helper()
+	p := wholePass(t, s, src)
+	if _, err := s.FinishPass(t.Context(), src, p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-1"), instance, episodes)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReconcileScope(t *testing.T) {
+	t.Run("first and unchanged", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		if c := reconcile(t, s, "sonarr", prints(1, 1)); c != ScopeKept {
+			t.Errorf("the first reconcile: %v, want kept", c)
+		}
+		storeCursor(t, s, "sonarr", "")
+		if c := reconcile(t, s, "sonarr", prints(1, 1)); c != ScopeKept || !hasCursor(t, s, "sonarr") {
+			t.Errorf("an unchanged entry: %v, want kept with its cursor", c)
+		}
+		if n := scopeOf(t, s, "sonarr"); n != 0 {
+			t.Errorf("scope %d, want 0", n)
+		}
+	})
+	t.Run("entry edit bumps", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		reconcile(t, s, "sonarr", prints(1, 1))
+		storeCursor(t, s, "sonarr", "inst-a")
+		p := wholePass(t, s, "sonarr")
+		if c := reconcile(t, s, "sonarr", prints(1, 2)); c != ScopeBumped {
+			t.Fatalf("an entry edit: %v, want bumped", c)
+		}
+		if n := scopeOf(t, s, "sonarr"); n != 1 {
+			t.Errorf("scope %d, want 1", n)
+		}
+		if hasCursor(t, s, "sonarr") {
+			t.Error("the bump kept the cursor")
+		}
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{}); !errors.Is(err, ErrPassUnknown) {
+			t.Errorf("the pass open across the bump finished: %v, want ErrPassUnknown", err)
+		}
+		if c := reconcile(t, s, "sonarr", prints(1, 2)); c != ScopeKept {
+			t.Errorf("the bumped entry again: %v, want kept", c)
+		}
+	})
+	for _, tc := range []struct {
+		name   string
+		cursor bool
+	}{{"connection edit with no cursor bumps", false}, {"connection edit with an empty instance bumps", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			reconcile(t, s, "sonarr", prints(1, 1))
+			if tc.cursor {
+				storeCursor(t, s, "sonarr", "")
+			}
+			if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopeBumped || scopeOf(t, s, "sonarr") != 1 {
+				t.Errorf("%v at scope %d, want bumped to 1", c, scopeOf(t, s, "sonarr"))
+			}
+		})
+	}
+	t.Run("connection edit with an instance waits for the probe", func(t *testing.T) {
+		for _, tc := range []struct {
+			probe  string
+			bumped bool
+		}{{"inst-a", false}, {"inst-b", true}, {"", true}} {
+			s, _ := newLibrary(t, "sonarr")
+			reconcile(t, s, "sonarr", prints(1, 1))
+			storeCursor(t, s, "sonarr", "inst-a")
+			if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopePending {
+				t.Fatalf("a connection edit over inst-a: %v, want pending", c)
+			}
+			if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopePending {
+				t.Errorf("the pending entry again: %v, want pending", c)
+			}
+			if scopeOf(t, s, "sonarr") != 0 || !hasCursor(t, s, "sonarr") {
+				t.Error("a pending edit moved the scope or dropped the cursor")
+			}
+			if got := confirm(t, s, "sonarr", tc.probe); got != tc.bumped {
+				t.Errorf("probe %q: bumped %v, want %v", tc.probe, got, tc.bumped)
+			}
+			if want := !tc.bumped; hasCursor(t, s, "sonarr") != want {
+				t.Errorf("probe %q: cursor kept %v, want %v", tc.probe, !want, want)
+			}
+			if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopeKept {
+				t.Errorf("probe %q: the confirmed entry reconciles %v, want kept", tc.probe, c)
+			}
+			if confirm(t, s, "sonarr", tc.probe) {
+				t.Errorf("probe %q: a second confirmation bumped again", tc.probe)
+			}
+		}
+	})
+	t.Run("another instance under the cursor bumps", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		reconcile(t, s, "sonarr", prints(1, 1))
+		storeCursor(t, s, "sonarr", "inst-a")
+		if confirm(t, s, "sonarr", "inst-a") {
+			t.Error("the cursor's own instance bumped")
+		}
+		if !confirm(t, s, "sonarr", "inst-b") || hasCursor(t, s, "sonarr") || scopeOf(t, s, "sonarr") != 1 {
+			t.Error("a replacement instance kept the scope or the cursor")
+		}
+		storeCursor(t, s, "sonarr", "")
+		if confirm(t, s, "sonarr", "") {
+			t.Error("two empty instances with no edit bumped")
+		}
+	})
+	t.Run("inactive source", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		if _, err := s.ReconcileScope(t.Context(), "radarr", prints(1, 1)); !errors.Is(err, ErrSourceInactive) {
+			t.Errorf("ReconcileScope: %v, want ErrSourceInactive", err)
+		}
+		if _, err := s.ConfirmScope(t.Context(), "radarr", ""); !errors.Is(err, ErrSourceInactive) {
+			t.Errorf("ConfirmScope: %v, want ErrSourceInactive", err)
+		}
+	})
+	t.Run("removal forgets the scope", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		reconcile(t, s, "sonarr", prints(1, 1))
+		reconcile(t, s, "sonarr", prints(1, 2))
+		activate(t, s, Activation{Sources: nil, Languages: policyOf(t, "en")})
+		activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})
+		if _, found := getRow(t, s, s.t.scopes, "sonarr"); found {
+			t.Error("the removed source kept its scope row")
+		}
+		if c := reconcile(t, s, "sonarr", prints(3, 3)); c != ScopeKept {
+			t.Errorf("the re-added source's first reconcile: %v, want kept", c)
+		}
+	})
+}
+
+// TestScopeAcrossRestart: an entry edited while subflux is stopped, or
+// saved by a run that crashed before its bump, leaves the old fingerprints
+// stored, so the next boot bumps; a pending edit survives a restart.
+func TestScopeAcrossRestart(t *testing.T) {
+	t.Run("stopped edit", func(t *testing.T) {
+		path := t.TempDir() + "/subflux.bolt"
+		s, _ := libraryStore(t, path, "sonarr")
+		reconcile(t, s, "sonarr", prints(1, 1))
+		storeCursor(t, s, "sonarr", "")
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s, _ = libraryStore(t, path, "sonarr")
+		if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopeBumped || hasCursor(t, s, "sonarr") {
+			t.Errorf("a credential edited while stopped: %v, want bumped with no cursor", c)
+		}
+	})
+	t.Run("pending edit", func(t *testing.T) {
+		path := t.TempDir() + "/subflux.bolt"
+		s, _ := libraryStore(t, path, "sonarr")
+		reconcile(t, s, "sonarr", prints(1, 1))
+		storeCursor(t, s, "sonarr", "inst-a")
+		reconcile(t, s, "sonarr", prints(2, 1))
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s, _ = libraryStore(t, path, "sonarr")
+		if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopePending {
+			t.Errorf("the pending edit after a restart: %v, want pending", c)
+		}
+		if !confirm(t, s, "sonarr", "inst-b") {
+			t.Error("another instance after the restart did not bump")
+		}
+	})
+}
+
+func bump(t *testing.T, s *Store, src media.SourceID) {
+	t.Helper()
+	reconcile(t, s, src, prints(1, 1))
+	n := scopeOf(t, s, src)
+	reconcile(t, s, src, prints(1, byte(n)+2))
+	if scopeOf(t, s, src) != n+1 {
+		t.Fatalf("no bump of %s", src)
+	}
+}
+
+// TestOlderScopeSighting: a new-scope sighting of a native id retires its
+// older-scope row first, claim released, and stores a first sighting; rows
+// the walk does not reach keep their older scope until it completes.
+func TestOlderScopeSighting(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	p, q := series("p", 100), series("q", 200)
+	passOver(t, s, "sonarr",
+		report{p, []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv"), episode("p2", 1, 2, "/tv/P/e2.mkv")}},
+		report{q, []mediasource.Item{episode("q1", 1, 1, "/tv/Q/e1.mkv")}})
+	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
+	_, before, _ := holderOf(t, s, k1)
+	bump(t, s, "sonarr")
+
+	w := wholePass(t, s, "sonarr")
+	// p1 is renumbered: the older row's claim on k1 is released.
+	observe(t, s, "sonarr", w, p, episode("p1", 1, 3, "/tv/P/e1.mkv"), episode("p2", 1, 2, "/tv/P/e2.mkv"))
+	if rr, _ := getRow(t, s, s.t.roots, rootRef{Source: "sonarr", Root: p.Native}); rr.Scope != 1 {
+		t.Errorf("the observed root's scope is %d, want 1", rr.Scope)
+	}
+	for _, id := range []string{"p1", "p2"} {
+		if sg, _ := sightingOf(t, s, "sonarr", p, id); sg.Scope != 1 {
+			t.Errorf("%s's sighting scope is %d, want 1", id, sg.Scope)
+		}
+	}
+	if _, _, found := holderOf(t, s, k1); found {
+		t.Error("the renumbered sighting's older key kept its record")
+	}
+	rec, inst, found := holderOf(t, s, k2)
+	if !found || rec.Item != "p2" || inst.VideoPath != "/tv/P/e2.mkv" {
+		t.Errorf("p2's key record %+v at %q found %v, want p2's claim at its path", rec, inst.VideoPath, found)
+	}
+	if _, after, _ := holderOf(t, s, epKey(t, 100, 1, 3)); after.VideoPath != before.VideoPath {
+		t.Errorf("p1's new key is at %q, want the older claim's path %q", after.VideoPath, before.VideoPath)
+	}
+	if sg, _ := sightingOf(t, s, "sonarr", q, "q1"); sg.Scope != 0 {
+		t.Errorf("the unreached q1 is at scope %d mid-walk, want 0", sg.Scope)
+	}
+	finish(t, s, "sonarr", w)
+	if _, found := sightingOf(t, s, "sonarr", q, "q1"); found {
+		t.Error("the walk's completion kept the unobserved older-scope q1")
+	}
+}
+
+// TestOlderScopeUnidentifiedReappears: an unidentified sighting unchanged
+// across a bump is a first sighting again, so the unidentified mark is set.
+func TestOlderScopeUnidentifiedReappears(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	p := series("p", 0)
+	passOver(t, s, "sonarr", report{p, []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}})
+	bump(t, s, "sonarr")
+	rev := headRev(t, s)
+	w := wholePass(t, s, "sonarr")
+	observe(t, s, "sonarr", w, p, episode("p1", 1, 1, "/tv/P/e1.mkv"))
+	d, err := s.Since(t.Context(), s.db.Epoch(), rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(d.Marks, MarkUnidentified) {
+		t.Errorf("marks %v, want unidentified", d.Marks)
+	}
+}
+
+// TestBumpTouchesSourceRoots: a bump changes what every read of the source
+// serves, so the feed names each root its sightings claim.
+func TestBumpTouchesSourceRoots(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr", "radarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	passOver(t, s, "sonarr", report{series("p", 100), []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}})
+	passOver(t, s, "radarr", report{movie("m", 600), []mediasource.Item{film("m1", "/movies/m.mkv")}})
+	rev := headRev(t, s)
+	bump(t, s, "sonarr")
+	d, err := s.Since(t.Context(), s.db.Epoch(), rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []media.RootKey{epKey(t, 100, 1, 1).Root()}; !slices.Equal(d.Roots, want) {
+		t.Errorf("the bump's roots %v, want %v", d.Roots, want)
+	}
+}
+
+// TestOlderScopeRetention: after a bump, a walk finishing TV with its film
+// pages failed keeps every older-scope film row, and a root it could not
+// read keeps its older-scope rows, until a walk reads them.
+func TestOlderScopeRetention(t *testing.T) {
+	s, _ := newLibrary(t, "mixed")
+	reconcile(t, s, "mixed", prints(1, 1))
+	p, q, m := series("p", 100), series("q", 200), movie("m", 600)
+	passOver(t, s, "mixed",
+		report{p, []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}},
+		report{q, []mediasource.Item{episode("q1", 1, 1, "/tv/Q/e1.mkv")}},
+		report{m, []mediasource.Item{film("m1", "/movies/m.mkv")}})
+	bump(t, s, "mixed")
+
+	w := wholePass(t, s, "mixed")
+	observe(t, s, "mixed", w, p, episode("p1", 1, 1, "/tv/P/e1.mkv"))
+	end := PassEnd{Keep: []mediasource.NativeRef{q.Native}, Unfinished: []media.Kind{media.Movie}}
+	if _, err := s.FinishPass(t.Context(), "mixed", w, true, end); err != nil {
+		t.Fatal(err)
+	}
+	if sg, found := sightingOf(t, s, "mixed", m, "m1"); !found || sg.Scope != 0 {
+		t.Errorf("the older-scope film of the unfinished kind: found %v at scope %d, want kept at 0", found, sg.Scope)
+	}
+	if _, _, found := holderOf(t, s, movieKey(t, 600)); !found {
+		t.Error("the older-scope film lost its key record")
+	}
+	if sg, found := sightingOf(t, s, "mixed", q, "q1"); !found || sg.Scope != 0 {
+		t.Errorf("the unread root's older-scope row: found %v at scope %d, want kept at 0", found, sg.Scope)
+	}
+
+	w = wholePass(t, s, "mixed")
+	observe(t, s, "mixed", w, p, episode("p1", 1, 1, "/tv/P/e1.mkv"))
+	finish(t, s, "mixed", w)
+	for _, r := range []struct {
+		root mediasource.Root
+		item string
+	}{{m, "m1"}, {q, "q1"}} {
+		if _, found := sightingOf(t, s, "mixed", r.root, r.item); found {
+			t.Errorf("a complete walk not seeing %s kept its older-scope row", r.item)
+		}
+	}
+}

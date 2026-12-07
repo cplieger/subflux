@@ -277,7 +277,10 @@ func checkKinds(kinds []media.Kind) error {
 }
 
 func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, keep []mediasource.NativeRef, finished []media.Kind) error {
-	o := s.newObservation(tx, src, p.Pass)
+	o, oerr := s.newObservation(tx, src, p.Pass)
+	if oerr != nil {
+		return oerr
+	}
 	kept := make(map[mediasource.NativeRef]bool, len(keep))
 	for _, r := range keep {
 		kept[r] = true
@@ -352,14 +355,23 @@ func (o *observation) retireOne(ref itemRef) error {
 	if gerr != nil || !found {
 		return gerr
 	}
-	if err := o.release(ref, &old); err != nil {
+	if err := o.retireSighting(ref, &old); err != nil {
+		return err
+	}
+	_, err := o.s.t.sightings.Delete(o.tx, ref)
+	return err
+}
+
+// retireSighting releases the claim of old, stored at ref, which the
+// caller deletes or overwrites.
+func (o *observation) retireSighting(ref itemRef, old *sightingRow) error {
+	if err := o.release(ref, old); err != nil {
 		return err
 	}
 	if old.Key == nil {
 		o.tx.Mark(MarkUnidentified)
 	}
-	_, err := o.s.t.sightings.Delete(o.tx, ref)
-	return err
+	return nil
 }
 
 // expireOrphans expires every ownerless instance orphaned more than
