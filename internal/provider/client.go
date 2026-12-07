@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -55,19 +54,20 @@ type Client struct {
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
 // sets the entry's User-Agent, and for an Exception entry holds each call to
-// its request cap and each host to its robots.txt. Every request it sends,
-// each redirect hop and retry a round trip of its own, counts toward the
-// call's cap.
+// its request cap and each host to its robots.txt, read under credential
+// from robots. Every request it sends, each redirect hop and retry a round
+// trip of its own, counts toward the call's cap.
 type pinned struct {
-	base        *http.Transport
-	robotsHosts map[string]*robotsHost
-	ua          string
-	hosts       []string
-	mu          sync.Mutex
-	exception   bool
+	base       *http.Transport
+	robots     *Robots
+	id         ProviderID
+	ua         string
+	hosts      []string
+	credential [32]byte
+	exception  bool
 }
 
-func newClient(e *Entry, credentialed bool) Client {
+func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte) Client {
 	t := ssrf.SafeTransport()
 	dial := t.DialContext
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -92,7 +92,7 @@ func newClient(e *Entry, credentialed bool) Client {
 	return Client{
 		rt: &pinned{
 			base: t, hosts: slices.Clone(e.Hosts), ua: cmp.Or(e.UserAgent, userAgent()),
-			exception: e.Exception, robotsHosts: map[string]*robotsHost{},
+			exception: e.Exception, robots: robots, id: e.ID, credential: credential,
 		},
 		quirk:        e.Quirk,
 		credentialed: credentialed,

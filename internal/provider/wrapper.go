@@ -2,11 +2,13 @@ package provider
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
 	"sync/atomic"
 
+	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
 )
@@ -16,16 +18,20 @@ const maxMsg = 256
 
 const redactMark = "[redacted]"
 
-// Build checks cfg against e, makes e's Client, calls e.New and wraps the
+// Build checks cfg against e, makes e's Client over robots, which every
+// Client built for e's provider must share, calls e.New and wraps the
 // adapter. Every error the wrapped Search, Fetch or Test returns leaves it as
 // a *Failure (any error that is none Transient) whose Msg is one line of at
 // most 256 bytes with cfg's Secret values redacted, but a *Skipped returned
 // before any request, which passes through; every Search answer is bounded
 // as MaxAnswer's block says. The wrapped adapter implements Tester exactly
 // when e.New's does.
-func Build(e Entry, cfg Config) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
+func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
 		return nil, fmt.Errorf("provider: config for %q given to entry %q", cfg.ID, e.ID)
+	}
+	if robots == nil {
+		return nil, fmt.Errorf("provider: %s built with no robots.txt state", e.ID)
 	}
 	if e.UserAgent != "" && !e.Exception {
 		return nil, fmt.Errorf("provider: %s sets a User-Agent but is no Exception", e.ID)
@@ -47,7 +53,7 @@ func Build(e Entry, cfg Config) (Adapter, error) { //nolint:gocritic // hugePara
 	if len(cfg.Values) != len(e.Schema.Fields) {
 		return nil, fmt.Errorf("provider: %s config has %d values for %d fields", e.ID, len(cfg.Values), len(e.Schema.Fields))
 	}
-	a, err := e.New(newClient(&e, credentialed), cfg.Values)
+	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg)))), cfg.Values)
 	if err != nil {
 		msg, _ := textsafe.RedactSingleLineCapped(err.Error(), maxMsg, redactMark, secrets...)
 		return nil, fmt.Errorf("provider: %s: %s", e.ID, msg)
@@ -57,6 +63,25 @@ func Build(e Entry, cfg Config) (Adapter, error) { //nolint:gocritic // hugePara
 		return &testable{wrapped: w, tester: t}, nil
 	}
 	return w, nil
+}
+
+// Credential is the keyenc join of e's Secret and Required String values in
+// c, in schema order, "" for an entry with none: what tells one credential's
+// state from another's.
+func Credential(e *Entry, c *Config) string {
+	var parts []string
+	for _, f := range e.Schema.Fields {
+		switch {
+		case f.Kind == formschema.Secret:
+			parts = append(parts, c.Values.Secret(f.Key))
+		case f.Kind == formschema.String && f.Required:
+			parts = append(parts, c.Values.String(f.Key))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return keyenc.Join(parts...)
 }
 
 type wrapped struct {

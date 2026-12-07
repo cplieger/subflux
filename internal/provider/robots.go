@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/ssrf"
@@ -26,6 +28,9 @@ const (
 	// until then instead of retrying into it.
 	robotsRetry     = time.Hour
 	robotsRedirects = 5 // RFC 9309 2.3.1.2
+	// robotsCredentials bounds the verdicts kept per host, one per
+	// credential, the least recently used dropped first.
+	robotsCredentials = 4
 )
 
 // robotsRule is one allow or disallow line, its pattern normalized.
@@ -198,36 +203,89 @@ func unreserved(c byte) bool {
 	return c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' || c == '-' || c == '.' || c == '_' || c == '~'
 }
 
-// robotsHost is one host's robots.txt verdict. turn, a one-slot channel, is
-// held for every read and write of the other fields, so concurrent first
-// requests to a host send one robots.txt GET.
+// Robots is the robots.txt state the Clients built over it share, by
+// provider and host, so a fresh adapter keeps a host's hold and its
+// credential's fresh verdict. The zero value is ready.
+type Robots struct {
+	hosts map[robotsSite]*robotsHost
+	mu    sync.Mutex
+}
+
+type robotsSite struct {
+	id   ProviderID
+	host string
+}
+
+// Retain drops the state of every provider ids does not name.
+func (r *Robots) Retain(ids []ProviderID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for s := range r.hosts {
+		if !slices.Contains(ids, s.id) {
+			delete(r.hosts, s)
+		}
+	}
+}
+
+func (r *Robots) host(id ProviderID, host string) *robotsHost {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.hosts == nil {
+		r.hosts = map[robotsSite]*robotsHost{}
+	}
+	s := robotsSite{id: id, host: host}
+	h, ok := r.hosts[s]
+	if !ok {
+		h = &robotsHost{turn: make(chan struct{}, 1)}
+		r.hosts[s] = h
+	}
+	return h
+}
+
+// robotsHost is one provider's host: its hold, which every credential
+// shares since a 5xx or an unreachable host says nothing of the request's
+// headers, and a verdict per credential, whose headers the GET carries.
+// turn, a one-slot channel, is held for every read and write of the other
+// fields, so concurrent first requests to a host send one robots.txt GET.
 type robotsHost struct {
-	checked      time.Time // zero: to fetch
 	refusedUntil time.Time
 	turn         chan struct{}
 	refusal      string
-	rules        robotsRules
+	verdicts     []*robotsVerdict // most recently used first
+}
+
+type robotsVerdict struct {
+	checked    time.Time // zero: to fetch
+	rules      robotsRules
+	credential [32]byte
+}
+
+// verdict returns credential's verdict, creating it, and marks it most
+// recently used; h.turn is held.
+func (h *robotsHost) verdict(credential [32]byte) *robotsVerdict {
+	i := slices.IndexFunc(h.verdicts, func(v *robotsVerdict) bool { return v.credential == credential })
+	var v *robotsVerdict
+	if i >= 0 {
+		v = h.verdicts[i]
+		h.verdicts = slices.Delete(h.verdicts, i, i+1)
+	} else {
+		v = &robotsVerdict{credential: credential}
+	}
+	h.verdicts = slices.Insert(h.verdicts, 0, v)
+	if len(h.verdicts) > robotsCredentials {
+		h.verdicts = h.verdicts[:robotsCredentials]
+	}
+	return v
 }
 
 // robotsKey marks the context of a robots.txt GET, which the gate skips.
 type robotsKey struct{}
 
-func (p *pinned) robots(host string) *robotsHost {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	h, ok := p.robotsHosts[host]
-	if !ok {
-		h = &robotsHost{turn: make(chan struct{}, 1)}
-		p.robotsHosts[host] = h
-	}
-	return h
-}
-
 // robotsGate refuses req before dialing when its host's robots.txt, fetched
 // first when unknown or a day old, disallows its path or could not be read.
 func (p *pinned) robotsGate(req *http.Request) error {
 	host := req.URL.Hostname()
-	h := p.robots(host)
+	h := p.robots.host(p.id, host)
 	ctx := req.Context()
 	select {
 	case h.turn <- struct{}{}:
@@ -239,22 +297,24 @@ func (p *pinned) robotsGate(req *http.Request) error {
 	if now.Before(h.refusedUntil) {
 		return &Failure{Kind: RateLimited, Host: host, RetryAfter: h.refusedUntil.Sub(now), Msg: h.refusal}
 	}
-	if h.checked.IsZero() || now.Sub(h.checked) >= robotsTTL {
-		if err := p.fetchRobots(req, h); err != nil {
+	v := h.verdict(p.credential)
+	if v.checked.IsZero() || now.Sub(v.checked) >= robotsTTL {
+		if err := p.fetchRobots(req, h, v); err != nil {
 			return err
 		}
 	}
-	if !h.rules.allowed(req.URL.RequestURI()) {
+	if !v.rules.allowed(req.URL.RequestURI()) {
 		return &Failure{Kind: Permanent, Host: host, Msg: "robots.txt disallows " + req.URL.EscapedPath()}
 	}
 	return nil
 }
 
 // fetchRobots GETs req's host's robots.txt with req's headers, less its
-// body's and its validators, and records the verdict in h; h.turn is held.
+// body's and its validators, and records the verdict in v, or the host's
+// hold in h; h.turn is held.
 // A 429 records nothing, so the GET is sent again once the pause it returns
 // lifts.
-func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
+func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict) error {
 	ctx := req.Context()
 	host := req.URL.Hostname()
 	rreq, err := http.NewRequestWithContext(context.WithValue(ctx, robotsKey{}, true), http.MethodGet, "https://"+req.URL.Host+"/robots.txt", http.NoBody) // #nosec G704 -- req's host, which p pinned before this gate ran
@@ -293,20 +353,22 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 			}
 			return h.refuse(host, "robots.txt could not be read: "+urlFree(err))
 		}
-		h.rules = parseRobots(body)
+		v.rules = parseRobots(body)
 	case code == http.StatusTooManyRequests:
 		return exceptionBackoff(resp, host)
 	case code >= 500:
 		return h.refuse(host, fmt.Sprintf("robots.txt answered %d", code))
 	default:
-		h.rules = nil
+		v.rules = nil
 	}
-	h.checked = time.Now()
+	v.checked = time.Now()
 	return nil
 }
 
+// refuse holds the host for robotsRetry and forgets every verdict, so each
+// credential asks again once the hold lifts.
 func (h *robotsHost) refuse(host, why string) error {
-	h.checked, h.rules = time.Time{}, nil
+	h.verdicts = nil
 	h.refusedUntil = time.Now().Add(robotsRetry)
 	h.refusal = why
 	return &Failure{Kind: RateLimited, Host: host, RetryAfter: robotsRetry, Msg: why}

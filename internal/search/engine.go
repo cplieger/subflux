@@ -12,10 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/embedded"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
@@ -101,8 +99,9 @@ var errRegistry = errors.New("search: registry fault")
 // deps.Funnel, its Automatic calls spaced by cfg.ScanDelay (an Exception
 // entry's by at least 10 s), and registers
 // each enabled entry's Data with a report reconciling
-// status.ProviderDataAlert of that provider. A refusal binds and registers
-// nothing.
+// status.ProviderDataAlert of that provider, and drops the funnel's
+// robots.txt state of every provider cfgs does not list. A refusal binds,
+// registers and drops nothing.
 func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) { //nolint:gocritic // hugeParam: New keeps its own copy of deps
 
 	if err := checkDeps(&deps); err != nil {
@@ -111,7 +110,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	if err := cfg.check(p); err != nil {
 		return nil, fmt.Errorf("%w: %w", errRegistry, err)
 	}
-	enabled, err := build(entries, cfgs)
+	enabled, err := build(entries, cfgs, deps.Funnel.Robots())
 	if err != nil {
 		return nil, err
 	}
@@ -130,10 +129,15 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	}
 	for i := range enabled {
 		b := &enabled[i]
-		b.binding = deps.Funnel.Bind(b.entry.ID, credential(&b.entry, &b.config), interval(&b.entry, cfg.ScanDelay))
+		b.binding = deps.Funnel.Bind(b.entry.ID, provider.Credential(&b.entry, &b.config), interval(&b.entry, cfg.ScanDelay))
 		registerData(deps.Status, &b.entry)
 	}
 	e.providers = enabled
+	listed := make([]provider.ProviderID, len(cfgs))
+	for i := range cfgs {
+		listed[i] = cfgs[i].ID
+	}
+	deps.Funnel.Robots().Retain(listed)
 	return e, nil
 }
 
@@ -157,7 +161,7 @@ func checkDeps(d *Deps) error {
 
 // build checks each entry and each config's provider, then builds every
 // enabled one, by priority then id.
-func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
+func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Robots) ([]bound, error) {
 	for i := range entries {
 		if err := checkEntry(&entries[i]); err != nil {
 			return nil, err
@@ -179,7 +183,7 @@ func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
 		if !c.Enabled {
 			continue
 		}
-		a, err := provider.Build(entries[j], c)
+		a, err := provider.Build(entries[j], c, robots)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errRegistry, err)
 		}
@@ -222,25 +226,6 @@ func validCredit(c provider.Credit) bool {
 	}
 	u, err := url.Parse(c.URL)
 	return oneLine(c.Text) && err == nil && u.Scheme == "https" && u.Hostname() != ""
-}
-
-// credential is what the funnel keys a provider's state on: the keyenc join
-// of the entry's Secret and Required String values in schema order, "" for
-// an entry with none.
-func credential(e *provider.Entry, c *provider.Config) string {
-	var parts []string
-	for _, f := range e.Schema.Fields {
-		switch {
-		case f.Kind == formschema.Secret:
-			parts = append(parts, c.Values.Secret(f.Key))
-		case f.Kind == formschema.String && f.Required:
-			parts = append(parts, c.Values.String(f.Key))
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return keyenc.Join(parts...)
 }
 
 // registerData registers e's Data, when set, with a report raising and

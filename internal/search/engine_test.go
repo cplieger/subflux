@@ -295,3 +295,22 @@ func TestExceptionSpacing(t *testing.T) {
 		})
 	}
 }
+
+func TestRemovedProviderDropsRobots(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		ctx, robots, _ := robotsDown(t)
+		p, inst := heldByFetch(t, ctx, r)
+		listed := r.cfgs
+		r.cfgs = nil
+		r.engine()
+		r.cfgs = listed
+		searchThrough(p)
+		time.Sleep(time.Minute)
+		if err := search.RunFor(ctx, r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+			t.Fatal(err)
+		}
+		if n := robots.Load(); n != 2 {
+			t.Errorf("%d robots.txt GETs, want the re-added provider to ask again", n)
+		}
+	})
+}

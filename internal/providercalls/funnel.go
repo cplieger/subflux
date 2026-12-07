@@ -90,8 +90,13 @@ type Funnel struct {
 	status    *status.Store
 	metrics   *funnelMetrics
 	providers map[provider.ProviderID]*providerState
+	robots    provider.Robots
 	mu        sync.Mutex
 }
+
+// Robots is the robots.txt state every adapter built for f's engines and
+// Tests shares, so a fresh adapter keeps a host's hold and fresh verdict.
+func (f *Funnel) Robots() *provider.Robots { return &f.robots }
 
 // NewFunnel builds the funnel over the disable records in db, the hasher
 // that fingerprints them and the status store its states are reported to.

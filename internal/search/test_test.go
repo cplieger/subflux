@@ -3,7 +3,10 @@ package search_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/timing"
 )
 
 // tester is an idle adapter whose Test answers err.
@@ -161,4 +165,104 @@ func disable(t *testing.T, r *rig) {
 	if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "tested", Fingerprint: keyenc.Join("k"), Reason: "refused"}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// probing is an adapter whose Test GETs /test through its Client.
+type probing struct {
+	idle
+	c provider.Client
+}
+
+func (a probing) Test(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.example.test/test", http.NoBody)
+	if err != nil {
+		return err
+	}
+	resp, err := a.c.Do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
+// robotsDown serves api.example.test, its robots.txt answering 503, and
+// counts the robots.txt GETs and every other request.
+func robotsDown(t *testing.T) (ctx context.Context, robots, pages *atomic.Int32) {
+	t.Helper()
+	robots, pages = new(atomic.Int32), new(atomic.Int32)
+	ctx = providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/robots.txt" {
+			robots.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		pages.Add(1)
+	}), "api.example.test")
+	return ctx, robots, pages
+}
+
+// heldByFetch runs inst's scan on an engine over r whose exception
+// provider p fetches through its Client, so the fetch meets robotsDown's
+// 503 and the host is held for the hour.
+func heldByFetch(t *testing.T, ctx context.Context, r *rig) (p *scripted, inst statedb.InstanceID) {
+	t.Helper()
+	p = r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+	r.entries[0].Exception = true
+	p.onFetch = func(ctx context.Context) error { return p.get(ctx, "https://api.example.test/sub") }
+	inst = r.seed(show, nil, ep1)[0]
+	r.script(alignedAs(t, timing.Verified))
+	if err := r.runCtx(ctx, inst, statedb.Scan); err != nil {
+		t.Fatal(err)
+	}
+	return p, inst
+}
+
+// searchThrough makes p's Search GET /search through its Client and
+// returns the error the last one met.
+func searchThrough(p *scripted) func() error {
+	var (
+		mu   sync.Mutex
+		last error
+	)
+	p.mu.Lock()
+	p.onSearch = func(ctx context.Context) error {
+		err := p.get(ctx, "https://api.example.test/search")
+		mu.Lock()
+		last = err
+		mu.Unlock()
+		return err
+	}
+	p.mu.Unlock()
+	return func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return last
+	}
+}
+
+func TestRobotsHoldOutlivesAdapter(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		ctx, robots, pages := robotsDown(t)
+		p, inst := heldByFetch(t, ctx, r)
+		if n := robots.Load(); n != 1 {
+			t.Fatalf("the fetch sent %d robots.txt GETs, want 1", n)
+		}
+		e := r.entries[0]
+		e.New = func(c provider.Client, _ formschema.Values) (provider.Adapter, error) { return probing{c: c}, nil }
+		ok, msg, err := search.Test(ctx, r.funnel, e, r.cfgs[0])
+		if ok || err != nil || !strings.Contains(msg, "robots.txt answered 503") {
+			t.Errorf("Test = %v, %q, %v; want the host's hold", ok, msg, err)
+		}
+		searched := searchThrough(p)
+		time.Sleep(time.Minute)
+		if err := search.RunFor(ctx, r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+			t.Fatal(err)
+		}
+		if f, ok := errors.AsType[*provider.Failure](searched()); !ok || f.Kind != provider.RateLimited || f.RetryAfter > time.Hour {
+			t.Errorf("the rebuilt engine's search met %v, want the host's hold", searched())
+		}
+		if r, p := robots.Load(), pages.Load(); r != 1 || p != 0 {
+			t.Errorf("%d robots.txt GETs and %d other requests in the hour, want 1 and 0", r, p)
+		}
+	})
 }

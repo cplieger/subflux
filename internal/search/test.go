@@ -15,7 +15,7 @@ import (
 // touching a live engine: ok with a message for the user, err only for
 // subflux's own failure, such as a credential record or Verify error.
 func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // hugeParam: an Entry is the registry's value
-	a, err := provider.Build(e, cfg)
+	a, err := provider.Build(e, cfg, f.Robots())
 	if err != nil {
 		return false, "", fmt.Errorf("search: build %s: %w", e.ID, err)
 	}
@@ -28,7 +28,7 @@ func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg pr
 	if !has {
 		return true, "no credentials to check", nil
 	}
-	cleared, err := f.Probe(ctx, e.ID, credential(&e, &cfg), tester.Test)
+	cleared, err := f.Probe(ctx, e.ID, provider.Credential(&e, &cfg), tester.Test)
 	var (
 		backoff *providercalls.BackoffError
 		fail    *provider.Failure

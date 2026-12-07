@@ -276,18 +276,23 @@ func TestBuild(t *testing.T) {
 	t.Run("refuses a config for another entry", func(t *testing.T) {
 		cfg := providertest.Config(t, e, "api_key: x")
 		cfg.ID = "other"
-		if _, err := provider.Build(e, cfg); err == nil {
+		if _, err := provider.Build(e, cfg, new(provider.Robots)); err == nil {
+			t.Error("built")
+		}
+	})
+	t.Run("refuses no robots.txt state", func(t *testing.T) {
+		if _, err := provider.Build(e, providertest.Config(t, e, "api_key: x"), nil); err == nil {
 			t.Error("built")
 		}
 	})
 	t.Run("refuses values the schema does not hold", func(t *testing.T) {
 		cfg := providertest.Config(t, e, "api_key: x")
 		delete(cfg.Values, "api_key")
-		if _, err := provider.Build(e, cfg); err == nil {
+		if _, err := provider.Build(e, cfg, new(provider.Robots)); err == nil {
 			t.Error("built with a missing value")
 		}
 		bare := entry(s, []string{host})
-		if _, err := provider.Build(bare, providertest.Config(t, e, "api_key: x")); err == nil {
+		if _, err := provider.Build(bare, providertest.Config(t, e, "api_key: x"), new(provider.Robots)); err == nil {
 			t.Error("built with an extra value")
 		}
 	})
@@ -296,7 +301,7 @@ func TestBuild(t *testing.T) {
 		e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) {
 			return nil, errors.New("key " + key + " is malformed")
 		}
-		_, err := provider.Build(e, providertest.Config(t, e, "api_key: "+key))
+		_, err := provider.Build(e, providertest.Config(t, e, "api_key: "+key), new(provider.Robots))
 		if err == nil || strings.Contains(err.Error(), key) {
 			t.Errorf("err %v", err)
 		}
