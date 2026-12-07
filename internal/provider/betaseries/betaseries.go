@@ -58,8 +58,10 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
-		Schemes:   []media.Scheme{media.TVDB},
 		Kinds:     []media.Kind{media.Episode},
+		// API terms 8.1, https://www.betaseries.com/conditions: an
+		// application names BetaSeries with the site's URL.
+		Credit: provider.Credit{Text: "Results from BetaSeries (betaseries.com)", URL: "https://www.betaseries.com"},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyToken)}, nil
 		},

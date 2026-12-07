@@ -12,7 +12,6 @@ import (
 	"net/url"
 
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -38,7 +37,6 @@ func NewEntry() provider.Entry {
 			{Key: keyAPIKey, Label: "API key", Help: "From your SubX profile's API keys", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
-		Schemes:   []media.Scheme{media.TVDB},
 		Exception: true,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil

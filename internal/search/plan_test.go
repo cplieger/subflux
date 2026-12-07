@@ -364,11 +364,12 @@ func TestProbeFailurePlansWithStored(t *testing.T) {
 	}
 }
 
-// tmdbShow is a series root keyed by TMDB, whose episodes are numbered in
-// TMDB's order.
+// tmdbShow is a series root whose episodes are numbered in TMDB's order; it
+// carries a TVDB id too, so a gate reading ids instead of the numbering
+// scheme would ask.
 var tmdbShow = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Office",
-	External: media.ExternalIDs{TMDB: 2316}, Year: 2005, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TMDB: 2316, TVDB: 73244}, Year: 2005, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
 }
 
 // tmdbEpisode is tmdbShow's S04E03, keyed in TMDB's order.
@@ -390,6 +391,19 @@ func (r *rig) tvdbEpisodesOnly(id provider.ProviderID) *scripted {
 	return s
 }
 
+// undeclaredCases are the queries an entry taking TVDB-numbered episodes
+// only is not asked, with the cause it is not asked for.
+var undeclaredCases = []struct {
+	name   string
+	root   mediasource.Root
+	item   func() mediasource.Item
+	season uint16
+	cause  string
+}{
+	{name: "tmdb episode", root: tmdbShow, item: tmdbEpisode, season: 4, cause: "it takes episodes in TVDB's order only"},
+	{name: "film", root: film, item: movie, cause: "it has episodes only"},
+}
+
 func TestPlannerSkipsUndeclared(t *testing.T) {
 	t.Run("paused", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
@@ -401,19 +415,9 @@ func TestPlannerSkipsUndeclared(t *testing.T) {
 			if a := answerOf(t, r.candidates(e, tvdb, "en"), "picky"); a.Answer != search.Paused || picky.calls() != 1 {
 				t.Fatalf("picky answered %+v after %d calls, want a 429's pause after one", a, picky.calls())
 			}
-			cases := []struct {
-				name   string
-				root   mediasource.Root
-				item   mediasource.Item
-				season uint16
-				cause  string
-			}{
-				{name: "tmdb episode", root: tmdbShow, item: tmdbEpisode(), season: 4, cause: "it takes episodes in TVDB's order only"},
-				{name: "film", root: film, item: movie(), cause: "it has episodes only"},
-			}
-			for _, c := range cases {
-				inst := r.seed(c.root, nil, c.item)[0]
-				key := keyOf(t, c.root, c.item)
+			for _, c := range undeclaredCases {
+				inst := r.seed(c.root, nil, c.item())[0]
+				key := keyOf(t, c.root, c.item())
 				booked := statedb.NoResult{Key: key, Provider: "picky", Tag: mustTag("en"), Count: 2, Next: time.Now().Add(-time.Minute)}
 				if err := r.db.PutNoResults(t.Context(), []statedb.NoResult{booked}); err != nil {
 					t.Fatal(err)
@@ -450,6 +454,29 @@ func TestPlannerSkipsUndeclared(t *testing.T) {
 			r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan)
 			if picky.calls() != 1 || picky.lastQuery().Numbering.Scheme != media.TVDB {
 				t.Errorf("picky asked %d times, want once for a TVDB-numbered episode", picky.calls())
+			}
+			for i, c := range undeclaredCases {
+				inst := r.seed(c.root, nil, c.item())[0]
+				key := keyOf(t, c.root, c.item())
+				var booked []statedb.NoResult
+				if i == 0 {
+					booked = []statedb.NoResult{{Key: key, Provider: "picky", Tag: mustTag("en"), Count: 2, Next: time.Now().Add(-time.Minute)}}
+					if err := r.db.PutNoResults(t.Context(), booked); err != nil {
+						t.Fatal(err)
+					}
+				}
+				r.pick(inst, statedb.Scan)
+				if picky.calls() != 1 {
+					t.Errorf("%s: picky asked %d more times, want none", c.name, picky.calls()-1)
+				}
+				rows, err := r.db.NoResults(t.Context(), key.Root(), c.season)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows = slices.DeleteFunc(rows, func(n statedb.NoResult) bool { return n.Provider != "picky" })
+				if len(rows) != len(booked) || len(rows) == 1 && (rows[0].Count != booked[0].Count || !rows[0].Next.Equal(booked[0].Next)) {
+					t.Errorf("%s: picky's no-result rows %+v, want %+v", c.name, rows, booked)
+				}
 			}
 		})
 	})

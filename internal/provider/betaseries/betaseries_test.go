@@ -213,36 +213,17 @@ func TestProviderMaps(t *testing.T) {
 	}
 }
 
-// TestEpisodeQueryTakesTVDB: the recorded answer for The Office (US) 4x3 is
-// TVDB's episode 7934960, Dunder Mifflin Infinity (1), not TMDB's Launch
-// Party (testdata/README.md).
-func TestEpisodeQueryTakesTVDB(t *testing.T) {
-	b, err := os.ReadFile("testdata/episodes-73244-s04e03.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var answer struct {
-		Episodes []struct {
-			Title  string `json:"title"`
-			TVDBID uint64 `json:"thetvdb_id"`
-		} `json:"episodes"`
-	}
-	if err := json.Unmarshal(b, &answer); err != nil {
-		t.Fatal(err)
-	}
-	if len(answer.Episodes) != 1 || answer.Episodes[0].TVDBID != 7934960 || answer.Episodes[0].Title != "Dunder Mifflin Infinity (1)" {
-		t.Errorf("episodes %+v, want only TVDB's 4x3, Dunder Mifflin Infinity (1)", answer.Episodes)
-	}
-}
-
-// TestEntryDeclares: testdata/README.md records the capture placing
-// thetvdb_id with the numbers in TVDB's order.
+// TestEntryDeclares: testdata/README.md records why the capture does not
+// tell which order the episode numbers take, so Schemes stays nil.
 func TestEntryDeclares(t *testing.T) {
 	e := betaseries.NewEntry()
-	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
-		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	if e.Schemes != nil {
+		t.Errorf("Schemes %v, want nil", e.Schemes)
 	}
 	if want := []media.Kind{media.Episode}; !slices.Equal(e.Kinds, want) {
 		t.Errorf("Kinds %v, want %v", e.Kinds, want)
+	}
+	if want := (provider.Credit{Text: "Results from BetaSeries (betaseries.com)", URL: "https://www.betaseries.com"}); e.Credit != want {
+		t.Errorf("Credit %+v, want %+v", e.Credit, want)
 	}
 }
