@@ -477,6 +477,12 @@
     },
     {
       "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/search#ProviderAnswer.Credit",
+      "path": "internal/search/candidates.go",
+      "reason": "Retained until AP-1 (internal/search#ProviderAnswer.*): api's search.candidates, its first reader, lands there."
+    },
+    {
+      "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/search#ProviderAnswer.Provider",
       "path": "internal/search/candidates.go",
       "reason": "Retained until AP-1 (internal/search#ProviderAnswer.*): api's search.candidates, its first reader, lands there."

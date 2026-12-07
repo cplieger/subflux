@@ -491,3 +491,14 @@ func TestProviderMaps(t *testing.T) {
 		}
 	}
 }
+
+// TestEntryDeclares: the anime map places an episode at a TVDB number.
+func TestEntryDeclares(t *testing.T) {
+	e := tsukihime.NewEntry(animemap.New())
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
+}

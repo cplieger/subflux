@@ -76,9 +76,6 @@ type search struct {
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
-	if q.Kind != media.Episode && q.Kind != media.Movie {
-		return nil, &provider.Skipped{Cause: "not an episode or a movie"}
-	}
 	if !animemap.Keyed(&q) {
 		return nil, &provider.Skipped{Cause: "no TVDB episode or TMDB movie id"}
 	}

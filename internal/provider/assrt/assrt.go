@@ -51,6 +51,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Credit:    provider.Credit{Text: "Results from Assrt (assrt.net)", URL: "https://assrt.net"},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, token: v.Secret(keyToken), p: p}, nil
 		},

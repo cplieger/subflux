@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +38,10 @@ type answer struct {
 }
 
 // planAsks reads the items' no-result rows and lists the providers the run
-// asks: each enabled provider, once, for the wanted targets it is eligible
-// for, through AutoQuery (8.2 steps 4 and 5).
+// asks: each enabled provider whose entry declares the query's media, once,
+// for the wanted targets it is eligible for, through AutoQuery (8.2 steps 4
+// and 5). It runs before the funnel, so a paused undeclared provider is
+// still not asked; r.query must be planned.
 func (r *run) planAsks(ctx context.Context, e *Engine) error {
 	var targets []language.Tag
 	for _, w := range r.wants {
@@ -53,11 +56,39 @@ func (r *run) planAsks(ctx context.Context, e *Engine) error {
 		return err
 	}
 	for i := range e.providers {
+		if undeclared(&e.providers[i].entry, &r.query) != "" {
+			continue
+		}
 		if a := r.askOf(e, &e.providers[i], targets); len(a.targets) > 0 {
 			r.asks = append(r.asks, a)
 		}
 	}
 	return nil
+}
+
+// undeclared names what e's entry takes when its Kinds lack q's kind or, for
+// an episode, its Schemes lack q's numbering scheme; "" when e is asked q.
+func undeclared(e *provider.Entry, q *provider.Query) string {
+	if e.Kinds != nil && !slices.Contains(e.Kinds, q.Kind) {
+		return "it has " + joined(e.Kinds, kindText) + " only"
+	}
+	if q.Kind == media.Episode && e.Schemes != nil && !slices.Contains(e.Schemes, q.Numbering.Scheme) {
+		return "it takes episodes in " + joined(e.Schemes, schemeText) + " order only"
+	}
+	return ""
+}
+
+var (
+	kindText   = map[media.Kind]string{media.Episode: "episodes", media.Movie: "films"}
+	schemeText = map[media.Scheme]string{media.TVDB: "TVDB's", media.TMDB: "TMDB's", media.IMDb: "IMDb's"}
+)
+
+func joined[T comparable](vs []T, text map[T]string) string {
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = text[v]
+	}
+	return strings.Join(out, " or ")
 }
 
 // askOf is what b is asked for the targets: the tags AutoQuery offers for

@@ -166,6 +166,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - The timing engine is a Go port of the alignment algorithm in [alass](https://github.com/kaegi/alass) by [@kaegi](https://github.com/kaegi).
 - The audio timing uses a port of the voice-activity detector from the [WebRTC project](https://webrtc.org/), re-tuned for film audio.
 - Chinese and English subtitle search is provided by [Assrt](https://assrt.net/).
+- English and French TV subtitle search uses the [BetaSeries](https://www.betaseries.com/) API.
 
 ## Contributing
 

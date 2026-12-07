@@ -525,3 +525,15 @@ func TestSubXVariety(t *testing.T) {
 		}
 	})
 }
+
+// TestEntryDeclares: testdata/README.md records why the capture does not
+// tell which order the episode numbers take, so Schemes stays nil.
+func TestEntryDeclares(t *testing.T) {
+	e := subx.NewEntry()
+	if e.Schemes != nil {
+		t.Errorf("Schemes %v, want nil", e.Schemes)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
+}

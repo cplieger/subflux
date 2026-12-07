@@ -62,6 +62,7 @@ func NewEntry() provider.Entry {
 		Summary:   "Movie subtitles read from the YIFY Subtitles site by IMDb id; needs no account.",
 		Hosts:     []string{siteHost},
 		Languages: languages,
+		Kinds:     []media.Kind{media.Movie},
 		Exception: true,
 		UserAgent: browserUA,
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
@@ -73,10 +74,7 @@ func NewEntry() provider.Entry {
 type adapter struct{ c provider.Client }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
-	switch {
-	case q.Kind != media.Movie:
-		return nil, &provider.Skipped{Cause: "YIFY Subtitles has movies only"}
-	case q.External.IMDb == 0:
+	if q.External.IMDb == 0 {
 		return nil, &provider.Skipped{Cause: "no IMDb id"}
 	}
 	page, err := a.page(ctx, fmt.Sprintf("%s/movie-imdb/tt%07d", siteURL, q.External.IMDb), siteURL)

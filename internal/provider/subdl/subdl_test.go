@@ -307,3 +307,15 @@ func TestForcedKept(t *testing.T) {
 		t.Errorf("Forced %v and %v, want true and false", got[0].Flags.Forced, got[1].Flags.Forced)
 	}
 }
+
+// TestEntryDeclares: testdata/README.md records why the capture does not
+// tell which order the episode numbers take, so Schemes stays nil.
+func TestEntryDeclares(t *testing.T) {
+	e := subdl.NewEntry()
+	if e.Schemes != nil {
+		t.Errorf("Schemes %v, want nil", e.Schemes)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
+}

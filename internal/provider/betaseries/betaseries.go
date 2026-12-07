@@ -58,6 +58,10 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Kinds:     []media.Kind{media.Episode},
+		// API terms 8.1, https://www.betaseries.com/conditions: an
+		// application names BetaSeries with the site's URL.
+		Credit: provider.Credit{Text: "Results from BetaSeries (betaseries.com)", URL: "https://www.betaseries.com"},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyToken)}, nil
 		},
@@ -96,10 +100,7 @@ type adapter struct {
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
-	switch {
-	case q.Kind != media.Episode:
-		return nil, &provider.Skipped{Cause: "BetaSeries has TV episodes only"}
-	case q.External.TVDB == 0:
+	if q.External.TVDB == 0 {
 		return nil, &provider.Skipped{Cause: "no TVDB id"}
 	}
 	params := url.Values{

@@ -171,17 +171,11 @@ func TestSearchSkips(t *testing.T) {
 	f := &fake{}
 	ctx := providertest.Serve(t, t.Context(), f, host)
 	a := providertest.Build(t, gestdown.NewEntry(), "")
-	movie := episode(t, "en")
-	movie.Kind = media.Movie
 	noID := episode(t, "en")
 	noID.External.TVDB = 0
-	tmdb := episode(t, "en")
-	tmdb.Numbering.Scheme = media.TMDB
-	for _, q := range []provider.Query{movie, noID, tmdb} {
-		_, err := a.Search(ctx, q)
-		if _, ok := errors.AsType[*provider.Skipped](err); !ok {
-			t.Errorf("%+v: err %v, want *Skipped", q, err)
-		}
+	_, err := a.Search(ctx, noID)
+	if _, ok := errors.AsType[*provider.Skipped](err); !ok {
+		t.Errorf("no TVDB id: err %v, want *Skipped", err)
 	}
 	if p := f.requests(); len(p) != 0 {
 		t.Errorf("sent %q", p)
@@ -290,5 +284,15 @@ func TestGestdownSendsBCP47(t *testing.T) {
 		if c.Lang != tag(t, "pt-BR") {
 			t.Errorf("candidate in %v", c.Lang)
 		}
+	}
+}
+
+func TestEntryDeclares(t *testing.T) {
+	e := gestdown.NewEntry()
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if want := []media.Kind{media.Episode}; !slices.Equal(e.Kinds, want) {
+		t.Errorf("Kinds %v, want %v", e.Kinds, want)
 	}
 }

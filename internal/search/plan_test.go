@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
@@ -360,4 +362,122 @@ func TestProbeFailurePlansWithStored(t *testing.T) {
 	if err != nil || len(got) != 1 || p.calls() != 1 {
 		t.Errorf("a run whose probe failed: %+v, %v, %d calls; want it planned with what is stored", got, err, p.calls())
 	}
+}
+
+// tmdbShow is a series root whose episodes are numbered in TMDB's order; it
+// carries a TVDB id too, so a gate reading ids instead of the numbering
+// scheme would ask.
+var tmdbShow = mediasource.Root{
+	Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Office",
+	External: media.ExternalIDs{TMDB: 2316, TVDB: 73244}, Year: 2005, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+}
+
+// tmdbEpisode is tmdbShow's S04E03, keyed in TMDB's order.
+func tmdbEpisode() mediasource.Item {
+	name := "Office.S04E03.1080p.WEB-DL.x264-GRP"
+	return mediasource.Item{
+		Native: "t0403", Title: "Launch Party", VideoPath: filepath.Join("Office", name+".mkv"), SceneName: name,
+		Numbering:       media.Numbering{Scheme: media.TMDB, Season: 4, Episode: 3},
+		SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 4, Episode: 3},
+	}
+}
+
+// tvdbEpisodesOnly adds an enabled scripted provider for en whose entry
+// takes episodes in TVDB's order only.
+func (r *rig) tvdbEpisodesOnly(id provider.ProviderID) *scripted {
+	s := r.provider(id, "en")
+	e := &r.entries[len(r.entries)-1]
+	e.Schemes, e.Kinds = []media.Scheme{media.TVDB}, []media.Kind{media.Episode}
+	return s
+}
+
+// undeclaredCases are the queries an entry taking TVDB-numbered episodes
+// only is not asked, with the cause it is not asked for.
+var undeclaredCases = []struct {
+	name   string
+	root   mediasource.Root
+	item   func() mediasource.Item
+	season uint16
+	cause  string
+}{
+	{name: "tmdb episode", root: tmdbShow, item: tmdbEpisode, season: 4, cause: "it takes episodes in TVDB's order only"},
+	{name: "film", root: film, item: movie, cause: "it has episodes only"},
+}
+
+func TestPlannerSkipsUndeclared(t *testing.T) {
+	t.Run("paused", func(t *testing.T) {
+		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: 12 * time.Hour})
+			open := r.provider("open", "en")
+			tvdb := r.seed(show, nil, episode(1))[0]
+			e := r.engine()
+			r.candidates(e, tvdb, "en")
+			if a := answerOf(t, r.candidates(e, tvdb, "en"), "picky"); a.Answer != search.Paused || picky.calls() != 1 {
+				t.Fatalf("picky answered %+v after %d calls, want a 429's pause after one", a, picky.calls())
+			}
+			for _, c := range undeclaredCases {
+				inst := r.seed(c.root, nil, c.item())[0]
+				key := keyOf(t, c.root, c.item())
+				booked := statedb.NoResult{Key: key, Provider: "picky", Tag: mustTag("en"), Count: 2, Next: time.Now().Add(-time.Minute)}
+				if err := r.db.PutNoResults(t.Context(), []statedb.NoResult{booked}); err != nil {
+					t.Fatal(err)
+				}
+				openCalls := open.calls()
+				time.Sleep(time.Hour)
+				if _, err := search.PickFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+					t.Fatalf("PickFor: %v", err)
+				}
+				if picky.calls() != 1 || open.calls() != openCalls+1 {
+					t.Errorf("%s: picky asked %d times, open %d more; want picky not asked and open asked once", c.name, picky.calls()-1, open.calls()-openCalls)
+				}
+				rows, err := r.db.NoResults(t.Context(), key.Root(), c.season)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows = slices.DeleteFunc(rows, func(n statedb.NoResult) bool { return n.Provider != "picky" })
+				if len(rows) != 1 || rows[0].Count != booked.Count || !rows[0].Next.Equal(booked.Next) {
+					t.Errorf("%s: picky's no-result rows %+v, want only the one booked before, unchanged", c.name, rows)
+				}
+				got := r.candidates(e, inst, "en")
+				if a := answerOf(t, got, "picky"); a.Answer != search.NotAsked || a.Cause != c.cause || picky.calls() != 1 {
+					t.Errorf("%s: picky answered %+v after %d calls, want NotAsked %q and no call", c.name, a, picky.calls(), c.cause)
+				}
+				if a := answerOf(t, got, "open"); a.Answer != search.Answered {
+					t.Errorf("%s: open answered %+v, want an entry declaring nothing asked", c.name, a)
+				}
+			}
+		})
+	})
+	t.Run("unpaused", func(t *testing.T) {
+		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			picky := r.tvdbEpisodesOnly("picky")
+			r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan)
+			if picky.calls() != 1 || picky.lastQuery().Numbering.Scheme != media.TVDB {
+				t.Errorf("picky asked %d times, want once for a TVDB-numbered episode", picky.calls())
+			}
+			for i, c := range undeclaredCases {
+				inst := r.seed(c.root, nil, c.item())[0]
+				key := keyOf(t, c.root, c.item())
+				var booked []statedb.NoResult
+				if i == 0 {
+					booked = []statedb.NoResult{{Key: key, Provider: "picky", Tag: mustTag("en"), Count: 2, Next: time.Now().Add(-time.Minute)}}
+					if err := r.db.PutNoResults(t.Context(), booked); err != nil {
+						t.Fatal(err)
+					}
+				}
+				r.pick(inst, statedb.Scan)
+				if picky.calls() != 1 {
+					t.Errorf("%s: picky asked %d more times, want none", c.name, picky.calls()-1)
+				}
+				rows, err := r.db.NoResults(t.Context(), key.Root(), c.season)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows = slices.DeleteFunc(rows, func(n statedb.NoResult) bool { return n.Provider != "picky" })
+				if len(rows) != len(booked) || len(rows) == 1 && (rows[0].Count != booked[0].Count || !rows[0].Next.Equal(booked[0].Next)) {
+					t.Errorf("%s: picky's no-result rows %+v, want %+v", c.name, rows, booked)
+				}
+			}
+		})
+	})
 }

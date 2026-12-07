@@ -552,6 +552,12 @@ func TestAssrtTester(t *testing.T) {
 	})
 }
 
+func TestAssrtEntryCredit(t *testing.T) {
+	if got, want := entry().Credit, (provider.Credit{Text: "Results from Assrt (assrt.net)", URL: "https://assrt.net"}); got != want {
+		t.Errorf("Credit = %+v, want %+v", got, want)
+	}
+}
+
 // TestProviderMaps: the three langlist keys of one language map, langdou
 // does not.
 func TestProviderMaps(t *testing.T) {

@@ -5,6 +5,7 @@ package tsukihime
 
 import (
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"
 )
@@ -35,6 +36,7 @@ func NewEntry(m *animemap.Map) provider.Entry {
 		Hosts:     append([]string{apiHost, storageHost}, animemap.Hosts()...),
 		Schema:    formschema.Schema{},
 		Languages: languages(),
+		Schemes:   []media.Scheme{media.TVDB},
 		Data:      func(report func(text string, active bool)) { m.Report(name, report) },
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, m: m}, nil

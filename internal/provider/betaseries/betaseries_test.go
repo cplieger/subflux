@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,14 +83,10 @@ func TestSearchSkips(t *testing.T) {
 	var req http.Request
 	ctx := providertest.Serve(t, t.Context(), serveFile(t, http.StatusOK, "testdata/episodes-81189-s01e01.json", &req), apiHost)
 	a := providertest.Build(t, betaseries.NewEntry(), values)
-	movie := episode(t, "en")
-	movie.Kind = media.Movie
 	noID := episode(t, "en")
 	noID.External.TVDB = 0
-	for _, q := range []provider.Query{movie, noID} {
-		if _, err := a.Search(ctx, q); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
-			t.Errorf("%+v: err %v, want *Skipped", q, err)
-		}
+	if _, err := a.Search(ctx, noID); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
+		t.Errorf("no TVDB id: err %v, want *Skipped", err)
 	}
 	if req.URL != nil {
 		t.Errorf("sent %s", req.URL)
@@ -213,5 +210,20 @@ func TestProviderMaps(t *testing.T) {
 		if _, ok := m.Tag(s.Language); !ok && s.Language != "VOVF" {
 			t.Errorf("label %q maps to no tag", s.Language)
 		}
+	}
+}
+
+// TestEntryDeclares: testdata/README.md records why the capture does not
+// tell which order the episode numbers take, so Schemes stays nil.
+func TestEntryDeclares(t *testing.T) {
+	e := betaseries.NewEntry()
+	if e.Schemes != nil {
+		t.Errorf("Schemes %v, want nil", e.Schemes)
+	}
+	if want := []media.Kind{media.Episode}; !slices.Equal(e.Kinds, want) {
+		t.Errorf("Kinds %v, want %v", e.Kinds, want)
+	}
+	if want := (provider.Credit{Text: "Results from BetaSeries (betaseries.com)", URL: "https://www.betaseries.com"}); e.Credit != want {
+		t.Errorf("Credit %+v, want %+v", e.Credit, want)
 	}
 }

@@ -43,11 +43,27 @@ type Entry struct {
 	// Hosts is every host name the adapter may reach, exact names only.
 	Hosts  []string
 	Schema formschema.Schema
+	// Credit is the credit line and link the provider's terms ask for
+	// wherever its results show, the zero Credit for none.
+	Credit Credit
+	// Schemes, nil for any and never empty, are the numbering schemes the
+	// provider's episode query takes; search asks it for no episode numbered
+	// in another. A provider whose query paths take different schemes, or
+	// whose capture does not tell, leaves it nil and gates each path in its
+	// adapter.
+	Schemes []media.Scheme
+	// Kinds, nil for every kind and never empty, are the media kinds the
+	// provider searches; search asks it for no other.
+	Kinds []media.Kind
 	// Exception marks a scraping adapter the user named, which the Client
 	// holds to robots.txt, 4 requests a call and an hour's back-off on a 403,
 	// 429 or 503.
 	Exception bool
 }
+
+// Credit is a provider's credit: Text one line of 1 to 120 bytes, URL an
+// absolute https URL; search.New refuses any other non-zero Credit.
+type Credit struct{ Text, URL string }
 
 // Config is one provider's settings section.
 type Config struct {

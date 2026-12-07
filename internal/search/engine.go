@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -38,8 +39,8 @@ type Deps struct {
 	Logger *slog.Logger
 }
 
-// maxSummary bounds an Entry's Summary, one line.
-const maxSummary = 120
+// maxLine bounds an Entry's Summary and its Credit's Text, one line each.
+const maxLine = 120
 
 // Engine is one configuration's search engine.
 type Engine struct {
@@ -94,8 +95,8 @@ type bound struct {
 // a configuration no parser returned, never a user's value.
 var errRegistry = errors.New("search: registry fault")
 
-// New checks every entry's Summary and repeats ParseConfig's and
-// provider.ParseConfigs' checks, then binds each enabled provider to
+// New checks every entry's Summary, Credit and declarations and repeats
+// ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to
 // deps.Funnel, its Automatic calls spaced by cfg.ScanDelay, and registers
 // each enabled entry's Data with a report reconciling
 // status.ProviderDataAlert of that provider. A refusal binds and registers
@@ -141,12 +142,12 @@ func checkDeps(d *Deps) error {
 	return nil
 }
 
-// build checks each entry's Summary and each config's provider, then
-// builds every enabled one, by priority then id.
+// build checks each entry and each config's provider, then builds every
+// enabled one, by priority then id.
 func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
 	for i := range entries {
-		if s := entries[i].Summary; s == "" || len(s) > maxSummary || strings.ContainsAny(s, "\r\n") {
-			return nil, fmt.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, entries[i].ID, maxSummary)
+		if err := checkEntry(&entries[i]); err != nil {
+			return nil, err
 		}
 	}
 	var out []bound
@@ -178,6 +179,36 @@ func build(entries []provider.Entry, cfgs []provider.Config) ([]bound, error) {
 		return strings.Compare(string(a.entry.ID), string(b.entry.ID))
 	})
 	return out, nil
+}
+
+// checkEntry refuses an entry whose Summary or Credit breaks its rule or
+// that declares an empty Kinds or Schemes.
+func checkEntry(e *provider.Entry) error {
+	switch {
+	case !oneLine(e.Summary):
+		return fmt.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, e.ID, maxLine)
+	case !validCredit(e.Credit):
+		return fmt.Errorf("%w: %s's Credit is not one line of 1 to %d bytes with an absolute https URL", errRegistry, e.ID, maxLine)
+	case e.Kinds != nil && len(e.Kinds) == 0, e.Schemes != nil && len(e.Schemes) == 0:
+		return fmt.Errorf("%w: %s declares an empty Kinds or Schemes", errRegistry, e.ID)
+	}
+	return nil
+}
+
+// oneLine reports whether s is 1 to maxLine bytes with no character a
+// renderer breaks a line at (Unicode UAX #14's mandatory breaks).
+func oneLine(s string) bool {
+	return s != "" && len(s) <= maxLine && !strings.ContainsAny(s, "\r\n\v\f\u0085\u2028\u2029")
+}
+
+// validCredit reports whether c is the zero Credit or one line of text with
+// an absolute https URL.
+func validCredit(c provider.Credit) bool {
+	if c == (provider.Credit{}) {
+		return true
+	}
+	u, err := url.Parse(c.URL)
+	return oneLine(c.Text) && err == nil && u.Scheme == "https" && u.Hostname() != ""
 }
 
 // credential is what the funnel keys a provider's state on: the keyenc join

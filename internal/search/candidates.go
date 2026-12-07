@@ -57,9 +57,11 @@ type Annotated struct {
 
 // ProviderAnswer is one enabled provider's outcome: Count when Answered (a
 // Failed one keeps the candidates it read before failing), Until when
-// Paused, Cause, one redacted line, when Failed or NotAsked.
+// Paused, Cause, one redacted line, when Failed or NotAsked; Credit is its
+// entry's on every answer.
 type ProviderAnswer struct {
 	Until    time.Time
+	Credit   provider.Credit
 	Provider provider.ProviderID
 	Cause    string
 	Count    int
@@ -77,7 +79,8 @@ const (
 	// Disabled: its credential is disabled.
 	Disabled
 	Failed
-	// NotAsked: it lacks what it searches by, or a tag for the target.
+	// NotAsked: it lacks what it searches by or a tag for the target, or its
+	// entry does not declare the item's kind or numbering scheme.
 	NotAsked
 )
 
@@ -219,6 +222,10 @@ func (e *Engine) askAll(ctx context.Context, r *run, target language.Tag) ([]ans
 		b := &e.providers[i]
 		a := &ask{from: b, langs: e.policy.ManualQuery(target, b.entry.Languages.Tags()), targets: []language.Tag{target}}
 		answers[i].ask = a
+		if cause := undeclared(&b.entry, &r.query); cause != "" {
+			provs[i] = ProviderAnswer{Provider: b.entry.ID, Answer: NotAsked, Cause: cause}
+			continue
+		}
 		if len(a.langs) == 0 {
 			provs[i] = ProviderAnswer{Provider: b.entry.ID, Answer: NotAsked, Cause: "its language map has no tag for " + target.String()}
 			continue
@@ -235,6 +242,9 @@ func (e *Engine) askAll(ctx context.Context, r *run, target language.Tag) ([]ans
 		})
 	}
 	wg.Wait()
+	for i := range provs {
+		provs[i].Credit = e.providers[i].entry.Credit
+	}
 	return answers, provs
 }
 
