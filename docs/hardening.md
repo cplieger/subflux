@@ -33,18 +33,17 @@ A saved secret stays with its entry when its address changes: an admin who point
 
 ## Running behind a reverse proxy
 
-Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), subflux sees the proxy's address and not the browser's. Set `server.trusted_proxies` to the proxy's address or address range. subflux then reads the real client address from a trusted `X-Forwarded-For` header. It uses that address for the security log, the login rate limit, the session record and the access log, as in this example:
+Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), subflux sees the proxy's address and not the browser's. Set `server.trusted_proxies` to the proxy's own single address. subflux then reads the real client address from a trusted `X-Forwarded-For` header. It uses that address for the security log, the login rate limit, the session record and the access log, as in this example:
 
 ```yaml
 server:
   trusted_proxies:
-    - 192.0.2.0/24
     - 198.51.100.7
 ```
 
-Entries are single addresses or CIDR ranges. `X-Forwarded-For` is read only when the direct peer is in one of them, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
+`X-Forwarded-For` is read only when the direct peer is listed, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
 
-subflux takes no password, API key or session cookie over plain HTTP, and port 8374 serves plain HTTP, so every sign-in goes through the proxy's HTTPS. A request counts as HTTPS only when its direct peer is listed by a single address, such as `198.51.100.7` above, and sends exactly one `X-Forwarded-Proto: https`, which the proxy must set itself; Caddy does. A peer inside a range entry, such as `192.0.2.0/24`, still has its `X-Forwarded-For` read, but its requests read as plain, so a sign-in through it is refused with 403 `auth_https_required`. Pin the proxy's address, for Docker a fixed `ipv4_address` on the network it shares with subflux, list exactly that address, and keep the hop from the proxy to subflux on the host or a private network.
+subflux takes no password or API key over plain HTTP and signs no one in over it, and port 8374 serves plain HTTP, so every sign-in goes through the proxy's HTTPS. Signing out is the one plain-HTTP request that reads the session cookie, and only to end that session. A request counts as HTTPS only when its direct peer is listed by its single address, such as `198.51.100.7` above, and sends exactly one `X-Forwarded-Proto: https`, which the proxy must set itself; Caddy does. A range entry still has its peers' `X-Forwarded-For` read, but their requests read as plain, so a sign-in through them is refused with 403 `auth_https_required`. Pin the proxy's address, for Docker a fixed `ipv4_address` on the network it shares with subflux, list exactly that address, and keep the hop from the proxy to subflux on the host or a private network.
 
 List the proxy before you expose subflux. Through a proxy that is not listed, every request reads as plain HTTP, so no sign-in through it succeeds, and the security log and rate limit see the proxy's address instead of the client's.
 

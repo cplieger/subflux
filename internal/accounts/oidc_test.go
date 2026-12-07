@@ -261,10 +261,9 @@ func (r *tokenRedirect) count() int {
 	return r.hits
 }
 
-// TestOIDCRefusesRedirects pins FA7 (RFC 9700 section 4.11), which access
-// enforces with Deps.OIDC as subflux passes it: a 307 keeps the POST and its
-// body, so a followed token-call redirect would hand the authorization code
-// and the client secret to another host.
+// TestOIDCRefusesRedirects: a 307 keeps the POST and its body, so a
+// followed token-call redirect would hand the authorization code and the
+// client secret to another host (RFC 9700 section 4.11).
 func TestOIDCRefusesRedirects(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 	rt := &tokenRedirect{next: idp.Client().Transport}

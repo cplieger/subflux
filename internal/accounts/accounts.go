@@ -43,8 +43,7 @@ type Deps struct {
 	Metrics   droppedCounter
 	Breach    *http.Client
 	// OIDC is the client for discovery, JWKS and token calls; its Timeout
-	// bounds discovery (10 s when zero). access follows no redirect on any
-	// of them and never asks its CheckRedirect.
+	// bounds discovery (10 s when zero).
 	OIDC   *http.Client
 	Logger *slog.Logger
 	// Boot is the auth section settings' Boot left in force, the defaults

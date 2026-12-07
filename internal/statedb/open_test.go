@@ -669,27 +669,26 @@ func TestBaseFileResetsAuth(t *testing.T) {
 	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (%v)", err)
 	}
-	ctx := t.Context()
-	a := s.Accounts()
-	if n, err := a.UserCount(ctx); err != nil || n != 0 {
-		t.Errorf("users = %d, %v; want none", n, err)
-	}
-	for _, h := range []string{"plain-token", "sso-token"} {
-		if _, ok, err := a.SessionByHash(ctx, access.NewHash(h)); ok || err != nil {
-			t.Errorf("session %s held %v, %v; want gone", h, ok, err)
-		}
-	}
-	if _, ok, err := a.APIKeyByHash(ctx, access.NewHash("owner-key")); ok || err != nil {
-		t.Errorf("API key held %v, %v; want gone", ok, err)
-	}
-	err := s.db.View(ctx, func(tx *bolttable.ReadTx) error {
-		_, item, err := s.t.items.Get(tx, mustKey(t, "tmdb-603"))
-		if !item {
-			t.Error("core lost its item row")
-		}
-		return err
-	})
+	st, err := s.db.Stats(t.Context())
 	if err != nil {
-		t.Fatalf("View: %v", err)
+		t.Fatalf("Stats: %v", err)
+	}
+	authTables := 0
+	for _, ns := range st.Namespaces {
+		for _, tb := range ns.Tables {
+			if ns.Name == "auth" {
+				authTables++
+				if tb.Rows != 0 {
+					t.Errorf("auth table %s holds %d rows, want none", tb.Name, tb.Rows)
+				}
+			}
+		}
+	}
+	if authTables == 0 {
+		t.Error("the store's stats list no auth table")
+	}
+	want := itemRow{Source: "radarr", Item: "1", Root: nativeRefRow{ID: "1", Kind: uint8(media.Movie)}}
+	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); !held || got != want {
+		t.Errorf("core item = %+v (held %v), want the fixture's %+v", got, held, want)
 	}
 }

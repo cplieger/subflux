@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -200,10 +201,11 @@ func TestStateNamesTheNormalizedProvider(t *testing.T) {
 
 // TestPendingLinkFollowsTheRulesInForce: a pending identity's create and
 // links decide on the rules in force when they run, so after its groups are
-// narrowed, or the provider client that set the cookie is replaced, an older
-// pending cookie commits no user, link or session. Narrowed groups answer not_admitted and end the
-// pending identity; a replaced client reads it as absent. A link of an
-// identity whose provider proof is not fresh answers confirm_required.
+// narrowed, or the provider client that set the cookie is replaced, an
+// older pending cookie commits no user, link or session. Narrowed groups
+// answer not_admitted and end the pending identity; a replaced client reads
+// it as absent. A link of an identity whose provider proof is not fresh
+// answers confirm_required.
 func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 	// pendingSite holds an identity the IdP names accesstest, which a local
 	// account already takes, so the callback offers a pending creation.
@@ -235,10 +237,13 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 			t.Errorf("%s = %d %s, want %d %s %q", what, w.Code, w.Body, status, code, reason)
 		}
 	}
-	nothingCommitted := func(t *testing.T, store *accesstest.MemStore, b *browser, want int) {
+	nothingCommitted := func(t *testing.T, store *accesstest.MemStore, b *browser, want int, sessions map[string]access.HashKey) {
 		t.Helper()
 		if n := users(t, store); n != want || hasSession(b) {
 			t.Errorf("users %d, session %v; want %d users and no session", n, hasSession(b), want)
+		}
+		if got := storedSessions(t, store); !maps.Equal(got, sessions) {
+			t.Errorf("stored sessions %d changed across the refusal, want the %d before it", len(got), len(sessions))
 		}
 		if _, ok, err := store.UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: "https://idp.example.com", Subject: accesstest.DefaultIdPSubject}); ok || err != nil {
 			t.Errorf("the identity is linked (%v, %v), want no link", ok, err)
@@ -252,22 +257,24 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 	})
 	t.Run("narrowed groups refuse the creation and end the pending identity", func(t *testing.T) {
 		st, e, store, idp, b := pendingSite(t)
+		before := storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyAllowedGroups: []string{"other"}})
 		})
 		refused(t, "create under narrowed groups", create(t, st, b), http.StatusForbidden, access.CodeForbidden, string(accesshttp.ReasonNotAdmitted))
-		nothingCommitted(t, store, b, 2)
+		nothingCommitted(t, store, b, 2, before)
 		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, nil) })
 		refused(t, "create once the groups are restored", create(t, st, b), http.StatusNotFound, access.CodeNotFound, "")
-		nothingCommitted(t, store, b, 2)
+		nothingCommitted(t, store, b, 2, before)
 	})
 	t.Run("a replaced provider client reads the pending identity as absent", func(t *testing.T) {
 		st, e, store, idp, b := pendingSite(t)
+		before := storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyOIDCClientID: "another-client"})
 		})
 		refused(t, "create under another client ID", create(t, st, b), http.StatusNotFound, access.CodeNotFound, "")
-		nothingCommitted(t, store, b, 2)
+		nothingCommitted(t, store, b, 2, before)
 	})
 	t.Run("a link needs a fresh proof and the groups in force", func(t *testing.T) {
 		st, e, store, idp, _ := pendingSite(t)
@@ -278,12 +285,22 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 			t.Fatalf("carol's callback signed the identity in, want a pending link")
 		}
 		link := func() *httptest.ResponseRecorder { return carol.call(t, st, "authOIDCLinkPending", nil) }
+		unchanged := func(what string, before map[string]access.HashKey) {
+			t.Helper()
+			if got := storedSessions(t, store); !maps.Equal(got, before) {
+				t.Errorf("%s changed the stored sessions (%d, want the %d before it)", what, len(got), len(before))
+			}
+		}
+		before := storedSessions(t, store)
 		refused(t, "the link before a confirm", link(), http.StatusUnauthorized, access.CodeOIDCFailed, string(accesshttp.ReasonConfirmRequired))
+		unchanged("the link before a confirm", before)
 		carol.confirm(t, st, idp)
+		before = storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyAllowedGroups: []string{"other"}})
 		})
 		refused(t, "the confirmed link under narrowed groups", link(), http.StatusForbidden, access.CodeForbidden, string(accesshttp.ReasonNotAdmitted))
+		unchanged("the confirmed link under narrowed groups", before)
 		if u := mustUser(t, store, "carol"); !u.OIDC.IsZero() {
 			t.Errorf("carol links %+v after the refusals, want no link", u.OIDC)
 		}
