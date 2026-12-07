@@ -29,7 +29,8 @@ const (
 // the tick.
 func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) error {
 	now := time.Now()
-	roots, c, next, err := l.changed(ctx, set, now)
+	poll := l.haveCur && len(probe.Capabilities.CursorKinds()) > 0
+	roots, c, next, err := l.changed(ctx, set, poll, now)
 	if err != nil {
 		return err
 	}
@@ -37,7 +38,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 		roots = appendNew(roots, ref)
 	}
 	if len(roots) == 0 && !l.q.pendingRoots() {
-		if l.haveCur {
+		if poll {
 			l.cur = next
 		}
 		return nil
@@ -55,14 +56,14 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	}
 	l.s.status.Update(b.job, func(j *status.Job) { j.State, j.Total = status.Running, len(roots) })
 	cu := statedb.KeepCursor()
-	if l.haveCur {
-		cu = statedb.ReplaceCursor(c, probe.Instance, probe.Capabilities.CursorKinds())
+	if poll {
+		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
 	}
 	o := b.run(bctx, set, roots, cu)
 	verdict := b.err
 	switch {
 	case o == status.Succeeded:
-		if l.haveCur {
+		if poll {
 			l.cur = next
 		}
 	case ctx.Err() != nil:
@@ -74,12 +75,11 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	return verdict
 }
 
-// changed reads the roots changed since the loop's cursor, less those
-// waiting in the retry set, with the cursor read from and the one after
-// them; none without a cursor. Expired drops the cursor and makes a whole
-// pass due.
-func (l *loop) changed(ctx context.Context, set sources, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
-	if !l.haveCur {
+// changed reads the roots changed since the loop's cursor when poll, less
+// those waiting in the retry set, with the cursor read from and the one
+// after them; none otherwise. Expired invalidates the cursor.
+func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
+	if !poll {
 		return nil, c, next, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, changesTimeout)
@@ -87,7 +87,7 @@ func (l *loop) changed(ctx context.Context, set sources, now time.Time) (roots [
 	cancel()
 	if err != nil {
 		if se, ok := errors.AsType[*mediasource.SourceError](err); ok && se.Cause == mediasource.Expired && ctx.Err() == nil {
-			l.expired, l.haveCur, l.cur = true, false, mediasource.Cursor{}
+			l.invalidate()
 			l.s.log.Info("scan: the source no longer serves its cursor; a whole pass replaces it", "source", l.src)
 		}
 		return nil, c, next, err
@@ -207,7 +207,7 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 			return nil
 		}
 	}
-	l.abandon(ctx, pass)
+	l.abandon(ctx, pass, statedb.KeepCursor())
 	return err
 }
 

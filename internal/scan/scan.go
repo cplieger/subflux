@@ -22,6 +22,7 @@ import (
 type sources interface {
 	Sources() []media.SourceID
 	Snapshot(media.SourceID) (mediasource.Snapshot, error)
+	Subscribe() (<-chan media.SourceID, func())
 	Items(context.Context, media.SourceID, []media.Kind, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
@@ -123,10 +124,12 @@ func (s *Scanner) Run(ctx context.Context) error {
 		return errors.New("scan: Run called twice")
 	}
 	s.running = true
+	changed, unsub := s.set.Subscribe()
 	for _, l := range s.loops {
 		s.start(ctx, l)
 	}
 	s.mu.Unlock()
+	defer func() { unsub() }() //nolint:gocritic // unsub is reassigned on each Reload
 	for {
 		select {
 		case <-ctx.Done():
@@ -134,8 +137,20 @@ func (s *Scanner) Run(ctx context.Context) error {
 			s.wg.Wait()
 			return nil
 		case r := <-s.reloads:
+			unsub()
+			changed, unsub = r.set.Subscribe()
 			s.apply(ctx, r)
 			close(r.done)
+		case id, ok := <-changed:
+			if !ok {
+				changed = nil
+				continue
+			}
+			s.mu.Lock()
+			if l := s.loops[id]; l != nil {
+				signal(l.probed)
+			}
+			s.mu.Unlock()
 		}
 	}
 }
@@ -156,15 +171,15 @@ func (s *Scanner) current() (sources, mediasource.Schedule) {
 	return s.set, s.sched
 }
 
-// source answers id's loop and probed capabilities; false when the Set in
-// force does not hold it.
-func (s *Scanner) source(id media.SourceID) (*loop, mediasource.Capabilities, bool) {
+// source answers id's loop and snapshot; false when the Set in force does
+// not hold it.
+func (s *Scanner) source(id media.SourceID) (*loop, mediasource.Snapshot, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l, ok := s.loops[id]
 	if !ok {
-		return nil, mediasource.Capabilities{}, false
+		return nil, mediasource.Snapshot{}, false
 	}
 	snap, err := s.set.Snapshot(id)
-	return l, snap.Probe.Capabilities, err == nil
+	return l, snap, err == nil
 }

@@ -141,3 +141,24 @@ func TestNoCursorNoChangeCheck(t *testing.T) {
 		}
 	})
 }
+
+// A changed source's loop, its walk due at once, walks once its new Set's
+// first probe answers, not a change interval later.
+func TestFirstGoodProbeStartsTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sched := mediasource.Schedule{Change: time.Hour, Whole: 24 * time.Hour}
+		r := newRig(t, movieCaps, sched)
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		a2 := newAdapter(r.lib, movieCaps)
+		a2.Fail("Probe", unreachable("down"))
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil)
+		synctest.Wait()
+		a2.Fail("Probe", nil)
+		advance(30 * time.Second)
+		if n := len(a2.took("Items")); n != 1 {
+			t.Errorf("%d walks once the probe answered at its retry, want the walk due at once", n)
+		}
+	})
+}

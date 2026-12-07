@@ -244,3 +244,17 @@ func TestKeyedResendAfterRemoval(t *testing.T) {
 		}
 	})
 }
+
+// A root request made before the source's first probe answers is queued,
+// not refused for a kind the empty snapshot does not list.
+func TestStartBeforeFirstProbeQueues(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.ad.Fail("Probe", unreachable("down"))
+		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad}))
+		t.Cleanup(r.set.Close)
+		if _, err := r.scanner.Start(t.Context(), refetch(1, 1)); err != nil {
+			t.Errorf("Start before the first probe = %v, want queued", err)
+		}
+	})
+}

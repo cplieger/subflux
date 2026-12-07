@@ -456,11 +456,15 @@ func (r *rig) stored(t *testing.T) []byte {
 	return b
 }
 
-// storeCursor completes one empty batch pass storing the Fake's head, as an
-// earlier run of the loop would have.
+// storeCursor completes one empty batch pass storing the Fake's head over
+// its probe's cursor kinds, as an earlier run of the loop would have.
 func (r *rig) storeCursor(t *testing.T) []byte {
 	t.Helper()
 	_, c, err := r.ad.Fake.Changes(t.Context(), mediasource.Cursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, err := r.ad.Probe(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +472,7 @@ func (r *rig) storeCursor(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, "", []media.Kind{media.Episode})}); err != nil {
+	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, pr.Instance, pr.Capabilities.CursorKinds())}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := c.MarshalBinary()

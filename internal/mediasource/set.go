@@ -435,9 +435,9 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 	return root, out, true, nil
 }
 
-// Changes answers the roots changed since cur and the cursor after them;
-// each change root passes the identity rule, once per answer, and is of a
-// kind the cursor covers.
+// Changes answers the roots changed since cur and the cursor after them,
+// which names a position; each change root passes the identity rule, once
+// per answer, and is of a kind the cursor covers.
 func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Change, Cursor, error) {
 	a, err := s.call(ctx, id, "Changes", func(c *Capabilities) bool { return len(c.CursorKinds()) > 0 })
 	if err != nil {
@@ -448,6 +448,9 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 		return nil, Cursor{}, fail(ctx, a, err)
 	}
 	a.note(nil)
+	if next.IsZero() {
+		return nil, Cursor{}, a.refuse("the next cursor names no position")
+	}
 	seen := make(map[NativeRef]struct{}, len(changes))
 	for _, c := range changes {
 		if se := a.ref(c.Root); se != nil {

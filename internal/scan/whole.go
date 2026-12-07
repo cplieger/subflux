@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/subflux/internal/media"
@@ -61,10 +62,15 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 // walked is what a whole pass's walk did.
 type walked struct {
 	err error
-	// kindErr is the first kind the walk could not finish; it fails the
-	// pass, so no root of that kind retires.
-	kindErr *mediasource.SourceError
-	head    mediasource.Cursor
+	// kindErr is the error of the first kind the walk could not finish:
+	// the pass completes retiring none of unfinished's roots, then counts as
+	// failed.
+	kindErr    *mediasource.SourceError
+	unfinished []media.Kind
+	// head is read from instance over kinds when tookHead.
+	head     mediasource.Cursor
+	instance string
+	kinds    []media.Kind
 	// read lists the retry set's roots the walk observed.
 	read []mediasource.NativeRef
 	// unread lists the roots the Set reported unread, which the pass keeps.
@@ -80,10 +86,11 @@ type unreadRoot struct {
 
 // walk takes the head before the pass opens, so changes made during the
 // walk replay afterwards, then observes every root Items yields and
-// collects every unread one. A walk with unread roots probes the source
-// again: a failed probe fails the pass as an outage, else the pass completes
-// with that head, keeping the unread roots. A failed walk closes the pass
-// incomplete.
+// collects every unread one and unfinished kind. A walk with unread roots
+// probes the source again: a failed probe fails the pass as an outage, else
+// the pass completes keeping the unread roots and unfinished kinds, with
+// that head when every kind finished. A failed walk closes the pass
+// incomplete. Either way an invalid cursor not replaced is deleted.
 func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, pj *passJobs) walked {
 	var w walked
 	caps := &probe.Capabilities
@@ -94,7 +101,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		if w.err != nil {
 			return w
 		}
-		w.tookHead = true
+		w.tookHead, w.instance, w.kinds = true, probe.Instance, caps.CursorKinds()
 	}
 	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{})
 	if err != nil {
@@ -112,22 +119,38 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		pj.progress(w.roots, 0)
 		return nil
 	}, w.reports())
-	if err == nil && w.kindErr != nil {
-		err = w.kindErr
-	}
 	if err == nil && len(w.unread) > 0 {
 		err = l.probe(ctx, set)
 	}
 	if err == nil {
-		var owners []media.SourceID
-		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, w.end(&probe)); err == nil {
-			l.reconcileOverlap(owners)
-			return w
-		}
+		err = l.finishWalk(ctx, pass, &w)
 	}
-	w.err = err
-	l.abandon(ctx, pass)
+	if err != nil {
+		w.err = err
+		l.abandon(ctx, pass, unreplaced(l.invalid))
+	}
 	return w
+}
+
+// finishWalk completes the walk's pass; an unfinished kind then fails it.
+func (l *loop) finishWalk(ctx context.Context, pass statedb.PassID, w *walked) error {
+	owners, err := l.s.store.FinishPass(ctx, l.src, pass, true, w.end(l.invalid))
+	if err != nil {
+		return err
+	}
+	l.reconcileOverlap(owners)
+	if w.kindErr != nil {
+		w.err = w.kindErr
+	}
+	return nil
+}
+
+// unreplaced is the cursor update of a pass that stores no head.
+func unreplaced(invalid bool) statedb.CursorUpdate {
+	if invalid {
+		return statedb.InvalidateCursor()
+	}
+	return statedb.KeepCursor()
 }
 
 // reports collects the walk's unread roots and its first unfinished kind.
@@ -137,20 +160,24 @@ func (w *walked) reports() mediasource.Unread {
 			w.unread = append(w.unread, unreadRoot{err: se, ref: ref})
 			return nil
 		},
-		Kind: func(_ media.Kind, se *mediasource.SourceError) error {
+		Kind: func(k media.Kind, se *mediasource.SourceError) error {
 			if w.kindErr == nil {
 				w.kindErr = se
+			}
+			if !slices.Contains(w.unfinished, k) {
+				w.unfinished = append(w.unfinished, k)
 			}
 			return nil
 		},
 	}
 }
 
-// end is a complete walk's end: the head it took replaces the cursor.
-func (w *walked) end(probe *mediasource.Probe) statedb.PassEnd {
-	end := statedb.PassEnd{Keep: w.keep()}
-	if w.tookHead {
-		end.Cursor = statedb.ReplaceCursor(w.head, probe.Instance, probe.Capabilities.CursorKinds())
+// end is a complete walk's end: the head it took replaces the cursor once
+// every kind finished.
+func (w *walked) end(invalid bool) statedb.PassEnd {
+	end := statedb.PassEnd{Keep: w.keep(), Unfinished: w.unfinished, Cursor: unreplaced(invalid)}
+	if w.tookHead && w.unfinished == nil {
+		end.Cursor = statedb.ReplaceCursor(w.head, w.instance, w.kinds)
 	}
 	return end
 }
@@ -169,10 +196,10 @@ func (w *walked) keep() []mediasource.NativeRef {
 
 // abandon closes a failed pass incomplete on a detached context, so a
 // cancelled pass still closes; storage retires nothing for it.
-func (l *loop) abandon(ctx context.Context, pass statedb.PassID) {
+func (l *loop) abandon(ctx context.Context, pass statedb.PassID, cu statedb.CursorUpdate) {
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
-	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, statedb.PassEnd{}); err != nil {
+	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, statedb.PassEnd{Cursor: cu}); err != nil {
 		l.s.log.Warn("scan: cannot close a failed pass", "source", l.src, "pass", uint64(pass), "error", err)
 	}
 }
@@ -181,8 +208,11 @@ func (l *loop) completed(w *walked, end time.Time) {
 	l.wholeFrom = end
 	l.s.metrics.mark(l.src, end)
 	l.backoff, l.backoffUntil = 0, time.Time{}
-	l.expired, l.wholeRetry, l.wholeSourceErr = false, false, nil
-	l.cur, l.haveCur = w.head, w.tookHead && !w.head.IsZero()
+	l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil
+	l.headless = !w.tookHead
+	if w.tookHead {
+		l.holdHead(w)
+	}
 	for _, ref := range w.read {
 		delete(l.retry, ref)
 	}
@@ -200,13 +230,18 @@ func (l *loop) failed(w *walked, end time.Time) {
 	if se, ok := errors.AsType[*mediasource.SourceError](w.err); ok {
 		l.wholeSourceErr = se
 	}
-	if !l.haveCur && w.tookHead && !w.head.IsZero() {
-		l.cur, l.haveCur = w.head, true
+	if !l.haveCur && w.tookHead {
+		l.holdHead(w)
 	}
 }
 
+// holdHead makes the walk's head the cursor batches read from.
+func (l *loop) holdHead(w *walked) {
+	l.cur, l.curInstance, l.curKinds, l.haveCur = w.head, w.instance, w.kinds, true
+}
+
 // cancelled moves the schedule only when it made the pass due; a cancelled
-// retry waits out its current backoff again, undoubled, and expired stays
+// retry waits out its current backoff again, undoubled, and invalid stays
 // set, since the source has no cursor without a whole pass.
 func (l *loop) cancelled(d due, end time.Time) {
 	if d.schedule {

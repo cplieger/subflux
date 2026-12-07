@@ -347,17 +347,23 @@ func TestAnswerTable(t *testing.T) {
 			t.Errorf("Root = %v after %d adapter calls, want protocol and none", err, s.calls.Load())
 		}
 	})
-	changes := map[string][]mediasource.Change{
-		"change root of a foreign kind": {{Root: mediasource.NativeRef{ID: "1", Kind: media.Movie}}},
-		"change root named twice":       {{Root: series("1")}, {Root: series("1")}},
-		"change root id with a slash":   {{Root: series("a/b")}},
+	var pos mediasource.Cursor
+	_ = pos.UnmarshalBinary([]byte{1})
+	changes := map[string]struct {
+		ch   []mediasource.Change
+		next mediasource.Cursor
+	}{
+		"change root of a foreign kind": {[]mediasource.Change{{Root: mediasource.NativeRef{ID: "1", Kind: media.Movie}}}, pos},
+		"change root named twice":       {[]mediasource.Change{{Root: series("1")}, {Root: series("1")}}, pos},
+		"change root id with a slash":   {[]mediasource.Change{{Root: series("a/b")}}, pos},
+		"next cursor naming no place":   {[]mediasource.Change{{Root: series("1")}}, mediasource.Cursor{}},
 	}
-	for name, ch := range changes {
+	for name, tc := range changes {
 		t.Run("identity: "+name, func(t *testing.T) {
 			caps := allCaps
 			caps.Kinds = map[media.Kind]mediasource.KindCapabilities{media.Episode: allKind}
 			s := &script{caps: caps, changes: func(context.Context, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
-				return ch, mediasource.Cursor{}, nil
+				return tc.ch, tc.next, nil
 			}}
 			set, _ := oneSet(t, s, mediasource.Config{})
 			if got, _, err := set.Changes(t.Context(), "src", mediasource.Cursor{}); causeOf(t, err) != mediasource.Protocol || got != nil {
