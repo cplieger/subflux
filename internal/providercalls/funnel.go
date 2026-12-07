@@ -90,8 +90,13 @@ type Funnel struct {
 	status    *status.Store
 	metrics   *funnelMetrics
 	providers map[provider.ProviderID]*providerState
+	robots    provider.Robots
 	mu        sync.Mutex
 }
+
+// Robots is the robots.txt state every adapter built for f's engines and
+// Tests shares, so a fresh adapter keeps a host's hold and fresh verdict.
+func (f *Funnel) Robots() *provider.Robots { return &f.robots }
 
 // NewFunnel builds the funnel over the disable records in db, the hasher
 // that fingerprints them and the status store its states are reported to.
@@ -103,10 +108,10 @@ func NewFunnel(db *statedb.Store, h credentialHasher, st *status.Store) *Funnel 
 	return &Funnel{db: db, hasher: h, status: st, metrics: newFunnelMetrics(), providers: map[provider.ProviderID]*providerState{}}
 }
 
-// Bind returns a binding for one provider's credential, the keyenc join of
-// the entry's Secret and Required String values ("" for a provider without
-// one), and makes it the provider's most recently bound. interval spaces the
-// provider's Automatic calls (search.scan_delay); 0 or less is no spacing.
+// Bind returns a binding for one provider's credential, as
+// provider.Credential joins it, and makes it the provider's most recently
+// bound. interval spaces the provider's Automatic calls
+// (search.scan_delay); 0 or less is no spacing.
 func (f *Funnel) Bind(id provider.ProviderID, credential string, interval time.Duration) *Binding {
 	p := f.provider(id)
 	digest := sha256.Sum256([]byte(credential))
