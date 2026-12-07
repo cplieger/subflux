@@ -11,7 +11,6 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
-	"golang.org/x/time/rate"
 )
 
 // Op is what a call does at the provider.
@@ -111,14 +110,10 @@ func NewFunnel(db *statedb.Store, h credentialHasher, st *status.Store) *Funnel 
 func (f *Funnel) Bind(id provider.ProviderID, credential string, interval time.Duration) *Binding {
 	p := f.provider(id)
 	digest := sha256.Sum256([]byte(credential))
-	limit := rate.Inf
-	if interval > 0 {
-		limit = rate.Every(interval)
-	}
 	p.mu.Lock()
 	p.credential(digest)
 	p.latest = digest
-	p.limiter.SetLimit(limit)
+	p.interval = max(interval, 0)
 	p.mu.Unlock()
 	return &Binding{f: f, p: p, credential: credential, digest: digest}
 }

@@ -142,6 +142,60 @@ func TestScanDelayPacesAutomatic(t *testing.T) {
 	})
 }
 
+func TestPacingAfterWaits(t *testing.T) {
+	// starts runs two Automatic calls, each stamping its start, after the
+	// setup a case gives.
+	starts := func(t *testing.T, b *Binding, between func()) []time.Duration {
+		t.Helper()
+		start := time.Now()
+		var mu sync.Mutex
+		var got []time.Duration
+		var wg sync.WaitGroup
+		stamp := func(context.Context) error {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, time.Since(start))
+			return nil
+		}
+		wg.Go(func() { _ = b.Call(t.Context(), Search, Automatic, stamp) })
+		synctest.Wait()
+		between()
+		wg.Go(func() { _ = b.Call(t.Context(), Search, Automatic, stamp) })
+		wg.Wait()
+		slices.Sort(got)
+		return got
+	}
+	inBubble(t, "starts freed together stay spaced", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 10*time.Second)
+		var wg sync.WaitGroup
+		free1 := hold(t, b, Interactive, &wg)
+		free2 := hold(t, b, Interactive, &wg)
+		got := starts(t, b, func() {
+			wg.Go(func() {
+				time.Sleep(12 * time.Second)
+				free1()
+				free2()
+			})
+		})
+		wg.Wait()
+		if want := []time.Duration{12 * time.Second, 22 * time.Second}; !slices.Equal(got, want) {
+			t.Errorf("automatic starts = %v, want %v", got, want)
+		}
+	})
+	inBubble(t, "a raised interval holds the next start", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 10*time.Second)
+		got := starts(t, b, func() {
+			time.Sleep(5 * time.Second)
+			_ = r.f.Bind(prov, "", time.Minute)
+		})
+		if want := []time.Duration{0, time.Minute}; !slices.Equal(got, want) {
+			t.Errorf("automatic starts = %v, want %v", got, want)
+		}
+	})
+}
+
 func TestPaceCancelled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

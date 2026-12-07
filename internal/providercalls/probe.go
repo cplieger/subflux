@@ -14,7 +14,8 @@ import (
 // provider's slots under the Test deadline. It is no binding: a disabled
 // credential or a cooldown never refuses it, and it feeds no ladder, health
 // or live pause; a live Search or Test pause refuses it with a
-// *BackoffError, and its RateLimited answer pauses Test only. A pass resets
+// *BackoffError, and its RateLimited answer pauses Test only, or every op
+// when Failure.Whole is set. A pass resets
 // the credential's ladder; when the stored record is credential's it is
 // deleted first (cleared true), admitting live bindings of it at once. A
 // failed fn, record read, delete or Verify returns its error.
@@ -36,8 +37,14 @@ func (f *Funnel) Probe(ctx context.Context, id provider.ProviderID, credential s
 			return false, ctx.Err()
 		}
 		if fail := (*provider.Failure)(nil); errors.As(err, &fail) && fail.Kind == provider.RateLimited {
+			ops := []Op{Test}
+			if fail.Whole {
+				// The site refused subflux's address, not the draft
+				// credential.
+				ops = []Op{Search, Fetch, Test}
+			}
 			p.mu.Lock()
-			f.ratePause(p, Test, fail)
+			f.ratePause(p, fail, ops...)
 			p.mu.Unlock()
 		}
 		return false, err

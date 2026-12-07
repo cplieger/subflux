@@ -209,8 +209,7 @@ type robotsHost struct {
 	rules        robotsRules
 }
 
-// robotsKey marks the context of a robots.txt GET, which the gate, the
-// request cap and the call's request count skip.
+// robotsKey marks the context of a robots.txt GET, which the gate skips.
 type robotsKey struct{}
 
 func (p *pinned) robots(host string) *robotsHost {
@@ -251,9 +250,10 @@ func (p *pinned) robotsGate(req *http.Request) error {
 	return nil
 }
 
-// fetchRobots GETs req's host's robots.txt with req's headers and records
-// the verdict in h; h.turn is held. A 429 records nothing, so the GET is
-// sent again once the pause it returns lifts.
+// fetchRobots GETs req's host's robots.txt with req's headers, less its
+// body's and its validators, and records the verdict in h; h.turn is held.
+// A 429 records nothing, so the GET is sent again once the pause it returns
+// lifts.
 func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 	ctx := req.Context()
 	host := req.URL.Hostname()
@@ -264,6 +264,8 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 	rreq.Header = req.Header.Clone()
 	rreq.Header.Del("Content-Type")
 	rreq.Header.Del("Content-Length")
+	rreq.Header.Del("If-None-Match")
+	rreq.Header.Del("If-Modified-Since")
 	c := &http.Client{Transport: p, CheckRedirect: ssrf.SafeRedirectPolicy(func(_ *http.Request, via []*http.Request) error {
 		if len(via) >= robotsRedirects {
 			return http.ErrUseLastResponse
@@ -272,10 +274,14 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 	})}
 	resp, err := c.Do(rreq) // #nosec G704 -- p refuses every host outside the entry's Hosts before dialing
 	if err != nil {
+		if isSpent(err) {
+			// The call ran out of requests, which says nothing of the file.
+			return spentFailure(host)
+		}
 		if ctx.Err() != nil {
 			return transportFailure(ctx, host, err)
 		}
-		return h.refuse(host, fmt.Sprintf("robots.txt could not be read: %v", err))
+		return h.refuse(host, "robots.txt could not be read: "+urlFree(err))
 	}
 	defer resp.Body.Close()
 	switch code := resp.StatusCode; {
@@ -285,7 +291,7 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 			if ctx.Err() != nil {
 				return transportFailure(ctx, host, err)
 			}
-			return h.refuse(host, fmt.Sprintf("robots.txt could not be read: %v", err))
+			return h.refuse(host, "robots.txt could not be read: "+urlFree(err))
 		}
 		h.rules = parseRobots(body)
 	case code == http.StatusTooManyRequests:

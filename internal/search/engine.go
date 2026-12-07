@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/keylock"
@@ -97,7 +98,8 @@ var errRegistry = errors.New("search: registry fault")
 
 // New checks every entry's Summary, Credit and declarations and repeats
 // ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to
-// deps.Funnel, its Automatic calls spaced by cfg.ScanDelay, and registers
+// deps.Funnel, its Automatic calls spaced by cfg.ScanDelay (an Exception
+// entry's by at least 10 s), and registers
 // each enabled entry's Data with a report reconciling
 // status.ProviderDataAlert of that provider. A refusal binds and registers
 // nothing.
@@ -128,11 +130,22 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	}
 	for i := range enabled {
 		b := &enabled[i]
-		b.binding = deps.Funnel.Bind(b.entry.ID, credential(&b.entry, &b.config), cfg.ScanDelay)
+		b.binding = deps.Funnel.Bind(b.entry.ID, credential(&b.entry, &b.config), interval(&b.entry, cfg.ScanDelay))
 		registerData(deps.Status, &b.entry)
 	}
 	e.providers = enabled
 	return e, nil
+}
+
+// exceptionInterval is the least spacing of an Exception entry's Automatic
+// calls, whatever scan_delay says.
+const exceptionInterval = 10 * time.Second
+
+func interval(e *provider.Entry, scanDelay time.Duration) time.Duration {
+	if e.Exception {
+		return max(scanDelay, exceptionInterval)
+	}
+	return scanDelay
 }
 
 func checkDeps(d *Deps) error {

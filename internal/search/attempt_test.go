@@ -7,10 +7,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
@@ -352,6 +355,53 @@ func TestFetchTransientRetried(t *testing.T) {
 		}
 		if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed", "fetch_failed"}) {
 			t.Errorf("rows %q, want two fetch_failed", got)
+		}
+	})
+}
+
+func TestFetchOverCapRetried(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+		r.entries[0].Exception = true
+		var fetches atomic.Int32
+		p.onFetch = func(ctx context.Context) error {
+			if fetches.Add(1) > 1 {
+				return nil
+			}
+			for {
+				if err := p.get(ctx, "https://api.example.test/sub"); err != nil {
+					return err
+				}
+			}
+		}
+		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), "api.example.test")
+		inst := r.seed(show, nil, ep1)[0]
+		r.script(alignedAs(t, timing.Verified))
+		for range 2 {
+			if err := r.runCtx(ctx, inst, statedb.Scan); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed", ""}) {
+			t.Errorf("rows %q, want the fetch the cap cut short retried and delivered", got)
+		}
+	})
+}
+
+func TestFetchFailureLogsNoLink(t *testing.T) {
+	const token = "dl-TOKEN-9876543210"
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+		p.onFetch = func(ctx context.Context) error {
+			return p.get(ctx, "https://api.example.test/download/"+token+"/file.srt")
+		}
+		inst := r.seed(show, nil, ep1)[0]
+		if err := r.runCtx(providertest.Unresolvable(t.Context(), "api.example.test"), inst, statedb.Scan); err != nil {
+			t.Fatal(err)
+		}
+		const logged = "search: fetch failed"
+		if !r.logs.AttrContains(logged, "err", "no such host") || r.logs.AttrContains(logged, "err", token) {
+			t.Errorf("logs %v, want the failure logged without the link's token", r.logs.Records())
 		}
 	})
 }

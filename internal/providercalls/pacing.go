@@ -59,12 +59,13 @@ func (s *slots) release() {
 	s.free++
 }
 
-// pace waits for the provider's next Automatic start, the limiter spacing
-// them by the latest binding's interval.
+// pace waits for the provider's next Automatic start, interval after the
+// last one.
 func (p *providerState) pace(ctx context.Context) error {
-	r := p.limiter.Reserve()
-	d := r.Delay()
-	if d == 0 {
+	p.mu.Lock()
+	d := time.Until(p.lastStart.Add(p.interval))
+	p.mu.Unlock()
+	if d <= 0 {
 		return nil
 	}
 	t := time.NewTimer(d)
@@ -73,7 +74,20 @@ func (p *providerState) pace(ctx context.Context) error {
 	case <-t.C:
 		return nil
 	case <-ctx.Done():
-		r.Cancel()
 		return ctx.Err()
 	}
+}
+
+// startAutomatic records an Automatic start now, false while the interval
+// since the last one has not passed: a slot wait or a raised interval may
+// have outlived pace's wait.
+func (p *providerState) startAutomatic() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	if now.Before(p.lastStart.Add(p.interval)) {
+		return false
+	}
+	p.lastStart = now
+	return true
 }

@@ -69,7 +69,7 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 	{
 		Key: keyScanDelay, Label: "Scan delay", Kind: formschema.DurationMs,
 		Min: minScanDelay.Milliseconds(), Max: maxScanDelay.Milliseconds(), Default: "5s",
-		Help: "The least time between two automatic searches on one provider.",
+		Help: "The least time between two automatic searches or downloads on one provider. Sites read without an API wait at least 10 seconds.",
 	},
 }}
 

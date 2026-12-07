@@ -107,7 +107,7 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `search.min_fit` | `other` | The lowest fit class downloaded automatically: `other`, `same_source`, `same_release` or `exact`. [How subflux works](how-it-works.md) explains each |
 | `search.min_fit_by_target` | _(none)_ | A minimum fit per target language, replacing `min_fit` for it, such as `{ja: same_release}`. Each key is a target listed in `languages` |
 | `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |
-| `search.scan_delay` | `5s` | The least time between two automatic searches on one site, from `5s` to `10m` |
+| `search.scan_delay` | `5s` | The least time between two automatic searches or downloads on one site, from `5s` to `10m`. YIFY Subtitles and SubX wait at least `10s` whatever this says |
 
 ### `timing`
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/cplieger/go/httpclient"
@@ -44,6 +45,10 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	Status     int           // 0: no HTTP answer
 	Cause      httpclient.Cause
 	Kind       FailureKind
+	// Whole makes a RateLimited pause cover every op of the provider; only
+	// an Exception entry's back-off sets it.
+	Whole bool
+	spent bool
 }
 
 func (f *Failure) Error() string {
@@ -62,6 +67,10 @@ func (f *Failure) Error() string {
 	}
 	return string(b)
 }
+
+// Spent reports whether f is an Exception entry's request cap refusing a
+// request, which says nothing of the subtitle asked for.
+func (f *Failure) Spent() bool { return f.spent }
 
 // Unwrap answers the context error that ended the call, or nil.
 func (f *Failure) Unwrap() error { return f.ctxErr }
@@ -125,7 +134,19 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if f := (*Failure)(nil); errors.As(err, &f) {
 		return f
 	}
-	return &Failure{Kind: Transient, Cause: httpclient.CauseOf(err), Host: host, Msg: err.Error(), ctxErr: ctxErr(ctx, err)}
+	return &Failure{Kind: Transient, Cause: httpclient.CauseOf(err), Host: host, Msg: urlFree(err), ctxErr: ctxErr(ctx, err)}
+}
+
+// urlFree is err's text without the URL a *url.Error prints: a download
+// link's path or query can hold a one-time token no redaction knows.
+func urlFree(err error) string {
+	for {
+		ue, ok := errors.AsType[*url.Error](err)
+		if !ok {
+			return err.Error()
+		}
+		err = ue.Err
+	}
 }
 
 func ctxErr(ctx context.Context, err error) error {

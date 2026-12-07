@@ -38,13 +38,19 @@ func (b *Binding) run(ctx context.Context, op Op, c Class, fn func(context.Conte
 	if err := b.admit(ctx, op, c); err != nil {
 		return err
 	}
-	if c == Automatic {
-		if err := b.p.pace(ctx); err != nil {
+	for {
+		if c == Automatic {
+			if err := b.p.pace(ctx); err != nil {
+				return err
+			}
+		}
+		if err := b.p.slots.acquire(ctx, c); err != nil {
 			return err
 		}
-	}
-	if err := b.p.slots.acquire(ctx, c); err != nil {
-		return err
+		if c == Interactive || b.p.startAutomatic() {
+			break
+		}
+		b.p.slots.release()
 	}
 	defer b.p.slots.release()
 	// The waits may have outlived a pause set or a release made meanwhile.
@@ -122,8 +128,10 @@ func (b *Binding) observe(ctx context.Context, op Op, err error) {
 	case !errors.As(err, &fail):
 		// A *provider.Skipped sent nothing, and any other error is the
 		// caller's own: neither is a fact about the provider.
+	case fail.Kind == provider.RateLimited && fail.Whole:
+		b.f.ratePause(p, fail, Search, Fetch, Test)
 	case fail.Kind == provider.RateLimited:
-		b.f.ratePause(p, op, fail)
+		b.f.ratePause(p, fail, op)
 	case released:
 	case fail.Kind == provider.Auth:
 		if b.credential != "" {

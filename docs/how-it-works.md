@@ -53,7 +53,7 @@ Coverage counts the text and picture-based subtitle tracks already inside the vi
 
 When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait, up to 2,190 hours, about 3 months. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too. A site that finds something ends the wait.
 
-A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours.
+A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles and SubX, the two sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses all three for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that cannot be read pauses only the request that needed it, for an hour.
 
 ## Manual downloads and locks
 
@@ -97,7 +97,7 @@ A disabled site raises an alert on the web page that stays until it is cleared, 
 - Save the site with different credentials.
 - Press the site's **Test** button in the settings dialog. A pass with the recorded credentials turns the site back on. A pass with edited credentials asks you to save them.
 
-Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes.
+Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes. YIFY Subtitles and SubX pause whole, as [Backing off](#backing-off) says.
 
 Saving settings restarts search with them. A search in progress stops and runs again under the new settings. A manual download in progress ends as interrupted, so start it again.
 
