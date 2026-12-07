@@ -179,7 +179,7 @@ func (r *rescan) pass() string {
 		}
 	}
 	complete := r.chance(0.75)
-	if _, err := r.s.FinishPass(r.t.Context(), src, p, complete, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.s.FinishPass(r.t.Context(), src, p, complete, PassEnd{}); err != nil {
 		r.t.Fatalf("FinishPass(%s, %v): %v", src, complete, err)
 	}
 	if complete {

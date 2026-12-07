@@ -109,12 +109,12 @@ func coreFixtures(t *testing.T) []fixture {
 		fix(t, "passes", func(c *coreTables) *bolttable.Table[media.SourceID, passRow] { return c.passes }, sourceKeys, passCodec,
 			src, passRow{Pass: 5, Roots: []nativeRefRow{{ID: root.ID, Kind: uint8(root.Kind)}}}),
 		fix(t, "cursors", func(c *coreTables) *bolttable.Table[media.SourceID, cursorRow] { return c.cursors }, sourceKeys, cursorCodec,
-			src, cursorRow{Cursor: []byte{1, 2, 3}}),
+			src, cursorRow{Cursor: []byte{1, 2, 3}, Instance: "instance-1", Kinds: []media.Kind{media.Episode, media.Movie}}),
 		fix(t, "roots", func(c *coreTables) *bolttable.Table[rootRef, rootRow] { return c.roots }, rootRefKeys, rootCodec,
-			item.rootRef, rootRow{Language: rowTag{t: en}, Order: orderRow{Type: "dvd", Name: "DVD"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361}, Year: 2011}),
+			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{Type: "dvd", Name: "DVD"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361}, Year: 2011}),
 		fix(t, "sightings", func(c *coreTables) *bolttable.Table[itemRef, sightingRow] { return c.sightings }, itemRefKeys, sightingCodec,
 			item, sightingRow{
-				Key: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", SceneName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
+				Scope: 2, Key: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", SceneName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
 				AudioLangs: []rowTag{{t: en}, {t: fr}}, Tags: []mediasource.TagRef{"3"}, External: externalRow{TVDB: 349232},
 				AirDate: "2011-04-24", Numbering: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 2},
 				Series: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 3}, Absolute: 2,
@@ -176,6 +176,8 @@ func coreFixtures(t *testing.T) []fixture {
 					}},
 				},
 			}}),
+		fix(t, "scopes", func(c *coreTables) *bolttable.Table[media.SourceID, scopeRow] { return c.scopes }, sourceKeys, scopeCodec,
+			src, scopeRow{Connection: sum32{8}, Entry: sum32{9}, Scope: 2, Pending: true}),
 	}
 }
 

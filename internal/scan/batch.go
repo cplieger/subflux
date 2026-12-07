@@ -27,9 +27,10 @@ const (
 // that did not fail moves it to the check's next, whatever each root did.
 // If Begin fails, the batch waits for the next tick. It answers what failed
 // the tick.
-func (l *loop) batch(ctx context.Context, set sources) error {
+func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) error {
 	now := time.Now()
-	roots, c, next, err := l.changed(ctx, set, now)
+	poll := l.haveCur && len(probe.Capabilities.CursorKinds()) > 0
+	roots, c, next, err := l.changed(ctx, set, poll, now)
 	if err != nil {
 		return err
 	}
@@ -37,7 +38,7 @@ func (l *loop) batch(ctx context.Context, set sources) error {
 		roots = appendNew(roots, ref)
 	}
 	if len(roots) == 0 && !l.q.pendingRoots() {
-		if l.haveCur {
+		if poll {
 			l.cur = next
 		}
 		return nil
@@ -54,11 +55,15 @@ func (l *loop) batch(ctx context.Context, set sources) error {
 		roots = appendNew(roots, ref)
 	}
 	l.s.status.Update(b.job, func(j *status.Job) { j.State, j.Total = status.Running, len(roots) })
-	o := b.run(bctx, set, roots, c)
+	cu := statedb.KeepCursor()
+	if poll && !l.provisional {
+		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
+	}
+	o := b.run(bctx, set, roots, cu)
 	verdict := b.err
 	switch {
 	case o == status.Succeeded:
-		if l.haveCur {
+		if poll {
 			l.cur = next
 		}
 	case ctx.Err() != nil:
@@ -70,12 +75,12 @@ func (l *loop) batch(ctx context.Context, set sources) error {
 	return verdict
 }
 
-// changed reads the roots changed since the loop's cursor, less those
-// waiting in the retry set, with the cursor read from and the one after
-// them; none without a cursor. Expired drops the cursor and makes a whole
-// pass due.
-func (l *loop) changed(ctx context.Context, set sources, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
-	if !l.haveCur {
+// changed reads the roots changed since the loop's cursor when poll, less
+// those waiting in the retry set, with the cursor read from and the one
+// after them; none otherwise. Expired invalidates the cursor, the stored
+// one too, so a restart before the next walk does not poll from it.
+func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
+	if !poll {
 		return nil, c, next, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, changesTimeout)
@@ -83,8 +88,11 @@ func (l *loop) changed(ctx context.Context, set sources, now time.Time) (roots [
 	cancel()
 	if err != nil {
 		if se, ok := errors.AsType[*mediasource.SourceError](err); ok && se.Cause == mediasource.Expired && ctx.Err() == nil {
-			l.expired, l.haveCur, l.cur = true, false, mediasource.Cursor{}
+			l.invalidate()
 			l.s.log.Info("scan: the source no longer serves its cursor; a whole pass replaces it", "source", l.src)
+			if derr := l.s.store.DropCursor(ctx, l.src); derr != nil && ctx.Err() == nil {
+				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", derr)
+			}
 		}
 		return nil, c, next, err
 	}
@@ -113,7 +121,7 @@ type batchRun struct {
 // aired order joins it with no probe and counts toward none, since the
 // source answered. A failed probe, a storage error or cancellation fails the
 // batch, which replays from c.
-func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c mediasource.Cursor) status.Outcome {
+func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c statedb.CursorUpdate) status.Outcome {
 	l, fails := b.l, 0
 	for i, ref := range roots {
 		err := l.rootPass(ctx, set, ref, c)
@@ -185,7 +193,7 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 
 // rootPass reads ref fresh as a pass scoped to it: observed when found,
 // retired by the completion when not.
-func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c mediasource.Cursor) error {
+func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c statedb.CursorUpdate) error {
 	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Roots: []mediasource.NativeRef{ref}})
 	if err != nil {
 		return err
@@ -198,12 +206,12 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 	}
 	if err == nil {
 		var owners []media.SourceID
-		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, c, nil); err == nil {
+		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, statedb.PassEnd{Cursor: c}); err == nil {
 			l.reconcileOverlap(owners)
 			return nil
 		}
 	}
-	l.abandon(ctx, pass)
+	l.abandon(ctx, pass, statedb.KeepCursor())
 	return err
 }
 

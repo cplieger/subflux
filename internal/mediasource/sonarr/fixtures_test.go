@@ -91,14 +91,14 @@ func (w *walk) ids() []string {
 func walkItems(t *testing.T, a mediasource.Adapter) *walk {
 	t.Helper()
 	w := &walk{items: map[int][]mediasource.Item{}, unread: map[int]mediasource.Cause{}}
-	w.err = a.Items(t.Context(), func(r mediasource.Root, items []mediasource.Item) error {
+	w.err = a.Items(t.Context(), nil, func(r mediasource.Root, items []mediasource.Item) error {
 		w.roots = append(w.roots, r)
 		w.items[atoi(t, string(r.Native.ID))] = items
 		return nil
-	}, func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
+	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
 		w.unread[atoi(t, string(ref.ID))] = err.Cause
 		return nil
-	})
+	}})
 	return w
 }
 

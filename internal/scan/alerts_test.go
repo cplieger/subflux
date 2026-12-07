@@ -113,6 +113,48 @@ func TestStorageFaultRaisesNoSourceAlert(t *testing.T) {
 	})
 }
 
+func TestExcludedTagsWithoutTagsReadsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily, excluding("kids"))
+		r.put(1, 2)
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); len(got) != 0 {
+			t.Errorf("a source that cannot apply its exclude list listed %v, want nothing", got)
+		}
+		a, ok := r.alert(sourceAlert)
+		if want := "src, Fake no longer lists tags, so the excluded tags cannot be applied"; !ok || a.Text != want {
+			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
+		}
+	})
+}
+
+func TestLostFoldersRaisesSourceAlert(t *testing.T) {
+	bare := mediasource.Capabilities{Kinds: movieCaps.Kinds}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, bare, daily)
+		r.put(1, 2)
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); len(got) != 2 {
+			t.Errorf("listed %v, want both films: a source listing no folders is still read", got)
+		}
+		a, ok := r.alert(sourceAlert)
+		if want := "src, Fake lists no folders now: add path mappings in its settings"; !ok || a.Text != want {
+			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, bare, daily, mappedTo("/media/movies"))
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %+v on a mapped source, want none", a)
+		}
+	})
+}
+
 func TestExpiredRaisesNoSourceAlert(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
@@ -186,7 +228,7 @@ func TestAlertWords(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}, reason: reason}
-				caps := mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Changes: true}
+				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
@@ -272,6 +314,38 @@ func TestRemovedSourceRaisesNothing(t *testing.T) {
 		}
 		if snap, _ := r.jobs.Snapshot(); len(snap.Alerts) != 0 {
 			t.Errorf("a pass ended by the removal raised %+v", snap.Alerts)
+		}
+	})
+}
+
+// A first probe that fails is the source's health: its class raises
+// source:<id> while a manual scan waits queued, and the first good probe
+// runs that scan and clears the alert.
+func TestFailedFirstProbeRaisesAlert(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.put(1, 1)
+		r.ad.Fail("Probe", &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errors.New("bad key")})
+		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad}))
+		r.start(t)
+		j, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(time.Minute)
+		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused the API key") {
+			t.Errorf("alert %+v %v after a refused first probe, want the refused key", a, ok)
+		}
+		if got := r.job(t, j.ID); got.State != status.Queued {
+			t.Errorf("the manual scan is %v, want queued until the source answers", got.State)
+		}
+		r.ad.Fail("Probe", nil)
+		advance(time.Minute)
+		if got := r.job(t, j.ID); got.State != status.Done || got.Outcome != status.Succeeded {
+			t.Errorf("the manual scan after recovery: %v %v, want succeeded", got.State, got.Outcome)
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %+v after the source answered, want cleared", a)
 		}
 	})
 }

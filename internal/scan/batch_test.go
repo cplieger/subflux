@@ -247,7 +247,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{}}
-		caps := mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Changes: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)
@@ -285,7 +285,7 @@ func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 func TestSlowJoinDoesNotHoldBatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{slow: map[mediasource.NativeID]bool{"1": true}}
-		caps := mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Changes: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)
@@ -341,7 +341,7 @@ func TestRootRequestWithoutChanges(t *testing.T) {
 		caps mediasource.Capabilities
 	}{
 		{"with a cursor", movieCaps},
-		{"from a source without Changes", mediasource.Capabilities{Kinds: []media.Kind{media.Movie}}},
+		{"from a source without Changes", mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

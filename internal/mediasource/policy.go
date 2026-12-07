@@ -48,10 +48,20 @@ const quoteMax = 128
 // answer checks one Set call's adapter answer before any consumer sees it,
 // logging at most one WARN for the call's cut counts.
 type answer struct {
-	src *source
-	log *slog.Logger
-	op  string
-	cut bool
+	src  *source
+	set  *Set
+	log  *slog.Logger
+	op   string
+	caps Capabilities
+	cut  bool
+}
+
+// note hands a call's mapped answer to the Set's re-probe rules; a check
+// outside a Set has none.
+func (a *answer) note(err error) {
+	if a.set != nil {
+		a.set.noteAnswer(a.src, err)
+	}
 }
 
 func (a *answer) refuse(format string, args ...any) *SourceError {
@@ -79,7 +89,7 @@ func (a *answer) ref(r NativeRef) *SourceError {
 	if !validNativeID(r.ID) {
 		return a.refuse("root %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", quote(string(r.ID)), maxNativeID)
 	}
-	if !slices.Contains(a.src.caps.Kinds, r.Kind) {
+	if !a.caps.Serves(r.Kind) {
 		return a.refuse("root %s: kind %d is not one this source lists", r.ID, r.Kind)
 	}
 	return nil

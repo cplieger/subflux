@@ -233,7 +233,7 @@ func writeRemovalFixture(t *testing.T, s *Store) removalFixture {
 			s.t.sightings.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "3"}, &sightingRow{Key: &rowKey{k: f.k3}}),
 			s.t.stamps.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "1"}, &stampRow{Pass: 1}),
 			s.t.overlaps.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "4"}, &overlapRow{Owner: "radarr"}),
-			s.t.cursors.Put(tx, "sonarr", &cursorRow{Cursor: []byte("c")}),
+			s.t.cursors.Put(tx, "sonarr", &cursorRow{Cursor: []byte("c"), Kinds: []media.Kind{media.Episode}}),
 			s.t.passes.Put(tx, "sonarr", &passRow{Pass: 1}),
 			s.t.instances.Put(tx, f.sonarrInst, &instanceRow{Owner: "sonarr", VideoPath: "/movies/a.mkv", Items: []rowKey{{k: f.k1}}}),
 			s.t.items.Put(tx, f.k1, &itemRow{Source: "sonarr", Item: "1", Root: sonarrRef, Inst: uint64(f.sonarrInst)}),

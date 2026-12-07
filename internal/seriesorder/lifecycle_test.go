@@ -250,6 +250,11 @@ func TestUnchangedListFetchedOnce(t *testing.T) {
 		q.Episodes = swapped
 		step("a return to the swapped list", 1, true)
 
+		r.svc.Forget("other")
+		step("the same list after another source's bump", 0, true)
+		r.svc.Forget(q.Source)
+		step("the same list after its source's bump", 1, true)
+
 		fresh := newService(r.sky, r.store, nil)
 		if _, _, err := fresh.Join(t.Context(), *q); !errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
 			t.Errorf("a new Service: error %v", err)

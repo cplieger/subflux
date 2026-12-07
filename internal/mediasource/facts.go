@@ -4,6 +4,8 @@
 package mediasource
 
 import (
+	"maps"
+
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -79,8 +81,71 @@ type Item struct {
 // Change names a root whose items may have changed, a deletion included.
 type Change struct{ Root NativeRef }
 
-// Capabilities are what a source can do beyond listing its library.
+// Capabilities split what a source instance can do from what it can do for
+// one kind, since one app can rescan films and not series.
 type Capabilities struct {
-	Kinds                          []media.Kind
-	Changes, Rescan, Tags, Posters bool
+	// Kinds are the kinds the instance serves, each with its own abilities.
+	Kinds map[media.Kind]KindCapabilities
+	// Tags applies to every kind the instance serves.
+	Tags bool
+	// Folders is the instance listing the folders its files live under.
+	Folders bool
+}
+
+// KindCapabilities are what a source can do for one kind it serves.
+type KindCapabilities struct {
+	// Changes is a pollable change cursor covering this kind.
+	Changes bool
+	Rescan  bool
+	Posters bool
+	// Orders is episodes only: the source may list a series in an order
+	// other than its scheme's key order.
+	Orders  bool
+	Listing Listing
+}
+
+// Listing is what one complete enumeration of a kind proves.
+type Listing uint8
+
+const (
+	// ListBestEffort is a listing that may skip a root that existed
+	// throughout it (offset paging), so an unseen root is confirmed with
+	// Root before it retires. It is the zero value, the safe one.
+	ListBestEffort Listing = iota
+	// ListConsistent is a listing naming every root that existed throughout
+	// it, so a root it leaves out is gone.
+	ListConsistent
+)
+
+// Serves reports whether the instance serves k.
+func (c *Capabilities) Serves(k media.Kind) bool {
+	_, ok := c.Kinds[k]
+	return ok
+}
+
+// Served are the kinds the instance serves, Episode before Movie.
+func (c *Capabilities) Served() []media.Kind {
+	return c.kinds(func(KindCapabilities) bool { return true })
+}
+
+// CursorKinds are the served kinds a change cursor covers, Episode before
+// Movie; a cursor read from the source is a checkpoint of these alone.
+func (c *Capabilities) CursorKinds() []media.Kind {
+	return c.kinds(func(k KindCapabilities) bool { return k.Changes })
+}
+
+func (c *Capabilities) kinds(keep func(KindCapabilities) bool) []media.Kind {
+	var out []media.Kind
+	for _, k := range []media.Kind{media.Episode, media.Movie} {
+		if kc, ok := c.Kinds[k]; ok && keep(kc) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func (c *Capabilities) clone() Capabilities {
+	out := *c
+	out.Kinds = maps.Clone(c.Kinds)
+	return out
 }

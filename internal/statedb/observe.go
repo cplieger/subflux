@@ -38,7 +38,10 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 		if err != nil {
 			return err
 		}
-		o := s.newObservation(tx, src, p.Pass)
+		o, err := s.newObservation(tx, src, p.Pass)
+		if err != nil {
+			return err
+		}
 		if err := o.observe(&root, items); err != nil {
 			return err
 		}
@@ -117,19 +120,27 @@ type observation struct {
 	scene map[string]string
 	src   media.SourceID
 	pass  uint64
+	// scope is src's current scope, which every row this write stores
+	// carries.
+	scope uint64
 }
 
-func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64) *observation {
+func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64) (*observation, error) {
+	scope, err := s.scopeOf(tx.Read(), src)
+	if err != nil {
+		return nil, err
+	}
 	return &observation{
-		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass,
+		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
 		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, attached: map[InstanceID]struct{}{},
 		touched: map[media.Key]struct{}{}, scene: map[string]string{},
-	}
+	}, nil
 }
 
 func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) error {
 	rr := rootRef{Source: o.src, Root: root.Native}
 	row := rootRowOf(root)
+	row.Scope = o.scope
 	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
 		return err
 	}
@@ -160,13 +171,15 @@ func (o *observation) stamp(ref itemRef) error {
 
 // observeItem stores one item's sighting: a claim that differs from the
 // stored one is released first, then the first claim rule that matches
-// decides the new one.
+// decides the new one. A sighting of an older scope proves nothing about
+// this one, so this is a first sighting (currentSighting).
 func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *mediasource.Item) error {
-	old, had, err := o.s.t.sightings.Get(o.r, ref)
+	old, had, err := o.currentSighting(ref)
 	if err != nil {
 		return err
 	}
 	next := sightingRowOf(it)
+	next.Scope = o.scope
 	key, identified := itemKey(root, it)
 	if identified {
 		next.Key = &rowKey{k: key}
@@ -193,6 +206,16 @@ func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *media
 		return err
 	}
 	return o.stamp(ref)
+}
+
+// currentSighting is the sighting stored at ref under the current scope;
+// one of an older scope is retired first and answers none.
+func (o *observation) currentSighting(ref itemRef) (sightingRow, bool, error) {
+	old, had, err := o.s.t.sightings.Get(o.r, ref)
+	if err != nil || !had || old.Scope == o.scope {
+		return old, had, err
+	}
+	return sightingRow{}, false, o.retireSighting(ref, &old)
 }
 
 // claim applies rules 2 to 5 to an identified sighting; keyed is false

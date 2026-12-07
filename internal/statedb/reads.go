@@ -156,21 +156,34 @@ func (s *Store) firstListed(r *bolttable.ReadTx, rg bolttable.Range) (media.Key,
 	return key, rec, found, err
 }
 
-// listed is whether rec's item shows in lists: it has no instance or an
-// owned one. An ownerless instance's items wait for the source that claims
-// it.
+// listed is whether rec's item is served by lists and item reads: it has
+// no instance or an owned one, and its sighting is current. An ownerless
+// instance's items wait for the source that claims it.
 func (s *Store) listed(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, error) {
-	if rec.Inst == 0 {
-		return true, nil
+	if rec.Inst != 0 {
+		inst, held, err := s.t.instances.Get(r, InstanceID(rec.Inst))
+		switch {
+		case err != nil:
+			return false, err
+		case !held:
+			return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, rec.Inst)
+		case inst.Owner == "":
+			return false, nil
+		}
 	}
-	inst, held, err := s.t.instances.Get(r, InstanceID(rec.Inst))
-	switch {
-	case err != nil:
+	return s.current(r, k, rec)
+}
+
+// current is whether the sighting rec names is of its source's current
+// scope. An older-scope one waits for the next walk to replace or retire
+// it, and no read serves it meanwhile.
+func (s *Store) current(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, error) {
+	sg, err := s.namedSighting(r, k, rec.ref())
+	if err != nil {
 		return false, err
-	case !held:
-		return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, rec.Inst)
 	}
-	return inst.Owner != "", nil
+	scope, err := s.scopeOf(r, rec.Source)
+	return sg.Scope == scope, err
 }
 
 func (s *Store) rootRow(r *bolttable.ReadTx, root media.RootKey, rec *itemRow) (RootRow, error) {
@@ -320,12 +333,15 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) ([]Un
 	p := newPage[UnidentifiedRow](&l, limit)
 	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		return s.t.unidentified.Scan(r, bolttable.Range{From: resumeAt(last)}, func(ikey []byte, ref itemRef, _ []byte) (bool, error) {
+			row, cur, rerr := s.unidentifiedRow(r, ref)
+			if rerr != nil || !cur {
+				return rerr == nil, rerr
+			}
 			if p.full() {
 				return false, nil
 			}
-			row, rerr := s.unidentifiedRow(r, ref)
 			p.add(row, ikey)
-			return rerr == nil, rerr
+			return true, nil
 		})
 	})
 	if err != nil {
@@ -334,19 +350,25 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) ([]Un
 	return p.rows, p.next, nil
 }
 
-func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedRow, error) {
+// unidentifiedRow is ref's row and whether its sighting is of its
+// source's current scope.
+func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedRow, bool, error) {
 	sg, found, err := s.t.sightings.Get(r, ref)
 	if err == nil && !found {
 		err = fmt.Errorf("%w: the unidentified index names %s's sighting %s, which is gone", ErrCorrupt, ref.Source, ref.Item)
 	}
 	if err != nil {
-		return UnidentifiedRow{}, err
+		return UnidentifiedRow{}, false, err
+	}
+	scope, err := s.scopeOf(r, ref.Source)
+	if err != nil || sg.Scope != scope {
+		return UnidentifiedRow{}, false, err
 	}
 	rr, found, err := s.t.roots.Get(r, ref.rootRef)
 	if err == nil && !found {
 		err = fmt.Errorf("statedb: %s's sighting %s names root %s, which is gone", ref.Source, ref.Item, ref.Root.ID)
 	}
-	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref.Item)}, err
+	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref.Item)}, true, err
 }
 
 // Instance returns any stored instance, ownerless ones included; false for
@@ -386,7 +408,9 @@ func (s *Store) Files(ctx context.Context, id InstanceID) ([]FileRecord, error) 
 }
 
 // RootTargets returns one target per source root owning instances under
-// root, by source and root, each with its instances' video paths sorted.
+// root through a current sighting, by source and root, each with its
+// instances' video paths sorted. A source whose connection edit waits for
+// ConfirmScope is no target: its rows may name another instance's roots.
 func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarget, error) {
 	var out []RootTarget
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
@@ -397,7 +421,6 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			if id == 0 || seen[id] {
 				return true, nil
 			}
-			seen[id] = true
 			inst, held, err := s.t.instances.Get(r, id)
 			switch {
 			case err != nil:
@@ -405,8 +428,15 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			case !held:
 				return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, id)
 			case inst.Owner == "":
+				seen[id] = true
 				return true, nil
 			}
+			// An instance is marked seen only through a target item, since
+			// another of its items may be the one the open walk reobserved.
+			if ok, err := s.targetItem(r, k, v); err != nil || !ok {
+				return err == nil, err
+			}
+			seen[id] = true
 			out = addTarget(out, RootTarget{Source: v.Source, Root: v.Root.ref()}, inst.VideoPath)
 			return true, nil
 		})
@@ -421,6 +451,16 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 		slices.Sort(out[i].VideoPaths)
 	}
 	return out, nil
+}
+
+// targetItem reports whether rec's sighting is current and its source has
+// no connection edit pending.
+func (s *Store) targetItem(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, error) {
+	if cur, err := s.current(r, k, rec); err != nil || !cur {
+		return false, err
+	}
+	row, _, err := s.t.scopes.Get(r, rec.Source)
+	return !row.Pending, err
 }
 
 func addTarget(ts []RootTarget, t RootTarget, path string) []RootTarget {

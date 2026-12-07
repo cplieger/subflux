@@ -147,7 +147,7 @@ func TestReloadStopsAndStarts(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := twoSources(t)
 			r.mu.Lock()
-			r.serving[srcA] = &source{Fake: sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: []media.Kind{media.Episode}})}
+			r.serving[srcA] = &source{Fake: sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {}}})}
 			r.mu.Unlock()
 			r.reload(srcA, srcB)
 			r.deliver(r.ep(srcA, 100, 1))

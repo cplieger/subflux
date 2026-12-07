@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
@@ -34,6 +35,7 @@ type harness struct {
 	dated   map[uint64]time.Time
 	dir     string
 	prefix  string
+	url     string
 	series  map[string]any
 	episode map[string]any
 	record  map[string]any
@@ -44,6 +46,9 @@ func (*harness) Kind() mediasource.AdapterKind { return sonarr.Kind }
 
 func (h *harness) Requests() int                     { return len(h.srv.Requests()) }
 func (*harness) NativeID(n int) mediasource.NativeID { return mediasource.NativeID(itoa(n)) }
+
+// Undecodable is a legal NativeID that is no canonical decimal series id.
+func (*harness) Undecodable() (mediasource.NativeID, bool) { return "07", true }
 
 func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Config {
 	h.srv, h.lib, h.dated = arrtest.Load(t, h.dir), lib, map[uint64]time.Time{}
@@ -62,8 +67,18 @@ func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Confi
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write([]byte("\xff\xd8\xff\xe0"))
 	})
-	return arrtest.Config(t, "Sonarr", h.srv.Start(t), "")
+	h.url = h.srv.Start(t)
+	return arrtest.Config(t, "Sonarr", h.url, "")
 }
+
+func (h *harness) Rotate(t testing.TB, _ mediasource.Config) mediasource.Config {
+	h.srv.RequireKey(arrtest.RotatedKey)
+	return arrtest.RotatedConfig(t, "Sonarr", h.url)
+}
+
+// Orders holds for episodes on v5 alone, the one recording whose features
+// list alternate series orders.
+func (h *harness) Orders(k media.Kind) bool { return k == media.Episode && h.dir == v5Dir }
 
 func (h *harness) Refuse(t testing.TB) mediasource.Config {
 	srv := arrtest.Load(t, h.dir)

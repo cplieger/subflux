@@ -118,22 +118,22 @@ func TestRootAgreesWithItems(t *testing.T) {
 	})
 }
 
-func TestPingWrongApplication(t *testing.T) {
+func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		err := first(adapter(t, arrtest.Load(t, "../sonarr/testdata/v5-api-v5"), "")).Ping(t.Context())
+		_, err := first(adapter(t, arrtest.Load(t, "../sonarr/testdata/v5-api-v5"), "")).Probe(t.Context())
 		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "Radarr") || !strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Ping of a Sonarr = %v, want protocol naming Sonarr and Radarr", err)
+			t.Errorf("Probe of a Sonarr = %v, want protocol naming Sonarr and Radarr", err)
 		}
 	})
 }
 
-func TestPingIsInfo(t *testing.T) {
+func TestProbeIsInfo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, dir)
 		a, l := adapter(t, srv, "")
 		for range 2 {
-			if err := a.Ping(t.Context()); err != nil {
-				t.Fatalf("Ping = %v", err)
+			if _, err := a.Probe(t.Context()); err != nil {
+				t.Fatalf("Probe = %v", err)
 			}
 		}
 		if n := strings.Count(l.String(), "source server version"); n != 1 || !strings.Contains(l.String(), srv.Version()) {

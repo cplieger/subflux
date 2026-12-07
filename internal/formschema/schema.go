@@ -70,7 +70,27 @@ type Field struct {
 	// BootOnly marks a key read only at startup: BootOnlyChanges refuses a
 	// change to it, and a form renders it read-only.
 	BootOnly bool
+	// Identity is what an edit of the value can change about the data an
+	// entry reads, for a section whose entries name external data (media
+	// sources). A Secret field counts as IdentityConnection.
+	Identity Identity
 }
+
+// Identity is what an edit of a field can reach. The zero value is the
+// safe reading: an unmarked field may select other data.
+type Identity uint8
+
+const (
+	// IdentityScope selects what is read, such as a library: an edit may
+	// reach other data.
+	IdentityScope Identity = iota
+	// IdentityConnection only says where or how the app answers, such as an
+	// address or a credential: an edit reaches other data only if the app
+	// behind it is another instance.
+	IdentityConnection
+	// IdentityDisplay is shown or linked only, never read through.
+	IdentityDisplay
+)
 
 // FieldError is one refused value: Path is relative to the node Decode was
 // given until Prefix makes it absolute.

@@ -2,6 +2,7 @@ package mediasource_test
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"testing"
 	"testing/synctest"
@@ -30,7 +31,7 @@ func TestTagReadFailureFailsClosed(t *testing.T) {
 	}}
 	set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
 	var w walkLog
-	if err := set.Items(t.Context(), "src", w.yield, w.report); causeOf(t, err) != mediasource.Unreachable || len(w.yielded) != 0 {
+	if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); causeOf(t, err) != mediasource.Unreachable || len(w.yielded) != 0 {
 		t.Errorf("Items = %v, yielded %s; want the tag read's error and nothing yielded", err, joined(w.yielded))
 	}
 	if _, items, found, err := set.Root(t.Context(), "src", series("1")); causeOf(t, err) != mediasource.Unreachable || found || items != nil {
@@ -44,12 +45,12 @@ func TestExcludedItemMarked(t *testing.T) {
 	s := &script{caps: allCaps, items: l.walk, tags: tagsOf(map[mediasource.TagRef]string{"7": " No-Subflux ", "8": "anime"})}
 	set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
 	var got []bool
-	err := set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+	err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 		for _, it := range items {
 			got = append(got, it.Excluded)
 		}
 		return nil
-	}, (&walkLog{}).report)
+	}, (&walkLog{}).reports())
 	if err != nil || len(got) != 3 || !got[0] || got[1] || got[2] {
 		t.Errorf("Items = %v, excluded %v; want only the item tagged no-subflux", err, got)
 	}
@@ -72,10 +73,10 @@ func TestExcludedTagPastTheCut(t *testing.T) {
 	set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
 	t.Run("items", func(t *testing.T) {
 		var got []mediasource.Item
-		err := set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+		err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 			got = items
 			return nil
-		}, (&walkLog{}).report)
+		}, (&walkLog{}).reports())
 		if err != nil || len(got) != 1 || !got[0].Excluded || len(got[0].Tags) != 64 {
 			t.Errorf("Items = %v, %v; want the item excluded by its 65th tag and its tags cut to 64", err, got)
 		}
@@ -97,12 +98,12 @@ func TestAdapterExcludedOverwritten(t *testing.T) {
 	for name, cfg := range cases {
 		s := &script{caps: allCaps, items: l.walk, tags: tagsOf(nil)}
 		set, _ := oneSet(t, s, cfg)
-		_ = set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+		_ = set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 			if items[0].Excluded {
 				t.Errorf("%s: an untagged item the adapter marked excluded is still excluded", name)
 			}
 			return nil
-		}, nil)
+		}, mediasource.Unread{})
 	}
 }
 
@@ -117,7 +118,7 @@ func TestUnmatchedLabelWarnsOncePerPass(t *testing.T) {
 	}
 	set, rec := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"no-subflux", "Keep-Out"}})
 	for range 2 {
-		if err := set.Items(t.Context(), "src", (&walkLog{}).yield, nil); err != nil {
+		if err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,7 +133,7 @@ func TestUnmatchedLabelWarnsOncePerPass(t *testing.T) {
 	}
 
 	quiet, rec := oneSet(t, &script{caps: allCaps, items: l.walk, tags: tagsOf(nil)}, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
-	if err := quiet.Items(t.Context(), "src", (&walkLog{}).yield, nil); err != nil || rec.Len() != 0 {
+	if err := quiet.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{}); err != nil || rec.Len() != 0 {
 		t.Errorf("default label matching no tag: %v, logged %q; want nothing", err, rec.Messages())
 	}
 }
@@ -163,31 +164,77 @@ func TestRootReusesTagsWithinFiveMinutes(t *testing.T) {
 		if tagReads != 2 {
 			t.Errorf("%d tag reads at 5 minutes, want 2", tagReads)
 		}
-		if err := set.Items(t.Context(), "src", nil, nil); err != nil || tagReads != 3 {
+		if err := set.Items(t.Context(), "src", allKinds, nil, mediasource.Unread{}); err != nil || tagReads != 3 {
 			t.Errorf("Items = %v after %d tag reads, want a fresh read", err, tagReads)
 		}
 	})
 }
 
-func TestNoTagsCapabilityExcludesNothing(t *testing.T) {
+func TestNoTagsCapability(t *testing.T) {
 	caps := allCaps
 	caps.Tags = false
 	var l lib
 	l.add(series("1"), tagged("11", "7"))
-	for labels, warns := range map[string]int{"no-subflux": 0, "keep-out": 1} {
+	root := func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+		return l[0].root, l[0].items, true, nil
+	}
+	for name, labels := range map[string][]string{"absent": nil, "explicit empty": {}} {
 		s := &script{caps: caps, items: l.walk}
-		set, rec := oneSet(t, s, mediasource.Config{ExcludeTags: []string{labels}})
-		if n := rec.Count("cannot read tags"); n != warns {
-			t.Errorf("labels [%s]: %d NewSet WARNs, want %d", labels, n, warns)
-		}
-		err := set.Items(t.Context(), "src", func(_ mediasource.Root, items []mediasource.Item) error {
+		set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: labels})
+		err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 			if items[0].Excluded {
-				t.Errorf("labels [%s]: an item excluded by a source without tags", labels)
+				t.Errorf("%s: an item excluded by a source without tags", name)
 			}
 			return nil
-		}, nil)
+		}, mediasource.Unread{})
 		if err != nil || s.calls.Load() != 1 {
-			t.Errorf("labels [%s]: Items = %v after %d adapter calls, want one Items call and no Tags", labels, err, s.calls.Load())
+			t.Errorf("%s: Items = %v after %d adapter calls, want one Items call and no Tags", name, err, s.calls.Load())
 		}
 	}
+	for _, labels := range [][]string{{"no-subflux"}, {"keep-out"}} {
+		s := &script{caps: caps, items: l.walk, root: root}
+		set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: labels})
+		err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{})
+		_, _, _, rerr := set.Root(t.Context(), "src", series("1"))
+		for op, err := range map[string]error{"Items": err, "Root": rerr} {
+			ue, ok := errors.AsType[*mediasource.UnservedSettingError](err)
+			if causeOf(t, err) != mediasource.Unsupported || !ok {
+				t.Fatalf("explicit %q: %s = %v, want Unsupported naming the unserved setting: the source is not read", labels, op, err)
+			}
+			if want := "src, Script no longer lists tags, so the excluded tags cannot be applied"; ue.Error() != want {
+				t.Errorf("explicit %q: %s text %q, want %q", labels, op, ue.Error(), want)
+			}
+		}
+		if n := s.calls.Load(); n != 0 {
+			t.Errorf("explicit %q: %d adapter calls, want none", labels, n)
+		}
+	}
+}
+
+// An explicit exclude list on a source whose probe lists no tags is an
+// unserved setting the alert reads on every tick, read or not.
+func TestUnservedTags(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		caps := allCaps
+		caps.Tags = false
+		for name, c := range map[string]struct {
+			labels []string
+			want   bool
+		}{"absent": {nil, false}, "explicit empty": {[]string{}, false}, "explicit": {[]string{"keep-out"}, true}} {
+			set, _ := oneSet(t, &script{caps: caps}, mediasource.Config{ExcludeTags: c.labels})
+			synctest.Wait()
+			se := set.Unserved("src")
+			if (se != nil) != c.want {
+				t.Errorf("%s: Unserved = %v, want unserved %v", name, se, c.want)
+				continue
+			}
+			if !c.want {
+				continue
+			}
+			ue, ok := errors.AsType[*mediasource.UnservedSettingError](se)
+			if se.Cause != mediasource.Unsupported || !ok || ue.Text != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
+				t.Errorf("%s: Unserved = %v, want Unsupported naming the exclude list", name, se)
+			}
+		}
+	})
 }

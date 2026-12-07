@@ -189,17 +189,17 @@ func TestTitleSetFromTranslations(t *testing.T) {
 	})
 }
 
-func TestPingWrongApplication(t *testing.T) {
+func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, _ := adapter(t, arrtest.Load(t, "../radarr/testdata/api-v3"), "")
-		err := a.Ping(t.Context())
+		_, err := a.Probe(t.Context())
 		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "Radarr") || !strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Ping of a Radarr = %v, want protocol naming Radarr and Sonarr", err)
+			t.Errorf("Probe of a Radarr = %v, want protocol naming Radarr and Sonarr", err)
 		}
 	})
 }
 
-func TestPingIsInfo(t *testing.T) {
+func TestProbeIsInfo(t *testing.T) {
 	for _, dir := range []string{v4Dir, v5Dir} {
 		t.Run(dir, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -207,16 +207,33 @@ func TestPingIsInfo(t *testing.T) {
 				a, l := adapter(t, srv, "")
 				for range 2 {
 					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-					err := a.Ping(ctx)
+					_, err := a.Probe(ctx)
 					cancel()
 					if err != nil {
-						t.Fatalf("Ping = %v", err)
+						t.Fatalf("Probe = %v", err)
 					}
 				}
 				if n := strings.Count(l.String(), "source server version"); n != 1 || !strings.Contains(l.String(), srv.Version()) {
 					t.Errorf("two Pings logged %d version lines in %q, want one naming %s", n, l.String(), srv.Version())
 				}
 			})
+		})
+	}
+}
+
+// TestProbeDeclaresOrders: only Sonarr v5 lists a series in an order other
+// than aired (arrapi's Features.SeriesOrders).
+func TestProbeDeclaresOrders(t *testing.T) {
+	for dir, want := range map[string]bool{v4Dir: false, v5Dir: true} {
+		t.Run(dir, func(t *testing.T) {
+			a, _ := adapter(t, arrtest.Load(t, dir), "")
+			p, err := a.Probe(t.Context())
+			if err != nil {
+				t.Fatalf("Probe = %v", err)
+			}
+			if got := p.Capabilities.Kinds[media.Episode].Orders; got != want {
+				t.Errorf("Orders = %v, want %v", got, want)
+			}
 		})
 	}
 }
@@ -247,7 +264,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			srv := arrtest.Load(t, v5Dir)
 			a, _ := adapter(t, srv, "")
-			if err := a.Ping(t.Context()); err != nil {
+			if _, err := a.Probe(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			atStatus, release := make(chan struct{}), make(chan struct{})
@@ -499,4 +516,41 @@ func TestRoot404False(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestProbeOfDamagedStatus: a status answer cut short or over the cap is
+// Sonarr answering badly, while a web page there is a wrong address.
+func TestProbeOfDamagedStatus(t *testing.T) {
+	cases := []struct {
+		name  string
+		ctype string
+		body  string
+		want  mediasource.Cause
+	}{
+		{"cut json", "application/json", `{"appName":"Sonarr","vers`, mediasource.Protocol},
+		{"over the cap", "application/json", `{"appName":"` + strings.Repeat("x", 4<<20) + `"}`, mediasource.Protocol},
+		{"a web page", "text/html", `<!doctype html><title>Login</title>`, mediasource.NotFound},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := arrtest.Load(t, v5Dir)
+			srv.Handle("/api/v5/system/status", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", c.ctype)
+				_, _ = io.WriteString(w, c.body)
+			})
+			a, _ := adapter(t, srv, "")
+			_, err := a.Probe(t.Context())
+			if causeOf(err) != c.want {
+				t.Errorf("Probe = %v, want %v", err, c.want)
+			}
+			if advises := strings.Contains(err.Error(), "base path"); advises != (c.want == mediasource.NotFound) {
+				t.Errorf("Probe = %q: advises the base path %v, want %v", err, advises, !advises)
+			}
+			cfg := arrtest.Config(t, "Sonarr", base, "")
+			_, err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
+			if causeOf(err) != c.want {
+				t.Errorf("ProbeEntry = %v, want %v", err, c.want)
+			}
+		})
+	}
 }

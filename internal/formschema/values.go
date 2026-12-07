@@ -1,6 +1,7 @@
 package formschema
 
 import (
+	"encoding/binary"
 	"fmt"
 	"slices"
 	"time"
@@ -67,4 +68,25 @@ func (vs Values) Duration(key string) time.Duration { return vs.get(key, Duratio
 // StringList answers a copy of a StringList field's elements.
 func (vs Values) StringList(key string) []string {
 	return append([]string(nil), vs.get(key, StringList).list...)
+}
+
+// AppendBinary appends v's kind and contents, each part length-prefixed,
+// so two values append equal bytes only when they are equal.
+func (v Value) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, byte(v.kind))
+	b = appendText(b, v.text)
+	b = binary.AppendUvarint(b, uint64(len(v.list)))
+	for _, e := range v.list {
+		b = appendText(b, e)
+	}
+	b = binary.AppendVarint(b, v.i)
+	b = binary.AppendVarint(b, int64(v.d))
+	if v.b {
+		return append(b, 1), nil
+	}
+	return append(b, 0), nil
+}
+
+func appendText(b []byte, s string) []byte {
+	return append(binary.AppendUvarint(b, uint64(len(s))), s...)
 }

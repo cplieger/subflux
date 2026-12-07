@@ -20,7 +20,7 @@ import (
 // silentTables are the tables a write to leaves Rev unchanged.
 var silentTables = []string{
 	"activation", "passes", "cursors", "stamps", "overlaps", "baselines",
-	"ordinals", "intents", "work", "jobs", "credentials", "no_results", "root_evidence", "counts",
+	"ordinals", "intents", "work", "jobs", "credentials", "no_results", "root_evidence", "counts", "scopes",
 	"session_activity", "passkey_use", "key_use", "tokens", "failures", "secrets", "auth_method_state",
 	"security_log", "log_classes",
 }

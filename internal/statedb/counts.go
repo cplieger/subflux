@@ -43,9 +43,10 @@ func (s *Store) recount(tx *bolttable.Tx, roots []media.RootKey) error {
 }
 
 // countRoot sums root's coverage rows and locks over the items it counts:
-// those whose record names an owned instance and a sighting not excluded.
+// those whose record names an owned instance and a current sighting not
+// excluded.
 func (s *Store) countRoot(r *bolttable.ReadTx, root media.RootKey) (countsRow, error) {
-	c := counter{sums: map[pairID]*countPair{}, owned: map[uint64]bool{}, locks: map[lockKey]bool{}}
+	c := counter{sums: map[pairID]*countPair{}, owned: map[uint64]bool{}, locks: map[lockKey]bool{}, scopes: map[media.SourceID]uint64{}}
 	if err := s.t.locks.Scan(r, bolttable.Range{Prefix: root.Bytes()}, func(lk lockKey, _ *lockRow) (bool, error) {
 		c.locks[lk] = true
 		return true, nil
@@ -53,7 +54,7 @@ func (s *Store) countRoot(r *bolttable.ReadTx, root media.RootKey) (countsRow, e
 		return countsRow{}, err
 	}
 	if err := s.t.items.Scan(r, bolttable.Range{Prefix: root.Bytes()}, func(k media.Key, rec *itemRow) (bool, error) {
-		counted, err := s.counted(r, rec, c.owned)
+		counted, err := s.counted(r, rec, &c)
 		if err != nil || !counted {
 			return err == nil, err
 		}
@@ -81,11 +82,13 @@ type pairID struct {
 	v   language.Variant
 }
 
-// counter is one root's recount in progress.
+// counter is one root's recount in progress; owned and scopes cache each
+// instance's ownership and each source's current scope.
 type counter struct {
-	sums  map[pairID]*countPair
-	owned map[uint64]bool
-	locks map[lockKey]bool
+	sums   map[pairID]*countPair
+	owned  map[uint64]bool
+	locks  map[lockKey]bool
+	scopes map[media.SourceID]uint64
 }
 
 func (c *counter) add(k media.Key, cov *coverageRow) {
@@ -112,25 +115,35 @@ func (c *counter) add(k media.Key, cov *coverageRow) {
 }
 
 // counted reports whether rec's item counts toward its root: it names an
-// owned instance, cached in owned by id, and a sighting not excluded.
-func (s *Store) counted(r *bolttable.ReadTx, rec *itemRow, owned map[uint64]bool) (bool, error) {
+// owned instance and a sighting of its source's current scope not excluded.
+func (s *Store) counted(r *bolttable.ReadTx, rec *itemRow, c *counter) (bool, error) {
 	if rec.Inst == 0 {
 		return false, nil
 	}
-	isOwned, seen := owned[rec.Inst]
+	isOwned, seen := c.owned[rec.Inst]
 	if !seen {
 		inst, found, err := s.t.instances.Get(r, InstanceID(rec.Inst))
 		if err != nil {
 			return false, err
 		}
 		isOwned = found && inst.Owner != ""
-		owned[rec.Inst] = isOwned
+		c.owned[rec.Inst] = isOwned
 	}
 	if !isOwned {
 		return false, nil
 	}
 	sg, found, err := s.t.sightings.Get(r, rec.ref())
-	return found && !sg.Excluded, err
+	if err != nil || !found || sg.Excluded {
+		return false, err
+	}
+	scope, cached := c.scopes[rec.Source]
+	if !cached {
+		if scope, err = s.scopeOf(r, rec.Source); err != nil {
+			return false, err
+		}
+		c.scopes[rec.Source] = scope
+	}
+	return sg.Scope == scope, nil
 }
 
 // rootCounts is root's stored counts in the order of targets, the policy's

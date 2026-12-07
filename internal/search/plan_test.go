@@ -278,6 +278,28 @@ func TestInstanceGonePlansNothing(t *testing.T) {
 	})
 }
 
+// TestOlderScopePlansNothing: after its source's scope is bumped an
+// instance's items are served by no read, so its work plans nothing until
+// the next walk observes them again.
+func TestOlderScopePlansNothing(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		inst := r.seed(show, nil, episode(1))[0]
+		for _, fp := range []mediasource.Fingerprints{{Entry: [32]byte{1}}, {Entry: [32]byte{2}}} {
+			if _, err := r.db.ReconcileScope(t.Context(), "sonarr", fp); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := search.PickFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan})
+		if err != nil || got != nil {
+			t.Errorf("PickFor of an older-scope instance = %+v, %v; want nothing planned", got, err)
+		}
+		if p.calls() != 0 {
+			t.Errorf("an older-scope instance asked the provider %d times", p.calls())
+		}
+	})
+}
+
 func TestVideoStringPathParsesBaseName(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))

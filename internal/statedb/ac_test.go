@@ -142,7 +142,7 @@ func TestAC7(t *testing.T) {
 				passOver(t, s, "sonarr-4k", report{r, []mediasource.Item{episode("1", 1, 1, tc.path)}})
 				activate(t, s, Activation{Sources: []media.SourceID{"sonarr-4k"}, Languages: policyOf(t, "en")})
 				p := wholePass(t, s, "sonarr-4k")
-				if owners, err := s.FinishPass(t.Context(), "sonarr-4k", p, false, mediasource.Cursor{}, nil); err != nil || len(owners) != 0 {
+				if owners, err := s.FinishPass(t.Context(), "sonarr-4k", p, false, PassEnd{}); err != nil || len(owners) != 0 {
 					t.Errorf("after the owner's removal FinishPass named %v, %v", owners, err)
 				}
 			})
@@ -301,12 +301,8 @@ func TestAC7(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		r := series("1", 100)
 		passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
-		var c mediasource.Cursor
-		if err := c.UnmarshalBinary([]byte("at-1")); err != nil {
-			t.Fatal(err)
-		}
 		p := wholePass(t, s, "sonarr")
-		if _, err := s.FinishPass(t.Context(), "sonarr", p, false, c, nil); err != nil {
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, false, PassEnd{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, found := holderOf(t, s, epKey(t, 100, 1, 1)); !found {
@@ -314,9 +310,6 @@ func TestAC7(t *testing.T) {
 		}
 		if n := countRows(t, s, s.t.roots, nil); n != 1 {
 			t.Errorf("%d root records, want 1", n)
-		}
-		if got, _, err := s.SourceCursor(t.Context(), "sonarr"); err != nil || len(must(got.MarshalBinary())) != 0 {
-			t.Errorf("an incomplete pass stored its cursor (%v)", err)
 		}
 		if _, found := getRow(t, s, s.t.passes, "sonarr"); found {
 			t.Error("the incomplete pass stays open")

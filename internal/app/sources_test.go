@@ -56,23 +56,24 @@ func TestChangedSources(t *testing.T) {
 	const old = "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]"
 	ids := func(s ...media.SourceID) []media.SourceID { return s }
 	cases := []struct {
-		name, cur        string
-		changed, rekeyed []media.SourceID
+		name, cur                  string
+		changed, rekeyed, cosmetic []media.SourceID
 	}{
-		{"unchanged", old, nil, nil},
-		{"moved", "[{id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}, {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil},
-		{"added", old[:len(old)-1] + ", {id: anime, type: sonarr, url: 'http://anime:8989', api_key: k3}]", ids("anime"), nil},
-		{"removed", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil},
-		{"secret only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, ids("tv")},
-		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", ids("films"), nil},
-		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", ids("tv"), ids("films")},
+		{"unchanged", old, nil, nil, nil},
+		{"moved", "[{id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}, {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil, nil},
+		{"added", old[:len(old)-1] + ", {id: anime, type: sonarr, url: 'http://anime:8989', api_key: k3}]", ids("anime"), nil, nil},
+		{"removed", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil, nil},
+		{"secret only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, ids("tv"), nil},
+		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", nil, ids("films"), nil},
+		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", nil, ids("tv", "films"), nil},
+		{"public_url only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1, public_url: 'https://tv.example'}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, nil, ids("tv")},
 	}
 	prev := sourcesOf(t, kinds, old)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			changed, rekeyed := changedSources(kinds, prev, sourcesOf(t, kinds, c.cur))
-			if !slices.Equal(changed, c.changed) || !slices.Equal(rekeyed, c.rekeyed) {
-				t.Errorf("changedSources = %v, %v; want %v, %v", changed, rekeyed, c.changed, c.rekeyed)
+			e := changedSources(kinds, prev, sourcesOf(t, kinds, c.cur))
+			if !slices.Equal(e.changed, c.changed) || !slices.Equal(e.rekeyed, c.rekeyed) || !slices.Equal(e.cosmetic, c.cosmetic) {
+				t.Errorf("changedSources = %+v; want %v, %v, %v", e, c.changed, c.rekeyed, c.cosmetic)
 			}
 		})
 	}
@@ -81,7 +82,11 @@ func TestChangedSources(t *testing.T) {
 // sourcesRig is a mediaSources over two fake sources a and b sharing one
 // library whose one root folder is /media, its Scanner running.
 type sourcesRig struct {
-	m     *mediaSources
+	m *mediaSources
+	// boot builds a mediaSources over the rig's store, as a process start
+	// over the same store would.
+	boot  func(*settings.Active) (*mediaSources, error)
+	db    *statedb.Store
 	fake  *sourcetest.Fake
 	logs  *capture.Recorder
 	kinds []mediasource.AdapterKind
@@ -115,7 +120,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	t.Helper()
 	lib := &sourcetest.Library{}
 	lib.SetFolders([]string{"/media"})
-	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}, Changes: true})
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true})
 	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}
 	if wrap != nil {
 		ad := wrap(f)
@@ -137,12 +142,15 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &sourcesRig{fake: f, kinds: kinds, reg: measure.NewRegistry("subflux")}
+	r := &sourcesRig{fake: f, kinds: kinds, reg: measure.NewRegistry("subflux"), db: db}
 	r.a = settings.Active{Sources: sourcesOf(t, kinds, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t2}]"), Scan: rigSchedule}
 	var log *slog.Logger
 	log, r.logs = capture.New()
-	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
-	if r.m, err = newMediaSources(&r.a, kinds, mediasource.Deps{Logger: log}, sourcetest.OwnPlaces{}, scan.Deps{Store: db, Status: jobs, Logger: log}, live); err != nil {
+	r.boot = func(a *settings.Active) (*mediaSources, error) {
+		live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
+		return newMediaSources(t.Context(), a, kinds, mediasource.Deps{Logger: log}, sourcetest.OwnPlaces{}, db, scan.Deps{Store: db, Status: jobs, Logger: log}, live)
+	}
+	if r.m, err = r.boot(&r.a); err != nil {
 		t.Fatal(err)
 	}
 	r.reg.MustRegister(r.m.scan.Collectors()...)
@@ -186,7 +194,7 @@ func (r *sourcesRig) edit(t *testing.T, text string, sched mediasource.Schedule)
 // apply runs both reload steps the change loop runs for a commit.
 func (r *sourcesRig) apply(t *testing.T, next settings.Active) {
 	t.Helper()
-	r.m.reloadSources(&r.a, &next)
+	r.m.reloadSources(t.Context(), &r.a, &next, nil)
 	r.m.reloadSchedule(&r.a, &next)
 	r.a = next
 	synctest.Wait()
@@ -216,12 +224,56 @@ func TestScanChangeCallsSetScheduleOnly(t *testing.T) {
 	})
 }
 
+// answeringAs makes the rig's fake probe answer instance, before the Set's
+// first probe.
+func answeringAs(instance string) func(*sourcetest.Fake) mediasource.Adapter {
+	return func(f *sourcetest.Fake) mediasource.Adapter {
+		f.SetProbe(mediasource.Probe{Version: "fake", Instance: instance, Capabilities: mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}})
+		return f
+	}
+}
+
+// runningRig is newIdleSourcesRig over wrap with its Scanner running until
+// the test ends, past both sources' boot walks.
+func runningRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Adapter) *sourcesRig {
+	t.Helper()
+	r := newIdleSourcesRig(t, wrap)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- r.m.scan.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run = %v", err)
+		}
+	})
+	time.Sleep(time.Minute)
+	synctest.Wait()
+	return r
+}
+
+// cursorOf answers whether the store holds a cursor for id.
+func (r *sourcesRig) cursorOf(t *testing.T, id media.SourceID) bool {
+	t.Helper()
+	_, ok, err := r.db.SourceCursor(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+// A library edit restarts its source's loop; an address edit the probe
+// proves reaches the same instance keeps the loop, the cursor and the
+// scope.
 func TestReloadSourcesRestartsChangedOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSourcesRig(t)
+		r := runningRig(t, answeringAs("i1"))
 		set, before := r.m.live.load(), r.series(t)[lastComplete]
+		if !r.cursorOf(t, "b") {
+			t.Fatal("b's boot walk stored no cursor")
+		}
 		time.Sleep(10 * time.Second)
-		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a2', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1, library: other}, {id: b, type: fake, url: 'http://b2', token: t2}]", rigSchedule))
 		got := r.series(t)
 		if r.m.live.load() == set {
 			t.Error("a sources edit kept the old Set")
@@ -230,12 +282,121 @@ func TestReloadSourcesRestartsChangedOnly(t *testing.T) {
 			t.Errorf("a's series %v, want a restart after %v", got[lastComplete]["a"], before["a"])
 		}
 		if got[lastComplete]["b"] != before["b"] {
-			t.Errorf("b's series %v, want the rekeyed loop's seed %v kept", got[lastComplete]["b"], before["b"])
+			t.Errorf("b's series %v, want the kept loop's %v", got[lastComplete]["b"], before["b"])
+		}
+		if !r.cursorOf(t, "b") {
+			t.Error("an address edit to the same instance dropped b's cursor")
 		}
 		if got[wholeInterval][""] != rigSchedule.Whole.Seconds() {
 			t.Errorf("whole interval %v, want the unchanged %v", got[wholeInterval][""], rigSchedule.Whole)
 		}
 	})
+}
+
+// An address or key edit of a source that answers no Instance bumps its
+// scope: nothing proves the new entry reaches the same data, so its loop
+// restarts and walks.
+func TestRekeyWithoutInstanceRestarts(t *testing.T) {
+	for _, tc := range []struct{ name, b string }{
+		{"address", "{id: b, type: fake, url: 'http://b2', token: t2}"},
+		{"key", "{id: b, type: fake, url: 'http://b', token: t9}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := runningRig(t, nil)
+				before := r.series(t)[lastComplete]
+				time.Sleep(10 * time.Second)
+				r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, "+tc.b+"]", rigSchedule))
+				got := r.series(t)[lastComplete]
+				if got["b"] <= before["b"] {
+					t.Errorf("b's series %v, want a restart after %v", got["b"], before["b"])
+				}
+				if got["a"] != before["a"] {
+					t.Errorf("a's series %v, want the untouched %v", got["a"], before["a"])
+				}
+			})
+		})
+	}
+}
+
+// A display-only edit touches no loop, cursor or cache.
+func TestCosmeticEditKeepsSource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := runningRig(t, nil)
+		before := r.series(t)[lastComplete]
+		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+			t.Fatalf("MediaRoots = %v, want [/media]", got)
+		}
+		r.fake.Fail("RootFolders", &mediasource.SourceError{Cause: mediasource.Unreachable})
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t2, public_url: 'https://b.example'}]", rigSchedule))
+		if got := r.series(t)[lastComplete]; !maps.Equal(got, before) {
+			t.Errorf("series %v after a public_url edit, want the kept %v", got, before)
+		}
+		if !r.cursorOf(t, "b") {
+			t.Error("a public_url edit dropped b's cursor")
+		}
+		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+			t.Errorf("MediaRoots after a public_url edit with the source down = %v, want the cached [/media]", got)
+		}
+	})
+}
+
+// A boot reconciles every source's scope before publishing it, so a
+// credential edited while subflux was stopped, or saved just before a crash
+// cut its reload short, hides the rows the old entry read.
+func TestBootReconcilesStoppedEdit(t *testing.T) {
+	for _, tc := range []struct {
+		name, b string
+		listed  int
+	}{
+		{"an unchanged entry keeps its rows", "{id: b, type: fake, url: 'http://b', token: t2}", 1},
+		{"a credential edited while stopped", "{id: b, type: fake, url: 'http://b', token: t9}", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newIdleSourcesRig(t, nil)
+				ctx := t.Context()
+				p, err := r.db.BeginPass(ctx, "b", statedb.PassScope{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}}
+				if err := r.db.ObserveItems(ctx, "b", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := r.db.FinishPass(ctx, "b", p, true, statedb.PassEnd{}); err != nil {
+					t.Fatal(err)
+				}
+				r.m.live.load().Close()
+				next := r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, "+tc.b+"]", rigSchedule)
+				m, err := r.boot(&next)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer m.live.load().Close()
+				rows, _, err := r.db.Roots(ctx, "", 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(rows) != tc.listed {
+					t.Errorf("listed %d roots after the boot, want %d", len(rows), tc.listed)
+				}
+				rctx, cancel := context.WithCancel(ctx)
+				done := make(chan error, 1)
+				go func() { done <- m.scan.Run(rctx) }()
+				time.Sleep(time.Second)
+				synctest.Wait()
+				walked := r.cursorOf(t, "b")
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if bumped := tc.listed == 0; walked != bumped {
+					t.Errorf("b walked in its first second: %v, want %v: a boot bump walks at once", walked, bumped)
+				}
+			})
+		})
+	}
 }
 
 func TestReloadSourcesInheritsRoots(t *testing.T) {

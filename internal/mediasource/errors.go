@@ -98,3 +98,10 @@ func (e *AiredOrderError) Unwrap() error { return e.Err }
 // ErrRescanOutcomeUnknown wraps a Rescan the source may have run; the caller
 // never sends it again.
 var ErrRescanOutcomeUnknown = errors.New("rescan outcome unknown")
+
+// UnservedSettingError is a saved setting the source's capabilities no
+// longer serve, so the Set does not read the source rather than read it
+// against the user's setting. Text is the source:<id> alert's line.
+type UnservedSettingError struct{ Text string }
+
+func (e *UnservedSettingError) Error() string { return e.Text }

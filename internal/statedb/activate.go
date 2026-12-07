@@ -151,23 +151,7 @@ func (s *Store) applyActivation(tx *bolttable.Tx, stored *activationRow, next *a
 // judging what it hands on under next.
 func (s *Store) removeSources(tx *bolttable.Tx, next *activation, removed map[media.SourceID]bool) error {
 	for src := range removed {
-		prefix := appendText(nil, string(src))
-		if err := deleteRange(tx, s.t.roots, prefix); err != nil {
-			return err
-		}
-		if err := deleteRange(tx, s.t.sightings, prefix); err != nil {
-			return err
-		}
-		if err := deleteRange(tx, s.t.stamps, prefix); err != nil {
-			return err
-		}
-		if err := deleteRange(tx, s.t.overlaps, prefix); err != nil {
-			return err
-		}
-		if _, err := s.t.cursors.Delete(tx, src); err != nil {
-			return err
-		}
-		if _, err := s.t.passes.Delete(tx, src); err != nil {
+		if err := s.deleteSourceRows(tx, src); err != nil {
 			return err
 		}
 	}
@@ -178,6 +162,25 @@ func (s *Store) removeSources(tx *bolttable.Tx, next *activation, removed map[me
 		return err
 	}
 	return s.dropOverlapsNaming(tx, removed)
+}
+
+// deleteSourceRows deletes every row keyed by src.
+func (s *Store) deleteSourceRows(tx *bolttable.Tx, src media.SourceID) error {
+	prefix := appendText(nil, string(src))
+	for _, del := range []func() error{
+		func() error { return deleteRange(tx, s.t.roots, prefix) },
+		func() error { return deleteRange(tx, s.t.sightings, prefix) },
+		func() error { return deleteRange(tx, s.t.stamps, prefix) },
+		func() error { return deleteRange(tx, s.t.overlaps, prefix) },
+		func() error { _, err := s.t.cursors.Delete(tx, src); return err },
+		func() error { _, err := s.t.scopes.Delete(tx, src); return err },
+		func() error { _, err := s.t.passes.Delete(tx, src); return err },
+	} {
+		if err := del(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deleteRange deletes every row of t under prefix.

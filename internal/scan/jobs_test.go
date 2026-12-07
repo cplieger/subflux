@@ -97,7 +97,7 @@ func TestWholeRequestDuringPassRunsNext(t *testing.T) {
 		r.ad.setItems(func(ctx context.Context, y yieldFunc, u mediasource.Unread) error {
 			walking <- struct{}{}
 			<-release
-			return r.ad.Fake.Items(ctx, y, u)
+			return r.ad.Fake.Items(ctx, bothKinds, y, u)
 		})
 		first, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
 		if err != nil {

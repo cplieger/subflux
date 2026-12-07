@@ -147,7 +147,11 @@ func finishWith(t *testing.T, s *Store, src media.SourceID, p PassID, complete b
 	if err := c.UnmarshalBinary([]byte(cursor)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.FinishPass(t.Context(), src, p, complete, c, nil); err != nil {
+	var end PassEnd
+	if complete {
+		end.Cursor = ReplaceCursor(c, "", []media.Kind{media.Episode})
+	}
+	if _, err := s.FinishPass(t.Context(), src, p, complete, end); err != nil {
 		t.Fatalf("FinishPass(%s, %v): %v", src, complete, err)
 	}
 }
@@ -158,7 +162,7 @@ func cursorOf(t *testing.T, s *Store, src media.SourceID) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := c.MarshalBinary()
+	b, _ := c.Cursor.MarshalBinary()
 	return string(b)
 }
 
@@ -223,7 +227,7 @@ func TestIntentPinsInstance(t *testing.T) {
 				s, _, k, inst := pinnedLib(t, op)
 				p := wholePass(t, s, "sonarr")
 				before := headRev(t, s)
-				_, err := s.FinishPass(t.Context(), "sonarr", p, true, mediasource.Cursor{}, nil)
+				_, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{})
 				refusedPinned(t, s, err, before)
 				if _, found := getRow(t, s, s.t.instances, inst); !found {
 					t.Fatal("the refused retirement deleted the instance")

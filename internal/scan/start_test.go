@@ -234,13 +234,27 @@ func TestKeyedResendAfterRemoval(t *testing.T) {
 		if n := r.recorded() - before; n != 0 {
 			t.Errorf("the keyed resend recorded %d jobs", n)
 		}
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		again, err = r.scanner.Start(t.Context(), keyed)
 		if err != nil || again.ID != first.ID {
 			t.Errorf("a keyed resend after its source was removed = %s, %v; want the recorded job %s", again.ID, err, first.ID)
 		}
 		if n := r.recorded() - before; n != 0 {
 			t.Errorf("the keyed resends recorded %d jobs", n)
+		}
+	})
+}
+
+// A root request made before the source's first probe answers is queued,
+// not refused for a kind the empty snapshot does not list.
+func TestStartBeforeFirstProbeQueues(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.ad.Fail("Probe", unreachable("down"))
+		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad}))
+		t.Cleanup(r.set.Close)
+		if _, err := r.scanner.Start(t.Context(), refetch(1, 1)); err != nil {
+			t.Errorf("Start before the first probe = %v, want queued", err)
 		}
 	})
 }

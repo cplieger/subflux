@@ -99,7 +99,7 @@ func TestMassRenameThenQuietNoWholePassLoop(t *testing.T) {
 
 func TestNoChangesSourceDailyOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}}, daily)
+		r := newRig(t, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}, daily)
 		r.put(1, 2)
 		boot := time.Now()
 		r.start(t)
@@ -140,4 +140,46 @@ func TestNoCursorNoChangeCheck(t *testing.T) {
 			t.Errorf("the first whole pass checked %+v, want one head read", ch)
 		}
 	})
+}
+
+// A changed source's loop, its walk due at once, walks once its new Set's
+// first probe answers, not a change interval later.
+func TestFirstGoodProbeStartsTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sched := mediasource.Schedule{Change: time.Hour, Whole: 24 * time.Hour}
+		r := newRig(t, movieCaps, sched)
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		a2 := newAdapter(r.lib, movieCaps)
+		a2.Fail("Probe", unreachable("down"))
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil, nil)
+		synctest.Wait()
+		a2.Fail("Probe", nil)
+		advance(30 * time.Second)
+		if n := len(a2.took("Items")); n != 1 {
+			t.Errorf("%d walks once the probe answered at its retry, want the walk due at once", n)
+		}
+	})
+}
+
+// A source Rewalk names before Run walks at its first good probe, not
+// after the startup delay.
+func TestDueSourceWalksAtOnce(t *testing.T) {
+	for name, due := range map[string]bool{"due": true, "not due": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t, movieCaps, daily)
+				if due {
+					r.scanner.Rewalk([]media.SourceID{src})
+				}
+				r.put(1, 1)
+				r.start(t)
+				advance(time.Second)
+				if n := len(r.ad.took("Items")); n != map[bool]int{true: 1, false: 0}[due] {
+					t.Errorf("%d walks in the first second, want due %v", n, due)
+				}
+			})
+		})
+	}
 }

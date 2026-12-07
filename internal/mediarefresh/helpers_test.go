@@ -56,13 +56,16 @@ type source struct {
 	*sourcetest.Fake
 	rescan func(ctx context.Context, ref mediasource.NativeRef, n int) error
 	ping   func() error
+	// answer, when set, answers every probe in place of the Fake and ping.
+	answer func() (mediasource.Probe, error)
 	calls  []call
 	pings  int
+	probes int
 	mu     sync.Mutex
 }
 
 func newSource() *source {
-	caps := mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Rescan: true}
+	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Rescan: true}}}
 	return &source{Fake: sourcetest.NewFake(&sourcetest.Library{}, caps)}
 }
 
@@ -92,14 +95,34 @@ func (s *source) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 	return err
 }
 
-func (s *source) Ping(context.Context) error {
+// answering makes every later probe answer f.
+func (s *source) answering(f func() (mediasource.Probe, error)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pings++
-	if s.ping == nil {
-		return nil
+	s.answer = f
+}
+
+// Probe counts each probe after the Set's first, which only lets the
+// source be called, and fails it with ping's error.
+func (s *source) Probe(ctx context.Context) (mediasource.Probe, error) {
+	s.mu.Lock()
+	if f := s.answer; f != nil {
+		s.mu.Unlock()
+		return f()
 	}
-	return s.ping()
+	s.probes++
+	var err error
+	if s.probes > 1 {
+		s.pings++
+		if s.ping != nil {
+			err = s.ping()
+		}
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return mediasource.Probe{}, err
+	}
+	return s.Fake.Probe(ctx)
 }
 
 // sent is every Rescan of ref.
@@ -337,8 +360,16 @@ func (r *rig) replace(id media.SourceID) *source {
 }
 
 // reload hands the Refresher a Set rebuilt over ids, each served by its
-// current source; an id with none gets a new one.
+// current source, its sinks starting at the head; an id with none gets a
+// new one.
 func (r *rig) reload(ids ...media.SourceID) {
+	r.t.Helper()
+	r.reloadAt(mediarefresh.Position{}, nil, ids...)
+}
+
+// reloadAt is reload with new sinks starting at at, restarting the sinks
+// of restart.
+func (r *rig) reloadAt(at mediarefresh.Position, restart []media.SourceID, ids ...media.SourceID) *mediasource.Set {
 	r.t.Helper()
 	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		r.mu.Lock()
@@ -356,7 +387,20 @@ func (r *rig) reload(ids ...media.SourceID) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.r.ReloadSources(set)
+	r.t.Cleanup(set.Close)
+	r.r.ReloadSources(set, at, restart)
+	return set
+}
+
+// head is the feed position now, as the composition root captures it
+// before publishing a Set.
+func (r *rig) head() mediarefresh.Position {
+	r.t.Helper()
+	d, err := r.db.Since(r.t.Context(), [16]byte{}, 0)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return mediarefresh.Position{Epoch: d.Epoch, Rev: d.Rev}
 }
 
 // show is one series a source lists: its root id, TVDB id and episode
@@ -401,7 +445,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 			r.t.Fatal(err)
 		}
 	}
-	if _, err := r.db.FinishPass(ctx, id, p, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.db.FinishPass(ctx, id, p, true, statedb.PassEnd{}); err != nil {
 		r.t.Fatal(err)
 	}
 	for _, sh := range shows {

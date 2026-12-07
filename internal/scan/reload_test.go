@@ -3,6 +3,7 @@ package scan_test
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,8 +17,9 @@ import (
 
 // over replaces the rig's scanner, before start, with one over set.
 func (r *rig) over(set *mediasource.Set) {
+	r.set.Close()
 	r.set = set
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched}, set)
+	r.scanner = scan.New(r.deps(), set)
 }
 
 // gated makes a's walk wait on release before it reads, and answers a
@@ -31,7 +33,7 @@ func gated(a *adapter, release <-chan struct{}) <-chan struct{} {
 		case <-ctx.Done():
 			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 		}
-		return a.Fake.Items(ctx, y, u)
+		return a.Fake.Items(ctx, bothKinds, y, u)
 	})
 	return walking
 }
@@ -59,7 +61,7 @@ func TestReloadKeepsUnchangedLoop(t *testing.T) {
 		synctest.Wait()
 		<-walking
 		a2, b2 := newAdapter(r.lib, movieCaps), newAdapter(&otherLib, movieCaps)
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2, other: b2}), []media.SourceID{src}, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2, other: b2}), []media.SourceID{src}, nil, nil)
 		synctest.Wait()
 		if n := len(a2.took("Items")); n != 1 {
 			t.Errorf("the changed source's new Set walked %d times after the Reload, want one pass at once", n)
@@ -103,7 +105,7 @@ func TestRemovedSourceLoopEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.took("RootFolders")
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		if got := r.job(t, queued.ID); got.State != status.Done || got.Outcome != status.Interrupted {
 			t.Errorf("the removed source's queued request is %v %v, want Done Interrupted", got.State, got.Outcome)
 		}
@@ -164,7 +166,7 @@ func TestSecretOnlyEditKeepsSchedule(t *testing.T) {
 				t.Fatal(err)
 			}
 			rekeyed := newAdapter(r.lib, movieCaps)
-			r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: rekeyed}), nil, []media.SourceID{src})
+			r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: rekeyed}), nil, []media.SourceID{src}, nil)
 			synctest.Wait()
 			if n := len(rekeyed.took("Items")); n != 0 {
 				t.Errorf("a key-only edit ran %d whole passes at once", n)
@@ -188,7 +190,7 @@ func TestSecretOnlyEditKeepsSchedule(t *testing.T) {
 			r := booted(t, movieCaps, daily, 2)
 			advance(time.Hour)
 			moved := newAdapter(r.lib, movieCaps)
-			r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: moved}), []media.SourceID{src}, nil)
+			r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: moved}), []media.SourceID{src}, nil, nil)
 			synctest.Wait()
 			if n := len(moved.took("Items")); n != 1 {
 				t.Errorf("a url edit ran %d whole passes at once, want 1", n)
@@ -212,13 +214,65 @@ func TestSecretOnlyEditRetriesFailedPassAtOnce(t *testing.T) {
 			t.Fatalf("after the refused passes the alert is %+v, %v", a, ok)
 		}
 		fixed := newAdapter(r.lib, movieCaps)
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: fixed}), nil, []media.SourceID{src})
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: fixed}), nil, []media.SourceID{src}, nil)
 		advance(daily.Change)
 		if n := len(fixed.took("Items")); n != 1 {
 			t.Errorf("the 16-minute backoff held the rekeyed source's retry: %d passes at the next wake, want 1", n)
 		}
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("the complete pass on the new key kept %+v", a)
+		}
+	})
+}
+
+// Reload's prepare runs once the walk in flight on a rekeyed source has
+// been cancelled and has returned, so no call of the old entry lands after
+// the replacement is published.
+func TestReloadPreparesAfterLoopsStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		var returned atomic.Bool
+		started := make(chan struct{})
+		r.ad.setItems(func(ctx context.Context, _ yieldFunc, _ mediasource.Unread) error {
+			close(started)
+			<-ctx.Done()
+			returned.Store(true)
+			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+		})
+		r.scanner.PassNow()
+		synctest.Wait()
+		walkStarted(t, started)
+		inFlight := true
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: newAdapter(r.lib, movieCaps)}), nil, []media.SourceID{src}, func() []media.SourceID {
+			inFlight = !returned.Load()
+			return nil
+		})
+		if inFlight {
+			t.Error("prepare ran while the rekeyed source's walk was in flight")
+		}
+	})
+}
+
+// A rekeyed source prepare answers as bumped gets a fresh loop: its queued
+// request ends Interrupted and the new Set walks at once.
+func TestReloadReplacesBumpedLoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		one := movieRef(1)
+		queued, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &one})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fresh := newAdapter(r.lib, movieCaps)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: fresh}), nil, []media.SourceID{src}, func() []media.SourceID {
+			return []media.SourceID{src}
+		})
+		synctest.Wait()
+		if got := r.job(t, queued.ID); got.State != status.Done || got.Outcome != status.Interrupted {
+			t.Errorf("the bumped source's queued request is %v %v, want Done Interrupted", got.State, got.Outcome)
+		}
+		if n := len(fresh.took("Items")); n != 1 {
+			t.Errorf("the bumped source walked %d times at once, want 1", n)
 		}
 	})
 }

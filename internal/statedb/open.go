@@ -65,6 +65,10 @@ var ErrLocked = errors.New("statedb: the store is held by another process")
 // is gone. It is bolttable's own sentinel, so the library's reports match.
 var ErrCorrupt = bolttable.ErrCorrupt
 
+// ErrCommit is matched by every write the store failed to commit, such as
+// a full disk; it is bolttable's own sentinel. Another write may succeed.
+var ErrCommit = bolttable.ErrCommit
+
 // Open opens or creates the store at path, holding path.lock until Close. A
 // format change resets the changed namespaces after keeping the whole file
 // as path.<8 hex>.<stamp>.old; another holder of the lock fails it with

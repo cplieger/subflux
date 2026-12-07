@@ -78,7 +78,7 @@ func walkItems(t *testing.T, a mediasource.Adapter) (map[int]movie, []int, error
 	t.Helper()
 	got := map[int]movie{}
 	var order []int
-	err := a.Items(t.Context(), func(r mediasource.Root, items []mediasource.Item) error {
+	err := a.Items(t.Context(), nil, func(r mediasource.Root, items []mediasource.Item) error {
 		id, err := strconv.Atoi(string(r.Native.ID))
 		if err != nil {
 			t.Fatalf("native id %q is not decimal", r.Native.ID)
@@ -86,10 +86,10 @@ func walkItems(t *testing.T, a mediasource.Adapter) (map[int]movie, []int, error
 		got[id] = movie{root: r, items: items}
 		order = append(order, id)
 		return nil
-	}, func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
+	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, err *mediasource.SourceError) error {
 		t.Errorf("the Radarr adapter reported %v unread: %v", ref, err)
 		return nil
-	})
+	}})
 	return got, order, err
 }
 

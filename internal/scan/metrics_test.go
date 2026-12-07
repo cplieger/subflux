@@ -121,7 +121,7 @@ func TestLastCompleteSeededAtLoopStart(t *testing.T) {
 
 		b := newAdapter(r.lib, movieCaps)
 		started := b.blockWalk()
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad, other: b}), []media.SourceID{other}, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad, other: b}), []media.SourceID{other}, nil, nil)
 		synctest.Wait()
 		walkStarted(t, started)
 		if got, want := read().lastComplete[other], unix(time.Now()); got != want {
@@ -142,7 +142,7 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 		booted := unix(time.Now())
 		advance(time.Hour)
 
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		got := read().lastComplete
 		if _, ok := got[other]; ok {
 			t.Errorf("the removed source still has a series: %v", got)
@@ -154,7 +154,7 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 		advance(time.Hour)
 		a2 := newAdapter(r.lib, movieCaps)
 		started := a2.blockWalk()
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil, nil)
 		synctest.Wait()
 		walkStarted(t, started)
 		if got, want := read().lastComplete[src], unix(time.Now()); got != want {

@@ -12,15 +12,17 @@ import (
 )
 
 // newActivate makes a parsed configuration live: the store's activation,
-// its auth record judged by guard's method guard, then the alerts each
-// configuration-keyed kind retains, then the writer's section.
-func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard) activateFunc {
+// its auth record judged by guard's method guard, recorded in retired, then
+// the alerts each configuration-keyed kind retains, then the writer's
+// section.
+func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		act := activationOf(&a)
 		act.Guard = guard()
 		if err := store.Activate(ctx, act); err != nil {
 			return err
 		}
+		retired.activated(act.Sources)
 		retainSources(st, act.Sources)
 		retainProviders(st, a.Providers)
 		// Last, so a refused activation leaves the writer's section as it was.

@@ -1,9 +1,12 @@
 package mediarefresh
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,22 +28,33 @@ const (
 
 // sink rescans one source's roots as the feed reports them written.
 type sink struct {
-	store feed
-	log   *slog.Logger
-	src   sources
-	stop  context.CancelFunc
-	id    media.SourceID
+	store  feed
+	log    *slog.Logger
+	src    sources
+	cancel context.CancelFunc
+	done   chan struct{}
+	// watched is the Set whose Subscribe channel probed is; probed is nil
+	// once that Set closed it.
+	watched sources
+	probed  <-chan media.SourceID
+	unwatch func()
+	// swapped is signalled by use, so wait subscribes to the new Set.
+	swapped chan struct{}
+	// pending holds the written roots seen while the source was unprobed,
+	// each with the Set and RescanEpoch it was seen under.
+	pending map[mediasource.NativeRef]held
+	id      media.SourceID
 	// cur is the feed position through which every written root is handled.
-	cur      cursor
+	cur      Position
 	retry    backoff
 	attempts int
 	mu       sync.Mutex
 }
 
-// cursor is a sink's position in the feed.
-type cursor struct {
-	epoch [16]byte
-	rev   uint64
+// held is a pending root's Set and its kind's RescanEpoch when collected.
+type held struct {
+	set   sources
+	epoch uint64
 }
 
 // batch is one Since answer's written roots not yet handled: keys still to
@@ -64,10 +78,19 @@ func (b *batch) resolve(id media.SourceID, targets []statedb.RootTarget) {
 	}
 }
 
+// newSink is a sink of id handling every root written after at.
+func newSink(store feed, log *slog.Logger, id media.SourceID, src sources, at Position) *sink {
+	return &sink{store: store, log: log, id: id, src: src, cur: at, pending: map[mediasource.NativeRef]held{}, swapped: make(chan struct{}, 1)}
+}
+
 func (s *sink) use(src sources) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.src = src
+	s.mu.Unlock()
+	select {
+	case s.swapped <- struct{}{}:
+	default:
+	}
 }
 
 func (s *sink) source() sources {
@@ -76,32 +99,107 @@ func (s *sink) source() sources {
 	return s.src
 }
 
-// run refreshes until ctx ends. Its first Since, from the zero cursor, is
-// Full, so the sink starts at the head. Changed is read before each Since,
-// so a commit landing between the two still wakes it.
+// run refreshes until ctx ends. A first Since from the zero Position is
+// Full, so the sink starts at the head. Changed is read before each Since
+// and the Set subscribed before any snapshot is read, so a commit or probe
+// landing between the two still wakes it.
 func (s *sink) run(ctx context.Context) {
+	defer func() {
+		if s.unwatch != nil {
+			s.unwatch()
+		}
+	}()
 	for {
+		s.watch()
 		changed := s.store.Changed()
 		d, ok := s.since(ctx)
-		if !ok || !s.refresh(ctx, &d) {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
-		if !sleep(ctx, debounce) {
+		if !ok || !s.refresh(ctx, &d) || !s.flush(ctx) || !s.wait(ctx, changed) {
 			return
 		}
 	}
+}
+
+// watch subscribes to the sink's current Set unless it already has,
+// answering whether it subscribed now.
+func (s *sink) watch() bool {
+	src := s.source()
+	if src == s.watched {
+		return false
+	}
+	if s.unwatch != nil {
+		s.unwatch()
+	}
+	s.watched = src
+	s.probed, s.unwatch = src.Subscribe()
+	return true
+}
+
+// wait returns once the feed has changed and the debounce has passed,
+// flushing the pending roots on each change of the source's snapshot
+// meanwhile; false once ctx ends.
+func (s *sink) wait(ctx context.Context, changed <-chan struct{}) bool {
+	for {
+		if s.watch() && !s.flush(ctx) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-changed:
+			return sleep(ctx, debounce)
+		case <-s.swapped:
+		case id, open := <-s.probed:
+			if !open {
+				s.probed = nil
+				continue
+			}
+			if id == s.id && !s.flush(ctx) {
+				return false
+			}
+		}
+	}
+}
+
+// flush sends each pending root whose Set's good probe declares Rescan for
+// its kind with the RescanEpoch it was collected under, and drops each one
+// that Set's probe declares no Rescan for or that a confirmed false outdated.
+// A root of a replaced Set never probed is collected again under the
+// current one. False once ctx ends.
+func (s *sink) flush(ctx context.Context) bool {
+	var b batch
+	for _, ref := range slices.SortedFunc(maps.Keys(s.pending), compareRefs) {
+		h := s.pending[ref]
+		snap, err := h.set.Snapshot(s.id)
+		switch {
+		case err != nil:
+			delete(s.pending, ref)
+		case snap.Probed:
+			if snap.Probe.Capabilities.Kinds[ref.Kind].Rescan && snap.RescanEpoch[ref.Kind] == h.epoch {
+				b.refs = append(b.refs, ref)
+			}
+			delete(s.pending, ref)
+		case h.set != s.source():
+			delete(s.pending, ref)
+			b.refs = append(b.refs, ref)
+		}
+	}
+	for !b.done() {
+		if !s.step(ctx, &b) {
+			return false
+		}
+	}
+	return true
+}
+
+func compareRefs(a, b mediasource.NativeRef) int {
+	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
 }
 
 // since reads the feed after the cursor, retrying a failed read on the
 // backoff and counting nothing; false once ctx ends.
 func (s *sink) since(ctx context.Context) (statedb.Delta, bool) {
 	for {
-		d, err := s.store.Since(ctx, s.cur.epoch, s.cur.rev)
+		d, err := s.store.Since(ctx, s.cur.Epoch, s.cur.Rev)
 		if err == nil {
 			s.retry.reset()
 			return d, true
@@ -113,10 +211,13 @@ func (s *sink) since(ctx context.Context) (statedb.Delta, bool) {
 }
 
 // refresh handles d's written roots, then moves the cursor to d's revision;
-// a Full d moves it to the head and refreshes nothing, the source's own
-// scan covering the gap. False once ctx ends, the cursor kept.
+// a Full d moves it to the head, refreshes nothing and drops the pending
+// roots, the source's own scan covering the gap. False once ctx ends, the
+// cursor kept.
 func (s *sink) refresh(ctx context.Context, d *statedb.Delta) bool {
-	if !d.Full {
+	if d.Full {
+		clear(s.pending)
+	} else {
 		b := batch{keys: d.Written}
 		for !b.done() {
 			if !s.step(ctx, &b) {
@@ -124,7 +225,7 @@ func (s *sink) refresh(ctx context.Context, d *statedb.Delta) bool {
 			}
 		}
 	}
-	s.cur = cursor{epoch: d.Epoch, rev: d.Rev}
+	s.cur = Position{Epoch: d.Epoch, Rev: d.Rev}
 	return true
 }
 
@@ -147,10 +248,19 @@ func (s *sink) step(ctx context.Context, b *batch) bool {
 }
 
 // rescan makes one attempt at b.refs[0], moving past it unless a transient
-// failure keeps it for a retry; false once ctx ends.
+// failure keeps it for a retry, and consumes a held entry of that root, so
+// a flush does not send it again; false once ctx ends.
 func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	ref, src := b.refs[0], s.source()
-	err := within(ctx, rescanTimeout, func(c context.Context) error { return src.Rescan(c, s.id, ref) })
+	var err error
+	switch snap, serr := src.Snapshot(s.id); {
+	case serr != nil:
+	case !snap.Probed:
+		s.pending[ref] = held{set: src, epoch: snap.RescanEpoch[ref.Kind]}
+	case snap.Probe.Capabilities.Kinds[ref.Kind].Rescan:
+		delete(s.pending, ref)
+		err = within(ctx, rescanTimeout, func(c context.Context) error { return src.Rescan(c, s.id, ref) })
+	}
 	switch {
 	case ctx.Err() != nil:
 		return false
@@ -176,7 +286,7 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 // attempts, the last skipping it. Unless skipping, it waits the backoff. ok
 // is false once ctx ends.
 func (s *sink) unanswered(ctx context.Context, src sources, ref mediasource.NativeRef, err error) (skip, ok bool) {
-	perr := within(ctx, pingTimeout, func(c context.Context) error { return src.Ping(c, s.id) })
+	perr := within(ctx, pingTimeout, func(c context.Context) error { _, perr := src.Probe(c, s.id); return perr })
 	switch {
 	case ctx.Err() != nil:
 		return false, false

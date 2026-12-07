@@ -23,12 +23,14 @@ func (v Values) LinkBase() string {
 }
 
 // Schema is the form both apps share: url and api_key required, public_url
-// optional; app names the application in labels and help.
+// optional; app names the application in labels and help. url and api_key
+// only reach the app and public_url only builds links, so no field selects
+// what is read.
 func Schema(app string) formschema.Schema {
 	return formschema.Schema{Fields: []formschema.Field{
-		{Key: "url", Label: app + " URL", Help: "The address subflux reaches " + app + " at.", Kind: formschema.String, Required: true},
+		{Key: "url", Label: app + " URL", Help: "The address subflux reaches " + app + " at.", Kind: formschema.String, Required: true, Identity: formschema.IdentityConnection},
 		{Key: "api_key", Label: "API key", Help: app + " > Settings > General > API Key.", Kind: formschema.Secret, Required: true},
-		{Key: "public_url", Label: "Public URL", Help: "The address your browser opens " + app + " at; enables links to its pages.", Kind: formschema.String},
+		{Key: "public_url", Label: "Public URL", Help: "The address your browser opens " + app + " at; enables links to its pages.", Kind: formschema.String, Identity: formschema.IdentityDisplay},
 	}}
 }
 

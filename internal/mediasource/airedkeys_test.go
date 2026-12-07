@@ -92,10 +92,10 @@ func itemsOf(t *testing.T, set *mediasource.Set, src media.SourceID) (map[medias
 	items := map[mediasource.NativeID][]mediasource.Item{}
 	roots := map[mediasource.NativeID]mediasource.Root{}
 	var w walkLog
-	err := set.Items(t.Context(), src, func(r mediasource.Root, it []mediasource.Item) error {
+	err := set.Items(t.Context(), src, allKinds, func(r mediasource.Root, it []mediasource.Item) error {
 		items[r.Native.ID], roots[r.Native.ID] = it, r
 		return w.yield(r, it)
-	}, w.report)
+	}, w.reports())
 	return items, roots, &w, err
 }
 
@@ -144,10 +144,10 @@ func TestSetJoinUnavailableUnread(t *testing.T) {
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), j)
 	var w walkLog
 	var reports []*mediasource.SourceError
-	err := set.Items(t.Context(), "src", w.yield, func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
+	err := set.Items(t.Context(), "src", allKinds, w.yield, mediasource.Unread{Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
 		reports = append(reports, se)
 		return w.report(ref, se)
-	})
+	}})
 	if err != nil || joined(w.unread) != "r0,r1,r2,r3" || joined(w.yielded) != "r4" {
 		t.Fatalf("Items = %v, unread %s, yielded %s; want four unread and r4 yielded", err, joined(w.unread), joined(w.yielded))
 	}
@@ -173,7 +173,7 @@ func TestSetJoinUnavailableUnread(t *testing.T) {
 			return nil, nil, errListedOtherwise
 		}})
 		var w walkLog
-		err := set.Items(t.Context(), "src", w.yield, w.report)
+		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
 		if !errors.Is(err, mediasource.ErrAiredOrderUnavailable) || len(w.unread) != 32 {
 			t.Errorf("Items = %v after %d unread, want the 33rd's error after 32", err, len(w.unread))
 		}
@@ -287,7 +287,7 @@ func TestSetJoinCancelled(t *testing.T) {
 		return nil, nil, context.Canceled
 	}})
 	var w walkLog
-	if err := set.Items(ctx, "src", w.yield, w.report); !errors.Is(err, context.Canceled) || len(w.unread) != 0 {
+	if err := set.Items(ctx, "src", allKinds, w.yield, w.reports()); !errors.Is(err, context.Canceled) || len(w.unread) != 0 {
 		t.Errorf("Items = %v unread %v, want the cancellation and no unread root", err, w.unread)
 	}
 }
@@ -364,16 +364,16 @@ func wholePass(t *testing.T, s *statedb.Store, set *mediasource.Set, src media.S
 		t.Fatal(err)
 	}
 	var keep []mediasource.NativeRef
-	err = set.Items(t.Context(), src, func(r mediasource.Root, items []mediasource.Item) error {
+	err = set.Items(t.Context(), src, allKinds, func(r mediasource.Root, items []mediasource.Item) error {
 		return s.ObserveItems(t.Context(), src, p, r, items)
-	}, func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
+	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
 		keep = append(keep, ref)
 		return nil
-	})
+	}})
 	if err != nil {
 		t.Fatalf("Items: %v", err)
 	}
-	if _, err := s.FinishPass(t.Context(), src, p, true, mediasource.Cursor{}, keep); err != nil {
+	if _, err := s.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Keep: keep}); err != nil {
 		t.Fatalf("FinishPass: %v", err)
 	}
 	return keep

@@ -866,7 +866,7 @@ func settingsChangedReaders(t *testing.T) []string {
 // language policy and the embedded formats the settings ignore, and records
 // the auth section's method record.
 func TestActivationOfSettings(t *testing.T) {
-	fake := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: []media.Kind{media.Movie}})
+	fake := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true})
 	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", fake)}
 	policy, errs := language.ParsePolicy(parseNode(t, "default: [{tag: pt-BR}]"))
 	if len(errs) > 0 {

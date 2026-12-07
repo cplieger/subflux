@@ -31,6 +31,15 @@ type Harness interface {
 	Requests() int
 	// NativeID is the n-th id, n from 1, in the upstream's id scheme.
 	NativeID(n int) mediasource.NativeID
+	// Undecodable is a valid NativeID that is no id in the upstream's
+	// scheme; false when every NativeID is one.
+	Undecodable() (mediasource.NativeID, bool)
+	// Rotate has Serve's upstream accept a new credential in place of
+	// cfg's, refusing cfg's from then on, and returns cfg carrying it.
+	Rotate(t testing.TB, cfg mediasource.Config) mediasource.Config
+	// Orders is the Orders capability the upstream's probe declares for
+	// kind.
+	Orders(kind media.Kind) bool
 }
 
 const contractID media.SourceID = "contract"
@@ -39,11 +48,13 @@ const contractID media.SourceID = "contract"
 var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 
 // Contract runs the suite through a Set over h's kind: the schema, New
-// making no request, Root agreeing with Items, an unknown root answering
-// false, the yield's error coming back unchanged, UnreadRootContinuesWalk,
-// Changes from the head naming each mutated root once with its cursor's
-// bytes round-tripping, every capable method answering, a refused credential
-// answering Unauthorized, and Unsupported for each false capability.
+// making no request, Orders as h states it, Root agreeing with Items, an
+// unknown root answering false, the yield's error coming back unchanged,
+// UnreadRootContinuesWalk, Changes from the head naming each mutated root
+// once with its cursor's bytes round-tripping, every capable method
+// answering, a refused credential answering Unauthorized, Unsupported for
+// each false capability, every reference method on a fresh Set before any
+// Items (FreshAdapter), and a rotated credential reading as the old fails.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
@@ -61,26 +72,40 @@ func Contract(t *testing.T, h Harness) {
 		}
 	})
 	set := contractSet(t, kind, &cfg)
-	caps, _ := set.Capabilities(contractID)
-	fill(lib, h, caps.Kinds)
+	snap, err := set.Probe(t.Context(), contractID)
+	if err != nil {
+		t.Fatalf("Probe = %v", err)
+	}
+	caps := snap.Probe.Capabilities
+	fill(lib, h, caps.Served())
 	c := &contract{h: h, lib: lib, set: set, caps: caps}
+	t.Run("Orders as stated", c.orders)
 	t.Run("Root agrees with Items", c.rootAgrees)
 	t.Run("unknown root answers false", c.unknownRoot)
 	t.Run("yield error comes back unchanged", c.yieldError)
 	t.Run("UnreadRootContinuesWalk", c.unreadRootContinuesWalk)
-	if caps.Changes {
+	if len(caps.CursorKinds()) > 0 {
 		t.Run("Changes from the head", c.changesFromHead)
 	}
+	if len(caps.Served()) > 1 {
+		t.Run("one id under both kinds", c.oneIDBothKinds)
+	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
+	t.Run("FreshAdapter", func(t *testing.T) { c.freshAdapter(t, kind, &cfg) })
 	t.Run("refused credential", func(t *testing.T) {
 		refused := h.Refuse(t)
 		refused.ID, refused.Type = contractID, kind.Type
-		err := contractSet(t, kind, &refused).Ping(t.Context(), contractID)
+		set := contractSet(t, kind, &refused)
+		_, err := set.Probe(t.Context(), contractID)
 		if cause(err) != mediasource.Unauthorized {
-			t.Errorf("Ping with a refused credential = %v, want unauthorized", err)
+			t.Errorf("Probe with a refused credential = %v, want unauthorized", err)
+		}
+		if _, _, _, err := set.Root(t.Context(), contractID, mediasource.NativeRef{ID: h.NativeID(1), Kind: caps.Served()[0]}); cause(err) != mediasource.Unauthorized {
+			t.Errorf("Root before a good probe = %v, want the probe's unauthorized", err)
 		}
 	})
 	t.Run("a false capability is unsupported", c.unsupported)
+	t.Run("credential rotation", func(t *testing.T) { c.rotation(t, kind, &cfg) })
 }
 
 type contract struct {
@@ -109,6 +134,7 @@ func contractSet(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Co
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)
 	}
+	t.Cleanup(set.Close)
 	return set
 }
 
@@ -157,18 +183,50 @@ type walkedRoot struct {
 func (c *contract) walk(t *testing.T) walked {
 	t.Helper()
 	w := walked{roots: map[mediasource.NativeRef]*walkedRoot{}}
-	err := c.set.Items(t.Context(), contractID, func(r mediasource.Root, items []mediasource.Item) error {
+	err := c.set.Items(t.Context(), contractID, c.caps.Served(), func(r mediasource.Root, items []mediasource.Item) error {
 		w.roots[r.Native] = &walkedRoot{items: items, root: r}
 		w.order = append(w.order, r.Native)
 		return nil
-	}, func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
-		w.unread = append(w.unread, ref)
-		return nil
+	}, mediasource.Unread{
+		Root: func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
+			w.unread = append(w.unread, ref)
+			return nil
+		},
+		Kind: func(k media.Kind, se *mediasource.SourceError) error {
+			t.Errorf("Items reported kind %d unread: %v", k, se)
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatalf("Items = %v", err)
 	}
 	return w
+}
+
+func (c *contract) orders(t *testing.T) {
+	for _, k := range c.caps.Served() {
+		if got, want := c.caps.Kinds[k].Orders, c.h.Orders(k); got != want {
+			t.Errorf("kind %d: the probe declares Orders %v, want %v", k, got, want)
+		}
+	}
+}
+
+// rotation runs last: once rotated, the upstream refuses cfg, which every
+// other case's Set sends.
+func (c *contract) rotation(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
+	rotated := c.h.Rotate(t, *cfg)
+	rotated.ID, rotated.Type = contractID, kind.Type
+	rc := *c
+	rc.set = contractSet(t, kind, &rotated)
+	if _, err := rc.set.Probe(t.Context(), contractID); err != nil {
+		t.Fatalf("Probe with the rotated credential = %v", err)
+	}
+	if w := rc.walk(t); !sameRefs(w.order, c.listed()) {
+		t.Errorf("Items with the rotated credential yielded %v, want every listed root %v", w.order, c.listed())
+	}
+	if _, err := c.set.Probe(t.Context(), contractID); cause(err) != mediasource.Unauthorized {
+		t.Errorf("Probe of the adapter connected with the replaced credential = %v, want unauthorized", err)
+	}
 }
 
 func (c *contract) listed() []mediasource.NativeRef {
@@ -198,7 +256,7 @@ func (c *contract) rootAgrees(t *testing.T) {
 }
 
 func (c *contract) unknownRoot(t *testing.T) {
-	ref := mediasource.NativeRef{ID: c.h.NativeID(9999), Kind: c.caps.Kinds[0]}
+	ref := mediasource.NativeRef{ID: c.h.NativeID(9999), Kind: c.caps.Served()[0]}
 	if _, _, ok, err := c.set.Root(t.Context(), contractID, ref); ok || err != nil {
 		t.Errorf("Root of an unknown root = %v %v, want false and no error", ok, err)
 	}
@@ -207,7 +265,7 @@ func (c *contract) unknownRoot(t *testing.T) {
 var errContractSentinel = errors.New("contract: the caller's own error")
 
 func (c *contract) yieldError(t *testing.T) {
-	err := c.set.Items(t.Context(), contractID, func(mediasource.Root, []mediasource.Item) error { return errContractSentinel }, nil)
+	err := c.set.Items(t.Context(), contractID, c.caps.Served(), func(mediasource.Root, []mediasource.Item) error { return errContractSentinel }, mediasource.Unread{})
 	if err != errContractSentinel { //nolint:errorlint // the sentinel itself, unwrapped, is the contract
 		t.Errorf("Items = %v, want the yield's error itself", err)
 	}
@@ -268,27 +326,110 @@ func (c *contract) changesFromHead(t *testing.T) {
 	c.lib.Put(roots[len(roots)-1])
 }
 
+// oneIDBothKinds lists native id n under every served kind: each kind's
+// root is its own, read and walked apart.
+func (c *contract) oneIDBothKinds(t *testing.T) {
+	id := c.h.NativeID(7000)
+	put := make([]mediasource.NativeRef, 0, len(c.caps.Served()))
+	for _, k := range c.caps.Served() {
+		ref := mediasource.NativeRef{ID: id, Kind: k}
+		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k)}})
+		put = append(put, ref)
+	}
+	defer func() {
+		for _, ref := range put {
+			c.lib.Remove(ref)
+		}
+	}()
+	w := c.walk(t)
+	for _, ref := range put {
+		want := fmt.Sprintf("Kind %d", ref.Kind)
+		if got, ok := w.roots[ref]; !ok || got.root.Title != want {
+			t.Errorf("Items did not yield %v as %q", ref, want)
+		}
+		r, _, ok, err := c.set.Root(t.Context(), contractID, ref)
+		if err != nil || !ok || r.Title != want {
+			t.Errorf("Root(%v) = %q %v %v, want %q", ref, r.Title, ok, err, want)
+		}
+	}
+}
+
 func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
 	ctx := t.Context()
 	_, tags, folders, _ := c.lib.Snapshot()
 	if c.caps.Tags {
 		c.adapterTags(t, kind, cfg, tags)
 	}
-	if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
-		t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
+	if c.caps.Folders {
+		if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
+			t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
+		}
 	}
-	if err := c.set.Ping(ctx, contractID); err != nil {
-		t.Errorf("Ping = %v, want nil", err)
+	if _, err := c.set.Probe(ctx, contractID); err != nil {
+		t.Errorf("Probe = %v, want nil", err)
 	}
 	ref := c.listed()[0]
-	if c.caps.Rescan {
+	if c.caps.Kinds[ref.Kind].Rescan {
 		if err := c.set.Rescan(ctx, contractID, ref); err != nil {
 			t.Errorf("Rescan = %v, want nil", err)
 		}
 	}
-	if c.caps.Posters {
+	if c.caps.Kinds[ref.Kind].Posters {
 		c.poster(t, ref)
 	}
+}
+
+// freshAdapter runs Root, Rescan and Poster on a new Set, as after a
+// restart, before any Items: each resolves its reference from the id alone.
+// An undecodable reference is Protocol from each, never an absent root,
+// which the change batch would retire.
+func (c *contract) freshAdapter(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
+	fresh := contractSet(t, kind, cfg)
+	if _, err := fresh.Probe(t.Context(), contractID); err != nil {
+		t.Fatalf("Probe = %v", err)
+	}
+	ref := c.listed()[0]
+	for op, a := range c.refAnswers(t, fresh, ref) {
+		if !a.found || a.err != nil {
+			t.Errorf("%s(%v) on a fresh Set = %v %v, want an answer", op, ref, a.found, a.err)
+		}
+	}
+	id, ok := c.h.Undecodable()
+	if !ok {
+		return
+	}
+	for op, a := range c.refAnswers(t, fresh, mediasource.NativeRef{ID: id, Kind: ref.Kind}) {
+		if a.found || cause(a.err) != mediasource.Protocol {
+			t.Errorf("%s(%q) = %v %v, want protocol", op, id, a.found, a.err)
+		}
+	}
+}
+
+type refAnswer struct {
+	err   error
+	found bool
+}
+
+// refAnswers runs Root, and Rescan and Poster where ref's kind has them, on
+// set; a Rescan that succeeds counts as found.
+func (c *contract) refAnswers(t *testing.T, set *mediasource.Set, ref mediasource.NativeRef) map[string]refAnswer {
+	ctx := t.Context()
+	out := map[string]refAnswer{}
+	_, _, found, err := set.Root(ctx, contractID, ref)
+	out["Root"] = refAnswer{err: err, found: found}
+	kc := c.caps.Kinds[ref.Kind]
+	if kc.Rescan {
+		err := set.Rescan(ctx, contractID, ref)
+		out["Rescan"] = refAnswer{err: err, found: err == nil}
+	}
+	if kc.Posters {
+		body, _, found, err := set.Poster(ctx, contractID, ref)
+		if body != nil {
+			_ = body.Close()
+		}
+		out["Poster"] = refAnswer{err: err, found: found}
+	}
+	return out
 }
 
 func (*contract) adapterTags(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config, tags map[mediasource.TagRef]string) {
@@ -319,9 +460,9 @@ func (c *contract) unsupported(t *testing.T) {
 		call func() error
 		has  bool
 	}{
-		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, c.caps.Changes},
-		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Rescan},
-		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Posters},
+		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
+		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
+		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
 	}
 	for name, m := range calls {
 		if !m.has && cause(m.call()) != mediasource.Unsupported {

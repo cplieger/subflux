@@ -1,6 +1,7 @@
 package arr
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/cplieger/arrapi/v3"
@@ -19,14 +20,15 @@ func External(id int) uint64 {
 	return uint64(id)
 }
 
-// ID is the arr id ref names under kind: false for another kind or an id
-// that is not a positive canonical decimal, which no arr root has.
-func ID(ref mediasource.NativeRef, kind media.Kind) (int, bool) {
+// ID is the arr id ref names under kind. Another kind, or an id that is not
+// a positive canonical decimal, is Protocol: no arr root has it, and an
+// absent answer would read as a deletion.
+func ID(ref mediasource.NativeRef, kind media.Kind) (int, error) {
 	id, err := strconv.Atoi(string(ref.ID))
 	if ref.Kind != kind || err != nil || id < 1 || Native(id) != ref.ID {
-		return 0, false
+		return 0, &mediasource.SourceError{Cause: mediasource.Protocol, Err: fmt.Errorf("root %q of kind %d is not an arr id of kind %d", string(ref.ID), ref.Kind, kind)}
 	}
-	return id, true
+	return id, nil
 }
 
 // Tags keys every tag by its decimal id; the Set matches its labels.

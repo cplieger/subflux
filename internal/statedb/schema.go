@@ -21,7 +21,7 @@ type tables struct {
 	auth   *authTables
 }
 
-// coreTables is namespace core: tables 0x01 to 0x18 with their indexes,
+// coreTables is namespace core: tables 0x01 to 0x19 with their indexes,
 // counter and cascades.
 type coreTables struct {
 	activation   *bolttable.Table[constKey, activationRow]
@@ -48,6 +48,7 @@ type coreTables struct {
 	noResults    *bolttable.Table[noResultKey, noResultRow]
 	rootEvidence *bolttable.Table[rootRef, evidenceRow]
 	counts       *bolttable.Table[media.RootKey, countsRow]
+	scopes       *bolttable.Table[media.SourceID, scopeRow]
 
 	unidentified *bolttable.Index[itemRef, sightingRow]
 	byPath       *bolttable.Index[InstanceID, instanceRow]
@@ -89,15 +90,16 @@ const (
 	pNoResults    byte = 0x16
 	pRootEvidence byte = 0x17
 	pCounts       byte = 0x18
+	pScopes       byte = 0x19
 )
 
 // The value codecs' own versions; a row struct change bumps its constant.
 var (
 	activationCodec  = rowCodec[activationRow, *activationRow]{version: 1}
-	passCodec        = rowCodec[passRow, *passRow]{version: 1}
-	cursorCodec      = rowCodec[cursorRow, *cursorRow]{version: 1}
-	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(1)}
-	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(1)}
+	passCodec        = rowCodec[passRow, *passRow]{version: 2}
+	cursorCodec      = rowCodec[cursorRow, *cursorRow]{version: 2}
+	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(2)}
+	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(2)}
 	stampCodec       = rowCodec[stampRow, *stampRow]{version: 1}
 	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 1}
 	itemCodec        = rowCodec[itemRow, *itemRow]{version: 1}
@@ -117,6 +119,7 @@ var (
 	noResultCodec    = rowCodec[noResultRow, *noResultRow]{version: 1}
 	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 1}
 	countsCodec      = rowCodec[countsRow, *countsRow]{version: taggedVersion(1)}
+	scopeCodec       = rowCodec[scopeRow, *scopeRow]{version: 1}
 	downloadSeqCodec bolttable.Uint64Key
 )
 
@@ -185,6 +188,7 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 		noResults:    define(&d, ns, pNoResults, "no_results", noResultKeys, noResultCodec, silent),
 		rootEvidence: define(&d, ns, pRootEvidence, "root_evidence", rootRefKeys, evidenceCodec, silent),
 		counts:       define(&d, ns, pCounts, "counts", rootKeys, countsCodec, silent),
+		scopes:       define(&d, ns, pScopes, "scopes", sourceKeys, scopeCodec, silent),
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}

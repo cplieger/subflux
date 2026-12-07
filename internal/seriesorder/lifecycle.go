@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -70,6 +71,19 @@ type titleKey struct {
 type titleMemo struct {
 	until time.Time
 	set   *mediasource.TitleSet
+}
+
+// Forget drops src's per-root memos and warning streaks, for a source
+// whose scope bumped: its native roots may now be another instance's. Call
+// it once the source's older scan has stopped joining.
+func (s *Service) Forget(src media.SourceID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id := range s.roots {
+		if id.src == src {
+			delete(s.roots, id)
+		}
+	}
 }
 
 func (s *Service) with(id rootID, f func(*rootState)) {

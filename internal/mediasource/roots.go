@@ -34,7 +34,8 @@ func (c *rootCache) load() ([]string, bool) {
 }
 
 // MediaRoots answers, deduped and sorted, each source's mapping targets, or
-// for an unmapped source its last successful root folders. An empty cache
+// for an unmapped source its last successful root folders, none once its
+// probe answers no Folders. An empty cache
 // is filled once per Set on a context no caller cancels, bounded by
 // rootFoldersWait and ended by Close; each caller waits for it at most
 // until its own deadline. A closed Set starts no fill.
@@ -48,6 +49,9 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 			for _, pm := range src.cfg.PathMappings {
 				out = append(out, pm.To)
 			}
+			continue
+		}
+		if lostFolders(src) {
 			continue
 		}
 		if last, ok := src.roots.load(); ok {
@@ -70,6 +74,34 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 	return sortedSet(out)
 }
 
+// lostFolders reports that src has no mappings and its last good probe
+// lists no folders, so its folders are unknown.
+func lostFolders(src *source) bool {
+	snap := src.probe.snapshot()
+	return len(src.cfg.PathMappings) == 0 && snap.Probed && !snap.Probe.Capabilities.Folders
+}
+
+// Unserved answers the condition a read of id does not end, for the
+// source:<id> alert: a source with no mappings whose probe lists no
+// folders, so the writer knows none of its roots, or an explicit exclude
+// list on a source whose probe lists no tags, so no root of it is read.
+// Nil otherwise, before a good probe, and for an unknown id.
+func (s *Set) Unserved(id media.SourceID) *SourceError {
+	src, ok := s.byID[id]
+	if !ok {
+		return nil
+	}
+	if lostFolders(src) {
+		return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
+			Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
+		}}
+	}
+	if snap := src.probe.snapshot(); snap.Probed {
+		return s.lostTags(src, &snap.Probe.Capabilities, "Tags")
+	}
+	return nil
+}
+
 // startFill starts src's one fill unless it started already, and answers
 // the channel closed at its end; nil when the Set closed before any fill.
 func (s *Set) startFill(ctx context.Context, src *source) chan struct{} {
@@ -83,7 +115,7 @@ func (s *Set) startFill(ctx context.Context, src *source) chan struct{} {
 	done := make(chan struct{})
 	fillCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rootFoldersWait)
 	src.roots.fill, src.roots.cancel = done, cancel
-	s.fills.Go(func() {
+	s.work.Go(func() {
 		defer close(done)
 		defer cancel()
 		if _, err := s.RootFolders(fillCtx, src.id); err != nil && !s.isClosed() {
@@ -93,11 +125,13 @@ func (s *Set) startFill(ctx context.Context, src *source) chan struct{} {
 	return done
 }
 
-// Close ends the root-folder fills the Set runs and returns once each has
-// returned; after it MediaRoots answers only what the Set already holds.
+// Close ends the probes, root-folder fills and subscriptions the Set runs
+// and returns once each has returned; after it MediaRoots answers only what
+// the Set already holds and no probe answer is published.
 func (s *Set) Close() {
 	s.lifeMu.Lock()
 	s.closed = true
+	s.cancel()
 	for _, src := range s.byID {
 		src.roots.mu.Lock()
 		if src.roots.cancel != nil {
@@ -105,8 +139,12 @@ func (s *Set) Close() {
 		}
 		src.roots.mu.Unlock()
 	}
+	for _, sub := range s.subs {
+		sub.stop()
+	}
+	s.subs = nil
 	s.lifeMu.Unlock()
-	s.fills.Wait()
+	s.work.Wait()
 }
 
 func (s *Set) isClosed() bool {
@@ -120,24 +158,74 @@ func sortedSet(s []string) []string {
 	return slices.Compact(s)
 }
 
-// Inherit copies prev's root-folder and tag caches into each entry whose
-// Config equals prev's entry with that ID outside the fields its kind's
-// schema marks Secret, so an edit elsewhere, or of a key alone, keeps a
-// source's roots while it is down. App calls it before publishing a rebuilt
-// Set; a nil prev is a no-op.
-func (s *Set) Inherit(prev *Set) {
+// heldCaches are a rekeyed entry's inherited caches, kept back until the
+// source's first good probe shows which instance the new connection reaches.
+type heldCaches struct {
+	instance string
+	roots    []string
+	tags     tagCache
+	rootsOK  bool
+}
+
+// settleHeld serves the held caches if instance is the non-empty one they
+// were read from, else drops them; src.probe.mu is held.
+func (src *source) settleHeld(instance string) {
+	h := src.held
+	src.held = nil
+	if h == nil || instance == "" || instance != h.instance {
+		return
+	}
+	if h.rootsOK {
+		src.roots.store(h.roots)
+	}
+	src.tags.inherit(&h.tags)
+}
+
+// Inherit copies prev's last good probe, root-folder and tag caches into
+// each entry not in bumped whose edit from prev's entry with that ID is
+// EntrySame or EntryCosmetic. An EntryRekeyed entry's caches are held
+// until its first good probe answers the non-empty Instance prev's last
+// probe answered, since a new credential or address may reach another
+// instance. App calls it before publishing a rebuilt Set; nil prev no-ops.
+func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 	if prev == nil {
 		return
 	}
 	for id, src := range s.byID {
 		old, ok := prev.byID[id]
-		if !ok || compareEntry(src.schema, &old.cfg, &src.cfg) == EntryChanged {
+		if !ok || slices.Contains(bumped, id) {
 			continue
 		}
-		if last, ok := old.roots.load(); ok {
-			src.roots.store(last)
+		switch compareEntry(src.schema, &old.cfg, &src.cfg) {
+		case EntryChanged:
+		case EntryRekeyed:
+			src.hold(old)
+		case EntrySame, EntryCosmetic:
+			if last, ok := old.roots.load(); ok {
+				src.roots.store(last)
+			}
+			src.tags.inherit(&old.tags)
+			src.probe.inherit(&old.probe)
+			s.notify(id)
 		}
-		src.tags.inherit(&old.tags)
+	}
+}
+
+// hold keeps old's caches back for src's first good probe to judge, or
+// judges them at once when that probe already answered.
+func (src *source) hold(old *source) {
+	was := old.probe.snapshot()
+	if !was.Probed || was.Probe.Instance == "" {
+		return
+	}
+	h := &heldCaches{instance: was.Probe.Instance}
+	h.roots, h.rootsOK = old.roots.load()
+	h.tags.inherit(&old.tags)
+	src.probe.mu.Lock()
+	defer src.probe.mu.Unlock()
+	src.held = h
+	if src.probe.snap.Probed {
+		src.settleHeld(src.probe.snap.Probe.Instance)
 	}
 }
 
@@ -161,11 +249,12 @@ func valuesDiffer(schema formschema.Schema, a, b formschema.Values, counts func(
 // by, an unmatched path passing through. A path breaking the path rule, or
 // one aliasing a mapped path, is Protocol; an unknown source UnknownSource.
 func (s *Set) LocalPath(src media.SourceID, remote string) (string, error) {
-	a, err := s.call(src, "LocalPath", nil)
-	if err != nil {
-		return "", err
+	known, ok := s.byID[src]
+	if !ok {
+		return "", &SourceError{Source: src, Op: "LocalPath", Cause: UnknownSource}
 	}
-	local, err := a.src.m.Map(remote)
+	a := &answer{src: known, log: s.log, op: "LocalPath"}
+	local, err := known.m.Map(remote)
 	if err != nil {
 		return "", a.refuse("folder %q %w", quote(remote), err)
 	}

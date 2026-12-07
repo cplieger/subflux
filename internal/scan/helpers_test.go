@@ -85,7 +85,12 @@ func (a *adapter) record(c call) {
 	a.calls = append(a.calls, c)
 }
 
-func (a *adapter) Items(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
+// bothKinds is every kind a test's Fake may hold.
+var bothKinds = []media.Kind{media.Episode, media.Movie}
+
+// Items hands the walk to the items hook, which sees no kinds, else to the
+// Fake.
+func (a *adapter) Items(ctx context.Context, kinds []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
 	a.record(call{op: "Items"})
 	defer a.enter()()
 	a.mu.Lock()
@@ -94,7 +99,7 @@ func (a *adapter) Items(ctx context.Context, y func(mediasource.Root, []mediasou
 	if f != nil {
 		return f(ctx, y, u)
 	}
-	return a.Fake.Items(ctx, y, u)
+	return a.Fake.Items(ctx, kinds, y, u)
 }
 
 func (a *adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
@@ -172,17 +177,18 @@ type store struct {
 }
 
 type finish struct {
+	// cursor is the cursor the store holds after the pass, nil when none.
 	cursor   []byte
 	keep     []mediasource.NativeRef
 	complete bool
 }
 
-func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (mediasource.Cursor, bool, error) {
+func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (statedb.StoredCursor, bool, error) {
 	s.mu.Lock()
 	err := s.cursorErr
 	s.mu.Unlock()
 	if err != nil {
-		return mediasource.Cursor{}, false, err
+		return statedb.StoredCursor{}, false, err
 	}
 	return s.Store.SourceCursor(ctx, id)
 }
@@ -197,16 +203,27 @@ func (s *store) ObserveItems(ctx context.Context, id media.SourceID, p statedb.P
 	return s.Store.ObserveItems(ctx, id, p, r, items)
 }
 
-func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, next mediasource.Cursor, keep []mediasource.NativeRef) ([]media.SourceID, error) {
-	b, _ := next.MarshalBinary()
+func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error) {
 	s.mu.Lock()
-	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(keep)})
 	err := s.finishErr
 	s.mu.Unlock()
-	if err != nil && complete {
-		return nil, err
+	var out []media.SourceID
+	if err == nil || !complete {
+		out, err = s.Store.FinishPass(ctx, id, p, complete, end)
 	}
-	return s.Store.FinishPass(ctx, id, p, complete, next, keep)
+	s.record(ctx, id, complete, end.Keep)
+	return out, err
+}
+
+// record notes one finished pass with the cursor the store holds after it.
+func (s *store) record(ctx context.Context, id media.SourceID, complete bool, keep []mediasource.NativeRef) {
+	var b []byte
+	if c, ok, err := s.Store.SourceCursor(ctx, id); err == nil && ok {
+		b, _ = c.Cursor.MarshalBinary()
+	}
+	s.mu.Lock()
+	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(keep)})
+	s.mu.Unlock()
 }
 
 func (s *store) fault(cursor, observe error) {
@@ -241,8 +258,15 @@ type rig struct {
 	scanner *scan.Scanner
 	set     *mediasource.Set
 	stop    func()
-	policy  language.Policy
-	sched   mediasource.Schedule
+	// bumped is the Scanner's Deps.Bumped.
+	bumped func(context.Context, media.SourceID)
+	policy language.Policy
+	sched  mediasource.Schedule
+}
+
+// deps is the Scanner's Deps over the rig.
+func (r *rig) deps() scan.Deps {
+	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped}
 }
 
 // newRig builds the rig over caps and sched; start runs it.
@@ -259,6 +283,10 @@ func excluding(labels ...string) option {
 	return func(c *rigConfig) { c.cfg.ExcludeTags = labels }
 }
 
+func mappedTo(to string) option {
+	return func(c *rigConfig) { c.cfg.PathMappings = []mediasource.PathMapping{{From: "/movies", To: to}} }
+}
+
 func joinedBy(j mediasource.OrderJoin) option {
 	return func(c *rigConfig) { c.orders = j }
 }
@@ -267,7 +295,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	t.Helper()
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
-	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
+	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
 	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}}
 	for _, o := range opts {
 		o(&rc)
@@ -299,7 +327,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	}
 	r.set = set
 	r.status = &statusHook{Store: r.jobs}
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: sched}, set)
+	r.scanner = scan.New(r.deps(), set)
 	return r
 }
 
@@ -357,7 +385,7 @@ func newAdapter(lib *sourcetest.Library, caps mediasource.Capabilities) *adapter
 func (r *rig) restart(t *testing.T) {
 	t.Helper()
 	r.stop()
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched}, r.set)
+	r.scanner = scan.New(r.deps(), r.set)
 	r.start(t)
 }
 
@@ -444,15 +472,19 @@ func (r *rig) stored(t *testing.T) []byte {
 	if !ok {
 		return nil
 	}
-	b, _ := c.MarshalBinary()
+	b, _ := c.Cursor.MarshalBinary()
 	return b
 }
 
-// storeCursor completes one empty batch pass storing the Fake's head, as an
-// earlier run of the loop would have.
+// storeCursor completes one empty batch pass storing the Fake's head over
+// its probe's cursor kinds, as an earlier run of the loop would have.
 func (r *rig) storeCursor(t *testing.T) []byte {
 	t.Helper()
 	_, c, err := r.ad.Fake.Changes(t.Context(), mediasource.Cursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, err := r.ad.Probe(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +492,7 @@ func (r *rig) storeCursor(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, c, nil); err != nil {
+	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, pr.Instance, pr.Capabilities.CursorKinds())}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := c.MarshalBinary()
@@ -480,7 +512,7 @@ func (r *rig) observeOther(t *testing.T, roots ...sourcetest.LibRoot) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.Store.FinishPass(t.Context(), other, p, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.db.Store.FinishPass(t.Context(), other, p, true, statedb.PassEnd{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -577,6 +609,6 @@ func unreachable(msg string) *mediasource.SourceError {
 	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%s", msg)}
 }
 
-var movieCaps = mediasource.Capabilities{Kinds: []media.Kind{media.Movie}, Changes: true}
+var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}
 
 func sameBytes(a, b []byte) bool { return bytes.Equal(a, b) }

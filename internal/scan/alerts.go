@@ -11,13 +11,15 @@ import (
 
 // errNoVerdict ends a tick that says nothing about the source's health: a
 // cancelled or cut pass, a job that could not be recorded, a source the Set
-// no longer holds. It leaves source:<id> as it was.
+// no longer holds or whose first probe has not ended. It leaves
+// source:<id> as it was.
 var errNoVerdict = errors.New("scan: the tick reached no verdict")
 
 // reconcileSource sets source:<id> after a tick: raised while the tick ended
 // on a *SourceError other than Expired, while the latest whole pass failed
-// on one and none has completed since, or while a root waits in the retry
-// set. A tick ending on a storage error or a cancel neither raises nor
+// on one and none has completed since, while a root waits in the retry
+// set, or while the last tick's snapshot showed a setting the source no
+// longer serves. A tick ending on a storage error or a cancel neither raises nor
 // clears it.
 func (l *loop) reconcileSource(tickErr error) {
 	var cause *mediasource.SourceError
@@ -35,6 +37,9 @@ func (l *loop) reconcileSource(tickErr error) {
 	}
 	if cause == nil {
 		cause = l.latestRetryErr()
+	}
+	if cause == nil {
+		cause = l.unserved
 	}
 	text := ""
 	if cause != nil {
@@ -58,10 +63,13 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 }
 
 // sourceWords is source:<id>'s one line: the source, the cause in words and
-// the failing request.
+// the failing request, or a refusal's own line.
 func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 	if ae, ok := errors.AsType[*mediasource.AliasedPathError](se); ok {
 		return string(src) + " reports " + ae.Path + " under " + ae.To + ", which a mapping already serves: map that folder too or remove the overlap"
+	}
+	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
+		return ue.Text
 	}
 	if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); ok {
 		return string(src) + " lists " + ae.Title + " in another episode order, and its aired order cannot be read now: " + ae.Err.Error()

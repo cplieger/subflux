@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"go.yaml.in/yaml/v4"
@@ -63,11 +64,11 @@ func TestMediaRootsInheritedAcrossRebuild(t *testing.T) {
 		t.Fatalf("first Set roots %q, want [/tv]", got)
 	}
 	next := rebuild(t, &script{caps: allCaps, folders: failingFolders}, cfg)
-	next.Inherit(prev)
+	next.Inherit(prev, nil)
 	if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 		t.Errorf("rebuilt Set roots %q with RootFolders failing, want the inherited [/tv]", got)
 	}
-	next.Inherit(nil)
+	next.Inherit(nil, nil)
 }
 
 func TestMediaRootsCoalescedFill(t *testing.T) {
@@ -111,30 +112,37 @@ func TestMediaRootsCoalescedFill(t *testing.T) {
 	})
 }
 
+// instanced answers a good probe of allCaps naming instance.
+func instanced(instance string) func(context.Context) (mediasource.Probe, error) {
+	return func(context.Context) (mediasource.Probe, error) {
+		return mediasource.Probe{Version: "1", Instance: instance, Capabilities: allCaps}, nil
+	}
+}
+
 func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1"), ExcludeTags: []string{"no-subflux"}}
-	up := &script{caps: allCaps, folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {
+	up := &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 		return map[mediasource.TagRef]string{"1": "no-subflux"}, nil
 	}}
 	prev := rebuild(t, up, cfg)
-	if err := prev.Items(t.Context(), "src", (&walkLog{}).yield, (&walkLog{}).report); err != nil {
+	if err := prev.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, (&walkLog{}).reports()); err != nil {
 		t.Fatal(err)
 	}
 	if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 		t.Fatalf("roots %q, want [/tv]", got)
 	}
-	down := func() *script {
-		return &script{caps: allCaps, folders: failingFolders, tags: func(context.Context) (map[mediasource.TagRef]string, error) {
+	down := func(instance string) *script {
+		return &script{caps: allCaps, answer: instanced(instance), folders: failingFolders, tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 			return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
 		}, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 			return mediasource.Root{Native: series("1")}, nil, true, nil
 		}}
 	}
-	t.Run("an api_key edit keeps both caches", func(t *testing.T) {
-		rekeyed := cfg
-		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
-		next := rebuild(t, down(), rekeyed)
-		next.Inherit(prev)
+	rekeyed := cfg
+	rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+	t.Run("an api_key edit answering the same instance keeps both caches", func(t *testing.T) {
+		next := rebuild(t, down("i1"), rekeyed)
+		next.Inherit(prev, nil)
 		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots %q, want the inherited [/tv]", got)
 		}
@@ -142,16 +150,48 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 			t.Errorf("Root = %v, want the inherited tag cache to answer", err)
 		}
 	})
-	t.Run("a url edit drops both", func(t *testing.T) {
-		moved := cfg
-		moved.Values = arrValues(t, "http://sonarr-2:8989", "k1")
-		next := rebuild(t, down(), moved)
-		next.Inherit(prev)
+	for name, instance := range map[string]string{"another instance": "i2", "no instance": ""} {
+		t.Run("an api_key edit answering "+name+" drops both", func(t *testing.T) {
+			next := rebuild(t, down(instance), rekeyed)
+			next.Inherit(prev, nil)
+			if got := next.MediaRoots(t.Context()); len(got) != 0 {
+				t.Errorf("roots %q, want none: the re-probe proved no continuity", got)
+			}
+			if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
+				t.Error("Root = nil, want the failed tag read: the caches were not proven the instance's")
+			}
+		})
+	}
+	t.Run("a rekeyed entry probed before Inherit is judged at once", func(t *testing.T) {
+		next := rebuild(t, down("i1"), rekeyed)
+		if _, err := next.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		next.Inherit(prev, nil)
+		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+			t.Errorf("roots %q, want the inherited [/tv]", got)
+		}
+	})
+	t.Run("a bumped key edit drops both", func(t *testing.T) {
+		next := rebuild(t, down("i1"), rekeyed)
+		next.Inherit(prev, []media.SourceID{"src"})
 		if got := next.MediaRoots(t.Context()); len(got) != 0 {
-			t.Errorf("roots %q, want none: another url may name another instance", got)
+			t.Errorf("roots %q, want none: a bumped scope proves no continuity", got)
 		}
 		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
-			t.Error("Root = nil, want the failed tag read: the tag cache is not inherited across a url edit")
+			t.Error("Root = nil, want the failed tag read: a bumped entry inherits no tag cache")
+		}
+	})
+	t.Run("a scope field edit drops both", func(t *testing.T) {
+		moved := cfg
+		moved.ExcludeTags = []string{"no-subflux", "kids"}
+		next := rebuild(t, down("i1"), moved)
+		next.Inherit(prev, nil)
+		if got := next.MediaRoots(t.Context()); len(got) != 0 {
+			t.Errorf("roots %q, want none: a scope field may select other data", got)
+		}
+		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
+			t.Error("Root = nil, want the failed tag read: the tag cache is not inherited across a scope edit")
 		}
 	})
 }
@@ -262,4 +302,57 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 	if got := mapped.MediaRoots(t.Context()); !slices.Equal(got, []string{"/media/tv"}) {
 		t.Errorf("a closed Set's mapped roots %q, want [/media/tv]", got)
 	}
+}
+
+func TestMediaRootsWithoutFolders(t *testing.T) {
+	bare := mediasource.Capabilities{Kinds: allCaps.Kinds}
+	kinds := []mediasource.AdapterKind{
+		scriptKind("bare", &script{caps: bare, folders: folders("/tv")}),
+		scriptKind("full", &script{caps: allCaps, folders: folders("/films")}),
+	}
+	cfgs := []mediasource.Config{
+		{ID: "unmapped", Type: "bare"},
+		{ID: "mapped", Type: "bare", PathMappings: []mediasource.PathMapping{{From: "/x", To: "/anime"}}},
+		{ID: "full", Type: "full"},
+	}
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(set.Close)
+	if _, err := set.Probe(t.Context(), "unmapped"); err != nil {
+		t.Fatal(err)
+	}
+	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/anime", "/films"}) {
+		t.Errorf("MediaRoots = %q, want [/anime /films]: an unmapped source listing no folders contributes none", got)
+	}
+}
+
+// An edit to another source rebuilds every adapter; an entry it left alone
+// keeps its last good probe while it is down.
+func TestInheritKeepsLastGoodProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+		prev := rebuild(t, &script{caps: allCaps, answer: instanced("i1")}, cfg)
+		defer prev.Close()
+		synctest.Wait()
+		down := &script{caps: allCaps, probe: func(context.Context) error {
+			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
+		}}
+		next := rebuild(t, down, cfg)
+		defer next.Close()
+		next.Inherit(prev, nil)
+		synctest.Wait()
+		snap, err := next.Snapshot("src")
+		if err != nil || !snap.Probed || snap.Probe.Instance != "i1" || causeOf(t, snap.Err) != mediasource.Unreachable {
+			t.Errorf("snapshot of the untouched entry = %+v %v, want the inherited probe of i1 with the new probe's error", snap, err)
+		}
+		bumped := rebuild(t, down, cfg)
+		defer bumped.Close()
+		bumped.Inherit(prev, []media.SourceID{"src"})
+		synctest.Wait()
+		if snap, _ := bumped.Snapshot("src"); snap.Probed {
+			t.Errorf("snapshot of a bumped entry = %+v, want unprobed", snap)
+		}
+	})
 }

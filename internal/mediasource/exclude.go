@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// defaultExcludeTag applies when an entry has no exclude_tags key.
+// defaultExcludeTag applies when an entry names no exclude_tags, on a
+// source that lists tags.
 const defaultExcludeTag = "no-subflux"
 
 // tagCache is a source's resolved exclusion set: refreshed by every Items
@@ -55,23 +56,19 @@ func labelSet(labels []string) map[string]struct{} {
 	return set
 }
 
-func hasConfiguredLabel(labels map[string]struct{}) bool {
-	for l := range labels {
-		if l != defaultExcludeTag {
-			return true
-		}
-	}
-	return false
-}
-
 // exclusions resolves the source's exclude labels to the tag ids they name,
 // before the call reads any item: fresh for a whole pass, else reusing an
 // answer under tagCacheMaxAge old. A failed tag read fails the call, so no
-// excluded item is ever reported unmarked. A source without Tags, or an
-// entry listing no labels, excludes nothing.
+// excluded item is ever reported unmarked. An entry listing no labels, or
+// one naming none on a source without Tags, excludes nothing; an explicit
+// list on a source without Tags is Unsupported, so what the user excluded
+// is never read.
 func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef]struct{}, error) {
 	src := a.src
-	if len(src.labels) == 0 || !src.caps.Tags {
+	if se := s.lostTags(src, &a.caps, a.op); se != nil {
+		return nil, se
+	}
+	if len(src.labels) == 0 || !a.caps.Tags {
 		return nil, nil
 	}
 	if !fresh {
@@ -83,6 +80,7 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}
+	a.note(nil)
 	excluded := map[TagRef]struct{}{}
 	matched := map[string]bool{}
 	for ref, label := range tags {
@@ -97,6 +95,17 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 	}
 	src.tags.store(time.Now(), excluded)
 	return excluded, nil
+}
+
+// lostTags is the Unsupported refusal of an explicit exclude list on a
+// source whose probe caps declare no Tags, under op; nil otherwise.
+func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError {
+	if caps.Tags || !src.explicit || len(src.labels) == 0 {
+		return nil
+	}
+	return &SourceError{Source: src.id, Op: op, Cause: Unsupported, Err: &UnservedSettingError{
+		Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
+	}}
 }
 
 // warnUnmatched logs, once per whole pass, the configured labels that name

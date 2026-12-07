@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/radarr"
@@ -28,6 +29,7 @@ func TestContract(t *testing.T) { sourcetest.Contract(t, &harness{}) }
 type harness struct {
 	srv    *arrtest.Server
 	lib    *sourcetest.Library
+	url    string
 	dated  map[uint64]time.Time
 	movie  map[string]any
 	record map[string]any
@@ -38,6 +40,9 @@ func (*harness) Kind() mediasource.AdapterKind { return radarr.Kind }
 
 func (h *harness) Requests() int                     { return len(h.srv.Requests()) }
 func (*harness) NativeID(n int) mediasource.NativeID { return mediasource.NativeID(itoa(n)) }
+
+// Undecodable is a legal NativeID that is no canonical decimal movie id.
+func (*harness) Undecodable() (mediasource.NativeID, bool) { return "07", true }
 
 func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Config {
 	h.srv, h.lib, h.dated = arrtest.Load(t, dir), lib, map[uint64]time.Time{}
@@ -54,8 +59,17 @@ func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Confi
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write([]byte("\xff\xd8\xff\xe0"))
 	})
-	return arrtest.Config(t, "Radarr", h.srv.Start(t), "")
+	h.url = h.srv.Start(t)
+	return arrtest.Config(t, "Radarr", h.url, "")
 }
+
+func (h *harness) Rotate(t testing.TB, _ mediasource.Config) mediasource.Config {
+	h.srv.RequireKey(arrtest.RotatedKey)
+	return arrtest.RotatedConfig(t, "Radarr", h.url)
+}
+
+// Orders is false: movies have no episode order.
+func (*harness) Orders(media.Kind) bool { return false }
 
 func (*harness) Refuse(t testing.TB) mediasource.Config {
 	srv := arrtest.Load(t, dir)

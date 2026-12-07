@@ -13,9 +13,28 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
 
-// Capabilities are Episode roots, Changes, Rescan, Tags and Posters.
-func (*Adapter) Capabilities() mediasource.Capabilities {
-	return mediasource.Capabilities{Kinds: []media.Kind{media.Episode}, Changes: true, Rescan: true, Tags: true, Posters: true}
+// capabilities are Episode roots with Changes, Rescan and Posters, listed
+// in one read, Orders where the engine lists series orders, and Tags and
+// Folders.
+func capabilities(f arrsonarr.Features) mediasource.Capabilities {
+	return mediasource.Capabilities{
+		Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {
+			Changes: true, Rescan: true, Posters: true, Orders: f.SeriesOrders, Listing: mediasource.ListConsistent,
+		}},
+		Tags: true, Folders: true,
+	}
+}
+
+// Probe is arrapi's Info: a fresh detection, which fails for another
+// application or an unreadable API. Sonarr reports no stable instance id,
+// so Instance is "".
+func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
+	info, err := a.c.Info(ctx)
+	if err != nil {
+		return mediasource.Probe{}, arr.Classify(err)
+	}
+	a.version.Note(a.log, info.Version, info.API)
+	return mediasource.Probe{Version: info.Version, Capabilities: capabilities(info.Features)}, nil
 }
 
 // Items reads the series list, then each series' episodes, in list order,
@@ -23,7 +42,7 @@ func (*Adapter) Capabilities() mediasource.Capabilities {
 // series list fails the call; a failed episode read reports that series to
 // unread and the walk goes on, except a server change, which fails the call
 // so no item read from another version is yielded.
-func (a *Adapter) Items(ctx context.Context, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
 	p, err := a.c.Pin(ctx)
 	if err != nil {
 		return arr.Classify(err)
@@ -43,7 +62,7 @@ func (a *Adapter) Items(ctx context.Context, yield func(mediasource.Root, []medi
 		case ctx.Err() != nil || errors.As(err, new(*arrapi.ServerChangedError)):
 			return arr.Classify(err)
 		default:
-			if uerr := unread(mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode}, arr.Classify(err)); uerr != nil {
+			if uerr := unread.Root(mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode}, arr.Classify(err)); uerr != nil {
 				return uerr
 			}
 		}
@@ -54,9 +73,9 @@ func (a *Adapter) Items(ctx context.Context, yield func(mediasource.Root, []medi
 // Root reads one series and its episodes fresh through one pinned server
 // version; a series the server answers absent is false.
 func (a *Adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return mediasource.Root{}, nil, false, nil
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return mediasource.Root{}, nil, false, err
 	}
 	p, err := a.c.Pin(ctx)
 	if err != nil {
@@ -121,22 +140,11 @@ func (a *Adapter) RootFolders(ctx context.Context) ([]string, error) {
 	return arr.RootFolders(folders), nil
 }
 
-// Ping is arrapi's Info: a fresh detection, which fails for another
-// application or an unreadable API.
-func (a *Adapter) Ping(ctx context.Context) error {
-	info, err := a.c.Info(ctx)
-	if err != nil {
-		return arr.Classify(err)
-	}
-	a.version.Note(a.log, info.Version, info.API)
-	return nil
-}
-
 // Rescan queues RescanSeries, which arrapi sends at most once.
 func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return &mediasource.SourceError{Cause: mediasource.NotFound, Err: errNoSeries}
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return err
 	}
 	if err := a.c.RescanSeries(ctx, id); err != nil {
 		return arr.Classify(err)
@@ -147,9 +155,9 @@ func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 // Poster fetches the URL MediaCoverURL builds for poster.jpg through
 // arr.Poster.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
-	id, ok := arr.ID(ref, media.Episode)
-	if !ok {
-		return nil, "", false, nil
+	id, err := arr.ID(ref, media.Episode)
+	if err != nil {
+		return nil, "", false, err
 	}
 	u, err := a.c.MediaCoverURL(ctx, id, "poster.jpg")
 	if err != nil {
@@ -157,8 +165,6 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	}
 	return a.poster.Fetch(ctx, u, a.v.APIKey)
 }
-
-var errNoSeries = errors.New("no such series")
 
 // root maps a series.
 func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
