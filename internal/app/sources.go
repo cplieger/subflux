@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -373,7 +372,7 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 			return b, nil
 		case ctx.Err() != nil:
 			return false, ctx.Err()
-		case !errors.Is(err, bolttable.ErrCommit):
+		case !errors.Is(err, statedb.ErrCommit):
 			m.log.Error("media sources: cannot judge the source's scope; it restarts under a new one", "source", cfg.ID, "err", err)
 			return true, nil
 		}

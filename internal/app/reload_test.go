@@ -12,7 +12,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -22,7 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
-var errStoreDown = fmt.Errorf("%w: disk full", bolttable.ErrCommit)
+var errStoreDown = fmt.Errorf("%w: disk full", statedb.ErrCommit)
 
 // flakyScopes fails its first fails reconciles.
 type flakyScopes struct {
