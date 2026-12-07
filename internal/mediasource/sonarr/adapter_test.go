@@ -517,3 +517,40 @@ func TestRoot404False(t *testing.T) {
 		}
 	})
 }
+
+// TestProbeOfDamagedStatus: a status answer cut short or over the cap is
+// Sonarr answering badly, while a web page there is a wrong address.
+func TestProbeOfDamagedStatus(t *testing.T) {
+	cases := []struct {
+		name  string
+		ctype string
+		body  string
+		want  mediasource.Cause
+	}{
+		{"cut json", "application/json", `{"appName":"Sonarr","vers`, mediasource.Protocol},
+		{"over the cap", "application/json", `{"appName":"` + strings.Repeat("x", 4<<20) + `"}`, mediasource.Protocol},
+		{"a web page", "text/html", `<!doctype html><title>Login</title>`, mediasource.NotFound},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := arrtest.Load(t, v5Dir)
+			srv.Handle("/api/v5/system/status", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", c.ctype)
+				_, _ = io.WriteString(w, c.body)
+			})
+			a, _ := adapter(t, srv, "")
+			_, err := a.Probe(t.Context())
+			if causeOf(err) != c.want {
+				t.Errorf("Probe = %v, want %v", err, c.want)
+			}
+			if advises := strings.Contains(err.Error(), "base path"); advises != (c.want == mediasource.NotFound) {
+				t.Errorf("Probe = %q: advises the base path %v, want %v", err, advises, !advises)
+			}
+			cfg := arrtest.Config(t, "Sonarr", base, "")
+			_, err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
+			if causeOf(err) != c.want {
+				t.Errorf("ProbeEntry = %v, want %v", err, c.want)
+			}
+		})
+	}
+}
