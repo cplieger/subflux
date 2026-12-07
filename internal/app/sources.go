@@ -105,11 +105,11 @@ func newLiveSources(refresh *mediarefresh.Refresher, d mediawrite.Deps) *liveSou
 	return l
 }
 
-// publish makes set live, then hands it to the refresher, restarting the
-// sinks of restart, and has the writer probe its roots. The feed position
-// is read before set goes live, so a new sink rescans every root its
-// source writes; a failed read starts new sinks at the head, losing only
-// rescans the source's next scan recovers.
+// publish hands set to the refresher, whose sinks of removed sources and
+// of restart have returned before set goes live, then makes set live and
+// has the writer probe its roots. The feed position is read first, so a
+// new sink rescans every root its source writes; a failed read starts new
+// sinks at the head, losing only rescans the source's next scan recovers.
 func (l *liveSources) publish(ctx context.Context, set *mediasource.Set, restart []media.SourceID) {
 	var at mediarefresh.Position
 	if d, err := l.store.Since(ctx, [16]byte{}, 0); err == nil {
@@ -117,8 +117,8 @@ func (l *liveSources) publish(ctx context.Context, set *mediasource.Set, restart
 	} else if ctx.Err() == nil {
 		l.log.Warn("media sources: cannot read the change feed position; new sources' rescans start from the next write", "err", err)
 	}
-	l.set.Store(set)
 	l.refresh.ReloadSources(set, at, restart)
+	l.set.Store(set)
 	l.writer.RootsChanged()
 }
 
@@ -203,13 +203,13 @@ func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Conf
 }
 
 // reloadSources publishes a Set rebuilt from cur's sources when they differ
-// from old's. The Scanner first stops the loops of removed, changed and
-// rekeyed sources, so no call of an old entry lands after the replacement
-// is published; then each changed or rekeyed source's scope is reconciled,
-// every entry inherits the caches CompareEntry allows unless its scope
-// bumped, the Set is published with the refresher sinks of bumped sources
-// restarted, and the loops restart, a bumped rekeyed one as changed. A NewSet refusal, which a parsed configuration cannot reach,
-// keeps the old Set and logs ERROR.
+// from old's. The Scanner stops the loops of removed, changed and rekeyed
+// sources, and publish the sinks of removed and bumped ones, so no call of
+// an old entry lands after the replacement is published. Each changed or
+// rekeyed source's scope is reconciled first and every entry inherits the
+// caches CompareEntry allows unless its scope bumped; the loops restart
+// after, a bumped rekeyed one as changed. A NewSet refusal, which a parsed
+// configuration cannot reach, keeps the old Set and logs ERROR.
 func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active) {
 	if reflect.DeepEqual(old.Sources, cur.Sources) {
 		return

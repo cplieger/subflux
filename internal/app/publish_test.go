@@ -108,3 +108,67 @@ func deliverFilm(t *testing.T, db *statedb.Store) {
 		t.Fatal(err)
 	}
 }
+
+// heldRescan is rescanning whose first Rescan closes started, waits for
+// its context's end and records the Set live then.
+type heldRescan struct {
+	rescanning
+	live    func() *mediasource.Set
+	started chan struct{}
+	seen    chan *mediasource.Set
+	called  atomic.Bool
+}
+
+func (h *heldRescan) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
+	if h.called.Swap(true) {
+		return h.rescanning.Rescan(ctx, ref)
+	}
+	h.sent.Add(1)
+	close(h.started)
+	<-ctx.Done()
+	h.seen <- h.live()
+	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+}
+
+// A key edit that bumps a source stops its sink, mid-Rescan through the
+// old Set, before the rebuilt Set is live.
+func TestPublishJoinsBumpedSinkFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &heldRescan{started: make(chan struct{}), seen: make(chan *mediasource.Set, 1)}
+		r := newIdleSourcesRig(t, func(f *sourcetest.Fake) mediasource.Adapter {
+			src.Fake = f
+			return src
+		})
+		src.live = r.m.live.load
+		ctx := t.Context()
+		p, err := r.db.BeginPass(ctx, "a", statedb.PassScope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}}
+		if err := r.db.ObserveItems(ctx, "a", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.db.FinishPass(ctx, "a", p, true, statedb.PassEnd{}); err != nil {
+			t.Fatal(err)
+		}
+		deliverFilm(t, r.db)
+
+		rctx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- r.m.live.refresh.Run(rctx) }()
+		<-src.started
+		old := r.m.live.load()
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t9}, {id: b, type: fake, url: 'http://b', token: t2}]", rigSchedule))
+		if r.m.live.load() == old {
+			t.Fatal("the key edit published no new Set")
+		}
+		if got := <-src.seen; got != old {
+			t.Error("the bumped source's Rescan through the old Set was still running when the rebuilt Set went live")
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
