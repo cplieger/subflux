@@ -68,7 +68,7 @@ var errPinned = errors.New("statedb: instance has a pending write")
 // EndDeliver. It refuses, writing nothing, a name with a pending intent, an
 // unknown instance, a Timing Validate refuses, the zero baseline, no
 // attempt, an attempt for another instance, and a delivered attempt naming
-// an item the instance does not hold.
+// an item the instance does not hold or one no read serves (current).
 func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
 	if d.Baseline.Format() == 0 {
 		return errNoBaseline
@@ -93,9 +93,33 @@ func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //no
 		Op: uint8(Deliver), Record: &rec, Baseline: timing.AppendCues(nil, d.Baseline), Attempts: attempts, Removes: removes,
 		SHA256: rec.Identity.SHA256,
 	}
-	return s.begin(ctx, "begin deliver", fileKey{Inst: d.Record.Inst, Name: d.Record.Name}, &row, func(_ *bolttable.ReadTx, inst *instanceRow) error {
-		return checkAttempts(d.Attempts, d.Record.Inst, inst.Items)
+	return s.begin(ctx, "begin deliver", fileKey{Inst: d.Record.Inst, Name: d.Record.Name}, &row, func(r *bolttable.ReadTx, inst *instanceRow) error {
+		if err := checkAttempts(d.Attempts, d.Record.Inst, inst.Items); err != nil {
+			return err
+		}
+		return s.checkCurrent(r, d.Attempts[0].Items)
 	})
+}
+
+// checkCurrent refuses keys one of which has no record or names a sighting
+// of an older scope than its source's.
+func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
+	for _, k := range keys {
+		rec, found, err := s.t.items.Get(r, k)
+		if err != nil {
+			return err
+		}
+		cur := false
+		if found {
+			if cur, err = s.current(r, k, &rec); err != nil {
+				return err
+			}
+		}
+		if !cur {
+			return fmt.Errorf("statedb: the delivered attempt names %s, which its source does not serve now", k)
+		}
+	}
+	return nil
 }
 
 // BeginRetime stages rec, the retimed record of a managed file, or with

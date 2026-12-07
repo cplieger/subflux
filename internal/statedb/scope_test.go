@@ -335,3 +335,58 @@ func TestOlderScopeRetention(t *testing.T) {
 		}
 	}
 }
+
+// TestOlderScopeReads: after a bump no read serves the source's older-scope
+// rows, before the next walk replaces them; another source's are served.
+func TestOlderScopeReads(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr", "radarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	ff, lost, m := firefly(t, "ff", fireflyEvidence()), series("lost", 0), movie("m", 600)
+	passOver(t, s, "sonarr", report{ff, fireflyEpisodes()}, report{lost, []mediasource.Item{episode("l1", 1, 1, "/tv/Lost/e1.mkv")}})
+	passOver(t, s, "radarr", report{m, []mediasource.Item{film("m1", "/movies/m.mkv")}})
+	k := epKey(t, fireflyTVDB, 1, 1)
+	rec, _, _ := holderOf(t, s, k)
+	inst := InstanceID(rec.Inst)
+	bump(t, s, "sonarr")
+
+	served := func(step string, want bool) {
+		t.Helper()
+		if _, _, found, err := s.Item(t.Context(), k); err != nil || found != want {
+			t.Errorf("%s: Item found %v (%v), want %v", step, found, err, want)
+		}
+		if _, found, err := s.ItemRow(t.Context(), k); err != nil || found != want {
+			t.Errorf("%s: ItemRow found %v (%v), want %v", step, found, err, want)
+		}
+		if _, found, err := s.Root(t.Context(), k.Root()); err != nil || found != want {
+			t.Errorf("%s: Root found %v (%v), want %v", step, found, err, want)
+		}
+		if rows, _, err := s.Items(t.Context(), k.Root(), "", 500); err != nil || (len(rows) > 0) != want {
+			t.Errorf("%s: Items %d rows (%v), want served %v", step, len(rows), err, want)
+		}
+		if ts, err := s.RootTargets(t.Context(), k.Root()); err != nil || (len(ts) > 0) != want {
+			t.Errorf("%s: RootTargets %v (%v), want served %v", step, ts, err, want)
+		}
+		if _, found := storedEvidence(t, s, "sonarr", "ff"); found != want {
+			t.Errorf("%s: RootEvidence found %v, want %v", step, found, want)
+		}
+		if n := len(allRoots(t, s, 500)); n != map[bool]int{false: 1, true: 2}[want] {
+			t.Errorf("%s: Roots lists %d, want served %v beside radarr's", step, n, want)
+		}
+	}
+	served("after the bump", false)
+	if rows, _, err := s.Unidentified(t.Context(), "", 500); err != nil || len(rows) != 0 {
+		t.Errorf("Unidentified after the bump: %d rows (%v), want none", len(rows), err)
+	}
+	if ts, err := s.RootTargets(t.Context(), movieKey(t, 600).Root()); err != nil || len(ts) != 1 {
+		t.Errorf("radarr's RootTargets %v (%v), want its root", ts, err)
+	}
+	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, managedName, 1, k)); err == nil {
+		t.Error("BeginDeliver staged a delivery to an older-scope item")
+	}
+
+	w := wholePass(t, s, "sonarr")
+	observe(t, s, "sonarr", w, ff, fireflyEpisodes()...)
+	served("observed under the new scope", true)
+	rec, _, _ = holderOf(t, s, k)
+	beginDeliver(t, s, pendingDeliver(t, InstanceID(rec.Inst), managedName, 1, k))
+}

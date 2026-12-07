@@ -10,13 +10,23 @@ import (
 )
 
 // RootEvidence returns the evidence src's last observation of root carried;
-// found is false when it carried none or the root has no record.
+// found is false when it carried none, the root has no record or its record
+// is of an older scope than src's.
 func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root mediasource.NativeRef) (mediasource.RootEvidence, bool, error) {
 	var ev mediasource.RootEvidence
 	var found bool
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
-		row, ok, err := s.t.rootEvidence.Get(r, rootRef{Source: src, Root: root})
-		if ok {
+		rr := rootRef{Source: src, Root: root}
+		row, ok, err := s.t.rootEvidence.Get(r, rr)
+		if err != nil || !ok {
+			return err
+		}
+		rec, ok, err := s.t.roots.Get(r, rr)
+		if err != nil || !ok {
+			return err
+		}
+		scope, err := s.scopeOf(r, src)
+		if err == nil && rec.Scope == scope {
 			ev, found = row.evidence(), true
 		}
 		return err
