@@ -4,8 +4,8 @@ github.com/cplieger/animap/mapread v0.3.3 h1:XnS20I/ixfByqGAIOkIutobnSCEviKlafOE
 github.com/cplieger/animap/mapread v0.3.3/go.mod h1:5MCQ30ymux0zORYhhfbNOgfKEZiqv8VX7f8sfWPppaI=
 github.com/cplieger/arrapi/v3 v3.2.0-dev.23 h1:BqdMNXKl0KBoeUfH+c71FFi6grNlf1x+7+tOfbT0wJc=
 github.com/cplieger/arrapi/v3 v3.2.0-dev.23/go.mod h1:g2HMmj6e/7jGmUf0o4SMNOVbIB/m4IJnDdqlrFivqt8=
-github.com/cplieger/bolttable v1.2.0-dev.20 h1:oMbe4is2XZ9EYfaavQPaASivBYRRgrLgpSNWvnK/34Q=
-github.com/cplieger/bolttable v1.2.0-dev.20/go.mod h1:apFAaQyv0QFEG8LEq5NQN//Qf1inuzALqk/qsBouLfo=
+github.com/cplieger/bolttable v1.2.0-dev.21 h1:V4WSD/EQBq81IStKkdESGrPT/1usBnuyVgi+R5wetFA=
+github.com/cplieger/bolttable v1.2.0-dev.21/go.mod h1:wzCf+LH2Arsijr2WMzRoy7kTk9rTASU2SkZZoN0KW4U=
 github.com/cplieger/go/filesafe v1.2.0 h1:gSl9nLKDhrWee2SvBX2CD8CJKVlrpG1OJ4Sz0veLN2c=
 github.com/cplieger/go/filesafe v1.2.0/go.mod h1:ji4TnJD8S8kgKelJlCQxlHyX0UXQGTW1ylSBqH5xqhI=
 github.com/cplieger/go/health/v2 v2.0.0 h1:WHZiSYIyvmaFvkohJopPptEg9oW4QxRSV5HUxaeFUKo=
@@ -50,8 +50,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/ulikunitz/xz v0.5.18 h1:N5hrSL8tezzRkkJpxFtrPuyyHI18rRDtjN/lbDhuKT0=
 github.com/ulikunitz/xz v0.5.18/go.mod h1:H9Rt/W6/Qj27PGauhQc6nfCDy7vHpzsOThBSaYDoEhw=
-go.etcd.io/bbolt v1.5.0 h1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=
-go.etcd.io/bbolt v1.5.0/go.mod h1:mkltfYE5aUHQxUct9N9V+Kp7aSjFqjgrhcXIS70Lrdk=
+go.etcd.io/bbolt v1.5.1 h1:v4da8N7R61m6hI4G2EsIU+ulvUSwtYwH9KYUuQZMX+U=
+go.etcd.io/bbolt v1.5.1/go.mod h1:wJ+gvLWjH/eyjGJU4UIt+a8xdTsqv5uk8W8XrutjDN8=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 go.yaml.in/yaml/v4 v4.0.0 h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=
