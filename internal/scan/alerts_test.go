@@ -228,7 +228,7 @@ func TestAlertWords(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}, reason: reason}
-				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)

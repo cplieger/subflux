@@ -170,3 +170,36 @@ func TestSetKeepsFilesOfOneItem(t *testing.T) {
 		t.Errorf("yielded %+v, want both files of m, keyed", got)
 	}
 }
+
+// TestOrdersFalse: a source declaring no orders that lists a keyed series
+// in another order contradicts itself and is refused as Protocol, while a
+// root with no id, one with ids and no authority, and an episode with no
+// number are yielded unkeyed with their reasons.
+func TestOrdersFalse(t *testing.T) {
+	noOrders := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {}, media.Movie: {}}}
+	both := media.ExternalIDs{TVDB: 81189, TMDB: 1396}
+	keyOrder := mediasource.Order{ID: "official", KeyOrder: true}
+	var l sourcetest.Library
+	put := func(id string, r mediasource.Root, it mediasource.Item) {
+		r.Native, r.Title = series(id), id
+		l.Put(sourcetest.LibRoot{Root: r, Items: []mediasource.Item{it}})
+	}
+	put("noid", mediasource.Root{Unidentified: mediasource.ReasonNoID, Order: dvd}, episode("1", 1, 1))
+	put("unknown", mediasource.Root{Unidentified: mediasource.ReasonSchemeUnknown, External: both}, episode("2", 1, 1))
+	put("unplaced", mediasource.Root{Scheme: media.TVDB, External: both, Order: keyOrder}, mediasource.Item{Native: "3", Unplaced: true})
+	put("dvd", mediasource.Root{Scheme: media.TVDB, External: both, Order: dvd}, episode("4", 1, 1))
+	items, _, w, err := itemsOf(t, fakeSet(t, sourcetest.NewFake(&l, noOrders), &fakeJoin{}), "src")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[mediasource.NativeID]mediasource.Reason{
+		"noid": mediasource.ReasonNoID, "unknown": mediasource.ReasonSchemeUnknown, "unplaced": mediasource.ReasonNoNumber,
+	} {
+		if got := items[id]; len(got) != 1 || got[0].Unidentified != want || got[0].Numbering != (media.Numbering{}) {
+			t.Errorf("%s yielded %+v, want one unkeyed item with reason %d", id, got, want)
+		}
+	}
+	if joined(w.unread) != "dvd" || w.causes[0] != mediasource.Protocol {
+		t.Errorf("unread %s causes %v, want dvd refused as protocol", joined(w.unread), w.causes)
+	}
+}

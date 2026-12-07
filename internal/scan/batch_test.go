@@ -247,7 +247,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{}}
-		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)
@@ -285,7 +285,7 @@ func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 func TestSlowJoinDoesNotHoldBatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{slow: map[mediasource.NativeID]bool{"1": true}}
-		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)

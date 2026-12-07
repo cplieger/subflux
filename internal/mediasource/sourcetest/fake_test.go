@@ -35,9 +35,57 @@ func (h *fakeHarness) Kind() mediasource.AdapterKind {
 	}}
 }
 
+// Serve also lists, for each kind served, a root under each id scheme and
+// ones with ids but no scheme, which the contract walks with the rest.
 func (h *fakeHarness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Config {
 	h.lib = lib
+	for _, r := range schemeRoots(h) {
+		lib.Put(r)
+	}
 	return mediasource.Config{Values: fakeValues(t, "")}
+}
+
+// schemeRoots are a TVDB-only, a TMDB-only, an IMDb-only, a both-ids and an
+// unidentified both-ids series, and a TMDB-only and an IMDb-only movie, of
+// the kinds h serves, numbered from 8001.
+func schemeRoots(h *fakeHarness) []sourcetest.LibRoot {
+	both := media.ExternalIDs{TVDB: 81189, TMDB: 1396}
+	shapes := []struct {
+		ids    media.ExternalIDs
+		kind   media.Kind
+		scheme media.Scheme
+		reason mediasource.Reason
+	}{
+		{media.ExternalIDs{TVDB: 81189}, media.Episode, media.TVDB, mediasource.ReasonNone},
+		{media.ExternalIDs{TMDB: 1396}, media.Episode, media.TMDB, mediasource.ReasonNone},
+		{media.ExternalIDs{IMDb: 903747}, media.Episode, media.IMDb, mediasource.ReasonNone},
+		{both, media.Episode, media.TMDB, mediasource.ReasonNone},
+		{both, media.Episode, media.None, mediasource.ReasonSchemeUnknown},
+		{media.ExternalIDs{TMDB: 603}, media.Movie, media.TMDB, mediasource.ReasonNone},
+		{media.ExternalIDs{IMDb: 133093}, media.Movie, media.IMDb, mediasource.ReasonNone},
+	}
+	var out []sourcetest.LibRoot
+	for i, sh := range shapes {
+		if !h.caps.Serves(sh.kind) {
+			continue
+		}
+		id := h.id(8001 + 2*i)
+		r := sourcetest.LibRoot{Root: mediasource.Root{
+			Native: mediasource.NativeRef{ID: id, Kind: sh.kind}, Title: fmt.Sprintf("Scheme %d", i),
+			External: sh.ids, Scheme: sh.scheme, Unidentified: sh.reason,
+		}}
+		item := mediasource.Item{Native: h.id(8002 + 2*i), VideoPath: fmt.Sprintf("/library/scheme-%d.mkv", i)}
+		if sh.kind == media.Episode {
+			r.Root.Order = mediasource.Order{ID: "official", KeyOrder: true}
+			item.SeriesNumbering = media.Numbering{Scheme: sh.scheme, Season: 1, Episode: 1}
+			if sh.scheme == media.None {
+				item.SeriesNumbering.Scheme = media.TVDB
+			}
+		}
+		r.Items = []mediasource.Item{item}
+		out = append(out, r)
+	}
+	return out
 }
 
 func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {

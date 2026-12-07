@@ -228,8 +228,9 @@ func (a *answer) itemID(r NativeRef, it *Item, seen map[itemRef]struct{}) *Sourc
 	return nil
 }
 
-// identified checks a root's identity claim: a valid id for its Scheme, or
-// Scheme None with the adapter's reason.
+// identified checks a root's identity claim: a valid id for its Scheme, and
+// for a series its scheme's key order unless the source declares orders; or
+// Scheme None with the adapter's reason, whose Order is never read.
 func (a *answer) identified(root *Root) *SourceError {
 	r := root.Native
 	switch root.Scheme {
@@ -247,6 +248,9 @@ func (a *answer) identified(root *Root) *SourceError {
 	}
 	if _, ok := root.External.Of(root.Scheme); !ok {
 		return a.refuse("root %s: no valid %s id for its scheme", r.ID, schemeName(root.Scheme))
+	}
+	if r.Kind == media.Episode && !root.Order.KeyOrder && !a.caps.Kinds[media.Episode].Orders {
+		return a.refuse("root %s: listed in order %q, but the source declares no orders", r.ID, quote(root.Order.ID))
 	}
 	return nil
 }

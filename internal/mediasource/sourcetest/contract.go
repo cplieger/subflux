@@ -48,13 +48,14 @@ const contractID media.SourceID = "contract"
 var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 
 // Contract runs the suite through a Set over h's kind: the schema, New
-// making no request, Orders as h states it, Root agreeing with Items, an
-// unknown root answering false, the yield's error coming back unchanged,
-// UnreadRootContinuesWalk, Changes from the head naming each mutated root
-// once with its cursor's bytes round-tripping, every capable method
-// answering, a refused credential answering Unauthorized, Unsupported for
-// each false capability, every reference method on a fresh Set before any
-// Items (FreshAdapter), and a rotated credential reading as the old fails.
+// making no request, Orders as h states it and honoured, Root agreeing
+// with Items, an unknown root answering false, the yield's error coming
+// back unchanged, UnreadRootContinuesWalk, Changes from the head naming
+// each mutated root once with its cursor's bytes round-tripping, every
+// capable method answering, a refused credential answering Unauthorized,
+// Unsupported for each false capability, every reference method on a fresh
+// Set before any Items (FreshAdapter), and a rotated credential reading as
+// the old fails.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
@@ -203,10 +204,34 @@ func (c *contract) walk(t *testing.T) walked {
 	return w
 }
 
+// orders checks the declared Orders, then every root Items yields: a keyed
+// episode root of a source without orders lists its scheme's key order, and
+// every keyed item is numbered in its root's scheme.
 func (c *contract) orders(t *testing.T) {
 	for _, k := range c.caps.Served() {
 		if got, want := c.caps.Kinds[k].Orders, c.h.Orders(k); got != want {
 			t.Errorf("kind %d: the probe declares Orders %v, want %v", k, got, want)
+		}
+	}
+	w := c.walk(t)
+	if len(w.unread) != 0 {
+		t.Errorf("the Set refused %v", w.unread)
+	}
+	for ref, r := range w.roots {
+		if ref.Kind == media.Episode && r.root.Scheme != media.None {
+			c.keyedSeries(t, r)
+		}
+	}
+}
+
+func (c *contract) keyedSeries(t *testing.T, r *walkedRoot) {
+	if !c.caps.Kinds[media.Episode].Orders && !r.root.Order.KeyOrder {
+		t.Errorf("root %v lists order %+v, but the source declares no orders", r.root.Native, r.root.Order)
+	}
+	for i := range r.items {
+		it := &r.items[i]
+		if it.Unidentified == mediasource.ReasonNone && it.Numbering.Scheme != r.root.Scheme {
+			t.Errorf("root %v: item %s keyed in scheme %d, want its root's %d", r.root.Native, it.Native, it.Numbering.Scheme, r.root.Scheme)
 		}
 	}
 }
