@@ -3,7 +3,9 @@ package mediasource_test
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -277,6 +279,52 @@ func TestFoldersOverLimitKeepsLast(t *testing.T) {
 		}
 		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("MediaRoots after an over-limit answer = %q, want the last [/tv]", got)
+		}
+	})
+}
+
+// An answer with a folder holding the entry's secret is refused whole and
+// keeps the last, and the secret reaches no root, error or log line.
+func TestFoldersHoldingSecretKeepLast(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const key = "k3y-0f-the-arr"
+		var mu sync.Mutex
+		answer := folders("/tv")
+		s := &script{caps: allCaps, folders: func(ctx context.Context) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return answer(ctx)
+		}}
+		set, rec := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", key)})
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("MediaRoots = %q, want [/tv]", got)
+		}
+		mu.Lock()
+		answer = folders("/tv", "/media/"+key+"/shows")
+		mu.Unlock()
+		_, err := set.Folders(t.Context(), "src")
+		if err == nil || causeOf(t, err) != mediasource.Protocol {
+			t.Errorf("Folders holding the secret = %v, want Protocol", err)
+		} else if strings.Contains(err.Error(), key) {
+			t.Errorf("Folders error %q carries the secret", err)
+		}
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Errorf("MediaRoots after an answer holding the secret = %q, want the last [/tv]", got)
+		}
+		warned := false
+		for _, r := range rec.Records() {
+			line := r.Message
+			r.Attrs(func(a slog.Attr) bool {
+				line += " " + a.String()
+				return true
+			})
+			if strings.Contains(line, key) {
+				t.Errorf("log line %q carries the secret", line)
+			}
+			warned = warned || r.Level == slog.LevelWarn && strings.Contains(r.Message, "credential")
+		}
+		if !warned {
+			t.Errorf("WARNs %q, want one naming the refused credential", rec.Messages())
 		}
 	})
 }

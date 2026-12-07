@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -584,7 +585,8 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 // Folders answers the folders the source's files live under, dropping
 // with one WARN any that breaks the path rule or is or holds the state
 // directory; Unsupported unless the probe declares Folders, Protocol past
-// maxFolders. A successful answer refreshes what MediaRoots reports for an
+// maxFolders or when a folder holds one of the entry's Secret values,
+// whose WARN and error name only a count. A successful answer refreshes what MediaRoots reports for an
 // unmapped source unless a newer probe has since lost Folders.
 func (s *Set) Folders(ctx context.Context, id media.SourceID) ([]string, error) {
 	out, _, err := s.folders(ctx, id, false)
@@ -609,6 +611,10 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 		s.log.Warn("source folders refused: too many; the last answer stays", "source", id, "folders", len(folders), "max", maxFolders)
 		return nil, a.gen, a.refuse("%d folders listed, more than %d", len(folders), maxFolders)
 	}
+	if n := a.src.holdingSecret(folders); n > 0 {
+		s.log.Warn("source folders refused: a folder holds the entry's credential; the last answer stays", "source", id, "folders", n)
+		return nil, a.gen, a.refuse("%d folders hold the entry's credential", n)
+	}
 	out = make([]string, 0, len(folders))
 	invalid, private := 0, 0
 	for _, f := range folders {
@@ -632,6 +638,27 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	s.lifeMu.Unlock()
 	s.rootsMoved(a.src, before, beforeOK)
 	return slices.Clone(out), a.gen, nil
+}
+
+// holdingSecret counts the folders holding one of the entry's Secret
+// values, which must never reach a root, an alert or a metric label.
+func (src *source) holdingSecret(folders []string) int {
+	n := 0
+	for _, f := range folders {
+		for _, field := range src.schema.Fields {
+			if field.Kind != formschema.Secret {
+				continue
+			}
+			if _, ok := src.cfg.Values[field.Key]; !ok {
+				continue
+			}
+			if v := src.cfg.Values.Secret(field.Key); v != "" && strings.Contains(f, v) {
+				n++
+				break
+			}
+		}
+	}
+	return n
 }
 
 // holdsState reports whether folder is the state directory or a parent
