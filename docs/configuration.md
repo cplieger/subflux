@@ -39,7 +39,7 @@ Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months an
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `sources[]` | _(none)_ | The Sonarr and Radarr instances subflux reads your library from, at most 16. A save checks each added entry, and each entry whose type, address or API key changed, against its instance, and is refused if one does not answer |
+| `sources[]` | _(none)_ | The Sonarr and Radarr instances subflux reads your library from, at most 16. A save checks each added entry, and each entry whose type, address, API key, path mappings or excluded tags changed, against its instance, and is refused if one does not answer or if the instance lists no folders for an entry with no mappings, or no tags for an entry naming excluded tags. Saving with no change checks every instance again in the background |
 | `sources[].id` | required | A name for the entry, unique in the list: 1 to 32 lowercase letters, digits and `-`. Alerts and metrics name the source by it |
 | `sources[].type` | required | `sonarr` or `radarr` |
 | `sources[].url` | required | The address subflux reaches the instance at |
@@ -50,6 +50,8 @@ Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months an
 | `sources[].path_mappings[].from` | required | An absolute path as the instance reports it |
 | `sources[].path_mappings[].to` | required | The absolute path subflux reads it at |
 | `sources[].exclude_tags[]` | `[no-subflux]` | Up to 32 tag labels, matched ignoring case. subflux skips the shows and movies that carry one. An empty list skips nothing. The default applies only when the instance lists tags; subflux does not read an instance that cannot list tags while this list names a label, and says so in the source's alert |
+
+Sonarr and Radarr report no identity that tells one installation from another, so subflux cannot tell whether a new address or API key reaches the same library. Changing either reads the source again from scratch with one full scan, and its shows and movies are hidden until that scan sees them. Changing `public_url` only rescans the source so its links follow; nothing is hidden. Replacing an instance behind the same address and API key, for example by restoring another backup, is not detected; the source's next full scan, every `scan.whole_interval`, reads the replacement.
 
 Each mapping's `to`, or each root folder when there are no mappings, is one media root: subflux checks that it is mounted before it writes there, and pauses that root alone when it is not. When one root folder holds several separately mounted shares, give each share its own mapping with the same path on both sides, such as `{from: /media/tv, to: /media/tv}` and `{from: /media/anime, to: /media/anime}`. Each share is then its own media root, so an unmounted share pauses its own folder instead of reading as an empty folder under a root that still looks mounted.
 
