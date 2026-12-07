@@ -10,7 +10,6 @@ import (
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/scan"
 )
 
 func TestCursorReadErrorRetries(t *testing.T) {
@@ -164,17 +163,16 @@ func TestFirstGoodProbeStartsTick(t *testing.T) {
 	})
 }
 
-// A source the boot found edited while stopped walks at its first good
-// probe, not after the startup delay.
+// A source Rewalk names before Run walks at its first good probe, not
+// after the startup delay.
 func TestDueSourceWalksAtOnce(t *testing.T) {
 	for name, due := range map[string]bool{"due": true, "not due": false} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newRig(t, movieCaps, daily)
 				if due {
-					r.due = []media.SourceID{src}
+					r.scanner.Rewalk([]media.SourceID{src})
 				}
-				r.scanner = scan.New(r.deps(), r.set)
 				r.put(1, 1)
 				r.start(t)
 				advance(time.Second)

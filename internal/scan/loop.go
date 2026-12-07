@@ -272,7 +272,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 		l.cursorRead, l.headless = true, false
 		clear(l.retry)
 		if l.s.bumped != nil {
-			l.s.bumped(l.src)
+			l.s.bumped(ctx, l.src)
 		}
 	}
 	return nil

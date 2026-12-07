@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
 	"sync"
 	"time"
 
@@ -57,17 +56,14 @@ var (
 	_ jobs    = (*status.Store)(nil)
 )
 
-// Deps is what a Scanner runs over. Logger nil is slog.Default(). Due
-// names the sources whose first whole pass runs at the first good probe
-// rather than after the startup delay: those whose scope the boot bumped.
-// Bumped, when set, is called with a source once its loop's ConfirmScope
-// bumped its scope, before the loop reads under the new one.
+// Deps is what a Scanner runs over. Logger nil is slog.Default(). Bumped,
+// when set, is called with a source once its loop's ConfirmScope bumped
+// its scope, before the loop reads under the new one.
 type Deps struct {
 	Store    passes
 	Status   jobs
 	Logger   *slog.Logger
-	Bumped   func(media.SourceID)
-	Due      []media.SourceID
+	Bumped   func(context.Context, media.SourceID)
 	Schedule mediasource.Schedule
 }
 
@@ -87,7 +83,7 @@ type Scanner struct {
 	store  passes
 	status jobs
 	log    *slog.Logger
-	bumped func(media.SourceID)
+	bumped func(context.Context, media.SourceID)
 
 	set     sources
 	metrics metrics
@@ -123,11 +119,7 @@ func New(d Deps, set sources) *Scanner {
 	}
 	s.metrics.interval(d.Schedule)
 	for _, id := range set.Sources() {
-		delay := startupDelay
-		if slices.Contains(d.Due, id) {
-			delay = 0
-		}
-		s.loops[id] = newLoop(s, id, delay)
+		s.loops[id] = newLoop(s, id, startupDelay)
 	}
 	return s
 }

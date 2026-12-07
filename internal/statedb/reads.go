@@ -431,12 +431,9 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 				seen[id] = true
 				return true, nil
 			}
-			// An instance is marked seen only through a current item, since
+			// An instance is marked seen only through a target item, since
 			// another of its items may be the one the open walk reobserved.
-			if cur, err := s.current(r, k, v); err != nil || !cur {
-				return err == nil, err
-			}
-			if row, _, err := s.t.scopes.Get(r, v.Source); err != nil || row.Pending {
+			if ok, err := s.targetItem(r, k, v); err != nil || !ok {
 				return err == nil, err
 			}
 			seen[id] = true
@@ -454,6 +451,16 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 		slices.Sort(out[i].VideoPaths)
 	}
 	return out, nil
+}
+
+// targetItem reports whether rec's sighting is current and its source has
+// no connection edit pending.
+func (s *Store) targetItem(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, error) {
+	if cur, err := s.current(r, k, rec); err != nil || !cur {
+		return false, err
+	}
+	row, _, err := s.t.scopes.Get(r, rec.Source)
+	return !row.Pending, err
 }
 
 func addTarget(ts []RootTarget, t RootTarget, path string) []RootTarget {

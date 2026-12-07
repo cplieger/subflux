@@ -1,6 +1,7 @@
 package scan_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -94,7 +95,7 @@ func TestPendingEditOfOtherInstanceBumps(t *testing.T) {
 				r, _ := pendingAfterBoot(t)
 				r.answerAs(t, instance)
 				var bumped []media.SourceID
-				r.bumped = func(id media.SourceID) { bumped = append(bumped, id) }
+				r.bumped = func(_ context.Context, id media.SourceID) { bumped = append(bumped, id) }
 				started := r.ad.blockWalk()
 				r.restart(t)
 				walkStarted(t, started)

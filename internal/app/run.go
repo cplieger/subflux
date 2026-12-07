@@ -205,7 +205,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	methods := func(ctx context.Context, c accounts.Config) []formschema.FieldError {
 		return accts.PreCheckMethods(ctx, c)
 	}
-	activate := wrapActivate(newActivate(store, st, writer, guard))
+	retired := &retirements{}
+	activate := wrapActivate(newActivate(store, st, writer, guard, retired))
 	deps := sourceDeps(slog.Default())
 	svc := settings.NewService(cfg.Paths.Config, p.registries, p.snap, activate, newActivateAuth(store, guard), saveCheck(deps, methods))
 	if cfg.Settings != nil {
@@ -229,7 +230,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	sources := newSourcesLoop(&sourcesWiring{
 		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, status: st, metrics: m,
-		live: live, built: cfg.Scanner, beforeApply: cfg.SourcesApply,
+		live: live, built: cfg.Scanner, beforeApply: cfg.SourcesApply, retired: retired,
 	})
 	// A failure from here on returns before the drain could stop accts.
 	defer func() {

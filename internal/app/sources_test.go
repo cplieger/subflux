@@ -56,24 +56,24 @@ func TestChangedSources(t *testing.T) {
 	const old = "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]"
 	ids := func(s ...media.SourceID) []media.SourceID { return s }
 	cases := []struct {
-		name, cur        string
-		changed, rekeyed []media.SourceID
+		name, cur                  string
+		changed, rekeyed, cosmetic []media.SourceID
 	}{
-		{"unchanged", old, nil, nil},
-		{"moved", "[{id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}, {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil},
-		{"added", old[:len(old)-1] + ", {id: anime, type: sonarr, url: 'http://anime:8989', api_key: k3}]", ids("anime"), nil},
-		{"removed", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil},
-		{"secret only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, ids("tv")},
-		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", nil, ids("films")},
-		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", nil, ids("tv", "films")},
-		{"public_url only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1, public_url: 'https://tv.example'}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, nil},
+		{"unchanged", old, nil, nil, nil},
+		{"moved", "[{id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}, {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil, nil},
+		{"added", old[:len(old)-1] + ", {id: anime, type: sonarr, url: 'http://anime:8989', api_key: k3}]", ids("anime"), nil, nil},
+		{"removed", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil, nil},
+		{"secret only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, ids("tv"), nil},
+		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", nil, ids("films"), nil},
+		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", nil, ids("tv", "films"), nil},
+		{"public_url only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1, public_url: 'https://tv.example'}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, nil, ids("tv")},
 	}
 	prev := sourcesOf(t, kinds, old)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			changed, rekeyed := changedSources(kinds, prev, sourcesOf(t, kinds, c.cur))
-			if !slices.Equal(changed, c.changed) || !slices.Equal(rekeyed, c.rekeyed) {
-				t.Errorf("changedSources = %v, %v; want %v, %v", changed, rekeyed, c.changed, c.rekeyed)
+			e := changedSources(kinds, prev, sourcesOf(t, kinds, c.cur))
+			if !slices.Equal(e.changed, c.changed) || !slices.Equal(e.rekeyed, c.rekeyed) || !slices.Equal(e.cosmetic, c.cosmetic) {
+				t.Errorf("changedSources = %+v; want %v, %v, %v", e, c.changed, c.rekeyed, c.cosmetic)
 			}
 		})
 	}
@@ -194,7 +194,7 @@ func (r *sourcesRig) edit(t *testing.T, text string, sched mediasource.Schedule)
 // apply runs both reload steps the change loop runs for a commit.
 func (r *sourcesRig) apply(t *testing.T, next settings.Active) {
 	t.Helper()
-	r.m.reloadSources(t.Context(), &r.a, &next)
+	r.m.reloadSources(t.Context(), &r.a, &next, nil)
 	r.m.reloadSchedule(&r.a, &next)
 	r.a = next
 	synctest.Wait()
@@ -380,6 +380,19 @@ func TestBootReconcilesStoppedEdit(t *testing.T) {
 				}
 				if len(rows) != tc.listed {
 					t.Errorf("listed %d roots after the boot, want %d", len(rows), tc.listed)
+				}
+				rctx, cancel := context.WithCancel(ctx)
+				done := make(chan error, 1)
+				go func() { done <- m.scan.Run(rctx) }()
+				time.Sleep(time.Second)
+				synctest.Wait()
+				walked := r.cursorOf(t, "b")
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if bumped := tc.listed == 0; walked != bumped {
+					t.Errorf("b walked in its first second: %v, want %v: a boot bump walks at once", walked, bumped)
 				}
 			})
 		})

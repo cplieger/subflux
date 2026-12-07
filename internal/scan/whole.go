@@ -24,8 +24,9 @@ func (s *Scanner) PassNow() {
 	}
 }
 
-// Rewalk is PassNow for the loops of ids alone; an id with no loop is
-// skipped.
+// Rewalk is PassNow for the loops of ids alone, an id with no loop
+// skipped; before Run, their first whole pass runs at the first good probe
+// instead of after the startup delay.
 func (s *Scanner) Rewalk(ids []media.SourceID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

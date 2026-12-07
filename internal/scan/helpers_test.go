@@ -249,16 +249,15 @@ type rig struct {
 	scanner *scan.Scanner
 	set     *mediasource.Set
 	stop    func()
-	// bumped and due are the Scanner's Deps.Bumped and Deps.Due.
-	bumped func(media.SourceID)
-	due    []media.SourceID
+	// bumped is the Scanner's Deps.Bumped.
+	bumped func(context.Context, media.SourceID)
 	policy language.Policy
 	sched  mediasource.Schedule
 }
 
 // deps is the Scanner's Deps over the rig.
 func (r *rig) deps() scan.Deps {
-	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped, Due: r.due}
+	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped}
 }
 
 // newRig builds the rig over caps and sched; start runs it.
