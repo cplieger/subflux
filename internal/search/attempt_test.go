@@ -438,6 +438,7 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 		serve     func(*scripted)
 		align     func(*testing.T) []searchtest.Result
 		held      bool
+		firefly   bool
 		want      string
 		delivered bool
 	}{
@@ -450,7 +451,15 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 		{name: "unreadable", serve: served(srtBytes), align: func(*testing.T) []searchtest.Result { return []searchtest.Result{unreadable} }, want: "format_unsupported"},
 		{name: "archive refused", serve: served([]byte("PK\x03\x04 not a zip")), want: "format_unsupported"},
 		{
-			name: "a member chosen by number refused", serve: servedZip("Show.S01E01.srt"), want: "different_episode",
+			name: "a member chosen by number refused", serve: servedZip("Show.S01E01.WEB.srt", "Show.S01E01.HDTV.srt"), want: "different_episode",
+			align: func(*testing.T) []searchtest.Result { return []searchtest.Result{refusedCut} },
+		},
+		{
+			name: "a one-member archive refused as a single name", serve: servedZip("Show.S01E01.srt"), want: "different_cut",
+			align: func(*testing.T) []searchtest.Result { return []searchtest.Result{refusedCut} },
+		},
+		{
+			name: "a one-member archive placed by number refused", serve: servedZip("Firefly.S01E01.srt"), firefly: true, want: "different_cut",
 			align: func(*testing.T) []searchtest.Result { return []searchtest.Result{refusedCut} },
 		},
 		{name: "a pack short of the season", serve: servedZip("Show.S01E01.srt", "Show.S01E02.srt"), want: "episode_count"},
@@ -466,16 +475,22 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 				p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("ref-en-01")))
 				c.serve(p)
 				var inst statedb.InstanceID
-				if c.held {
+				key := keyOf(t, show, ep1)
+				switch {
+				case c.held:
 					inst = r.seedHeld(textTrack, unverified(rank.Other, false), time.Now())
-				} else {
+				case c.firefly:
+					s := firefly14(true)
+					inst = r.seedSeries(&s, fireflySerenity)
+					key = keyOf(t, firefly, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: fireflySerenity}})
+				default:
 					inst = r.seed(show, nil, ep1)[0]
 				}
 				if c.align != nil {
 					r.script(c.align(t)...)
 				}
 				r.mustRun(inst, statedb.Scan)
-				if got := rowOf(t, r.history(keyOf(t, show, ep1)), "p", "ref-en-01"); got.Refusal != c.want || got.Delivered != c.delivered || !slices.Contains(closedSpell, got.Refusal) {
+				if got := rowOf(t, r.history(key), "p", "ref-en-01"); got.Refusal != c.want || got.Delivered != c.delivered || !slices.Contains(closedSpell, got.Refusal) {
 					t.Errorf("row %q delivered %v, want %q delivered %v", got.Refusal, got.Delivered, c.want, c.delivered)
 				}
 			})

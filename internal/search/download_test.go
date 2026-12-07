@@ -258,7 +258,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 			}
 		}},
 		{name: "different episode", want: "different_episode", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
-			p.serve("a", nil, zipOf(r.t, "Show.S01E01.srt"))
+			p.serve("a", nil, zipOf(r.t, "Show.S01E01.WEB.srt", "Show.S01E01.HDTV.srt"))
 			r.script(refusedCut)
 		}},
 		{name: "the store refusing the delivery", want: "write_failed", outcome: status.Failed, arrange: func(r *rig, p *scripted) {

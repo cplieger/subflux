@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
@@ -12,6 +13,8 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // identity is what one candidate's names say about the instance it is
@@ -47,12 +50,11 @@ type subject struct {
 
 // identify checks c against s: its title and year when it names them, a
 // title-matched movie needing both years, then for an episode the episodes
-// it claims: its Covers when an id lookup set them (they place the file,
-// whatever its name says), else its release name read by 8.11's steps over
-// both numberings and the titles. A candidate its adapter marks
-// Unconfirmed is unconfirmed whatever its name. byNumber reports a name
-// only its numbers place on the item, on a series whose numbers may follow
-// another order.
+// it claims: its Covers when they place it (readsCovers), whatever its name
+// says, else its release name read by 8.11's steps over both numberings and
+// the titles. A candidate its adapter marks Unconfirmed is unconfirmed
+// whatever its name. byNumber reports a name only its numbers place on the
+// item, on a series whose numbers may follow another order.
 func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	if namesOther(s, c) {
 		return identityContradicted, false
@@ -64,7 +66,7 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 		return identityOK, false
 	}
 	var fits, covered int
-	if c.MatchedBy == rank.ID && len(c.Covers) > 0 {
+	if readsCovers(c) {
 		covered = coveredBy(s, c.Covers)
 		fits = covered
 	} else if !otherSeason(s, c.Release) {
@@ -79,6 +81,13 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 		return identityPartial, false
 	}
 	return identityOK, byNumber
+}
+
+// readsCovers reports whether c's Covers place the file, so they are read
+// instead of its name: an id lookup set them, or the site's own episode
+// list matched by the queried episode's title (Placed).
+func readsCovers(c *provider.Candidate) bool {
+	return len(c.Covers) > 0 && (c.MatchedBy == rank.ID || c.Placed)
 }
 
 // readName reads c's release name in c's language and English: how many of
@@ -149,11 +158,16 @@ func otherSeason(s *subject, name string) bool {
 func coveredBy(s *subject, claims []media.Numbering) int {
 	n := 0
 	for _, it := range s.numbers {
-		if slices.ContainsFunc(claims, func(m media.Numbering) bool { return m.Season == it.Season && m.Episode == it.Episode }) {
+		if holds(claims, it) {
 			n++
 		}
 	}
 	return n
+}
+
+// holds reports whether claims hold item's season and episode.
+func holds(claims []media.Numbering, item media.Numbering) bool {
+	return slices.ContainsFunc(claims, func(m media.Numbering) bool { return m.Season == item.Season && m.Episode == item.Episode })
 }
 
 // anyTitleMatches reports whether candidate is one of titles after
@@ -165,22 +179,23 @@ func anyTitleMatches(titles []string, candidate string) bool {
 // anyReleaseNameMatches reports whether release names one of titles, its
 // bracketed group tags dropped.
 func anyReleaseNameMatches(titles []string, release string) bool {
-	cleaned := normalizeTitle(groupTag.ReplaceAllString(release, ""))
-	return len(titles) == 0 || slices.ContainsFunc(titles, func(t string) bool { return releaseNamesTitle(t, release, cleaned) })
+	bare := groupTag.ReplaceAllString(release, "")
+	cleaned := normalizeTitle(bare)
+	return len(titles) == 0 || slices.ContainsFunc(titles, func(t string) bool { return releaseNamesTitle(t, bare, cleaned) })
 }
 
-// releaseNamesTitle reports whether release's title part is title: the
-// text before its first episode marker when it has one, else title found
-// at a word start of cleaned and not followed by a sequel indicator, so
-// "Dragon Ball" never names "Dragon Ball Z".
-func releaseNamesTitle(title, release, cleaned string) bool {
-	if i := epmarker.FirstIndex(release); i >= 0 {
-		return titlesMatch(title, release[:i])
+// releaseNamesTitle reports whether bare's title part is title: the text
+// before its first episode marker when it has one, else title found at a
+// word start of cleaned and not followed by a sequel indicator, so "Dragon
+// Ball" never names "Dragon Ball Z". An empty title or name names anything.
+func releaseNamesTitle(title, bare, cleaned string) bool {
+	if i := epmarker.FirstIndex(bare); i >= 0 {
+		return titlesMatch(title, bare[:i])
 	}
-	t := normalizeTitle(title)
-	if t == "" || cleaned == "" {
+	if title == "" || bare == "" {
 		return true
 	}
+	t := normalizeTitle(title)
 	i := strings.Index(cleaned, t)
 	if i < 0 || i > 0 && cleaned[i-1] != ' ' {
 		return false
@@ -201,20 +216,38 @@ var groupTag = regexp.MustCompile(`\[[^\]]*\]`)
 // sequelWords follow a title in a sequel's or spin-off's name.
 var sequelWords = map[string]bool{
 	"z": true, "gt": true, "super": true, "kai": true,
-	"ii": true, "iii": true, "iv": true, "v": true,
+	"ii": true, "iii": true, "iv": true, "v": true, "vi": true, "vii": true, "viii": true, "ix": true, "x": true,
 	"zero": true, "next": true, "go": true,
 }
 
 // titlesMatch compares two titles after normalization; an empty side
-// matches anything.
+// matches anything, a side that normalizes to "" only another such side.
 func titlesMatch(a, b string) bool {
-	a, b = normalizeTitle(a), normalizeTitle(b)
-	return a == "" || b == "" || a == b
+	return a == "" || b == "" || normalizeTitle(a) == normalizeTitle(b)
 }
 
 var titleSeparators = strings.NewReplacer(".", " ", "-", " ", "_", " ", ":", " ")
 
-// normalizeTitle lowercases s and folds its separators to single spaces.
+// normalizeTitle case folds s, drops its diacritics (NFKD, combining marks
+// removed) and apostrophes, spells a dotless i and a fraction slash as i
+// and "/", and folds its separators to single spaces, so "Amélie" is
+// "amelie" and "Bob's" is "bobs". Invalid UTF-8 becomes U+FFFD first: NFKD
+// passes an invalid byte through and can leave the letter after it
+// composed. ToLower follows Fold for golang/go#46101 (Fold swaps
+// Cherokee's two cases). Either would make a second pass change the result.
 func normalizeTitle(s string) string {
-	return strings.Join(strings.Fields(titleSeparators.Replace(strings.ToLower(s))), " ")
+	var b strings.Builder
+	folded := strings.ToLower(cases.Fold().String(norm.NFKD.String(strings.ToValidUTF8(s, "\uFFFD"))))
+	for _, r := range folded {
+		switch {
+		case unicode.Is(unicode.Mn, r), r == '\'', r == '\u2019', r == '\u02bc':
+		case r == '\u0131':
+			b.WriteByte('i')
+		case r == '\u2044':
+			b.WriteByte('/')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(titleSeparators.Replace(b.String())), " ")
 }

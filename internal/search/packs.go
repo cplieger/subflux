@@ -64,7 +64,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	if len(ch.Compare) == 0 {
 		out.flags = t.memberFlags(j.cand, ch.Member)
 		cut := RefusalDifferentCut
-		if ch.ByNumber {
+		if ch.ByNumber && len(t.names) > 1 {
 			cut = RefusalDifferentEpisode
 		}
 		return e.alignOne(ctx, t, j, member, out, cut)
@@ -150,22 +150,58 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []by
 }
 
 // choose is 8.11's member for the trial's item among an archive's gated
-// names, which it keeps for compare: Select's choice for an episode, the
-// first member serving the pair for a movie.
+// names, which it keeps for compare: the first member serving the pair for
+// a movie, a single name for an episode's one-member archive, else
+// Select's choice.
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
 	t.names = make([]string, len(names))
 	for i, n := range names {
 		t.names[i] = boundedBase(n)
 	}
-	if len(t.r.subject.index) == 0 {
+	switch {
+	case len(t.r.subject.index) == 0:
 		for i := range t.names {
 			if t.memberFlags(c, i).Serves(t.want.variant) {
 				return episodematch.Choice{Member: i}
 			}
 		}
-		return episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
+		return noMember
+	case len(t.names) == 1:
+		return t.single(c)
 	}
 	return t.selectMembers(c, t.names, false)
+}
+
+var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
+
+// single decides an episode's one-member archive as a single name (8.3):
+// c named as its member passes identify as a bare file would (OK on an
+// automatic trial, not contradicted on a manual one), its Covers or name
+// place it on the trial's item, and the member's flags serve the pair. The
+// count rule, which reads packs of two or more members, never applies: a
+// one-episode ZIP would fail it.
+func (t *trial) single(c *provider.Candidate) episodematch.Choice {
+	s := &t.r.subject
+	if !t.memberFlags(c, 0).Serves(t.want.variant) {
+		return noMember
+	}
+	named := *c
+	named.Release = t.names[0]
+	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
+		return noMember
+	}
+	if readsCovers(c) {
+		if !holds(c.Covers, s.numbers[t.item]) {
+			return noMember
+		}
+		return episodematch.Choice{Member: 0}
+	}
+	ser := s.seriesIn(c.Lang)
+	id := episodematch.Identify(&ser, s.index[t.item], t.names[0])
+	if id.Refuted {
+		return noMember
+	}
+	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
 }
 
 // selectMembers runs Select over names for the trial's item.

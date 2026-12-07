@@ -12,7 +12,7 @@ A full scan that is cut short by a restart resumes where it stopped. Items scann
 
 subflux searches thirteen subtitle sites through one interface: OpenSubtitles, Gestdown, SubSource, SubDL, BetaSeries, AnimeTosho, YIFY Subtitles, HDBits, TsukiHime, Jimaku, Subs.ro, Assrt and SubX. It also reads the subtitle tracks already inside each video file with ffprobe. That is local inspection, not a site.
 
-Each result first goes through an identity check. Nothing the site says may contradict the item: the IMDb, TVDB or TMDB ID it matched, the season and episode, the episode title and the year. A result the site found for the show or movie but cannot place on the episode is offered in manual search only.
+Each result first goes through an identity check. Nothing the site says may contradict the item: the IMDb, TVDB or TMDB ID it matched, the season and episode, the episode title and the year. Titles are compared with case, accents and other combining marks, and apostrophes ignored, so `Amelie` matches `Amélie` and `Bobs Burgers` matches `Bob's Burgers`. A result the site found for the show or movie but cannot place on the episode is offered in manual search only.
 
 subflux then compares the result's release name with the video's and grades how closely they match. There is no score. The grade is one of five fit classes, best first:
 
@@ -41,7 +41,7 @@ Language rules are keyed on the audio track. You map each detected audio languag
 
 ## Episode numbering
 
-Searches use each episode's TVDB season and episode and its absolute number. The series data of Sonarr's metadata service also gives subflux the episode titles and the places of each episode in the show's other orders, such as the DVD order. A subtitle, or a member of a season pack, numbered in another order is matched by its episode title. A pack whose members carry numbers and no titles, on a show with more than one order, is checked against the video's timing: a member whose timing does not fit is refused, and with no subtitle track in the video to time against, the pack is refused.
+Searches use each episode's TVDB season and episode and its absolute number. The series data of Sonarr's metadata service also gives subflux the episode titles and the places of each episode in the show's other orders, such as the DVD order. A subtitle, or a member of a season pack, numbered in another order is matched by its episode title. A pack whose members carry numbers and no titles, on a show with more than one order, is checked against the video's timing: a member whose timing does not fit is refused, and with no subtitle track in the video to time against, the pack is refused. An archive holding one subtitle is read as that single subtitle, never as a season pack.
 
 AnimeTosho finds an anime episode by its AniDB episode, read from [animap](https://github.com/cplieger/animap)'s anime map. subflux downloads the map from GitHub on the first AnimeTosho search, and checks for a newer release when a search finds the copy it holds 6 hours old. A failed download keeps that copy, waits 30 minutes before the next try and never counts against AnimeTosho itself. When the map cannot be downloaded at all, or has not refreshed for 24 hours, an alert says so. With no map, AnimeTosho searches by title.
 
