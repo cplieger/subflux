@@ -213,8 +213,8 @@ func (r *engineRig) reopen() {
 	r.open()
 }
 
-// MediaRoots is the rig's one media root.
-func (r *engineRig) MediaRoots(context.Context) []string { return []string{r.dir} }
+// MediaRoots is the rig's one media root, always complete.
+func (r *engineRig) MediaRoots(context.Context) ([]string, bool) { return []string{r.dir}, true }
 
 // Evidence reads breakingBad as the items seed saw, in aired order and
 // titled in English.
