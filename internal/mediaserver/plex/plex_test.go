@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestNewRefusesBadURL(t *testing.T) {
@@ -21,6 +23,45 @@ func TestNewRefusesBadURL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if _, err := newPlex(plexConfig("plex", url, testToken), mediasource.Deps{}); err == nil {
 				t.Errorf("newPlex(%q) succeeded", url)
+			}
+		})
+	}
+}
+
+func TestNewAcceptsBracketedIPv6(t *testing.T) {
+	if _, err := newPlex(plexConfig("plex", "http://[::1]:32400", testToken), mediasource.Deps{}); err != nil {
+		t.Errorf("newPlex of a bracketed IPv6 url: %v", err)
+	}
+}
+
+// TestConfigURLRefusalNamesNoValue: a url Plex would refuse, or one holding
+// a credential in userinfo, query or fragment, is refused by a sentence
+// naming the field, so the value never reaches the field message.
+func TestConfigURLRefusalNamesNoValue(t *testing.T) {
+	for name, url := range map[string]string{
+		"userinfo": "https://user:MARKER@plex:32400",
+		"query":    "https://plex:32400/?X-Plex-Token=MARKER",
+		"fragment": "https://plex:32400/#MARKER",
+		"scheme":   "MARKER://plex:32400",
+		"parse":    "http://plex:MARKER",
+		// No MARKER fits the cases below: each is refused for its shape.
+		"bare query":    "https://plex:32400/?",
+		"bare fragment": "https://plex:32400/#",
+		"no host":       "http:///library",
+		"port, no host": "http://:32400",
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := "- {id: plex, type: plex, url: '" + url + "', token: " + testToken + "}"
+			var n yaml.Node
+			if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
+				t.Fatal(err)
+			}
+			_, errs := mediaserver.ParseConfigs(n.Content[0], []mediaserver.AdapterKind{Kind})
+			if len(errs) != 1 || errs[0].Path != "media_servers[0].url" || !strings.HasPrefix(errs[0].Message, "must be ") {
+				t.Fatalf("ParseConfigs(url %q) = %v, want one refusal naming url", url, errs)
+			}
+			if strings.Contains(strings.ToLower(errs[0].Message), "marker") {
+				t.Errorf("refusal %q holds the url's value", errs[0].Message)
 			}
 		})
 	}

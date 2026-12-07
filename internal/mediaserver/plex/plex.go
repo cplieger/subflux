@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/cplieger/plexapi/v3"
@@ -40,16 +42,26 @@ type adapter struct {
 
 var _ mediaserver.Adapter = (*adapter)(nil)
 
+var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
+	Path: "url", Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
+}}}
+
 // newPlex builds plexapi's own client over the entry's url and token, with
-// deps.Logger only. It never passes deps.HTTP: plexapi.WithHTTPClient drops
-// the library's redirect refusal, so the token would follow a redirect to
-// another host. It makes no request.
+// deps.Logger only. It refuses a bad url with errBadURL, which names no
+// value, before plexapi.New, whose refusals quote the URL. It never passes
+// deps.HTTP: plexapi.WithHTTPClient drops the library's redirect refusal,
+// so the token would follow a redirect to another host. It makes no request.
 func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
 		log = slog.Default()
 	}
-	c, err := plexapi.New(cfg.Values.String("url"), plexapi.Token(cfg.Values.Secret("token")), plexapi.WithLogger(log))
+	raw := cfg.Values.String("url")
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") {
+		return nil, errBadURL
+	}
+	c, err := plexapi.New(raw, plexapi.Token(cfg.Values.Secret("token")), plexapi.WithLogger(log))
 	if err != nil {
 		return nil, err
 	}
