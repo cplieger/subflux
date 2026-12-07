@@ -7,6 +7,7 @@ import "github.com/cplieger/go/httpwire"
 var Owner = &httpwire.Owner{
 	Name: "statedb",
 	Sentinels: map[string]error{
+		"ErrCommit":         ErrCommit,
 		"ErrCorrupt":        ErrCorrupt,
 		"ErrCursorInvalid":  ErrCursorInvalid,
 		"ErrNotLockable":    ErrNotLockable,
@@ -15,6 +16,7 @@ var Owner = &httpwire.Owner{
 		"ErrSourceInactive": ErrSourceInactive,
 	},
 	Outside: map[string]string{
+		"ErrCommit":         "a write the store failed to commit is subflux's own failure, never a client's code",
 		"ErrCorrupt":        "a store that does not decode is subflux's own failure, never a client's code",
 		"ErrLocked":         "only Open returns it",
 		"ErrPassUnknown":    "only BeginPass, ObserveItems and FinishPass return it, and no endpoint calls them",
