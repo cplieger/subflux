@@ -477,6 +477,21 @@ func (s *Store) Unseen(ctx context.Context, src media.SourceID, pass PassID, kin
 	return out, nil
 }
 
+// DropCursor deletes src's stored cursor, which the source no longer
+// serves, so a restart before the next walk does not poll from it. It
+// refuses a source not in the activation with ErrSourceInactive.
+func (s *Store) DropCursor(ctx context.Context, src media.SourceID) error {
+	s.actMu.RLock()
+	defer s.actMu.RUnlock()
+	return s.write(ctx, "drop cursor", s.db.Update, func(tx *bolttable.Tx) error {
+		if !s.isActive(src) {
+			return fmt.Errorf("%w: %s", ErrSourceInactive, src)
+		}
+		_, err := s.t.cursors.Delete(tx, src)
+		return err
+	})
+}
+
 // SourceCursor returns the cursor src's last replacing pass stored; false
 // when none, or when a pass invalidated it since.
 func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (StoredCursor, bool, error) {

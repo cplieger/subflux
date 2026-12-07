@@ -418,3 +418,38 @@ func TestPartlyReobservedFile(t *testing.T) {
 		}
 	}
 }
+
+// A connection edit waiting for ConfirmScope makes the source no refresh
+// target, since its rows may name another instance's roots; the instance
+// confirming it restores them.
+func TestPendingSourceIsNoTarget(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	storeCursor(t, s, "sonarr", "inst-a")
+	x := series("x", 300)
+	passOver(t, s, "sonarr", report{x, []mediasource.Item{episode("e1", 1, 1, "/tv/X/e1.mkv")}})
+	root := epKey(t, 300, 1, 1).Root()
+	if c := reconcile(t, s, "sonarr", prints(2, 1)); c != ScopePending {
+		t.Fatalf("a connection edit under inst-a's cursor: %v, want pending", c)
+	}
+	if ts, err := s.RootTargets(t.Context(), root); err != nil || len(ts) != 0 {
+		t.Errorf("RootTargets while pending = %+v (%v), want none", ts, err)
+	}
+	if confirm(t, s, "sonarr", "inst-a") {
+		t.Fatal("the cursor's own instance bumped")
+	}
+	if ts, err := s.RootTargets(t.Context(), root); err != nil || len(ts) != 1 {
+		t.Errorf("RootTargets once confirmed = %+v (%v), want the root", ts, err)
+	}
+}
+
+func TestDropCursor(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	storeCursor(t, s, "sonarr", "")
+	if err := s.DropCursor(t.Context(), "sonarr"); err != nil || hasCursor(t, s, "sonarr") {
+		t.Errorf("DropCursor = %v, cursor kept %v; want it deleted", err, hasCursor(t, s, "sonarr"))
+	}
+	if err := s.DropCursor(t.Context(), "gone"); !errors.Is(err, ErrSourceInactive) {
+		t.Errorf("DropCursor of an inactive source = %v, want ErrSourceInactive", err)
+	}
+}

@@ -409,7 +409,8 @@ func (s *Store) Files(ctx context.Context, id InstanceID) ([]FileRecord, error) 
 
 // RootTargets returns one target per source root owning instances under
 // root through a current sighting, by source and root, each with its
-// instances' video paths sorted.
+// instances' video paths sorted. A source whose connection edit waits for
+// ConfirmScope is no target: its rows may name another instance's roots.
 func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarget, error) {
 	var out []RootTarget
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
@@ -433,6 +434,9 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			// An instance is marked seen only through a current item, since
 			// another of its items may be the one the open walk reobserved.
 			if cur, err := s.current(r, k, v); err != nil || !cur {
+				return err == nil, err
+			}
+			if row, _, err := s.t.scopes.Get(r, v.Source); err != nil || row.Pending {
 				return err == nil, err
 			}
 			seen[id] = true
