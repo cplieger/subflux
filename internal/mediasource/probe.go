@@ -336,9 +336,9 @@ func (s *Set) Renew() {
 }
 
 // noteAnswer starts a re-probe after a call the source answered: the first
-// success after an outage or a refused credential, or an Unsupported answer
-// for a capability the last probe declared.
-func (s *Set) noteAnswer(src *source, err error) {
+// success after an outage or a refused credential, or, with mismatch, an
+// Unsupported answer for a capability the last probe declared.
+func (s *Set) noteAnswer(src *source, err error, mismatch bool) {
 	var se *SourceError
 	isSE := errors.As(err, &se) && se != nil
 	src.probe.mu.Lock()
@@ -350,7 +350,7 @@ func (s *Set) noteAnswer(src *source, err error) {
 		src.probe.outage = true
 	}
 	src.probe.mu.Unlock()
-	if recovered || isSE && se.Cause == Unsupported {
+	if recovered || mismatch && isSE && se.Cause == Unsupported {
 		s.reprobe(src, false)
 	}
 }

@@ -46,21 +46,24 @@ const cutMarker = "…"
 const quoteMax = 128
 
 // answer checks one Set call's adapter answer before any consumer sees it,
-// logging at most one WARN for the call's cut counts.
+// logging at most one WARN for the call's cut counts. afterProbe marks a
+// call a good probe started, whose Unsupported answer re-probes nothing,
+// since that probe's re-probe would start the call again.
 type answer struct {
-	src  *source
-	set  *Set
-	log  *slog.Logger
-	op   string
-	caps Capabilities
-	cut  bool
+	src        *source
+	set        *Set
+	log        *slog.Logger
+	op         string
+	caps       Capabilities
+	cut        bool
+	afterProbe bool
 }
 
 // note hands a call's mapped answer to the Set's re-probe rules; a check
 // outside a Set has none.
 func (a *answer) note(err error) {
 	if a.set != nil {
-		a.set.noteAnswer(a.src, err)
+		a.set.noteAnswer(a.src, err, !a.afterProbe)
 	}
 }
 

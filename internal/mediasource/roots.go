@@ -128,7 +128,7 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 	s.work.Go(func() {
 		defer close(done)
 		defer cancel()
-		_, err := s.Folders(readCtx, src.id)
+		_, err := s.folders(readCtx, src.id, again)
 		if _, known := src.roots.load(); err != nil && first && !known && !lostFolders(src) && !s.isClosed() {
 			s.log.Warn("source folders unread; its roots are unknown until a probe reads them", "source", src.id, "err", err)
 		}
@@ -142,7 +142,7 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 // last answer.
 func (s *Set) refreshFolders(src *source) {
 	snap := src.probe.snapshot()
-	if len(src.cfg.PathMappings) > 0 || !snap.Probed || snap.Err != nil || !snap.Probe.Capabilities.Folders || !src.roots.wanted() {
+	if len(src.cfg.PathMappings) > 0 || snap.Err != nil || !snap.Probe.Capabilities.Folders || !src.roots.wanted() {
 		return
 	}
 	s.startRead(src, true)

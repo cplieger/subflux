@@ -577,10 +577,16 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 // declares Folders. A successful answer refreshes what MediaRoots reports
 // for an unmapped source.
 func (s *Set) Folders(ctx context.Context, id media.SourceID) ([]string, error) {
+	return s.folders(ctx, id, false)
+}
+
+// folders is Folders; afterProbe marks a refresh a good probe started.
+func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) ([]string, error) {
 	a, err := s.call(ctx, id, "Folders", func(c *Capabilities) bool { return c.Folders })
 	if err != nil {
 		return nil, err
 	}
+	a.afterProbe = afterProbe
 	folders, err := a.src.adapter.Folders(ctx)
 	if err != nil {
 		return nil, fail(ctx, a, err)

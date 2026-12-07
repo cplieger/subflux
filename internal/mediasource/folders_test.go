@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
@@ -129,6 +130,33 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 		synctest.Wait()
 		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv2"}) {
 			t.Errorf("after a good refresh roots %q, want [/tv2]", got)
+		}
+	})
+}
+
+// A folder refresh answering Unsupported starts no re-probe, since it
+// follows the probe that declared Folders; a re-probe there would refresh
+// again, looping with no wait.
+func TestUnsupportedRefreshStartsNoProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var probes atomic.Int64
+		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			return nil, &mediasource.SourceError{Cause: mediasource.Unsupported}
+		}}
+		s.answer = func(context.Context) (mediasource.Probe, error) {
+			probes.Add(1)
+			return mediasource.Probe{Version: "1", Capabilities: allCaps}, nil
+		}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		set.MediaRoots(t.Context())
+		synctest.Wait()
+		before := probes.Load()
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if n := probes.Load() - before; n != 1 {
+			t.Errorf("%d probes after one Probe, want 1: the refresh's Unsupported answer re-probed", n)
 		}
 	})
 }
