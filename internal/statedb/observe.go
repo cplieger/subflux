@@ -95,7 +95,10 @@ func itemKey(root *mediasource.Root, it *mediasource.Item) (media.Key, bool) {
 	ids.TVDB = cmp.Or(ids.TVDB, root.External.TVDB)
 	ids.TMDB = cmp.Or(ids.TMDB, root.External.TMDB)
 	ids.IMDb = cmp.Or(ids.IMDb, root.External.IMDb)
-	return media.Choose(media.Movie, ids, media.Numbering{})
+	if k, ok := media.Choose(media.Movie, ids, media.Numbering{Scheme: media.TMDB}); ok {
+		return k, true
+	}
+	return media.Choose(media.Movie, ids, media.Numbering{Scheme: media.IMDb})
 }
 
 // observation is one observing or finishing write: the source, its open

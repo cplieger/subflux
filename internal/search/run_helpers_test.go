@@ -292,7 +292,11 @@ func two(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10)) 
 // keyOf is item's key under root.
 func keyOf(t *testing.T, root mediasource.Root, item mediasource.Item) media.Key {
 	t.Helper()
-	k, ok := media.Choose(root.Native.Kind, root.External, item.Numbering)
+	n := item.Numbering
+	if root.Native.Kind == media.Movie {
+		n = media.Numbering{Scheme: media.TMDB}
+	}
+	k, ok := media.Choose(root.Native.Kind, root.External, n)
 	if !ok {
 		t.Fatal("no key")
 	}
@@ -426,7 +430,7 @@ func (r *rig) noResults(root mediasource.Root, season uint16) []statedb.NoResult
 	r.t.Helper()
 	k, ok := media.Choose(root.Native.Kind, root.External, media.Numbering{Scheme: media.TVDB, Season: int(season), Episode: 1})
 	if root.Native.Kind == media.Movie {
-		k, ok = media.Choose(media.Movie, root.External, media.Numbering{})
+		k, ok = media.Choose(media.Movie, root.External, media.Numbering{Scheme: media.TMDB})
 	}
 	if !ok {
 		r.t.Fatal("no key")

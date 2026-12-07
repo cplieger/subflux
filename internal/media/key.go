@@ -38,6 +38,7 @@ var keyPrefixes = [...]struct {
 }{
 	{"tmdb-", Movie, TMDB},
 	{"tt", Movie, IMDb},
+	{"tvdbmovie-", Movie, TVDB},
 	{"tvdb-", Episode, TVDB},
 	{"tmdbtv-", Episode, TMDB},
 	{"imdbtv-tt", Episode, IMDb},
@@ -63,9 +64,10 @@ func (k Key) Bytes() []byte {
 	return binary.BigEndian.AppendUint16(b, k.episode)
 }
 
-// String is the canonical text: tmdb-<id> or tt<id> for a movie; tvdb-<id>,
-// tmdbtv-<id> or imdbtv-tt<id> for a series. Ids are decimal with no leading
-// zero, IMDb's padded to seven digits. "" for the zero RootKey.
+// String is the canonical text: tmdb-<id>, tt<id> or tvdbmovie-<id> for a
+// movie; tvdb-<id>, tmdbtv-<id> or imdbtv-tt<id> for a series. Ids are
+// decimal with no leading zero, IMDb's padded to seven digits. "" for the
+// zero RootKey.
 func (r RootKey) String() string {
 	for _, p := range keyPrefixes {
 		if p.kind == r.kind && p.scheme == r.scheme {

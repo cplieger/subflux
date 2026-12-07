@@ -16,9 +16,9 @@ func TestChoose(t *testing.T) {
 		{"episode under an unknown scheme", Episode, all, Numbering{Scheme: IMDb + 1, Season: 1, Episode: 1}, ""},
 		{"episode whose scheme's id is unknown", Episode, ExternalIDs{TMDB: 1399}, Numbering{Scheme: TVDB, Season: 1, Episode: 1}, ""},
 		{"episode season 0 holds specials", Episode, all, Numbering{Scheme: TVDB}, "tvdb-121-s00e00"},
-		{"movie by TMDB first, numbering ignored", Movie, all, Numbering{Scheme: TVDB, Season: -1, Episode: 70000}, "tmdb-1399"},
-		{"movie never by TVDB", Movie, ExternalIDs{TVDB: 121}, Numbering{}, ""},
-		{"movie with id 0 everywhere", Movie, ExternalIDs{}, Numbering{}, ""},
+		{"movie by its numbering's scheme", Movie, all, Numbering{Scheme: TMDB}, "tmdb-1399"},
+		{"movie under None", Movie, ExternalIDs{TVDB: 121}, Numbering{}, ""},
+		{"movie with id 0 everywhere", Movie, ExternalIDs{}, Numbering{Scheme: TMDB}, ""},
 		{"zero kind", 0, all, Numbering{Scheme: TVDB, Season: 1, Episode: 1}, ""},
 		{"unknown kind", Movie + 1, all, Numbering{}, ""},
 	}

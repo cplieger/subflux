@@ -77,7 +77,7 @@ func TestPublishCapturesFeedPosition(t *testing.T) {
 // Deliver records one.
 func deliverFilm(t *testing.T, db *statedb.Store) {
 	t.Helper()
-	k, ok := media.Choose(media.Movie, media.ExternalIDs{TMDB: 1}, media.Numbering{})
+	k, ok := media.Choose(media.Movie, media.ExternalIDs{TMDB: 1}, media.Numbering{Scheme: media.TMDB})
 	if !ok {
 		t.Fatal("no key for film TMDB 1")
 	}
