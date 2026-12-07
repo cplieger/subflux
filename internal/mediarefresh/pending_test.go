@@ -152,3 +152,26 @@ func TestPendingDropped(t *testing.T) {
 		})
 	})
 }
+
+// A held root written again while the source's first good probe lands is
+// rescanned once: the delta's dispatch consumes the held entry.
+func TestHeldRootWrittenAgainRescannedOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.list(srcA, firstShow)
+		p := newProbing(r, srcA)
+		set := r.reloadAt(r.head(), nil, srcA)
+		after(settle)
+		rec := r.deliver(r.ep(srcA, 100, 1))
+		after(settle)
+		r.retime(rec)
+		time.Sleep(time.Second)
+		p.set(false, true)
+		probe(t, set, srcA)
+		after(settle)
+		after(time.Hour)
+		if got := len(p.sent(firstShow.ref())); got != 1 {
+			t.Errorf("a held root written again around the first good probe: %d rescans, want 1", got)
+		}
+	})
+}

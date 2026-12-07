@@ -248,7 +248,8 @@ func (s *sink) step(ctx context.Context, b *batch) bool {
 }
 
 // rescan makes one attempt at b.refs[0], moving past it unless a transient
-// failure keeps it for a retry; false once ctx ends.
+// failure keeps it for a retry, and consumes a held entry of that root, so
+// a flush does not send it again; false once ctx ends.
 func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	ref, src := b.refs[0], s.source()
 	var err error
@@ -257,6 +258,7 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	case !snap.Probed:
 		s.pending[ref] = held{set: src, epoch: snap.RescanEpoch[ref.Kind]}
 	case snap.Probe.Capabilities.Kinds[ref.Kind].Rescan:
+		delete(s.pending, ref)
 		err = within(ctx, rescanTimeout, func(c context.Context) error { return src.Rescan(c, s.id, ref) })
 	}
 	switch {
