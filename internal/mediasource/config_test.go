@@ -22,9 +22,9 @@ type arrKind struct {
 }
 
 var arrSchema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Kind: formschema.String, Required: true},
+	{Key: "url", Kind: formschema.String, Required: true, Identity: formschema.IdentityConnection},
 	{Key: "api_key", Kind: formschema.Secret, Required: true},
-	{Key: "public_url", Kind: formschema.String},
+	{Key: "public_url", Kind: formschema.String, Identity: formschema.IdentityDisplay},
 }}
 
 func (k *arrKind) kind(typ string) mediasource.AdapterKind {

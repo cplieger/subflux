@@ -188,8 +188,9 @@ func (m *mediaSources) reloadSchedule(old, cur *settings.Active) {
 
 // changedSources sorts cur's entries by their edit from old's entry with
 // the same ID, in cur's order: changed holds the new and EntryChanged ones,
-// rekeyed the EntryRekeyed ones. A removed entry is in neither, since
-// Reload reads removals from the Set.
+// rekeyed the EntryRekeyed ones. A removed or display-only edited entry is
+// in neither, since Reload reads removals from the Set and a display-only
+// edit reaches nothing the loop reads.
 func changedSources(kinds []mediasource.AdapterKind, old, cur []mediasource.Config) (changed, rekeyed []media.SourceID) {
 	for i := range cur {
 		c := &cur[i]
@@ -203,7 +204,7 @@ func changedSources(kinds []mediasource.AdapterKind, old, cur []mediasource.Conf
 			changed = append(changed, c.ID)
 		case mediasource.EntryRekeyed:
 			rekeyed = append(rekeyed, c.ID)
-		case mediasource.EntrySame:
+		case mediasource.EntrySame, mediasource.EntryCosmetic:
 		}
 	}
 	return changed, rekeyed

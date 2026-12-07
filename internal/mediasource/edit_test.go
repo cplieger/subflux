@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -32,9 +33,10 @@ func TestCompareEntry(t *testing.T) {
 		{"identical", prev, mediasource.EntrySame},
 		{"moved behind another entry", "[{id: b, type: radarr, url: 'http://r:1', api_key: k}, {id: a, type: sonarr, url: 'http://s:1', api_key: k1}]", mediasource.EntrySame},
 		{"a Secret value", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k2}]", mediasource.EntryRekeyed},
-		{"the url", "[{id: a, type: sonarr, url: 'http://s:2', api_key: k1}]", mediasource.EntryChanged},
-		{"the url and a Secret value", "[{id: a, type: sonarr, url: 'http://s:2', api_key: k2}]", mediasource.EntryChanged},
-		{"an optional value set", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, public_url: 'https://tv'}]", mediasource.EntryChanged},
+		{"the url, a connection field", "[{id: a, type: sonarr, url: 'http://s:2', api_key: k1}]", mediasource.EntryRekeyed},
+		{"the url and a Secret value", "[{id: a, type: sonarr, url: 'http://s:2', api_key: k2}]", mediasource.EntryRekeyed},
+		{"a display-only value set", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, public_url: 'https://tv'}]", mediasource.EntryCosmetic},
+		{"a display-only value and the url", "[{id: a, type: sonarr, url: 'http://s:2', api_key: k1, public_url: 'https://tv'}]", mediasource.EntryRekeyed},
 		{"the type", "[{id: a, type: radarr, url: 'http://s:1', api_key: k1}]", mediasource.EntryChanged},
 		{"a path mapping", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, path_mappings: [{from: /tv, to: /media}]}]", mediasource.EntryChanged},
 		{"the exclude tags", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, exclude_tags: []}]", mediasource.EntryChanged},
@@ -49,6 +51,14 @@ func TestCompareEntry(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an unmarked field selects what is read", func(t *testing.T) {
+		kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", nil)}
+		prev := entries(t, kinds, "[{id: a, type: fake, url: 'http://f', token: t1, library: one}]")[0]
+		cur := entries(t, kinds, "[{id: a, type: fake, url: 'http://g', token: t2, library: two}]")[0]
+		if got := mediasource.CompareEntry(kinds, &prev, &cur); got != mediasource.EntryChanged {
+			t.Errorf("CompareEntry = %d, want EntryChanged", got)
+		}
+	})
 	t.Run("a type kinds lacks", func(t *testing.T) {
 		cur := entries(t, kinds, prev)[0]
 		if got := mediasource.CompareEntry(kinds[1:], &p, &cur); got != mediasource.EntryChanged {

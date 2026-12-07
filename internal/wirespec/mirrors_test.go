@@ -33,7 +33,7 @@ var mirrors = []mirror{
 	{Doc: wirespec.FlagsDoc{}, Owner: language.Flags{}},
 	{Doc: wirespec.ExternalIDsDoc{}, Owner: media.ExternalIDs{}},
 	{Doc: wirespec.NumberingDoc{}, Owner: media.Numbering{}},
-	{Doc: wirespec.FieldDoc{}, Owner: formschema.Field{}},
+	{Doc: wirespec.FieldDoc{}, Owner: formschema.Field{}, Skip: []string{"Identity"}},
 	{Doc: wirespec.JobDoc{}, Owner: status.Job{}, Skip: []string{"Key"}, Rename: map[string]string{"Owner": "OwnerID"}},
 }
 

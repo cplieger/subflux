@@ -79,6 +79,8 @@ func TestCheckSaved(t *testing.T) {
 		entryOf(t, "public", "sonarr", "http://d", "k1", "https://old.example"),
 		fakeEntry("tok", "http://f", "t1"),
 		fakeEntry("furl", "http://g", "t1"),
+		entryOf(t, "mapped", "sonarr", "http://h", "k1", ""),
+		entryOf(t, "excluded", "sonarr", "http://i", "k1", ""),
 	}
 	next := []mediasource.Config{
 		entryOf(t, "keyed", "sonarr", "http://a", "k2", ""),
@@ -87,13 +89,17 @@ func TestCheckSaved(t *testing.T) {
 		entryOf(t, "public", "sonarr", "http://d", "k1", "https://new.example"),
 		fakeEntry("tok", "http://f", "t2"),
 		fakeEntry("furl", "http://g2", "t1"),
+		entryOf(t, "mapped", "sonarr", "http://h", "k1", ""),
+		entryOf(t, "excluded", "sonarr", "http://i", "k1", ""),
 		entryOf(t, "added", "radarr", "http://e", "k1", ""),
 	}
+	next[6].PathMappings = []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}
+	next[7].ExcludeTags = []string{"kids"}
 	if errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, prev, next); len(errs) > 0 {
 		t.Fatalf("CheckSaved = %v, want every ping answering", errs)
 	}
-	if got, want := p.got(), []string{"added", "keyed", "tok", "typed"}; !slices.Equal(got, want) {
-		t.Errorf("pinged %q, want %q: a new entry, a changed key, a changed type and a changed fake token", got, want)
+	if got, want := p.got(), []string{"added", "excluded", "furl", "keyed", "mapped", "tok", "typed"}; !slices.Equal(got, want) {
+		t.Errorf("pinged %q, want %q: every entry but the unchanged one and the display-only edit", got, want)
 	}
 
 	t.Run("a refused ping is a field error at the entry's index", func(t *testing.T) {

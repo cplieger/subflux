@@ -64,8 +64,9 @@ func TestChangedSources(t *testing.T) {
 		{"added", old[:len(old)-1] + ", {id: anime, type: sonarr, url: 'http://anime:8989', api_key: k3}]", ids("anime"), nil},
 		{"removed", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}]", nil, nil},
 		{"secret only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, ids("tv")},
-		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", ids("films"), nil},
-		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", ids("tv"), ids("films")},
+		{"url", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1}, {id: films, type: radarr, url: 'http://radarr2:7878', api_key: k2}]", nil, ids("films")},
+		{"a secret and the url together", "[{id: tv, type: sonarr, url: 'http://nas:8989', api_key: k9}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k8}]", nil, ids("tv", "films")},
+		{"public_url only", "[{id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: k1, public_url: 'https://tv.example'}, {id: films, type: radarr, url: 'http://radarr:7878', api_key: k2}]", nil, nil},
 	}
 	prev := sourcesOf(t, kinds, old)
 	for _, c := range cases {
@@ -221,7 +222,7 @@ func TestReloadSourcesRestartsChangedOnly(t *testing.T) {
 		r := newSourcesRig(t)
 		set, before := r.m.live.load(), r.series(t)[lastComplete]
 		time.Sleep(10 * time.Second)
-		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a2', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1, library: other}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
 		got := r.series(t)
 		if r.m.live.load() == set {
 			t.Error("a sources edit kept the old Set")

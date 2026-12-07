@@ -11,10 +11,9 @@ import (
 )
 
 // CheckSaved is the sources half of the Save check: it probes each entry of
-// next that prev lacks, whose Type differs from prev's entry with its ID,
-// or whose value differs in a field its kind's schema marks Required or
-// Secret, so the adapter's own schema decides which fields name the
-// connection. The entries are probed in parallel, so a Save waits at most
+// next that prev lacks or that CompareEntry finds changed or rekeyed from
+// prev's entry with its ID, so the adapter's own schema decides which
+// fields change what is read; a display-only edit is not probed. The entries are probed in parallel, so a Save waits at most
 // one budget; each failure is a field error at sources[Index].
 func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next []Config) []formschema.FieldError {
 	var due []Config
@@ -40,16 +39,15 @@ func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next 
 
 func changedConnection(kinds []AdapterKind, prev []Config, c *Config) bool {
 	i := slices.IndexFunc(prev, func(p Config) bool { return p.ID == c.ID })
-	if i < 0 || prev[i].Type != c.Type {
+	if i < 0 {
 		return true
 	}
-	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == c.Type })
-	if k < 0 {
-		return true
+	switch CompareEntry(kinds, &prev[i], c) {
+	case EntrySame, EntryCosmetic:
+		return false
+	case EntryRekeyed, EntryChanged:
 	}
-	return valuesDiffer(kinds[k].Schema, prev[i].Values, c.Values, func(f formschema.Field) bool {
-		return f.Required || f.Kind == formschema.Secret
-	})
+	return true
 }
 
 func pingMessage(err error) string {
