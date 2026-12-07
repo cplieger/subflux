@@ -275,7 +275,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	t.Helper()
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
-	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
+	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
 	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}}
 	for _, o := range opts {
 		o(&rc)

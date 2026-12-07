@@ -49,7 +49,7 @@ Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months an
 | `sources[].path_mappings[]` | `[]` | Up to 32 `{from, to}` pairs, for media mounted at another path in subflux than in Sonarr or Radarr: a path the instance reports under `from` is read under `to`. subflux writes subtitles only under each mapping's `to`, or with no mappings under the instance's root folders |
 | `sources[].path_mappings[].from` | required | An absolute path as the instance reports it |
 | `sources[].path_mappings[].to` | required | The absolute path subflux reads it at |
-| `sources[].exclude_tags[]` | `[no-subflux]` | Up to 32 tag labels, matched ignoring case. subflux skips the shows and movies that carry one. An empty list skips nothing |
+| `sources[].exclude_tags[]` | `[no-subflux]` | Up to 32 tag labels, matched ignoring case. subflux skips the shows and movies that carry one. An empty list skips nothing. The default applies only when the instance lists tags; subflux does not read an instance that cannot list tags while this list names a label, and says so in the source's alert |
 
 Each mapping's `to`, or each root folder when there are no mappings, is one media root: subflux checks that it is mounted before it writes there, and pauses that root alone when it is not. When one root folder holds several separately mounted shares, give each share its own mapping with the same path on both sides, such as `{from: /media/tv, to: /media/tv}` and `{from: /media/anime, to: /media/anime}`. Each share is then its own media root, so an unmounted share pauses its own folder instead of reading as an empty folder under a root that still looks mounted.
 

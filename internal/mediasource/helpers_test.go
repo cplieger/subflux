@@ -120,9 +120,10 @@ var (
 
 func scriptKind(typ string, s *script) mediasource.AdapterKind {
 	return mediasource.AdapterKind{
-		Type:   typ,
-		Schema: formschema.Schema{Fields: []formschema.Field{{Key: "url", Kind: formschema.String, Required: true}, {Key: "api_key", Kind: formschema.Secret, Required: true}}},
-		New:    func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return s, nil },
+		Type:    typ,
+		Display: "Script",
+		Schema:  formschema.Schema{Fields: []formschema.Field{{Key: "url", Kind: formschema.String, Required: true}, {Key: "api_key", Kind: formschema.Secret, Required: true}}},
+		New:     func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return s, nil },
 	}
 }
 

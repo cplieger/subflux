@@ -223,11 +223,12 @@ func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError
 	return PathMapping{From: vals["from"], To: vals["to"]}, errs
 }
 
-// parseExcludeTags reads exclude_tags: absent or null is the default label,
-// [] none; labels are kept trimmed and lower-cased, arrapi's match rule.
+// parseExcludeTags reads exclude_tags: absent or null is nil, an explicit
+// [] a non-nil empty list; labels are kept trimmed and lower-cased,
+// arrapi's match rule.
 func parseExcludeTags(v *yaml.Node) ([]string, []formschema.FieldError) {
 	if v == nil || formschema.IsNull(v) {
-		return []string{defaultExcludeTag}, nil
+		return nil, nil
 	}
 	if v.Kind != yaml.SequenceNode {
 		return nil, []formschema.FieldError{{Path: keyExcludeTags, Message: "must be a list of tag labels"}}

@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// defaultExcludeTag applies when an entry has no exclude_tags key.
+// defaultExcludeTag applies when an entry names no exclude_tags, on a
+// source that lists tags.
 const defaultExcludeTag = "no-subflux"
 
 // tagCache is a source's resolved exclusion set: refreshed by every Items
@@ -55,22 +56,20 @@ func labelSet(labels []string) map[string]struct{} {
 	return set
 }
 
-func hasConfiguredLabel(labels map[string]struct{}) bool {
-	for l := range labels {
-		if l != defaultExcludeTag {
-			return true
-		}
-	}
-	return false
-}
-
 // exclusions resolves the source's exclude labels to the tag ids they name,
 // before the call reads any item: fresh for a whole pass, else reusing an
 // answer under tagCacheMaxAge old. A failed tag read fails the call, so no
-// excluded item is ever reported unmarked. A source without Tags, or an
-// entry listing no labels, excludes nothing.
+// excluded item is ever reported unmarked. An entry listing no labels, or
+// one naming none on a source without Tags, excludes nothing; an explicit
+// list on a source without Tags is Unsupported, so what the user excluded
+// is never read.
 func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef]struct{}, error) {
 	src := a.src
+	if !a.caps.Tags && src.explicit && len(src.labels) > 0 {
+		return nil, &SourceError{Source: src.id, Op: a.op, Cause: Unsupported, Err: &UnservedSettingError{
+			Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
+		}}
+	}
 	if len(src.labels) == 0 || !a.caps.Tags {
 		return nil, nil
 	}

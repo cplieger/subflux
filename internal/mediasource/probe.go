@@ -184,7 +184,11 @@ func (s *Set) runProbe(ctx context.Context, src *source) error {
 	if s.closed {
 		src.probe.finish(0, nil, nil, time.Time{}, nil)
 	} else {
-		published = src.probe.finish(seq, &pr, se, time.Now(), func(prev *Snapshot) { s.warnTagless(src, prev, &pr) })
+		published = src.probe.finish(seq, &pr, se, time.Now(), func(prev *Snapshot) {
+			if !prev.Probed {
+				src.settleHeld(pr.Instance)
+			}
+		})
 	}
 	s.lifeMu.Unlock()
 	if published {
@@ -235,14 +239,6 @@ func (a *answer) probe(p *Probe) *SourceError {
 	p.Version = line(p.Version, maxTitleBytes)
 	*c = c.clone()
 	return nil
-}
-
-// warnTagless logs once per change that a probe lacking Tags leaves the
-// entry's own exclude labels unapplied.
-func (s *Set) warnTagless(src *source, prev *Snapshot, p *Probe) {
-	if !p.Capabilities.Tags && (!prev.Probed || prev.Probe.Capabilities.Tags) && hasConfiguredLabel(src.labels) {
-		s.log.Warn("source cannot read tags, so its exclude_tags exclude nothing", "source", src.id)
-	}
 }
 
 // firstProbe probes src until a probe answers well, the first retry after

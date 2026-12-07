@@ -126,24 +126,72 @@ func sortedSet(s []string) []string {
 	return slices.Compact(s)
 }
 
+// heldCaches are a rekeyed entry's inherited caches, kept back until the
+// source's first good probe shows which instance the new connection reaches.
+type heldCaches struct {
+	instance string
+	roots    []string
+	tags     tagCache
+	rootsOK  bool
+}
+
+// settleHeld serves the held caches if instance is the non-empty one they
+// were read from, else drops them; src.probe.mu is held.
+func (src *source) settleHeld(instance string) {
+	h := src.held
+	src.held = nil
+	if h == nil || instance == "" || instance != h.instance {
+		return
+	}
+	if h.rootsOK {
+		src.roots.store(h.roots)
+	}
+	src.tags.inherit(&h.tags)
+}
+
 // Inherit copies prev's root-folder and tag caches into each entry not in
-// bumped whose edit from prev's entry with that ID is not EntryChanged, so
-// a key or address edit the store kept the scope across keeps a source's
-// roots while it is down. App calls it before publishing a rebuilt Set; a
-// nil prev is a no-op.
+// bumped whose edit from prev's entry with that ID is EntrySame or
+// EntryCosmetic. An EntryRekeyed entry's caches are held until its first
+// good probe answers the non-empty Instance prev's last probe answered,
+// since a new credential or address may reach another instance. App calls
+// it before publishing a rebuilt Set; a nil prev is a no-op.
 func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 	if prev == nil {
 		return
 	}
 	for id, src := range s.byID {
 		old, ok := prev.byID[id]
-		if !ok || slices.Contains(bumped, id) || compareEntry(src.schema, &old.cfg, &src.cfg) == EntryChanged {
+		if !ok || slices.Contains(bumped, id) {
 			continue
 		}
-		if last, ok := old.roots.load(); ok {
-			src.roots.store(last)
+		switch compareEntry(src.schema, &old.cfg, &src.cfg) {
+		case EntryChanged:
+		case EntryRekeyed:
+			src.hold(old)
+		case EntrySame, EntryCosmetic:
+			if last, ok := old.roots.load(); ok {
+				src.roots.store(last)
+			}
+			src.tags.inherit(&old.tags)
 		}
-		src.tags.inherit(&old.tags)
+	}
+}
+
+// hold keeps old's caches back for src's first good probe to judge, or
+// judges them at once when that probe already answered.
+func (src *source) hold(old *source) {
+	was := old.probe.snapshot()
+	if !was.Probed || was.Probe.Instance == "" {
+		return
+	}
+	h := &heldCaches{instance: was.Probe.Instance}
+	h.roots, h.rootsOK = old.roots.load()
+	h.tags.inherit(&old.tags)
+	src.probe.mu.Lock()
+	defer src.probe.mu.Unlock()
+	src.held = h
+	if src.probe.snap.Probed {
+		src.settleHeld(src.probe.snap.Probe.Instance)
 	}
 }
 

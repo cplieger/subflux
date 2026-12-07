@@ -2,6 +2,7 @@ package mediasource_test
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"testing"
 	"testing/synctest"
@@ -169,25 +170,43 @@ func TestRootReusesTagsWithinFiveMinutes(t *testing.T) {
 	})
 }
 
-func TestNoTagsCapabilityExcludesNothing(t *testing.T) {
+func TestNoTagsCapability(t *testing.T) {
 	caps := allCaps
 	caps.Tags = false
 	var l lib
 	l.add(series("1"), tagged("11", "7"))
-	for labels, warns := range map[string]int{"no-subflux": 0, "keep-out": 1} {
+	root := func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+		return l[0].root, l[0].items, true, nil
+	}
+	for name, labels := range map[string][]string{"absent": nil, "explicit empty": {}} {
 		s := &script{caps: caps, items: l.walk}
-		set, rec := oneSet(t, s, mediasource.Config{ExcludeTags: []string{labels}})
+		set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: labels})
 		err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
 			if items[0].Excluded {
-				t.Errorf("labels [%s]: an item excluded by a source without tags", labels)
+				t.Errorf("%s: an item excluded by a source without tags", name)
 			}
 			return nil
 		}, mediasource.Unread{})
 		if err != nil || s.calls.Load() != 1 {
-			t.Errorf("labels [%s]: Items = %v after %d adapter calls, want one Items call and no Tags", labels, err, s.calls.Load())
+			t.Errorf("%s: Items = %v after %d adapter calls, want one Items call and no Tags", name, err, s.calls.Load())
 		}
-		if n := rec.Count("cannot read tags"); n != warns {
-			t.Errorf("labels [%s]: %d probe WARNs, want %d", labels, n, warns)
+	}
+	for _, labels := range [][]string{{"no-subflux"}, {"keep-out"}} {
+		s := &script{caps: caps, items: l.walk, root: root}
+		set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: labels})
+		err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{})
+		_, _, _, rerr := set.Root(t.Context(), "src", series("1"))
+		for op, err := range map[string]error{"Items": err, "Root": rerr} {
+			ue, ok := errors.AsType[*mediasource.UnservedSettingError](err)
+			if causeOf(t, err) != mediasource.Unsupported || !ok {
+				t.Fatalf("explicit %q: %s = %v, want Unsupported naming the unserved setting: the source is not read", labels, op, err)
+			}
+			if want := "src, Script no longer lists tags, so the excluded tags cannot be applied"; ue.Error() != want {
+				t.Errorf("explicit %q: %s text %q, want %q", labels, op, ue.Error(), want)
+			}
+		}
+		if n := s.calls.Load(); n != 0 {
+			t.Errorf("explicit %q: %d adapter calls, want none", labels, n)
 		}
 	}
 }

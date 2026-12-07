@@ -113,6 +113,22 @@ func TestStorageFaultRaisesNoSourceAlert(t *testing.T) {
 	})
 }
 
+func TestExcludedTagsWithoutTagsReadsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily, excluding("kids"))
+		r.put(1, 2)
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); len(got) != 0 {
+			t.Errorf("a source that cannot apply its exclude list listed %v, want nothing", got)
+		}
+		a, ok := r.alert(sourceAlert)
+		if want := "src, Fake no longer lists tags, so the excluded tags cannot be applied"; !ok || a.Text != want {
+			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
+		}
+	})
+}
+
 func TestExpiredRaisesNoSourceAlert(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)

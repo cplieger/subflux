@@ -40,6 +40,7 @@ func TestCompareEntry(t *testing.T) {
 		{"the type", "[{id: a, type: radarr, url: 'http://s:1', api_key: k1}]", mediasource.EntryChanged},
 		{"a path mapping", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, path_mappings: [{from: /tv, to: /media}]}]", mediasource.EntryChanged},
 		{"the exclude tags", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, exclude_tags: []}]", mediasource.EntryChanged},
+		{"the default label typed out", "[{id: a, type: sonarr, url: 'http://s:1', api_key: k1, exclude_tags: [no-subflux]}]", mediasource.EntryChanged},
 	}
 	p := entries(t, kinds, prev)[0]
 	for _, c := range cases {

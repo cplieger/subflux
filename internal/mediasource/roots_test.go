@@ -112,9 +112,16 @@ func TestMediaRootsCoalescedFill(t *testing.T) {
 	})
 }
 
+// instanced answers a good probe of allCaps naming instance.
+func instanced(instance string) func(context.Context) (mediasource.Probe, error) {
+	return func(context.Context) (mediasource.Probe, error) {
+		return mediasource.Probe{Version: "1", Instance: instance, Capabilities: allCaps}, nil
+	}
+}
+
 func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1"), ExcludeTags: []string{"no-subflux"}}
-	up := &script{caps: allCaps, folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {
+	up := &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 		return map[mediasource.TagRef]string{"1": "no-subflux"}, nil
 	}}
 	prev := rebuild(t, up, cfg)
@@ -124,17 +131,17 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 		t.Fatalf("roots %q, want [/tv]", got)
 	}
-	down := func() *script {
-		return &script{caps: allCaps, folders: failingFolders, tags: func(context.Context) (map[mediasource.TagRef]string, error) {
+	down := func(instance string) *script {
+		return &script{caps: allCaps, answer: instanced(instance), folders: failingFolders, tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 			return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
 		}, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 			return mediasource.Root{Native: series("1")}, nil, true, nil
 		}}
 	}
-	t.Run("an api_key edit keeps both caches", func(t *testing.T) {
-		rekeyed := cfg
-		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
-		next := rebuild(t, down(), rekeyed)
+	rekeyed := cfg
+	rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+	t.Run("an api_key edit answering the same instance keeps both caches", func(t *testing.T) {
+		next := rebuild(t, down("i1"), rekeyed)
 		next.Inherit(prev, nil)
 		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots %q, want the inherited [/tv]", got)
@@ -143,10 +150,30 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 			t.Errorf("Root = %v, want the inherited tag cache to answer", err)
 		}
 	})
+	for name, instance := range map[string]string{"another instance": "i2", "no instance": ""} {
+		t.Run("an api_key edit answering "+name+" drops both", func(t *testing.T) {
+			next := rebuild(t, down(instance), rekeyed)
+			next.Inherit(prev, nil)
+			if got := next.MediaRoots(t.Context()); len(got) != 0 {
+				t.Errorf("roots %q, want none: the re-probe proved no continuity", got)
+			}
+			if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
+				t.Error("Root = nil, want the failed tag read: the caches were not proven the instance's")
+			}
+		})
+	}
+	t.Run("a rekeyed entry probed before Inherit is judged at once", func(t *testing.T) {
+		next := rebuild(t, down("i1"), rekeyed)
+		if _, err := next.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		next.Inherit(prev, nil)
+		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+			t.Errorf("roots %q, want the inherited [/tv]", got)
+		}
+	})
 	t.Run("a bumped key edit drops both", func(t *testing.T) {
-		rekeyed := cfg
-		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
-		next := rebuild(t, down(), rekeyed)
+		next := rebuild(t, down("i1"), rekeyed)
 		next.Inherit(prev, []media.SourceID{"src"})
 		if got := next.MediaRoots(t.Context()); len(got) != 0 {
 			t.Errorf("roots %q, want none: a bumped scope proves no continuity", got)
@@ -157,8 +184,8 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	})
 	t.Run("a scope field edit drops both", func(t *testing.T) {
 		moved := cfg
-		moved.Values = arrValues(t, "http://sonarr-2:8989", "k1")
-		next := rebuild(t, down(), moved)
+		moved.ExcludeTags = []string{"no-subflux", "kids"}
+		next := rebuild(t, down("i1"), moved)
 		next.Inherit(prev, nil)
 		if got := next.MediaRoots(t.Context()); len(got) != 0 {
 			t.Errorf("roots %q, want none: a scope field may select other data", got)

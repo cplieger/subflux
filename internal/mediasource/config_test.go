@@ -162,23 +162,24 @@ func TestParseConfigsAccepts(t *testing.T) {
 
 func TestExcludeTagsDefaults(t *testing.T) {
 	cases := map[string][]string{
-		"":                               {"no-subflux"},
-		", exclude_tags: null":           {"no-subflux"},
+		"":                               nil,
+		", exclude_tags: null":           nil,
 		", exclude_tags: []":             {},
+		", exclude_tags: [no-subflux]":   {"no-subflux"},
 		", exclude_tags: [' Anime ', X]": {"anime", "x"},
 	}
 	for tail, want := range cases {
 		cfgs, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://a', api_key: k"+tail+"}"), arrKinds(&arrKind{}))
-		if len(errs) > 0 || len(cfgs) != 1 || !slices.Equal(cfgs[0].ExcludeTags, want) {
-			t.Errorf("exclude_tags%q = %+v %v, want one entry excluding %q", tail, cfgs, errs, want)
+		if len(errs) > 0 || len(cfgs) != 1 || !slices.Equal(cfgs[0].ExcludeTags, want) || (cfgs[0].ExcludeTags == nil) != (want == nil) {
+			t.Errorf("exclude_tags%q = %#v %v, want one entry with %#v: absent, explicit and empty are three values", tail, cfgs, errs, want)
 		}
 	}
 }
 
 func TestEnvelopeNullsAreAbsent(t *testing.T) {
 	cfgs, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://a', api_key: k, enabled: ~, path_mappings: null, exclude_tags: null}"), arrKinds(&arrKind{}))
-	if len(errs) > 0 || len(cfgs) != 1 || cfgs[0].PathMappings != nil || !slices.Equal(cfgs[0].ExcludeTags, []string{"no-subflux"}) {
-		t.Errorf("ParseConfigs = %+v %v, want one enabled entry with no mappings and the default tag", cfgs, errs)
+	if len(errs) > 0 || len(cfgs) != 1 || cfgs[0].PathMappings != nil || cfgs[0].ExcludeTags != nil {
+		t.Errorf("ParseConfigs = %+v %v, want one enabled entry with no mappings and no exclude list", cfgs, errs)
 	}
 }
 

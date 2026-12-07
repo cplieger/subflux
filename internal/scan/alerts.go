@@ -58,10 +58,13 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 }
 
 // sourceWords is source:<id>'s one line: the source, the cause in words and
-// the failing request.
+// the failing request, or a refusal's own line.
 func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 	if ae, ok := errors.AsType[*mediasource.AliasedPathError](se); ok {
 		return string(src) + " reports " + ae.Path + " under " + ae.To + ", which a mapping already serves: map that folder too or remove the overlap"
+	}
+	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
+		return ue.Text
 	}
 	if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); ok {
 		return string(src) + " lists " + ae.Title + " in another episode order, and its aired order cannot be read now: " + ae.Err.Error()

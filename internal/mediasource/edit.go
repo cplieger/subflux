@@ -41,7 +41,7 @@ func compareEntry(schema formschema.Schema, prev, cur *Config) EntryEdit {
 		return valuesDiffer(schema, prev.Values, cur.Values, func(f formschema.Field) bool { return identity(&f) == id })
 	}
 	switch {
-	case prev.Type != cur.Type || !slices.Equal(prev.PathMappings, cur.PathMappings) || !slices.Equal(prev.ExcludeTags, cur.ExcludeTags) ||
+	case prev.Type != cur.Type || !slices.Equal(prev.PathMappings, cur.PathMappings) || !sameExclusions(prev.ExcludeTags, cur.ExcludeTags) ||
 		differ(formschema.IdentityScope):
 		return EntryChanged
 	case differ(formschema.IdentityConnection):
@@ -50,6 +50,12 @@ func compareEntry(schema formschema.Schema, prev, cur *Config) EntryEdit {
 		return EntryCosmetic
 	}
 	return EntrySame
+}
+
+// sameExclusions compares two entries' exclude_tags, an absent list and an
+// explicit empty one apart.
+func sameExclusions(a, b []string) bool {
+	return (a == nil) == (b == nil) && slices.Equal(a, b)
 }
 
 // identity is f's mark, a Secret counting as a connection field.

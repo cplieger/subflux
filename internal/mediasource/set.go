@@ -64,8 +64,11 @@ type Config struct {
 	ID           media.SourceID
 	Type         string
 	PathMappings []PathMapping
-	ExcludeTags  []string
-	Index        int
+	// ExcludeTags is nil when the entry names none, so the default label
+	// applies where the source lists tags; a non-nil list, empty included,
+	// is the user's own.
+	ExcludeTags []string
+	Index       int
 }
 
 // PathMapping maps a source's From prefix to the local To prefix.
@@ -98,14 +101,17 @@ type Set struct {
 type source struct {
 	adapter Adapter
 	labels  map[string]struct{}
-	id      media.SourceID
-	display string
-	tags    tagCache
-	m       Mapper
-	schema  formschema.Schema
-	cfg     Config
-	roots   rootCache
-	probe   probeState
+	// held is guarded by probe.mu.
+	held     *heldCaches
+	id       media.SourceID
+	display  string
+	tags     tagCache
+	m        Mapper
+	schema   formschema.Schema
+	cfg      Config
+	roots    rootCache
+	probe    probeState
+	explicit bool // cfg names its own exclude_tags
 }
 
 // NewSet builds each entry's adapter over deps, keying episodes through
@@ -138,7 +144,10 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*S
 		}
 		src := &source{
 			id: cfg.ID, cfg: cfg, schema: kinds[i].Schema, display: kinds[i].Display, adapter: ad,
-			m: NewMapper(cfg.PathMappings), labels: labelSet(cfg.ExcludeTags),
+			m: NewMapper(cfg.PathMappings), labels: labelSet(cfg.ExcludeTags), explicit: cfg.ExcludeTags != nil,
+		}
+		if !src.explicit {
+			src.labels = labelSet([]string{defaultExcludeTag})
 		}
 		src.probe.first = make(chan struct{})
 		s.byID[cfg.ID] = src
