@@ -177,6 +177,7 @@ type store struct {
 }
 
 type finish struct {
+	// cursor is the cursor the store holds after the pass, nil when none.
 	cursor   []byte
 	keep     []mediasource.NativeRef
 	complete bool
@@ -203,18 +204,26 @@ func (s *store) ObserveItems(ctx context.Context, id media.SourceID, p statedb.P
 }
 
 func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error) {
+	s.mu.Lock()
+	err := s.finishErr
+	s.mu.Unlock()
+	var out []media.SourceID
+	if err == nil || !complete {
+		out, err = s.Store.FinishPass(ctx, id, p, complete, end)
+	}
+	s.record(ctx, id, complete, end.Keep)
+	return out, err
+}
+
+// record notes one finished pass with the cursor the store holds after it.
+func (s *store) record(ctx context.Context, id media.SourceID, complete bool, keep []mediasource.NativeRef) {
 	var b []byte
-	if c, ok := end.Cursor.Replacement(); ok {
+	if c, ok, err := s.Store.SourceCursor(ctx, id); err == nil && ok {
 		b, _ = c.Cursor.MarshalBinary()
 	}
 	s.mu.Lock()
-	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(end.Keep)})
-	err := s.finishErr
+	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(keep)})
 	s.mu.Unlock()
-	if err != nil && complete {
-		return nil, err
-	}
-	return s.Store.FinishPass(ctx, id, p, complete, end)
 }
 
 func (s *store) fault(cursor, observe error) {

@@ -51,7 +51,7 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 			}
 			continue
 		}
-		if s.lostFolders(src) {
+		if lostFolders(src) {
 			continue
 		}
 		if last, ok := src.roots.load(); ok {
@@ -76,7 +76,7 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 
 // lostFolders reports that src has no mappings and its last good probe
 // lists no folders, so its folders are unknown.
-func (s *Set) lostFolders(src *source) bool {
+func lostFolders(src *source) bool {
 	snap := src.probe.snapshot()
 	return len(src.cfg.PathMappings) == 0 && snap.Probed && !snap.Probe.Capabilities.Folders
 }
@@ -91,7 +91,7 @@ func (s *Set) Unserved(id media.SourceID) *SourceError {
 	if !ok {
 		return nil
 	}
-	if s.lostFolders(src) {
+	if lostFolders(src) {
 		return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
 			Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
 		}}

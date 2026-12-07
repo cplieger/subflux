@@ -362,9 +362,9 @@ func (r *rig) replace(id media.SourceID) *source {
 // reload hands the Refresher a Set rebuilt over ids, each served by its
 // current source, its sinks starting at the head; an id with none gets a
 // new one.
-func (r *rig) reload(ids ...media.SourceID) *mediasource.Set {
+func (r *rig) reload(ids ...media.SourceID) {
 	r.t.Helper()
-	return r.reloadAt(mediarefresh.Position{}, nil, ids...)
+	r.reloadAt(mediarefresh.Position{}, nil, ids...)
 }
 
 // reloadAt is reload with new sinks starting at at, restarting the sinks

@@ -163,20 +163,11 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*S
 // Sources lists the configured ids in entry order.
 func (s *Set) Sources() []media.SourceID { return slices.Clone(s.ids) }
 
-// Display is the source's app name, its kind's Display; "" for an unknown
-// id.
-func (s *Set) Display(id media.SourceID) string {
-	if src, ok := s.byID[id]; ok {
-		return src.display
-	}
-	return ""
-}
-
 // Label names a source to the user, "{id}, {display}", since two sources
 // of one app share a Display.
 func (s *Set) Label(id media.SourceID) string {
-	if d := s.Display(id); d != "" {
-		return string(id) + ", " + d
+	if src, ok := s.byID[id]; ok && src.display != "" {
+		return string(id) + ", " + src.display
 	}
 	return string(id)
 }

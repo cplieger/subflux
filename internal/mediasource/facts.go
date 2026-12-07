@@ -86,8 +86,6 @@ type Change struct{ Root NativeRef }
 type Capabilities struct {
 	// Kinds are the kinds the instance serves, each with its own abilities.
 	Kinds map[media.Kind]KindCapabilities
-	// Events is a push stream for the whole instance.
-	Events bool
 	// Tags applies to every kind the instance serves.
 	Tags bool
 	// Folders is the instance listing the folders its files live under.

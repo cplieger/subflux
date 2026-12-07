@@ -42,16 +42,6 @@ func ReplaceCursor(c mediasource.Cursor, instance string, kinds []media.Kind) Cu
 	return CursorUpdate{replace: &StoredCursor{Instance: instance, Kinds: slices.Clone(kinds), Cursor: c}}
 }
 
-// Replacement is the cursor u stores, false unless u replaces.
-func (u CursorUpdate) Replacement() (StoredCursor, bool) {
-	if u.replace == nil {
-		return StoredCursor{}, false
-	}
-	c := *u.replace
-	c.Kinds = slices.Clone(c.Kinds)
-	return c, true
-}
-
 // InvalidateCursor deletes the stored cursor, so the next pass is a walk.
 func InvalidateCursor() CursorUpdate { return CursorUpdate{invalidate: true} }
 
