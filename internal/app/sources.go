@@ -87,23 +87,38 @@ func retainSources(st *status.Store, ids []media.SourceID) {
 type liveSources struct {
 	refresh *mediarefresh.Refresher
 	writer  *mediawrite.Writer
+	store   *statedb.Store
+	log     *slog.Logger
 	set     atomic.Pointer[mediasource.Set]
 }
 
 // newLiveSources holds no Set yet and builds the writer over d with itself
 // as Roots.
 func newLiveSources(refresh *mediarefresh.Refresher, d mediawrite.Deps) *liveSources {
-	l := &liveSources{refresh: refresh}
+	log := d.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	l := &liveSources{refresh: refresh, store: d.Store, log: log}
 	d.Roots = l
 	l.writer = mediawrite.New(d)
 	return l
 }
 
-// publish makes set live, then hands it to the refresher and has the writer
-// probe its roots.
-func (l *liveSources) publish(set *mediasource.Set) {
+// publish makes set live, then hands it to the refresher, restarting the
+// sinks of restart, and has the writer probe its roots. The feed position
+// is read before set goes live, so a new sink rescans every root its
+// source writes; a failed read starts new sinks at the head, losing only
+// rescans the source's next scan recovers.
+func (l *liveSources) publish(ctx context.Context, set *mediasource.Set, restart []media.SourceID) {
+	var at mediarefresh.Position
+	if d, err := l.store.Since(ctx, [16]byte{}, 0); err == nil {
+		at = mediarefresh.Position{Epoch: d.Epoch, Rev: d.Rev}
+	} else if ctx.Err() == nil {
+		l.log.Warn("media sources: cannot read the change feed position; new sources' rescans start from the next write", "err", err)
+	}
 	l.set.Store(set)
-	l.refresh.ReloadSources(set)
+	l.refresh.ReloadSources(set, at, restart)
 	l.writer.RootsChanged()
 }
 
@@ -176,7 +191,7 @@ func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasourc
 		}
 	}
 	m.scan = scan.New(d, set)
-	live.publish(set)
+	live.publish(ctx, set, nil)
 	return m, nil
 }
 
@@ -192,8 +207,8 @@ func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Conf
 // rekeyed sources, so no call of an old entry lands after the replacement
 // is published; then each changed or rekeyed source's scope is reconciled,
 // every entry inherits the caches CompareEntry allows unless its scope
-// bumped, the Set is published and the loops restart, a bumped rekeyed one
-// as changed. A NewSet refusal, which a parsed configuration cannot reach,
+// bumped, the Set is published with the refresher sinks of bumped sources
+// restarted, and the loops restart, a bumped rekeyed one as changed. A NewSet refusal, which a parsed configuration cannot reach,
 // keeps the old Set and logs ERROR.
 func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active) {
 	if reflect.DeepEqual(old.Sources, cur.Sources) {
@@ -209,7 +224,7 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 	m.scan.Reload(set, changed, rekeyed, func() []media.SourceID {
 		bumped := m.reconcileEdited(ctx, cur.Sources, changed, rekeyed)
 		set.Inherit(prev, bumped)
-		m.live.publish(set)
+		m.live.publish(ctx, set, bumped)
 		return bumped
 	})
 	if m.live.load() != set {
@@ -220,22 +235,21 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 }
 
 // reconcileEdited reconciles the scope of each source of cfgs that changed
-// or rekeyed names and answers the rekeyed ones bumped. A failed reconcile
-// counts as a bump and logs ERROR: the stored fingerprints stay, so the
-// next boot judges the edit again.
+// or rekeyed names and answers the ones bumped. A failed reconcile counts
+// as a bump and logs ERROR: the stored fingerprints stay, so the next boot
+// judges the edit again.
 func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.Config, changed, rekeyed []media.SourceID) []media.SourceID {
 	var bumped []media.SourceID
 	for i := range cfgs {
 		cfg := &cfgs[i]
-		isRekeyed := slices.Contains(rekeyed, cfg.ID)
-		if !isRekeyed && !slices.Contains(changed, cfg.ID) {
+		if !slices.Contains(rekeyed, cfg.ID) && !slices.Contains(changed, cfg.ID) {
 			continue
 		}
 		b, err := m.reconcileScope(ctx, cfg)
 		if err != nil && ctx.Err() == nil {
 			m.log.Error("media sources: cannot record the source's scope; its state is read again", "source", cfg.ID, "err", err)
 		}
-		if isRekeyed && (b || err != nil) {
+		if b || err != nil {
 			bumped = append(bumped, cfg.ID)
 		}
 	}

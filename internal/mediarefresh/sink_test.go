@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
@@ -261,7 +262,7 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.r.ReloadSources(set)
+		r.r.ReloadSources(set, mediarefresh.Position{}, nil)
 		// Firefly, Shoah and Monogatari, as the recording numbers them.
 		shows := []show{{native: "2188", tvdb: 78874, episodes: []int{1}}, {native: "254", tvdb: 254, episodes: []int{1}}, {native: "2189", tvdb: 2189, episodes: []int{1}}}
 		r.list(srcA, shows...)
