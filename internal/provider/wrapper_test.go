@@ -88,31 +88,42 @@ var keyField = formschema.Field{Key: "api_key", Label: "API key", Kind: formsche
 
 const key = "sekrit-KEY-0123456789"
 
+// linkToken is a credential a provider's answer hands out, which no
+// configured Secret names.
+const linkToken = "dl-TOKEN-9876543210"
+
 func TestFailureRedactedAtWrapper(t *testing.T) {
 	cases := []struct {
 		name string
 		do   func(context.Context, provider.Client) error
 		ctx  func(t *testing.T) context.Context
+		// url: the text came from a request's URL, which the Client drops.
+		url bool
 	}{
 		{"an adapter's Fail quoting its key", func(context.Context, provider.Client) error {
 			return provider.Fail(provider.Auth, "the API refused key "+key)
-		}, nil},
+		}, nil, false},
 		{"a plain adapter error quoting its key", func(context.Context, provider.Client) error {
 			return fmt.Errorf("decode answer for %s:\nline two", key)
-		}, nil},
+		}, nil, false},
 		{"a transport error echoing a passkey URL", func(ctx context.Context, c provider.Client) error {
 			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/getdox.php?passkey="+key, http.NoBody)
 			_, err := send(c, req)
 			return err
-		}, func(t *testing.T) context.Context { ctx, _ := recordingHook(t.Context()); return ctx }},
+		}, func(t *testing.T) context.Context { ctx, _ := recordingHook(t.Context()); return ctx }, true},
 		{"a transport error echoing an api_key query", func(ctx context.Context, c provider.Client) error {
 			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/api/v1/subtitles?api_key="+key+"&type=tv", http.NoBody)
 			_, err := send(c, req)
 			return err
-		}, func(t *testing.T) context.Context { ctx, _ := recordingHook(t.Context()); return ctx }},
+		}, func(t *testing.T) context.Context { ctx, _ := recordingHook(t.Context()); return ctx }, true},
+		{"a transport error echoing a download link's own token", func(ctx context.Context, c provider.Client) error {
+			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/download/"+linkToken+"/file.srt", http.NoBody)
+			_, err := send(c, req)
+			return err
+		}, func(t *testing.T) context.Context { return providertest.Unresolvable(t.Context(), host) }, true},
 		{"an over-long failure", func(context.Context, provider.Client) error {
 			return provider.Fail(provider.Permanent, strings.Repeat("x", 300)+key)
-		}, nil},
+		}, nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,13 +145,16 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 				_, ferr := a.Fetch(ctx, provider.NewRef("1"))
 				for _, err := range []error{serr, ferr} {
 					f := failure(t, err)
-					if strings.Contains(f.Error(), key) || strings.Contains(f.Error(), key[:12]) {
-						t.Errorf("failure keeps the key: %q", f.Error())
+					if strings.Contains(f.Error(), key) || strings.Contains(f.Error(), key[:12]) || strings.Contains(f.Error(), linkToken) {
+						t.Errorf("failure keeps the key or the link's token: %q", f.Error())
 					}
 					if len(f.Msg) > 256 || strings.ContainsAny(f.Msg, "\r\n") {
 						t.Errorf("Msg is %d bytes or several lines: %q", len(f.Msg), f.Msg)
 					}
-					if !strings.Contains(f.Msg, "[redacted]") && !strings.HasSuffix(tc.name, "over-long failure") {
+					switch {
+					case tc.url && strings.Contains(f.Msg, "https://"):
+						t.Errorf("Msg %q keeps the request's URL", f.Msg)
+					case !tc.url && !strings.Contains(f.Msg, "[redacted]") && !strings.HasSuffix(tc.name, "over-long failure"):
 						t.Errorf("Msg %q carries no redaction mark", f.Msg)
 					}
 				}

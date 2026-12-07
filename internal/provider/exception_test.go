@@ -69,6 +69,7 @@ func exceptionAdapter(t *testing.T, paths ...string) provider.Adapter {
 			for _, p := range paths {
 				req := request(t, ctx, http.MethodGet, "https://"+host+p)
 				req.Header.Set("X-Adapter", "yes")
+				req.Header.Set("If-None-Match", `"content"`)
 				if _, err := send(c, req); err != nil {
 					return nil, err
 				}
@@ -117,6 +118,9 @@ func TestExceptionRules(t *testing.T) {
 			r := s.seen[0]
 			if r.UserAgent() != exceptionUA || r.Header.Get("X-Adapter") != "yes" {
 				t.Errorf("robots.txt asked with agent %q and X-Adapter %q, want the adapter's", r.UserAgent(), r.Header.Get("X-Adapter"))
+			}
+			if v := r.Header.Get("If-None-Match"); v != "" {
+				t.Errorf("robots.txt asked with the content request's If-None-Match %q", v)
 			}
 		})
 	})
@@ -251,6 +255,28 @@ func TestExceptionRules(t *testing.T) {
 			})
 		}
 	})
+	t.Run("a call's fourth request is answered", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := &site{}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			if _, err := exceptionAdapter(t, "/1", "/2", "/3").Search(ctx, provider.Query{}); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := s.paths(), []string{"/robots.txt", "/1", "/2", "/3"}; !slices.Equal(got, want) {
+				t.Errorf("requests %v, want %v", got, want)
+			}
+		})
+	})
+	t.Run("a spent call is refused before its robots.txt verdict", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := &site{robots: robotsFile("User-agent: *\nDisallow: /private\n")}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			_, err := exceptionAdapter(t, "/1", "/2", "/3", "/private/x").Search(ctx, provider.Query{})
+			if f := failure(t, err); f.Kind != provider.Permanent || !f.Spent() {
+				t.Errorf("%+v, want the cap's refusal", f)
+			}
+		})
+	})
 	t.Run("a robots.txt GET cut short by the cap is asked again", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			hops := func(w http.ResponseWriter, r *http.Request) {
@@ -262,8 +288,8 @@ func TestExceptionRules(t *testing.T) {
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			a := exceptionAdapter(t, "/a")
 			_, err := a.Search(ctx, provider.Query{})
-			if f := failure(t, err); f.Kind != provider.Permanent {
-				t.Errorf("%+v, want the fifth request Permanent", f)
+			if f := failure(t, err); f.Kind != provider.Permanent || !f.Spent() {
+				t.Errorf("%+v, want the fifth request refused by the cap", f)
 			}
 			s.set(nil, nil)
 			if _, err := a.Search(ctx, provider.Query{}); err != nil {

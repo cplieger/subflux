@@ -226,9 +226,10 @@ func (b *bound) fetch(ctx context.Context, c providercalls.Class, ref provider.R
 	return payload, admitted, err
 }
 
-// fetchRefusal spells an admitted fetch's failure.
+// fetchRefusal spells an admitted fetch's failure; the request cap's
+// refusal is no fact about the subtitle, so the next scan may retry it.
 func fetchRefusal(err error) string {
-	if f := (*provider.Failure)(nil); errors.As(err, &f) && (f.Kind == provider.NotFound || f.Kind == provider.Permanent) {
+	if f := (*provider.Failure)(nil); errors.As(err, &f) && (f.Kind == provider.NotFound || f.Kind == provider.Permanent && !f.Spent()) {
 		return RefusalFetchGone
 	}
 	return RefusalFetchFailed

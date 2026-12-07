@@ -13,7 +13,6 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
-	"golang.org/x/time/rate"
 )
 
 const (
@@ -46,12 +45,14 @@ type credState struct {
 	disabled  bool
 }
 
-// providerState is one provider's state. mu guards every field but slots and
-// limiter, which are safe on their own; a transition holds mu across its
-// record write, so no other transition of the provider interleaves.
+// providerState is one provider's state. mu guards every field but slots,
+// which is safe on its own; a transition holds mu across its record write,
+// so no other transition of the provider interleaves.
 type providerState struct {
-	limiter   *rate.Limiter
 	published status.ProviderState
+	// lastStart is the last Automatic call's start, interval the latest
+	// binding's spacing of them.
+	lastStart time.Time
 	// health: the Transient observations inside the window, the cooldown
 	// they set, and the last one's cause.
 	coolUntil time.Time
@@ -65,6 +66,7 @@ type providerState struct {
 	creds         []*credState // most recently used first
 	slots         slots
 	status        int
+	interval      time.Duration
 	mu            sync.Mutex
 	latest        [32]byte
 	cause         httpclient.Cause
@@ -72,7 +74,7 @@ type providerState struct {
 }
 
 func newProviderState(id provider.ProviderID) *providerState {
-	return &providerState{id: id, limiter: rate.NewLimiter(rate.Inf, 1), slots: slots{free: maxInFlight}}
+	return &providerState{id: id, slots: slots{free: maxInFlight}}
 }
 
 // credential returns digest's state, creating it, and marks it most
@@ -274,6 +276,9 @@ func (p *providerState) state(now time.Time) status.ProviderState {
 			if until.After(now) && until.After(s.Until) {
 				s.Health, s.Until, s.Reason = status.Degraded, until, "rate limited on "+Op(op).String()
 			}
+		}
+		if s.Until.After(now) && p.paused[Search].Equal(s.Until) && p.paused[Fetch].Equal(s.Until) && p.paused[Test].Equal(s.Until) {
+			s.Reason = "rate limited on every call"
 		}
 	}
 	return s

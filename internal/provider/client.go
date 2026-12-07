@@ -148,13 +148,13 @@ func (p *pinned) admitException(req *http.Request, sent *atomic.Int64) error {
 const spentMsg = "the call already sent its 4 requests"
 
 func spentFailure(host string) *Failure {
-	return &Failure{Kind: Permanent, Host: host, Msg: spentMsg}
+	return &Failure{Kind: Permanent, Host: host, Msg: spentMsg, spent: true}
 }
 
 // isSpent reports whether err is the cap's refusal of a request.
 func isSpent(err error) bool {
 	f, ok := errors.AsType[*Failure](err)
-	return ok && f.Kind == Permanent && f.Msg == spentMsg
+	return ok && f.spent
 }
 
 func spent(sent *atomic.Int64) bool {

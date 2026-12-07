@@ -532,6 +532,21 @@ func TestWholePause(t *testing.T) {
 		if called, err := ran(t, b, Search, Automatic); called || err == nil {
 			t.Errorf("search: ran %v, err %v; want refused", called, err)
 		}
+		if got, want := r.providerState(t).Reason, "rate limited on every call"; got != want {
+			t.Errorf("status reason %q, want %q", got, want)
+		}
+	})
+	inBubble(t, "a probe's whole pause refuses search and fetch", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		if _, _, err := probe(t, r.f, "", whole(time.Hour)); err == nil {
+			t.Fatal("a refused Probe returned nil")
+		}
+		for _, op := range []Op{Search, Fetch} {
+			if called, err := ran(t, b, op, Automatic); called || err == nil {
+				t.Errorf("%v: ran %v, err %v; want refused", op, called, err)
+			}
+		}
 	})
 	inBubble(t, "a pause without Whole covers its op only", func(t *testing.T) {
 		r := newRig(t)

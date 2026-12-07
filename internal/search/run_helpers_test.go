@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"log/slog"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -375,7 +376,12 @@ func (r *rig) provider(id provider.ProviderID, tags ...string) *scripted {
 	r.entries = append(r.entries, provider.Entry{
 		ID: id, Summary: "A provider the test scripts.", Hosts: []string{"api.example.test"},
 		Languages: language.MustProviderMap(provider.WirePairs(pairs...)),
-		New:       func(provider.Client, formschema.Values) (provider.Adapter, error) { return s, nil },
+		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
+			s.mu.Lock()
+			s.client = c
+			s.mu.Unlock()
+			return s, nil
+		},
 	})
 	r.cfgs = append(r.cfgs, provider.Config{ID: id, Enabled: true, Values: formschema.Values{}})
 	r.providers[id] = s
@@ -467,6 +473,7 @@ func (r *rig) deliver(inst statedb.InstanceID, key media.Key, name string, tag l
 // answer, the last one repeating, and recording every query; its Fetch
 // serves each Ref's scripted payload after onFetch, when set.
 type scripted struct {
+	client   provider.Client // the engine's last Build of s
 	payloads map[string]scriptPayload
 	onFetch  func(context.Context) error
 	onSearch func(context.Context) error
@@ -575,6 +582,22 @@ func (s *scripted) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) 
 		return nil, p.err
 	}
 	return p.body, nil
+}
+
+// get GETs url through the Client the engine last built s with.
+func (s *scripted) get(ctx context.Context, url string) error {
+	s.mu.Lock()
+	c := s.client
+	s.mu.Unlock()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return err
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
 
 // fetches are the Ref tokens s was asked to fetch, in order.
