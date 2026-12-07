@@ -43,9 +43,9 @@ func (plainHasher) Verify(_ context.Context, fp, c string) (bool, error) {
 	return fp == c, nil
 }
 
-// recordedGestdown serves Gestdown's recorded Breaking Bad answers, a
-// subtitle for every download and a 404 for anything else, and records
-// each request's path.
+// recordedGestdown serves Gestdown's recorded Breaking Bad answers, bbSRT
+// for ctrlHD's download alone and a 404 for season 2, fails the test on any
+// other route, and records each request's path.
 type recordedGestdown struct {
 	t     *testing.T
 	paths []string
@@ -79,11 +79,15 @@ func (g *recordedGestdown) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(b)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/subtitles/download/") {
+	switch r.URL.Path {
+	case "/subtitles/download/" + ctrlHD:
 		_, _ = w.Write([]byte(bbSRT))
-		return
+	case "/shows/" + bbShow + "/2/en":
+		http.NotFound(w, r)
+	default:
+		g.t.Errorf("unexpected request %s", r.URL.Path)
+		http.NotFound(w, r)
 	}
-	http.NotFound(w, r)
 }
 
 func (g *recordedGestdown) requests() []string {
@@ -189,9 +193,17 @@ func (r *engineRig) open() {
 	}
 }
 
+// close stops the writer and closes the store once, so the cleanup after a
+// reopen that failed never waits on the closed writer again.
 func (r *engineRig) close() {
-	r.stop()
-	_ = r.db.Close()
+	if r.stop != nil {
+		r.stop()
+		r.stop = nil
+	}
+	if r.db != nil {
+		_ = r.db.Close()
+		r.db = nil
+	}
 }
 
 // reopen restarts the process state over the same store and media.
@@ -313,13 +325,22 @@ func (r *engineRig) enqueue(ids ...statedb.InstanceID) {
 	}
 }
 
-func (r *engineRig) due() []statedb.Work {
+// queued counts the work table's rows, deferred ones included.
+func (r *engineRig) queued() int {
 	r.t.Helper()
-	rows, err := r.db.NextWork(r.t.Context(), 1000)
+	in, err := r.db.Inspect(r.t.Context(), statedb.InspectOptions{})
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return rows
+	for _, ns := range in.Namespaces {
+		for _, tb := range ns.Tables {
+			if tb.Name == "work" {
+				return tb.Rows
+			}
+		}
+	}
+	r.t.Fatal("no work table")
+	return 0
 }
 
 // subtitles are the .srt names beside inst's video.
@@ -405,8 +426,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if subs := r.subtitles(empty); len(subs) != 0 {
 			t.Errorf("subtitles %q beside the unanswered episode", subs)
 		}
-		if rows := r.due(); len(rows) != 0 {
-			t.Errorf("work %+v left, want both rows acknowledged", rows)
+		if n := r.queued(); n != 0 {
+			t.Errorf("%d work rows left, want both acknowledged", n)
 		}
 
 		r.reopen()
@@ -417,8 +438,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if asked := g.requests()[before:]; len(asked) != 0 {
 			t.Errorf("the rescan sent %q, want nothing while the no-result row holds", asked)
 		}
-		if rows := r.due(); len(rows) != 0 {
-			t.Errorf("work %+v left after the rescan, want it acknowledged", rows)
+		if n := r.queued(); n != 0 {
+			t.Errorf("%d work rows left after the rescan, want it acknowledged", n)
 		}
 	})
 }

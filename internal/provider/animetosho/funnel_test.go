@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -72,11 +72,16 @@ func (r *funnelRig) alerted() bool {
 }
 
 // failUntil makes Interactive searches until tripped reports the funnel
-// tripped, failing t if it never does: the funnel's failure count is its own.
+// tripped, failing t if it never does or if a search before it returns
+// anything but a DNS failure: the funnel's failure count is its own, so each
+// search must reach it.
 func failUntil(t *testing.T, ctx context.Context, b *providercalls.Binding, search func(context.Context) error, tripped func() bool) {
 	t.Helper()
 	for range 100 {
-		_ = b.Call(ctx, providercalls.Search, providercalls.Interactive, search)
+		err := b.Call(ctx, providercalls.Search, providercalls.Interactive, search)
+		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Transient || f.Cause != httpclient.CauseDNS {
+			t.Fatalf("search: %v, want a transient DNS failure", err)
+		}
 		if tripped() {
 			return
 		}
@@ -147,24 +152,6 @@ func TestAnimapAlertOutlivesFeedSuccess(t *testing.T) {
 		defer mu.Unlock()
 		if r.alerted() || !active {
 			t.Errorf("provider alert %v, map condition active %v; want the first cleared and the second kept", r.alerted(), active)
-		}
-	})
-}
-
-func TestReleasedAnimeToshoFetchesNothing(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newFunnelRig(t)
-		var sent atomic.Int64
-		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			sent.Add(1)
-			w.WriteHeader(http.StatusNotFound)
-		}), hosts...)
-		a := providertest.Build(t, animetosho.NewEntry(animemap.New()), "")
-		b := r.f.Bind(animetosho.ID, "", 0)
-		b.Release()
-		err := b.Call(ctx, providercalls.Search, providercalls.Automatic, searchWith(a, animeQuery(t)))
-		if !errors.Is(err, providercalls.ErrReleased) || sent.Load() != 0 {
-			t.Errorf("released: %v after %d requests; want ErrReleased and none", err, sent.Load())
 		}
 	})
 }

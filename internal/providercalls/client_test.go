@@ -116,16 +116,3 @@ func TestProviderStateNamesDNSCause(t *testing.T) {
 		}
 	})
 }
-
-func TestReleasedBindingSendsNothing(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var sent atomic.Int64
-		ctx := providertest.Serve(t, t.Context(), counting(&sent, http.StatusNotFound), apiHost)
-		search := searchOf(providertest.Build(t, getterEntry(apiHost, nil), ""))
-		b := newRig(t).f.Bind(prov, "", 0)
-		b.Release()
-		if err := b.Call(ctx, Search, Automatic, search); !errors.Is(err, ErrReleased) || sent.Load() != 0 {
-			t.Errorf("released: %v after %d requests; want ErrReleased and none", err, sent.Load())
-		}
-	})
-}

@@ -442,8 +442,10 @@ func TestReleasedBindingRefusesAndIgnores(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "key-a", 0)
 		b.Release()
-		if called, err := ran(t, b, Search, Interactive); called || !errors.Is(err, ErrReleased) {
-			t.Errorf("a released binding: ran %v, err %v", called, err)
+		for _, c := range []Class{Interactive, Automatic} {
+			if called, err := ran(t, b, Search, c); called || !errors.Is(err, ErrReleased) {
+				t.Errorf("a released binding, class %v: ran %v, err %v", c, called, err)
+			}
 		}
 		inFlight := func(err error) {
 			b := r.f.Bind(prov, "key-a", 0)

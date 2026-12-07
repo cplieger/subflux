@@ -57,6 +57,24 @@ func (r *rig) due() []statedb.Work {
 	return rows
 }
 
+// queued counts the work table's rows, deferred ones included.
+func (r *rig) queued() int {
+	r.t.Helper()
+	in, err := r.db.Inspect(r.t.Context(), statedb.InspectOptions{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, ns := range in.Namespaces {
+		for _, tb := range ns.Tables {
+			if tb.Name == "work" {
+				return tb.Rows
+			}
+		}
+	}
+	r.t.Fatal("no work table")
+	return 0
+}
+
 // rootGone moves the rig's media root away, so it is unavailable.
 func (r *rig) rootGone() { r.moveRoot(r.dir, r.dir+".gone") }
 

@@ -166,8 +166,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if len(noRows) != 1 || noRows[0].Key != keyOf(t, show, unlisted) || noRows[0].Provider != string(entry.ID) || noRows[0].Tag != mustTag("en") || noRows[0].Count != 1 {
 			t.Fatalf("no-result rows %+v, want one of the site's for S01E02 in en, count 1", noRows)
 		}
-		if rows := r.due(); len(rows) != 0 {
-			t.Errorf("work %+v left, want both rows acknowledged", rows)
+		if n := r.queued(); n != 0 {
+			t.Errorf("%d work rows left, want both acknowledged", n)
 		}
 
 		r.reopen()
@@ -182,8 +182,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if asked := s.requests()[before:]; len(asked) != 0 {
 			t.Errorf("the rescan sent %q, want nothing while the no-result row holds", asked)
 		}
-		if rows := r.due(); len(rows) != 0 {
-			t.Errorf("work %+v left after the rescan, want it acknowledged", rows)
+		if n := r.queued(); n != 0 {
+			t.Errorf("%d work rows left after the rescan, want it acknowledged", n)
 		}
 	})
 }

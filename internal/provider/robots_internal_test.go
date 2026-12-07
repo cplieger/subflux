@@ -118,7 +118,7 @@ func TestParseRobots(t *testing.T) {
 // FuzzParseRobots_otherGroupIgnored: a group for another agent placed before
 // any file never changes a verdict, and robots.txt stays allowed.
 func FuzzParseRobots_otherGroupIgnored(f *testing.F) {
-	recorded, err := os.ReadFile("yifysubtitles/testdata/robots.txt")
+	recorded, err := os.ReadFile("testdata/robots.txt")
 	if err != nil {
 		f.Fatal(err)
 	}

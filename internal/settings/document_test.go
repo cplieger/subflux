@@ -206,7 +206,7 @@ var sectionFixtures = map[string]struct {
 		secrets: nil,
 	},
 	"providers": {
-		text: "providers:\n  keyed:\n    priority: 2\n    settings:\n      api_key: k3\n" +
+		text: "providers:\n  keyed:\n    priority: 2\n    settings:\n      api_key: k3\n  plain:\n    enabled: true\n" +
 			"  named:\n    enabled: false\n    priority: 7\n    settings:\n      username: someone\n",
 		secrets: []string{"providers.keyed.settings.api_key"},
 	},
@@ -224,12 +224,24 @@ var sectionFixtures = map[string]struct {
 	},
 }
 
-// namedEntry is a provider whose one setting is a plain username.
+// namedEntry is a provider needing a username and a passkey, which the
+// fixture leaves out of its disabled entry.
 func namedEntry() provider.Entry {
 	return provider.Entry{
 		ID: "named", Summary: "A provider the test builds.", Hosts: []string{"api.example.test"},
-		Schema: formschema.Schema{Fields: []formschema.Field{{Key: "username", Kind: formschema.String}}},
-		New:    func(provider.Client, formschema.Values) (provider.Adapter, error) { return unused{}, nil },
+		Schema: formschema.Schema{Fields: []formschema.Field{
+			{Key: "username", Kind: formschema.String, Required: true},
+			{Key: "passkey", Kind: formschema.Secret, Required: true},
+		}},
+		New: func(provider.Client, formschema.Values) (provider.Adapter, error) { return unused{}, nil },
+	}
+}
+
+// plainEntry is a provider with no settings.
+func plainEntry() provider.Entry {
+	return provider.Entry{
+		ID: "plain", Summary: "A provider the test builds.", Hosts: []string{"api.example.test"},
+		New: func(provider.Client, formschema.Values) (provider.Adapter, error) { return unused{}, nil },
 	}
 }
 
@@ -253,7 +265,7 @@ func TestDocumentRoundTrip(t *testing.T) {
 		}
 	}
 	path := fixture(t, text.String())
-	r := Registries{Sources: []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}, Providers: []provider.Entry{keyedEntry(), namedEntry()}}
+	r := Registries{Sources: []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}, Providers: []provider.Entry{keyedEntry(), plainEntry(), namedEntry()}}
 	s := NewService(path, r, Load(path, r), nil, nil, nil)
 	if m := s.Snapshot().Mode(); m != ModeActive {
 		failure, _ := s.Snapshot().Failure()
