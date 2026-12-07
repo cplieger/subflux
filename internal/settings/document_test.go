@@ -12,7 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/radarr"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
-	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/provider"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -206,9 +206,9 @@ var sectionFixtures = map[string]struct {
 		secrets: nil,
 	},
 	"providers": {
-		text: "providers:\n  subdl:\n    priority: 2\n    settings:\n      api_key: k3\n  gestdown:\n    enabled: true\n" +
-			"  hdbits:\n    enabled: false\n    priority: 7\n    settings:\n      username: someone\n",
-		secrets: []string{"providers.subdl.settings.api_key"},
+		text: "providers:\n  keyed:\n    priority: 2\n    settings:\n      api_key: k3\n" +
+			"  named:\n    enabled: false\n    priority: 7\n    settings:\n      username: someone\n",
+		secrets: []string{"providers.keyed.settings.api_key"},
 	},
 	"search": {
 		text:    "search:\n  min_fit: same_source\n  min_fit_by_target:\n    pt-BR: exact\n  upgrade_window_days: 30\n  scan_delay: 10s\n",
@@ -222,6 +222,15 @@ var sectionFixtures = map[string]struct {
 		text:    "backup:\n  enabled: true\n  frequency: 12h\n  retention: 3\n  path: /srv/backups\n",
 		secrets: nil,
 	},
+}
+
+// namedEntry is a provider whose one setting is a plain username.
+func namedEntry() provider.Entry {
+	return provider.Entry{
+		ID: "named", Summary: "A provider the test builds.", Hosts: []string{"api.example.test"},
+		Schema: formschema.Schema{Fields: []formschema.Field{{Key: "username", Kind: formschema.String}}},
+		New:    func(provider.Client, formschema.Values) (provider.Adapter, error) { return unused{}, nil },
+	}
 }
 
 // TestDocumentRoundTrip saves the Document of one file holding every
@@ -244,7 +253,7 @@ func TestDocumentRoundTrip(t *testing.T) {
 		}
 	}
 	path := fixture(t, text.String())
-	r := Registries{Sources: []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}, Providers: providers.New().Entries}
+	r := Registries{Sources: []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}, Providers: []provider.Entry{keyedEntry(), namedEntry()}}
 	s := NewService(path, r, Load(path, r), nil, nil, nil)
 	if m := s.Snapshot().Mode(); m != ModeActive {
 		failure, _ := s.Snapshot().Failure()

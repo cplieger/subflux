@@ -517,7 +517,7 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 }
 
 // breakingBad is Breaking Bad's root (TVDB 81189) in the aired order, the
-// series Gestdown's and TVsubtitles' recordings answer for.
+// series testdata's recorded pilot ZIP answers for.
 var breakingBad = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "81189", Kind: media.Episode}, Title: "Breaking Bad",
 	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},

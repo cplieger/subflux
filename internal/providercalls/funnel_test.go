@@ -21,7 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-const prov provider.ProviderID = "opensubtitles"
+const prov provider.ProviderID = "example"
 
 var errBusy = errors.New("hasher busy")
 
@@ -130,11 +130,11 @@ func returns(err error) func(context.Context) error {
 }
 
 func authFail() error {
-	return &provider.Failure{Kind: provider.Auth, Host: "api.opensubtitles.com", Status: 401, Msg: "Unauthorized"}
+	return &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: "Unauthorized"}
 }
 
 func rateFail(after time.Duration) error {
-	return &provider.Failure{Kind: provider.RateLimited, Host: "api.opensubtitles.com", Status: 429, RetryAfter: after}
+	return &provider.Failure{Kind: provider.RateLimited, Host: "api.example.invalid", Status: 429, RetryAfter: after}
 }
 
 func transientFail(c httpclient.Cause, host string) error {
@@ -212,7 +212,7 @@ func TestRecordReasonBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "key-a", 0)
-		long := &provider.Failure{Kind: provider.Auth, Host: "api.opensubtitles.com", Status: 401, Msg: strings.Repeat("é", 200)}
+		long := &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: strings.Repeat("é", 200)}
 		for _, wait := range []time.Duration{5 * time.Minute, 30 * time.Minute, 0} {
 			_ = b.Call(t.Context(), Search, Automatic, returns(long))
 			time.Sleep(wait)
@@ -300,7 +300,7 @@ func TestSkippedChangesNothing(t *testing.T) {
 		}
 		time.Sleep(30 * time.Minute)
 		for range 4 {
-			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.opensubtitles.com")))
+			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.example.invalid")))
 		}
 		_ = b.Call(t.Context(), Search, Interactive, returns(skip))
 		if called, err := ran(t, b, Search, Automatic); !called || err != nil {
@@ -352,7 +352,7 @@ func TestCancelledCallsNeverTripHealth(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			err := b.Call(ctx, Search, Interactive, func(context.Context) error {
 				cancel()
-				return transientFail(httpclient.CauseReset, "api.opensubtitles.com")
+				return transientFail(httpclient.CauseReset, "api.example.invalid")
 			})
 			if !errors.Is(err, context.Canceled) {
 				t.Errorf("a call whose caller left returned %v, want context.Canceled", err)
@@ -453,7 +453,7 @@ func TestReleasedBindingRefusesAndIgnores(t *testing.T) {
 			inFlight(authFail())
 		}
 		for range healthThreshold {
-			inFlight(transientFail(httpclient.CauseDNS, "api.opensubtitles.com"))
+			inFlight(transientFail(httpclient.CauseDNS, "api.example.invalid"))
 		}
 		live := r.f.Bind(prov, "key-a", 0)
 		if called, err := ran(t, live, Search, Automatic); !called || err != nil {
@@ -636,7 +636,7 @@ func TestHealthCooldownAutomaticOnly(t *testing.T) {
 		b := r.f.Bind(prov, "", 0)
 		start := time.Now()
 		for range healthThreshold {
-			_ = b.Call(t.Context(), Fetch, Interactive, returns(transientFail(httpclient.CauseReset, "api.opensubtitles.com")))
+			_ = b.Call(t.Context(), Fetch, Interactive, returns(transientFail(httpclient.CauseReset, "api.example.invalid")))
 		}
 		if called, err := ran(t, b, Search, Automatic); called || !backoffUntil(t, err).Equal(start.Add(time.Hour)) {
 			t.Errorf("automatic during the cooldown: ran %v, err %v", called, err)
@@ -653,10 +653,10 @@ func TestHealthCooldownAutomaticOnly(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "", 0)
 		for range healthThreshold - 1 {
-			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.opensubtitles.com")))
+			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.example.invalid")))
 		}
 		time.Sleep(healthWindow)
-		_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.opensubtitles.com")))
+		_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.example.invalid")))
 		if called, err := ran(t, b, Search, Automatic); !called || err != nil {
 			t.Errorf("five transients over more than ten minutes: ran %v, err %v", called, err)
 		}
@@ -668,12 +668,12 @@ func TestProviderAlertDNSRaisedAndCleared(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "", 0)
 		for range healthThreshold {
-			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseDNS, "feed.animetosho.net")))
+			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseDNS, "feed.example.invalid")))
 		}
-		if a, ok := r.alert(t); !ok || !strings.Contains(a.Text, "feed.animetosho.net does not resolve") {
+		if a, ok := r.alert(t); !ok || !strings.Contains(a.Text, "feed.example.invalid does not resolve") {
 			t.Errorf("alert = %+v, %v; want the DNS cause", a, ok)
 		}
-		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != "feed.animetosho.net does not resolve" {
+		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != "feed.example.invalid does not resolve" {
 			t.Errorf("status = %+v", s)
 		}
 		_ = b.Call(t.Context(), Search, Interactive, returns(nil))
@@ -685,12 +685,12 @@ func TestProviderAlertDNSRaisedAndCleared(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "", 0)
 		for range healthThreshold {
-			_ = b.Call(t.Context(), Search, Interactive, returns(&provider.Failure{Kind: provider.Transient, Host: "api.opensubtitles.com", Status: 503}))
+			_ = b.Call(t.Context(), Search, Interactive, returns(&provider.Failure{Kind: provider.Transient, Host: "api.example.invalid", Status: 503}))
 		}
 		if a, ok := r.alert(t); ok {
 			t.Errorf("a 503 cooldown raised %+v", a)
 		}
-		if s := r.providerState(t); s.Reason != "api.opensubtitles.com answered 503" {
+		if s := r.providerState(t); s.Reason != "api.example.invalid answered 503" {
 			t.Errorf("status reason %q", s.Reason)
 		}
 	})
@@ -746,12 +746,12 @@ func TestCollectors(t *testing.T) {
 		reg.Handler()(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/metrics", nil))
 		body := rec.Body.String()
 		for _, want := range []string{
-			`subflux_provider_calls_total{op="search",provider="opensubtitles",result="ok"} 1`,
-			`subflux_provider_calls_total{op="fetch",provider="opensubtitles",result="rate_limited"} 1`,
-			`subflux_provider_calls_total{op="fetch",provider="opensubtitles",result="backoff"} 1`,
-			`subflux_provider_call_duration_seconds_count{op="fetch",provider="opensubtitles"} 1`,
-			`subflux_provider_health{health="degraded",provider="opensubtitles"} 1`,
-			`subflux_provider_health{health="ok",provider="opensubtitles"} 0`,
+			`subflux_provider_calls_total{op="search",provider="example",result="ok"} 1`,
+			`subflux_provider_calls_total{op="fetch",provider="example",result="rate_limited"} 1`,
+			`subflux_provider_calls_total{op="fetch",provider="example",result="backoff"} 1`,
+			`subflux_provider_call_duration_seconds_count{op="fetch",provider="example"} 1`,
+			`subflux_provider_health{health="degraded",provider="example"} 1`,
+			`subflux_provider_health{health="ok",provider="example"} 0`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("exposition lacks %s", want)

@@ -123,6 +123,27 @@ func TestImportConfinement(t *testing.T) {
 	}
 }
 
+// adapterHosts are the trees that may import a provider adapter: the provider
+// boundary itself, the composition root and this rig.
+var adapterHosts = []string{"internal/provider", "internal/app", "internal/testrig"}
+
+// registryReaders are the only files outside adapterHosts that may read the
+// provider table, both registry tests over every entry.
+var registryReaders = []string{"internal/search/engine_test.go", "internal/settings/docs_test.go"}
+
+// TestAdapterConfinement keeps every generic suite free of a named provider,
+// so adding or removing an adapter edits no test outside it (design 5.1).
+func TestAdapterConfinement(t *testing.T) {
+	pkgs := goList(t, absDir(t, moduleRoot), "./...")
+	vs, err := adapterViolations(pkgs, modulePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vs {
+		t.Error(v)
+	}
+}
+
 func TestProviderHTTP(t *testing.T) {
 	pkgs := goList(t, absDir(t, moduleRoot), "./...")
 	vs, err := rawHTTPViolations(pkgs, modulePath, providerHTTPRoots)
@@ -275,6 +296,27 @@ func TestConfinementChecker(t *testing.T) {
 			t.Error("a language row skips test imports")
 		}
 	})
+	t.Run("adapter rows", func(t *testing.T) {
+		const p = fixture + "/internal/provider/"
+		for _, imp := range []string{p + "archive", p + "providertest", p + "internal/dialhook", fixture + "/internal/provider", fixture + "/internal/providercalls"} {
+			if got := adapterImport(fixture, "internal/search/a_test.go", imp); got != "" {
+				t.Errorf("a shared package names an adapter: %s", got)
+			}
+		}
+		for _, imp := range []string{p + "gestdown", p + "animemap", p + "opensubtitles/internal/wire"} {
+			if adapterImport(fixture, "internal/search/a_test.go", imp) == "" {
+				t.Errorf("a generic suite may import %s", imp)
+			}
+		}
+		for _, file := range registryReaders {
+			if got := adapterImport(fixture, file, p+"providers"); got != "" {
+				t.Errorf("a registry test may not read the table: %s", got)
+			}
+		}
+		if adapterImport(fixture, "internal/settings/document_test.go", p+"providers") == "" {
+			t.Error("a generic suite may read the provider table")
+		}
+	})
 	t.Run("raw client", func(t *testing.T) {
 		got, err := rawHTTPViolations(pkgs, fixture, []string{""})
 		if err != nil {
@@ -333,6 +375,60 @@ func (r importRule) violation(importer, imp string) string {
 		return ""
 	}
 	return fmt.Sprintf("%s imports %s, allowed only in %v", importer, imp, r.allowed)
+}
+
+// adapterViolations parses the imports of every file, tests included, of
+// each module package outside adapterHosts and reports each adapterImport
+// refusal.
+func adapterViolations(pkgs []listedPackage, module string) ([]string, error) {
+	var out []string
+	for _, p := range pkgs {
+		if p.Module == nil || p.Module.Path != module || p.ImportPath != basePackage(p.ImportPath) {
+			continue
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(p.ImportPath, module), "/")
+		if slices.ContainsFunc(adapterHosts, func(h string) bool { return rel == h || under(h, rel) }) {
+			continue
+		}
+		for _, name := range slices.Concat(p.GoFiles, p.TestGoFiles, p.XTestGoFiles) {
+			f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p.Dir, name), nil, parser.ImportsOnly)
+			if err != nil {
+				return nil, err
+			}
+			shown := filepath.ToSlash(filepath.Join(rel, name))
+			for _, imp := range f.Imports {
+				path, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					return nil, err
+				}
+				if v := adapterImport(module, shown, path); v != "" {
+					out = append(out, v)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// adapterImport describes file's import of imp if it reaches a provider
+// adapter, or the provider table from a file other than a registry reader,
+// else "". archive, providertest and the boundary's internal packages are
+// shared by every adapter and name none; animemap names the anime adapters.
+func adapterImport(module, file, imp string) string {
+	rest, ok := strings.CutPrefix(imp, module+"/internal/provider/")
+	if !ok {
+		return ""
+	}
+	switch name, _, _ := strings.Cut(rest, "/"); name {
+	case "archive", "providertest", "internal":
+		return ""
+	case "providers":
+		if slices.Contains(registryReaders, file) {
+			return ""
+		}
+		return fmt.Sprintf("%s imports %s, read only by %v", file, imp, registryReaders)
+	}
+	return fmt.Sprintf("%s imports adapter %s, allowed only under %v", file, imp, adapterHosts)
 }
 
 // rawHTTPViolations parses the non-test files of every module package beneath

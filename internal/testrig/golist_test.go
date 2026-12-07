@@ -16,12 +16,14 @@ const moduleRoot = "../.."
 
 // listedPackage is the part of `go list -json` the module checks read.
 type listedPackage struct {
-	ImportPath string
-	Standard   bool
-	Imports    []string
-	Module     *struct{ Path string }
-	Dir        string
-	GoFiles    []string
+	ImportPath   string
+	Standard     bool
+	Imports      []string
+	Module       *struct{ Path string }
+	Dir          string
+	GoFiles      []string
+	TestGoFiles  []string
+	XTestGoFiles []string
 }
 
 // goList runs `go list -deps -test -json` with args in dir and decodes every

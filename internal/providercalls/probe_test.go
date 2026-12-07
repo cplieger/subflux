@@ -68,7 +68,7 @@ func TestProbeAdmitIgnoresRecordAndHealth(t *testing.T) {
 		r := newRig(t)
 		b := r.f.Bind(prov, "", 0)
 		for range healthThreshold {
-			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.opensubtitles.com")))
+			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseReset, "api.example.invalid")))
 		}
 		if called, _, err := probe(t, r.f, "", nil); !called || err != nil {
 			t.Errorf("Probe during a cooldown: ran %v, err %v", called, err)
@@ -155,7 +155,7 @@ func TestProbeFailureFeedsNothing(t *testing.T) {
 			_, _, _ = probe(t, r.f, "key-a", authFail())
 		}
 		for range healthThreshold {
-			_, _, _ = probe(t, r.f, "key-a", transientFail(httpclient.CauseDNS, "api.opensubtitles.com"))
+			_, _, _ = probe(t, r.f, "key-a", transientFail(httpclient.CauseDNS, "api.example.invalid"))
 		}
 		if called, err := ran(t, b, Search, Automatic); !called || err != nil {
 			t.Errorf("after failing Probes: ran %v, err %v; want nothing fed", called, err)
