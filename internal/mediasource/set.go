@@ -415,6 +415,13 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 	if err != nil {
 		return Root{}, nil, false, err
 	}
+	return s.readRoot(ctx, a, ref, excluded)
+}
+
+// readRoot is Root's read of ref, whose id the caller checked: a
+// *SourceError is the source's answer about ref, any other error the
+// call's own failure.
+func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded map[TagRef]struct{}) (Root, []Item, bool, error) {
 	r, items, ok, err := a.src.adapter.Root(ctx, ref)
 	if err != nil {
 		return Root{}, nil, false, fail(ctx, a, err)
@@ -442,6 +449,59 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 		return Root{}, nil, false, se
 	}
 	return root, out, true, nil
+}
+
+// Confirm reads with Root each of refs, the roots a complete walk of their
+// ListBestEffort kinds did not list (decision 11): a found root is
+// yielded, an absent one passes, so the caller may retire it, and one the
+// source could not answer goes to unread under Items' bounds, unreadSoFar
+// being the roots the walk already reported. A ref of a kind the source
+// does not serve best effort fails the call. The caller's yield or unread
+// error comes back unwrapped.
+func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, unreadSoFar int, yield func(Root, []Item) error, unread func(NativeRef, *SourceError) error) error {
+	a, err := s.call(ctx, id, "Root", nil)
+	if err != nil {
+		return err
+	}
+	var kinds []media.Kind
+	for k, kc := range a.caps.Kinds {
+		if kc.Listing == ListBestEffort {
+			kinds = append(kinds, k)
+		}
+	}
+	excluded, err := s.exclusions(ctx, a, false)
+	if err != nil {
+		return err
+	}
+	w := &walk{a: a, unread: Unread{Root: unread}, kinds: kinds, seen: map[NativeRef]struct{}{}, total: unreadSoFar}
+	for _, ref := range refs {
+		if !slices.Contains(kinds, ref.Kind) {
+			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: fmt.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID, ref.Kind)}
+		}
+		if err := s.confirmOne(ctx, w, ref, excluded, yield); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// confirmOne is Confirm's read of one ref.
+func (s *Set) confirmOne(ctx context.Context, w *walk, ref NativeRef, excluded map[TagRef]struct{}, yield func(Root, []Item) error) error {
+	if se := w.identity(ref); se != nil {
+		return se
+	}
+	r, items, found, err := s.readRoot(ctx, w.a, ref, excluded)
+	if se, ok := errors.AsType[*SourceError](err); ok {
+		return w.skip(ref, se)
+	}
+	if err != nil {
+		return err
+	}
+	w.run = 0
+	if !found {
+		return nil
+	}
+	return yield(r, items)
 }
 
 // Changes answers the roots changed since cur and the cursor after them,

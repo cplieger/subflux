@@ -333,7 +333,7 @@ func (p *passRow) prefixes(src media.SourceID, finished []media.Kind) [][]byte {
 	var out [][]byte
 	if p.Roots == nil {
 		for _, k := range finished {
-			out = append(out, append(appendText(nil, string(src)), byte(k)))
+			out = append(out, kindPrefix(src, k))
 		}
 		return out
 	}
@@ -341,6 +341,11 @@ func (p *passRow) prefixes(src media.SourceID, finished []media.Kind) [][]byte {
 		out = append(out, appendRootRef(nil, rootRef{Source: src, Root: r.ref()}))
 	}
 	return out
+}
+
+// kindPrefix is the stamp key prefix of src's rows of kind k.
+func kindPrefix(src media.SourceID, k media.Kind) []byte {
+	return append(appendText(nil, string(src)), byte(k))
 }
 
 func (o *observation) retireOne(ref itemRef) error {
@@ -442,6 +447,35 @@ func (s *Store) overlapOwners(r *bolttable.ReadTx, src media.SourceID) ([]media.
 	})
 	slices.Sort(owners)
 	return owners, err
+}
+
+// Unseen lists src's roots of kinds that pass, src's open pass, has not
+// stamped: the roots a complete pass would retire unless observed first.
+func (s *Store) Unseen(ctx context.Context, src media.SourceID, pass PassID, kinds []media.Kind) ([]mediasource.NativeRef, error) {
+	if err := checkKinds(kinds); err != nil {
+		return nil, err
+	}
+	var out []mediasource.NativeRef
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		if _, err := s.openPass(r, src, pass); err != nil {
+			return err
+		}
+		for _, k := range kinds {
+			if err := s.t.stamps.Scan(r, bolttable.Range{Prefix: kindPrefix(src, k)}, func(ref itemRef, st *stampRow) (bool, error) {
+				if ref.Item == "" && PassID(st.Pass) != pass {
+					out = append(out, ref.Root)
+				}
+				return true, nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // SourceCursor returns the cursor src's last replacing pass stored; false

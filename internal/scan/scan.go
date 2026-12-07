@@ -26,6 +26,7 @@ type sources interface {
 	Items(context.Context, media.SourceID, []media.Kind, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
+	Confirm(context.Context, media.SourceID, []mediasource.NativeRef, int, func(mediasource.Root, []mediasource.Item) error, func(mediasource.NativeRef, *mediasource.SourceError) error) error
 	RootFolders(context.Context, media.SourceID) ([]string, error)
 	Unserved(media.SourceID) *mediasource.SourceError
 }
@@ -36,6 +37,7 @@ type passes interface {
 	ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bool, error)
 	BeginPass(context.Context, media.SourceID, statedb.PassScope) (statedb.PassID, error)
 	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
+	Unseen(context.Context, media.SourceID, statedb.PassID, []media.Kind) ([]mediasource.NativeRef, error)
 	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error)
 }
 

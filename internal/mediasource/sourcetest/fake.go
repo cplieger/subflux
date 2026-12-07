@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,7 +25,9 @@ type Fake struct {
 	fail     map[string]*mediasource.SourceError
 	failRoot map[mediasource.NativeRef]*mediasource.SourceError
 	failKind map[media.Kind]*mediasource.SourceError
+	between  func()
 	probe    mediasource.Probe
+	pageSize int
 	mu       sync.Mutex
 }
 
@@ -56,6 +59,18 @@ func (f *Fake) FailKind(k media.Kind, err *mediasource.SourceError) {
 		return
 	}
 	f.failKind[k] = err
+}
+
+// Page makes Items list each kind by offset, size roots a page, reading
+// the library afresh for every page and calling between after each page
+// that has a next one; size 0 lists in one read. A kind the probe declares
+// ListConsistent whose count moved since its first page is reported to
+// unread.Kind, as an adapter checking the app's total; any other kind
+// skips what a deletion shifted past the next page's offset.
+func (f *Fake) Page(size int, between func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pageSize, f.between = size, between
 }
 
 // Fail makes every call of op, an Adapter method's name, answer err; a nil
@@ -156,6 +171,12 @@ func (f *Fake) Items(ctx context.Context, kinds []media.Kind, yield func(mediaso
 	if err != nil {
 		return err
 	}
+	f.mu.Lock()
+	size, between := f.pageSize, f.between
+	f.mu.Unlock()
+	if size > 0 {
+		return f.paged(ctx, kinds, want, size, between, yield, unread)
+	}
 	roots, _, _, _ := f.lib.Snapshot()
 	for i := range roots {
 		if err := ctx.Err(); err != nil {
@@ -165,17 +186,76 @@ func (f *Fake) Items(ctx context.Context, kinds []media.Kind, yield func(mediaso
 		if !want[r.Root.Native.Kind] {
 			continue
 		}
-		if se := f.rootFailure(r); se != nil {
-			if err := unread.Root(r.Root.Native, se); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := yield(r.Root, r.Items); err != nil {
+		if err := f.list(r, yield, unread); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// list yields r, or reports it unread when its read fails.
+func (f *Fake) list(r *LibRoot, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+	if se := f.rootFailure(r); se != nil {
+		return unread.Root(r.Root.Native, se)
+	}
+	return yield(r.Root, r.Items)
+}
+
+// paged is Items under Page: each wanted kind of kinds in turn, by offset.
+func (f *Fake) paged(ctx context.Context, kinds []media.Kind, want map[media.Kind]bool, size int, between func(), yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+	for _, k := range kinds {
+		if !want[k] {
+			continue
+		}
+		if err := f.pageKind(ctx, k, size, between, yield, unread); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *Fake) pageKind(ctx context.Context, k media.Kind, size int, between func(), yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+	f.mu.Lock()
+	consistent := f.probe.Capabilities.Kinds[k].Listing == mediasource.ListConsistent
+	f.mu.Unlock()
+	total := -1
+	for offset := 0; ; offset += size {
+		if err := ctx.Err(); err != nil {
+			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: err}
+		}
+		roots := f.ofKind(k)
+		if total < 0 {
+			total = len(roots)
+		}
+		if consistent && len(roots) != total {
+			return unread.Kind(k, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errListingMoved})
+		}
+		if err := f.listPage(roots[min(offset, len(roots)):min(offset+size, len(roots))], yield, unread); err != nil {
+			return err
+		}
+		if offset+size >= len(roots) {
+			return nil
+		}
+		if between != nil {
+			between()
+		}
+	}
+}
+
+func (f *Fake) listPage(page []LibRoot, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
+	for i := range page {
+		if err := f.list(&page[i], yield, unread); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var errListingMoved = errors.New("the listing's total moved between pages")
+
+func (f *Fake) ofKind(k media.Kind) []LibRoot {
+	roots, _, _, _ := f.lib.Snapshot()
+	return slices.DeleteFunc(roots, func(r LibRoot) bool { return r.Root.Native.Kind != k })
 }
 
 // readable reports each failing kind of kinds to unread.Kind and answers

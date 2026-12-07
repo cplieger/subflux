@@ -108,7 +108,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		w.err = err
 		return w
 	}
-	err = set.Items(ctx, l.src, caps.Served(), func(r mediasource.Root, items []mediasource.Item) error {
+	observe := func(r mediasource.Root, items []mediasource.Item) error {
 		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
 			return oerr
 		}
@@ -118,7 +118,11 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		w.roots++
 		pj.progress(w.roots, 0)
 		return nil
-	}, w.reports())
+	}
+	err = set.Items(ctx, l.src, caps.Served(), observe, w.reports())
+	if err == nil {
+		err = l.confirm(ctx, set, caps, pass, &w, observe)
+	}
 	if err == nil && len(w.unread) > 0 {
 		err = l.probe(ctx, set)
 	}
@@ -130,6 +134,32 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		l.abandon(ctx, pass, unreplaced(l.invalid))
 	}
 	return w
+}
+
+// confirm reads with Root every root of a finished ListBestEffort kind the
+// walk did not list and did not report unread, so one an offset page
+// skipped is observed rather than retired.
+func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capabilities, pass statedb.PassID, w *walked, observe func(mediasource.Root, []mediasource.Item) error) error {
+	var kinds []media.Kind
+	for _, k := range caps.Served() {
+		if caps.Kinds[k].Listing == mediasource.ListBestEffort && !slices.Contains(w.unfinished, k) {
+			kinds = append(kinds, k)
+		}
+	}
+	if len(kinds) == 0 {
+		return nil
+	}
+	unseen, err := l.s.store.Unseen(ctx, l.src, pass, kinds)
+	if err != nil {
+		return err
+	}
+	unseen = slices.DeleteFunc(unseen, func(ref mediasource.NativeRef) bool {
+		return slices.ContainsFunc(w.unread, func(u unreadRoot) bool { return u.ref == ref })
+	})
+	if len(unseen) == 0 {
+		return nil
+	}
+	return set.Confirm(ctx, l.src, unseen, len(w.unread), observe, w.reports().Root)
 }
 
 // finishWalk completes the walk's pass; an unfinished kind then fails it.

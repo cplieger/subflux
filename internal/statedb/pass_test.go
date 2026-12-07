@@ -442,3 +442,27 @@ func TestPassKindRefusals(t *testing.T) {
 		})
 	}
 }
+
+// Unseen names the roots of the asked kinds the open pass has not stamped,
+// and only for the open pass.
+func TestUnseen(t *testing.T) {
+	s, _ := newLibrary(t, "mixed")
+	tv, m1, m2 := series("p", 100), movie("41", 602), movie("42", 603)
+	passOver(t, s, "mixed", report{tv, nil}, report{m1, []mediasource.Item{film("a", "/movies/a.mkv")}}, report{m2, []mediasource.Item{film("b", "/movies/b.mkv")}})
+	p := wholePass(t, s, "mixed")
+	observe(t, s, "mixed", p, m1, film("a", "/movies/a.mkv"))
+	got, err := s.Unseen(t.Context(), "mixed", p, []media.Kind{media.Movie})
+	if err != nil || !slices.Equal(got, []mediasource.NativeRef{m2.Native}) {
+		t.Errorf("Unseen(films) = %v, %v, want movie 42", got, err)
+	}
+	got, err = s.Unseen(t.Context(), "mixed", p, allKinds)
+	if err != nil || !slices.Equal(got, []mediasource.NativeRef{tv.Native, m2.Native}) {
+		t.Errorf("Unseen(both) = %v, %v, want series p and movie 42", got, err)
+	}
+	if _, err := s.Unseen(t.Context(), "mixed", p+1, allKinds); !errors.Is(err, ErrPassUnknown) {
+		t.Errorf("Unseen of another pass = %v, want ErrPassUnknown", err)
+	}
+	if _, err := s.Unseen(t.Context(), "mixed", p, []media.Kind{0}); err == nil {
+		t.Error("Unseen of kind 0 answered no error")
+	}
+}
