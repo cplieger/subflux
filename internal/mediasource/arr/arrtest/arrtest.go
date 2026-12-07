@@ -24,14 +24,29 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// Key is the API key every test entry sends; a placeholder, not a credential.
-const Key = "test-key-arr"
+// Key is the API key every test entry sends, and RotatedKey the one an
+// entry sends after a test rotates it; placeholders, not credentials.
+const (
+	Key        = "test-key-arr"
+	RotatedKey = "test-key-arr-rotated"
+)
 
 // Config is an entry for app at url sending Key, decoded by arr.Schema as
 // ParseConfigs would; publicURL "" leaves public_url unset.
 func Config(t testing.TB, app, url, publicURL string) mediasource.Config {
 	t.Helper()
-	doc := "url: " + url + "\napi_key: " + Key + "\n"
+	return config(t, app, url, publicURL, Key)
+}
+
+// RotatedConfig is Config at url sending RotatedKey.
+func RotatedConfig(t testing.TB, app, url string) mediasource.Config {
+	t.Helper()
+	return config(t, app, url, "", RotatedKey)
+}
+
+func config(t testing.TB, app, url, publicURL, key string) mediasource.Config {
+	t.Helper()
+	doc := "url: " + url + "\napi_key: " + key + "\n"
 	if publicURL != "" {
 		doc += "public_url: " + publicURL + "\n"
 	}
@@ -69,6 +84,7 @@ type Server struct {
 	version  string
 	answers  []answer
 	handlers map[string]http.HandlerFunc
+	key      string
 	requests []Request
 	mu       sync.Mutex
 }
@@ -141,12 +157,25 @@ func (s *Server) Requests() []Request {
 	return append([]Request(nil), s.requests...)
 }
 
+// RequireKey has s answer 401 to every later request not sending key.
+func (s *Server) RequireKey(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.key = key
+}
+
 // ServeHTTP answers r.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	s.requests = append(s.requests, Request{Method: r.Method, Target: r.URL.RequestURI(), Key: r.Header.Get("X-Api-Key")})
+	key := r.Header.Get("X-Api-Key")
+	s.requests = append(s.requests, Request{Method: r.Method, Target: r.URL.RequestURI(), Key: key})
+	refused := s.key != "" && key != s.key
 	h := s.handler(r.URL.Path)
 	s.mu.Unlock()
+	if refused {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
 	if h != nil {
 		h(w, r)
 		return

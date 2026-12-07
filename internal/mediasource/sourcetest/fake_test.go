@@ -18,19 +18,20 @@ import (
 )
 
 // fakeHarness serves a Library through a Fake, counting the adapter calls
-// as the upstream's requests; an entry whose token is "refused" answers
-// every call Unauthorized.
+// as the upstream's requests; an entry whose token is "refused", or once
+// rotated is not "rotated", answers every call Unauthorized.
 type fakeHarness struct {
 	caps     mediasource.Capabilities
 	id       func(n int) mediasource.NativeID
 	lib      *sourcetest.Library
 	requests atomic.Int64
+	rotated  atomic.Bool
 }
 
 func (h *fakeHarness) Kind() mediasource.AdapterKind {
 	return mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		f := sourcetest.NewFake(h.lib, h.caps)
-		if cfg.Values.Secret("token") == "refused" {
+		if token := cfg.Values.Secret("token"); token == "refused" || h.rotated.Load() && token != "rotated" {
 			for _, op := range []string{"Probe", "Items", "Root", "Changes", "Tags", "RootFolders", "Rescan", "Poster"} {
 				f.Fail(op, &mediasource.SourceError{Cause: mediasource.Unauthorized})
 			}
@@ -47,6 +48,13 @@ func (h *fakeHarness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.C
 func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {
 	return mediasource.Config{Values: fakeValues(t, "refused")}
 }
+
+func (h *fakeHarness) Rotate(t testing.TB, _ mediasource.Config) mediasource.Config {
+	h.rotated.Store(true)
+	return mediasource.Config{Values: fakeValues(t, "rotated")}
+}
+
+func (h *fakeHarness) Orders(k media.Kind) bool { return h.caps.Kinds[k].Orders }
 
 func (h *fakeHarness) Requests() int                       { return int(h.requests.Load()) }
 func (h *fakeHarness) NativeID(n int) mediasource.NativeID { return h.id(n) }
