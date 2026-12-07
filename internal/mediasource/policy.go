@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/panicguard"
 )
 
 // Bounds the Set enforces on every adapter answer and ParseConfigs on every
@@ -79,6 +80,11 @@ func (a *answer) note(err error) {
 
 func (a *answer) refuse(format string, args ...any) *SourceError {
 	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: fmt.Errorf(format, args...)}
+}
+
+// guard runs call, one adapter call, under panicguard.
+func (a *answer) guard(call func() error) error {
+	return panicguard.Run(a.log, "mediasource: the adapter panicked", call, "source", a.src.id, "op", a.op)
 }
 
 // adapterError gives an adapter's error the call's Source and Op; any error

@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -283,11 +284,14 @@ type rig struct {
 	bumped func(context.Context, media.SourceID)
 	policy language.Policy
 	sched  mediasource.Schedule
+	// logger is the Set's and the Scanner's; logs records it.
+	logger *slog.Logger
+	logs   *capture.Recorder
 }
 
 // deps is the Scanner's Deps over the rig.
 func (r *rig) deps() scan.Deps {
-	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped}
+	return scan.Deps{Store: r.db, Status: r.status, Logger: r.logger, Schedule: r.sched, Bumped: r.bumped}
 }
 
 // newRig builds the rig over caps and sched; start runs it.
@@ -315,13 +319,14 @@ func joinedBy(j mediasource.OrderJoin) option {
 func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Schedule, opts ...option) *rig {
 	t.Helper()
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
+	r.logger, r.logs = capture.New()
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
 	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
 	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}}
 	for _, o := range opts {
 		o(&rc)
 	}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{rc.cfg}, mediasource.Deps{Logger: quiet()}, rc.orders)
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{rc.cfg}, mediasource.Deps{Logger: r.logger}, rc.orders)
 	if err != nil {
 		t.Fatal(err)
 	}

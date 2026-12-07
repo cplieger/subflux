@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"runtime/debug"
 	"time"
 
+	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -93,7 +94,8 @@ func (r *result) outcome(d timing.Decision) timing.Outcome {
 }
 
 // runPass runs p in the slot under class c. A panic becomes a failure with
-// an Identity, Unverified result.
+// an Identity, Unverified result; its value can quote what the pass was
+// handed, so only its type is logged and kept.
 func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err error) {
 	release, err := a.slot.acquire(ctx, c)
 	if err != nil {
@@ -106,9 +108,9 @@ func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err 
 	start := time.Now()
 	defer func() {
 		if v := recover(); v != nil {
-			a.log.Error("syncsched: alignment panicked", "instance", p.inst, "panic", v, "stack", string(debug.Stack()))
+			a.log.LogAttrs(ctx, slog.LevelError, "syncsched: alignment panicked", append([]slog.Attr{slog.Any("instance", p.inst)}, slogx.PanicAttrs(v)...)...)
 			a.m.failures.Inc(string(stagePanic))
-			r, err = unverified(fmt.Errorf("alignment panicked: %v", v)), nil
+			r, err = unverified(fmt.Errorf("alignment panicked: %T", v)), nil
 		}
 		a.m.ran(p.origin, &r, err, time.Since(start))
 		a.logPass(p, &r, err)

@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/keyenc v1.3.0
 	github.com/cplieger/go/keylock v1.2.0-dev.1
 	github.com/cplieger/go/measure/v2 v2.1.0
-	github.com/cplieger/go/slogx v1.1.0
+	github.com/cplieger/go/slogx v1.2.0-dev.1
 	github.com/cplieger/go/ssrf v1.1.0
 	github.com/cplieger/go/textsafe v1.1.0
 	github.com/cplieger/go/yamlenv v1.1.0

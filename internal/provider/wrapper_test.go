@@ -317,3 +317,30 @@ func TestBuild(t *testing.T) {
 		}
 	})
 }
+
+// TestAdapterPanicIsTransient pins that a panic in a wrapped Search or Fetch
+// leaves the wrapper as a Transient Failure, and that neither the failure
+// nor the log holds the panic's value.
+func TestAdapterPanicIsTransient(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	boom := func() { panic(errors.New("GET https://api.example.test/?key=" + marker)) }
+	s := &scripted{
+		search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
+			boom()
+			return nil, nil
+		},
+		fetch: func(context.Context, provider.Client, provider.Ref) ([]byte, error) { boom(); return nil, nil },
+	}
+	logs := captureLog(t)
+	a := providertest.Build(t, entry(s, []string{host}), "")
+	_, serr := a.Search(t.Context(), provider.Query{})
+	_, ferr := a.Fetch(t.Context(), provider.NewRef("1"))
+	for name, err := range map[string]error{"search": serr, "fetch": ferr} {
+		if f := failure(t, err); f.Kind != provider.Transient || strings.Contains(f.Error(), marker) {
+			t.Errorf("%s: %v, want a Transient Failure without the panic value", name, err)
+		}
+	}
+	if line := logs.String(); !strings.Contains(line, "panic_type=*errors.errorString") || strings.Contains(line, marker) {
+		t.Errorf("log %q, want the panic's type and not its value", line)
+	}
+}

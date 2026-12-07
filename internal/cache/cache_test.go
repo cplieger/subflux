@@ -135,13 +135,15 @@ func TestGetOrFetchCoalesces(t *testing.T) {
 	})
 }
 
-// outcome is what one GetOrFetch caller observed; panicked and stack come
-// from the panic it re-raised.
+// outcome is what one GetOrFetch caller observed; raised is what it
+// recovered, and panicked and stack the type and stack of a re-raised fetch
+// panic.
 type outcome struct {
+	raised   any
 	panicked any
 	err      error
 	got      []int
-	stack    []byte
+	stack    string
 }
 
 func callRecovering(ctx context.Context, c *Cache[[]int], fn func(context.Context) ([]int, error)) (o outcome) {
@@ -150,9 +152,9 @@ func callRecovering(ctx context.Context, c *Cache[[]int], fn func(context.Contex
 		if r == nil {
 			return
 		}
-		o.panicked = r
+		o.raised, o.panicked = r, r
 		if p, ok := r.(*panicError); ok {
-			o.panicked, o.stack = p.value, p.stack
+			o.panicked, o.stack = p.attr("panic_type"), p.attr("stack")
 		}
 	}()
 	o.got, o.err = c.GetOrFetch(ctx, "k", fn)
@@ -165,7 +167,7 @@ func (o outcome) String() string {
 
 func (o outcome) matches(want outcome) bool {
 	if want.panicked != nil {
-		return o.panicked == want.panicked && bytes.Contains(o.stack, []byte("TestFlightLifecycle")) && o.err == nil
+		return o.panicked == want.panicked && strings.Contains(o.stack, "TestFlightLifecycle") && o.err == nil
 	}
 	return o.panicked == nil && errors.Is(o.err, want.err) && slices.Equal(o.got, want.got)
 }
@@ -195,7 +197,7 @@ func (b *lockedBuffer) String() string {
 // again unless a value was kept.
 func TestFlightLifecycle(t *testing.T) {
 	boom := errors.New("boom")
-	const panicValue = "fetch failed"
+	const panicValue, panicType = "fetch failed", "string"
 	succeed := func(context.Context) ([]int, error) { return []int{1}, nil }
 	panics := func(context.Context) ([]int, error) { panic(panicValue) }
 	cases := []struct {
@@ -212,7 +214,7 @@ func TestFlightLifecycle(t *testing.T) {
 			fn:    func(context.Context) ([]int, error) { return nil, boom },
 			first: outcome{err: boom}, second: outcome{err: boom},
 		},
-		{name: "panic", fn: panics, first: outcome{panicked: panicValue}, second: outcome{panicked: panicValue}},
+		{name: "panic", fn: panics, first: outcome{panicked: panicType}, second: outcome{panicked: panicType}},
 		{
 			name:  "goexit",
 			fn:    func(context.Context) ([]int, error) { runtime.Goexit(); return nil, nil },
@@ -224,7 +226,7 @@ func TestFlightLifecycle(t *testing.T) {
 		},
 		{
 			name: "cancel_before_a_panic", fn: panics, cancelFirst: true,
-			first: outcome{err: context.Canceled}, second: outcome{panicked: panicValue},
+			first: outcome{err: context.Canceled}, second: outcome{panicked: panicType},
 		},
 		{
 			name: "every_caller_left_before_a_panic", fn: panics, allLeave: true,
@@ -283,8 +285,8 @@ func TestFlightLifecycle(t *testing.T) {
 				if got := strings.Contains(logged, "cache: a fetch panicked after every caller left"); got != tc.allLeave {
 					t.Errorf("unseen-panic log line written = %v; want %v (log %q)", got, tc.allLeave, logged)
 				}
-				if tc.allLeave && (!strings.Contains(logged, "panic=\"fetch failed\"") || !strings.Contains(logged, "TestFlightLifecycle")) {
-					t.Errorf("unseen-panic log = %q; want the panic value and the fetch's stack", logged)
+				if tc.allLeave && (!strings.Contains(logged, "panic_type=string") || !strings.Contains(logged, "TestFlightLifecycle")) {
+					t.Errorf("unseen-panic log = %q; want the panic's type and the fetch's stack", logged)
 				}
 				if !first.matches(tc.first) {
 					t.Errorf("first caller = %v; want %v", first, tc.first)
@@ -486,13 +488,60 @@ func TestFoundPanicReachesCallers(t *testing.T) {
 		close(release)
 		wg.Wait()
 		for i, o := range []outcome{first, second} {
-			if o.panicked != "found failed" {
-				t.Errorf("caller %d = %v, want a re-panic with found's value", i, o)
+			if o.panicked != "string" || !strings.Contains(o.stack, "TestFoundPanicReachesCallers") {
+				t.Errorf("caller %d = %v, want a re-panic with found's panic type and stack", i, o)
 			}
 		}
 		if got, called := fetch(t, c, "k", []int{2}); !called || !slices.Equal(got, []int{2}) {
 			t.Errorf("after found panicked: %v (fetched %v), want a fresh fetch of [2]", got, called)
 		}
+	})
+}
+
+// TestPanicValueStaysOut pins that fn's panic value reaches neither a
+// waiter's re-panic nor the log of a panic no caller saw: only its type and
+// a stack of positions, with none of debug.Stack's argument words.
+func TestPanicValueStaysOut(t *testing.T) {
+	leaks := func(text string) bool {
+		return strings.Contains(text, "hunter2") || strings.Contains(text, "https://") || strings.Contains(text, "0x")
+	}
+	boom := func(context.Context) ([]int, error) { panic(fmt.Errorf("dial %s", "https://u:hunter2@h/x")) }
+	t.Run("waiter", func(t *testing.T) {
+		o := callRecovering(t.Context(), New(NonEmpty[int]), boom)
+		p, ok := o.raised.(*panicError)
+		if !ok {
+			t.Fatalf("re-panic = %v, want a *panicError", o)
+		}
+		if text := p.Error(); leaks(text) || !strings.Contains(text, "*errors.errorString") || !strings.Contains(text, "TestPanicValueStaysOut") {
+			t.Errorf("re-panic text %q, want the type and a position-only stack", text)
+		}
+	})
+	t.Run("every_caller_left", func(t *testing.T) {
+		logs := &lockedBuffer{}
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(prev) })
+		synctest.Test(t, func(t *testing.T) {
+			c := New(NonEmpty[int])
+			release := make(chan struct{})
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = c.GetOrFetch(ctx, "season:MARKERshow", func(ctx context.Context) ([]int, error) { <-release; return boom(ctx) })
+			}()
+			synctest.Wait()
+			cancel()
+			<-done
+			close(release)
+			synctest.Wait()
+			if text := logs.String(); leaks(text) || !strings.Contains(text, "panic_type=*errors.errorString") || !strings.Contains(text, "TestPanicValueStaysOut") {
+				t.Errorf("unseen-panic log %q, want the type and a position-only stack", text)
+			}
+			if text := logs.String(); strings.Contains(text, "MARKER") || !strings.Contains(text, "key_sha256=") {
+				t.Errorf("unseen-panic log %q, want the key's digest and not the key", text)
+			}
+		})
 	})
 }
 

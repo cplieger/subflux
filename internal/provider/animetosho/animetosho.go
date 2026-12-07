@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cplieger/animap/mapread"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"
 	"golang.org/x/sync/errgroup"
@@ -188,7 +190,9 @@ func (a *adapter) details(ctx context.Context, es []entry) ([]answer, error) {
 	for i, e := range es {
 		g.Go(func() error {
 			var d detail
-			err := a.getJSON(gctx, feedURL+"?"+url.Values{"show": {"torrent"}, "id": {strconv.Itoa(e.ID)}}.Encode(), &d)
+			err := panicguard.Run(slog.Default(), "animetosho: reading an entry panicked", func() error {
+				return a.getJSON(gctx, feedURL+"?"+url.Values{"show": {"torrent"}, "id": {strconv.Itoa(e.ID)}}.Encode(), &d)
+			})
 			if f, ok := errors.AsType[*provider.Failure](err); ok && f.Kind == provider.RateLimited {
 				return err
 			}

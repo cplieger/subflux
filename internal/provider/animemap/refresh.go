@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/animap/mapread"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -59,7 +60,13 @@ func (m *Map) refresh(ctx context.Context, c provider.Client) {
 	m.mu.Lock()
 	held := m.held
 	m.mu.Unlock()
-	o := attemptFn(ctx, c, held, m.refusal)
+	var o outcome
+	if err := panicguard.Run(slog.Default(), "animemap: the refresh panicked", func() error {
+		o = attemptFn(ctx, c, held, m.refusal)
+		return nil
+	}); err != nil {
+		o = outcome{err: err}
+	}
 	cancel()
 	m.finish(&o)
 }

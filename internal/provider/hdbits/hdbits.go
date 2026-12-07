@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/subtitleext"
@@ -192,7 +193,8 @@ func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag,
 	pace := rate.NewLimiter(rate.Every(listInterval), 1)
 	for _, id := range ids {
 		g.Go(func() error {
-			got, err := a.list(gctx, pace, id, want, titles)
+			var got []provider.Candidate
+			err := panicguard.Run(slog.Default(), "hdbits: reading a subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, id, want, titles); return err })
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -326,17 +328,28 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	if b, ok := a.downloads.get(id); ok {
 		return b, nil
 	}
-	v, err, _ := a.fetches.Do(id, func() (any, error) {
+	v, err, _ := a.fetches.Do(id, recovered(func() ([]byte, error) {
 		if b, ok := a.downloads.get(id); ok {
 			return b, nil
 		}
 		return a.download(ctx, id)
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}
 	b, _ := v.([]byte)
 	return b, nil
+}
+
+// recovered is fetch as a singleflight call run under panicguard:
+// singleflight keeps a panic's value, and a stack with its argument words,
+// in the error and in the panic it hands every waiter.
+func recovered(fetch func() ([]byte, error)) func() (any, error) {
+	return func() (any, error) {
+		var b []byte
+		err := panicguard.Run(slog.Default(), "hdbits: a download panicked", func() (err error) { b, err = fetch(); return err })
+		return b, err
+	}
 }
 
 func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {

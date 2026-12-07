@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -133,7 +135,7 @@ func (s *Set) Refresh(ctx context.Context, videoPath string, servers []string) [
 			out[i] = Result{Server: id}
 			srv, err := s.lookup(id)
 			if err == nil {
-				err = srv.refresh(ctx, videoPath)
+				err = srv.refresh(ctx, id, videoPath)
 				s.report(ctx, id, err)
 			}
 			out[i].Err, out[i].Transient = err, transient(ctx, err)
@@ -150,7 +152,7 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 	if err != nil {
 		return err
 	}
-	err = srv.adapter.Ping(ctx)
+	err = guard(server, func() error { return srv.adapter.Ping(ctx) })
 	s.report(ctx, server, err)
 	return err
 }
@@ -169,7 +171,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	}
 	pctx, cancel := context.WithTimeout(ctx, pingBudget)
 	defer cancel()
-	return errors.Join(ad.Ping(pctx), ad.Shutdown(ctx))
+	return errors.Join(guard(cfg.ID, func() error { return ad.Ping(pctx) }), guard(cfg.ID, func() error { return ad.Shutdown(ctx) }))
 }
 
 // Labels asks every configured server in parallel, each under 5 s, how it
@@ -212,7 +214,8 @@ func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ([]Label, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, labelsTimeout)
 	defer cancel()
-	labels, err := srv.adapter.Labels(ctx, p)
+	var labels []Label
+	err = guard(id, func() (err error) { labels, err = srv.adapter.Labels(ctx, p); return err })
 	if err != nil {
 		return nil, fmt.Errorf("reading the labels: %w", err)
 	}
@@ -243,7 +246,7 @@ func (s *Set) shutAdapters(ctx context.Context) {
 	for i, id := range s.ids {
 		if ad := s.byID[id].adapter; ad != nil {
 			wg.Go(func() {
-				if err := ad.Shutdown(ctx); err != nil {
+				if err := guard(id, func() error { return ad.Shutdown(ctx) }); err != nil {
 					errs[i] = fmt.Errorf("mediaserver: server %s: %w", id, err)
 				}
 			})
@@ -254,15 +257,20 @@ func (s *Set) shutAdapters(ctx context.Context) {
 	close(s.done)
 }
 
-func (srv *server) refresh(ctx context.Context, videoPath string) error {
+func (srv *server) refresh(ctx context.Context, id, videoPath string) error {
 	p, err := srv.m.Map(videoPath)
 	if err != nil {
 		return fmt.Errorf("the video path %w", err)
 	}
-	if err := srv.adapter.Refresh(ctx, p); err != nil {
+	if err := guard(id, func() error { return srv.adapter.Refresh(ctx, p) }); err != nil {
 		return fmt.Errorf("refreshing the video: %w", err)
 	}
 	return nil
+}
+
+// guard runs call, one call on server id's adapter, under panicguard.
+func guard(id string, call func() error) error {
+	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
 }
 
 // report raises or clears the server's alert by err, unless the caller

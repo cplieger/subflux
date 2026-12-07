@@ -2,6 +2,7 @@ package syncsched_test
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
@@ -335,6 +337,9 @@ func (l *logBuffer) String() string {
 	return l.b.String()
 }
 
+// TestPanicFailsJob pins that a panic fails the pass with its type alone:
+// neither the log nor the failure carries the panic value, and the stack
+// names positions with none of debug.Stack's argument words.
 func TestPanicFailsJob(t *testing.T) {
 	video := episode(10, 150)
 	var logs logBuffer
@@ -344,22 +349,62 @@ func TestPanicFailsJob(t *testing.T) {
 		policy := d.Policy
 		d.Policy = func() language.Policy {
 			if calls.Add(1) == 1 {
-				panic("policy read failed")
+				panic(fmt.Errorf("dial %s", "https://u:hunter2@h/x"))
 			}
 			return policy()
 		}
 	}))
+	reg := measure.NewRegistry("subflux")
+	for _, m := range r.a.Collectors() {
+		if err := reg.Register(m); err != nil {
+			t.Fatal(err)
+		}
+	}
 	withReference(t, map[int][]byte{2: srt(video)}, japanese)
 	payload := srt(shifted(video, -1_500))
 	got, err := r.align(t, payload, byReference)
 	if !errors.Is(err, syncsched.ErrSyncFailed) || got.Timing != (timing.Identity{}) || got.Outcome.Verdict != timing.Unverified {
 		t.Errorf("Align through a panic = %#v %+v, %v; want Identity, Unverified beside ErrSyncFailed", got.Timing, got.Outcome, err)
 	}
-	if out := logs.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "policy read failed") {
-		t.Errorf("logs %q, want the panic at ERROR", out)
+	out := logs.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "panic_type=*errors.errorString") || !strings.Contains(out, "TestPanicFailsJob") {
+		t.Errorf("logs %q, want the panic's type and stack at ERROR", out)
+	}
+	for _, leak := range []string{"hunter2", "https://", "0x"} {
+		if strings.Contains(out, leak) || err != nil && strings.Contains(err.Error(), leak) {
+			t.Errorf("a panic value word %q leaked: log %q, failure %v", leak, out, err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	reg.Handler()(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/metrics", nil))
+	if body := rec.Body.String(); !strings.Contains(body, `subflux_sync_failures_total{stage="panic"} 1`) {
+		t.Errorf("exposition %q, want one panic-stage failure", body)
 	}
 	if got, err := r.align(t, payload, byReference); err != nil || got.Timing != (timing.Shift{Ms: 1_500}) {
 		t.Errorf("the next Align = %#v, %v; want the slot free and Shift{1500}", got.Timing, err)
+	}
+}
+
+// TestPanicFailsProposeJob pins that a panic in a proposal's pass ends its
+// job Done, Failed with sync_failed, holding no proposal, and that the job
+// holds no word of the panic value.
+func TestPanicFailsProposeJob(t *testing.T) {
+	video := episode(13, 150)
+	r := newRig(t, withDeps(func(d *syncsched.Deps) {
+		d.Logger = slog.New(slog.DiscardHandler)
+		d.Policy = func() language.Policy { panic(fmt.Errorf("dial %s", "https://u:MARKER@h/x")) }
+	}))
+	withReference(t, map[int][]byte{2: srt(video)}, japanese)
+	f := r.subtitle(t, "Show S01E01.en.srt", srt(shifted(video, -1_500)))
+	job := r.propose(t, f, timing.MethodReference)
+	if !ended(&job, status.Failed, "sync_failed") {
+		t.Errorf("job %v %v %q, want Done Failed sync_failed", job.State, job.Outcome, job.Cause)
+	}
+	if strings.Contains(fmt.Sprint(job.Cause), "MARKER") {
+		t.Errorf("job cause %q holds the panic value", job.Cause)
+	}
+	if _, ok := r.a.Proposal(owner, job.ID); ok {
+		t.Error("a panicked proposal is held")
 	}
 }
 

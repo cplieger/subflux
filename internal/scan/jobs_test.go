@@ -2,6 +2,10 @@ package scan_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -307,5 +311,42 @@ func TestPassProgress(t *testing.T) {
 		if batch == nil || batch.Done != 2 || batch.Total != 2 || batch.Outcome != status.Succeeded || batch.Source != src {
 			t.Errorf("the batch's job is %+v, want 2 of 2 Succeeded for %s", batch, src)
 		}
+	})
+}
+
+// TestAdapterPanicFailsTheScanJob pins that a panic in the adapter's walk
+// ends the scan job Failed, as any failed walk does, and that neither the
+// job nor a log holds the panic's value.
+func TestAdapterPanicFailsTheScanJob(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		r.ad.setItems(func(context.Context, yieldFunc, mediasource.Unread) error {
+			panic(errors.New("GET http://sonarr:8989/api?apikey=" + marker))
+		})
+		j, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got := r.job(t, j.ID)
+		if got.State != status.Done || got.Outcome != status.Failed {
+			t.Errorf("the job is %v %v, want Done Failed", got.State, got.Outcome)
+		}
+		if strings.Contains(fmt.Sprint(got.Cause), marker) {
+			t.Errorf("job cause %q holds the panic value", got.Cause)
+		}
+		if !r.logs.Contains("the adapter panicked") {
+			t.Errorf("logs %q, want the panic logged", r.logs.Messages())
+		}
+		for _, rec := range r.logs.Records() {
+			rec.Attrs(func(a slog.Attr) bool {
+				if strings.Contains(a.Value.String(), marker) {
+					t.Errorf("%s: %s=%s holds the panic value", rec.Message, a.Key, a.Value)
+				}
+				return true
+			})
+		}
+		r.ad.setItems(nil)
 	})
 }

@@ -76,7 +76,8 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 			return excluded, nil
 		}
 	}
-	tags, err := src.adapter.Tags(ctx)
+	var tags map[TagRef]string
+	err := a.guard(func() (err error) { tags, err = src.adapter.Tags(ctx); return err })
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}

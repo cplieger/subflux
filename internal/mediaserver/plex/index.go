@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/subflux/internal/panicguard"
 )
 
 const (
@@ -277,7 +278,8 @@ func (a *adapter) build(done chan struct{}) {
 	ctx, cancel := context.WithTimeout(a.life, buildTimeout)
 	defer cancel()
 	started := time.Now()
-	fresh, err := a.walk(ctx)
+	var fresh *built
+	err := panicguard.Run(a.log, "plex: building the path index panicked", func() (err error) { fresh, err = a.walk(ctx); return err })
 	a.idx.finish(started, fresh, err)
 	if err != nil && a.life.Err() == nil {
 		a.log.Warn("plex: building the path index failed; the old index keeps serving", "error", err)

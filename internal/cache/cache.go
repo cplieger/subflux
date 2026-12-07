@@ -7,12 +7,14 @@ package cache
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"sync"
 	"time"
+
+	"github.com/cplieger/go/slogx"
 )
 
 const (
@@ -58,14 +60,24 @@ var errClosed = errors.New("cache: closed")
 // (runtime.Goexit) without returning.
 var errFetchExited = errors.New("cache: the fetch exited without returning")
 
-// panicError is fn's panic value and the fetch goroutine's stack, which
-// every waiting caller re-panics with.
-type panicError struct {
-	value any
-	stack []byte
-}
+// panicError is what every waiting caller re-panics with: slogx.PanicAttrs
+// of fn's panic value, its type and the fetch goroutine's position-only
+// stack. The value itself is dropped, since a provider fetch's panic can
+// quote the credential it holds.
+type panicError struct{ attrs []slog.Attr }
 
-func (p *panicError) Error() string { return fmt.Sprintf("%v\n\n%s", p.value, p.stack) }
+// Error is the value's type, then the stack.
+func (p *panicError) Error() string { return p.attr("panic_type") + "\n\n" + p.attr("stack") }
+
+// attr is the text of p's attribute named key, "" for none.
+func (p *panicError) attr(key string) string {
+	for _, a := range p.attrs {
+		if a.Key == key {
+			return a.Value.String()
+		}
+	}
+	return ""
+}
 
 // New makes a cache; found tells a hit from an empty answer.
 func New[T any](found func(T) bool) *Cache[T] {
@@ -82,7 +94,7 @@ func NonEmpty[E any](s []E) bool { return len(s) > 0 }
 // others keep waiting; fn's context ends at Close or when every caller
 // waiting on it has left, a later call then starting afresh. After Close it
 // answers an error and starts nothing. A panic in fn is kept nowhere: each
-// caller still waiting re-panics with its value and stack, else it is logged.
+// caller still waiting re-panics with its type and stack, else it is logged.
 func (c *Cache[T]) GetOrFetch(ctx context.Context, key string, fn func(context.Context) (T, error)) (T, error) {
 	c.mu.Lock()
 	if c.closed {
@@ -140,7 +152,7 @@ func (c *Cache[T]) fetch(ctx context.Context, key string, f *flight[T], fn func(
 		var p *panicError
 		if !returned {
 			if r := recover(); r != nil {
-				p = &panicError{value: r, stack: debug.Stack()}
+				p = &panicError{attrs: slogx.PanicAttrs(r)}
 			} else {
 				err = errFetchExited
 			}
@@ -178,8 +190,16 @@ func (c *Cache[T]) finish(key string, f *flight[T], v T, hit bool, at time.Time,
 		c.idle = nil
 	}
 	if p != nil && f.waiters == 0 {
-		slog.Error("cache: a fetch panicked after every caller left", "key", key, "panic", p.value, "stack", string(p.stack))
+		slog.LogAttrs(context.Background(), slog.LevelError, "cache: a fetch panicked after every caller left", append([]slog.Attr{slog.String("key_sha256", keyDigest(key))}, p.attrs...)...)
 	}
+}
+
+// keyDigest is key's 8-byte SHA-256 prefix in hex: one key's panics share it
+// and the line prints no key, which can hold an upstream name. A guessed key
+// still matches its digest.
+func keyDigest(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:8])
 }
 
 // Close ends every fetch in flight, including one every caller has left,

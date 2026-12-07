@@ -268,8 +268,10 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 		return err
 	}
 	w := &walk{a: a, orders: s.orders, yield: yield, unread: unread, excluded: excluded, kinds: slices.Clone(kinds), seen: map[NativeRef]struct{}{}}
-	err = a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
-		Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
+	err = a.guard(func() error {
+		return a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
+			Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
+	})
 	if w.end != nil {
 		return w.end
 	}
@@ -428,7 +430,12 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 // *SourceError is the source's answer about ref, any other error the
 // call's own failure.
 func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded map[TagRef]struct{}) (Root, []Item, bool, error) {
-	r, items, ok, err := a.src.adapter.Root(ctx, ref)
+	var (
+		r     Root
+		items []Item
+		ok    bool
+	)
+	err := a.guard(func() (err error) { r, items, ok, err = a.src.adapter.Root(ctx, ref); return err })
 	if err != nil {
 		return Root{}, nil, false, fail(ctx, a, err)
 	}
@@ -518,7 +525,11 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 	if err != nil {
 		return nil, Cursor{}, err
 	}
-	changes, next, err := a.src.adapter.Changes(ctx, cur)
+	var (
+		changes []Change
+		next    Cursor
+	)
+	err = a.guard(func() (err error) { changes, next, err = a.src.adapter.Changes(ctx, cur); return err })
 	if err != nil {
 		return nil, Cursor{}, fail(ctx, a, err)
 	}
@@ -551,7 +562,7 @@ func (s *Set) Rescan(ctx context.Context, id media.SourceID, ref NativeRef) erro
 	if se := a.ref(ref); se != nil {
 		return se
 	}
-	return fail(ctx, a, a.src.adapter.Rescan(ctx, ref))
+	return fail(ctx, a, a.guard(func() error { return a.src.adapter.Rescan(ctx, ref) }))
 }
 
 // Poster opens a root's poster with its content type; false when it has
@@ -564,7 +575,11 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	if se := a.ref(ref); se != nil {
 		return nil, "", false, se
 	}
-	body, ctype, ok, err := a.src.adapter.Poster(ctx, ref)
+	var (
+		ctype string
+		ok    bool
+	)
+	err = a.guard(func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref); return err })
 	if err == nil {
 		a.note(nil)
 	}
@@ -597,7 +612,8 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 		return nil, 0, err
 	}
 	a.afterProbe = afterProbe
-	folders, err := a.src.adapter.Folders(ctx)
+	var folders []string
+	err = a.guard(func() (err error) { folders, err = a.src.adapter.Folders(ctx); return err })
 	if err != nil {
 		return nil, a.gen, fail(ctx, a, err)
 	}

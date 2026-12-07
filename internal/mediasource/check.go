@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -87,9 +88,9 @@ func pingMessage(err error) string {
 }
 
 // ProbeEntry builds cfg's adapter with its kind's New and calls Probe under
-// probeBudget, its answer checked and mapped as a Set's probe is; it builds
-// no Set, so the save check needs nothing else a Set holds. An unknown type
-// or a failing New is a plain error.
+// probeBudget, guarded and its answer checked and mapped as a Set's probe
+// is; it builds no Set, so the save check needs nothing else a Set holds.
+// An unknown type or a failing New is a plain error.
 func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
@@ -101,8 +102,13 @@ func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config)
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()
-	a := &answer{src: &source{id: cfg.ID}, op: opProbe}
-	p, err := ad.Probe(ctx)
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	a := &answer{src: &source{id: cfg.ID}, log: log, op: opProbe}
+	var p Probe
+	err = a.guard(func() (err error) { p, err = ad.Probe(ctx); return err })
 	if err != nil {
 		return Probe{}, fail(ctx, a, err)
 	}

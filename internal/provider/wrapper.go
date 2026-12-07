@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/panicguard"
 )
 
 // maxMsg bounds a Failure's Msg once the wrapper returns it.
@@ -95,14 +96,14 @@ type testable struct {
 // Close closes the wrapped adapter when it is a Closer.
 func (w *wrapped) Close(ctx context.Context) error {
 	if c, ok := w.inner.(Closer); ok {
-		return c.Close(ctx)
+		return w.guard(func() error { return c.Close(ctx) })
 	}
 	return nil
 }
 
 func (w *testable) Test(ctx context.Context) error {
 	ctx, sent := counting(ctx)
-	return w.fail(ctx, w.tester.Test(ctx), sent)
+	return w.fail(ctx, w.guard(func() error { return w.tester.Test(ctx) }), sent)
 }
 
 func counting(ctx context.Context) (context.Context, *atomic.Int64) {
@@ -112,17 +113,24 @@ func counting(ctx context.Context) (context.Context, *atomic.Int64) {
 
 func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) { //nolint:gocritic // hugeParam: Adapter takes the Query by value, so concurrent adapters never share one
 	ctx, sent := counting(ctx)
-	cands, err := w.inner.Search(ctx, q)
+	var cands []Candidate
+	err := w.guard(func() (err error) { cands, err = w.inner.Search(ctx, q); return err })
 	return w.bound(cands), w.fail(ctx, err, sent)
 }
 
 func (w *wrapped) Fetch(ctx context.Context, ref Ref) ([]byte, error) {
 	ctx, sent := counting(ctx)
-	p, err := w.inner.Fetch(ctx, ref)
+	var p []byte
+	err := w.guard(func() (err error) { p, err = w.inner.Fetch(ctx, ref); return err })
 	if err != nil {
 		return nil, w.fail(ctx, err, sent)
 	}
 	return p, nil
+}
+
+// guard runs call, one adapter call, under panicguard.
+func (w *wrapped) guard(call func() error) error {
+	return panicguard.Run(slog.Default(), "provider: the adapter panicked", call, "provider", w.id)
 }
 
 // fail is the one redaction point: every failure, whoever made it, leaves
