@@ -159,15 +159,15 @@ func TestRequestPassCancelRules(t *testing.T) {
 			// carries a alone (TestWholeRequestDuringPassRunsNext): the probe
 			// holds the tick until both wait.
 			probing, queued := make(chan struct{}), make(chan struct{})
-			r.ad.setFolders(func(ctx context.Context) ([]string, error) {
+			r.ad.setProbe(func(context.Context) error {
 				close(probing)
 				<-queued
-				return r.ad.Fake.RootFolders(ctx)
+				return nil
 			})
 			a, _ := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
 			<-probing
 			b, _ := r.scanner.Start(t.Context(), scan.Request{Owner: 2, Source: src})
-			r.ad.setFolders(nil)
+			r.ad.setProbe(nil)
 			close(queued)
 			synctest.Wait()
 			walkStarted(t, started)

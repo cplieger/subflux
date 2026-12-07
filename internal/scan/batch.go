@@ -138,7 +138,7 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 			l.retryLater(ref, se, time.Now())
 			b.endRoot(ref, status.Failed, se.Error())
 		default:
-			if perr := l.probe(ctx, set); perr != nil {
+			if _, perr := l.probe(ctx, set); perr != nil {
 				b.err = perr
 				return status.Failed
 			}
@@ -215,10 +215,11 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 	return err
 }
 
-// probe asks the source's root folders, refreshing what MediaRoots reports.
-func (l *loop) probe(ctx context.Context, set sources) error {
+// probe checks the source is live with a probe through the Set, which
+// refreshes its snapshot, and answers the snapshot after it; a failure
+// keeps the probe's class.
+func (l *loop) probe(ctx context.Context, set sources) (mediasource.Snapshot, error) {
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	_, err := set.RootFolders(pctx, l.src)
-	return err
+	return set.Probe(pctx, l.src)
 }

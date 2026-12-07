@@ -45,9 +45,10 @@ func registries(t *providers.Table, storePath string) settings.Registries {
 // budget's own error is the one a slow arr reports.
 const sourceHTTPTimeout = 90 * time.Second
 
-// sourceDeps are the one client and logger every source and SkyHook share.
-func sourceDeps(log *slog.Logger) mediasource.Deps {
-	return mediasource.Deps{HTTP: &http.Client{Timeout: sourceHTTPTimeout}, Logger: log}
+// sourceDeps are the one client and logger every source and SkyHook share,
+// and the store's directory at storePath, which no source folder may hold.
+func sourceDeps(log *slog.Logger, storePath string) mediasource.Deps {
+	return mediasource.Deps{HTTP: &http.Client{Timeout: sourceHTTPTimeout}, Logger: log, StateDir: filepath.Dir(storePath)}
 }
 
 // saveCheck is Save's check: media sources refuse added or reconnected
@@ -124,12 +125,14 @@ func newLiveSources(refresh *mediarefresh.Refresher, d mediawrite.Deps) *liveSou
 
 // publish hands set to the refresher, whose sinks of removed sources and
 // of restart have returned before set goes live, then makes set live and
-// has the writer probe its roots. The feed position is read first, so a
-// new sink rescans every root its source writes.
+// has the writer probe its roots, then and whenever set's roots change.
+// The feed position is read first, so a new sink rescans every root its
+// source writes.
 func (l *liveSources) publish(ctx context.Context, set *mediasource.Set, restart []media.SourceID) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.refresh.ReloadSources(set, l.position(ctx), restart)
+	set.OnRootsChanged(l.writer.RootsChanged)
 	l.set.Store(set)
 	l.writer.RootsChanged()
 }
@@ -178,19 +181,19 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (l *liveSources) load() *mediasource.Set { return l.set.Load() }
 
-// MediaRoots is the live Set's media roots; none before the first Set. A
-// read the Set's replacement overtook is read again from the replacement:
-// closing the replaced Set cuts its root-folder fills, so its answer may
-// lack a root the writer would then take for unconfigured.
-func (l *liveSources) MediaRoots(ctx context.Context) []string {
+// MediaRoots is the live Set's media roots; none and incomplete before
+// the first Set, whose sources are not known yet. A read the Set's
+// replacement overtook is read again from the replacement: closing the
+// replaced Set cuts its folder fills, so its answer may lack a root.
+func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 	for {
 		set := l.load()
 		if set == nil {
-			return nil
+			return nil, false
 		}
-		roots := set.MediaRoots(ctx)
+		roots, complete := set.MediaRoots(ctx)
 		if l.load() == set || ctx.Err() != nil {
-			return roots
+			return roots, complete
 		}
 	}
 }

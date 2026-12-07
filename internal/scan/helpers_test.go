@@ -52,8 +52,10 @@ type adapter struct {
 	items func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
 	// onRoot, when set, runs at each Root call before the read.
 	onRoot func(mediasource.NativeRef)
-	// folders, when set, replaces the probe's answer.
+	// folders, when set, replaces the Folders answer; probe, when set,
+	// runs before each Probe and fails it with a non-nil error.
 	folders func(context.Context) ([]string, error)
+	probe   func(context.Context) error
 	calls   []call
 	mu      sync.Mutex
 	// active counts the walks and root reads in flight; most is its peak.
@@ -120,15 +122,34 @@ func (a *adapter) Changes(ctx context.Context, cur mediasource.Cursor) ([]medias
 	return a.Fake.Changes(ctx, cur)
 }
 
-func (a *adapter) RootFolders(ctx context.Context) ([]string, error) {
-	a.record(call{op: "RootFolders"})
+func (a *adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
+	a.record(call{op: "Probe"})
+	a.mu.Lock()
+	f := a.probe
+	a.mu.Unlock()
+	if f != nil {
+		if err := f(ctx); err != nil {
+			return mediasource.Probe{}, err
+		}
+	}
+	return a.Fake.Probe(ctx)
+}
+
+func (a *adapter) setProbe(f func(context.Context) error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.probe = f
+}
+
+func (a *adapter) Folders(ctx context.Context) ([]string, error) {
+	a.record(call{op: "Folders"})
 	a.mu.Lock()
 	f := a.folders
 	a.mu.Unlock()
 	if f != nil {
 		return f(ctx)
 	}
-	return a.Fake.RootFolders(ctx)
+	return a.Fake.Folders(ctx)
 }
 
 func (a *adapter) setFolders(f func(context.Context) ([]string, error)) {

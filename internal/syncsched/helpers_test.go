@@ -49,7 +49,7 @@ type rig struct {
 
 type fixedRoots []string
 
-func (r fixedRoots) MediaRoots(context.Context) []string { return r }
+func (r fixedRoots) MediaRoots(context.Context) ([]string, bool) { return r, true }
 
 // rigSetup is what a rigOption may change before the rig is built.
 type rigSetup struct {

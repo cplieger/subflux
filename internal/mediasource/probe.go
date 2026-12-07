@@ -90,6 +90,14 @@ func (p *probeState) snapshot() Snapshot {
 	return p.snap.clone()
 }
 
+// published reports whether one of p's own probes was published, good or
+// failed, so the snapshot is no longer only an inherited one.
+func (p *probeState) published() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.applied > 0
+}
+
 func (p *probeState) begin() uint64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -196,7 +204,8 @@ func (s *Set) Snapshot(id media.SourceID) (Snapshot, error) {
 }
 
 // Probe checks the source now and answers its snapshot after the check
-// with the check's own error; the save check and health read it.
+// with the check's own error, or, when a later-started check published
+// first, that one's; the save check and health read it.
 func (s *Set) Probe(ctx context.Context, id media.SourceID) (Snapshot, error) {
 	src, ok := s.byID[id]
 	if !ok {
@@ -208,7 +217,9 @@ func (s *Set) Probe(ctx context.Context, id media.SourceID) (Snapshot, error) {
 
 // runProbe runs probe seq, which begin or reserve numbered, and publishes
 // its answer through finish; a probe ended by its caller's cancellation,
-// or answering after the Set closed, publishes nothing.
+// or answering after the Set closed, publishes nothing. A probe a
+// later-started one outdated answers the published one's error, so its
+// caller never pairs a stale verdict with a newer snapshot.
 func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 	pctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()
@@ -226,7 +237,8 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 		se = a.probe(&pr)
 	}
 	s.lifeMu.Lock()
-	var published bool
+	var published, outdated bool
+	before, beforeOK := src.served()
 	if s.closed {
 		src.probe.finish(0, nil, nil, time.Time{}, nil)
 	} else {
@@ -235,12 +247,18 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 				src.settleHeld(pr.Instance)
 			}
 		})
+		outdated = !published
 	}
 	s.lifeMu.Unlock()
 	if published {
 		s.notify(src.id)
+		s.rootsMoved(src, before, beforeOK)
+		s.refreshFolders(src)
 	}
-	if se != nil {
+	switch {
+	case outdated:
+		return src.probe.snapshot().Err
+	case se != nil:
 		return se
 	}
 	return nil

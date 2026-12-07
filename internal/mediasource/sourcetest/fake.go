@@ -360,9 +360,9 @@ func (f *Fake) Tags(ctx context.Context) (map[mediasource.TagRef]string, error) 
 	return maps.Clone(tags), nil
 }
 
-// RootFolders answers the library's folders.
-func (f *Fake) RootFolders(ctx context.Context) ([]string, error) {
-	if err := f.failed(ctx, "RootFolders"); err != nil {
+// Folders answers the library's folders.
+func (f *Fake) Folders(ctx context.Context) ([]string, error) {
+	if err := f.failed(ctx, "Folders"); err != nil {
 		return nil, err
 	}
 	_, _, folders, _ := f.lib.Snapshot()

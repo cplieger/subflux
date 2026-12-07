@@ -7,9 +7,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -32,7 +35,7 @@ type Adapter interface {
 	Root(context.Context, NativeRef) (Root, []Item, bool, error)
 	Changes(context.Context, Cursor) ([]Change, Cursor, error)
 	Tags(context.Context) (map[TagRef]string, error)
-	RootFolders(context.Context) ([]string, error)
+	Folders(context.Context) ([]string, error)
 	Rescan(context.Context, NativeRef) error
 	Poster(context.Context, NativeRef) (io.ReadCloser, string, bool, error)
 }
@@ -75,27 +78,33 @@ type Config struct {
 type PathMapping struct{ From, To string }
 
 // Deps is what an adapter's New may copy; a nil field takes the adapter's
-// default.
+// default. StateDir is the Set's alone: subflux's own state directory,
+// which a source's folder may not be or contain, so a source never makes
+// it a media root; "" checks none.
 type Deps struct {
-	HTTP   *http.Client
-	Logger *slog.Logger
+	HTTP     *http.Client
+	Logger   *slog.Logger
+	StateDir string
 }
 
 // Set is the configured sources behind one check of every answer. It is
 // safe for concurrent use; its owner calls Close when it is done with it.
 type Set struct {
 	orders OrderJoin
-	// ctx ends the Set's own work, the probes and root-folder fills, at
-	// Close.
-	ctx    context.Context
-	cancel context.CancelFunc
-	byID   map[media.SourceID]*source
-	log    *slog.Logger
-	ids    []media.SourceID
-	subs   []*subscriber
-	work   sync.WaitGroup
-	lifeMu sync.Mutex // guards closed and subs; taken before any source's roots.mu or probe.mu
-	closed bool
+	// ctx ends the Set's own work, the probes and folder reads, at Close.
+	ctx     context.Context
+	cancel  context.CancelFunc
+	byID    map[media.SourceID]*source
+	onRoots atomic.Pointer[func()]
+	log     *slog.Logger
+	// stateDir is subflux's own state directory, which no folder may be
+	// or contain; "" checks none.
+	stateDir string
+	ids      []media.SourceID
+	subs     []*subscriber
+	work     sync.WaitGroup
+	lifeMu   sync.Mutex // guards closed and subs; taken before any source's roots.mu or probe.mu
+	closed   bool
 }
 
 type source struct {
@@ -126,7 +135,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*S
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Set{orders: orders, byID: make(map[media.SourceID]*source, len(cfgs)), log: log}
+	s := &Set{orders: orders, byID: make(map[media.SourceID]*source, len(cfgs)), log: log, stateDir: deps.StateDir}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	for _, cfg := range cfgs {
 		i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
@@ -188,7 +197,7 @@ func (s *Set) call(ctx context.Context, id media.SourceID, op string, need func(
 	if need != nil && !need(&caps) {
 		return nil, &SourceError{Source: id, Op: op, Cause: Unsupported}
 	}
-	return &answer{src: src, set: s, caps: caps, log: s.log, op: op}, nil
+	return &answer{src: src, set: s, caps: caps, log: s.log, op: op, gen: snap.Generation}, nil
 }
 
 // kindNeeds is a call's need for one kind's capability.
@@ -573,31 +582,86 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	return body, line(ctype, maxTitleBytes), true, nil
 }
 
-// RootFolders answers the source's root folders, dropping with one WARN any
-// that breaks the path rule; a successful answer refreshes what MediaRoots
-// reports for an unmapped source.
-func (s *Set) RootFolders(ctx context.Context, id media.SourceID) ([]string, error) {
-	a, err := s.call(ctx, id, "RootFolders", nil)
+// folders answers the folders the source's files live under, dropping
+// with one WARN any that breaks the path rule or is or holds the state
+// directory; Unsupported unless the probe declares Folders, Protocol past
+// maxFolders or when a folder holds one of the entry's Secret values,
+// whose WARN and error name only a count. A successful answer refreshes
+// what MediaRoots reports for an unmapped source unless a newer probe has
+// since lost Folders. It also answers the Generation of the probe the read
+// ran under, 0 when it ran under none; afterProbe marks a refresh a good
+// probe started.
+func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (out []string, gen uint64, err error) {
+	a, err := s.call(ctx, id, "Folders", func(c *Capabilities) bool { return c.Folders })
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	folders, err := a.src.adapter.RootFolders(ctx)
+	a.afterProbe = afterProbe
+	folders, err := a.src.adapter.Folders(ctx)
 	if err != nil {
-		return nil, fail(ctx, a, err)
+		return nil, a.gen, fail(ctx, a, err)
 	}
 	a.note(nil)
-	out := make([]string, 0, len(folders))
-	dropped := 0
+	if len(folders) > maxFolders {
+		s.log.Warn("source folders refused: too many; the last answer stays", "source", id, "folders", len(folders), "max", maxFolders)
+		return nil, a.gen, a.refuse("%d folders listed, more than %d", len(folders), maxFolders)
+	}
+	if n := a.src.holdingSecret(folders); n > 0 {
+		s.log.Warn("source folders refused: a folder holds the entry's credential; the last answer stays", "source", id, "folders", n)
+		return nil, a.gen, a.refuse("%d folders hold the entry's credential", n)
+	}
+	out = make([]string, 0, len(folders))
+	invalid, private := 0, 0
 	for _, f := range folders {
-		if !validPath(f) {
-			dropped++
-			continue
+		switch {
+		case !validPath(f):
+			invalid++
+		case s.holdsState(f):
+			private++
+		default:
+			out = append(out, f)
 		}
-		out = append(out, f)
 	}
-	if dropped > 0 {
-		s.log.Warn("source root folders dropped by the path rule", "source", id, "dropped", dropped)
+	if invalid > 0 || private > 0 {
+		s.log.Warn("source folders dropped", "source", id, "invalid", invalid, "state_dir", private)
 	}
-	a.src.roots.store(out)
-	return slices.Clone(out), nil
+	s.lifeMu.Lock()
+	before, beforeOK := a.src.served()
+	if !lostFolders(a.src) {
+		a.src.roots.store(out)
+	}
+	s.lifeMu.Unlock()
+	s.rootsMoved(a.src, before, beforeOK)
+	return slices.Clone(out), a.gen, nil
+}
+
+// holdingSecret counts the folders holding one of the entry's Secret
+// values, which must never reach a root, an alert or a metric label.
+func (src *source) holdingSecret(folders []string) int {
+	n := 0
+	for _, f := range folders {
+		for _, field := range src.schema.Fields {
+			if field.Kind != formschema.Secret {
+				continue
+			}
+			if _, ok := src.cfg.Values[field.Key]; !ok {
+				continue
+			}
+			if v := src.cfg.Values.Secret(field.Key); v != "" && strings.Contains(f, v) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// holdsState reports whether folder is the state directory or a parent
+// of it.
+func (s *Set) holdsState(folder string) bool {
+	if s.stateDir == "" {
+		return false
+	}
+	rel, err := filepath.Rel(folder, s.stateDir)
+	return err == nil && filepath.IsLocal(rel)
 }

@@ -82,7 +82,7 @@ func (s *script) Tags(ctx context.Context) (map[mediasource.TagRef]string, error
 	return s.tags(ctx)
 }
 
-func (s *script) RootFolders(ctx context.Context) ([]string, error) {
+func (s *script) Folders(ctx context.Context) ([]string, error) {
 	s.calls.Add(1)
 	if s.folders == nil {
 		return nil, nil
@@ -215,3 +215,6 @@ func joined(ids []mediasource.NativeID) string {
 	}
 	return strings.Join(s, ",")
 }
+
+// rootsOnly is a MediaRoots answer's roots.
+func rootsOnly(roots []string, _ bool) []string { return roots }

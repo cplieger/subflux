@@ -108,11 +108,11 @@ func (c *counted) Tags(ctx context.Context) (map[mediasource.TagRef]string, erro
 	return c.Adapter.Tags(ctx)
 }
 
-func (c *counted) RootFolders(ctx context.Context) ([]string, error) {
+func (c *counted) Folders(ctx context.Context) ([]string, error) {
 	if err := c.call(); err != nil {
 		return nil, err
 	}
-	return c.Adapter.RootFolders(ctx)
+	return c.Adapter.Folders(ctx)
 }
 
 func (c *counted) Rescan(ctx context.Context, r mediasource.NativeRef) error {

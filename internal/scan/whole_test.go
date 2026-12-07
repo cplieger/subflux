@@ -523,7 +523,7 @@ func TestUnreadRootsUnderFailedProbeFailPass(t *testing.T) {
 		r.lib.Remove(movieRef(3))
 		r.ad.setItems(func(ctx context.Context, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
 			err := r.ad.Fake.Items(ctx, bothKinds, y, u)
-			r.ad.Fail("RootFolders", unreachable("connection refused"))
+			r.ad.Fail("Probe", unreachable("connection refused"))
 			return err
 		})
 		advance(daily.Whole)
@@ -539,7 +539,7 @@ func TestUnreadRootsUnderFailedProbeFailPass(t *testing.T) {
 			t.Errorf("the failed pass queued %d Scan work, want none", n)
 		}
 		r.ad.setItems(nil)
-		r.ad.Fail("RootFolders", nil)
+		r.ad.Fail("Probe", nil)
 		r.ad.took("Items")
 		advance(time.Minute)
 		if got := gaps(failed, r.ad.took("Items")); !slices.Equal(got, []time.Duration{time.Minute}) {

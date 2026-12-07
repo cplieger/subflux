@@ -361,9 +361,7 @@ func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cf
 		c.adapterTags(t, kind, cfg, tags)
 	}
 	if c.caps.Folders {
-		if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
-			t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
-		}
+		c.adapterFolders(t, kind, cfg, folders)
 	}
 	if _, err := c.set.Probe(ctx, contractID); err != nil {
 		t.Errorf("Probe = %v, want nil", err)
@@ -439,6 +437,16 @@ func (*contract) adapterTags(t *testing.T, kind mediasource.AdapterKind, cfg *me
 	}
 	if got, err := ad.Tags(t.Context()); err != nil || !maps.Equal(got, tags) {
 		t.Errorf("Tags = %v %v, want %v", got, err, tags)
+	}
+}
+
+func (*contract) adapterFolders(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config, folders []string) {
+	ad, err := kind.New(*cfg, mediasource.Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ad.Folders(t.Context()); err != nil || !slices.Equal(got, folders) {
+		t.Errorf("Folders = %v %v, want %v", got, err, folders)
 	}
 }
 

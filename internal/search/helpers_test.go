@@ -40,7 +40,7 @@ func (noEvidence) Evidence(context.Context, media.SourceID, mediasource.NativeRe
 // noRoots lists no media root.
 type noRoots struct{}
 
-func (noRoots) MediaRoots(context.Context) []string { return nil }
+func (noRoots) MediaRoots(context.Context) ([]string, bool) { return nil, true }
 
 // newDeps is every collaborator New requires, over a fresh store.
 func newDeps(t *testing.T) search.Deps {

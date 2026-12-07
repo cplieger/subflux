@@ -104,7 +104,7 @@ func TestRemovedSourceLoopEnds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b.took("RootFolders")
+		b.took("Probe")
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		if got := r.job(t, queued.ID); got.State != status.Done || got.Outcome != status.Interrupted {
 			t.Errorf("the removed source's queued request is %v %v, want Done Interrupted", got.State, got.Outcome)
@@ -113,7 +113,7 @@ func TestRemovedSourceLoopEnds(t *testing.T) {
 			t.Errorf("Start for the removed source = %v, want UnknownSource", err)
 		}
 		advance(daily.Whole)
-		if n := len(b.took("RootFolders")); n != 0 {
+		if n := len(b.took("Probe")); n != 0 {
 			t.Errorf("the removed source was probed %d times after the Reload", n)
 		}
 		if n := len(r.ad.took("Items")); n != 2 {

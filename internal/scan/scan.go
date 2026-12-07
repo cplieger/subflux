@@ -27,7 +27,7 @@ type sources interface {
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
 	Confirm(context.Context, media.SourceID, []mediasource.NativeRef, int, func(mediasource.Root, []mediasource.Item) error, func(mediasource.NativeRef, *mediasource.SourceError) error) error
-	RootFolders(context.Context, media.SourceID) ([]string, error)
+	Probe(context.Context, media.SourceID) (mediasource.Snapshot, error)
 	Unserved(media.SourceID) *mediasource.SourceError
 }
 

@@ -214,10 +214,11 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 	return d
 }
 
-// tick reads the stored cursor once, probes the source, then runs a due
-// whole pass or else a change batch, and answers the error it ended on. A
-// failed cursor read or probe ends the tick, as does a source with no good
-// probe yet, on its first probe's failure once that failure is published.
+// tick probes the source, reads the stored cursor once, then runs a due
+// whole pass or else a change batch on the probed snapshot, and answers the
+// error it ended on. A failed probe or cursor read ends the tick, as does a
+// source with no good probe yet, on its first probe's failure once that
+// failure is published.
 func (l *loop) tick(ctx context.Context, now time.Time) error {
 	l.lastTick = now
 	set, sched := l.s.current()
@@ -232,6 +233,9 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 		}
 		return errNoVerdict
 	}
+	if snap, err = l.probe(ctx, set); err != nil {
+		return err
+	}
 	l.unserved = set.Unserved(l.src)
 	if err := l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
 		return err
@@ -241,9 +245,6 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 			return err
 		}
 		l.checkCoverage(kinds)
-	}
-	if err := l.probe(ctx, set); err != nil {
-		return err
 	}
 	if d := l.wholeDue(time.Now(), sched); d.any() {
 		return l.whole(ctx, set, snap.Probe, d)

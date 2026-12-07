@@ -30,6 +30,7 @@ const (
 	maxTagLabel     = 64
 	tagCacheMaxAge  = 5 * time.Minute
 	rootFoldersWait = 10 * time.Second
+	maxFolders      = 64
 )
 
 // The unread bounds of one Items walk: the walkFailBudget-th consecutive
@@ -46,22 +47,34 @@ const cutMarker = "…"
 const quoteMax = 128
 
 // answer checks one Set call's adapter answer before any consumer sees it,
-// logging at most one WARN for the call's cut counts.
+// logging at most one WARN for the call's cut counts. afterProbe marks a
+// folder refresh a good probe started, whose answers the re-probe rules
+// never see: its Unsupported would re-probe and so refresh again, and its
+// failure would mark an outage the probe just disproved. armed marks a
+// call that marked an outage itself, whose own later success proves no
+// recovery: the caller that saw the failure probes for it.
 type answer struct {
-	src  *source
-	set  *Set
-	log  *slog.Logger
-	op   string
-	caps Capabilities
-	cut  bool
+	src        *source
+	set        *Set
+	log        *slog.Logger
+	op         string
+	caps       Capabilities
+	cut        bool
+	afterProbe bool
+	armed      bool
+	gen        uint64 // the Generation of the snapshot the call ran under
 }
 
 // note hands a call's mapped answer to the Set's re-probe rules; a check
 // outside a Set has none.
 func (a *answer) note(err error) {
-	if a.set != nil {
-		a.set.noteAnswer(a.src, err)
+	if a.set == nil || a.afterProbe || err == nil && a.armed {
+		return
 	}
+	if se, ok := errors.AsType[*SourceError](err); ok && (se.Cause == Unreachable || se.Cause == Unauthorized) {
+		a.armed = true
+	}
+	a.set.noteAnswer(a.src, err)
 }
 
 func (a *answer) refuse(format string, args ...any) *SourceError {

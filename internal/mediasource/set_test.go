@@ -411,14 +411,14 @@ func TestPathRule(t *testing.T) {
 				t.Errorf("Root = %v, want protocol", err)
 			}
 		})
-		t.Run("root folder: "+name, func(t *testing.T) {
+		t.Run("folder: "+name, func(t *testing.T) {
 			s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) { return []string{"/tv", p, "tv/"}, nil }}
 			set, rec := oneSet(t, s, mediasource.Config{})
-			got, err := set.RootFolders(t.Context(), "src")
+			got, err := set.Folders(t.Context(), "src")
 			if err != nil || len(got) != 1 || got[0] != "/tv" {
-				t.Errorf("RootFolders = %q %v, want [/tv]", got, err)
+				t.Errorf("Folders = %q %v, want [/tv]", got, err)
 			}
-			if rec.Count("root folders dropped") != 1 {
+			if rec.Count("folders dropped") != 1 {
 				t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())
 			}
 		})
@@ -512,6 +512,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		"Changes": func(id media.SourceID) error { _, _, err := set.Changes(ctx, id, mediasource.Cursor{}); return err },
 		"Rescan":  func(id media.SourceID) error { return set.Rescan(ctx, id, series("1")) },
 		"Poster":  func(id media.SourceID) error { _, _, _, err := set.Poster(ctx, id, series("1")); return err },
+		"Folders": func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
 	}
 	for name, call := range calls {
 		if got := causeOf(t, call("src")); got != mediasource.Unsupported {
@@ -519,12 +520,12 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		}
 	}
 	unknown := map[string]func(id media.SourceID) error{
-		"Items":       func(id media.SourceID) error { return set.Items(ctx, id, allKinds, nil, mediasource.Unread{}) },
-		"Root":        func(id media.SourceID) error { _, _, _, err := set.Root(ctx, id, series("1")); return err },
-		"Probe":       func(id media.SourceID) error { _, err := set.Probe(ctx, id); return err },
-		"Snapshot":    func(id media.SourceID) error { _, err := set.Snapshot(id); return err },
-		"RootFolders": func(id media.SourceID) error { _, err := set.RootFolders(ctx, id); return err },
-		"LocalPath":   func(id media.SourceID) error { _, err := set.LocalPath(id, "/tv"); return err },
+		"Items":     func(id media.SourceID) error { return set.Items(ctx, id, allKinds, nil, mediasource.Unread{}) },
+		"Root":      func(id media.SourceID) error { _, _, _, err := set.Root(ctx, id, series("1")); return err },
+		"Probe":     func(id media.SourceID) error { _, err := set.Probe(ctx, id); return err },
+		"Snapshot":  func(id media.SourceID) error { _, err := set.Snapshot(id); return err },
+		"Folders":   func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
+		"LocalPath": func(id media.SourceID) error { _, err := set.LocalPath(id, "/tv"); return err },
 	}
 	for name, call := range unknown {
 		if got := causeOf(t, call("other")); got != mediasource.UnknownSource {

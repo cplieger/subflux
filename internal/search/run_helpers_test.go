@@ -214,11 +214,11 @@ func airedReading(items []mediasource.Item, orders map[string][]media.Numbering)
 	return mediasource.SeriesEvidence{Catalogue: c, Titles: []mediasource.TitleSet{titles}}
 }
 
-// MediaRoots is the rig's configured roots.
-func (r *rig) MediaRoots(context.Context) []string {
+// MediaRoots is the rig's configured roots, always complete.
+func (r *rig) MediaRoots(context.Context) ([]string, bool) {
 	r.rootsMu.Lock()
 	defer r.rootsMu.Unlock()
-	return slices.Clone(r.roots)
+	return slices.Clone(r.roots), true
 }
 
 // setRoots configures paths as the rig's roots; the caller tells the writer.

@@ -23,9 +23,9 @@ var (
 func TestHungSourceRaisesAlert(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
-		r.ad.setFolders(func(ctx context.Context) ([]string, error) {
+		r.ad.setProbe(func(ctx context.Context) error {
 			<-ctx.Done()
-			return nil, ctx.Err()
+			return ctx.Err()
 		})
 		advance(daily.Change)
 		advance(10 * time.Second)
@@ -33,7 +33,7 @@ func TestHungSourceRaisesAlert(t *testing.T) {
 		if !ok || !strings.Contains(a.Text, "src cannot be reached") {
 			t.Fatalf("after a probe that never answered the alert is %+v, %v; want raised as unreachable", a, ok)
 		}
-		r.ad.setFolders(nil)
+		r.ad.setProbe(nil)
 		advance(daily.Change)
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("a tick whose probe answered kept %+v", a)
@@ -93,12 +93,12 @@ func TestStorageFaultRaisesNoSourceAlert(t *testing.T) {
 			t.Errorf("a batch failed by a commit fault raised %+v", a)
 		}
 		r.db.fault(nil, nil)
-		r.ad.Fail("RootFolders", unreachable("down"))
+		r.ad.Fail("Probe", unreachable("down"))
 		advance(daily.Change)
 		if _, ok := r.alert(sourceAlert); !ok {
 			t.Fatal("a failed probe raised nothing")
 		}
-		r.ad.Fail("RootFolders", nil)
+		r.ad.Fail("Probe", nil)
 		r.db.fault(nil, errors.New("bolt: commit failed"))
 		r.put(1, 1)
 		advance(daily.Change)
@@ -196,15 +196,15 @@ func TestAlertWords(t *testing.T) {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused the API key; failing request: RootFolders: 401"},
-		{mediasource.Unreachable, "src cannot be reached; failing request: RootFolders: 401"},
-		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: RootFolders: 401"},
-		{mediasource.Protocol, "src answered something subflux cannot read; failing request: RootFolders: 401"},
+		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: 401"},
+		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: 401"},
+		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: 401"},
+		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: 401"},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := booted(t, movieCaps, daily, 1)
-				r.ad.Fail("RootFolders", &mediasource.SourceError{Cause: tc.cause, Err: errors.New("401")})
+				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: errors.New("401")})
 				advance(daily.Change)
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != tc.words {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, tc.words)
