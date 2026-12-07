@@ -82,6 +82,12 @@ func TestParseRobots(t *testing.T) {
 			refused: []string{"/x"},
 		},
 		{
+			name:    "CR, LF and CRLF each end a line (RFC 9309 2.2)",
+			body:    "User-agent: *\rDisallow: /cr\nDisallow: /lf\r\nDisallow: /crlf\r",
+			allowed: []string{"/", "/x"},
+			refused: []string{"/cr", "/lf", "/crlf"},
+		},
+		{
 			name:    "robots.txt itself is always allowed",
 			body:    "User-agent: *\nDisallow: /\n",
 			allowed: []string{"/robots.txt"},

@@ -266,3 +266,32 @@ func TestRobotsHoldOutlivesAdapter(t *testing.T) {
 		}
 	})
 }
+
+func TestDraftHoldOutlivesUnrelatedSave(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		ctx, robots, pages := robotsDown(t)
+		p := r.provider("p", "en").answer(nil, cand(1, "en"))
+		r.entries[0].Exception = true
+		inst := r.seed(show, nil, ep1)[0]
+		e := r.entries[0]
+		e.New = func(c provider.Client, _ formschema.Values) (provider.Adapter, error) { return probing{c: c}, nil }
+		if ok, msg, err := search.Test(ctx, r.funnel, e, r.cfgs[0]); ok || err != nil || !strings.Contains(msg, "robots.txt answered 503") {
+			t.Fatalf("Test = %v, %q, %v; want the host's hold", ok, msg, err)
+		}
+		draft := r.cfgs
+		r.cfgs = nil
+		r.engine()
+		r.cfgs = draft
+		searched := searchThrough(p)
+		time.Sleep(time.Minute)
+		if err := search.RunFor(ctx, r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+			t.Fatal(err)
+		}
+		if f, ok := errors.AsType[*provider.Failure](searched()); !ok || f.Kind != provider.RateLimited {
+			t.Errorf("the added provider's search met %v, want the host's hold", searched())
+		}
+		if r, p := robots.Load(), pages.Load(); r != 1 || p != 0 {
+			t.Errorf("%d robots.txt GETs and %d other requests in the hour, want 1 and 0", r, p)
+		}
+	})
+}

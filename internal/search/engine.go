@@ -100,8 +100,8 @@ var errRegistry = errors.New("search: registry fault")
 // entry's by at least 10 s), and registers
 // each enabled entry's Data with a report reconciling
 // status.ProviderDataAlert of that provider, and drops the funnel's
-// robots.txt state of every provider cfgs does not list. A refusal binds,
-// registers and drops nothing.
+// robots.txt state of a provider cfgs no longer lists (provider.Robots.Retain).
+// A refusal binds, registers and drops nothing.
 func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) { //nolint:gocritic // hugeParam: New keeps its own copy of deps
 
 	if err := checkDeps(&deps); err != nil {

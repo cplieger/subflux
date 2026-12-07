@@ -30,9 +30,6 @@ func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocr
 	if cfg.ID != e.ID {
 		return nil, fmt.Errorf("provider: config for %q given to entry %q", cfg.ID, e.ID)
 	}
-	if robots == nil {
-		return nil, fmt.Errorf("provider: %s built with no robots.txt state", e.ID)
-	}
 	if e.UserAgent != "" && !e.Exception {
 		return nil, fmt.Errorf("provider: %s sets a User-Agent but is no Exception", e.ID)
 	}

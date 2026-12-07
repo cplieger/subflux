@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/ssrf"
 )
 
@@ -46,7 +47,7 @@ type robotsRules []robotsRule
 // token, else every "*" group, merged (RFC 9309 2.2.1).
 func parseRobots(body []byte) robotsRules {
 	var p robotsParser
-	for line := range bytes.Lines(body) {
+	for line := range bytes.FieldsFuncSeq(body, func(r rune) bool { return r == '\n' || r == '\r' }) {
 		if i := bytes.IndexByte(line, '#'); i >= 0 {
 			line = line[:i]
 		}
@@ -207,8 +208,9 @@ func unreserved(c byte) bool {
 // provider and host, so a fresh adapter keeps a host's hold and its
 // credential's fresh verdict. The zero value is ready.
 type Robots struct {
-	hosts map[robotsSite]*robotsHost
-	mu    sync.Mutex
+	hosts  map[robotsSite]*robotsHost
+	listed []ProviderID
+	mu     sync.Mutex
 }
 
 type robotsSite struct {
@@ -216,15 +218,18 @@ type robotsSite struct {
 	host string
 }
 
-// Retain drops the state of every provider ids does not name.
+// Retain drops the state of every provider the last Retain listed and ids
+// does not, so a provider only tested, never listed, keeps its hold
+// through an unrelated save.
 func (r *Robots) Retain(ids []ProviderID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for s := range r.hosts {
-		if !slices.Contains(ids, s.id) {
+		if slices.Contains(r.listed, s.id) && !slices.Contains(ids, s.id) {
 			delete(r.hosts, s)
 		}
 	}
+	r.listed = slices.Clone(ids)
 }
 
 func (r *Robots) host(id ProviderID, host string) *robotsHost {
@@ -260,22 +265,29 @@ type robotsVerdict struct {
 	credential [32]byte
 }
 
-// verdict returns credential's verdict, creating it, and marks it most
-// recently used; h.turn is held.
+// verdict returns credential's verdict marked most recently used, or a new
+// one that keep adds once a fetch fills it; h.turn is held.
 func (h *robotsHost) verdict(credential [32]byte) *robotsVerdict {
 	i := slices.IndexFunc(h.verdicts, func(v *robotsVerdict) bool { return v.credential == credential })
-	var v *robotsVerdict
-	if i >= 0 {
-		v = h.verdicts[i]
-		h.verdicts = slices.Delete(h.verdicts, i, i+1)
-	} else {
-		v = &robotsVerdict{credential: credential}
+	if i < 0 {
+		return &robotsVerdict{credential: credential}
+	}
+	v := h.verdicts[i]
+	h.verdicts = slices.Insert(slices.Delete(h.verdicts, i, i+1), 0, v)
+	return v
+}
+
+// keep makes v most recently used, dropping the least recently used past
+// robotsCredentials; h.turn is held.
+func (h *robotsHost) keep(v *robotsVerdict) {
+	if len(h.verdicts) > 0 && h.verdicts[0] == v {
+		return
 	}
 	h.verdicts = slices.Insert(h.verdicts, 0, v)
 	if len(h.verdicts) > robotsCredentials {
+		clear(h.verdicts[robotsCredentials:])
 		h.verdicts = h.verdicts[:robotsCredentials]
 	}
-	return v
 }
 
 // robotsKey marks the context of a robots.txt GET, which the gate skips.
@@ -302,6 +314,7 @@ func (p *pinned) robotsGate(req *http.Request) error {
 		if err := p.fetchRobots(req, h, v); err != nil {
 			return err
 		}
+		h.keep(v)
 	}
 	if !v.rules.allowed(req.URL.RequestURI()) {
 		return &Failure{Kind: Permanent, Host: host, Msg: "robots.txt disallows " + req.URL.EscapedPath()}
@@ -341,7 +354,7 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict)
 		if ctx.Err() != nil {
 			return transportFailure(ctx, host, err)
 		}
-		return h.refuse(host, "robots.txt could not be read: "+urlFree(err))
+		return h.refuse(host, httpclient.CauseOf(err), 0)
 	}
 	defer resp.Body.Close()
 	switch code := resp.StatusCode; {
@@ -351,13 +364,13 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict)
 			if ctx.Err() != nil {
 				return transportFailure(ctx, host, err)
 			}
-			return h.refuse(host, "robots.txt could not be read: "+urlFree(err))
+			return h.refuse(host, httpclient.CauseOf(err), 0)
 		}
 		v.rules = parseRobots(body)
 	case code == http.StatusTooManyRequests:
 		return exceptionBackoff(resp, host)
 	case code >= 500:
-		return h.refuse(host, fmt.Sprintf("robots.txt answered %d", code))
+		return h.refuse(host, 0, code)
 	default:
 		v.rules = nil
 	}
@@ -366,8 +379,14 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict)
 }
 
 // refuse holds the host for robotsRetry and forgets every verdict, so each
-// credential asks again once the hold lifts.
-func (h *robotsHost) refuse(host, why string) error {
+// credential asks again once the hold lifts. The hold's message is built
+// from cause or status alone: every credential reads it and each wrapper
+// redacts only its own secrets, so error text could carry another's.
+func (h *robotsHost) refuse(host string, cause httpclient.Cause, status int) error {
+	why := "robots.txt could not be read: " + cause.String()
+	if status != 0 {
+		why = fmt.Sprintf("robots.txt answered %d", status)
+	}
 	h.verdicts = nil
 	h.refusedUntil = time.Now().Add(robotsRetry)
 	h.refusal = why

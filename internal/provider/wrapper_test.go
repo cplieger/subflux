@@ -280,11 +280,6 @@ func TestBuild(t *testing.T) {
 			t.Error("built")
 		}
 	})
-	t.Run("refuses no robots.txt state", func(t *testing.T) {
-		if _, err := provider.Build(e, providertest.Config(t, e, "api_key: x"), nil); err == nil {
-			t.Error("built")
-		}
-	})
 	t.Run("refuses values the schema does not hold", func(t *testing.T) {
 		cfg := providertest.Config(t, e, "api_key: x")
 		delete(cfg.Values, "api_key")

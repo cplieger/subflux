@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -366,11 +367,14 @@ func (s *hostSite) requests() []string {
 }
 
 // sharedAdapter is provider id's Exception adapter over robots, reaching
-// host and other under apiKey, whose Search GETs /a on onHost.
+// host and other under apiKey, whose Search GETs /a on onHost with apiKey
+// in X-Api-Key.
 func sharedAdapter(t *testing.T, robots *provider.Robots, id provider.ProviderID, apiKey, onHost string) provider.Adapter {
 	t.Helper()
 	s := &scripted{search: func(ctx context.Context, c provider.Client, _ provider.Query) ([]provider.Candidate, error) {
-		_, err := get(t, ctx, c, "https://"+onHost+"/a")
+		req := request(t, ctx, http.MethodGet, "https://"+onHost+"/a")
+		req.Header.Set("X-Api-Key", apiKey)
+		_, err := send(c, req)
 		return nil, err
 	}}
 	e := entry(s, []string{host, other}, keyField)
@@ -438,4 +442,124 @@ func TestRobotsShared(t *testing.T) {
 			}
 		})
 	})
+	t.Run("a refusal's message carries no credential's text", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := &hostSite{robots: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Location", "/%zz"+key)
+				w.WriteHeader(http.StatusFound)
+			}}
+			ctx := providertest.Serve(t, t.Context(), s, host, other)
+			robots := new(provider.Robots)
+			for _, c := range []client{first, {"scripted", "other-KEY", host}} {
+				_, err := sharedAdapter(t, robots, c.id, c.apiKey, c.host).Search(ctx, provider.Query{})
+				if f := failure(t, err); f.Kind != provider.RateLimited || strings.Contains(f.Error(), key) {
+					t.Errorf("%v: %v, want the hold naming no key", c, f)
+				}
+			}
+		})
+	})
+	t.Run("each credential keeps its own rules", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := &hostSite{robots: func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("X-Api-Key") == "other-KEY" {
+					_, _ = w.Write([]byte("User-agent: *\nDisallow: /a\n"))
+				}
+			}}
+			ctx := providertest.Serve(t, t.Context(), s, host, other)
+			robots := new(provider.Robots)
+			for _, c := range []struct {
+				apiKey  string
+				refused bool
+			}{{key, false}, {"other-KEY", true}, {key, false}} {
+				_, err := sharedAdapter(t, robots, "scripted", c.apiKey, host).Search(ctx, provider.Query{})
+				if refused := err != nil && failure(t, err).Kind == provider.Permanent; refused != c.refused || !refused && err != nil {
+					t.Errorf("%s: %v, want refused %v", c.apiKey, err, c.refused)
+				}
+			}
+			if got, want := s.requests(), []string{host + "/robots.txt", host + "/a", host + "/robots.txt", host + "/a"}; !slices.Equal(got, want) {
+				t.Errorf("requests %v, want %v", got, want)
+			}
+		})
+	})
+	t.Run("a refusal forgets every credential's verdict", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var down atomic.Bool
+			s := &hostSite{robots: func(w http.ResponseWriter, _ *http.Request) {
+				if down.Load() {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			}}
+			ctx := providertest.Serve(t, t.Context(), s, host, other)
+			robots := new(provider.Robots)
+			search := func(apiKey string) error {
+				_, err := sharedAdapter(t, robots, "scripted", apiKey, host).Search(ctx, provider.Query{})
+				return err
+			}
+			if err := search(key); err != nil {
+				t.Fatal(err)
+			}
+			down.Store(true)
+			if err := search("other-KEY"); err == nil {
+				t.Fatal("the 503 held nothing")
+			}
+			down.Store(false)
+			time.Sleep(robotsHold)
+			if err := search(key); err != nil {
+				t.Fatal(err)
+			}
+			if n := robotsGETs(s); n != 3 {
+				t.Errorf("%d robots.txt GETs, want the first credential to ask again after the hold", n)
+			}
+		})
+	})
+	t.Run("a host keeps the four most recently used credentials' verdicts", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var limited atomic.Bool
+			s := &hostSite{robots: func(w http.ResponseWriter, _ *http.Request) {
+				if limited.Load() {
+					w.WriteHeader(http.StatusTooManyRequests)
+				}
+			}}
+			ctx := providertest.Serve(t, t.Context(), s, host, other)
+			robots := new(provider.Robots)
+			for i, step := range []struct {
+				apiKey string
+				asks   int
+			}{
+				{"k1", 1},
+				{"k2", 1},
+				{"k3", 1},
+				{"k4", 1},
+				{"k1", 0}, // most recently used again: k1 k4 k3 k2
+				{"k5", 1}, // evicts k2
+				{"k1", 0},
+				{"k2", 1}, // evicted, asks again and evicts k3: k2 k1 k5 k4
+				{"k6", 1}, // a 429 keeps nothing, so k4 stays
+				{"k4", 0},
+			} {
+				limited.Store(step.apiKey == "k6")
+				before := robotsGETs(s)
+				_, err := sharedAdapter(t, robots, "scripted", step.apiKey, host).Search(ctx, provider.Query{})
+				if (err != nil) != (step.apiKey == "k6") {
+					t.Fatalf("step %d (%s): %v", i, step.apiKey, err)
+				}
+				if n := robotsGETs(s) - before; n != step.asks {
+					t.Errorf("step %d (%s): %d robots.txt GETs, want %d", i, step.apiKey, n, step.asks)
+				}
+			}
+		})
+	})
+}
+
+// robotsHold is the hold a robots.txt 5xx takes, and a minute more.
+const robotsHold = time.Hour + time.Minute
+
+func robotsGETs(s *hostSite) int {
+	n := 0
+	for _, r := range s.requests() {
+		if strings.HasSuffix(r, "/robots.txt") {
+			n++
+		}
+	}
+	return n
 }
