@@ -351,6 +351,34 @@ func TestRootRemovedWhilePending(t *testing.T) {
 	}
 }
 
+// A restart while the source's folders are unknown settles no pending
+// write as orphaned: the published delivery lands once its root is known.
+func TestUnknownRootsKeepPending(t *testing.T) {
+	t.Parallel()
+	l := newLib(t, "E01.mkv")
+	l.start(nil)
+	crashDeliver(t, l, "published")
+	l.roots.setUnknown(true)
+	l.restart(nil, nil)
+	l.w.RootsChanged()
+	time.Sleep(200 * time.Millisecond)
+	if n := pendingCount(t, l.store); n != 1 {
+		t.Fatalf("%d intents while the roots are unknown, want the 1 kept", n)
+	}
+	if slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "no longer configured") }) {
+		t.Error("the pending write was settled as under a removed root")
+	}
+	l.roots.setUnknown(false, l.root)
+	l.w.RootsChanged()
+	eventually(t, "the intent to settle", func() bool { return pendingCount(t, l.store) == 0 })
+	if _, found := l.record(l.insts[0], ep1); !found {
+		t.Error("the published delivery has no record once its root is known")
+	}
+	if !l.locked(l.keys[0]) {
+		t.Error("the landed delivery did not lock its pair")
+	}
+}
+
 func TestSnapshotGainedNewIntent(t *testing.T) {
 	t.Parallel()
 	l := newLib(t, "E01.mkv")

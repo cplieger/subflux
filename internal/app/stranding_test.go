@@ -521,7 +521,7 @@ func TestSaveCheckJoinsSourcesAndMethods(t *testing.T) {
 	}
 	method := formschema.FieldError{Path: "auth.password_login", Message: stranded}
 	var asked int
-	check := saveCheck(sourceDeps(slog.New(slog.DiscardHandler)), func(_ context.Context, c accounts.Config) []formschema.FieldError {
+	check := saveCheck(sourceDeps(slog.New(slog.DiscardHandler), ""), func(_ context.Context, c accounts.Config) []formschema.FieldError {
 		asked++
 		if accounts.MethodRecord(c).PasswordLogin {
 			t.Error("the pre-check was not handed next's auth section")

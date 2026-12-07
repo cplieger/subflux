@@ -2,6 +2,7 @@ package mediasource_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -56,7 +57,7 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer set.Close()
-		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/media", "/tv"}) {
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/media", "/tv"}) {
 			t.Fatalf("MediaRoots = %q, want [/media /tv]", got)
 		}
 		mu.Lock()
@@ -68,7 +69,7 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 			}
 		}
 		synctest.Wait()
-		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/media", "/tv2"}) {
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/media", "/tv2"}) {
 			t.Errorf("MediaRoots after a good probe = %q, want [/media /tv2]", got)
 		}
 		if n := mapped.calls.Load(); n != 0 {
@@ -82,7 +83,7 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 func TestFillOfSourceWithoutFoldersQuiet(t *testing.T) {
 	s := &script{caps: mediasource.Capabilities{Kinds: allCaps.Kinds}, folders: folders("/tv")}
 	set, rec := oneSet(t, s, mediasource.Config{})
-	if got := set.MediaRoots(t.Context()); len(got) != 0 {
+	if got := rootsOnly(set.MediaRoots(t.Context())); len(got) != 0 {
 		t.Errorf("MediaRoots = %q, want none", got)
 	}
 	if rec.Len() != 0 || s.calls.Load() != 0 {
@@ -102,7 +103,7 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 			return answer(ctx)
 		}}
 		prev, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
-		if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+		if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Fatalf("first Set roots %q, want [/tv]", got)
 		}
 		log, rec := capture.New()
@@ -118,7 +119,7 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) || rec.Len() != 0 {
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) || rec.Len() != 0 {
 			t.Errorf("after a failed refresh roots %q, logged %q; want the inherited [/tv] and nothing", got, rec.Messages())
 		}
 		mu.Lock()
@@ -128,7 +129,7 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv2"}) {
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) {
 			t.Errorf("after a good refresh roots %q, want [/tv2]", got)
 		}
 	})
@@ -157,6 +158,361 @@ func TestUnsupportedRefreshStartsNoProbe(t *testing.T) {
 		synctest.Wait()
 		if n := probes.Load() - before; n != 1 {
 			t.Errorf("%d probes after one Probe, want 1: the refresh's Unsupported answer re-probed", n)
+		}
+	})
+}
+
+// switchable is a script whose probe declares Folders while folders is
+// set, so a test can take the capability away and give it back.
+type switchable struct {
+	*script
+	mu  sync.Mutex
+	off bool
+}
+
+func newSwitchable(f func(context.Context) ([]string, error)) *switchable {
+	sw := &switchable{script: &script{caps: allCaps, folders: f}}
+	sw.answer = func(context.Context) (mediasource.Probe, error) {
+		sw.mu.Lock()
+		defer sw.mu.Unlock()
+		caps := allCaps
+		caps.Folders = !sw.off
+		return mediasource.Probe{Version: "1", Capabilities: caps}, nil
+	}
+	return sw
+}
+
+func (sw *switchable) setFolders(on bool) {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	sw.off = !on
+}
+
+// MediaRoots is complete once every unmapped source's folders are known:
+// mappings, a read answer and a source listing no folders all are.
+func TestMediaRootsComplete(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		answer := failingFolders
+		s := &script{caps: allCaps, folders: func(ctx context.Context) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return answer(ctx)
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		if _, complete := set.MediaRoots(t.Context()); complete {
+			t.Error("complete after a failed fill, want incomplete")
+		}
+		mu.Lock()
+		answer = folders()
+		mu.Unlock()
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got, complete := set.MediaRoots(t.Context()); len(got) != 0 || !complete {
+			t.Errorf("roots %q, complete %v after a good empty answer, want none and complete", got, complete)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		cold, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
+		synctest.Wait()
+		if _, complete := cold.MediaRoots(ctx); complete {
+			t.Error("complete for a caller that stopped waiting, want incomplete")
+		}
+		closedSet, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
+		synctest.Wait()
+		closedSet.Close()
+		if _, complete := closedSet.MediaRoots(t.Context()); complete {
+			t.Error("complete for a closed Set that never read its folders, want incomplete")
+		}
+		mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media"}}})
+		if _, complete := mapped.MediaRoots(t.Context()); !complete {
+			t.Error("a mapped source is incomplete, want complete")
+		}
+	})
+}
+
+// A folder that is or holds the state directory never becomes a root.
+func TestFoldersRefuseStateDir(t *testing.T) {
+	s := &script{caps: allCaps, folders: folders("/", "/config", "/config/media", "/tv")}
+	log, rec := capture.New()
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{{ID: "src", Type: "script"}},
+		mediasource.Deps{Logger: log, StateDir: "/config"}, sourcetest.OwnPlaces{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/config/media", "/tv"}) {
+		t.Errorf("MediaRoots = %q, want [/config/media /tv]", got)
+	}
+	if rec.Count("source folders dropped") != 1 {
+		t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())
+	}
+}
+
+// An answer listing more than the bound is refused and keeps the last.
+func TestFoldersOverLimitKeepsLast(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		answer := folders("/tv")
+		s := &script{caps: allCaps, folders: func(ctx context.Context) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return answer(ctx)
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("MediaRoots = %q, want [/tv]", got)
+		}
+		many := make([]string, 65)
+		for i := range many {
+			many[i] = fmt.Sprintf("/m%d", i)
+		}
+		mu.Lock()
+		answer = folders(many...)
+		mu.Unlock()
+		if _, err := set.Folders(t.Context(), "src"); err == nil || causeOf(t, err) != mediasource.Protocol {
+			t.Errorf("Folders over the bound = %v, want Protocol", err)
+		}
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Errorf("MediaRoots after an over-limit answer = %q, want the last [/tv]", got)
+		}
+	})
+}
+
+// OnRootsChanged fires when a refresh changes the roots and when a probe
+// loses or regains Folders, never for an unchanged answer.
+func TestRootsChangedSignal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		current := []string{"/tv"}
+		sw := newSwitchable(func(context.Context) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(current), nil
+		})
+		set, _ := oneSet(t, sw.script, mediasource.Config{})
+		var signals atomic.Int64
+		set.OnRootsChanged(func() { signals.Add(1) })
+		set.MediaRoots(t.Context())
+		synctest.Wait()
+		probe := func() {
+			t.Helper()
+			if _, err := set.Probe(t.Context(), "src"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		signals.Store(0)
+		probe()
+		if n := signals.Load(); n != 0 {
+			t.Errorf("%d signals after an unchanged refresh, want none", n)
+		}
+		mu.Lock()
+		current = []string{"/tv2"}
+		mu.Unlock()
+		probe()
+		if n := signals.Load(); n != 1 {
+			t.Errorf("%d signals after a refresh changed the roots, want 1", n)
+		}
+		sw.setFolders(false)
+		probe()
+		if n := signals.Load(); n != 2 {
+			t.Errorf("%d signals after the probe lost Folders, want 2", n)
+		}
+		sw.setFolders(true)
+		probe()
+		if n := signals.Load(); n < 3 {
+			t.Errorf("%d signals after the probe regained Folders, want at least 3", n)
+		}
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) {
+			t.Errorf("MediaRoots after regaining Folders = %q, want [/tv2]", got)
+		}
+	})
+}
+
+// A rebuilt Set whose own probe answered before Inherit installed the
+// folders refreshes them at Inherit, with no later probe.
+func TestInheritAfterOwnProbeRefreshes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		prev, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
+		if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("first Set roots %q, want [/tv]", got)
+		}
+		s := &script{caps: allCaps, folders: folders("/tv2")}
+		next, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		if n := s.calls.Load(); n != 0 {
+			t.Fatalf("%d calls before anyone asked for roots, want none", n)
+		}
+		next.Inherit(prev, nil)
+		synctest.Wait()
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) {
+			t.Errorf("MediaRoots after Inherit = %q, want the refreshed [/tv2]", got)
+		}
+	})
+}
+
+// Roots asked for while the source lists no folders are read once a probe
+// gives Folders back, before anyone asks again.
+func TestDemandWhileFoldersOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sw := newSwitchable(folders("/tv"))
+		sw.setFolders(false)
+		set, _ := oneSet(t, sw.script, mediasource.Config{})
+		synctest.Wait()
+		if got := rootsOnly(set.MediaRoots(t.Context())); len(got) != 0 {
+			t.Fatalf("MediaRoots = %q, want none", got)
+		}
+		sw.setFolders(true)
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if n := sw.calls.Load(); n != 1 {
+			t.Errorf("%d Folders calls after the probe gave Folders back, want 1", n)
+		}
+	})
+}
+
+// A read held across a probe losing Folders stores nothing, and its waiter
+// answers the source's roots known to be none; regaining Folders with a
+// failing refresh leaves the roots unknown, never the obsolete answer.
+func TestHeldReadAcrossLoss(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var reads atomic.Int64
+		sw := newSwitchable(func(ctx context.Context) ([]string, error) {
+			if reads.Add(1) == 1 {
+				<-release
+				return []string{"/old"}, nil
+			}
+			return failingFolders(ctx)
+		})
+		set, _ := oneSet(t, sw.script, mediasource.Config{})
+		synctest.Wait()
+		type answer struct {
+			roots    []string
+			complete bool
+		}
+		got := make(chan answer)
+		go func() {
+			roots, complete := set.MediaRoots(t.Context())
+			got <- answer{roots, complete}
+		}()
+		synctest.Wait()
+		sw.setFolders(false)
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		if r := <-got; len(r.roots) != 0 || !r.complete {
+			t.Errorf("held waiter got %q, complete %v after the probe lost Folders, want none and complete", r.roots, r.complete)
+		}
+		synctest.Wait()
+		sw.setFolders(true)
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if r, complete := set.MediaRoots(t.Context()); len(r) != 0 || complete {
+			t.Errorf("MediaRoots after regaining Folders with a failing refresh = %q, complete %v, want none and incomplete", r, complete)
+		}
+	})
+}
+
+// A refresh arriving while a read under an older probe runs has one more
+// read follow it.
+func TestRefreshDuringReadTrails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var reads atomic.Int64
+		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			if reads.Add(1) == 1 {
+				<-release
+				return []string{"/old"}, nil
+			}
+			return []string{"/new"}, nil
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		go set.MediaRoots(t.Context())
+		synctest.Wait()
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		synctest.Wait()
+		if n := reads.Load(); n != 2 {
+			t.Errorf("%d reads, want the held one and one trailing it", n)
+		}
+		if r := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(r, []string{"/new"}) {
+			t.Errorf("MediaRoots = %q, want the trailing read's [/new]", r)
+		}
+	})
+}
+
+// A failing refresh marks no outage, so the next good call starts no
+// recovery probe.
+func TestFailedRefreshMarksNoOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var probes atomic.Int64
+		s := &script{caps: allCaps, folders: failingFolders}
+		s.probe = func(context.Context) error { probes.Add(1); return nil }
+		set, _ := oneSet(t, s, mediasource.Config{})
+		set.MediaRoots(t.Context())
+		synctest.Wait()
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		before := probes.Load()
+		for range 3 {
+			if _, _, _, err := set.Root(t.Context(), "src", series("1")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		if n := probes.Load() - before; n != 0 {
+			t.Errorf("%d probes after good calls following a failed refresh, want none", n)
+		}
+	})
+}
+
+// A probe a later-started one outdated answers the published verdict, not
+// its own: a slow failure behind a newer success answers no error.
+func TestOutdatedProbeAnswersPublished(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var n atomic.Int64
+		release := make(chan struct{})
+		s := &script{caps: allCaps}
+		s.answer = func(context.Context) (mediasource.Probe, error) {
+			if n.Add(1) == 2 {
+				<-release
+				return mediasource.Probe{}, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
+			}
+			return mediasource.Probe{Version: "1", Capabilities: allCaps}, nil
+		}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		type result struct {
+			snap mediasource.Snapshot
+			err  error
+		}
+		slow := make(chan result)
+		go func() {
+			snap, err := set.Probe(t.Context(), "src")
+			slow <- result{snap, err}
+		}()
+		synctest.Wait()
+		if _, err := set.Probe(t.Context(), "src"); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		r := <-slow
+		if r.err != nil || r.snap.Err != nil {
+			t.Errorf("outdated probe answered %v with snapshot error %v, want the newer good verdict", r.err, r.snap.Err)
 		}
 	})
 }

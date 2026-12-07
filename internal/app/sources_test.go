@@ -88,6 +88,7 @@ type sourcesRig struct {
 	boot  func(*settings.Active) (*mediaSources, error)
 	db    *statedb.Store
 	fake  *sourcetest.Fake
+	lib   *sourcetest.Library
 	logs  *capture.Recorder
 	kinds []mediasource.AdapterKind
 	a     settings.Active
@@ -142,7 +143,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &sourcesRig{fake: f, kinds: kinds, reg: measure.NewRegistry("subflux"), db: db}
+	r := &sourcesRig{fake: f, lib: lib, kinds: kinds, reg: measure.NewRegistry("subflux"), db: db}
 	r.a = settings.Active{Sources: sourcesOf(t, kinds, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t2}]"), Scan: rigSchedule}
 	var log *slog.Logger
 	log, r.logs = capture.New()
@@ -324,7 +325,7 @@ func TestCosmeticEditKeepsSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
 		before := r.series(t)[lastComplete]
-		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+		if got := rootsOnly(r.m.live.load().MediaRoots(t.Context())); !slices.Equal(got, []string{"/media"}) {
 			t.Fatalf("MediaRoots = %v, want [/media]", got)
 		}
 		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
@@ -335,7 +336,7 @@ func TestCosmeticEditKeepsSource(t *testing.T) {
 		if !r.cursorOf(t, "b") {
 			t.Error("a public_url edit dropped b's cursor")
 		}
-		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+		if got := rootsOnly(r.m.live.load().MediaRoots(t.Context())); !slices.Equal(got, []string{"/media"}) {
 			t.Errorf("MediaRoots after a public_url edit with the source down = %v, want the cached [/media]", got)
 		}
 	})
@@ -402,12 +403,12 @@ func TestBootReconcilesStoppedEdit(t *testing.T) {
 func TestReloadSourcesInheritsRoots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newSourcesRig(t)
-		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+		if got := rootsOnly(r.m.live.load().MediaRoots(t.Context())); !slices.Equal(got, []string{"/media"}) {
 			t.Fatalf("MediaRoots = %v, want [/media]", got)
 		}
 		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
-		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
+		if got := rootsOnly(r.m.live.load().MediaRoots(t.Context())); !slices.Equal(got, []string{"/media"}) {
 			t.Errorf("MediaRoots after a key-only edit with the source down = %v, want the cached [/media]", got)
 		}
 	})
@@ -444,6 +445,47 @@ func TestReloadProbesNewRoots(t *testing.T) {
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1, path_mappings: [{from: /media, to: '"+dir+"'}]}, {id: b, type: fake, url: 'http://b', token: t2}]", rigSchedule))
 		if got := state(); got != "found" {
 			t.Errorf("after an edit mapping a to %s, %s is %s; want its root probed at once, not at the next interval", dir, show, got)
+		}
+	})
+}
+
+// A probe's folder refresh adding a root reaches the writer at once, not
+// at its next interval.
+func TestRefreshedFoldersReachWriter(t *testing.T) {
+	dir := t.TempDir()
+	show := filepath.Join(dir, "show")
+	if err := os.Mkdir(show, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newSourcesRig(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- r.m.live.writer.Run(ctx) }()
+		t.Cleanup(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Errorf("Writer.Run = %v", err)
+			}
+		})
+		synctest.Wait()
+		state := func() string {
+			b, err := r.m.live.writer.FolderState(t.Context(), show).MarshalText()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		if got := state(); got != "outside" {
+			t.Fatalf("before the refresh %s is %s, want outside every root", show, got)
+		}
+		r.lib.SetFolders([]string{"/media", dir})
+		if _, err := r.m.live.load().Probe(t.Context(), "a"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := state(); got != "found" {
+			t.Errorf("after a refresh listing %s, %s is %s; want its root probed at once", dir, show, got)
 		}
 	})
 }
@@ -589,7 +631,7 @@ func TestMediaRootsRereadsAReplacedSet(t *testing.T) {
 		held.hold.Store(true)
 		r := newIdleSourcesRig(t, func(f *sourcetest.Fake) mediasource.Adapter { held.Fake = f; return held })
 		got := make(chan []string, 1)
-		go func() { got <- r.m.live.MediaRoots(t.Context()) }()
+		go func() { got <- rootsOnly(r.m.live.MediaRoots(t.Context())) }()
 		synctest.Wait()
 		held.hold.Store(false)
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
@@ -645,3 +687,6 @@ func TestSourcesLoopClosesSetAtExit(t *testing.T) {
 		}
 	})
 }
+
+// rootsOnly is a MediaRoots answer's roots.
+func rootsOnly(roots []string, _ bool) []string { return roots }

@@ -101,7 +101,7 @@ type unreadRoot struct {
 // walk takes the head before the pass opens, so changes made during the
 // walk replay afterwards, then observes every root Items yields over the
 // served kinds, the pass's scope, and collects every unread one and
-// unfinished kind. A walk with unread roots
+// unfinished kind. A walk with unread roots or an unfinished kind
 // probes the source again: a failed probe fails the pass as an outage, else
 // the pass completes keeping the unread roots and unfinished kinds, with
 // that head when every kind finished. A failed walk closes the pass
@@ -138,7 +138,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	if err == nil {
 		err = l.confirm(ctx, set, caps, pass, &w, observe)
 	}
-	if err == nil && len(w.unread) > 0 {
+	if err == nil && (len(w.unread) > 0 || len(w.unfinished) > 0) {
 		_, err = l.probe(ctx, set)
 	}
 	if err == nil {

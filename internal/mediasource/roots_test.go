@@ -60,12 +60,12 @@ func rebuild(t *testing.T, s *script, src mediasource.Config) *mediasource.Set {
 func TestMediaRootsInheritedAcrossRebuild(t *testing.T) {
 	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
 	prev := rebuild(t, &script{caps: allCaps, folders: folders("/tv")}, cfg)
-	if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+	if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 		t.Fatalf("first Set roots %q, want [/tv]", got)
 	}
 	next := rebuild(t, &script{caps: allCaps, folders: failingFolders}, cfg)
 	next.Inherit(prev, nil)
-	if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+	if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 		t.Errorf("rebuilt Set roots %q with Folders failing, want the inherited [/tv]", got)
 	}
 	next.Inherit(nil, nil)
@@ -87,12 +87,12 @@ func TestMediaRootsCoalescedFill(t *testing.T) {
 		set, _ := oneSet(t, s, mediasource.Config{})
 		first, cancel := context.WithCancel(t.Context())
 		firstDone := make(chan []string)
-		go func() { firstDone <- set.MediaRoots(first) }()
+		go func() { firstDone <- rootsOnly(set.MediaRoots(first)) }()
 		synctest.Wait()
 		var wg sync.WaitGroup
 		got := make([][]string, 19)
 		for i := range got {
-			wg.Go(func() { got[i] = set.MediaRoots(t.Context()) })
+			wg.Go(func() { got[i] = rootsOnly(set.MediaRoots(t.Context())) })
 		}
 		synctest.Wait()
 		cancel()
@@ -128,7 +128,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	if err := prev.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, (&walkLog{}).reports()); err != nil {
 		t.Fatal(err)
 	}
-	if got := prev.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+	if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 		t.Fatalf("roots %q, want [/tv]", got)
 	}
 	down := func(instance string) *script {
@@ -143,7 +143,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	t.Run("an api_key edit answering the same instance keeps both caches", func(t *testing.T) {
 		next := rebuild(t, down("i1"), rekeyed)
 		next.Inherit(prev, nil)
-		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots %q, want the inherited [/tv]", got)
 		}
 		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err != nil {
@@ -154,7 +154,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		t.Run("an api_key edit answering "+name+" drops both", func(t *testing.T) {
 			next := rebuild(t, down(instance), rekeyed)
 			next.Inherit(prev, nil)
-			if got := next.MediaRoots(t.Context()); len(got) != 0 {
+			if got := rootsOnly(next.MediaRoots(t.Context())); len(got) != 0 {
 				t.Errorf("roots %q, want none: the re-probe proved no continuity", got)
 			}
 			if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
@@ -168,14 +168,14 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 		next.Inherit(prev, nil)
-		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots %q, want the inherited [/tv]", got)
 		}
 	})
 	t.Run("a bumped key edit drops both", func(t *testing.T) {
 		next := rebuild(t, down("i1"), rekeyed)
 		next.Inherit(prev, []media.SourceID{"src"})
-		if got := next.MediaRoots(t.Context()); len(got) != 0 {
+		if got := rootsOnly(next.MediaRoots(t.Context())); len(got) != 0 {
 			t.Errorf("roots %q, want none: a bumped scope proves no continuity", got)
 		}
 		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
@@ -187,7 +187,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		moved.ExcludeTags = []string{"no-subflux", "kids"}
 		next := rebuild(t, down("i1"), moved)
 		next.Inherit(prev, nil)
-		if got := next.MediaRoots(t.Context()); len(got) != 0 {
+		if got := rootsOnly(next.MediaRoots(t.Context())); len(got) != 0 {
 			t.Errorf("roots %q, want none: a scope field may select other data", got)
 		}
 		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
@@ -209,7 +209,7 @@ func TestMediaRootsFromMappingsAndFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/m1", "/m2", "/tv"}) {
+	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/m1", "/m2", "/tv"}) {
 		t.Errorf("MediaRoots = %q, want [/m1 /m2 /tv]", got)
 	}
 }
@@ -224,7 +224,7 @@ func TestMediaRootsAfterFailedRefresh(t *testing.T) {
 			return answer(ctx)
 		}}
 		set, rec := oneSet(t, s, mediasource.Config{})
-		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Fatalf("roots %q, want [/tv]", got)
 		}
 		refresh := func(f func(context.Context) ([]string, error)) {
@@ -237,11 +237,11 @@ func TestMediaRootsAfterFailedRefresh(t *testing.T) {
 			synctest.Wait()
 		}
 		refresh(failingFolders)
-		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots after a failed refresh %q, want the last answer [/tv]", got)
 		}
 		refresh(folders("/tv2"))
-		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv2"}) {
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) {
 			t.Errorf("roots after a good refresh %q, want [/tv2]", got)
 		}
 		if rec.Len() != 0 {
@@ -254,8 +254,8 @@ func TestMediaRootsFailedFillRootless(t *testing.T) {
 	s := &script{caps: allCaps, folders: failingFolders}
 	set, rec := oneSet(t, s, mediasource.Config{})
 	for range 2 {
-		if got := set.MediaRoots(t.Context()); len(got) != 0 {
-			t.Errorf("roots %q after a failed fill, want none", got)
+		if got, complete := set.MediaRoots(t.Context()); len(got) != 0 || complete {
+			t.Errorf("roots %q, complete %v after a failed fill, want none and incomplete", got, complete)
 		}
 	}
 	if n := s.calls.Load(); n != 1 {
@@ -276,7 +276,7 @@ func TestCloseJoinsFill(t *testing.T) {
 		}}
 		set, rec := oneSet(t, s, mediasource.Config{})
 		answered := make(chan []string)
-		go func() { answered <- set.MediaRoots(t.Context()) }()
+		go func() { answered <- rootsOnly(set.MediaRoots(t.Context())) }()
 		synctest.Wait()
 		if exited.Load() {
 			t.Fatal("the fill returned before Close; the test holds nothing")
@@ -302,7 +302,7 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 	s := &script{caps: allCaps, folders: folders("/tv")}
 	set, _ := oneSet(t, s, mediasource.Config{})
 	set.Close()
-	if got := set.MediaRoots(t.Context()); len(got) != 0 {
+	if got := rootsOnly(set.MediaRoots(t.Context())); len(got) != 0 {
 		t.Errorf("a closed Set with no roots read answered %q, want nothing", got)
 	}
 	if n := s.calls.Load(); n != 0 {
@@ -310,7 +310,7 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 	}
 	mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}})
 	mapped.Close()
-	if got := mapped.MediaRoots(t.Context()); !slices.Equal(got, []string{"/media/tv"}) {
+	if got := rootsOnly(mapped.MediaRoots(t.Context())); !slices.Equal(got, []string{"/media/tv"}) {
 		t.Errorf("a closed Set's mapped roots %q, want [/media/tv]", got)
 	}
 }
@@ -334,7 +334,7 @@ func TestMediaRootsWithoutFolders(t *testing.T) {
 	if _, err := set.Probe(t.Context(), "unmapped"); err != nil {
 		t.Fatal(err)
 	}
-	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/anime", "/films"}) {
+	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/anime", "/films"}) {
 		t.Errorf("MediaRoots = %q, want [/anime /films]: an unmapped source listing no folders contributes none", got)
 	}
 }

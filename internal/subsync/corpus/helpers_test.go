@@ -110,7 +110,7 @@ type rig struct {
 
 type fixedRoots []string
 
-func (r fixedRoots) MediaRoots(context.Context) []string { return r }
+func (r fixedRoots) MediaRoots(context.Context) ([]string, bool) { return r, true }
 
 // newRig observes videos, paths under root, as one show's episodes in
 // order.

@@ -83,10 +83,14 @@ func TestUnfinishedKindFailsWalkAndKeepsCursor(t *testing.T) {
 		r.lib.Remove(showRoot(2).Root.Native)
 		r.ad.FailKind(media.Movie, unreachable("film page 2 failed"))
 		r.ad.took("Items")
+		r.ad.took("Probe")
 		r.scanner.PassNow()
 		synctest.Wait()
 		if n := len(r.ad.took("Items")); n != 1 {
 			t.Fatalf("%d walks after PassNow, want 1", n)
+		}
+		if n := len(r.ad.took("Probe")); n != 2 {
+			t.Errorf("%d probes for the pass, want the tick's and one after the unfinished kind", n)
 		}
 		got := r.listed(t)
 		if slices.Contains(got, "Show 2") {

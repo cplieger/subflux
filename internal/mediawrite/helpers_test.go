@@ -80,20 +80,28 @@ func (a *fakeAlerts) activeCount() int {
 }
 
 // fakeRoots is a configured root set a test may change; it counts its
-// reads.
+// reads. unknown answers it incomplete.
 type fakeRoots struct {
-	paths []string
-	read  int
-	mu    sync.Mutex
+	paths   []string
+	read    int
+	mu      sync.Mutex
+	unknown bool
 }
 
 func rootsOf(paths ...string) *fakeRoots { return &fakeRoots{paths: paths} }
 
-func (r *fakeRoots) MediaRoots(context.Context) []string {
+func (r *fakeRoots) MediaRoots(context.Context) ([]string, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.read++
-	return slices.Clone(r.paths)
+	return slices.Clone(r.paths), !r.unknown
+}
+
+// setUnknown answers paths, incomplete while unknown.
+func (r *fakeRoots) setUnknown(unknown bool, paths ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.paths, r.unknown = paths, unknown
 }
 
 func (r *fakeRoots) reads() int {

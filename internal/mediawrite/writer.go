@@ -33,9 +33,11 @@ const (
 )
 
 // Roots lists the configured media roots, absolute paths as subflux sees
-// them.
+// them. complete is false when a root may be missing because the list
+// behind it is not known yet, so an intent under no listed root may still
+// be under a configured one.
 type Roots interface {
-	MediaRoots(ctx context.Context) []string
+	MediaRoots(ctx context.Context) (roots []string, complete bool)
 }
 
 // Alerts is declared here, its caller; status.Store implements it.
@@ -186,13 +188,19 @@ func (w *Writer) leaveRoot(path string) {
 
 // probePass applies the configured root set, settles the intents no
 // configured root holds any more, and starts a probe of every root that
-// has none outstanding.
+// has none outstanding. An incomplete set removes no root and settles no
+// intent, since the missing roots may be configured ones.
 func (w *Writer) probePass(ctx context.Context) {
-	paths := w.roots.MediaRoots(ctx)
+	paths, complete := w.roots.MediaRoots(ctx)
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if !complete {
+		paths = slices.AppendSeq(paths, maps.Keys(w.paths))
+	}
 	w.applyRootsLocked(paths)
-	w.startOrphansLocked(ctx)
+	if complete {
+		w.startOrphansLocked(ctx)
+	}
 	for _, rs := range w.paths {
 		if rs.probe == nil {
 			w.startProbeLocked(ctx, rs, rs.cur == nil)

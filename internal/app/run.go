@@ -207,7 +207,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	retired := &retirements{}
 	activate := wrapActivate(newActivate(store, st, writer, guard, retired))
-	deps := sourceDeps(slog.Default())
+	deps := sourceDeps(slog.Default(), cfg.Paths.Store)
 	svc := settings.NewService(cfg.Paths.Config, p.registries, p.snap, activate, newActivateAuth(store, guard), saveCheck(deps, methods))
 	if cfg.Settings != nil {
 		cfg.Settings(svc)

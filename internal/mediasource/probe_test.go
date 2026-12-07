@@ -420,8 +420,10 @@ func TestAgeRenewalBacksOff(t *testing.T) {
 
 // Every answer the Set reads counts toward the recovery re-probe: a root
 // the walk reported unread for an outage, and a tag read that succeeded.
+// The walk's own success proves no recovery, since its caller probes after
+// an unread root; the next call's success does.
 func TestEveryAnswerCountsTowardRecovery(t *testing.T) {
-	t.Run("an unread root's outage then the walk's success", func(t *testing.T) {
+	t.Run("an unread root's outage then the next call's success", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			var probes atomic.Int64
 			s := &script{caps: allCaps, probe: func(context.Context) error { probes.Add(1); return nil }}
@@ -438,8 +440,15 @@ func TestEveryAnswerCountsTowardRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			synctest.Wait()
+			if n := probes.Load(); n != 1 {
+				t.Errorf("%d probes after a walk with an unauthorized root and a good one, want none past the first", n)
+			}
+			if _, _, _, err := set.Root(t.Context(), "src", series("2")); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
 			if n := probes.Load(); n != 2 {
-				t.Errorf("%d probes after a walk with an unauthorized root and a good one, want one renewal", n)
+				t.Errorf("%d probes after the next call's success, want one renewal", n)
 			}
 		})
 	})
