@@ -298,7 +298,7 @@ func bootSettings(ctx context.Context, svc *settings.Service, sources *sourcesLo
 	if _, ok := svc.Snapshot().Active(); !ok {
 		return nil
 	}
-	if err := sources.apply(); err != nil {
+	if err := sources.apply(ctx); err != nil {
 		slog.Error("app: could not build the media sources", "error", err)
 		return fmt.Errorf("app: build the media sources: %w", err)
 	}

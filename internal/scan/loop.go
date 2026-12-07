@@ -17,13 +17,19 @@ type loop struct {
 	q *admission
 	// poke asks for a due whole pass now (a request, PassNow); rearm
 	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
-	// backoff (Reload of a Secret-only edit); probed says the source's
+	// backoff (Reload of a rekeyed edit); probed says the source's
 	// snapshot changed.
 	poke, rearm, rekey, probed chan struct{}
 	// cancel stops the loop and done is closed once it has returned; Run
 	// sets both when it starts it.
 	cancel context.CancelFunc
 	done   chan struct{}
+
+	// confirmedSet and confirmedInstance are the Set and Instance the
+	// store last judged the scope by (ConfirmScope); a reload or another
+	// Instance is judged again before the next pass.
+	confirmedSet      sources
+	confirmedInstance string
 
 	// wholeSourceErr is the latest *SourceError a whole pass failed on, nil
 	// once one completes; it keeps source:<id> raised between attempts. A
@@ -68,6 +74,9 @@ type loop struct {
 	// unprobed is set by a tick that found no good probe yet; the next
 	// published snapshot starts a tick at once.
 	unprobed bool
+	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
+	// may resume, so run keeps the queued requests.
+	held bool
 }
 
 func newLoop(s *Scanner, src media.SourceID, firstDelay time.Duration) *loop {
@@ -91,13 +100,22 @@ func signal(c chan struct{}) {
 }
 
 // run ticks the source until ctx ends, then ends its unstarted requests
-// Interrupted. Each tick starts after the previous one ended, so its passes
-// never overlap.
+// Interrupted unless Reload holds it. Each tick starts after the previous
+// one ended, so its passes never overlap.
 func (l *loop) run(ctx context.Context) {
-	defer l.interruptQueued()
-	l.started = time.Now()
-	l.firstWhole = l.started.Add(l.firstDelay)
-	l.s.metrics.mark(l.src, l.started)
+	defer func() {
+		l.s.mu.Lock()
+		held := l.held
+		l.s.mu.Unlock()
+		if !held {
+			l.interruptQueued()
+		}
+	}()
+	if l.started.IsZero() {
+		l.started = time.Now()
+		l.firstWhole = l.started.Add(l.firstDelay)
+		l.s.metrics.mark(l.src, l.started)
+	}
 	for {
 		_, sched := l.s.current()
 		now := time.Now()
@@ -201,11 +219,14 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 	if err != nil || !snap.Probed {
 		return errNoVerdict
 	}
+	if err := l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
+		return err
+	}
 	if kinds := snap.Probe.Capabilities.CursorKinds(); len(kinds) > 0 {
 		if err := l.readCursor(ctx); err != nil {
 			return err
 		}
-		l.checkCoverage(snap.Probe.Instance, kinds)
+		l.checkCoverage(kinds)
 	}
 	if err := l.probe(ctx, set); err != nil {
 		return err
@@ -214,6 +235,30 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 		return l.whole(ctx, set, snap.Probe, d)
 	}
 	return l.batch(ctx, set, snap.Probe)
+}
+
+// confirmScope has the store judge the source's scope by instance once per
+// Set and Instance. A bump dropped the stored cursor and hid every older
+// row, so the loop forgets its cursor and retry set and walks at once.
+func (l *loop) confirmScope(ctx context.Context, set sources, instance string) error {
+	if l.confirmedSet == set && l.confirmedInstance == instance {
+		return nil
+	}
+	bumped, err := l.s.store.ConfirmScope(ctx, l.src, instance)
+	if err != nil {
+		if ctx.Err() == nil {
+			l.s.log.Warn("scan: cannot confirm the source's scope", "source", l.src, "error", err)
+		}
+		return err
+	}
+	l.confirmedSet, l.confirmedInstance = set, instance
+	if bumped {
+		l.s.log.Info("scan: the source answers as another instance; a whole pass reads it again", "source", l.src)
+		l.invalidate()
+		l.cursorRead, l.headless = true, false
+		clear(l.retry)
+	}
+	return nil
 }
 
 // readCursor takes the stored cursor the first time the source declares
@@ -236,13 +281,13 @@ func (l *loop) readCursor(ctx context.Context) error {
 	return nil
 }
 
-// checkCoverage invalidates a cursor read from another instance or covering
-// other kinds than the probe's change cursor, and the missing one of a
-// source whose last walk took no head, since nothing marks where polling
-// would start.
-func (l *loop) checkCoverage(instance string, kinds []media.Kind) {
-	if l.haveCur && (l.curInstance != instance || !slices.Equal(l.curKinds, kinds)) {
-		l.s.log.Info("scan: the stored cursor covers another instance or other kinds; a whole pass replaces it", "source", l.src)
+// checkCoverage invalidates a cursor covering other kinds than the probe's
+// change cursor, and the missing one of a source whose last walk took no
+// head, since nothing marks where polling would start. A cursor of another
+// instance never reaches it: confirmScope's bump dropped it.
+func (l *loop) checkCoverage(kinds []media.Kind) {
+	if l.haveCur && !slices.Equal(l.curKinds, kinds) {
+		l.s.log.Info("scan: the stored cursor covers other kinds; a whole pass replaces it", "source", l.src)
 		l.invalidate()
 	}
 	if !l.haveCur && l.headless {

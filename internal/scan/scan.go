@@ -32,6 +32,7 @@ type sources interface {
 // passes is scan's subset of *statedb.Store.
 type passes interface {
 	SourceCursor(context.Context, media.SourceID) (statedb.StoredCursor, bool, error)
+	ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bool, error)
 	BeginPass(context.Context, media.SourceID, statedb.PassScope) (statedb.PassID, error)
 	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
 	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error)
@@ -139,7 +140,7 @@ func (s *Scanner) Run(ctx context.Context) error {
 		case r := <-s.reloads:
 			unsub()
 			changed, unsub = r.set.Subscribe()
-			s.apply(ctx, r)
+			s.apply(ctx, &r)
 			close(r.done)
 		case id, ok := <-changed:
 			if !ok {

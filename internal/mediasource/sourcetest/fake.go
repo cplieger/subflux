@@ -82,12 +82,13 @@ func (f *Fake) FailRoot(ref mediasource.NativeRef, err *mediasource.SourceError)
 	f.failRoot[ref] = err
 }
 
-// FakeSchema is FakeKind's form: an optional url, a token secret and a
-// library selector.
+// FakeSchema is FakeKind's form: an optional url, a token secret, a
+// library selector and a display-only public url.
 var FakeSchema = formschema.Schema{Fields: []formschema.Field{
 	{Key: "url", Label: "URL", Kind: formschema.String, Identity: formschema.IdentityConnection},
 	{Key: "token", Label: "Token", Kind: formschema.Secret},
 	{Key: "library", Label: "Library", Kind: formschema.String},
+	{Key: "public_url", Label: "Public URL", Kind: formschema.String, Identity: formschema.IdentityDisplay},
 }}
 
 // FakeKind registers f under typ, for a Set built in a test; every entry of

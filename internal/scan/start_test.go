@@ -234,7 +234,7 @@ func TestKeyedResendAfterRemoval(t *testing.T) {
 		if n := r.recorded() - before; n != 0 {
 			t.Errorf("the keyed resend recorded %d jobs", n)
 		}
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		again, err = r.scanner.Start(t.Context(), keyed)
 		if err != nil || again.ID != first.ID {
 			t.Errorf("a keyed resend after its source was removed = %s, %v; want the recorded job %s", again.ID, err, first.ID)

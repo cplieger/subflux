@@ -153,7 +153,7 @@ func TestFirstGoodProbeStartsTick(t *testing.T) {
 		advance(30 * time.Second)
 		a2 := newAdapter(r.lib, movieCaps)
 		a2.Fail("Probe", unreachable("down"))
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil)
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil, nil)
 		synctest.Wait()
 		a2.Fail("Probe", nil)
 		advance(30 * time.Second)

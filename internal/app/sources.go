@@ -126,21 +126,34 @@ func (l *liveSources) MediaRoots(ctx context.Context) []string {
 	}
 }
 
+// scopes is the store half of a source's scope: the fingerprint key and
+// the reconcile of an entry's fingerprints.
+type scopes interface {
+	FingerprintKey(context.Context) ([]byte, error)
+	ReconcileScope(context.Context, media.SourceID, mediasource.Fingerprints) (statedb.ScopeChange, error)
+}
+
+var _ scopes = (*statedb.Store)(nil)
+
 // mediaSources builds and rebuilds the Set it publishes to live, and runs
 // the Scanner over it.
 type mediaSources struct {
 	orders mediasource.OrderJoin
+	scopes scopes
 	scan   *scan.Scanner
 	log    *slog.Logger
 	live   *liveSources
 	deps   mediasource.Deps
 	kinds  []mediasource.AdapterKind
+	key    []byte
 }
 
-// newMediaSources builds the Set over a's sources, publishes it to live and
-// builds the Scanner over it with a's schedule; d's Schedule is ignored.
-// The Scanner is not running.
-func newMediaSources(a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, orders mediasource.OrderJoin, d scan.Deps, live *liveSources) (*mediaSources, error) {
+// newMediaSources builds the Set over a's sources, reconciles every
+// source's scope in sc, publishes the Set to live and builds the Scanner
+// over it with a's schedule; d's Schedule is ignored. The Scanner is not
+// running. Reconciling at boot sees an edit made while subflux was stopped,
+// or saved before a crash cut its reload short.
+func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, orders mediasource.OrderJoin, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
 	set, err := mediasource.NewSet(kinds, a.Sources, deps, orders)
 	if err != nil {
 		return nil, err
@@ -149,19 +162,40 @@ func newMediaSources(a *settings.Active, kinds []mediasource.AdapterKind, deps m
 	if log == nil {
 		log = slog.Default()
 	}
+	key, err := sc.FingerprintKey(ctx)
+	if err != nil {
+		set.Close()
+		return nil, err
+	}
 	d.Schedule = a.Scan
-	m := &mediaSources{orders: orders, scan: scan.New(d, set), log: log, live: live, deps: deps, kinds: kinds}
+	m := &mediaSources{orders: orders, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
+	for i := range a.Sources {
+		if _, err := m.reconcileScope(ctx, &a.Sources[i]); err != nil {
+			set.Close()
+			return nil, err
+		}
+	}
+	m.scan = scan.New(d, set)
 	live.publish(set)
 	return m, nil
 }
 
+// reconcileScope has the store judge cfg's scope by its fingerprints and
+// reports whether it bumped.
+func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Config) (bool, error) {
+	change, err := m.scopes.ReconcileScope(ctx, cfg.ID, mediasource.EntryFingerprints(m.kinds, cfg, m.key))
+	return change == statedb.ScopeBumped, err
+}
+
 // reloadSources publishes a Set rebuilt from cur's sources when they differ
-// from old's, inheriting each entry's caches CompareEntry allows before
-// publishing, so an unchanged source keeps its roots while its arr is down,
-// then hands it to the Scanner and closes the replaced Set. A NewSet
-// refusal, which a parsed configuration cannot reach, keeps the old Set and
-// logs ERROR.
-func (m *mediaSources) reloadSources(old, cur *settings.Active) {
+// from old's. The Scanner first stops the loops of removed, changed and
+// rekeyed sources, so no call of an old entry lands after the replacement
+// is published; then each changed or rekeyed source's scope is reconciled,
+// every entry inherits the caches CompareEntry allows unless its scope
+// bumped, the Set is published and the loops restart, a bumped rekeyed one
+// as changed. A NewSet refusal, which a parsed configuration cannot reach,
+// keeps the old Set and logs ERROR.
+func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active) {
 	if reflect.DeepEqual(old.Sources, cur.Sources) {
 		return
 	}
@@ -171,11 +205,41 @@ func (m *mediaSources) reloadSources(old, cur *settings.Active) {
 		return
 	}
 	prev := m.live.load()
-	set.Inherit(prev)
-	m.live.publish(set)
 	changed, rekeyed := changedSources(m.kinds, old.Sources, cur.Sources)
-	m.scan.Reload(set, changed, rekeyed)
+	m.scan.Reload(set, changed, rekeyed, func() []media.SourceID {
+		bumped := m.reconcileEdited(ctx, cur.Sources, changed, rekeyed)
+		set.Inherit(prev, bumped)
+		m.live.publish(set)
+		return bumped
+	})
+	if m.live.load() != set {
+		set.Close()
+		return
+	}
 	prev.Close()
+}
+
+// reconcileEdited reconciles the scope of each source of cfgs that changed
+// or rekeyed names and answers the rekeyed ones bumped. A failed reconcile
+// counts as a bump and logs ERROR: the stored fingerprints stay, so the
+// next boot judges the edit again.
+func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.Config, changed, rekeyed []media.SourceID) []media.SourceID {
+	var bumped []media.SourceID
+	for i := range cfgs {
+		cfg := &cfgs[i]
+		isRekeyed := slices.Contains(rekeyed, cfg.ID)
+		if !isRekeyed && !slices.Contains(changed, cfg.ID) {
+			continue
+		}
+		b, err := m.reconcileScope(ctx, cfg)
+		if err != nil && ctx.Err() == nil {
+			m.log.Error("media sources: cannot record the source's scope; its state is read again", "source", cfg.ID, "err", err)
+		}
+		if isRekeyed && (b || err != nil) {
+			bumped = append(bumped, cfg.ID)
+		}
+	}
+	return bumped
 }
 
 // reloadSchedule hands a changed scan section to the Scanner, which
@@ -216,7 +280,7 @@ func changedSources(kinds []mediasource.AdapterKind, old, cur []mediasource.Conf
 // file, so the build waits for it.
 type sourcesLoop struct {
 	snapshot func() settings.Snapshot
-	build    func(*settings.Active) (*mediaSources, error)
+	build    func(context.Context, *settings.Active) (*mediaSources, error)
 	// wake is signalled after each settings commit; wakes coalesce, since
 	// apply reads the latest snapshot.
 	wake        chan struct{}
@@ -254,8 +318,8 @@ func newSourcesLoop(w *sourcesWiring) *sourcesLoop {
 		snapshot:    w.snapshot,
 		wake:        make(chan struct{}, 1),
 		beforeApply: w.beforeApply,
-		build: func(a *settings.Active) (*mediaSources, error) {
-			ms, err := newMediaSources(a, sourceKinds, w.deps, w.orders, scan.Deps{Store: w.store, Status: w.status, Logger: w.deps.Logger}, w.live)
+		build: func(ctx context.Context, a *settings.Active) (*mediaSources, error) {
+			ms, err := newMediaSources(ctx, a, sourceKinds, w.deps, w.orders, w.store, scan.Deps{Store: w.store, Status: w.status, Logger: w.deps.Logger}, w.live)
 			if err != nil {
 				return nil, err
 			}
@@ -280,20 +344,21 @@ func (l *sourcesLoop) signal() {
 
 // apply builds the sources on the first Active snapshot and reloads them
 // from each later one; a snapshot that is not Active changes nothing. Only
-// a build fails, and only at a programming fault.
-func (l *sourcesLoop) apply() error {
+// a build fails: at a programming fault or a store that cannot record the
+// sources' scopes.
+func (l *sourcesLoop) apply(ctx context.Context) error {
 	a, ok := l.snapshot().Active()
 	if !ok {
 		return nil
 	}
 	if l.cur == nil {
-		ms, err := l.build(&a)
+		ms, err := l.build(ctx, &a)
 		if err != nil {
 			return err
 		}
 		l.cur = ms
 	} else {
-		l.cur.reloadSources(&l.prev, &a)
+		l.cur.reloadSources(ctx, &l.prev, &a)
 		l.cur.reloadSchedule(&l.prev, &a)
 	}
 	l.prev = a
@@ -324,7 +389,7 @@ func (l *sourcesLoop) run(ctx context.Context) error {
 			if l.beforeApply != nil {
 				l.beforeApply(ctx)
 			}
-			if err := l.apply(); err != nil {
+			if err := l.apply(ctx); err != nil {
 				return err
 			}
 		}

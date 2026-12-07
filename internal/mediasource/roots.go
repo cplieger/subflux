@@ -126,18 +126,18 @@ func sortedSet(s []string) []string {
 	return slices.Compact(s)
 }
 
-// Inherit copies prev's root-folder and tag caches into each entry whose
-// Config equals prev's entry with that ID outside the fields its kind's
-// schema marks Secret, so an edit elsewhere, or of a key alone, keeps a
-// source's roots while it is down. App calls it before publishing a rebuilt
-// Set; a nil prev is a no-op.
-func (s *Set) Inherit(prev *Set) {
+// Inherit copies prev's root-folder and tag caches into each entry not in
+// bumped whose edit from prev's entry with that ID is not EntryChanged, so
+// a key or address edit the store kept the scope across keeps a source's
+// roots while it is down. App calls it before publishing a rebuilt Set; a
+// nil prev is a no-op.
+func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 	if prev == nil {
 		return
 	}
 	for id, src := range s.byID {
 		old, ok := prev.byID[id]
-		if !ok || compareEntry(src.schema, &old.cfg, &src.cfg) == EntryChanged {
+		if !ok || slices.Contains(bumped, id) || compareEntry(src.schema, &old.cfg, &src.cfg) == EntryChanged {
 			continue
 		}
 		if last, ok := old.roots.load(); ok {

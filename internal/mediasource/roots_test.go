@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"go.yaml.in/yaml/v4"
@@ -63,11 +64,11 @@ func TestMediaRootsInheritedAcrossRebuild(t *testing.T) {
 		t.Fatalf("first Set roots %q, want [/tv]", got)
 	}
 	next := rebuild(t, &script{caps: allCaps, folders: failingFolders}, cfg)
-	next.Inherit(prev)
+	next.Inherit(prev, nil)
 	if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 		t.Errorf("rebuilt Set roots %q with RootFolders failing, want the inherited [/tv]", got)
 	}
-	next.Inherit(nil)
+	next.Inherit(nil, nil)
 }
 
 func TestMediaRootsCoalescedFill(t *testing.T) {
@@ -134,7 +135,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		rekeyed := cfg
 		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
 		next := rebuild(t, down(), rekeyed)
-		next.Inherit(prev)
+		next.Inherit(prev, nil)
 		if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
 			t.Errorf("roots %q, want the inherited [/tv]", got)
 		}
@@ -142,16 +143,28 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 			t.Errorf("Root = %v, want the inherited tag cache to answer", err)
 		}
 	})
-	t.Run("a url edit drops both", func(t *testing.T) {
+	t.Run("a bumped key edit drops both", func(t *testing.T) {
+		rekeyed := cfg
+		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+		next := rebuild(t, down(), rekeyed)
+		next.Inherit(prev, []media.SourceID{"src"})
+		if got := next.MediaRoots(t.Context()); len(got) != 0 {
+			t.Errorf("roots %q, want none: a bumped scope proves no continuity", got)
+		}
+		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
+			t.Error("Root = nil, want the failed tag read: a bumped entry inherits no tag cache")
+		}
+	})
+	t.Run("a scope field edit drops both", func(t *testing.T) {
 		moved := cfg
 		moved.Values = arrValues(t, "http://sonarr-2:8989", "k1")
 		next := rebuild(t, down(), moved)
-		next.Inherit(prev)
+		next.Inherit(prev, nil)
 		if got := next.MediaRoots(t.Context()); len(got) != 0 {
-			t.Errorf("roots %q, want none: another url may name another instance", got)
+			t.Errorf("roots %q, want none: a scope field may select other data", got)
 		}
 		if _, _, _, err := next.Root(t.Context(), "src", series("1")); err == nil {
-			t.Error("Root = nil, want the failed tag read: the tag cache is not inherited across a url edit")
+			t.Error("Root = nil, want the failed tag read: the tag cache is not inherited across a scope edit")
 		}
 	})
 }
