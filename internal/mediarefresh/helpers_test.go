@@ -411,7 +411,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 			r.t.Fatal(err)
 		}
 	}
-	if _, err := r.db.FinishPass(ctx, id, p, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.db.FinishPass(ctx, id, p, true, statedb.PassEnd{}); err != nil {
 		r.t.Fatal(err)
 	}
 	for _, sh := range shows {

@@ -182,12 +182,12 @@ type finish struct {
 	complete bool
 }
 
-func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (mediasource.Cursor, bool, error) {
+func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (statedb.StoredCursor, bool, error) {
 	s.mu.Lock()
 	err := s.cursorErr
 	s.mu.Unlock()
 	if err != nil {
-		return mediasource.Cursor{}, false, err
+		return statedb.StoredCursor{}, false, err
 	}
 	return s.Store.SourceCursor(ctx, id)
 }
@@ -202,16 +202,19 @@ func (s *store) ObserveItems(ctx context.Context, id media.SourceID, p statedb.P
 	return s.Store.ObserveItems(ctx, id, p, r, items)
 }
 
-func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, next mediasource.Cursor, keep []mediasource.NativeRef) ([]media.SourceID, error) {
-	b, _ := next.MarshalBinary()
+func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error) {
+	var b []byte
+	if c, ok := end.Cursor.Replacement(); ok {
+		b, _ = c.Cursor.MarshalBinary()
+	}
 	s.mu.Lock()
-	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(keep)})
+	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(end.Keep)})
 	err := s.finishErr
 	s.mu.Unlock()
 	if err != nil && complete {
 		return nil, err
 	}
-	return s.Store.FinishPass(ctx, id, p, complete, next, keep)
+	return s.Store.FinishPass(ctx, id, p, complete, end)
 }
 
 func (s *store) fault(cursor, observe error) {
@@ -449,7 +452,7 @@ func (r *rig) stored(t *testing.T) []byte {
 	if !ok {
 		return nil
 	}
-	b, _ := c.MarshalBinary()
+	b, _ := c.Cursor.MarshalBinary()
 	return b
 }
 
@@ -465,7 +468,7 @@ func (r *rig) storeCursor(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, c, nil); err != nil {
+	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, "", []media.Kind{media.Episode})}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := c.MarshalBinary()
@@ -485,7 +488,7 @@ func (r *rig) observeOther(t *testing.T, roots ...sourcetest.LibRoot) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.db.Store.FinishPass(t.Context(), other, p, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.db.Store.FinishPass(t.Context(), other, p, true, statedb.PassEnd{}); err != nil {
 		t.Fatal(err)
 	}
 }

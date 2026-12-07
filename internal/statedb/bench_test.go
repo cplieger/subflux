@@ -64,7 +64,7 @@ func benchLibrary(b *testing.B) (*Store, language.Policy) {
 		}
 		left -= n
 	}
-	if _, err := s.FinishPass(ctx, "sonarr", pass, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := s.FinishPass(ctx, "sonarr", pass, true, PassEnd{}); err != nil {
 		b.Fatal(err)
 	}
 	return s, p

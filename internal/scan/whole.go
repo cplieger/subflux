@@ -25,7 +25,7 @@ func (s *Scanner) PassNow() {
 
 // whole runs one whole pass made due by d, moves the loop's facts by how it
 // ended, and answers what failed it.
-func (l *loop) whole(ctx context.Context, set sources, caps mediasource.Capabilities, d due) error {
+func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, d due) error {
 	passCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pj, ok := l.beginJobs(ctx, d, cancel)
@@ -33,7 +33,7 @@ func (l *loop) whole(ctx context.Context, set sources, caps mediasource.Capabili
 		return errNoVerdict
 	}
 	l.s.log.Info("scan: whole pass started", "source", l.src)
-	w := l.walk(passCtx, set, caps, pj)
+	w := l.walk(passCtx, set, probe, pj)
 	end := time.Now()
 	switch {
 	case w.err == nil:
@@ -84,8 +84,9 @@ type unreadRoot struct {
 // again: a failed probe fails the pass as an outage, else the pass completes
 // with that head, keeping the unread roots. A failed walk closes the pass
 // incomplete.
-func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilities, pj *passJobs) walked {
+func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, pj *passJobs) walked {
 	var w walked
+	caps := &probe.Capabilities
 	if len(caps.CursorKinds()) > 0 {
 		cctx, cancel := context.WithTimeout(ctx, changesTimeout)
 		_, w.head, w.err = set.Changes(cctx, l.src, mediasource.Cursor{})
@@ -119,7 +120,7 @@ func (l *loop) walk(ctx context.Context, set sources, caps mediasource.Capabilit
 	}
 	if err == nil {
 		var owners []media.SourceID
-		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, w.head, w.keep()); err == nil {
+		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, w.end(&probe)); err == nil {
 			l.reconcileOverlap(owners)
 			return w
 		}
@@ -145,6 +146,15 @@ func (w *walked) reports() mediasource.Unread {
 	}
 }
 
+// end is a complete walk's end: the head it took replaces the cursor.
+func (w *walked) end(probe *mediasource.Probe) statedb.PassEnd {
+	end := statedb.PassEnd{Keep: w.keep()}
+	if w.tookHead {
+		end.Cursor = statedb.ReplaceCursor(w.head, probe.Instance, probe.Capabilities.CursorKinds())
+	}
+	return end
+}
+
 // keep is the pass's keep list, nil when every root was read.
 func (w *walked) keep() []mediasource.NativeRef {
 	if len(w.unread) == 0 {
@@ -162,7 +172,7 @@ func (w *walked) keep() []mediasource.NativeRef {
 func (l *loop) abandon(ctx context.Context, pass statedb.PassID) {
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
-	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, mediasource.Cursor{}, nil); err != nil {
+	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, statedb.PassEnd{}); err != nil {
 		l.s.log.Warn("scan: cannot close a failed pass", "source", l.src, "pass", uint64(pass), "error", err)
 	}
 }

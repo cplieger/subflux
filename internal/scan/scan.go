@@ -30,10 +30,10 @@ type sources interface {
 
 // passes is scan's subset of *statedb.Store.
 type passes interface {
-	SourceCursor(context.Context, media.SourceID) (mediasource.Cursor, bool, error)
+	SourceCursor(context.Context, media.SourceID) (statedb.StoredCursor, bool, error)
 	BeginPass(context.Context, media.SourceID, statedb.PassScope) (statedb.PassID, error)
 	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
-	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, next mediasource.Cursor, keep []mediasource.NativeRef) ([]media.SourceID, error)
+	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error)
 }
 
 // jobs is scan's subset of *status.Store.

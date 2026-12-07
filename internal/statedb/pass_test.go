@@ -36,7 +36,7 @@ func TestFinishPassKeepRetiresNothingUnderKept(t *testing.T) {
 
 	p := wholePass(t, s, "sonarr")
 	observe(t, s, "sonarr", p, rq, all[1].items...)
-	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, mediasource.Cursor{}, []mediasource.NativeRef{rp.Native}); err != nil {
+	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Keep: []mediasource.NativeRef{rp.Native}}); err != nil {
 		t.Fatalf("FinishPass(keep p): %v", err)
 	}
 	if _, _, found := holderOf(t, s, kr); found {
@@ -88,7 +88,7 @@ func TestFinishPassKeepBound(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			head := headRev(t, s)
-			if _, err := s.FinishPass(t.Context(), "sonarr", whole, tc.complete, mediasource.Cursor{}, tc.keep); err == nil || errors.Is(err, ErrPassUnknown) {
+			if _, err := s.FinishPass(t.Context(), "sonarr", whole, tc.complete, PassEnd{Keep: tc.keep}); err == nil || errors.Is(err, ErrPassUnknown) {
 				t.Fatalf("FinishPass: %v, want a plain refusal", err)
 			}
 			if got := headRev(t, s); got != head {
@@ -101,13 +101,13 @@ func TestFinishPassKeepBound(t *testing.T) {
 	}
 	t.Run("change batch", func(t *testing.T) {
 		p := batchPass(t, s, "sonarr", r)
-		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, mediasource.Cursor{}, []mediasource.NativeRef{r.Native}); err == nil || errors.Is(err, ErrPassUnknown) {
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Keep: []mediasource.NativeRef{r.Native}}); err == nil || errors.Is(err, ErrPassUnknown) {
 			t.Fatalf("FinishPass of a batch with keep: %v, want a plain refusal", err)
 		}
 		if _, found := getRow(t, s, s.t.passes, "sonarr"); !found {
 			t.Error("the refusal closed the pass")
 		}
-		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, mediasource.Cursor{}, nil); err != nil {
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{}); err != nil {
 			t.Fatalf("FinishPass after the refusal: %v", err)
 		}
 	})
@@ -229,24 +229,216 @@ func TestWholeSourcePassEnqueuesScan(t *testing.T) {
 	}
 }
 
+func cursorAt(t *testing.T, at string) mediasource.Cursor {
+	t.Helper()
+	var c mediasource.Cursor
+	if err := c.UnmarshalBinary([]byte(at)); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// storedAt is the stored cursor's bytes, instance and kinds; "" when none.
+func storedAt(t *testing.T, s *Store, src media.SourceID) (string, string, []media.Kind) {
+	t.Helper()
+	c, found, err := s.SourceCursor(t.Context(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		return "", "", nil
+	}
+	return string(must(c.Cursor.MarshalBinary())), c.Instance, c.Kinds
+}
+
+var episodes = []media.Kind{media.Episode}
+
 func TestFinishPassStoresCursor(t *testing.T) {
 	s, _ := newLibrary(t, "sonarr")
 	if _, found, err := s.SourceCursor(t.Context(), "sonarr"); found || err != nil {
 		t.Fatalf("SourceCursor before any pass: %v, %v", found, err)
 	}
-	var c mediasource.Cursor
-	if err := c.UnmarshalBinary([]byte("at-42")); err != nil {
-		t.Fatal(err)
-	}
 	p := wholePass(t, s, "sonarr")
-	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, c, nil); err != nil {
+	end := PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-42"), "inst-a", episodes)}
+	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, end); err != nil {
 		t.Fatal(err)
 	}
-	got, found, err := s.SourceCursor(t.Context(), "sonarr")
-	if err != nil || !found || string(must(got.MarshalBinary())) != "at-42" {
-		t.Errorf("SourceCursor: %q, %v, %v; want at-42", must(got.MarshalBinary()), found, err)
+	if at, inst, kinds := storedAt(t, s, "sonarr"); at != "at-42" || inst != "inst-a" || !slices.Equal(kinds, episodes) {
+		t.Errorf("SourceCursor: %q of %q over %v; want at-42 of inst-a over [episode]", at, inst, kinds)
 	}
-	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, c, nil); !errors.Is(err, ErrPassUnknown) {
+	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, end); !errors.Is(err, ErrPassUnknown) {
 		t.Errorf("a second FinishPass of the pass: %v, want ErrPassUnknown", err)
+	}
+}
+
+func TestWalkWithoutChangesKeepsCursor(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	p := wholePass(t, s, "sonarr")
+	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-42"), "", episodes)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []PassScope{{}, {Kinds: []media.Kind{media.Movie}}, {Roots: []mediasource.NativeRef{}}} {
+		p, err := s.BeginPass(t.Context(), "sonarr", scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Cursor: KeepCursor()}); err != nil {
+			t.Fatal(err)
+		}
+		if at, _, _ := storedAt(t, s, "sonarr"); at != "at-42" {
+			t.Errorf("after a %+v pass keeping the cursor it is %q, want at-42", scope, at)
+		}
+	}
+}
+
+func TestInvalidateCursorMakesNoCursor(t *testing.T) {
+	for _, complete := range []bool{true, false} {
+		s, _ := newLibrary(t, "sonarr")
+		p := wholePass(t, s, "sonarr")
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-42"), "inst-a", episodes)}); err != nil {
+			t.Fatal(err)
+		}
+		p = wholePass(t, s, "sonarr")
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, complete, PassEnd{Cursor: InvalidateCursor()}); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := s.SourceCursor(t.Context(), "sonarr"); found || err != nil {
+			t.Errorf("complete %v: an invalidated cursor reads back found %v, %v", complete, found, err)
+		}
+	}
+}
+
+// TestUnfinishedKindRetiresNoneAcrossRestart: a mixed-kind walk whose film
+// pages failed after the first, with 33 films unseen, then a restart.
+func TestUnfinishedKindRetiresNoneAcrossRestart(t *testing.T) {
+	path := t.TempDir() + "/subflux.bolt"
+	s, _ := libraryStore(t, path, "mixed")
+	tv := []report{
+		{series("p", 100), []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}},
+		{series("q", 200), []mediasource.Item{episode("q1", 1, 1, "/tv/Q/e1.mkv")}},
+	}
+	all := slices.Clone(tv)
+	for i := range 33 {
+		id := strconv.Itoa(i + 1)
+		all = append(all, report{movie(id, uint64(600+i)), []mediasource.Item{film("m"+id, "/movies/"+id+".mkv")}})
+	}
+	p := wholePass(t, s, "mixed")
+	for _, r := range all {
+		observe(t, s, "mixed", p, r.root, r.items...)
+	}
+	both := []media.Kind{media.Episode, media.Movie}
+	if _, err := s.FinishPass(t.Context(), "mixed", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-7"), "", both)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AckWork(t.Context(), nextWork(t, s, 100)); err != nil {
+		t.Fatal(err)
+	}
+
+	p = wholePass(t, s, "mixed")
+	observe(t, s, "mixed", p, tv[0].root, tv[0].items...)
+	if _, err := s.FinishPass(t.Context(), "mixed", p, true, PassEnd{Unfinished: []media.Kind{media.Movie}}); err != nil {
+		t.Fatalf("FinishPass(unfinished movie): %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = libraryStore(t, path, "mixed")
+
+	if n := countRows(t, s, s.t.roots, append(appendText(nil, "mixed"), byte(media.Movie))); n != 33 {
+		t.Errorf("%d film roots after the failed film page and a restart, want 33", n)
+	}
+	if _, _, found := holderOf(t, s, movieKey(t, 600)); !found {
+		t.Error("an unseen film of the unfinished kind lost its item")
+	}
+	if _, _, found := holderOf(t, s, epKey(t, 200, 1, 1)); found {
+		t.Error("the unseen series of the finished kind kept its item")
+	}
+	if at, _, kinds := storedAt(t, s, "mixed"); at != "at-7" || !slices.Equal(kinds, both) {
+		t.Errorf("the cursor is %q over %v, want at-7 over both kinds unchanged", at, kinds)
+	}
+	if _, found := storedWorkOf(t, s, movieKey(t, 600)); found {
+		t.Error("a film of the unfinished kind was queued for Scan")
+	}
+	if w, found := storedWorkOf(t, s, epKey(t, 100, 1, 1)); !found || w.Cause != uint8(Scan) {
+		t.Errorf("the seen series' work %+v found %v, want Scan", w, found)
+	}
+}
+
+func TestKindScopedWalk(t *testing.T) {
+	s, _ := newLibrary(t, "mixed")
+	tv, mv := series("p", 100), movie("42", 603)
+	passOver(t, s, "mixed", report{tv, []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}}, report{mv, []mediasource.Item{film("m", "/movies/m.mkv")}})
+	if err := s.AckWork(t.Context(), nextWork(t, s, 10)); err != nil {
+		t.Fatal(err)
+	}
+	films := []media.Kind{media.Movie}
+	p, err := s.BeginPass(t.Context(), "mixed", PassScope{Kinds: films})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FinishPass(t.Context(), "mixed", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-1"), "", episodes)}); err == nil || errors.Is(err, ErrPassUnknown) {
+		t.Fatalf("a film-only walk replacing the TV cursor: %v, want a plain refusal", err)
+	}
+	if _, found := getRow(t, s, s.t.passes, "mixed"); !found {
+		t.Fatal("the refusal closed the pass")
+	}
+	if _, err := s.FinishPass(t.Context(), "mixed", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-1"), "", films)}); err != nil {
+		t.Fatalf("a film-only walk replacing a film cursor: %v", err)
+	}
+	if _, _, found := holderOf(t, s, epKey(t, 100, 1, 1)); !found {
+		t.Error("a film-only walk retired the series")
+	}
+	if _, _, found := holderOf(t, s, movieKey(t, 603)); found {
+		t.Error("a film-only walk observing nothing kept the film")
+	}
+	if ws := nextWork(t, s, 10); len(ws) != 0 {
+		t.Errorf("a film-only walk observing nothing queued %d rows for the series", len(ws))
+	}
+}
+
+func TestPassKindRefusals(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	r := series("1", 100)
+	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
+	for _, scope := range []PassScope{
+		{Roots: []mediasource.NativeRef{r.Native}, Kinds: episodes},
+		{Kinds: []media.Kind{0}},
+	} {
+		if _, err := s.BeginPass(t.Context(), "sonarr", scope); err == nil {
+			t.Errorf("BeginPass(%+v) succeeded", scope)
+		}
+	}
+	replace := ReplaceCursor(cursorAt(t, "at-1"), "", episodes)
+	movies := []media.Kind{media.Movie}
+	cases := []struct {
+		end      PassEnd
+		name     string
+		scope    PassScope
+		complete bool
+	}{
+		{name: "replace on an incomplete pass", end: PassEnd{Cursor: replace}},
+		{name: "replace with an unfinished kind", complete: true, end: PassEnd{Cursor: replace, Unfinished: movies}},
+		{name: "replace of no kind", complete: true, end: PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-1"), "", nil)}},
+		{name: "replace of an unknown kind", complete: true, end: PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-1"), "", []media.Kind{9})}},
+		{name: "unfinished on an incomplete pass", end: PassEnd{Unfinished: movies}},
+		{name: "unfinished on a batch", complete: true, scope: PassScope{Roots: []mediasource.NativeRef{r.Native}}, end: PassEnd{Unfinished: movies}},
+		{name: "unfinished outside the kinds", complete: true, scope: PassScope{Kinds: episodes}, end: PassEnd{Unfinished: movies}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := s.BeginPass(t.Context(), "sonarr", tc.scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.FinishPass(t.Context(), "sonarr", p, tc.complete, tc.end); err == nil || errors.Is(err, ErrPassUnknown) {
+				t.Fatalf("FinishPass: %v, want a plain refusal", err)
+			}
+			if _, found := getRow(t, s, s.t.passes, "sonarr"); !found {
+				t.Error("the refusal closed the pass")
+			}
+			if _, _, found := holderOf(t, s, epKey(t, 100, 1, 1)); !found {
+				t.Error("the refusal retired the item")
+			}
+		})
 	}
 }

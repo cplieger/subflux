@@ -373,7 +373,7 @@ func wholePass(t *testing.T, s *statedb.Store, set *mediasource.Set, src media.S
 	if err != nil {
 		t.Fatalf("Items: %v", err)
 	}
-	if _, err := s.FinishPass(t.Context(), src, p, true, mediasource.Cursor{}, keep); err != nil {
+	if _, err := s.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Keep: keep}); err != nil {
 		t.Fatalf("FinishPass: %v", err)
 	}
 	return keep

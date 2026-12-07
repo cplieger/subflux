@@ -192,15 +192,15 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 			return err
 		}
 		l.cursorRead = true
-		if found && !c.IsZero() {
-			l.cur, l.haveCur = c, true
+		if found && !c.Cursor.IsZero() {
+			l.cur, l.haveCur = c.Cursor, true
 		}
 	}
 	if err := l.probe(ctx, set); err != nil {
 		return err
 	}
 	if d := l.wholeDue(time.Now(), sched); d.any() {
-		return l.whole(ctx, set, caps, d)
+		return l.whole(ctx, set, snap.Probe, d)
 	}
-	return l.batch(ctx, set)
+	return l.batch(ctx, set, snap.Probe)
 }

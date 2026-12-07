@@ -12,7 +12,6 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/language"
-	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -59,7 +58,7 @@ func (r *rig) retire() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if _, err := r.db.FinishPass(r.t.Context(), "sonarr", p, true, mediasource.Cursor{}, nil); err != nil {
+	if _, err := r.db.FinishPass(r.t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
 		r.t.Fatal(err)
 	}
 }

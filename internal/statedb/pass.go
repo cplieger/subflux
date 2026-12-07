@@ -14,9 +14,66 @@ import (
 // PassID names one pass of one source. Zero is none.
 type PassID uint64
 
-// PassScope is what a pass covers: Roots nil is the whole source; any other
-// value, empty included, is a change batch over those roots.
-type PassScope struct{ Roots []mediasource.NativeRef }
+// PassScope is what a pass covers: Roots nil is a whole pass over Kinds,
+// every kind when Kinds is nil; any other Roots, empty included, is a change
+// batch over those roots, whose Kinds must be nil.
+type PassScope struct {
+	Roots []mediasource.NativeRef
+	Kinds []media.Kind
+}
+
+// allKinds are the kinds a whole pass with no Kinds covers.
+var allKinds = []media.Kind{media.Episode, media.Movie}
+
+// CursorUpdate is what FinishPass does to the source's stored cursor; the
+// zero value keeps it.
+type CursorUpdate struct {
+	replace    *StoredCursor
+	invalidate bool
+}
+
+// KeepCursor leaves the stored cursor, or its absence, as it is.
+func KeepCursor() CursorUpdate { return CursorUpdate{} }
+
+// ReplaceCursor stores c, read from the Probe.Instance instance, as the
+// checkpoint of kinds. Only a complete pass with every kind finished may
+// replace, and a whole pass only when its Kinds cover kinds.
+func ReplaceCursor(c mediasource.Cursor, instance string, kinds []media.Kind) CursorUpdate {
+	return CursorUpdate{replace: &StoredCursor{Instance: instance, Kinds: slices.Clone(kinds), Cursor: c}}
+}
+
+// Replacement is the cursor u stores, false unless u replaces.
+func (u CursorUpdate) Replacement() (StoredCursor, bool) {
+	if u.replace == nil {
+		return StoredCursor{}, false
+	}
+	c := *u.replace
+	c.Kinds = slices.Clone(c.Kinds)
+	return c, true
+}
+
+// InvalidateCursor deletes the stored cursor, so the next pass is a walk.
+func InvalidateCursor() CursorUpdate { return CursorUpdate{invalidate: true} }
+
+// StoredCursor is the cursor a pass stored, with the instance it was read
+// from and the kinds it is a checkpoint of.
+type StoredCursor struct {
+	Instance string
+	Kinds    []media.Kind
+	Cursor   mediasource.Cursor
+}
+
+// PassEnd is how a pass ended, for FinishPass.
+type PassEnd struct {
+	Cursor CursorUpdate
+	// Keep lists the roots a complete whole pass could not read: none of
+	// their rows retire, and their instances queue no Scan work. At most 32.
+	Keep []mediasource.NativeRef
+	// Unfinished lists the kinds of a complete whole pass's scope it could
+	// not finish enumerating: none of their rows retire, none of their
+	// instances queue Scan work, and the cursor cannot be replaced.
+	Unfinished []media.Kind
+}
 
 // The refusals of a pass call.
 var (
@@ -29,6 +86,12 @@ const maxKeep = 32
 
 // BeginPass opens a pass of src over scope, abandoning any open one.
 func (s *Store) BeginPass(ctx context.Context, src media.SourceID, scope PassScope) (PassID, error) {
+	if scope.Kinds != nil && scope.Roots != nil {
+		return 0, errors.New("statedb: a change batch names no kinds")
+	}
+	if err := checkKinds(scope.Kinds); err != nil {
+		return 0, err
+	}
 	var roots []nativeRefRow
 	if scope.Roots != nil {
 		roots = make([]nativeRefRow, 0, len(scope.Roots))
@@ -49,7 +112,7 @@ func (s *Store) BeginPass(ctx context.Context, src media.SourceID, scope PassSco
 		if id, err = s.t.passes.NextID(tx); err != nil {
 			return err
 		}
-		return s.t.passes.Put(tx, src, &passRow{Pass: id, Roots: roots})
+		return s.t.passes.Put(tx, src, &passRow{Pass: id, Roots: roots, Kinds: slices.Clone(scope.Kinds)})
 	})
 	return PassID(id), err
 }
@@ -82,19 +145,26 @@ func (s *Store) openPass(r *bolttable.ReadTx, src media.SourceID, pass PassID) (
 // FinishPass closes src's open pass and returns the distinct owners all of
 // src's overlap rows name. Incomplete, it retires nothing. Complete, in one
 // write, it retires what in scope the pass did not stamp, except under a
-// root in keep, stores next as the cursor, after a whole pass queues Scan
-// work for src's instances outside keep, and expires instances ownerless for
-// more than 30 days. keep, the roots a whole pass could not read, is
-// refused, writing nothing, for a batch, an incomplete pass, or past 32
-// roots.
-func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID, complete bool, next mediasource.Cursor, keep []mediasource.NativeRef) ([]media.SourceID, error) {
-	if len(keep) > maxKeep {
-		return nil, fmt.Errorf("statedb: a pass keeps at most %d roots, not %d", maxKeep, len(keep))
+// root in end.Keep or of a kind in end.Unfinished, after a whole pass
+// queues Scan work for src's other instances of the finished kinds, and
+// expires instances ownerless for more than 30 days. Either way it applies
+// end.Cursor. It refuses, writing nothing, a keep or an unfinished kind for
+// a batch or an incomplete pass, an unfinished kind outside the scope, a
+// keep past 32 roots, and a replaced cursor the pass cannot vouch for.
+func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID, complete bool, end PassEnd) ([]media.SourceID, error) {
+	if len(end.Keep) > maxKeep {
+		return nil, fmt.Errorf("statedb: a pass keeps at most %d roots, not %d", maxKeep, len(end.Keep))
 	}
-	if keep != nil && !complete {
+	if end.Keep != nil && !complete {
 		return nil, errors.New("statedb: an incomplete pass keeps no roots")
 	}
-	cursor, err := next.MarshalBinary()
+	if end.Unfinished != nil && !complete {
+		return nil, errors.New("statedb: an incomplete pass names no unfinished kind")
+	}
+	if err := checkKinds(end.Unfinished); err != nil {
+		return nil, err
+	}
+	row, err := end.cursorRow(complete)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +172,7 @@ func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID,
 	defer s.actMu.RUnlock()
 	var owners []media.SourceID
 	err = s.write(ctx, "finish pass", s.db.Update, func(tx *bolttable.Tx) (ferr error) {
-		owners, ferr = s.finishPass(tx, src, pass, complete, keep, cursor)
+		owners, ferr = s.finishPass(tx, src, pass, complete, &end, row)
 		return ferr
 	})
 	if err != nil {
@@ -111,32 +181,108 @@ func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID,
 	return owners, nil
 }
 
-func (s *Store) finishPass(tx *bolttable.Tx, src media.SourceID, pass PassID, complete bool, keep []mediasource.NativeRef, cursor []byte) ([]media.SourceID, error) {
+// cursorRow is the row a replacing end stores, nil for any other end.
+func (end *PassEnd) cursorRow(complete bool) (*cursorRow, error) {
+	c := end.Cursor.replace
+	switch {
+	case c == nil:
+		return nil, nil
+	case !complete:
+		return nil, errors.New("statedb: an incomplete pass replaces no cursor")
+	case end.Unfinished != nil:
+		return nil, errors.New("statedb: a pass with an unfinished kind replaces no cursor")
+	case len(c.Kinds) == 0:
+		return nil, errors.New("statedb: a cursor is a checkpoint of at least one kind")
+	}
+	if err := checkKinds(c.Kinds); err != nil {
+		return nil, err
+	}
+	b, err := c.Cursor.MarshalBinary()
+	if err != nil {
+		return nil, err
+	}
+	return &cursorRow{Cursor: b, Instance: c.Instance, Kinds: c.Kinds}, nil
+}
+
+func (s *Store) finishPass(tx *bolttable.Tx, src media.SourceID, pass PassID, complete bool, end *PassEnd, cursor *cursorRow) ([]media.SourceID, error) {
 	p, err := s.openPass(tx.Read(), src, pass)
 	if err != nil {
 		return nil, err
 	}
-	if keep != nil && p.Roots != nil {
-		return nil, errors.New("statedb: a change batch keeps no roots")
+	if cerr := p.checkEnd(end, cursor); cerr != nil {
+		return nil, cerr
 	}
-	if _, err := s.t.passes.Delete(tx, src); err != nil {
+	if _, err = s.t.passes.Delete(tx, src); err != nil {
 		return nil, err
 	}
 	if complete {
-		if err := s.completePass(tx, src, &p, keep, cursor); err != nil {
-			return nil, err
+		finished := slices.DeleteFunc(slices.Clone(p.kinds()), func(k media.Kind) bool { return slices.Contains(end.Unfinished, k) })
+		if cerr := s.completePass(tx, src, &p, end.Keep, finished); cerr != nil {
+			return nil, cerr
 		}
+	}
+	switch {
+	case cursor != nil:
+		err = s.t.cursors.Put(tx, src, cursor)
+	case end.Cursor.invalidate:
+		_, err = s.t.cursors.Delete(tx, src)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return s.overlapOwners(tx.Read(), src)
 }
 
-func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, keep []mediasource.NativeRef, cursor []byte) error {
+// checkEnd refuses an end the pass cannot vouch for: a batch's keep or
+// unfinished kind, an unfinished kind outside the pass's kinds, and a
+// walk's cursor covering a kind the walk left out.
+func (p *passRow) checkEnd(end *PassEnd, cursor *cursorRow) error {
+	if p.Roots != nil {
+		if end.Keep != nil || end.Unfinished != nil {
+			return errors.New("statedb: a change batch keeps no roots and finishes every kind")
+		}
+		return nil
+	}
+	scope := p.kinds()
+	for _, k := range end.Unfinished {
+		if !slices.Contains(scope, k) {
+			return fmt.Errorf("statedb: unfinished kind %d is outside the pass's kinds", k)
+		}
+	}
+	if cursor != nil {
+		for _, k := range cursor.Kinds {
+			if !slices.Contains(scope, k) {
+				return fmt.Errorf("statedb: a walk leaving out kind %d keeps the cursor covering it", k)
+			}
+		}
+	}
+	return nil
+}
+
+// kinds are the kinds the pass covers: a batch's roots may be of any.
+func (p *passRow) kinds() []media.Kind {
+	if p.Kinds == nil {
+		return allKinds
+	}
+	return p.Kinds
+}
+
+func checkKinds(kinds []media.Kind) error {
+	for _, k := range kinds {
+		if k != media.Episode && k != media.Movie {
+			return fmt.Errorf("statedb: kind %d is neither episode nor movie", k)
+		}
+	}
+	return nil
+}
+
+func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, keep []mediasource.NativeRef, finished []media.Kind) error {
 	o := s.newObservation(tx, src, p.Pass)
 	kept := make(map[mediasource.NativeRef]bool, len(keep))
 	for _, r := range keep {
 		kept[r] = true
 	}
-	if err := o.retire(p, kept); err != nil {
+	if err := o.retire(p, kept, finished); err != nil {
 		return err
 	}
 	if err := o.expireOrphans(); err != nil {
@@ -145,31 +291,22 @@ func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, k
 	if err := o.settle(); err != nil {
 		return err
 	}
-	if err := s.t.cursors.Put(tx, src, &cursorRow{Cursor: cursor}); err != nil {
-		return err
-	}
-	if p.Roots != nil {
+	if p.Roots != nil || len(finished) == 0 {
 		return nil
 	}
-	ids, err := o.ownedOutside(kept)
+	ids, err := o.ownedOutside(kept, finished)
 	if err != nil {
 		return err
 	}
 	return s.enqueue(tx, ids, Scan)
 }
 
-// retire deletes every sighting and root record in the pass scope whose
-// stamp is not this pass, outside the kept roots, releasing each claim.
-func (o *observation) retire(p *passRow, kept map[mediasource.NativeRef]bool) error {
-	prefixes := [][]byte{appendText(nil, string(o.src))}
-	if p.Roots != nil {
-		prefixes = prefixes[:0]
-		for _, r := range p.Roots {
-			prefixes = append(prefixes, appendRootRef(nil, rootRef{Source: o.src, Root: r.ref()}))
-		}
-	}
+// retire deletes every sighting and root record in the pass scope, of a
+// whole pass's finished kinds, whose stamp is not this pass, outside the
+// kept roots, releasing each claim.
+func (o *observation) retire(p *passRow, kept map[mediasource.NativeRef]bool, finished []media.Kind) error {
 	var stale []itemRef
-	for _, prefix := range prefixes {
+	for _, prefix := range p.prefixes(o.src, finished) {
 		if err := o.s.t.stamps.Scan(o.r, bolttable.Range{Prefix: prefix}, func(ref itemRef, st *stampRow) (bool, error) {
 			if st.Pass != o.pass && !kept[ref.Root] {
 				stale = append(stale, ref)
@@ -185,6 +322,22 @@ func (o *observation) retire(p *passRow, kept map[mediasource.NativeRef]bool) er
 		}
 	}
 	return nil
+}
+
+// prefixes are the stamp key prefixes the pass retires under: a whole
+// pass's finished kinds, or a batch's roots.
+func (p *passRow) prefixes(src media.SourceID, finished []media.Kind) [][]byte {
+	var out [][]byte
+	if p.Roots == nil {
+		for _, k := range finished {
+			out = append(out, append(appendText(nil, string(src)), byte(k)))
+		}
+		return out
+	}
+	for _, r := range p.Roots {
+		out = append(out, appendRootRef(nil, rootRef{Source: src, Root: r.ref()}))
+	}
+	return out
 }
 
 func (o *observation) retireOne(ref itemRef) error {
@@ -230,30 +383,41 @@ func (o *observation) expireOrphans() error {
 	return nil
 }
 
-// ownedOutside lists src's instances with no item recorded under a kept
-// root.
-func (o *observation) ownedOutside(kept map[mediasource.NativeRef]bool) ([]InstanceID, error) {
+// ownedOutside lists src's instances with an item recorded under a root of
+// a finished kind and none under a kept root.
+func (o *observation) ownedOutside(kept map[mediasource.NativeRef]bool, finished []media.Kind) ([]InstanceID, error) {
 	var ids []InstanceID
 	err := o.s.t.instances.Scan(o.r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
 		if v.Owner != o.src {
 			return true, nil
 		}
-		for _, x := range v.Items {
-			if len(kept) == 0 {
-				break
-			}
-			rec, _, err := o.s.t.items.Get(o.r, x.k)
-			if err != nil {
-				return false, err
-			}
-			if kept[rec.Root.ref()] {
-				return true, nil
-			}
+		in, err := o.inFinished(v, kept, finished)
+		if in {
+			ids = append(ids, id)
 		}
-		ids = append(ids, id)
-		return true, nil
+		return err == nil, err
 	})
 	return ids, err
+}
+
+// inFinished reports whether v has an item under a root of a finished kind
+// and none under a kept root.
+func (o *observation) inFinished(v *instanceRow, kept map[mediasource.NativeRef]bool, finished []media.Kind) (bool, error) {
+	in := len(finished) == len(allKinds)
+	for _, x := range v.Items {
+		if len(kept) == 0 && in {
+			break
+		}
+		rec, _, err := o.s.t.items.Get(o.r, x.k)
+		if err != nil {
+			return false, err
+		}
+		if kept[rec.Root.ref()] {
+			return false, nil
+		}
+		in = in || slices.Contains(finished, media.Kind(rec.Root.Kind))
+	}
+	return in, nil
 }
 
 func (s *Store) overlapOwners(r *bolttable.ReadTx, src media.SourceID) ([]media.SourceID, error) {
@@ -268,10 +432,10 @@ func (s *Store) overlapOwners(r *bolttable.ReadTx, src media.SourceID) ([]media.
 	return owners, err
 }
 
-// SourceCursor returns the cursor src's last complete pass stored; false
-// when none.
-func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (mediasource.Cursor, bool, error) {
-	var c mediasource.Cursor
+// SourceCursor returns the cursor src's last replacing pass stored; false
+// when none, or when a pass invalidated it since.
+func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (StoredCursor, bool, error) {
+	var c StoredCursor
 	var found bool
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.cursors.Get(r, src)
@@ -279,10 +443,11 @@ func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (mediasour
 			return err
 		}
 		found = true
-		return c.UnmarshalBinary(row.Cursor)
+		c.Instance, c.Kinds = row.Instance, row.Kinds
+		return c.Cursor.UnmarshalBinary(row.Cursor)
 	})
 	if err != nil {
-		return mediasource.Cursor{}, false, err
+		return StoredCursor{}, false, err
 	}
 	return c, found, nil
 }

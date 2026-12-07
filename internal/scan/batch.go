@@ -27,7 +27,7 @@ const (
 // that did not fail moves it to the check's next, whatever each root did.
 // If Begin fails, the batch waits for the next tick. It answers what failed
 // the tick.
-func (l *loop) batch(ctx context.Context, set sources) error {
+func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) error {
 	now := time.Now()
 	roots, c, next, err := l.changed(ctx, set, now)
 	if err != nil {
@@ -54,7 +54,11 @@ func (l *loop) batch(ctx context.Context, set sources) error {
 		roots = appendNew(roots, ref)
 	}
 	l.s.status.Update(b.job, func(j *status.Job) { j.State, j.Total = status.Running, len(roots) })
-	o := b.run(bctx, set, roots, c)
+	cu := statedb.KeepCursor()
+	if l.haveCur {
+		cu = statedb.ReplaceCursor(c, probe.Instance, probe.Capabilities.CursorKinds())
+	}
+	o := b.run(bctx, set, roots, cu)
 	verdict := b.err
 	switch {
 	case o == status.Succeeded:
@@ -113,7 +117,7 @@ type batchRun struct {
 // aired order joins it with no probe and counts toward none, since the
 // source answered. A failed probe, a storage error or cancellation fails the
 // batch, which replays from c.
-func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c mediasource.Cursor) status.Outcome {
+func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c statedb.CursorUpdate) status.Outcome {
 	l, fails := b.l, 0
 	for i, ref := range roots {
 		err := l.rootPass(ctx, set, ref, c)
@@ -185,7 +189,7 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 
 // rootPass reads ref fresh as a pass scoped to it: observed when found,
 // retired by the completion when not.
-func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c mediasource.Cursor) error {
+func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c statedb.CursorUpdate) error {
 	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Roots: []mediasource.NativeRef{ref}})
 	if err != nil {
 		return err
@@ -198,7 +202,7 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 	}
 	if err == nil {
 		var owners []media.SourceID
-		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, c, nil); err == nil {
+		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, statedb.PassEnd{Cursor: c}); err == nil {
 			l.reconcileOverlap(owners)
 			return nil
 		}

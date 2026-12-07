@@ -54,7 +54,7 @@ func faultyStore(t *testing.T, err error) *Store {
 
 func putCursor(s *Store, src string) func(*bolttable.Tx) error {
 	return func(tx *bolttable.Tx) error {
-		return s.t.cursors.Put(tx, media.SourceID(src), &cursorRow{Cursor: []byte(src)})
+		return s.t.cursors.Put(tx, media.SourceID(src), &cursorRow{Cursor: []byte(src), Kinds: []media.Kind{media.Episode}})
 	}
 }
 

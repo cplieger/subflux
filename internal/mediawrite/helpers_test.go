@@ -182,7 +182,7 @@ func completePass(t *testing.T, s *statedb.Store, videos ...string) error {
 	if err := s.ObserveItems(t.Context(), "sonarr", p, showRoot, episodes(videos)); err != nil {
 		return err
 	}
-	_, err = s.FinishPass(t.Context(), "sonarr", p, true, mediasource.Cursor{}, nil)
+	_, err = s.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{})
 	return err
 }
 

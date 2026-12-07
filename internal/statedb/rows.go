@@ -162,10 +162,11 @@ type activationRow struct {
 
 func (*activationRow) check() error { return nil }
 
-// 0x02 passes: the open pass; Roots null is a whole-source pass, and any
-// list, [] included, a change batch.
+// 0x02 passes: the open pass; Roots null is a whole pass over Kinds, every
+// kind when Kinds is null, and any list, [] included, a change batch.
 type passRow struct {
 	Roots []nativeRefRow `json:"roots"`
+	Kinds []media.Kind   `json:"kinds"`
 	Pass  uint64         `json:"pass"`
 }
 
@@ -178,12 +179,20 @@ func (r *passRow) check() error {
 	return nil
 }
 
-// 0x03 cursors: mediasource.Cursor's MarshalBinary bytes.
+// 0x03 cursors: mediasource.Cursor's MarshalBinary bytes, the
+// Probe.Instance it was read from and the kinds it is a checkpoint of.
 type cursorRow struct {
-	Cursor []byte `json:"cursor"`
+	Cursor   []byte       `json:"cursor"`
+	Instance string       `json:"instance"`
+	Kinds    []media.Kind `json:"kinds"`
 }
 
-func (*cursorRow) check() error { return nil }
+func (r *cursorRow) check() error {
+	if len(r.Kinds) == 0 {
+		return fmt.Errorf("%w: a cursor of no kind", errRowEnum)
+	}
+	return nil
+}
 
 // 0x04 roots: mediasource.Root less Native, which the key holds, and
 // Evidence, which table 0x17 holds.

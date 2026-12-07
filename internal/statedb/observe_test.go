@@ -101,7 +101,7 @@ func observe(t *testing.T, s *Store, src media.SourceID, p PassID, root mediasou
 
 func finish(t *testing.T, s *Store, src media.SourceID, p PassID) []media.SourceID {
 	t.Helper()
-	owners, err := s.FinishPass(t.Context(), src, p, true, mediasource.Cursor{}, nil)
+	owners, err := s.FinishPass(t.Context(), src, p, true, PassEnd{})
 	if err != nil {
 		t.Fatalf("FinishPass(%s): %v", src, err)
 	}
@@ -245,7 +245,7 @@ func TestObserveRefusals(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr", "radarr")
 		p := wholePass(t, s, "radarr")
 		activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})
-		if _, err := s.FinishPass(t.Context(), "radarr", p, true, mediasource.Cursor{}, nil); !errors.Is(err, ErrSourceInactive) {
+		if _, err := s.FinishPass(t.Context(), "radarr", p, true, PassEnd{}); !errors.Is(err, ErrSourceInactive) {
 			t.Errorf("FinishPass(radarr): %v, want ErrSourceInactive", err)
 		}
 	})
