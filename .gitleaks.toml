@@ -35,6 +35,10 @@ useDefault = true
 #   on purpose: they feed placeholder keys and assert none reaches a log or a
 #   response. A test that cannot hold a fake secret cannot test redaction.
 #
+#   `internal/statedb/testdata/*.bolt` are store files a test wrote and a
+#   test opens. The auth secrets row in them holds random keys made for the
+#   fixture (`"failure_key":"<hex>"`), which no deployment ever used.
+#
 #   The two other paths are files this tree no longer has. The advisory
 #   full-history pass still reads every commit that held them, so their rows
 #   stay as long as that history exists. sections_providers.go was the old
@@ -50,10 +54,11 @@ useDefault = true
 # the planted PAT above: the rule-scoped form reports it and drops the
 # fixtures, while a blanket path allowlist reports neither.
 [[allowlists]]
-description = "generic-api-key over Go test fixtures and the old settings-schema files in history: identifier-shaped names, not credentials"
+description = "generic-api-key over Go test fixtures, statedb store fixtures and the old settings-schema files in history: identifier-shaped names, not credentials"
 targetRules = ["generic-api-key"]
 paths = [
   '''_test\.go$''',
+  '''(^|/)internal/statedb/testdata/[^/]+\.bolt$''',
   '''(^|/)internal/config/schema/sections_providers\.go$''',
   '''(^|/)internal/server/static-src/testdata/settings-[^/]+\.json$''',
 ]
