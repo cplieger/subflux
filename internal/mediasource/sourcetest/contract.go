@@ -361,9 +361,7 @@ func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cf
 		c.adapterTags(t, kind, cfg, tags)
 	}
 	if c.caps.Folders {
-		if got, err := c.set.Folders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
-			t.Errorf("Folders = %v %v, want %v", got, err, folders)
-		}
+		c.adapterFolders(t, kind, cfg, folders)
 	}
 	if _, err := c.set.Probe(ctx, contractID); err != nil {
 		t.Errorf("Probe = %v, want nil", err)
@@ -442,6 +440,16 @@ func (*contract) adapterTags(t *testing.T, kind mediasource.AdapterKind, cfg *me
 	}
 }
 
+func (*contract) adapterFolders(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config, folders []string) {
+	ad, err := kind.New(*cfg, mediasource.Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ad.Folders(t.Context()); err != nil || !slices.Equal(got, folders) {
+		t.Errorf("Folders = %v %v, want %v", got, err, folders)
+	}
+}
+
 func (c *contract) poster(t *testing.T, ref mediasource.NativeRef) {
 	body, _, _, err := c.set.Poster(t.Context(), contractID, ref)
 	if err != nil {
@@ -463,7 +471,6 @@ func (c *contract) unsupported(t *testing.T) {
 		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
 		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
 		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
-		"Folders": {func() error { _, err := c.set.Folders(ctx, contractID); return err }, c.caps.Folders},
 	}
 	for name, m := range calls {
 		if !m.has && cause(m.call()) != mediasource.Unsupported {

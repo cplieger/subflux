@@ -582,18 +582,13 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	return body, line(ctype, maxTitleBytes), true, nil
 }
 
-// Folders answers the folders the source's files live under, dropping
+// folders answers the folders the source's files live under, dropping
 // with one WARN any that breaks the path rule or is or holds the state
 // directory; Unsupported unless the probe declares Folders, Protocol past
 // maxFolders or when a folder holds one of the entry's Secret values,
-// whose WARN and error name only a count. A successful answer refreshes what MediaRoots reports for an
-// unmapped source unless a newer probe has since lost Folders.
-func (s *Set) Folders(ctx context.Context, id media.SourceID) ([]string, error) {
-	out, _, err := s.folders(ctx, id, false)
-	return out, err
-}
-
-// folders is Folders, also answering the Generation of the probe the read
+// whose WARN and error name only a count. A successful answer refreshes
+// what MediaRoots reports for an unmapped source unless a newer probe has
+// since lost Folders. It also answers the Generation of the probe the read
 // ran under, 0 when it ran under none; afterProbe marks a refresh a good
 // probe started.
 func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (out []string, gen uint64, err error) {
