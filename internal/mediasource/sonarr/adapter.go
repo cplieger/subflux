@@ -1,9 +1,12 @@
 package sonarr
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/arrapi/v3"
@@ -51,12 +54,14 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 	if err != nil {
 		return arr.Classify(err)
 	}
+	unverified := unverifiedBuild(p.Info())
 	for i := range series {
 		s := &series[i]
 		eps, err := p.EpisodesWithFiles(ctx, s.ID)
 		switch {
 		case err == nil:
-			if yerr := yield(a.root(s), items(s, eps)); yerr != nil {
+			r := a.root(s, unverified)
+			if yerr := yield(r, items(&r, s, eps)); yerr != nil {
 				return yerr
 			}
 		case ctx.Err() != nil || errors.As(err, new(*arrapi.ServerChangedError)):
@@ -92,7 +97,9 @@ func (a *Adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasou
 	if err != nil {
 		return mediasource.Root{}, nil, false, arr.Classify(err)
 	}
-	return a.root(&s), items(&s, eps), true, nil
+	r := a.root(&s, unverifiedBuild(p.Info()))
+	its := items(&r, &s, eps)
+	return r, its, true, nil
 }
 
 // Changes answers the series whose files changed since c (arr.Changes).
@@ -166,8 +173,55 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	return a.poster.Fetch(ctx, u, a.v.APIKey)
 }
 
-// root maps a series.
-func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
+// verifiedV5 is the newest Sonarr v5 build the fixtures pin, verified to
+// number every series by TVDB; raise it with each verified recording. How a
+// later build marks a TMDB-metadata series is not public:
+// https://forums.sonarr.tv/t/sonarr-v5-beta/41099 ("Still Coming").
+const verifiedV5 = "5.0.0.2941"
+
+// unverifiedBuild is the read's version when it is a v5 build not shown to
+// be at or below verifiedV5, else "". Every v4 (API v3) build numbers by
+// TVDB. Info.Version is the status answer's display text, which need not
+// parse; an empty one still marks the read unverified.
+func unverifiedBuild(info arrsonarr.Info) string {
+	if info.API == arrapi.APIv3 {
+		return ""
+	}
+	if order, ok := compareBuilds(info.Version, verifiedV5); ok && order <= 0 {
+		return ""
+	}
+	return cmp.Or(info.Version, "unknown version")
+}
+
+// compareBuilds compares two dotted numeric versions; ok is false when
+// either is not one.
+func compareBuilds(x, y string) (order int, ok bool) {
+	xs, ys := strings.Split(x, "."), strings.Split(y, ".")
+	for i := range max(len(xs), len(ys)) {
+		var xn, yn uint64
+		var err error
+		if i < len(xs) {
+			if xn, err = strconv.ParseUint(xs[i], 10, 64); err != nil {
+				return 0, false
+			}
+		}
+		if i < len(ys) {
+			if yn, err = strconv.ParseUint(ys[i], 10, 64); err != nil {
+				return 0, false
+			}
+		}
+		if c := cmp.Compare(xn, yn); c != 0 {
+			return c, true
+		}
+	}
+	return 0, true
+}
+
+// root maps a series read from a build that is unverified when non-empty:
+// TVDB for a series with a TVDB id on a verified build. On an unverified
+// one a series with a TMDB id is scheme_unknown, since such a build may
+// manage it by TMDB, and a TVDB-only series stays TVDB.
+func (a *Adapter) root(s *arrsonarr.Series, unverified string) mediasource.Root {
 	alts := make([]string, 0, len(s.AlternateTitles)+2)
 	for _, tr := range s.Translations {
 		if tr.Language.Name == "English" {
@@ -177,26 +231,43 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 	}
 	alts = append(append(alts, s.OriginalTitle), s.AlternateTitles...)
 	r := mediasource.Root{
-		Native:    mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
-		Title:     s.Title,
-		AltTitles: arr.AltTitles(s.Title, alts),
-		Link:      s.WebURL(a.v.LinkBase()),
-		Language:  arr.OriginalLang(s.Language),
-		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name, KeyOrder: s.Order.Official},
-		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},
-		Year:      max(s.Year, 0),
+		Native:     mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
+		Title:      s.Title,
+		AltTitles:  arr.AltTitles(s.Title, alts),
+		Link:       s.WebURL(a.v.LinkBase()),
+		Language:   arr.OriginalLang(s.Language),
+		Order:      mediasource.Order{ID: s.Order.Type, Label: s.Order.Name},
+		External:   media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},
+		Year:       max(s.Year, 0),
+		Unverified: unverified,
 	}
-	if r.External.TVDB != 0 {
+	tvdb, tmdb := r.External.TVDB != 0, r.External.TMDB != 0
+	switch {
+	case tvdb && (unverified == "" || !tmdb):
 		r.Scheme = media.TVDB
-	} else {
+	case unverified != "" && tmdb:
+		r.Unidentified = mediasource.ReasonSchemeUnknown
+	default:
 		r.Unidentified = mediasource.ReasonNoID
+	}
+	if r.Scheme == media.TVDB {
+		// Sonarr's season type is TVDB's season-type code, so it names the
+		// catalogue's order too.
+		r.Order.KeyOrder = s.Order.Official
+		if !s.Order.Official {
+			r.Order.Catalogue = s.Order.Type
+		}
 	}
 	return r
 }
 
+// placeholderTitle is Sonarr's title for an episode whose metadata has none
+// (NzbDrone.Core/Tv/RefreshEpisodeService.cs:86).
+const placeholderTitle = "TBA"
+
 // items maps every episode Sonarr lists, file or not, at its place in the
-// series' own order; the Set fills Numbering.
-func items(s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
+// series' own order, numbered in r's scheme; the Set fills Numbering.
+func items(r *mediasource.Root, s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
 	tags := make([]mediasource.TagRef, len(s.Tags))
 	for i, t := range s.Tags {
 		tags[i] = mediasource.TagRef(arr.Native(t))
@@ -208,11 +279,18 @@ func items(s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
 		it := mediasource.Item{
 			Native:          arr.Native(e.ID),
 			Title:           e.Title,
+			TitleUnknown:    e.Title == placeholderTitle,
 			AirDate:         e.AirDate,
-			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: e.Season, Episode: e.Number},
+			SeriesNumbering: media.Numbering{Scheme: r.Scheme, Season: e.Season, Episode: e.Number},
 			Absolute:        e.Absolute,
 			OriginalLang:    orig,
 			Tags:            tags,
+		}
+		if r.Scheme == media.TVDB {
+			it.SchemeEpisodeID = arr.External(e.TVDBID)
+		}
+		if e.FileID > 0 {
+			it.Variant = arr.Native(e.FileID)
 		}
 		if e.File != nil {
 			it.VideoPath, it.SceneName = e.File.Path, e.File.SceneName

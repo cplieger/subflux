@@ -150,7 +150,7 @@ func TestJoinCurrentMakesNoRequest(t *testing.T) {
 			r.sky.record(t, firefly)
 			return dvdQuery(t, r.sky, "sonarr", firefly)
 		}},
-		{name: "french titles with TBA", build: func(t *testing.T, r *rig) *mediasource.JoinQuery {
+		{name: "french titles unknown", build: func(t *testing.T, r *rig) *mediasource.JoinQuery {
 			r.sky.record(t, firefly)
 			return query("sonarr", firefly, dvdOrder, mustTag(t, "fr"), listed(r.sky.get(firefly, "fra", "dvd"), false))
 		}},

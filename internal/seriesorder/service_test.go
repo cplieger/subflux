@@ -327,17 +327,12 @@ func (r *rig) warnsOf(tvdb int) []string {
 	return out
 }
 
-// listed is an order answer as Sonarr lists it: its places and air dates,
-// Sonarr's placeholder for a null title, and absolute numbers only under the
-// aired order.
+// listed is an order answer as the Set sends it: its places and air dates,
+// no title for a null one, and absolute numbers only under the aired order.
 func listed(s skyhook.Show, aired bool) []mediasource.Listed {
 	out := make([]mediasource.Listed, len(s.Episodes))
 	for i, e := range s.Episodes {
-		title := e.Title
-		if title == "" {
-			title = placeholderTitle
-		}
-		out[i] = mediasource.Listed{AirDate: e.AirDate, Title: title, Season: e.Season, Episode: e.Number}
+		out[i] = mediasource.Listed{AirDate: e.AirDate, Title: e.Title, Season: e.Season, Episode: e.Number}
 		if aired {
 			out[i].Absolute = e.Absolute
 		}

@@ -8,10 +8,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// placeholderTitle is Sonarr's title for one SkyHook leaves null
-// (NzbDrone.Core/Tv/RefreshEpisodeService.cs:86), agreeing with an absent one.
-const placeholderTitle = "TBA"
-
 type place struct{ season, episode int }
 
 // listing is a JoinQuery prepared for agrees' checks.
@@ -105,7 +101,7 @@ func (l *listing) index(r *mediasource.SeriesEvidence) readingIndex {
 func (ix *readingIndex) dateOK(listed, held string) bool { return ix.noDates || listed == held }
 
 // titleOK is check 3: the title set holds the listed title, or none while
-// the source lists Sonarr's placeholder.
+// the source lists no title.
 func (ix *readingIndex) titleOK(id uint64, listed string) bool {
 	ts := ix.titles.Titles
 	i, found := slices.BinarySearchFunc(ts, id, func(t mediasource.EpisodeTitle, id uint64) int {
@@ -120,7 +116,7 @@ func (ix *readingIndex) titleOK(id uint64, listed string) bool {
 	if found {
 		return ts[i].Title == listed
 	}
-	return listed == placeholderTitle
+	return listed == ""
 }
 
 // agrees is the three agreement checks for one listed episode.
