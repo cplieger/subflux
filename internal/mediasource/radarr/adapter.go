@@ -34,17 +34,29 @@ func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
 
 // Items reads the movie list once and yields one root per movie. One read
 // covers every movie, so the adapter itself never calls unread; the Set
-// does, for a movie breaking a per-root rule.
+// does, for a movie breaking a per-root rule. A completed walk logs how many
+// movies have no TMDB id when that count changes.
 func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, _ mediasource.Unread) error {
 	movies, err := a.c.Movies(ctx)
 	if err != nil {
 		return arr.Classify(err)
 	}
+	var noID int64
 	for i := range movies {
 		r, it := a.movie(&movies[i])
+		if r.Scheme == media.None {
+			noID++
+		}
 		if err := yield(r, []mediasource.Item{it}); err != nil {
 			return err
 		}
+	}
+	switch prev := a.noID.Swap(noID); {
+	case prev == noID:
+	case noID > 0:
+		a.log.Warn("movies with no TMDB id are left unidentified", "count", noID)
+	default:
+		a.log.Info("movies with no TMDB id are left unidentified", "count", noID)
 	}
 	return nil
 }
@@ -137,7 +149,9 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	return a.poster.Fetch(ctx, u, a.v.APIKey)
 }
 
-// movie maps a movie to its root and its one item.
+// movie maps a movie to its root and its one item. Radarr identifies a
+// movie by its TMDB id, so a movie without one has no id subflux keys by,
+// even when it carries an IMDb id.
 func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item) {
 	native := arr.Native(m.ID)
 	ids := media.ExternalIDs{TMDB: arr.External(m.IDs.TMDB), IMDb: arr.IMDb(m.IDs.IMDb)}
@@ -160,6 +174,9 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 	}
 	if m.File != nil {
 		it.VideoPath, it.SceneName = m.File.Path, m.File.SceneName
+		if m.File.ID > 0 {
+			it.Variant = arr.Native(m.File.ID)
+		}
 		it.AudioLangs = arr.AudioLangs(m.File.MediaInfo)
 	}
 	return r, it
