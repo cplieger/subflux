@@ -142,15 +142,14 @@ func (s *Store) openPass(r *bolttable.ReadTx, src media.SourceID, pass PassID) (
 	return p, nil
 }
 
-// FinishPass closes src's open pass and returns the distinct owners all of
-// src's overlap rows name. Incomplete, it retires nothing. Complete, in one
-// write, it retires what in scope the pass did not stamp, except under a
-// root in end.Keep or of a kind in end.Unfinished, after a whole pass
-// queues Scan work for src's other instances of the finished kinds, and
-// expires instances ownerless for more than 30 days. Either way it applies
-// end.Cursor. It refuses, writing nothing, a keep or an unfinished kind for
-// a batch or an incomplete pass, an unfinished kind outside the scope, a
-// keep past 32 roots, and a replaced cursor the pass cannot vouch for.
+// FinishPass closes src's open pass and returns the owners src's overlap
+// rows name. Incomplete, it retires nothing. Complete, in one write, it
+// retires what in scope the pass did not stamp, bar roots in end.Keep and
+// kinds in end.Unfinished, a whole pass queues Scan work for src's other
+// instances of the finished kinds, and instances ownerless over 30 days
+// expire. Either way it applies end.Cursor. It refuses, writing nothing, a
+// keep or unfinished kind for a batch or incomplete pass, an unfinished kind
+// outside the scope, over 32 keeps, and a replaced cursor it cannot vouch for.
 func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID, complete bool, end PassEnd) ([]media.SourceID, error) {
 	if len(end.Keep) > maxKeep {
 		return nil, fmt.Errorf("statedb: a pass keeps at most %d roots, not %d", maxKeep, len(end.Keep))

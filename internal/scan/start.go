@@ -28,11 +28,10 @@ var ErrScanCapacity = errors.New("scan: too many queued requests for this source
 // it with the next pass of its scope. In order: a keyed request already
 // recorded returns its job, whatever has happened to its source since; an
 // unknown source is a *SourceError with UnknownSource, a root of a kind the
-// probed source does not serve Unsupported (before a good probe the root's
-// read answers for it); then, under the source's admission
-// lock: ErrScanCapacity, writing nothing; Begin, whose replay of a racing
-// duplicate returns that job unqueued and whose error queues nothing; and
-// the insertion. status's errors pass through.
+// probed source does not serve Unsupported; then, under the source's
+// admission lock: ErrScanCapacity, writing nothing; Begin, whose replay of a
+// racing duplicate returns that job unqueued and whose error queues nothing;
+// and the insertion. status's errors pass through.
 func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
 	if r.Key != nil {
 		if j, ok, err := s.status.Keyed(ctx, r.Owner, *r.Key); err != nil || ok {

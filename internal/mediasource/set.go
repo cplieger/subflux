@@ -40,8 +40,8 @@ type Adapter interface {
 // Unread is Items' report of what a walk could not read. Root names one
 // root it lists but cannot read or must refuse; Kind names a kind whose
 // enumeration failed before it listed every root, so no root of that kind
-// may be taken for gone. The walk goes on when either returns nil; a
-// non-nil return ends it with that error.
+// may be taken for gone. Both must be non-nil. The walk goes on when
+// either returns nil; a non-nil return ends it with that error.
 type Unread struct {
 	Root func(NativeRef, *SourceError) error
 	Kind func(media.Kind, *SourceError) error
@@ -248,7 +248,7 @@ func answered(err error) bool {
 // not serve or a join's store failure fails the call. The walk ends with
 // the error of the walkFailBudget-th consecutive unread root the source
 // failed, or of the unread root past maxUnreadRoots. The caller's yield or
-// unread error comes back unwrapped. Both unread functions must be non-nil.
+// unread error comes back unwrapped.
 func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, yield func(Root, []Item) error, unread Unread) error {
 	a, err := s.call(ctx, id, "Items", nil)
 	if err != nil {
@@ -452,12 +452,12 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 }
 
 // Confirm reads with Root each of refs, the roots a complete walk of their
-// ListBestEffort kinds did not list (decision 11): a found root is
-// yielded, an absent one passes, so the caller may retire it, and one the
-// source could not answer goes to unread under Items' bounds, unreadSoFar
-// being the roots the walk already reported. A ref of a kind the source
-// does not serve best effort fails the call. The caller's yield or unread
-// error comes back unwrapped.
+// ListBestEffort kinds did not list: a found root is yielded, an absent
+// one passes, so the caller may retire it, and one the source could not
+// answer goes to unread under Items' bounds, unreadSoFar being the roots
+// the walk already reported. A ref of a kind the source does not serve
+// best effort fails the call. The caller's yield or unread error comes
+// back unwrapped.
 func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, unreadSoFar int, yield func(Root, []Item) error, unread func(NativeRef, *SourceError) error) error {
 	a, err := s.call(ctx, id, "Root", nil)
 	if err != nil {

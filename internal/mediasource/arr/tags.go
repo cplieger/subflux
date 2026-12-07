@@ -22,7 +22,7 @@ func External(id int) uint64 {
 
 // ID is the arr id ref names under kind. Another kind, or an id that is not
 // a positive canonical decimal, is Protocol: no arr root has it, and an
-// absent answer would read as a deletion (design 3.3).
+// absent answer would read as a deletion.
 func ID(ref mediasource.NativeRef, kind media.Kind) (int, error) {
 	id, err := strconv.Atoi(string(ref.ID))
 	if ref.Kind != kind || err != nil || id < 1 || Native(id) != ref.ID {

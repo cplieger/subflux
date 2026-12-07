@@ -11,11 +11,11 @@ import (
 )
 
 // Fingerprints are an entry's two HMAC-SHA-256 digests, compared across a
-// restart to see an edit made while subflux was stopped (design 3.2
-// decision 8). Connection covers the connection fields, Secrets included;
-// Entry covers the type, every field that selects what is read, the path
-// mappings and the exclude tags. Display-only fields are in neither. The
-// key is the store's, so a stored digest reveals no secret.
+// restart to see an edit made while subflux was stopped. Connection covers
+// the connection fields, Secrets included; Entry covers the type, every
+// field that selects what is read, the path mappings and the exclude tags.
+// Display-only fields are in neither. The key is the store's, so a stored
+// digest reveals no secret.
 type Fingerprints struct{ Connection, Entry [32]byte }
 
 // EntryFingerprints answers cfg's Fingerprints under key, by the marks of
@@ -50,7 +50,7 @@ func EntryFingerprints(kinds []AdapterKind, cfg *Config, key []byte) Fingerprint
 		writeText(entry, m.From)
 		writeText(entry, m.To)
 	}
-	// nil, absent, and an explicit empty list are two values (decision 10).
+	// nil, absent, and an explicit empty list are two values.
 	if cfg.ExcludeTags == nil {
 		writeUint(entry, 0)
 	} else {
