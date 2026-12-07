@@ -390,3 +390,31 @@ func TestOlderScopeReads(t *testing.T) {
 	rec, _, _ = holderOf(t, s, k)
 	beginDeliver(t, s, pendingDeliver(t, InstanceID(rec.Inst), managedName, 1, k))
 }
+
+// A file whose lower-numbered episode is still an older-scope row while the
+// open walk has observed its higher-numbered one is a refresh target, and
+// only the current item counts toward the root's coverage.
+func TestPartlyReobservedFile(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	reconcile(t, s, "sonarr", prints(1, 1))
+	x := series("x", 300)
+	const path = "/tv/X/e1e2.mkv"
+	passOver(t, s, "sonarr", report{x, []mediasource.Item{episode("e1", 1, 1, path), episode("e2", 1, 2, path)}})
+	bump(t, s, "sonarr")
+	w := wholePass(t, s, "sonarr")
+	observe(t, s, "sonarr", w, x, episode("e2", 1, 2, path))
+	root := epKey(t, 300, 1, 2).Root()
+	ts, err := s.RootTargets(t.Context(), root)
+	if err != nil || len(ts) != 1 || !slices.Equal(ts[0].VideoPaths, []string{path}) {
+		t.Errorf("RootTargets = %+v (%v), want the file through its current item", ts, err)
+	}
+	row, found, err := s.Root(t.Context(), root)
+	if err != nil || !found || len(row.Counts) == 0 {
+		t.Fatalf("Root = %+v %v (%v), want the root with counts", row, found, err)
+	}
+	for _, c := range row.Counts {
+		if c.Items != 1 {
+			t.Errorf("%s counts %d items, want only the current one", c.Target, c.Items)
+		}
+	}
+}

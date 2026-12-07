@@ -420,7 +420,6 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			if id == 0 || seen[id] {
 				return true, nil
 			}
-			seen[id] = true
 			inst, held, err := s.t.instances.Get(r, id)
 			switch {
 			case err != nil:
@@ -428,13 +427,17 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			case !held:
 				return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, id)
 			case inst.Owner == "":
+				seen[id] = true
 				return true, nil
 			}
-			cur, err := s.current(r, k, v)
-			if cur {
-				out = addTarget(out, RootTarget{Source: v.Source, Root: v.Root.ref()}, inst.VideoPath)
+			// An instance is marked seen only through a current item, since
+			// another of its items may be the one the open walk reobserved.
+			if cur, err := s.current(r, k, v); err != nil || !cur {
+				return err == nil, err
 			}
-			return err == nil, err
+			seen[id] = true
+			out = addTarget(out, RootTarget{Source: v.Source, Root: v.Root.ref()}, inst.VideoPath)
+			return true, nil
 		})
 	})
 	if err != nil {
