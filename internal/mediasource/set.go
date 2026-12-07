@@ -234,8 +234,12 @@ func mapFailure(ctx context.Context, a *answer, err error) error {
 
 // answered reports whether err is the source's own classified answer, which
 // a deadline passing after it must not replace: a rescan the source may have
-// run is never sent again.
+// run is never sent again, even when its reply was the part cut by the
+// deadline.
 func answered(err error) bool {
+	if errors.Is(err, ErrRescanOutcomeUnknown) {
+		return true
+	}
 	var se *SourceError
 	return errors.As(err, &se) && se != nil && se.Cause != 0 && !errors.Is(err, context.DeadlineExceeded)
 }

@@ -87,6 +87,7 @@ func TestAnswerAtDeadlineKept(t *testing.T) {
 			kept   bool
 		}{
 			{"outcome unknown", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%w: HTTP 201", mediasource.ErrRescanOutcomeUnknown)}, true},
+			{"outcome unknown past the deadline", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%w: %w", mediasource.ErrRescanOutcomeUnknown, context.DeadlineExceeded)}, true},
 			{"unauthorized", &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errDown}, true},
 			{"no cause", &mediasource.SourceError{Err: errDown}, false},
 		}

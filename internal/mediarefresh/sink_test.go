@@ -291,6 +291,58 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 	})
 }
 
+// replyLost is a transport whose command POSTs reach the server, whose
+// reply is then lost until the caller's deadline passes.
+type replyLost struct {
+	next  http.RoundTripper
+	mu    sync.Mutex
+	posts int
+}
+
+func (rt *replyLost) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := rt.next.RoundTrip(r)
+	if err != nil || r.Method != http.MethodPost {
+		return resp, err
+	}
+	_ = resp.Body.Close()
+	rt.mu.Lock()
+	rt.posts++
+	rt.mu.Unlock()
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+func TestRescanReplyPastDeadlineIsNotResent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		srv := arrtest.Load(t, sonarrDir)
+		srv.Handle("/api/v5/command", func(w http.ResponseWriter, _ *http.Request) {
+			srv.Write(w, http.StatusCreated, []byte(`{"id":7}`))
+		})
+		rt := &replyLost{next: srv.Client().Transport}
+		cfg := arrtest.Config(t, "Sonarr", "http://sonarr.test", "")
+		cfg.ID = srcA
+		set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: &http.Client{Transport: rt}, Logger: slog.New(slog.DiscardHandler)}, sourcetest.OwnPlaces{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.r.ReloadSources(set, mediarefresh.Position{}, nil)
+		sh := show{native: "2188", tvdb: 78874, episodes: []int{1}}
+		r.list(srcA, sh)
+		after(settle)
+		r.deliver(r.ep(srcA, sh.tvdb, 1))
+		after(30 * time.Minute)
+		rt.mu.Lock()
+		defer rt.mu.Unlock()
+		if rt.posts != 1 {
+			t.Errorf("%d rescan POSTs, want 1: the source received the first, so it is never sent again", rt.posts)
+		}
+		if n := warnsWith(r.logs, "not sent again", "root=2188"); n != 1 {
+			t.Errorf("%d WARNs name root 2188 as not sent again, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
+		}
+	})
+}
+
 func TestRescanTimeoutIsTransient(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, srcA)
