@@ -132,10 +132,17 @@ func (r *rig) open() {
 	}
 }
 
-// close stops the writer and closes the store.
+// close stops the writer and closes the store once, so the cleanup after a
+// reopen that failed never waits on the closed writer again.
 func (r *rig) close() {
-	r.stopWriter()
-	_ = r.db.Close()
+	if r.stopWriter != nil {
+		r.stopWriter()
+		r.stopWriter = nil
+	}
+	if r.db != nil {
+		_ = r.db.Close()
+		r.db = nil
+	}
 }
 
 // reopen restarts the rig's process state over its store and media: a new
