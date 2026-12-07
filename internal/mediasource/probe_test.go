@@ -431,7 +431,7 @@ func TestEveryAnswerCountsTowardRecovery(t *testing.T) {
 				if err := unread.Root(series("1"), &mediasource.SourceError{Cause: mediasource.Unauthorized}); err != nil {
 					return err
 				}
-				return yield(mediasource.Root{Native: series("2"), Title: "T 2"}, nil)
+				return yield(mediasource.Root{Native: series("2"), Title: "T 2", Unidentified: mediasource.ReasonNoID}, nil)
 			}
 			set, _ := oneSet(t, s, mediasource.Config{})
 			synctest.Wait()

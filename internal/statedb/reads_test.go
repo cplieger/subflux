@@ -18,6 +18,7 @@ func movie(id string, tmdb uint64) mediasource.Root {
 		Native:   mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Movie},
 		Title:    "Movie " + id,
 		External: media.ExternalIDs{TMDB: tmdb},
+		Scheme:   media.TMDB,
 	}
 }
 

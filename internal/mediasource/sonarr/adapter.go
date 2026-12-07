@@ -176,16 +176,22 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 		}
 	}
 	alts = append(append(alts, s.OriginalTitle), s.AlternateTitles...)
-	return mediasource.Root{
+	r := mediasource.Root{
 		Native:    mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
 		Title:     s.Title,
 		AltTitles: arr.AltTitles(s.Title, alts),
 		Link:      s.WebURL(a.v.LinkBase()),
 		Language:  arr.OriginalLang(s.Language),
-		Order:     mediasource.Order{Type: s.Order.Type, Name: s.Order.Name, Aired: s.Order.Official},
+		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name, KeyOrder: s.Order.Official},
 		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},
 		Year:      max(s.Year, 0),
 	}
+	if r.External.TVDB != 0 {
+		r.Scheme = media.TVDB
+	} else {
+		r.Unidentified = mediasource.ReasonNoID
+	}
+	return r
 }
 
 // items maps every episode Sonarr lists, file or not, at its place in the

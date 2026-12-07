@@ -441,7 +441,7 @@ func advance(d time.Duration) {
 func movieRoot(n int) sourcetest.LibRoot {
 	id := mediasource.NativeID(fmt.Sprint(n))
 	return sourcetest.LibRoot{
-		Root:  mediasource.Root{Native: movieRef(n), Title: fmt.Sprintf("Movie %d", n), External: media.ExternalIDs{TMDB: uint64(n)}},
+		Root:  mediasource.Root{Native: movieRef(n), Title: fmt.Sprintf("Movie %d", n), External: media.ExternalIDs{TMDB: uint64(n)}, Scheme: media.TMDB},
 		Items: []mediasource.Item{{Native: id, VideoPath: fmt.Sprintf("/movies/%d.mkv", n), External: media.ExternalIDs{TMDB: uint64(n)}}},
 	}
 }

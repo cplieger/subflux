@@ -357,8 +357,8 @@ func query(src string, tvdb int, order mediasource.Order, lang language.Tag, eps
 }
 
 var (
-	dvdOrder    = mediasource.Order{Type: "dvd", Name: "DVD Order"}
-	airedSeries = mediasource.Order{Type: airedOrder, Name: "Aired Order", Aired: true}
+	dvdOrder    = mediasource.Order{ID: "dvd", Label: "DVD Order"}
+	airedSeries = mediasource.Order{ID: airedOrder, Label: "Aired Order", KeyOrder: true}
 )
 
 func ep(id uint64, season, number int, date, title string) skyhook.Episode {

@@ -18,7 +18,7 @@ func episodes(titles []string, year int, numbers ...media.Numbering) *subject {
 		s.series.Items = append(s.series.Items, mediasource.Item{Numbering: n, SeriesNumbering: n})
 		s.index = append(s.index, i)
 	}
-	s.series.Order = mediasource.Order{Aired: true}
+	s.series.Order = mediasource.Order{KeyOrder: true}
 	return s
 }
 

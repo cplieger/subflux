@@ -351,17 +351,20 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 	amelie := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "194", Kind: media.Movie}, Title: "Amélie",
 		External: media.ExternalIDs{TMDB: 194}, Year: 2001,
+		Scheme: media.TMDB,
 	}
 	amelieFilm := mediasource.Item{Native: "m1", Title: "Amélie", VideoPath: filepath.Join("Amelie (2001)", "Amelie.2001.1080p.BluRay.x264-GRP.mkv"), SceneName: "Amelie.2001.1080p.BluRay.x264-GRP"}
 	scream := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "646385", Kind: media.Movie}, Title: "Scream",
 		External: media.ExternalIDs{TMDB: 646385}, Year: 2022,
+		Scheme: media.TMDB,
 	}
 	screamFilm := mediasource.Item{Native: "m2", Title: "Scream", VideoPath: filepath.Join("Scream (2022)", "Scream.2022.1080p.WEB-DL.x264-GRP.mkv"), SceneName: "Scream.2022.1080p.WEB-DL.x264-GRP"}
 	series := func(id, title string) mediasource.Root {
 		return mediasource.Root{
 			Native: mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode}, Title: title,
-			External: media.ExternalIDs{TVDB: 7000}, Year: 1965, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+			External: media.ExternalIDs{TVDB: 7000}, Year: 1965, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+			Scheme: media.TVDB,
 		}
 	}
 	titled := func(token, title, release string, year int) provider.Candidate {

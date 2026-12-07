@@ -64,7 +64,7 @@ type series struct {
 func firefly14(dvd bool) series {
 	s := series{root: firefly, name: "Firefly", season: 1}
 	if !dvd {
-		s.root.Order = mediasource.Order{Type: "official", Name: "Aired", Aired: true}
+		s.root.Order = mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true}
 	}
 	for i, e := range fireflySeason {
 		s.titles = append(s.titles, e.title)
@@ -195,7 +195,8 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 	sixDVD := series{
 		root: mediasource.Root{
 			Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Six",
-			External: media.ExternalIDs{TVDB: 74}, Year: 2020, Order: mediasource.Order{Type: "dvd", Name: "DVD Order"},
+			External: media.ExternalIDs{TVDB: 74}, Year: 2020, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"},
+			Scheme: media.TVDB,
 		},
 		name: "Six", season: 1, titles: greek, own: []int{2, 3, 1, 4, 5, 6}, other: []int{2, 3, 1, 4, 5, 6},
 	}
@@ -270,7 +271,8 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 // futurama is Futurama's root, its second season (TVDB 73871) aired:
 var futurama = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "73871", Kind: media.Episode}, Title: "Futurama",
-	External: media.ExternalIDs{TVDB: 73871}, Year: 1999, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TVDB: 73871}, Year: 1999, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+	Scheme: media.TVDB,
 }
 
 var futuramaSeason2 = []string{
@@ -561,7 +563,8 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 // series testdata's recorded pilot ZIP answers for.
 var breakingBad = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "81189", Kind: media.Episode}, Title: "Breaking Bad",
-	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+	Scheme: media.TVDB,
 }
 
 // breakingBadSeason1 is its first season's 7 episodes, which no order of

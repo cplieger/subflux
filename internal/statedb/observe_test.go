@@ -45,6 +45,7 @@ func series(id string, tvdb uint64) mediasource.Root {
 		Native:   mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode},
 		Title:    "Series " + id,
 		External: media.ExternalIDs{TVDB: tvdb},
+		Scheme:   media.TVDB,
 	}
 }
 
@@ -209,8 +210,8 @@ func TestObserveRefusals(t *testing.T) {
 		{name: "relative path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "tv/e1.mkv")}},
 		{name: "unclean path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/../e1.mkv")}},
 		{name: "trailing slash", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/e1/")}},
-		{name: "root of no kind", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{ID: "1"}}, items: nil},
-		{name: "root with no id", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{Kind: media.Episode}}, items: nil},
+		{name: "root of no kind", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{ID: "1"}, Unidentified: mediasource.ReasonNoID}, items: nil},
+		{name: "root with no id", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{Kind: media.Episode}, Unidentified: mediasource.ReasonNoID}, items: nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,19 +340,25 @@ func TestItemOwnerlessOrAbsentFalse(t *testing.T) {
 	}
 }
 
-func TestMovieKeyFallsBackToRootIDs(t *testing.T) {
+func TestMovieKeysByItsRootScheme(t *testing.T) {
 	s, _ := newLibrary(t, "radarr")
-	root := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}}
+	byTMDB := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603, IMDb: 133093}, Scheme: media.TMDB}
+	byIMDb := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Movie}, Title: "Other", External: media.ExternalIDs{TMDB: 605, IMDb: 234215}, Scheme: media.IMDb}
 	own := mediasource.Item{Native: "m1", VideoPath: "/movies/a.mkv", External: media.ExternalIDs{TMDB: 604}}
-	inherited := mediasource.Item{Native: "m2", VideoPath: "/movies/b.mkv", External: media.ExternalIDs{IMDb: 133093}}
-	passOver(t, s, "radarr", report{root, []mediasource.Item{own, inherited}})
+	other := mediasource.Item{Native: "m2", VideoPath: "/movies/b.mkv"}
+	passOver(t, s, "radarr", report{byTMDB, []mediasource.Item{own}}, report{byIMDb, []mediasource.Item{other}})
 	for _, tc := range []struct {
 		key  string
 		item mediasource.NativeID
-	}{{"tmdb-604", "m1"}, {"tmdb-603", "m2"}} {
+	}{{"tmdb-603", "m1"}, {"tt0234215", "m2"}} {
 		rec, found := getRow(t, s, s.t.items, mustKey(t, tc.key))
 		if !found || rec.Item != tc.item {
 			t.Errorf("%s: record %+v found %v, want item %s", tc.key, rec, found, tc.item)
+		}
+	}
+	for _, key := range []string{"tmdb-604", "tmdb-605", "tt0133093"} {
+		if rec, found := getRow(t, s, s.t.items, mustKey(t, key)); found {
+			t.Errorf("%s: record %+v, want none: a movie keys by its root's scheme alone", key, rec)
 		}
 	}
 }

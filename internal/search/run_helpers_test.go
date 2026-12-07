@@ -247,13 +247,15 @@ func parsePolicy(t *testing.T, text string) language.Policy {
 // show is a series root of the rig, in the aired order.
 var show = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show",
-	External: media.ExternalIDs{TVDB: 121361}, Year: 2020, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TVDB: 121361}, Year: 2020, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+	Scheme: media.TVDB,
 }
 
 // film is a movie root of the rig.
 var film = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune",
 	External: media.ExternalIDs{TMDB: 438631}, Year: 2021,
+	Scheme: media.TMDB,
 }
 
 // episode is show's episode S01En at its video in the rig, show's order

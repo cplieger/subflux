@@ -34,6 +34,9 @@ type Root struct {
 	// Link is the root's page in the source's web UI, under public_url, else
 	// url: an absolute http or https URL, or "".
 	Link string
+	// Unverified is the app version of the read that supplied this root when
+	// that version is newer than the adapter has verified, else "".
+	Unverified string
 	// Language is the series' metadata language, zero when the source reports
 	// none; the aired join asks SkyHook in it.
 	Language language.Tag
@@ -42,15 +45,48 @@ type Root struct {
 	External media.ExternalIDs
 	// Year is the series' or movie's year, 0 when the source gives none.
 	Year int
+	// Scheme is the external id scheme the source identifies this root by,
+	// the metadata it manages the root under; External holds a valid id for
+	// it. An app that still names the scheme but lost the id declares None.
+	Scheme media.Scheme
+	// Unidentified says why Scheme is None, in the adapter's own knowledge:
+	// ReasonNoID or ReasonSchemeUnknown. The Set refuses Scheme None with
+	// Unidentified empty, and Unidentified set under another Scheme.
+	Unidentified Reason
 }
 
-// Order is a series' episode order as its source names it; a movie's is
-// zero. Name is "" while the source names none, and Aired means the order's
-// numbers are TVDB's aired order.
+// Order is the order a source lists a series' episodes in; a movie's is
+// the zero Order and is never read.
 type Order struct {
-	Type, Name string
-	Aired      bool
+	// ID is the adapter's opaque code for the order, "" when the source
+	// names none; Label is the source's display label, "" when none.
+	ID, Label string
+	// Catalogue names the order in Root.Scheme's catalogue, in the
+	// catalogue's own vocabulary (a TVDB season type); "" when KeyOrder is
+	// true or the adapter cannot name it.
+	Catalogue string
+	// KeyOrder means the numbers are in Root.Scheme's key order.
+	KeyOrder bool
 }
+
+// Reason says why an item has zero Numbering.
+type Reason uint8
+
+const (
+	// ReasonNone means the item is keyed, or the store decides.
+	ReasonNone Reason = iota
+	// ReasonNoID means the app gives no id subflux keys by.
+	ReasonNoID
+	// ReasonSchemeUnknown means the app gives ids but not whose numbers it uses.
+	ReasonSchemeUnknown
+	// ReasonNoNumber means the episode is listed with no season or episode.
+	ReasonNoNumber
+	// ReasonOrderUnknown means no catalogue can place the series' order.
+	ReasonOrderUnknown
+	// ReasonNotInCatalogue means the catalogue knows the order but cannot place
+	// this episode.
+	ReasonNotInCatalogue
+)
 
 // Item is one episode or movie of a Root, whose kind it shares.
 type Item struct {
@@ -58,22 +94,37 @@ type Item struct {
 	AudioLangs []language.Tag
 	Tags       []TagRef
 	Native     NativeID
-	Title      string
+	// Variant is the app's own stable id for this file of the native item,
+	// "" when the app has none; Native and Variant are unique within a root.
+	Variant NativeID
+	// Title is the app's text, kept for display even when TitleUnknown.
+	Title string
 	// AirDate is YYYY-MM-DD as the source lists it; "" while unaired.
 	AirDate              string
 	VideoPath, SceneName string
 	OriginalLang         language.Tag
 	External             media.ExternalIDs
-	// Numbering is the episode's place in TVDB's aired order, the one its key
-	// is chosen by; the Set sets it from the aired join, overwriting any
-	// adapter's value.
+	// Numbering is the key's, in Root.Scheme's key order; the Set sets it,
+	// overwriting any adapter's value.
 	Numbering media.Numbering
-	// SeriesNumbering is the episode's place in Root.Order, as the source
-	// lists and names it; it equals Numbering under the aired order.
+	// SeriesNumbering is the episode's place in Root.Order as the source
+	// lists it; its Scheme is Root.Scheme.
 	SeriesNumbering media.Numbering
+	// SchemeEpisodeID is the episode's own id in Root.Scheme when the source
+	// gives it, else 0.
+	SchemeEpisodeID uint64
 	// Absolute is the aired absolute number, 0 when none: the source's own
-	// under the aired order, the join's under any other.
+	// under the key order, the join's under any other.
 	Absolute int
+	// Unidentified is set by the Set alone: why it gave the item zero
+	// Numbering.
+	Unidentified Reason
+	// TitleUnknown marks a title the app uses as a placeholder (Sonarr's
+	// "TBA"), which the join reads as missing.
+	TitleUnknown bool
+	// Unplaced marks an episode listed with no season or episode number at
+	// all, as zero is a legal season and number.
+	Unplaced bool
 	// Excluded is set by the Set alone, from the source's exclude tags.
 	Excluded bool
 }

@@ -7,7 +7,7 @@ package media
 // unknown, an episode number ValidEpisodeNumber refuses, or a movie with a
 // season or episode.
 func Choose(kind Kind, ids ExternalIDs, n Numbering) (Key, bool) {
-	id, ok := ids.of(n.Scheme)
+	id, ok := ids.Of(n.Scheme)
 	if !ok {
 		return Key{}, false
 	}
@@ -27,7 +27,9 @@ func Choose(kind Kind, ids ExternalIDs, n Numbering) (Key, bool) {
 	return Key{}, false
 }
 
-func (e ExternalIDs) of(s Scheme) (uint64, bool) {
+// Of is e's id for s, false when s is None or the id is unknown or refused
+// by ValidExternalID.
+func (e ExternalIDs) Of(s Scheme) (uint64, bool) {
 	var id uint64
 	switch s {
 	case TVDB:

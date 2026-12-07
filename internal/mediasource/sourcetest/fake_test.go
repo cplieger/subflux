@@ -161,7 +161,7 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 	lib := &sourcetest.Library{}
 	for _, id := range []string{"1", "2", "3"} {
 		ref := mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Movie}
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: ref}, Items: []mediasource.Item{{Native: ref.ID}}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: ref, Unidentified: mediasource.ReasonNoID}, Items: []mediasource.Item{{Native: ref.ID}}})
 	}
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
 	bad := mediasource.NativeRef{ID: "2", Kind: media.Movie}
@@ -234,7 +234,7 @@ func fakeValues(t testing.TB, token string) formschema.Values {
 func TestPageFailingMidKind(t *testing.T) {
 	lib := &sourcetest.Library{}
 	for _, id := range []mediasource.NativeID{"1", "2", "3"} {
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: id, Kind: media.Movie}}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: id, Kind: media.Movie}, Unidentified: mediasource.ReasonNoID}})
 	}
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
 	f.Page(1, func() { f.FailKind(media.Movie, &mediasource.SourceError{Cause: mediasource.Unreachable}) })
@@ -258,7 +258,7 @@ func TestSameIDInTwoInstances(t *testing.T) {
 	both := mediasource.KindCapabilities{Listing: mediasource.ListConsistent}
 	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: both, media.Movie: both}}
 	put := func(lib *sourcetest.Library, k media.Kind, title string) {
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "42", Kind: k}, Title: title}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "42", Kind: k}, Title: title, Unidentified: mediasource.ReasonNoID}})
 	}
 	a, b := &sourcetest.Library{}, &sourcetest.Library{}
 	put(a, media.Episode, "A series")
@@ -300,8 +300,8 @@ func TestChangesCoverDeclaredKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	show := mediasource.NativeRef{ID: "1", Kind: media.Episode}
-	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "2", Kind: media.Movie}, Title: "Film"}})
-	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: show, Title: "Show"}})
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "2", Kind: media.Movie}, Title: "Film", Unidentified: mediasource.ReasonNoID}})
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: show, Title: "Show", Unidentified: mediasource.ReasonNoID}})
 	changes, _, err := f.Changes(t.Context(), head)
 	if err != nil || len(changes) != 1 || changes[0].Root != show {
 		t.Errorf("Changes = %+v (%v), want the show alone", changes, err)

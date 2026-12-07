@@ -168,7 +168,7 @@ func (l *lib) add(ref mediasource.NativeRef, items ...mediasource.Item) {
 	*l = append(*l, struct {
 		root  mediasource.Root
 		items []mediasource.Item
-	}{mediasource.Root{Native: ref, Title: "T " + string(ref.ID)}, items})
+	}{mediasource.Root{Native: ref, Title: "T " + string(ref.ID), Unidentified: mediasource.ReasonNoID}, items})
 }
 
 // walkLog records what Items yielded and reported unread.

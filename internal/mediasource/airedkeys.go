@@ -8,7 +8,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// OrderJoin is the aired join the Set keys every episode root through: one
+// OrderJoin is the aired join the Set keys every TVDB series through: one
 // Joined per listed episode, in order, with the evidence the yielded root
 // carries; or an error wrapping ErrAiredOrderUnavailable, a passed
 // deadline's included, or the store's error, which fails the call. It is a
@@ -17,28 +17,32 @@ type OrderJoin interface {
 	Join(ctx context.Context, q JoinQuery) ([]Joined, *RootEvidence, error)
 }
 
-// key gives a checked root's items their aired keys and the root its
-// evidence from the join; titles are the adapter's own, parallel to items.
-// A root the join cannot key answers its unread report; any other failure
-// fails the call.
+// key gives a checked root's items their keys' numbering by its Scheme,
+// and the root its evidence from the aired join, which keys a TVDB series;
+// titles are the adapter's own, parallel to items. Each item the root
+// cannot key gets its reason. A root the join cannot key answers its unread
+// report; any other failure fails the call.
 func (a *answer) key(ctx context.Context, orders OrderJoin, r *Root, titles []string, items []Item) (*SourceError, error) {
 	r.Evidence = nil
-	if r.Native.Kind != media.Episode || r.External.TVDB == 0 {
-		for i := range items {
-			items[i].Numbering = media.Numbering{}
-			if !r.Order.Aired {
-				items[i].Absolute = 0
-			}
-		}
+	for i := range items {
+		keyByScheme(r, &items[i])
+	}
+	if r.Native.Kind != media.Episode || r.Scheme != media.TVDB {
 		return nil, nil
 	}
-	q := JoinQuery{
-		Episodes: make([]Listed, len(items)), Source: a.src.id, Root: r.Native,
-		Language: r.Language, Order: r.Order, TVDB: r.External.TVDB,
-	}
+	q := JoinQuery{Source: a.src.id, Root: r.Native, Language: r.Language, Order: r.Order, TVDB: r.External.TVDB}
+	var listed []int
 	for i := range items {
 		it := &items[i]
-		q.Episodes[i] = Listed{AirDate: it.AirDate, Title: titles[i], Season: it.SeriesNumbering.Season, Episode: it.SeriesNumbering.Episode, Absolute: it.Absolute}
+		if it.Unplaced {
+			continue
+		}
+		title := titles[i]
+		if it.TitleUnknown {
+			title = ""
+		}
+		listed = append(listed, i)
+		q.Episodes = append(q.Episodes, Listed{AirDate: it.AirDate, Title: title, Season: it.SeriesNumbering.Season, Episode: it.SeriesNumbering.Episode, Absolute: it.Absolute})
 	}
 	joined, ev, err := orders.Join(ctx, q)
 	switch {
@@ -46,18 +50,43 @@ func (a *answer) key(ctx context.Context, orders OrderJoin, r *Root, titles []st
 		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &AiredOrderError{Title: r.Title, Err: err}}, nil
 	case err != nil:
 		return nil, fmt.Errorf("mediasource: source %s: aired join of root %s: %w", a.src.id, r.Native.ID, err)
-	case len(joined) != len(items):
-		return nil, fmt.Errorf("mediasource: source %s: aired join of root %s answered %d episodes for %d", a.src.id, r.Native.ID, len(joined), len(items))
+	case len(joined) != len(listed):
+		return nil, fmt.Errorf("mediasource: source %s: aired join of root %s answered %d episodes for %d", a.src.id, r.Native.ID, len(joined), len(listed))
 	}
-	for i, j := range joined {
-		items[i].Numbering, items[i].Absolute = media.Numbering{}, 0
+	for k, j := range joined {
+		it := &items[listed[k]]
+		it.Absolute = 0
 		if j.OK {
-			items[i].Numbering = media.Numbering{Scheme: media.TVDB, Season: j.Season, Episode: j.Episode}
-			items[i].Absolute = j.Absolute
+			it.Numbering = media.Numbering{Scheme: media.TVDB, Season: j.Season, Episode: j.Episode}
+			it.Absolute = j.Absolute
+		} else {
+			it.Unidentified = ReasonNotInCatalogue
 		}
 	}
 	r.Evidence = ev
 	return nil, nil
+}
+
+// keyByScheme sets what an item's key needs without a join: its reason when
+// its root cannot key it, Numbering under a key order; a TVDB episode is
+// left to the join.
+func keyByScheme(r *Root, it *Item) {
+	it.Numbering, it.Unidentified = media.Numbering{}, ReasonNone
+	switch {
+	case r.Scheme == media.None:
+		it.Unidentified = r.Unidentified
+	case r.Native.Kind != media.Episode:
+	case it.Unplaced:
+		it.Unidentified = ReasonNoNumber
+	case r.Scheme == media.TVDB:
+		return
+	case r.Order.KeyOrder:
+		it.Numbering = it.SeriesNumbering
+		return
+	default:
+		it.Unidentified = ReasonOrderUnknown
+	}
+	it.Absolute = 0
 }
 
 func titlesOf(items []Item) []string {

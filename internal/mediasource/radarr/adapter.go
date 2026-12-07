@@ -149,6 +149,11 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 		External:  ids,
 		Year:      max(m.Year, 0),
 	}
+	if ids.TMDB != 0 {
+		r.Scheme = media.TMDB
+	} else {
+		r.Unidentified = mediasource.ReasonNoID
+	}
 	it := mediasource.Item{Native: native, Title: m.Title, External: ids, OriginalLang: arr.OriginalLang(m.OriginalLanguage)}
 	for _, t := range m.Tags {
 		it.Tags = append(it.Tags, mediasource.TagRef(arr.Native(t)))

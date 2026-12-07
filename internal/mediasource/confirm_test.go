@@ -23,7 +23,7 @@ func confirmScript(live, failing map[string]bool) *script {
 		case failing[string(ref.ID)]:
 			return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Unreachable}
 		case live[string(ref.ID)]:
-			return mediasource.Root{Native: ref, Title: "T " + string(ref.ID)}, nil, true, nil
+			return mediasource.Root{Native: ref, Title: "T " + string(ref.ID), Unidentified: mediasource.ReasonNoID}, nil, true, nil
 		}
 		return mediasource.Root{}, nil, false, nil
 	}}

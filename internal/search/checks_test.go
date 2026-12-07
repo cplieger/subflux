@@ -15,7 +15,7 @@ import (
 )
 
 func TestIdentityReadsIDCovers(t *testing.T) {
-	anime := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Episode}, Title: "Anime", External: media.ExternalIDs{TVDB: 267440}}
+	anime := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Episode}, Title: "Anime", External: media.ExternalIDs{TVDB: 267440}, Scheme: media.TVDB}
 	item := mediasource.Item{
 		Native: "s3e17", VideoPath: "Anime/Anime.S03E17.1080p.WEB-DL.x264-GRP.mkv", SceneName: "Anime.S03E17.1080p.WEB-DL.x264-GRP",
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 3, Episode: 17},

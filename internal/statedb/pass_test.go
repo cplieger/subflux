@@ -194,7 +194,7 @@ func TestChangeBatchEnqueuesImport(t *testing.T) {
 func TestWholeSourcePassEnqueuesScan(t *testing.T) {
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	r := series("1", 100)
-	movie := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, External: media.ExternalIDs{TMDB: 603}}
+	movie := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}
 	passOver(t, s, "radarr", report{movie, []mediasource.Item{{Native: "m", VideoPath: "/movies/m.mkv"}}})
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv"), episode("2", 1, 2, "/tv/S/e2.mkv")}})
 	if err := s.AckWork(t.Context(), nextWork(t, s, 10)); err != nil {

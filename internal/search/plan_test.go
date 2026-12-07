@@ -407,7 +407,8 @@ func TestProbeFailurePlansWithStored(t *testing.T) {
 // scheme would ask.
 var tmdbShow = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Office",
-	External: media.ExternalIDs{TMDB: 2316, TVDB: 73244}, Year: 2005, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TMDB: 2316, TVDB: 73244}, Year: 2005, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+	Scheme: media.TVDB,
 }
 
 // tmdbEpisode is tmdbShow's S04E03, keyed in TMDB's order.

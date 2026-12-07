@@ -151,7 +151,7 @@ func fill(lib *Library, h Harness, kinds []media.Kind) {
 	for _, k := range kinds {
 		for range 3 {
 			ref := mediasource.NativeRef{ID: next(), Kind: k}
-			r := LibRoot{Root: mediasource.Root{Native: ref, Title: "Title " + string(ref.ID)}}
+			r := LibRoot{Root: mediasource.Root{Native: ref, Title: "Title " + string(ref.ID), Unidentified: mediasource.ReasonNoID}}
 			if k == media.Movie {
 				r.Items = []mediasource.Item{{Native: ref.ID, VideoPath: "/library/" + string(ref.ID) + ".mkv"}}
 			} else {
@@ -333,7 +333,7 @@ func (c *contract) oneIDBothKinds(t *testing.T) {
 	put := make([]mediasource.NativeRef, 0, len(c.caps.Served()))
 	for _, k := range c.caps.Served() {
 		ref := mediasource.NativeRef{ID: id, Kind: k}
-		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k)}})
+		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k), Unidentified: mediasource.ReasonNoID}})
 		put = append(put, ref)
 	}
 	defer func() {

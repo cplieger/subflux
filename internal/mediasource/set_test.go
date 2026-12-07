@@ -183,7 +183,7 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 					return err
 				}
 			}
-			return yield(mediasource.Root{Native: series("D")}, nil)
+			return yield(mediasource.Root{Native: series("D"), Unidentified: mediasource.ReasonNoID}, nil)
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
 		var w walkLog
@@ -202,14 +202,13 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 func TestAnswerTable(t *testing.T) {
 	ok := episode("1", 1, 1)
 	perRoot := map[string]mediasource.Item{
-		"item id of 65 bytes":    {Native: mediasource.NativeID(strings.Repeat("a", 65)), SeriesNumbering: ok.SeriesNumbering},
-		"item id with a slash":   {Native: "a/b", SeriesNumbering: ok.SeriesNumbering},
-		"relative video path":    {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "tv/a.mkv"},
-		"unclean video path":     {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "/tv/../a.mkv"},
-		"unmapped under a to":    {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "/media/x.mkv"},
-		"season past 65535":      {Native: "1", SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 65536, Episode: 1}},
-		"episode numbering none": {Native: "1", SeriesNumbering: media.Numbering{Scheme: media.None, Season: 1, Episode: 1}},
-		"air date not a date":    {Native: "1", SeriesNumbering: ok.SeriesNumbering, AirDate: "2024-13-01"},
+		"item id of 65 bytes":  {Native: mediasource.NativeID(strings.Repeat("a", 65)), SeriesNumbering: ok.SeriesNumbering},
+		"item id with a slash": {Native: "a/b", SeriesNumbering: ok.SeriesNumbering},
+		"relative video path":  {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "tv/a.mkv"},
+		"unclean video path":   {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "/tv/../a.mkv"},
+		"unmapped under a to":  {Native: "1", SeriesNumbering: ok.SeriesNumbering, VideoPath: "/media/x.mkv"},
+		"season past 65535":    {Native: "1", SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 65536, Episode: 1}},
+		"air date not a date":  {Native: "1", SeriesNumbering: ok.SeriesNumbering, AirDate: "2024-13-01"},
 	}
 	mapped := mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/arr", To: "/media"}}}
 	for name, bad := range perRoot {
@@ -249,7 +248,7 @@ func TestAnswerTable(t *testing.T) {
 		l = append(l, struct {
 			root  mediasource.Root
 			items []mediasource.Item
-		}{mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}}, []mediasource.Item{episode("9", 1, 1)}})
+		}{mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Unidentified: mediasource.ReasonNoID}, []mediasource.Item{episode("9", 1, 1)}})
 		set, _ := oneSet(t, &script{caps: allCaps, items: l.walk}, mediasource.Config{})
 		var w walkLog
 		if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil || joined(w.unread) != "9" {
@@ -263,14 +262,18 @@ func TestAnswerTable(t *testing.T) {
 		tvdb     uint64
 		absolute int
 	}{
-		"another order with no series id":   {order: mediasource.Order{Type: "dvd"}},
-		"the aired order with no series id": {order: mediasource.Order{Type: "official", Aired: true}, absolute: 5},
-		"another order joined":              {order: mediasource.Order{Type: "dvd"}, tvdb: 7, want: ok.SeriesNumbering, absolute: 5},
+		"another order with no series id":   {order: mediasource.Order{ID: "dvd"}},
+		"the aired order with no series id": {order: mediasource.Order{ID: "official", KeyOrder: true}},
+		"another order joined":              {order: mediasource.Order{ID: "dvd"}, tvdb: 7, want: ok.SeriesNumbering, absolute: 5},
 	} {
 		t.Run("set by the Set: Numbering and Absolute, "+name, func(t *testing.T) {
 			it := ok
 			it.Numbering, it.Absolute = media.Numbering{Scheme: media.TVDB, Season: 9, Episode: 9}, 5
-			l := lib{{mediasource.Root{Native: series("A"), External: media.ExternalIDs{TVDB: tc.tvdb}, Order: tc.order}, []mediasource.Item{it}}}
+			root := mediasource.Root{Native: series("A"), External: media.ExternalIDs{TVDB: tc.tvdb}, Order: tc.order, Scheme: media.TVDB}
+			if tc.tvdb == 0 {
+				root.Scheme, root.Unidentified = media.None, mediasource.ReasonNoID
+			}
+			l := lib{{root, []mediasource.Item{it}}}
 			set, _ := oneSet(t, &script{caps: allCaps, items: l.walk}, mediasource.Config{})
 			var got mediasource.Item
 			if err := set.Items(t.Context(), "src", allKinds, func(_ mediasource.Root, items []mediasource.Item) error {
@@ -319,7 +322,7 @@ func TestAnswerTable(t *testing.T) {
 	})
 	t.Run("identity: Root(A) answering B", func(t *testing.T) {
 		s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-			return mediasource.Root{Native: series("B")}, nil, true, nil
+			return mediasource.Root{Native: series("B"), Unidentified: mediasource.ReasonNoID}, nil, true, nil
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
 		if _, _, found, err := set.Root(t.Context(), "src", series("A")); found || causeOf(t, err) != mediasource.Protocol {
@@ -380,7 +383,7 @@ func TestAnswerTable(t *testing.T) {
 			"https://a.example/\nx":               "",
 		} {
 			s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-				return mediasource.Root{Native: series("A"), Link: in}, nil, true, nil
+				return mediasource.Root{Native: series("A"), Link: in, Unidentified: mediasource.ReasonNoID}, nil, true, nil
 			}}
 			set, _ := oneSet(t, s, mediasource.Config{})
 			r, _, _, err := set.Root(t.Context(), "src", series("A"))
@@ -404,7 +407,7 @@ func TestPathRule(t *testing.T) {
 			s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 				it := episode("1", 1, 1)
 				it.VideoPath = p
-				return mediasource.Root{Native: series("A")}, []mediasource.Item{it}, true, nil
+				return mediasource.Root{Native: series("A"), Unidentified: mediasource.ReasonNoID}, []mediasource.Item{it}, true, nil
 			}}
 			set, _ := oneSet(t, s, mediasource.Config{})
 			if _, _, _, err := set.Root(t.Context(), "src", series("A")); causeOf(t, err) != mediasource.Protocol {
@@ -427,7 +430,7 @@ func TestPathRule(t *testing.T) {
 		s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 			it := episode("1", 1, 1)
 			it.VideoPath = "/a/" + strings.Repeat("b", 4090)
-			return mediasource.Root{Native: series("A")}, []mediasource.Item{it}, true, nil
+			return mediasource.Root{Native: series("A"), Unidentified: mediasource.ReasonNoID}, []mediasource.Item{it}, true, nil
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/a", To: "/media/long"}}})
 		if _, _, _, err := set.Root(t.Context(), "src", series("A")); causeOf(t, err) != mediasource.Protocol {
@@ -451,7 +454,7 @@ func TestCountCuts(t *testing.T) {
 	it.SceneName = "scene\x1bname"
 	it.Tags = tags
 	s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-		return mediasource.Root{Native: series("A"), Title: "Show\r\nTitle", AltTitles: alt, Order: mediasource.Order{Type: strings.Repeat("o", 70)}}, []mediasource.Item{it}, true, nil
+		return mediasource.Root{Native: series("A"), Title: "Show\r\nTitle", AltTitles: alt, Order: mediasource.Order{ID: strings.Repeat("o", 70)}, Unidentified: mediasource.ReasonNoID}, []mediasource.Item{it}, true, nil
 	}}
 	set, rec := oneSet(t, s, mediasource.Config{})
 	r, items, _, err := set.Root(t.Context(), "src", series("A"))
@@ -467,8 +470,8 @@ func TestCountCuts(t *testing.T) {
 	if len(items[0].Title) > 512 || !strings.HasSuffix(items[0].Title, "…") {
 		t.Errorf("item title of %d bytes, want at most 512 ending in the cut marker", len(items[0].Title))
 	}
-	if len(r.Order.Type) > 64 {
-		t.Errorf("order type of %d bytes, want at most 64", len(r.Order.Type))
+	if len(r.Order.ID) > 64 {
+		t.Errorf("order type of %d bytes, want at most 64", len(r.Order.ID))
 	}
 	if got := items[0].Tags; len(got) != 64 || got[1] != "2" {
 		t.Errorf("tags %d with second %q, want 64 valid tags, the bad one dropped", len(got), got[1])
@@ -489,7 +492,7 @@ func TestAudioLangsCut(t *testing.T) {
 		it.AudioLangs = append(it.AudioLangs, en)
 	}
 	s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-		return mediasource.Root{Native: series("A")}, []mediasource.Item{it}, true, nil
+		return mediasource.Root{Native: series("A"), Unidentified: mediasource.ReasonNoID}, []mediasource.Item{it}, true, nil
 	}}
 	set, rec := oneSet(t, s, mediasource.Config{})
 	_, items, _, err := set.Root(t.Context(), "src", series("A"))

@@ -236,7 +236,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 	ref := mediasource.NativeRef{ID: mediasource.NativeID(fmt.Sprint(n)), Kind: media.Episode}
 	ids := media.ExternalIDs{TVDB: uint64(70000 + n)}
 	return sourcetest.LibRoot{
-		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Order: mediasource.Order{Type: "dvd", Name: "DVD Order"}},
+		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Scheme: media.TVDB, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"}},
 		Items: []mediasource.Item{{
 			Native: mediasource.NativeID(fmt.Sprint(1000 + n)), External: ids, VideoPath: fmt.Sprintf("/tv/%d/S01E01.mkv", n),
 			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},

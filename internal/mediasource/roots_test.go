@@ -135,7 +135,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		return &script{caps: allCaps, answer: instanced(instance), folders: failingFolders, tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 			return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
 		}, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-			return mediasource.Root{Native: series("1")}, nil, true, nil
+			return mediasource.Root{Native: series("1"), Unidentified: mediasource.ReasonNoID}, nil, true, nil
 		}}
 	}
 	rekeyed := cfg

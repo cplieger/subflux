@@ -52,7 +52,7 @@ func TestLocalPath(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var remote string
 			s := &script{caps: allCaps, items: func(_ context.Context, y func(mediasource.Root, []mediasource.Item) error, _ mediasource.Unread) error {
-				return y(mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "M", External: media.ExternalIDs{TMDB: 1}},
+				return y(mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "M", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB},
 					[]mediasource.Item{{Native: "1", VideoPath: remote, External: media.ExternalIDs{TMDB: 1}}})
 			}}
 			set, _ := oneSet(t, s, mediasource.Config{PathMappings: maps})
