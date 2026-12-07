@@ -153,7 +153,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		}
 		cfg := s.authn.Cookie()
 		cookie := func(r *http.Request) {
-			r.AddCookie(&http.Cookie{Name: cfg.CookieName(true), Value: in.SignedIn.Token.Reveal()})
+			r.AddCookie(&http.Cookie{Name: cfg.CookieName(), Value: in.SignedIn.Token.Reveal()})
 		}
 		keyed := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+key) }
 		if !authenticates(s, cookie) || !authenticates(s, keyed) {
@@ -180,8 +180,8 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		if err != nil || temp == "" {
 			t.Fatalf("TemporaryPassword = %+v, %v", issued, err)
 		}
-		if issued.Dormant || issued.PasswordKept || issued.HTTPSOnly || !issued.ExpiresAt.After(time.Now().Add(23*time.Hour)) {
-			t.Errorf("issue = %+v; want an ordinary password, usable over plain HTTP, for 24 hours", issued)
+		if issued.Dormant || issued.PasswordKept || !issued.ExpiresAt.After(time.Now().Add(23*time.Hour)) {
+			t.Errorf("issue = %+v; want an ordinary password for 24 hours", issued)
 		}
 		if len(store.updates) != 1 {
 			t.Fatalf("TemporaryPassword ran %d Updates, want 1", len(store.updates))
@@ -214,7 +214,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Errorf("the temporary password's second sign-in = %+v, %v; want ErrInvalidCredentials", again, err)
 		}
 	})
-	t.Run("temporary-password with password sign-in off works only over HTTPS and enrols a passkey", func(t *testing.T) {
+	t.Run("temporary-password with password sign-in off enrols a passkey", func(t *testing.T) {
 		db := openStore(t)
 		e := newEnv()
 		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
@@ -232,8 +232,8 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		createOwner(t, s, "root")
 		createUser(t, s, "alice", access.RoleUser, testPassword)
 		issued, err := s.TemporaryPassword(t.Context(), "alice")
-		if err != nil || !issued.HTTPSOnly || issued.Dormant {
-			t.Fatalf("issue = %+v, %v; want an HTTPS-only ordinary password", issued, err)
+		if err != nil || issued.Dormant {
+			t.Fatalf("issue = %+v, %v; want an ordinary password", issued, err)
 		}
 		client := clientAt("127.0.0.1")
 		got, err := s.account.PasswordLogin(t.Context(), client, account.Credentials{Username: "alice", Password: access.NewSecret(issued.Secret)})
@@ -269,8 +269,8 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Fatal(err)
 		}
 		issued, err := s.TemporaryPassword(t.Context(), "alice")
-		if err != nil || !issued.Dormant || !issued.PasswordKept || !issued.HTTPSOnly {
-			t.Errorf("issue = %+v, %v; want a dormant HTTPS-only issue that kept the password", issued, err)
+		if err != nil || !issued.Dormant || !issued.PasswordKept {
+			t.Errorf("issue = %+v, %v; want a dormant issue that kept the password", issued, err)
 		}
 		if u, _, _ := store.UserByUsername(t.Context(), "alice"); u == nil || u.PasswordHash.IsZero() {
 			t.Error("the issue cleared the dormant user's password")
@@ -573,9 +573,14 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		if _, loc := b.signInOIDC(t, st, idp); hasSession(b) {
 			t.Fatalf("the callback signed someone in (%q), want a pending link", loc)
 		}
-		w := b.call(t, st, "authOIDCLinkByAdmin", accesshttp.PendingLinkByAdminRequest{Username: "alice", TemporaryPassword: issued.Secret})
-		if w.Code != http.StatusOK {
-			t.Fatalf("the admin link = %d %s, want 200", w.Code, w.Body)
+		linkReq := accesshttp.PendingLinkByAdminRequest{Username: "alice", TemporaryPassword: issued.Secret}
+		w := b.call(t, st, "authOIDCLinkByAdmin", linkReq)
+		if a := answerOf(t, w); w.Code != http.StatusUnauthorized || a.Code != string(access.CodeOIDCFailed) || a.Reason != string(accesshttp.ReasonConfirmRequired) {
+			t.Fatalf("the admin link before a confirm = %d %s, want 401 %s %s", w.Code, w.Body, access.CodeOIDCFailed, accesshttp.ReasonConfirmRequired)
+		}
+		b.confirm(t, st, idp)
+		if w := b.call(t, st, "authOIDCLinkByAdmin", linkReq); w.Code != http.StatusOK {
+			t.Fatalf("the admin link once confirmed = %d %s, want 200", w.Code, w.Body)
 		}
 		u, ok, err := store.UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject})
 		if err != nil || !ok || u.ID != alice.ID {

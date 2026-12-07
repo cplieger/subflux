@@ -91,8 +91,9 @@ func (s *Service) passwordGate(next http.Handler, errs access.ErrorWriter) http.
 			next.ServeHTTP(w, r)
 			return
 		}
+		// A plain request goes on so access answers auth_https_required first.
 		addr := s.clientAddr(r)
-		if s.locality().Local(addr) {
+		if !addr.Secure || s.locality().Local(addr) {
 			next.ServeHTTP(w, r)
 			return
 		}

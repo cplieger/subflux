@@ -8,7 +8,7 @@ Login is on by default. Users sign in with a password, a passkey or OIDC single 
 
 Sign-in attempts are rate-limited. One client address may fail 10 times in 15 minutes, an IPv6 client counting as its whole `/64` network, and one account 100 times an hour from browsers that have not signed in to it before, before further attempts are refused until the oldest failure ages out. A password check uses 19 MiB of memory, and subflux runs at most four at once, so a burst of sign-ins cannot exhaust the host's memory: a sign-in beyond that answers `503 auth_busy`, counts as no failure and can be tried again at once.
 
-`auth.disable_auth: true` turns login off and treats every request as an admin. subflux reads it only at start, so set it in `config.yaml` and restart. It then logs a warning and shows an alert on the web page until you remove the setting. When subflux refuses the sign-in settings at start, login stays on whatever `disable_auth` says, and a `restart_pending` problem says that the `disable_auth: true` in `config.yaml` turns login off at a restart that accepts them. If the auth section does not load at all, that problem shows once a save repairs it.
+`auth.disable_auth: true` turns login off and treats every HTTPS request as an admin; a plain HTTP request is still refused. subflux reads it only at start, so set it in `config.yaml` and restart. It then logs a warning and shows an alert on the web page until you remove the setting. When subflux refuses the sign-in settings at start, login stays on whatever `disable_auth` says, and a `restart_pending` problem says that the `disable_auth: true` in `config.yaml` turns login off at a restart that accepts them. If the auth section does not load at all, that problem shows once a save repairs it.
 
 ## The first admin account
 
@@ -33,18 +33,19 @@ A saved secret stays with its entry when its address changes: an admin who point
 
 ## Running behind a reverse proxy
 
-Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), subflux sees the proxy's address and not the browser's. Set `server.trusted_proxies` to the proxy's address or address range. subflux then reads the real client address from a trusted `X-Forwarded-For` header. It uses that address for the security log, the login rate limit, the session record and the access log, as in this example:
+Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), subflux sees the proxy's address and not the browser's. Set `server.trusted_proxies` to the proxy's own single address. subflux then reads the real client address from a trusted `X-Forwarded-For` header. It uses that address for the security log, the login rate limit, the session record and the access log, as in this example:
 
 ```yaml
 server:
   trusted_proxies:
-    - 192.0.2.0/24
     - 198.51.100.7
 ```
 
-Entries are single addresses or CIDR ranges. `X-Forwarded-For` is read only when the direct peer is in one of them, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
+`X-Forwarded-For` is read only when the direct peer is listed, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
 
-List the proxy before you expose subflux. A proxy that is not listed and adds no `X-Forwarded-For` header looks like a browser connecting directly from its own address, which is usually private, so subflux treats a visitor from the internet as one on your network: while the `auth` section fails to load, that visitor may still use password sign-in. A listed proxy never makes a client local, and neither does a proxy that is not listed but adds the header, as Caddy does by default, since a client sending forwarding headers it is not trusted for is never local.
+subflux takes no password or API key over plain HTTP and signs no one in over it, and port 8374 serves plain HTTP, so every sign-in goes through the proxy's HTTPS. Signing out is the one plain-HTTP request that reads the session cookie, and only to end that session. A request counts as HTTPS only when its direct peer is listed by its single address, such as `198.51.100.7` above, and sends exactly one `X-Forwarded-Proto: https`, which the proxy must set itself; Caddy does. A range entry still has its peers' `X-Forwarded-For` read, but their requests read as plain, so a sign-in through them is refused with 403 `auth_https_required`. Pin the proxy's address, for Docker a fixed `ipv4_address` on the network it shares with subflux, list exactly that address, and keep the hop from the proxy to subflux on the host or a private network.
+
+List the proxy before you expose subflux. Through a proxy that is not listed, every request reads as plain HTTP, so no sign-in through it succeeds, and the security log and rate limit see the proxy's address instead of the client's.
 
 ## Blocking DNS rebinding
 
@@ -86,8 +87,8 @@ An admin creates API keys for scripts and agents. A key carries the scopes ticke
 
 subflux is built for your own network. If you expose it to the internet anyway:
 
-- **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
-- **List the proxy in `server.trusted_proxies` before exposing it**, and set `server.allowed_hosts` to the public host name.
+- **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP, takes no credential over it, and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
+- **List the proxy in `server.trusted_proxies` by its single address before exposing it**, and set `server.allowed_hosts` to the public host name.
 - **Create the admin account before you expose it**, with `subflux create-user <name> --role admin` on the host.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.

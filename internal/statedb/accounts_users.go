@@ -12,7 +12,7 @@ func userRowOf(u *access.User) userRow {
 	return userRow{
 		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, Username: u.Username, Email: u.Email, DisplayName: u.DisplayName,
 		PasswordHash: u.PasswordHash.Reveal(), Role: string(u.Role), OIDCIssuer: u.OIDC.Issuer, OIDCSubject: u.OIDC.Subject,
-		WebAuthnHandle: u.WebAuthnHandle, Enabled: u.Enabled, Owner: u.Owner, WaitingApproval: u.WaitingApproval,
+		WebAuthnHandle: u.WebAuthnHandle, RecoveryGen: u.RecoveryGeneration, Enabled: u.Enabled, Owner: u.Owner, WaitingApproval: u.WaitingApproval,
 	}
 }
 
@@ -21,7 +21,7 @@ func userOf(id int64, r *userRow) *access.User {
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Username: r.Username, Email: r.Email, DisplayName: r.DisplayName,
 		PasswordHash: access.NewHash(r.PasswordHash), Role: access.Role(r.Role),
 		OIDC: access.OIDCIdentity{Issuer: r.OIDCIssuer, Subject: r.OIDCSubject}, WebAuthnHandle: r.WebAuthnHandle,
-		ID: id, Enabled: r.Enabled, Owner: r.Owner, WaitingApproval: r.WaitingApproval,
+		ID: id, RecoveryGeneration: r.RecoveryGen, Enabled: r.Enabled, Owner: r.Owner, WaitingApproval: r.WaitingApproval,
 	}
 }
 

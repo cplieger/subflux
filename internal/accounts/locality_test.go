@@ -20,7 +20,7 @@ func TestClientFollowsTheResolverGetter(t *testing.T) {
 	store := accesstest.NewMemStore()
 	st := newSite(t, e, store, nil)
 	// An IP literal Host, so the client's locality alone decides setup.
-	const origin = "http://127.0.0.1:8374"
+	const origin = "https://127.0.0.1:8374"
 	setup := accesshttp.SetupPasswordRequest{Username: "ada", Password: testPassword}
 
 	if w := newBrowser(t, origin, "203.0.113.9").call(t, st, "authSetupPassword", setup); codeOf(t, w) != string(access.CodeSetupTokenRequired) {
@@ -49,7 +49,7 @@ func TestClientIsTheMiddlewares(t *testing.T) {
 	t.Cleanup(func() { _ = s.shutdown(t.Context()) })
 	listed := clientaddr.New([]netip.Prefix{netip.MustParsePrefix(listedProxy + "/32")})
 	st := mountVia(t, s, func() clientaddr.Resolver { return listed })
-	const origin = "http://127.0.0.1:8374"
+	const origin = "https://127.0.0.1:8374"
 	setup := accesshttp.SetupPasswordRequest{Username: "ada", Password: testPassword}
 	if w := newBrowser(t, origin, "127.0.0.1").call(t, st, "authSetupPassword", setup); w.Code != http.StatusOK {
 		t.Fatalf("setup from loopback = %d %s, want 200", w.Code, w.Body)
@@ -68,7 +68,7 @@ func checkForwardedClient(t *testing.T, st *site, store *accesstest.MemStore, or
 	via := func(forwarded, password string) int {
 		b := newBrowser(t, origin, listedProxy)
 		w := b.sendWith(st, http.MethodPost, st.path(t, routeLoginPassword), `{"username":"ada","password":"`+password+`"}`,
-			http.Header{"X-Forwarded-For": {forwarded}})
+			http.Header{"X-Forwarded-For": {forwarded}, "X-Forwarded-Proto": {"https"}})
 		return w.Code
 	}
 	if code := via(client, testPassword); code != http.StatusOK {

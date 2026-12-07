@@ -411,8 +411,8 @@ const (
 
 // The auth value codecs' own versions; auth holds no tag or timing data.
 var (
-	userCodec        = rowCodec[userRow, *userRow]{version: 2}
-	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 2}
+	userCodec        = rowCodec[userRow, *userRow]{version: 3}
+	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 3}
 	activityCodec    = rowCodec[activityRow, *activityRow]{version: 1}
 	passkeyCodec     = rowCodec[passkeyRow, *passkeyRow]{version: 2}
 	passkeyUseCodec  = rowCodec[passkeyUseRow, *passkeyUseRow]{version: 1}
@@ -423,7 +423,7 @@ var (
 	secretsCodec     = rowCodec[secretsRow, *secretsRow]{version: 1}
 	attributionCodec = rowCodec[attributionRow, *attributionRow]{version: 1}
 	methodStateCodec = rowCodec[methodStateRow, *methodStateRow]{version: 1}
-	logCodec         = rowCodec[logRow, *logRow]{version: 2}
+	logCodec         = rowCodec[logRow, *logRow]{version: 3}
 	logClassCodec    = rowCodec[logClassRow, *logClassRow]{version: 1}
 	totpCodec        = rowCodec[totpRow, *totpRow]{version: 1}
 	recoveryCodec    = rowCodec[recoveryCodeRow, *recoveryCodeRow]{version: 1}

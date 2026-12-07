@@ -82,6 +82,7 @@ type userRow struct {
 	OIDCIssuer      string    `json:"oidc_issuer"`
 	OIDCSubject     string    `json:"oidc_subject"`
 	WebAuthnHandle  []byte    `json:"webauthn_handle"`
+	RecoveryGen     uint64    `json:"recovery_generation"`
 	Enabled         bool      `json:"enabled"`
 	Owner           bool      `json:"owner"`
 	WaitingApproval bool      `json:"waiting_approval"`
@@ -100,7 +101,6 @@ type sessionRow struct {
 	Label       string    `json:"label"`
 	IdleCap     int64     `json:"idle_cap"`
 	AbsoluteCap int64     `json:"absolute_cap"`
-	Secure      bool      `json:"secure"`
 }
 
 func (*sessionRow) check() error { return nil }
@@ -339,7 +339,6 @@ type eventRow struct {
 	SSOMode         int64         `json:"sso_mode"`
 	PreviousSSOMode int64         `json:"previous_sso_mode"`
 	Trusted         bool          `json:"trusted"`
-	Plain           bool          `json:"plain"`
 }
 
 type eventActorRow struct {
@@ -382,7 +381,7 @@ func logRowOf(e *account.LogEntry) logRow {
 			At: ev.At, Kind: string(ev.Kind), Method: string(ev.Method), Role: string(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  eventActorRow{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
 			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
-			SSOMode: int64(ev.SSOMode), PreviousSSOMode: int64(ev.PreviousSSOMode), Trusted: ev.Trusted, Plain: ev.Plain,
+			SSOMode: int64(ev.SSOMode), PreviousSSOMode: int64(ev.PreviousSSOMode), Trusted: ev.Trusted,
 		},
 	}
 }
@@ -405,7 +404,7 @@ func logEntryOf(seq uint64, r *logRow) account.LogEntry {
 			At: ev.At, Kind: account.EventKind(ev.Kind), Method: access.Method(ev.Method), Role: access.Role(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  account.EventActor{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
 			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
-			SSOMode: account.SSOMode(ev.SSOMode), PreviousSSOMode: account.SSOMode(ev.PreviousSSOMode), Seq: seq, Trusted: ev.Trusted, Plain: ev.Plain,
+			SSOMode: account.SSOMode(ev.SSOMode), PreviousSSOMode: account.SSOMode(ev.PreviousSSOMode), Seq: seq, Trusted: ev.Trusted,
 		},
 	}
 }

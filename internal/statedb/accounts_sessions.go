@@ -12,7 +12,7 @@ import (
 func sessionRowOf(s *access.Session) sessionRow {
 	return sessionRow{
 		CreatedAt: s.CreatedAt, AuthTime: s.AuthTime, TokenHash: s.TokenHash.Reveal(), AuthMethod: string(s.AuthMethod),
-		UserAgent: s.UserAgent, Label: s.Label, IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap), Secure: s.Secure,
+		UserAgent: s.UserAgent, Label: s.Label, IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap),
 	}
 }
 
@@ -26,7 +26,7 @@ func (r authReader) session(ref access.SessionRef, row *sessionRow) (*access.Ses
 		CreatedAt: row.CreatedAt, LastActivity: act.LastActivity, AuthTime: row.AuthTime, ID: ref.ID,
 		TokenHash: access.NewHash(row.TokenHash), AuthMethod: access.Method(row.AuthMethod),
 		UserAgent: row.UserAgent, Label: row.Label, LastIP: act.LastIP, UserID: ref.UserID,
-		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap), Secure: row.Secure,
+		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap),
 	}, nil
 }
 

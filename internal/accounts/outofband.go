@@ -32,12 +32,6 @@ type IssuedPassword struct {
 	// HTTPSOrigin is the HTTPS address to sign in at, empty when the
 	// settings name none.
 	HTTPSOrigin string
-	// HTTPSOnly is access's TemporaryPasswordHTTPSOnly: the password is
-	// to be used over HTTPS, since over plain HTTP its sign-in can be spent
-	// without signing in. It reads the global rules and mode, not the
-	// target's own redemption rule, so an owner under SSOOnly may still
-	// redeem it over plain HTTP (decisions.md D8).
-	HTTPSOnly bool
 	// Dormant is an account the SSO mode keeps on single sign-on: the
 	// password's one use links the user's identity provider sign-in.
 	Dormant bool
@@ -70,7 +64,7 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 	}
 	return IssuedPassword{
 		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), HTTPSOrigin: issued.HTTPSOrigin,
-		HTTPSOnly: s.account.TemporaryPasswordHTTPSOnly(issued), Dormant: issued.Dormant, PasswordKept: issued.PasswordKept,
+		Dormant: issued.Dormant, PasswordKept: issued.PasswordKept,
 	}, nil
 }
 

@@ -101,9 +101,6 @@ type Issued struct {
 	// HTTPSOrigin is the HTTPS address to sign in at, empty when none is
 	// set.
 	HTTPSOrigin string `json:"https_origin,omitempty"`
-	// HTTPSOnly is a password to use over HTTPS: sent over plain HTTP, it
-	// can be spent without signing in.
-	HTTPSOnly bool `json:"https_only,omitempty"`
 	// Dormant is an account kept on single sign-on: the password's one use
 	// links the user's identity provider sign-in.
 	Dormant bool `json:"dormant,omitempty"`

@@ -156,9 +156,41 @@ func (b *browser) call(t *testing.T, st *site, name string, v any) *httptest.Res
 
 func codeOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
+	return answerOf(t, w).Code
+}
+
+type sessionStore interface {
+	account.UserStore
+	account.SessionStore
+}
+
+// storedSessions is every stored session's token hash by session ID, so a
+// comparison sees a created, deleted or rotated session.
+func storedSessions(t *testing.T, store sessionStore) map[string]access.HashKey {
+	t.Helper()
+	us, err := store.ListUsers(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]access.HashKey{}
+	for i := range us {
+		ss, err := store.SessionsByUserID(t.Context(), us[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j := range ss {
+			out[ss[j].ID] = ss[j].TokenHash.Key()
+		}
+	}
+	return out
+}
+
+// answerOf is the refusal w's body holds, zero when it holds none.
+func answerOf(t *testing.T, w *httptest.ResponseRecorder) answer {
+	t.Helper()
 	var a answer
 	_ = json.Unmarshal(w.Body.Bytes(), &a)
-	return a.Code
+	return a
 }
 
 // signInPassword signs name in from b with testPassword.

@@ -167,7 +167,7 @@ func signIn(t *testing.T, s *Service, name string) access.Principal {
 	}
 	return authenticate(t, s, func(r *http.Request) {
 		cookie := s.authn.Cookie()
-		r.AddCookie(&http.Cookie{Name: cookie.CookieName(true), Value: in.SignedIn.Token.Reveal()})
+		r.AddCookie(&http.Cookie{Name: cookie.CookieName(), Value: in.SignedIn.Token.Reveal()})
 	})
 }
 
@@ -523,7 +523,7 @@ func TestBypassReadsBootOnly(t *testing.T) {
 		}
 		defer func() { _ = s.shutdown(context.Background()) }()
 		boot.Store(!boot.Load())
-		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
+		r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1/", nil)
 		p, err := s.authn.Authenticate(r)
 		return err == nil && p.Method == access.MethodBypass
 	}
@@ -611,61 +611,104 @@ func named(w *httptest.ResponseRecorder, name string) *http.Cookie {
 	return nil
 }
 
-func TestCookieTransportFollowsTrustedProxy(t *testing.T) {
+// TestSessionCookieNeedsTrustedProxy pins the proxied sign-in: through a
+// listed TLS proxy it sets the __Host- cookie with Secure, which signs the
+// request in and out; through an unlisted one the request reads plain, so
+// the sign-in is refused and sets no cookie.
+func TestSessionCookieNeedsTrustedProxy(t *testing.T) {
 	proxy := netip.MustParsePrefix("172.18.0.2/32")
+	proto := http.Header{"X-Forwarded-Proto": {"https"}}
+	// The proxy reaches subflux over plain http, whatever the browser used.
+	at := func(st *site, name string) string { return "http://nas.example" + st.path(t, name) }
+	signIn := func(t *testing.T, trusted []netip.Prefix) (*site, *httptest.ResponseRecorder) {
+		t.Helper()
+		e := newEnv()
+		e.trusted = trusted
+		st := newSite(t, e, accesstest.NewMemStore(), nil)
+		createOwner(t, st.s, "admin")
+		body, err := json.Marshal(accesshttp.LoginRequest{Username: "admin", Password: testPassword})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st, newBrowser(t, "https://nas.example", "172.18.0.2").sendWith(st, http.MethodPost, at(st, routeLoginPassword), string(body), proto)
+	}
+	t.Run("a listed TLS proxy makes the request secure", func(t *testing.T) {
+		st, w := signIn(t, []netip.Prefix{proxy})
+		if w.Code != http.StatusOK {
+			t.Fatalf("sign-in through the proxy = %d %s", w.Code, w.Body)
+		}
+		session := named(w, "__Host-sfx_session")
+		if session == nil || !session.Secure || session.Value == "" {
+			t.Fatalf("sign-in cookies = %+v, want __Host-sfx_session with Secure", w.Result().Cookies())
+		}
+		r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
+		r.RemoteAddr, r.Header = "172.18.0.2:40000", proto.Clone()
+		r.AddCookie(&http.Cookie{Name: session.Name, Value: session.Value})
+		if _, err := st.s.authn.Authenticate(r); err != nil {
+			t.Fatalf("the session does not authenticate through the proxy: %v", err)
+		}
+		// The browser's jar never sends a secure cookie to the proxy's http
+		// address, so the sign-out presents the session itself, from a jar
+		// of its own.
+		hdr := proto.Clone()
+		hdr.Set("Cookie", session.Name+"="+session.Value)
+		w = newBrowser(t, "https://nas.example", "172.18.0.2").sendWith(st, http.MethodPost, at(st, "authLogout"), "", hdr)
+		if w.Code/100 != 2 {
+			t.Fatalf("sign-out through the proxy = %d %s", w.Code, w.Body)
+		}
+		if cleared := named(w, session.Name); cleared == nil || !cleared.Secure || cleared.MaxAge >= 0 {
+			t.Errorf("sign-out cookies = %+v, want %s cleared with Secure", w.Result().Cookies(), session.Name)
+		}
+		if _, err := st.s.authn.Authenticate(r); err == nil {
+			t.Error("the session still authenticates after the sign-out")
+		}
+	})
+	t.Run("an unlisted proxy's X-Forwarded-Proto leaves it plain", func(t *testing.T) {
+		_, w := signIn(t, nil)
+		if w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodeHTTPSRequired) {
+			t.Errorf("sign-in through an unlisted proxy = %d %s, want 403 %s", w.Code, w.Body, access.CodeHTTPSRequired)
+		}
+		if cookies := w.Result().Cookies(); len(cookies) != 0 {
+			t.Errorf("the refused sign-in set cookies %+v", cookies)
+		}
+	})
+}
+
+// TestInterimSecureNeedsSingleAddressProxy: while port 8374 serves plain
+// HTTP, a trusted proxy's X-Forwarded-Proto makes a request HTTPS only when a
+// single-address entry lists the proxy. A wider entry still forwards the
+// client address, but the request reads plain and its sign-in is refused.
+func TestInterimSecureNeedsSingleAddressProxy(t *testing.T) {
 	for _, c := range []struct {
-		name    string
-		trusted []netip.Prefix
-		origin  string
-		secure  bool
-		cookie  string
+		name, entry, proxy, client string
+		secure                     bool
 	}{
-		{"a listed TLS proxy makes the request secure", []netip.Prefix{proxy}, "https://nas.example", true, "__Host-sfx_session"},
-		{"an unlisted proxy's X-Forwarded-Proto leaves it plain", nil, "http://nas.example", false, "sfx_session"},
+		{"an IPv4 /32 entry", "10.0.0.5/32", "10.0.0.5", "198.51.100.7", true},
+		{"an IPv4 /24 entry", "10.0.0.0/24", "10.0.0.5", "198.51.100.7", false},
+		{"an IPv6 /128 entry", "fd00::5/128", "fd00::5", "2001:db8::7", true},
+		{"an IPv6 /64 entry", "fd00::/64", "fd00::5", "2001:db8::7", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv()
-			e.trusted = c.trusted
+			e.trusted = []netip.Prefix{netip.MustParsePrefix(c.entry)}
 			st := newSite(t, e, accesstest.NewMemStore(), nil)
 			createOwner(t, st.s, "admin")
-			b := newBrowser(t, c.origin, "172.18.0.2")
-			proto := http.Header{"X-Forwarded-Proto": {"https"}}
-			// The proxy reaches subflux over plain http, whatever the
-			// browser used.
-			at := func(name string) string { return "http://nas.example" + st.path(t, name) }
+			hdr := http.Header{"X-Forwarded-Proto": {"https"}, "X-Forwarded-For": {c.client}}
+			r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
+			r.RemoteAddr, r.Header = netip.AddrPortFrom(netip.MustParseAddr(c.proxy), 40000).String(), hdr.Clone()
+			if got := st.s.clientAddr(r); got.Via != access.ViaProxy || got.Forwarded != netip.MustParseAddr(c.client) || got.Secure != c.secure {
+				t.Errorf("client = %+v, want %s forwarded through the proxy with Secure %v", got, c.client, c.secure)
+			}
 			body, err := json.Marshal(accesshttp.LoginRequest{Username: "admin", Password: testPassword})
 			if err != nil {
 				t.Fatal(err)
 			}
-			w := b.sendWith(st, http.MethodPost, at(routeLoginPassword), string(body), proto)
-			if w.Code != http.StatusOK {
-				t.Fatalf("sign-in through the proxy = %d %s", w.Code, w.Body)
-			}
-			session := named(w, c.cookie)
-			if session == nil || session.Secure != c.secure || session.Value == "" {
-				t.Fatalf("sign-in cookies = %+v, want %s with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
-			}
-			withSession := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: session.Name, Value: session.Value}) }
-			r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
-			r.RemoteAddr, r.Header = "172.18.0.2:40000", proto.Clone()
-			withSession(r)
-			if _, err := st.s.authn.Authenticate(r); err != nil {
-				t.Fatalf("the session does not authenticate on its transport: %v", err)
-			}
-			// The browser's jar sends a plain cookie to the proxy's http
-			// address but never a secure one, so the sign-out presents the
-			// session itself, from a jar of its own.
-			hdr := proto.Clone()
-			hdr.Set("Cookie", session.Name+"="+session.Value)
-			w = newBrowser(t, c.origin, "172.18.0.2").sendWith(st, http.MethodPost, at("authLogout"), "", hdr)
-			if w.Code/100 != 2 {
-				t.Fatalf("sign-out through the proxy = %d %s", w.Code, w.Body)
-			}
-			if cleared := named(w, c.cookie); cleared == nil || cleared.Secure != c.secure || cleared.MaxAge >= 0 {
-				t.Errorf("sign-out cookies = %+v, want %s cleared with Secure %v", w.Result().Cookies(), c.cookie, c.secure)
-			}
-			if _, err := st.s.authn.Authenticate(r); err == nil {
-				t.Error("the session still authenticates after the sign-out")
+			w := newBrowser(t, "https://nas.example", c.proxy).sendWith(st, http.MethodPost, "http://nas.example"+st.path(t, routeLoginPassword), string(body), hdr)
+			switch {
+			case c.secure && w.Code != http.StatusOK:
+				t.Errorf("sign-in through the proxy = %d %s, want 200", w.Code, w.Body)
+			case !c.secure && (w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodeHTTPSRequired)):
+				t.Errorf("sign-in through the proxy = %d %s, want 403 %s", w.Code, w.Body, access.CodeHTTPSRequired)
 			}
 		})
 	}

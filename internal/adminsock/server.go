@@ -138,7 +138,7 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 			return Reply{}, err
 		}
 		return Reply{Secret: pw.Secret, Issued: &Issued{
-			ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, HTTPSOnly: pw.HTTPSOnly, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
+			ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
 		}}, nil
 	case CreateUser:
 		return Reply{}, a.CreateUser(ctx, req.Username, req.Password, req.Role)

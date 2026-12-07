@@ -140,7 +140,7 @@ func (d *Detector) observe(r Resolver, req *http.Request, res httpserver.ClientR
 		d.record(now, NoTrustedProxies, res.IP)
 		return
 	}
-	if !https(req, res) {
+	if !r.https(req, res) {
 		d.record(now, PlainHTTP, res.IP)
 	}
 	if len(r.trusted) == 0 {

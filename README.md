@@ -106,7 +106,7 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 | `timing.audio_fallback` | `false` | Also try the video's speech when its subtitle tracks cannot verify a download's timing |
 | `post_processing.strip_hi` | `false` | Remove hearing-impaired annotations such as `[music]` and speaker labels such as `JOHN:`. Overlapping annotations end at the first closing bracket, so `(a[b)c]` keeps `c]`, and a speaker label never takes the next line |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
-| `server.trusted_proxies` | `[]` | Your reverse proxy's address, so the real client address is logged and rate-limited. List it before exposing subflux |
+| `server.trusted_proxies` | `[]` | Your reverse proxy's address, so the real client address is logged and rate-limited, and its HTTPS is believed. List it by its single address before exposing subflux |
 | `server.allowed_hosts` | `[]` | The host names the web page and the API answer for; any other is refused with 403. Leave empty to accept any |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
 | `auth.passkey_origins` | `[]` | The `https` addresses passkeys sign in from. Empty turns passkeys off |
@@ -131,7 +131,7 @@ Every other setting, the command line and environment references in `config.yaml
 
 ## Security
 
-Create the admin account right after the first start, with `docker exec -it subflux subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` before you expose subflux. Keep port 8374 on your own network, or put the proxy with HTTPS in front of it and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+Create the admin account right after the first start, with `docker exec -it subflux subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own single address before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 

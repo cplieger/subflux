@@ -77,6 +77,19 @@ func (b *browser) signInOIDC(t *testing.T, st *site, idp *accesstest.IdP) (code 
 	return w.Code, w.Header().Get("Location")
 }
 
+// confirm runs the confirm of the pending identity b holds: the IdP signs
+// it in again, and the callback lands on the sign-in page with
+// oidc=confirmed, signing no one in.
+func (b *browser) confirm(t *testing.T, st *site, idp *accesstest.IdP) {
+	t.Helper()
+	w := b.call(t, st, "authOIDCStartConfirm", nil)
+	start := flowURL(t, w.Result(), w.Body.Bytes())
+	cb := b.send(st, http.MethodGet, authorize(t, idp, start), "")
+	if loc := cb.Header().Get("Location"); loc != signInPath+"?oidc=confirmed" {
+		t.Fatalf("confirm callback = %d %q, want %s?oidc=confirmed", cb.Code, loc, signInPath)
+	}
+}
+
 func hasSession(b *browser) bool {
 	for _, c := range b.jar.Cookies(b.origin) {
 		if strings.HasSuffix(c.Name, "sfx_session") && c.Value != "" {
@@ -248,9 +261,9 @@ func (r *tokenRedirect) count() int {
 	return r.hits
 }
 
-// TestOIDCRefusesRedirects pins FA7 (RFC 9700 section 4.11): a 307 keeps the
-// POST and its body, so a followed token-call redirect would hand the
-// authorization code and the client secret to another host.
+// TestOIDCRefusesRedirects: a 307 keeps the POST and its body, so a
+// followed token-call redirect would hand the authorization code and the
+// client secret to another host (RFC 9700 section 4.11).
 func TestOIDCRefusesRedirects(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 	rt := &tokenRedirect{next: idp.Client().Transport}

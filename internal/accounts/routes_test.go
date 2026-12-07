@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -128,10 +129,24 @@ func TestPasswordLoginGateWhileAuthUnparsed(t *testing.T) {
 			e.trusted = []netip.Prefix{netip.MustParsePrefix(proxy + "/32")}
 			e.forwarders = []netip.Addr{netip.MustParseAddr(bridge)}
 		})
-		w := newBrowser(t, siteOrigin, proxy).sendWith(st, http.MethodPost, st.path(t, routeLoginPassword),
-			`{"username":"admin","password":"`+testPassword+`"}`, http.Header{"X-Forwarded-For": {"192.168.1.9"}})
-		if w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodePasswordLoginDisabled) {
+		viaProxy := func(hdr http.Header) *httptest.ResponseRecorder {
+			hdr.Set("X-Forwarded-For", "192.168.1.9")
+			return newBrowser(t, siteOrigin, proxy).sendWith(st, http.MethodPost, st.path(t, routeLoginPassword),
+				`{"username":"admin","password":"`+testPassword+`"}`, hdr)
+		}
+		if w := viaProxy(http.Header{"X-Forwarded-Proto": {"https"}}); w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodePasswordLoginDisabled) {
 			t.Errorf("sign-in of a private client through the listed proxy = %d %s, want 403 %s", w.Code, w.Body, access.CodePasswordLoginDisabled)
+		}
+		for len(st.s.audit.events) > 0 {
+			<-st.s.audit.events
+		}
+		if w := viaProxy(http.Header{}); w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodeHTTPSRequired) {
+			t.Errorf("sign-in through the listed proxy over plain http = %d %s, want 403 %s", w.Code, w.Body, access.CodeHTTPSRequired)
+		}
+		for len(st.s.audit.events) > 0 {
+			if ev := <-st.s.audit.events; ev.Reason == "password_login_disabled" {
+				t.Errorf("the plain sign-in queued %+v, want no password_login_disabled event", ev)
+			}
 		}
 		if code, answer := login(t, st, bridge); code != http.StatusForbidden || answer != string(access.CodePasswordLoginDisabled) {
 			t.Errorf("sign-in from the host's forwarder %s = %d %s, want 403 %s", bridge, code, answer, access.CodePasswordLoginDisabled)
@@ -265,9 +280,13 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 	})
 }
 
+// TestOIDCLinkBoundToBrowser pins a pending identity to the browser session
+// its callback ran in: one found while signed out ends at that browser's
+// next sign-in, another browser holds none, and one found while signed in as
+// carol links to carol once confirmed in that session.
 func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
-	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}}))
+	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, linkOnly))
 	carol := createUser(t, st.s, "carol", access.RoleUser, testPassword)
 	var locations []string
 	record := func(w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
@@ -276,23 +295,50 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 		}
 		return w
 	}
-	a := newBrowser(t, siteOrigin, "192.0.2.10")
-	code, loc := a.startSignIn(t, st)
-	locations = append(locations, loc)
-	if code != http.StatusFound {
-		t.Fatalf("start = %d", code)
+	pending := func(b *browser) {
+		code, loc := b.startSignIn(t, st)
+		locations = append(locations, loc)
+		if code != http.StatusFound {
+			t.Fatalf("start = %d", code)
+		}
+		record(b.send(st, http.MethodGet, authorize(t, idp, loc), ""))
 	}
-	record(a.send(st, http.MethodGet, authorize(t, idp, loc), ""))
+	link := func(b *browser) *httptest.ResponseRecorder { return record(b.call(t, st, "authOIDCLinkPending", nil)) }
+	notFound := func(what string, w *httptest.ResponseRecorder) {
+		t.Helper()
+		if w.Code != http.StatusNotFound || codeOf(t, w) != string(access.CodeNotFound) {
+			t.Errorf("%s = %d %s, want 404 %s", what, w.Code, w.Body, access.CodeNotFound)
+		}
+	}
 
-	link := func(b *browser) *httptest.ResponseRecorder {
-		b.signInPassword(t, st, "carol")
-		return record(b.call(t, st, "authOIDCLinkPending", nil))
+	a := newBrowser(t, siteOrigin, "192.0.2.10")
+	pending(a)
+	a.signInPassword(t, st, "carol")
+	notFound("the link after a sign-in in the browser that found the identity", link(a))
+	other := newBrowser(t, siteOrigin, "192.0.2.11")
+	other.signInPassword(t, st, "carol")
+	notFound("another browser's link", link(other))
+
+	pending(a)
+	if a := answerOf(t, link(a)); a.Code != string(access.CodeOIDCFailed) || a.Reason != string(accesshttp.ReasonConfirmRequired) {
+		t.Errorf("carol's session's link before a confirm = %+v, want %s %s", a, access.CodeOIDCFailed, accesshttp.ReasonConfirmRequired)
 	}
-	if w := link(newBrowser(t, siteOrigin, "192.0.2.11")); w.Code != http.StatusNotFound || codeOf(t, w) != string(access.CodeNotFound) {
-		t.Errorf("another browser's link = %d %s, want 404 %s: no pending link travels with it", w.Code, w.Body, access.CodeNotFound)
+	a.confirm(t, st, idp)
+	i := slices.IndexFunc(a.jar.Cookies(a.origin), func(c *http.Cookie) bool { return strings.HasSuffix(c.Name, "_oidc_pending") })
+	if i < 0 {
+		t.Fatal("the confirm left no pending cookie in carol's browser")
+	}
+	other.jar.SetCookies(other.origin, a.jar.Cookies(a.origin)[i:i+1])
+	before := storedSessions(t, db.Accounts())
+	notFound("another session's link with the confirmed pending cookie", link(other))
+	if got := storedSessions(t, db.Accounts()); !maps.Equal(got, before) {
+		t.Errorf("another session's refused link changed the stored sessions (%d, want the %d before it)", len(got), len(before))
+	}
+	if u := mustUserIn(t, db, "carol"); !u.OIDC.IsZero() {
+		t.Errorf("carol links %+v after another session's refused link, want no link", u.OIDC)
 	}
 	if w := link(a); w.Code != http.StatusOK {
-		t.Fatalf("the starting browser's link = %d %s, want 200", w.Code, w.Body)
+		t.Fatalf("carol's session's link once confirmed = %d %s, want 200", w.Code, w.Body)
 	}
 	if u, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok || u.ID != carol.ID {
 		t.Errorf("the link is stored on %+v, %v, %v; want carol's account, ID %d", u, ok, err, carol.ID)
@@ -374,9 +420,8 @@ func TestPlainLoopbackRefusedAtTheHandlers(t *testing.T) {
 			hdr.Add("Cookie", c.Name+"="+c.Value)
 		}
 		w := b.sendWith(st, http.MethodGet, callback, "", hdr)
-		u, err := url.Parse(w.Header().Get("Location"))
-		if w.Code != http.StatusFound || err != nil || u.Query().Get("auth_error") != string(access.CodeHTTPSRequired) {
-			t.Errorf("callback over plain http = %d %q, want a redirect with auth_error=%s", w.Code, w.Header().Get("Location"), access.CodeHTTPSRequired)
+		if w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodeHTTPSRequired) || w.Header().Get("Location") != "" {
+			t.Errorf("callback over plain http = %d %q %s, want 403 %s and no redirect", w.Code, w.Header().Get("Location"), w.Body, access.CodeHTTPSRequired)
 		}
 		for _, c := range w.Result().Cookies() {
 			if strings.HasSuffix(c.Name, "sfx_session") && c.Value != "" {

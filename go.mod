@@ -3,7 +3,7 @@ module github.com/cplieger/subflux
 go 1.27.4
 
 require (
-	github.com/cplieger/access v1.0.0-dev.21
+	github.com/cplieger/access v1.0.0-dev.24
 	github.com/cplieger/animap/mapread v0.3.3
 	github.com/cplieger/arrapi/v3 v3.2.0-dev.23
 	github.com/cplieger/bolttable v1.2.0-dev.20
@@ -41,7 +41,7 @@ require (
 	github.com/cplieger/go/xmlx v1.1.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	go.etcd.io/bbolt v1.5.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 )
