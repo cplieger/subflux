@@ -426,7 +426,7 @@ func TestPassesNeverOverlap(t *testing.T) {
 
 // moviesOnly serves movies with no Changes, so only whole passes and the
 // retry set read the library.
-var moviesOnly = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}}
+var moviesOnly = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}
 
 func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

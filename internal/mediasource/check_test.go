@@ -158,3 +158,45 @@ func TestProbeEntry(t *testing.T) {
 		})
 	})
 }
+
+func TestCheckSavedAgainstProbe(t *testing.T) {
+	bare := mediasource.Capabilities{Kinds: allCaps.Kinds}
+	kinds := []mediasource.AdapterKind{scriptKind("bare", &script{caps: bare}), scriptKind("full", &script{caps: allCaps})}
+	mapped := []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}
+	cases := []struct {
+		name  string
+		cfg   mediasource.Config
+		paths []string
+	}{
+		{"explicit exclusion without Tags", mediasource.Config{Type: "bare", PathMappings: mapped, ExcludeTags: []string{"kids"}}, []string{"sources[2].exclude_tags"}},
+		{"no exclusion named without Tags", mediasource.Config{Type: "bare", PathMappings: mapped}, nil},
+		{"explicit empty exclusion without Tags", mediasource.Config{Type: "bare", PathMappings: mapped, ExcludeTags: []string{}}, nil},
+		{"no mappings without Folders", mediasource.Config{Type: "bare"}, []string{"sources[2].path_mappings"}},
+		{"both", mediasource.Config{Type: "bare", ExcludeTags: []string{"kids"}}, []string{"sources[2].path_mappings", "sources[2].exclude_tags"}},
+		{"a source serving both", mediasource.Config{Type: "full", ExcludeTags: []string{"kids"}}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.cfg.ID, c.cfg.Index = "s", 2
+			errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, nil, []mediasource.Config{c.cfg})
+			var paths []string
+			for _, e := range errs {
+				paths = append(paths, e.Path)
+			}
+			if !slices.Equal(paths, c.paths) {
+				t.Errorf("CheckSaved = %v, want errors at %q", errs, c.paths)
+			}
+		})
+	}
+	t.Run("the messages", func(t *testing.T) {
+		cfg := mediasource.Config{ID: "s", Type: "bare", ExcludeTags: []string{"kids"}}
+		errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, nil, []mediasource.Config{cfg})
+		want := []string{
+			"Script lists no folders: add path mappings",
+			"Script lists no tags, so the excluded tags cannot be applied: clear the list",
+		}
+		if len(errs) != 2 || errs[0].Message != want[0] || errs[1].Message != want[1] {
+			t.Errorf("CheckSaved = %v, want %q", errs, want)
+		}
+	})
+}

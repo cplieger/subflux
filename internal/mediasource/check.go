@@ -13,8 +13,10 @@ import (
 // CheckSaved is the sources half of the Save check: it probes each entry of
 // next that prev lacks or that CompareEntry finds changed or rekeyed from
 // prev's entry with its ID, so the adapter's own schema decides which
-// fields change what is read; a display-only edit is not probed. The entries are probed in parallel, so a Save waits at most
-// one budget; each failure is a field error at sources[Index].
+// fields change what is read; a display-only edit is not probed. The
+// entries are probed in parallel, so a Save waits at most one budget; a
+// failed probe is a field error at sources[Index], and a good one that
+// cannot serve the entry's settings is one at the setting.
 func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next []Config) []formschema.FieldError {
 	var due []Config
 	for _, c := range next {
@@ -22,17 +24,39 @@ func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next 
 			due = append(due, c)
 		}
 	}
+	probes := make([]Probe, len(due))
 	errs := make([]error, len(due))
 	var wg sync.WaitGroup
 	for i, c := range due {
-		wg.Go(func() { _, errs[i] = ProbeEntry(ctx, kinds, deps, c) })
+		wg.Go(func() { probes[i], errs[i] = ProbeEntry(ctx, kinds, deps, c) })
 	}
 	wg.Wait()
 	var out []formschema.FieldError
 	for i, err := range errs {
+		at := fmt.Sprintf("sources[%d]", due[i].Index)
 		if err != nil {
-			out = append(out, formschema.FieldError{Path: fmt.Sprintf("sources[%d]", due[i].Index), Message: pingMessage(err)})
+			out = append(out, formschema.FieldError{Path: at, Message: pingMessage(err)})
+			continue
 		}
+		out = append(out, formschema.Prefix(at, unservedSettings(kinds, &due[i], &probes[i].Capabilities))...)
+	}
+	return out
+}
+
+// unservedSettings are cfg's settings that caps cannot serve: no mappings
+// on a source listing no folders, an explicit exclusion on one listing no
+// tags.
+func unservedSettings(kinds []AdapterKind, cfg *Config, caps *Capabilities) []formschema.FieldError {
+	display := cfg.Type
+	if k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type }); k >= 0 && kinds[k].Display != "" {
+		display = kinds[k].Display
+	}
+	var out []formschema.FieldError
+	if len(cfg.PathMappings) == 0 && !caps.Folders {
+		out = append(out, formschema.FieldError{Path: keyPathMappings, Message: display + " lists no folders: add path mappings"})
+	}
+	if len(cfg.ExcludeTags) > 0 && !caps.Tags {
+		out = append(out, formschema.FieldError{Path: keyExcludeTags, Message: display + " lists no tags, so the excluded tags cannot be applied: clear the list"})
 	}
 	return out
 }

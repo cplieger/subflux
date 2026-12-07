@@ -129,6 +129,32 @@ func TestExcludedTagsWithoutTagsReadsNothing(t *testing.T) {
 	})
 }
 
+func TestLostFoldersRaisesSourceAlert(t *testing.T) {
+	bare := mediasource.Capabilities{Kinds: movieCaps.Kinds}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, bare, daily)
+		r.put(1, 2)
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); len(got) != 2 {
+			t.Errorf("listed %v, want both films: a source listing no folders is still read", got)
+		}
+		a, ok := r.alert(sourceAlert)
+		if want := "src, Fake lists no folders now: add path mappings in its settings"; !ok || a.Text != want {
+			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, bare, daily, mappedTo("/media/movies"))
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %+v on a mapped source, want none", a)
+		}
+	})
+}
+
 func TestExpiredRaisesNoSourceAlert(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
@@ -202,7 +228,7 @@ func TestAlertWords(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}, reason: reason}
-				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}}
+				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)

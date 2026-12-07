@@ -27,6 +27,7 @@ type sources interface {
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
 	RootFolders(context.Context, media.SourceID) ([]string, error)
+	Unserved(media.SourceID) *mediasource.SourceError
 }
 
 // passes is scan's subset of *statedb.Store.

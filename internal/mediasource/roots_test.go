@@ -303,3 +303,27 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 		t.Errorf("a closed Set's mapped roots %q, want [/media/tv]", got)
 	}
 }
+
+func TestMediaRootsWithoutFolders(t *testing.T) {
+	bare := mediasource.Capabilities{Kinds: allCaps.Kinds}
+	kinds := []mediasource.AdapterKind{
+		scriptKind("bare", &script{caps: bare, folders: folders("/tv")}),
+		scriptKind("full", &script{caps: allCaps, folders: folders("/films")}),
+	}
+	cfgs := []mediasource.Config{
+		{ID: "unmapped", Type: "bare"},
+		{ID: "mapped", Type: "bare", PathMappings: []mediasource.PathMapping{{From: "/x", To: "/anime"}}},
+		{ID: "full", Type: "full"},
+	}
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(set.Close)
+	if _, err := set.Probe(t.Context(), "unmapped"); err != nil {
+		t.Fatal(err)
+	}
+	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/anime", "/films"}) {
+		t.Errorf("MediaRoots = %q, want [/anime /films]: an unmapped source listing no folders contributes none", got)
+	}
+}

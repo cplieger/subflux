@@ -35,6 +35,9 @@ type loop struct {
 	// once one completes; it keeps source:<id> raised between attempts. A
 	// pass failed by storage or cancelled leaves it as it was.
 	wholeSourceErr *mediasource.SourceError
+	// unserved is the Set's Unserved answer at the last probed tick: a
+	// setting the source no longer serves, which a good read does not end.
+	unserved *mediasource.SourceError
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -219,6 +222,7 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 	if err != nil || !snap.Probed {
 		return errNoVerdict
 	}
+	l.unserved = set.Unserved(l.src)
 	if err := l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
 		return err
 	}

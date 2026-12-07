@@ -120,7 +120,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	t.Helper()
 	lib := &sourcetest.Library{}
 	lib.SetFolders([]string{"/media"})
-	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}})
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true})
 	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}
 	if wrap != nil {
 		ad := wrap(f)
@@ -228,7 +228,7 @@ func TestScanChangeCallsSetScheduleOnly(t *testing.T) {
 // first probe.
 func answeringAs(instance string) func(*sourcetest.Fake) mediasource.Adapter {
 	return func(f *sourcetest.Fake) mediasource.Adapter {
-		f.SetProbe(mediasource.Probe{Version: "fake", Instance: instance, Capabilities: mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}}})
+		f.SetProbe(mediasource.Probe{Version: "fake", Instance: instance, Capabilities: mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}})
 		return f
 	}
 }

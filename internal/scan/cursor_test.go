@@ -16,7 +16,7 @@ import (
 )
 
 // bothCaps serves both kinds, each under the change cursor.
-var bothCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}, media.Movie: {Changes: true}}}
+var bothCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}, media.Movie: {Changes: true}}, Folders: true}
 
 // showRoot is series n with one episode at /tv/n/S01E01.mkv.
 func showRoot(n int) sourcetest.LibRoot {
@@ -218,7 +218,7 @@ func TestReplacedInstanceWalksOnce(t *testing.T) {
 // loop polls.
 func TestKindGainingChangesWalksOnceThenPolls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		walkOnly := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}}
+		walkOnly := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}
 		r := booted(t, walkOnly, daily, 1)
 		r.reprobe("", movieCaps)
 		if n := len(r.ad.took("Items")); n != 1 {
@@ -245,7 +245,7 @@ func TestKindGainingChangesWalksOnceThenPolls(t *testing.T) {
 // from that cursor again.
 func TestChangesOffWalkRestartOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		walkOnly := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}}
+		walkOnly := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}
 		r := booted(t, movieCaps, daily, 1)
 		held := r.stored(t)
 		r.reprobe("", walkOnly)

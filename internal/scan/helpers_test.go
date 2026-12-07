@@ -267,6 +267,10 @@ func excluding(labels ...string) option {
 	return func(c *rigConfig) { c.cfg.ExcludeTags = labels }
 }
 
+func mappedTo(to string) option {
+	return func(c *rigConfig) { c.cfg.PathMappings = []mediasource.PathMapping{{From: "/movies", To: to}} }
+}
+
 func joinedBy(j mediasource.OrderJoin) option {
 	return func(c *rigConfig) { c.orders = j }
 }
@@ -589,6 +593,6 @@ func unreachable(msg string) *mediasource.SourceError {
 	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%s", msg)}
 }
 
-var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}}
+var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}
 
 func sameBytes(a, b []byte) bool { return bytes.Equal(a, b) }

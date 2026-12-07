@@ -99,7 +99,7 @@ func TestMassRenameThenQuietNoWholePassLoop(t *testing.T) {
 
 func TestNoChangesSourceDailyOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}}, daily)
+		r := newRig(t, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}, daily)
 		r.put(1, 2)
 		boot := time.Now()
 		r.start(t)

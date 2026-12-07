@@ -16,8 +16,9 @@ var errNoVerdict = errors.New("scan: the tick reached no verdict")
 
 // reconcileSource sets source:<id> after a tick: raised while the tick ended
 // on a *SourceError other than Expired, while the latest whole pass failed
-// on one and none has completed since, or while a root waits in the retry
-// set. A tick ending on a storage error or a cancel neither raises nor
+// on one and none has completed since, while a root waits in the retry
+// set, or while the last tick's snapshot showed a setting the source no
+// longer serves. A tick ending on a storage error or a cancel neither raises nor
 // clears it.
 func (l *loop) reconcileSource(tickErr error) {
 	var cause *mediasource.SourceError
@@ -35,6 +36,9 @@ func (l *loop) reconcileSource(tickErr error) {
 	}
 	if cause == nil {
 		cause = l.latestRetryErr()
+	}
+	if cause == nil {
+		cause = l.unserved
 	}
 	text := ""
 	if cause != nil {

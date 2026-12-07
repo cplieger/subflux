@@ -34,7 +34,8 @@ func (c *rootCache) load() ([]string, bool) {
 }
 
 // MediaRoots answers, deduped and sorted, each source's mapping targets, or
-// for an unmapped source its last successful root folders. An empty cache
+// for an unmapped source its last successful root folders, none once its
+// probe answers no Folders. An empty cache
 // is filled once per Set on a context no caller cancels, bounded by
 // rootFoldersWait and ended by Close; each caller waits for it at most
 // until its own deadline. A closed Set starts no fill.
@@ -48,6 +49,9 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 			for _, pm := range src.cfg.PathMappings {
 				out = append(out, pm.To)
 			}
+			continue
+		}
+		if s.lostFolders(src) {
 			continue
 		}
 		if last, ok := src.roots.load(); ok {
@@ -68,6 +72,27 @@ func (s *Set) MediaRoots(ctx context.Context) []string {
 		out = append(out, last...)
 	}
 	return sortedSet(out)
+}
+
+// lostFolders reports that src has no mappings and its last good probe
+// lists no folders, so its folders are unknown.
+func (s *Set) lostFolders(src *source) bool {
+	snap := src.probe.snapshot()
+	return len(src.cfg.PathMappings) == 0 && snap.Probed && !snap.Probe.Capabilities.Folders
+}
+
+// Unserved answers the condition a read of id does not end, for the
+// source:<id> alert: a source with no mappings whose probe lists no
+// folders, so the writer knows none of its roots. Nil otherwise, and for
+// an unknown id.
+func (s *Set) Unserved(id media.SourceID) *SourceError {
+	src, ok := s.byID[id]
+	if !ok || !s.lostFolders(src) {
+		return nil
+	}
+	return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
+		Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
+	}}
 }
 
 // startFill starts src's one fill unless it started already, and answers
