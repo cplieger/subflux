@@ -177,7 +177,7 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 // number every series by TVDB; raise it with each verified recording. How a
 // later build marks a TMDB-metadata series is not public:
 // https://forums.sonarr.tv/t/sonarr-v5-beta/41099 ("Still Coming").
-const verifiedV5 = "5.0.0.2941"
+const verifiedV5 = "5.0.0.3041"
 
 // unverifiedBuild is the read's version when it is a v5 build not shown to
 // be at or below verifiedV5, else "". Every v4 (API v3) build numbers by
@@ -193,22 +193,22 @@ func unverifiedBuild(info arrsonarr.Info) string {
 	return cmp.Or(info.Version, "unknown version")
 }
 
-// compareBuilds compares two dotted numeric versions; ok is false when
-// either is not one.
+// compareBuilds compares two dotted numeric versions of as many parts; ok
+// is false when either is not one or their part counts differ, so a
+// truncated version is never read as at or below the ceiling.
 func compareBuilds(x, y string) (order int, ok bool) {
 	xs, ys := strings.Split(x, "."), strings.Split(y, ".")
-	for i := range max(len(xs), len(ys)) {
-		var xn, yn uint64
-		var err error
-		if i < len(xs) {
-			if xn, err = strconv.ParseUint(xs[i], 10, 64); err != nil {
-				return 0, false
-			}
+	if len(xs) != len(ys) {
+		return 0, false
+	}
+	for i := range xs {
+		xn, err := strconv.ParseUint(xs[i], 10, 64)
+		if err != nil {
+			return 0, false
 		}
-		if i < len(ys) {
-			if yn, err = strconv.ParseUint(ys[i], 10, 64); err != nil {
-				return 0, false
-			}
+		yn, err := strconv.ParseUint(ys[i], 10, 64)
+		if err != nil {
+			return 0, false
 		}
 		if c := cmp.Compare(xn, yn); c != 0 {
 			return c, true

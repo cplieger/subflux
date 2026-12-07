@@ -15,11 +15,13 @@ func TestUnverifiedBuild(t *testing.T) {
 		want string
 	}{
 		{arrsonarr.Info{API: arrapi.APIv5, Version: verifiedV5}, ""},
-		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.2942"}, "5.0.0.2942"},
-		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0"}, ""},
-		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.2941.1"}, "5.0.0.2941.1"},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.3040"}, ""},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.3042"}, "5.0.0.3042"},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0"}, "5.0.0"},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5"}, "5"},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.3041.1"}, "5.0.0.3041.1"},
 		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.x"}, "5.0.x"},
-		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.2941-develop"}, "5.0.0.2941-develop"},
+		{arrsonarr.Info{API: arrapi.APIv5, Version: "5.0.0.3041-develop"}, "5.0.0.3041-develop"},
 		{arrsonarr.Info{API: arrapi.APIv5, Version: ""}, "unknown version"},
 		{arrsonarr.Info{API: arrapi.APIv3, Version: "9.0.0.1"}, ""},
 	} {

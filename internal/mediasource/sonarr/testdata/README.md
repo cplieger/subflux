@@ -1,9 +1,11 @@
 # Recorded Sonarr answers
 
-Each directory holds the answers one live Sonarr gave to arrapi v3's reads, recorded on 2026-11-07:
+Each directory holds the answers one live Sonarr gave to arrapi v3's reads:
 
-- `v5-api-v5/`: Sonarr 5.0.0.2941, API v5.
-- `v4-api-v3/`: Sonarr 4.0.20.3014, API v3.
+- `v5-api-v5/`: Sonarr 5.0.0.3041, API v5, recorded on 2026-12-08. Its `history-since.json` is the 5.0.0.2941 recording's (2026-11-07): the newer build's history adds `customFormats`, `data.downloadUrl` and `data.torrentInfoHash`, none of which the adapter reads.
+- `v4-api-v3/`: Sonarr 4.0.20.3014, API v3, recorded on 2026-11-07.
+
+The adapter's `verifiedV5` is the v5 recording's build. Re-record and raise it before a subflux build ships to a Sonarr v5 newer than that build: on a newer one, every series with a TMDB id is left unidentified.
 
 `answers.json` maps each request's path and query to its file, status and content type; `arrtest.Server` serves them, stamped with the version `system-status.json` names.
 
