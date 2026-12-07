@@ -64,7 +64,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	if len(ch.Compare) == 0 {
 		out.flags = t.memberFlags(j.cand, ch.Member)
 		cut := RefusalDifferentCut
-		if ch.ByNumber {
+		if ch.ByNumber && len(t.names) > 1 {
 			cut = RefusalDifferentEpisode
 		}
 		return e.alignOne(ctx, t, j, member, out, cut)
@@ -175,12 +175,19 @@ func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choic
 var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
 
 // single decides an episode's one-member archive as a single name (8.3):
-// by c's Covers when they place it, else by the member's name, and only
-// when the member's flags serve the pair. The count rule, which reads packs
-// of two or more members, never applies: a one-episode ZIP would fail it.
+// c named as its member passes identify as a bare file would (OK on an
+// automatic trial, not contradicted on a manual one), its Covers or name
+// place it on the trial's item, and the member's flags serve the pair. The
+// count rule, which reads packs of two or more members, never applies: a
+// one-episode ZIP would fail it.
 func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	s := &t.r.subject
 	if !t.memberFlags(c, 0).Serves(t.want.variant) {
+		return noMember
+	}
+	named := *c
+	named.Release = t.names[0]
+	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
 		return noMember
 	}
 	if readsCovers(c) {

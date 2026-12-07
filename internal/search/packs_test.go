@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -560,6 +561,13 @@ func TestSingleMemberArchive(t *testing.T) {
 	heartOfGold := mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 12}}
 	untitled := packCand("Firefly.DVDRip.XviD")
 	untitled.MatchedBy = rank.Title
+	pilotByTitle := packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS")
+	pilotByTitle.MatchedBy = rank.Title
+	double := func(r *rig) statedb.InstanceID {
+		one, two := episode(1), episode(2)
+		two.VideoPath = one.VideoPath
+		return r.seed(show, nil, one, two)[0]
+	}
 	for _, c := range []struct {
 		seed    func(r *rig) statedb.InstanceID
 		root    mediasource.Root
@@ -572,6 +580,26 @@ func TestSingleMemberArchive(t *testing.T) {
 		{
 			name: "the recorded pilot ZIP", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
 			cand: placedOn("Breaking Bad 1x01 (DVDRip.ORPHEUS)", 1), payload: pilot,
+		},
+		{
+			name: "the recorded pilot ZIP by its member's name", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), payload: pilot,
+		},
+		{
+			name: "a member naming another series", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: pilotByTitle, payload: zipOf(t, "Better.Call.Saul.S01E01.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a member naming another season", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), payload: zipOf(t, "Breaking.Bad.S02.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a member covering a double episode", seed: double, root: show, item: episode(1),
+			cand: packCand("Show.S01E01E02.1080p.WEB-DL.x264-GRP"), payload: zipOf(t, "Show.S01E01E02.srt"),
+		},
+		{
+			name: "a member covering half a double episode", seed: double, root: show, item: episode(1),
+			cand: packCand("Show.S01E01E02.1080p.WEB-DL.x264-GRP"), payload: zipOf(t, "Show.S01E01.srt"), refusal: search.RefusalFormatUnsupported,
 		},
 		{
 			name: "a member placed by its Covers", root: fireflyAired.root, item: heartOfGold,
@@ -607,6 +635,30 @@ func TestSingleMemberArchive(t *testing.T) {
 				}
 				if subs := r.subtitles(inst); len(subs) != 0 == (c.refusal != "") {
 					t.Errorf("subtitles %q, want %d", subs, map[bool]int{true: 1}[c.refusal == ""])
+				}
+			})
+		})
+	}
+}
+
+func TestManualPlacedSingleMember(t *testing.T) {
+	idPlaced := packCand("Firefly 1x14 (DVDRip.XviD)")
+	idPlaced.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: 12}}
+	for name, c := range map[string]provider.Candidate{
+		"placed by the site's episode list": placedOn("Firefly 1x14 (DVDRip.XviD)", 12),
+		"placed by an id lookup":            idPlaced,
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, zipOf(t, "Firefly - 1x14 - Heart of Gold.en.srt"))
+				s := firefly14(false)
+				s.other = nil
+				inst := r.seedSeries(&s, 12)
+				e := r.engine()
+				h := handleOf(t, r.candidates(e, inst, "en"))
+				r.script(alignedAs(t, timing.Verified))
+				if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Succeeded {
+					t.Fatalf("job %+v, want Succeeded", j)
 				}
 			})
 		})

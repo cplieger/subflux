@@ -134,9 +134,7 @@ type Candidate struct {
 	Flags   language.Flags
 	// MatchedBy is how the provider matched the query.
 	MatchedBy rank.MatchedBy
-	// Placed marks Covers placed by the site's own episode list, matched by
-	// the queried episode's title.
-	Placed bool
+	Placed    bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool

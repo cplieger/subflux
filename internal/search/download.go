@@ -9,7 +9,6 @@ import (
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -56,7 +55,7 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 	if !ok {
 		return status.Job{}, ErrCandidateUnknown
 	}
-	if !slices.Contains(c.variants, v) || !c.flags.Serves(v) {
+	if !slices.Contains(c.variants, v) || !c.cand.Flags.Serves(v) {
 		e.handles.giveBack(c)
 		return status.Job{}, ErrVariantUnserved
 	}
@@ -151,8 +150,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Failed, causeWriteFailed
 	}
 	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true}
-	cand := provider.Candidate{Ref: c.ref, Lang: c.lang, Release: c.release, Flags: c.flags, MatchedBy: c.matched, MachineTranslated: c.machine}
-	j := &judged{offer: &offer{from: c.from, cand: &cand, facts: c.facts, fit: c.fit, key: c.key}}
+	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
 	end, err := e.try(ctx, t, j)
 	switch {
 	case err == nil && end == delivered:
@@ -172,14 +170,15 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 	return status.Failed, e.refusedCause(ctx, t)
 }
 
-// downloadRun reads the instance a download delivers for, and for an
-// episode its series as 8.11 reads it; false when it is gone or cannot be
-// read.
+// downloadRun reads the instance a download delivers for, its subject, and
+// for an episode its series as 8.11 reads it; false when it is gone or
+// cannot be read.
 func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run, bool) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err == nil && found && len(in.Items) > 0 {
 		r := &run{now: time.Now(), inst: in, cause: statedb.Item, fetched: map[[32]byte]bool{}}
 		if err = r.readItems(ctx, e); err == nil && len(r.items) > 0 {
+			r.planSubject()
 			if err = r.readSeries(ctx, e); err == nil {
 				return r, true
 			}

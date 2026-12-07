@@ -77,10 +77,35 @@ func TestReleaseNamesTitle(t *testing.T) {
 		{"Ball", "Dragon.Ball.1080p", true},
 		{"Ball", "Dragonball.1080p", false},
 		{"", "Anything", true},
+		{"Frieren", "[Judas] Frieren - S01E01.en.srt", true},
+		{"Scream", "Scream.VI.2023.1080p.srt", false},
+		{"Bob's Burgers", "Bobs.Burgers.S01E01.720p.srt", true},
+		{"Breaking Bad", "S01E01.en.srt", true},
+		{"Breaking Bad", "…", false},
 	}
 	for _, c := range cases {
 		if got := anyReleaseNameMatches([]string{c.title}, c.release); got != c.want {
 			t.Errorf("%q names %q = %v, want %v", c.release, c.title, got, c.want)
+		}
+	}
+}
+
+func TestTitlesMatch(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"The King’s Speech", "The King's Speech", true},
+		{"Ranma ½", "Ranma 1/2", true},
+		{"Kış Uykusu", "KIŞ UYKUSU", true},
+		{"Breaking Bad", "", true},
+		{"Breaking Bad", "…", false},
+		{"Breaking Bad", "́", false},
+		{"…", "́", true},
+	}
+	for _, c := range cases {
+		if got := titlesMatch(c.a, c.b); got != c.want {
+			t.Errorf("titlesMatch(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
 	}
 }

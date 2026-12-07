@@ -303,10 +303,8 @@ func (e *Engine) annotate(target language.Tag, variants []language.Variant, offe
 
 // heldOf is j's handle content.
 func heldOf(r *run, target language.Tag, variants []language.Variant, j *judged) *held {
-	c := j.cand
 	return &held{
-		from: j.from, variants: variants, release: c.Release, ref: c.Ref, lang: c.Lang, facts: j.facts,
-		inst: r.inst.ID, target: target, key: j.key, flags: c.Flags, matched: c.MatchedBy, fit: j.fit,
-		machine: c.MachineTranslated,
+		from: j.from, variants: variants, cand: *j.cand, facts: j.facts,
+		inst: r.inst.ID, target: target, key: j.key, fit: j.fit,
 	}
 }

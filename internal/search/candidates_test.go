@@ -353,6 +353,11 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 		External: media.ExternalIDs{TMDB: 194}, Year: 2001,
 	}
 	amelieFilm := mediasource.Item{Native: "m1", Title: "Amélie", VideoPath: filepath.Join("Amelie (2001)", "Amelie.2001.1080p.BluRay.x264-GRP.mkv"), SceneName: "Amelie.2001.1080p.BluRay.x264-GRP"}
+	scream := mediasource.Root{
+		Native: mediasource.NativeRef{ID: "646385", Kind: media.Movie}, Title: "Scream",
+		External: media.ExternalIDs{TMDB: 646385}, Year: 2022,
+	}
+	screamFilm := mediasource.Item{Native: "m2", Title: "Scream", VideoPath: filepath.Join("Scream (2022)", "Scream.2022.1080p.WEB-DL.x264-GRP.mkv"), SceneName: "Scream.2022.1080p.WEB-DL.x264-GRP"}
 	series := func(id, title string) mediasource.Root {
 		return mediasource.Root{
 			Native: mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode}, Title: title,
@@ -389,6 +394,29 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 				titled("same", "Dragon Ball", "Dragon.Ball.S01E01.720p.HDTV.x264-GRP", 0),
 			},
 			want: []string{"Dragon.Ball.S01E01.720p.HDTV.x264-GRP"},
+		},
+		{
+			name: "an apostrophe the release drops", root: series("72", "Bob's Burgers"), item: withScene(episode(1), "Bobs.Burgers.S01E01.720p.HDTV.x264-GRP"),
+			cands: []provider.Candidate{titled("same", "", "Bobs.Burgers.S01E01.720p.HDTV.x264-GRP", 0)},
+			want:  []string{"Bobs.Burgers.S01E01.720p.HDTV.x264-GRP"},
+		},
+		{
+			name: "a fraction", root: series("73", "Ranma ½"), item: withScene(episode(1), "Ranma.1.2.S01E01.480p.DVDRip.x264-GRP"),
+			cands: []provider.Candidate{titled("same", "Ranma 1/2", "Ranma.1.2.S01E01.480p.DVDRip.x264-GRP", 0)},
+			want:  []string{"Ranma.1.2.S01E01.480p.DVDRip.x264-GRP"},
+		},
+		{
+			name: "a group tag", root: series("74", "Frieren"), item: withScene(episode(1), "Frieren.S01E01.1080p.WEB-DL.x264-GRP"),
+			cands: []provider.Candidate{titled("same", "", "[Judas] Frieren - S01E01.en.srt", 0)},
+			want:  []string{"[Judas] Frieren - S01E01.en.srt"},
+		},
+		{
+			name: "a numbered sequel", root: scream, item: screamFilm,
+			cands: []provider.Candidate{
+				titled("sequel", "", "Scream.VI.2023.1080p.WEB-DL.x264-GRP", 2023),
+				titled("same", "", "Scream.2022.1080p.WEB-DL.x264-GRP", 2022),
+			},
+			want: []string{"Scream.2022.1080p.WEB-DL.x264-GRP"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

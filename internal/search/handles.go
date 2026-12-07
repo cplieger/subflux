@@ -41,25 +41,20 @@ var (
 	ErrCandidateUnknown = errors.New("search: candidate unknown")
 )
 
-// held is one handle's candidate: what Download needs and nothing else, so
-// a handle's size is bounded by the wrapper's answer bounds.
+// held is one handle's candidate and what Download needs to try it again,
+// so a handle's size is bounded by the wrapper's answer bounds.
 type held struct {
 	expires  time.Time
 	from     *bound
 	search   *heldSearch
-	release  string
-	ref      provider.Ref
-	lang     language.Tag
 	target   language.Tag
 	variants []language.Variant
+	cand     provider.Candidate
 	owner    int64
 	inst     statedb.InstanceID
 	key      [32]byte
 	facts    rank.Facts
-	flags    language.Flags
-	matched  rank.MatchedBy
 	fit      rank.Fit
-	machine  bool
 	taken    bool
 }
 

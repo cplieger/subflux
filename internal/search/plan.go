@@ -529,7 +529,6 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 		name = filepath.Base(r.inst.VideoPath)
 	}
 	r.video, r.fps = release.Parse(name, kind), probe.FPS
-	titles := append([]string{r.root.Title}, r.root.AltTitles...)
 	ext := r.root.External
 	if kind == media.Movie && first.External != (media.ExternalIDs{}) {
 		ext = first.External
@@ -539,11 +538,18 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 		base := filepath.Base(r.inst.VideoPath)
 		video = strings.TrimSuffix(base, filepath.Ext(base))
 	}
+	r.planSubject()
 	r.query = provider.Query{
 		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: titles, Video: video,
+		Titles: r.subject.titles, Video: video,
 	}
-	r.subject = subject{titles: titles, year: r.root.Year, kind: kind}
+}
+
+// planSubject fills the subject identity checks candidates against, less
+// what readSeries adds: the root's media, titles and year and each item's
+// numbering.
+func (r *run) planSubject() {
+	r.subject = subject{titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind}
 	for i := range r.items {
 		r.subject.numbers = append(r.subject.numbers, r.items[i].item.Numbering)
 	}

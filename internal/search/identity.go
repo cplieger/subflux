@@ -179,22 +179,23 @@ func anyTitleMatches(titles []string, candidate string) bool {
 // anyReleaseNameMatches reports whether release names one of titles, its
 // bracketed group tags dropped.
 func anyReleaseNameMatches(titles []string, release string) bool {
-	cleaned := normalizeTitle(groupTag.ReplaceAllString(release, ""))
-	return len(titles) == 0 || slices.ContainsFunc(titles, func(t string) bool { return releaseNamesTitle(t, release, cleaned) })
+	bare := groupTag.ReplaceAllString(release, "")
+	cleaned := normalizeTitle(bare)
+	return len(titles) == 0 || slices.ContainsFunc(titles, func(t string) bool { return releaseNamesTitle(t, bare, cleaned) })
 }
 
-// releaseNamesTitle reports whether release's title part is title: the
-// text before its first episode marker when it has one, else title found
-// at a word start of cleaned and not followed by a sequel indicator, so
-// "Dragon Ball" never names "Dragon Ball Z".
-func releaseNamesTitle(title, release, cleaned string) bool {
-	if i := epmarker.FirstIndex(release); i >= 0 {
-		return titlesMatch(title, release[:i])
+// releaseNamesTitle reports whether bare's title part is title: the text
+// before its first episode marker when it has one, else title found at a
+// word start of cleaned and not followed by a sequel indicator, so "Dragon
+// Ball" never names "Dragon Ball Z". An empty title or name names anything.
+func releaseNamesTitle(title, bare, cleaned string) bool {
+	if i := epmarker.FirstIndex(bare); i >= 0 {
+		return titlesMatch(title, bare[:i])
 	}
-	t := normalizeTitle(title)
-	if t == "" || cleaned == "" {
+	if title == "" || bare == "" {
 		return true
 	}
+	t := normalizeTitle(title)
 	i := strings.Index(cleaned, t)
 	if i < 0 || i > 0 && cleaned[i-1] != ' ' {
 		return false
@@ -215,30 +216,36 @@ var groupTag = regexp.MustCompile(`\[[^\]]*\]`)
 // sequelWords follow a title in a sequel's or spin-off's name.
 var sequelWords = map[string]bool{
 	"z": true, "gt": true, "super": true, "kai": true,
-	"ii": true, "iii": true, "iv": true, "v": true,
+	"ii": true, "iii": true, "iv": true, "v": true, "vi": true, "vii": true, "viii": true, "ix": true, "x": true,
 	"zero": true, "next": true, "go": true,
 }
 
 // titlesMatch compares two titles after normalization; an empty side
-// matches anything.
+// matches anything, a side that normalizes to "" only another such side.
 func titlesMatch(a, b string) bool {
-	a, b = normalizeTitle(a), normalizeTitle(b)
-	return a == "" || b == "" || a == b
+	return a == "" || b == "" || normalizeTitle(a) == normalizeTitle(b)
 }
 
 var titleSeparators = strings.NewReplacer(".", " ", "-", " ", "_", " ", ":", " ")
 
 // normalizeTitle case folds s, drops its diacritics (NFKD, combining marks
-// removed) and folds its separators to single spaces, so "Amélie" is
-// "amelie". Invalid UTF-8 becomes U+FFFD first: NFKD passes an invalid byte
-// through and can leave the letter after it composed. ToLower follows Fold
-// because x/text's Fold swaps Cherokee's two cases (Ꭹ to ꭹ, ꭹ to Ꭹ).
-// Either would make a second pass change the result.
+// removed) and apostrophes, spells a dotless i and a fraction slash as i
+// and "/", and folds its separators to single spaces, so "Amélie" is
+// "amelie" and "Bob's" is "bobs". Invalid UTF-8 becomes U+FFFD first: NFKD
+// passes an invalid byte through and can leave the letter after it
+// composed. ToLower follows Fold for golang/go#46101 (Fold swaps
+// Cherokee's two cases). Either would make a second pass change the result.
 func normalizeTitle(s string) string {
 	var b strings.Builder
 	folded := strings.ToLower(cases.Fold().String(norm.NFKD.String(strings.ToValidUTF8(s, "\uFFFD"))))
 	for _, r := range folded {
-		if !unicode.Is(unicode.Mn, r) {
+		switch {
+		case unicode.Is(unicode.Mn, r), r == '\'', r == '\u2019', r == '\u02bc':
+		case r == '\u0131':
+			b.WriteByte('i')
+		case r == '\u2044':
+			b.WriteByte('/')
+		default:
 			b.WriteRune(r)
 		}
 	}
