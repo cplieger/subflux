@@ -32,7 +32,7 @@ type Adapter interface {
 	Root(context.Context, NativeRef) (Root, []Item, bool, error)
 	Changes(context.Context, Cursor) ([]Change, Cursor, error)
 	Tags(context.Context) (map[TagRef]string, error)
-	RootFolders(context.Context) ([]string, error)
+	Folders(context.Context) ([]string, error)
 	Rescan(context.Context, NativeRef) error
 	Poster(context.Context, NativeRef) (io.ReadCloser, string, bool, error)
 }
@@ -85,8 +85,7 @@ type Deps struct {
 // safe for concurrent use; its owner calls Close when it is done with it.
 type Set struct {
 	orders OrderJoin
-	// ctx ends the Set's own work, the probes and root-folder fills, at
-	// Close.
+	// ctx ends the Set's own work, the probes and folder reads, at Close.
 	ctx    context.Context
 	cancel context.CancelFunc
 	byID   map[media.SourceID]*source
@@ -573,15 +572,16 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	return body, line(ctype, maxTitleBytes), true, nil
 }
 
-// RootFolders answers the source's root folders, dropping with one WARN any
-// that breaks the path rule; a successful answer refreshes what MediaRoots
-// reports for an unmapped source.
-func (s *Set) RootFolders(ctx context.Context, id media.SourceID) ([]string, error) {
-	a, err := s.call(ctx, id, "RootFolders", nil)
+// Folders answers the folders the source's files live under, dropping
+// with one WARN any that breaks the path rule; Unsupported unless the probe
+// declares Folders. A successful answer refreshes what MediaRoots reports
+// for an unmapped source.
+func (s *Set) Folders(ctx context.Context, id media.SourceID) ([]string, error) {
+	a, err := s.call(ctx, id, "Folders", func(c *Capabilities) bool { return c.Folders })
 	if err != nil {
 		return nil, err
 	}
-	folders, err := a.src.adapter.RootFolders(ctx)
+	folders, err := a.src.adapter.Folders(ctx)
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}
@@ -596,7 +596,7 @@ func (s *Set) RootFolders(ctx context.Context, id media.SourceID) ([]string, err
 		out = append(out, f)
 	}
 	if dropped > 0 {
-		s.log.Warn("source root folders dropped by the path rule", "source", id, "dropped", dropped)
+		s.log.Warn("source folders dropped by the path rule", "source", id, "dropped", dropped)
 	}
 	a.src.roots.store(out)
 	return slices.Clone(out), nil

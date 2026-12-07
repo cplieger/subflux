@@ -139,7 +139,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		err = l.confirm(ctx, set, caps, pass, &w, observe)
 	}
 	if err == nil && len(w.unread) > 0 {
-		err = l.probe(ctx, set)
+		_, err = l.probe(ctx, set)
 	}
 	if err == nil {
 		err = l.finishWalk(ctx, pass, &w)

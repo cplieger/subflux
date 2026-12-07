@@ -239,6 +239,7 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 	s.lifeMu.Unlock()
 	if published {
 		s.notify(src.id)
+		s.refreshFolders(src)
 	}
 	if se != nil {
 		return se

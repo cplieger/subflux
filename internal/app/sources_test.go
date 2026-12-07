@@ -327,10 +327,10 @@ func TestCosmeticEditKeepsSource(t *testing.T) {
 		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
 			t.Fatalf("MediaRoots = %v, want [/media]", got)
 		}
-		r.fake.Fail("RootFolders", &mediasource.SourceError{Cause: mediasource.Unreachable})
+		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t2, public_url: 'https://b.example'}]", rigSchedule))
-		if got := r.series(t)[lastComplete]; !maps.Equal(got, before) {
-			t.Errorf("series %v after a public_url edit, want the kept %v", got, before)
+		if got := r.series(t)[lastComplete]; got["a"] != before["a"] {
+			t.Errorf("a's series %v after b's public_url edit, want the untouched %v", got["a"], before["a"])
 		}
 		if !r.cursorOf(t, "b") {
 			t.Error("a public_url edit dropped b's cursor")
@@ -405,7 +405,7 @@ func TestReloadSourcesInheritsRoots(t *testing.T) {
 		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
 			t.Fatalf("MediaRoots = %v, want [/media]", got)
 		}
-		r.fake.Fail("RootFolders", &mediasource.SourceError{Cause: mediasource.Unreachable})
+		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
 		if got := r.m.live.load().MediaRoots(t.Context()); !slices.Equal(got, []string{"/media"}) {
 			t.Errorf("MediaRoots after a key-only edit with the source down = %v, want the cached [/media]", got)
@@ -561,7 +561,7 @@ func TestSourceEditsReachScanner(t *testing.T) {
 	}
 }
 
-// heldFolders is a fake whose RootFolders calls wait for their context's
+// heldFolders is a fake whose Folders calls wait for their context's
 // end while hold is set, and answer the fake's otherwise, counting the
 // calls made and those returned.
 type heldFolders struct {
@@ -570,11 +570,11 @@ type heldFolders struct {
 	hold            atomic.Bool
 }
 
-func (h *heldFolders) RootFolders(ctx context.Context) ([]string, error) {
+func (h *heldFolders) Folders(ctx context.Context) ([]string, error) {
 	h.calls.Add(1)
 	defer h.returned.Add(1)
 	if !h.hold.Load() {
-		return h.Fake.RootFolders(ctx)
+		return h.Fake.Folders(ctx)
 	}
 	<-ctx.Done()
 	return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}

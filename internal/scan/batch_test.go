@@ -35,7 +35,7 @@ func booted(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	r.ad.took("Items")
 	r.ad.took("Root")
 	r.ad.took("Changes")
-	r.ad.took("RootFolders")
+	r.ad.took("Probe")
 	return r
 }
 
@@ -251,7 +251,7 @@ func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)
-		r.ad.took("RootFolders")
+		r.ad.took("Probe")
 		j.mu.Lock()
 		for n := 1; n <= 4; n++ {
 			j.fail[mediasource.NativeID(fmt.Sprint(n))] = true
@@ -264,7 +264,7 @@ func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 		if roots := r.ad.took("Root"); len(roots) != 5 {
 			t.Errorf("the batch read %d roots, want all five", len(roots))
 		}
-		if p := r.ad.took("RootFolders"); len(p) != 1 {
+		if p := r.ad.took("Probe"); len(p) != 1 {
 			t.Errorf("%d probes in the tick, want only the tick's own", len(p))
 		}
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 5"}) {
@@ -424,7 +424,7 @@ func TestProbeFailureFailsBatch(t *testing.T) {
 		r.ad.FailRoot(movieRef(2), unreachable("timeout"))
 		r.ad.setOnRoot(func(ref mediasource.NativeRef) {
 			if ref == movieRef(2) {
-				r.ad.Fail("RootFolders", unreachable("down"))
+				r.ad.Fail("Probe", unreachable("down"))
 			}
 		})
 		r.put(1, 3)
@@ -437,7 +437,7 @@ func TestProbeFailureFailsBatch(t *testing.T) {
 		}
 		r.ad.setOnRoot(nil)
 		r.ad.FailRoot(movieRef(2), nil)
-		r.ad.Fail("RootFolders", nil)
+		r.ad.Fail("Probe", nil)
 		advance(daily.Change)
 		var refs []mediasource.NativeRef
 		for _, c := range r.ad.took("Root") {
@@ -455,14 +455,14 @@ func TestFailedBatchReplaysOneImportRowEach(t *testing.T) {
 		r.ad.setOnRoot(func(ref mediasource.NativeRef) {
 			if ref == movieRef(3) {
 				r.ad.FailRoot(ref, unreachable("down"))
-				r.ad.Fail("RootFolders", unreachable("down"))
+				r.ad.Fail("Probe", unreachable("down"))
 			}
 		})
 		r.put(1, 3)
 		advance(daily.Change)
 		r.ad.setOnRoot(nil)
 		r.ad.FailRoot(movieRef(3), nil)
-		r.ad.Fail("RootFolders", nil)
+		r.ad.Fail("Probe", nil)
 		advance(daily.Change)
 		ws, err := r.db.NextWork(t.Context(), 100)
 		if err != nil {

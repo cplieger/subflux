@@ -102,8 +102,8 @@ func (a *Adapter) Tags(ctx context.Context) (map[mediasource.TagRef]string, erro
 	return arr.Tags(tags), nil
 }
 
-// RootFolders are Radarr's root folders (arr.RootFolders).
-func (a *Adapter) RootFolders(ctx context.Context) ([]string, error) {
+// Folders are Radarr's root folders (arr.RootFolders).
+func (a *Adapter) Folders(ctx context.Context) ([]string, error) {
 	folders, err := a.c.RootFolders(ctx)
 	if err != nil {
 		return nil, arr.Classify(err)

@@ -66,7 +66,7 @@ func TestMediaRootsInheritedAcrossRebuild(t *testing.T) {
 	next := rebuild(t, &script{caps: allCaps, folders: failingFolders}, cfg)
 	next.Inherit(prev, nil)
 	if got := next.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
-		t.Errorf("rebuilt Set roots %q with RootFolders failing, want the inherited [/tv]", got)
+		t.Errorf("rebuilt Set roots %q with Folders failing, want the inherited [/tv]", got)
 	}
 	next.Inherit(nil, nil)
 }
@@ -107,7 +107,7 @@ func TestMediaRootsCoalescedFill(t *testing.T) {
 			}
 		}
 		if n := calls.Load(); n != 1 {
-			t.Errorf("%d RootFolders calls, want one fill for every caller", n)
+			t.Errorf("%d Folders calls, want one fill for every caller", n)
 		}
 	})
 }
@@ -215,28 +215,39 @@ func TestMediaRootsFromMappingsAndFolders(t *testing.T) {
 }
 
 func TestMediaRootsAfterFailedRefresh(t *testing.T) {
-	s := &script{caps: allCaps, folders: folders("/tv")}
-	set, rec := oneSet(t, s, mediasource.Config{})
-	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
-		t.Fatalf("roots %q, want [/tv]", got)
-	}
-	s.folders = failingFolders
-	if _, err := set.RootFolders(t.Context(), "src"); err == nil {
-		t.Fatal("probe answered nil, want its failure")
-	}
-	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
-		t.Errorf("roots after a failed probe %q, want the last answer [/tv]", got)
-	}
-	s.folders = folders("/tv2")
-	if _, err := set.RootFolders(t.Context(), "src"); err != nil {
-		t.Fatal(err)
-	}
-	if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv2"}) {
-		t.Errorf("roots after a good probe %q, want [/tv2]", got)
-	}
-	if rec.Len() != 0 {
-		t.Errorf("logged %q, want nothing", rec.Messages())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		answer := folders("/tv")
+		s := &script{caps: allCaps, folders: func(ctx context.Context) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return answer(ctx)
+		}}
+		set, rec := oneSet(t, s, mediasource.Config{})
+		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("roots %q, want [/tv]", got)
+		}
+		refresh := func(f func(context.Context) ([]string, error)) {
+			mu.Lock()
+			answer = f
+			mu.Unlock()
+			if _, err := set.Probe(t.Context(), "src"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		refresh(failingFolders)
+		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) {
+			t.Errorf("roots after a failed refresh %q, want the last answer [/tv]", got)
+		}
+		refresh(folders("/tv2"))
+		if got := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv2"}) {
+			t.Errorf("roots after a good refresh %q, want [/tv2]", got)
+		}
+		if rec.Len() != 0 {
+			t.Errorf("logged %q, want nothing", rec.Messages())
+		}
+	})
 }
 
 func TestMediaRootsFailedFillRootless(t *testing.T) {
@@ -248,9 +259,9 @@ func TestMediaRootsFailedFillRootless(t *testing.T) {
 		}
 	}
 	if n := s.calls.Load(); n != 1 {
-		t.Errorf("%d RootFolders calls, want the one fill per Set", n)
+		t.Errorf("%d Folders calls, want the one fill per Set", n)
 	}
-	if rec.Count("root folders unread") != 1 {
+	if rec.Count("folders unread") != 1 {
 		t.Errorf("WARNs %q, want one for the failed fill", rec.Messages())
 	}
 }
@@ -295,7 +306,7 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 		t.Errorf("a closed Set with no roots read answered %q, want nothing", got)
 	}
 	if n := s.calls.Load(); n != 0 {
-		t.Errorf("%d RootFolders calls after Close, want none", n)
+		t.Errorf("%d Folders calls after Close, want none", n)
 	}
 	mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}})
 	mapped.Close()

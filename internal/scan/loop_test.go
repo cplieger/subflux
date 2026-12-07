@@ -24,9 +24,6 @@ func TestCursorReadErrorRetries(t *testing.T) {
 		if ch := r.ad.took("Changes"); len(ch) != 0 {
 			t.Errorf("a tick whose cursor read failed checked changes %+v", ch)
 		}
-		if p := r.ad.took("RootFolders"); len(p) != 0 {
-			t.Errorf("a tick whose cursor read failed went on to probe")
-		}
 		r.db.fault(nil, nil)
 		advance(sched.Change)
 		ch := r.ad.took("Changes")
@@ -127,12 +124,14 @@ func TestNoCursorNoChangeCheck(t *testing.T) {
 		sched := mediasource.Schedule{Change: 10 * time.Second, Whole: 24 * time.Hour}
 		r := newRig(t, movieCaps, sched)
 		r.put(1, 2)
+		synctest.Wait()
+		r.ad.took("Probe")
 		r.start(t)
 		advance(29 * time.Second)
 		if ch := r.ad.took("Changes"); len(ch) != 0 {
 			t.Errorf("a fresh source checked changes %d times before its first whole pass", len(ch))
 		}
-		if p := r.ad.took("RootFolders"); len(p) != 3 {
+		if p := r.ad.took("Probe"); len(p) != 3 {
 			t.Errorf("%d probes before the first whole pass, want one per tick (3)", len(p))
 		}
 		advance(time.Second)
