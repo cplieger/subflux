@@ -19,7 +19,8 @@ import (
 
 // fakeHarness serves a Library through a Fake, counting the adapter calls
 // as the upstream's requests; an entry whose token is "refused", or once
-// rotated is not "rotated", answers every call Unauthorized.
+// rotated is not "rotated", answers every call Unauthorized, checked per
+// call as an upstream checks each request.
 type fakeHarness struct {
 	caps     mediasource.Capabilities
 	id       func(n int) mediasource.NativeID
@@ -30,13 +31,7 @@ type fakeHarness struct {
 
 func (h *fakeHarness) Kind() mediasource.AdapterKind {
 	return mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
-		f := sourcetest.NewFake(h.lib, h.caps)
-		if token := cfg.Values.Secret("token"); token == "refused" || h.rotated.Load() && token != "rotated" {
-			for _, op := range []string{"Probe", "Items", "Root", "Changes", "Tags", "RootFolders", "Rescan", "Poster"} {
-				f.Fail(op, &mediasource.SourceError{Cause: mediasource.Unauthorized})
-			}
-		}
-		return &counted{Adapter: f, n: &h.requests}, nil
+		return &counted{Adapter: sourcetest.NewFake(h.lib, h.caps), h: h, token: cfg.Values.Secret("token")}, nil
 	}}
 }
 
@@ -62,49 +57,75 @@ func (h *fakeHarness) NativeID(n int) mediasource.NativeID { return h.id(n) }
 // Undecodable is false: the Fake's ids are any NativeID text.
 func (*fakeHarness) Undecodable() (mediasource.NativeID, bool) { return "", false }
 
-// counted counts every adapter call.
+// counted counts every adapter call and refuses one its token no longer
+// passes.
 type counted struct {
 	mediasource.Adapter
-	n *atomic.Int64
+	h     *fakeHarness
+	token string
+}
+
+func (c *counted) call() error {
+	c.h.requests.Add(1)
+	if c.token == "refused" || c.h.rotated.Load() && c.token != "rotated" {
+		return &mediasource.SourceError{Cause: mediasource.Unauthorized}
+	}
+	return nil
 }
 
 func (c *counted) Probe(ctx context.Context) (mediasource.Probe, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return mediasource.Probe{}, err
+	}
 	return c.Adapter.Probe(ctx)
 }
 
 func (c *counted) Items(ctx context.Context, k []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return err
+	}
 	return c.Adapter.Items(ctx, k, y, u)
 }
 
 func (c *counted) Root(ctx context.Context, r mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return mediasource.Root{}, nil, false, err
+	}
 	return c.Adapter.Root(ctx, r)
 }
 
 func (c *counted) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return nil, mediasource.Cursor{}, err
+	}
 	return c.Adapter.Changes(ctx, cur)
 }
 
 func (c *counted) Tags(ctx context.Context) (map[mediasource.TagRef]string, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return nil, err
+	}
 	return c.Adapter.Tags(ctx)
 }
 
 func (c *counted) RootFolders(ctx context.Context) ([]string, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return nil, err
+	}
 	return c.Adapter.RootFolders(ctx)
 }
 
 func (c *counted) Rescan(ctx context.Context, r mediasource.NativeRef) error {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return err
+	}
 	return c.Adapter.Rescan(ctx, r)
 }
 
 func (c *counted) Poster(ctx context.Context, r mediasource.NativeRef) (io.ReadCloser, string, bool, error) {
-	c.n.Add(1)
+	if err := c.call(); err != nil {
+		return nil, "", false, err
+	}
 	return c.Adapter.Poster(ctx, r)
 }
 
@@ -266,5 +287,23 @@ func TestSameIDInTwoInstances(t *testing.T) {
 	}
 	if _, _, ok, err := set.Root(t.Context(), "b", mediasource.NativeRef{ID: "42", Kind: media.Episode}); ok || err != nil {
 		t.Errorf("Root(b, 42, episode) = %v %v, want absent: only a lists that series", ok, err)
+	}
+}
+
+// The Fake's cursor covers the kinds its probe declares Changes for, so a
+// film written under a TV-only cursor is no change.
+func TestChangesCoverDeclaredKinds(t *testing.T) {
+	lib := &sourcetest.Library{}
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}, media.Movie: {}}})
+	_, head, err := f.Changes(t.Context(), mediasource.Cursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := mediasource.NativeRef{ID: "1", Kind: media.Episode}
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "2", Kind: media.Movie}, Title: "Film"}})
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: show, Title: "Show"}})
+	changes, _, err := f.Changes(t.Context(), head)
+	if err != nil || len(changes) != 1 || changes[0].Root != show {
+		t.Errorf("Changes = %+v (%v), want the show alone", changes, err)
 	}
 }

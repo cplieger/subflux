@@ -315,8 +315,9 @@ func (f *Fake) find(ref mediasource.NativeRef) (LibRoot, bool) {
 // event's Seq as a big-endian uint64.
 const cursorVersion = 1
 
-// Changes names each root of an event after cur once, in event order; the
-// zero Cursor takes the head and an unreadable one is Expired.
+// Changes names each root of an event after cur once, in event order, of
+// the kinds the probe declares Changes for; the zero Cursor takes the head
+// and an unreadable one is Expired.
 func (f *Fake) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
 	if err := f.failed(ctx, "Changes"); err != nil {
 		return nil, mediasource.Cursor{}, err
@@ -330,10 +331,13 @@ func (f *Fake) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediasour
 	if len(raw) != 9 || raw[0] != cursorVersion || binary.BigEndian.Uint64(raw[1:]) > head {
 		return nil, mediasource.Cursor{}, &mediasource.SourceError{Cause: mediasource.Expired, Err: errors.New("unreadable cursor")}
 	}
+	f.mu.Lock()
+	covered := maps.Clone(f.probe.Capabilities.Kinds)
+	f.mu.Unlock()
 	var out []mediasource.Change
 	seen := map[mediasource.NativeRef]bool{}
 	for _, e := range events[binary.BigEndian.Uint64(raw[1:]):] {
-		if !seen[e.Root] {
+		if covered[e.Root.Kind].Changes && !seen[e.Root] {
 			seen[e.Root] = true
 			out = append(out, mediasource.Change{Root: e.Root})
 		}

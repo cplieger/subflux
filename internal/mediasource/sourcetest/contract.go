@@ -224,9 +224,8 @@ func (c *contract) rotation(t *testing.T, kind mediasource.AdapterKind, cfg *med
 	if w := rc.walk(t); !sameRefs(w.order, c.listed()) {
 		t.Errorf("Items with the rotated credential yielded %v, want every listed root %v", w.order, c.listed())
 	}
-	old := contractSet(t, kind, cfg)
-	if _, err := old.Probe(t.Context(), contractID); cause(err) != mediasource.Unauthorized {
-		t.Errorf("Probe with the replaced credential = %v, want unauthorized", err)
+	if _, err := c.set.Probe(t.Context(), contractID); cause(err) != mediasource.Unauthorized {
+		t.Errorf("Probe of the adapter connected with the replaced credential = %v, want unauthorized", err)
 	}
 }
 
