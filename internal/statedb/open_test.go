@@ -653,11 +653,11 @@ func TestSecondCloseNil(t *testing.T) {
 }
 
 // TestBaseFileResetsAuth opens a store the code before access
-// v1.0.0-dev.24 wrote (testdata/base-75f1d5a6.md): the user, session and
+// v1.0.0-dev.24 wrote (testdata/base-9f03f18c.md): the user, session and
 // log codecs changed, so auth is recreated empty and kept whole as a .old
 // copy, while core keeps its row.
 func TestBaseFileResetsAuth(t *testing.T) {
-	path, fixture := copyFixture(t, "base-75f1d5a6.bolt")
+	path, fixture := copyFixture(t, "base-9f03f18c.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.OpenReport()
 	if len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
