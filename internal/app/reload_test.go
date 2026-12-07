@@ -2,8 +2,9 @@ package app
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -11,7 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -19,7 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
-var errStoreDown = errors.New("disk full")
+var errStoreDown = fmt.Errorf("%w: disk full", bolttable.ErrCommit)
 
 // flakyScopes fails its first fails reconciles.
 type flakyScopes struct {
@@ -86,6 +89,10 @@ func TestRetirements(t *testing.T) {
 	}
 	if got := r.take(); got != nil {
 		t.Errorf("a second take = %v, want none", got)
+	}
+	r.restore([]media.SourceID{"b"})
+	if got := r.take(); !slices.Equal(got, []media.SourceID{"b"}) {
+		t.Errorf("take after restore = %v, want b again", got)
 	}
 	var none *retirements
 	none.activated([]media.SourceID{"a"})
@@ -200,6 +207,103 @@ func TestPositionRetries(t *testing.T) {
 		feed.fails.Store(positionTries)
 		if got := l.position(t.Context()); got != (mediarefresh.Position{}) || len(rec.Messages()) != 1 {
 			t.Errorf("position after every try failed = %+v with logs %v, want the zero Position and one WARN", got, rec.Messages())
+		}
+	})
+}
+
+// removingScopes commits an activation without b before b's first
+// reconcile, as a second save removing b does inside a reload's window.
+type removingScopes struct {
+	scopes
+	activate func()
+	once     sync.Once
+}
+
+func (s *removingScopes) ReconcileScope(ctx context.Context, id media.SourceID, fp mediasource.Fingerprints) (statedb.ScopeChange, error) {
+	if id == "b" {
+		s.once.Do(s.activate)
+	}
+	return s.scopes.ReconcileScope(ctx, id, fp)
+}
+
+// An edit whose source a later save removed mid-reload ends its scope
+// write at ErrSourceInactive, so the reload finishes and the removal
+// applies at the next wake.
+func TestRemovedMidReloadFinishes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := runningRig(t, nil)
+		p, errs := language.ParsePolicy(parseNode(t, "default: [{tag: en}]"))
+		if len(errs) > 0 {
+			t.Fatal(errs)
+		}
+		r.m.scopes = &removingScopes{scopes: r.db, activate: func() {
+			if err := r.db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"a"}, Languages: p}); err != nil {
+				t.Error(err)
+			}
+		}}
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}]", rigSchedule))
+		if got := r.m.live.load().Sources(); !slices.Equal(got, []media.SourceID{"a"}) {
+			t.Errorf("live sources %v after the removal, want [a]", got)
+		}
+		if _, ok := r.series(t)[lastComplete]["b"]; ok {
+			t.Error("the removed source kept its loop")
+		}
+	})
+}
+
+// failingScopes refuses every reconcile of b with err.
+type failingScopes struct {
+	scopes
+	err error
+}
+
+func (s *failingScopes) ReconcileScope(ctx context.Context, id media.SourceID, fp mediasource.Fingerprints) (statedb.ScopeChange, error) {
+	if id == "b" {
+		return statedb.ScopeKept, s.err
+	}
+	return s.scopes.ReconcileScope(ctx, id, fp)
+}
+
+// A scope row that does not decode is not retried: the edited source
+// restarts as bumped and the error is logged once.
+func TestDamagedScopeRowRestarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := runningRig(t, nil)
+		r.m.scopes = &failingScopes{scopes: r.db, err: fmt.Errorf("%w: scope row", statedb.ErrCorrupt)}
+		before := r.series(t)[lastComplete]
+		time.Sleep(10 * time.Second)
+		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
+		if got := r.series(t)[lastComplete]; got["b"] <= before["b"] {
+			t.Errorf("b's series %v, want a restart after %v", got["b"], before["b"])
+		}
+		errs := slices.DeleteFunc(r.logs.Records(), func(rec slog.Record) bool { return rec.Level != slog.LevelError })
+		if len(errs) != 1 {
+			t.Errorf("%d ERRORs, want the one naming the damaged scope: %v", len(errs), r.logs.Messages())
+		}
+	})
+}
+
+// A snapshot whose Set was refused leaves the loop's previous snapshot, so
+// the next one's diff still holds the edits it carried.
+func TestRefusedSnapshotKeepsPrevious(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := runningRig(t, nil)
+		l := &sourcesLoop{cur: r.m, prev: r.a}
+		next := r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule)
+		refused := next
+		refused.Sources = append(slices.Clone(next.Sources), mediasource.Config{ID: "c", Type: "unregistered"})
+		before := r.series(t)[lastComplete]
+		time.Sleep(10 * time.Second)
+		l.applyActive(t.Context(), &refused)
+		synctest.Wait()
+		if !reflect.DeepEqual(l.prev, r.a) {
+			t.Error("a refused snapshot became the loop's previous one")
+		}
+		l.applyActive(t.Context(), &next)
+		synctest.Wait()
+		if got := r.series(t)[lastComplete]; got["b"] <= before["b"] {
+			t.Errorf("b's series %v, want the refused snapshot's key edit to restart it after %v", got["b"], before["b"])
 		}
 	})
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -290,16 +292,17 @@ func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Conf
 // sources stop before the Set goes live; each edited scope is reconciled
 // first, inheritance follows CompareEntry, and a display-only edit walks
 // again for its links. A NewSet refusal keeps the old Set and logs ERROR.
-func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active, retired []media.SourceID) {
+// It reports whether cur is in force, false after a refusal or ctx's end.
+func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active, retired []media.SourceID) bool {
 	before := slices.DeleteFunc(slices.Clone(old.Sources), func(c mediasource.Config) bool { return slices.Contains(retired, c.ID) })
 	if len(before) == len(old.Sources) && reflect.DeepEqual(old.Sources, cur.Sources) {
 		m.live.load().Renew()
-		return
+		return true
 	}
 	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, m.orders)
 	if err != nil {
 		m.log.Error("media sources: the rebuilt set was refused; the previous one stays live", "err", err)
-		return
+		return false
 	}
 	prev := m.live.load()
 	e := changedSources(m.kinds, before, cur.Sources)
@@ -320,10 +323,11 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 	})
 	if m.live.load() != set {
 		set.Close()
-		return
+		return false
 	}
 	prev.Close()
 	m.scan.Rewalk(e.cosmetic)
+	return true
 }
 
 // The reconcile retry: a store that cannot write holds the reload, the
@@ -334,9 +338,10 @@ const (
 )
 
 // reconcileEdited reconciles the scope of each source of cfgs that changed
-// or rekeyed names and answers the ones bumped. A failed reconcile logs
-// ERROR and is retried on a doubling wait, so no entry is published over
-// rows of the entry it replaced; the error is ctx's once it ends.
+// or rekeyed names and answers the ones bumped. A reconcile the store fails
+// to commit logs ERROR and is retried on a doubling wait, so no entry is
+// published over rows of the entry it replaced; the error is ctx's once it
+// ends.
 func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.Config, changed, rekeyed []media.SourceID) ([]media.SourceID, error) {
 	var bumped []media.SourceID
 	for i := range cfgs {
@@ -355,7 +360,11 @@ func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.C
 	return bumped, nil
 }
 
-// reconcileRetrying is reconcileScope retried until the store records it.
+// reconcileRetrying is reconcileScope retried while the store fails to
+// commit. Any other error counts as a bump and ends it, so the reload
+// finishes: ErrSourceInactive means a later activation removed the source
+// and its rows, which the next wake applies, and a damaged scope row is
+// not repaired by waiting.
 func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.Config) (bool, error) {
 	for wait := reconcileRetryMin; ; wait = min(2*wait, reconcileRetryMax) {
 		b, err := m.reconcileScope(ctx, cfg)
@@ -364,6 +373,9 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 			return b, nil
 		case ctx.Err() != nil:
 			return false, ctx.Err()
+		case !errors.Is(err, bolttable.ErrCommit):
+			m.log.Error("media sources: cannot judge the source's scope; it restarts under a new one", "source", cfg.ID, "err", err)
+			return true, nil
 		}
 		m.log.Error("media sources: cannot record the source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", err)
 		if !sleepCtx(ctx, wait) {
@@ -447,6 +459,20 @@ func (r *retirements) take() []media.SourceID {
 	return ids
 }
 
+// restore puts back ids a take answered, for a reload that did not apply.
+func (r *retirements) restore(ids []media.SourceID) {
+	if r == nil || len(ids) == 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range ids {
+		if !slices.Contains(r.ids, id) {
+			r.ids = append(r.ids, id)
+		}
+	}
+}
+
 // sourcesLoop owns the media sources from the first Active snapshot on: it
 // builds them then, runs their Scanner, and applies each later Active to
 // them. Settings may first become Active after boot, from setup or a failed
@@ -521,24 +547,32 @@ func (l *sourcesLoop) signal() {
 // apply builds the sources on the first Active snapshot and reloads them
 // from each later one; a snapshot that is not Active changes nothing. Only
 // a build fails: at a programming fault or a store that cannot record the
-// sources' scopes.
+// sources' scopes. A reload that does not apply leaves prev and the taken
+// retirements, so the next snapshot's diff still holds its edits.
 func (l *sourcesLoop) apply(ctx context.Context) error {
 	a, ok := l.snapshot().Active()
 	if !ok {
 		return nil
 	}
+	return l.applyActive(ctx, &a)
+}
+
+func (l *sourcesLoop) applyActive(ctx context.Context, a *settings.Active) error {
 	retired := l.retired.take()
 	if l.cur == nil {
-		ms, err := l.build(ctx, &a)
+		ms, err := l.build(ctx, a)
 		if err != nil {
 			return err
 		}
 		l.cur = ms
 	} else {
-		l.cur.reloadSources(ctx, &l.prev, &a, retired)
-		l.cur.reloadSchedule(&l.prev, &a)
+		if !l.cur.reloadSources(ctx, &l.prev, a, retired) {
+			l.retired.restore(retired)
+			return nil
+		}
+		l.cur.reloadSchedule(&l.prev, a)
 	}
-	l.prev = a
+	l.prev = *a
 	return nil
 }
 
