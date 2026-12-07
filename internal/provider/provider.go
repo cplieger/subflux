@@ -56,8 +56,9 @@ type Entry struct {
 	// provider searches; search asks it for no other.
 	Kinds []media.Kind
 	// Exception marks a scraping adapter the user named, which the Client
-	// holds to robots.txt, 4 requests a call and an hour's back-off on a 403,
-	// 429 or 503.
+	// holds to robots.txt, 4 requests a call on the wire and an hour's
+	// back-off of every op on a 403, 429 or 503, and the engine to 10 s
+	// between Automatic calls.
 	Exception bool
 }
 

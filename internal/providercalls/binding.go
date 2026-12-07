@@ -122,8 +122,10 @@ func (b *Binding) observe(ctx context.Context, op Op, err error) {
 	case !errors.As(err, &fail):
 		// A *provider.Skipped sent nothing, and any other error is the
 		// caller's own: neither is a fact about the provider.
+	case fail.Kind == provider.RateLimited && fail.Whole:
+		b.f.ratePause(p, fail, Search, Fetch, Test)
 	case fail.Kind == provider.RateLimited:
-		b.f.ratePause(p, op, fail)
+		b.f.ratePause(p, fail, op)
 	case released:
 	case fail.Kind == provider.Auth:
 		if b.credential != "" {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -29,8 +30,9 @@ const (
 	httpClientTimeout = 3 * time.Minute
 
 	// exceptionRequests caps the requests one Search, Fetch or Test of an
-	// Exception entry sends; exceptionPause is the least back-off its 403,
-	// 429 or 503 gets.
+	// Exception entry puts on the wire, robots.txt GETs, redirect hops and
+	// retries included; exceptionPause is the least back-off its 403, 429
+	// or 503 gets.
 	exceptionRequests = 4
 	exceptionPause    = time.Hour
 )
@@ -53,7 +55,9 @@ type Client struct {
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
 // sets the entry's User-Agent, and for an Exception entry holds each call to
-// its request cap and each host to its robots.txt.
+// its request cap and each host to its robots.txt. Every request it sends,
+// each redirect hop and retry a round trip of its own, counts toward the
+// call's cap.
 type pinned struct {
 	base        *http.Transport
 	robotsHosts map[string]*robotsHost
@@ -108,26 +112,70 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(ctx)
 	req.Header.Set("User-Agent", p.ua)
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
-	if p.exception && ctx.Value(robotsKey{}) == nil {
+	switch {
+	case p.exception:
 		if err := p.admitException(req, sent); err != nil {
 			if req.Body != nil {
 				_ = req.Body.Close()
 			}
 			return nil, err
 		}
-	}
-	if sent != nil && ctx.Value(robotsKey{}) == nil {
+	case sent != nil:
 		sent.Add(1)
 	}
 	return p.base.RoundTrip(req)
 }
 
-// admitException is 5.1's request cap, then the host's robots.txt.
+// admitException is the host's robots.txt, then the call's request cap,
+// which the robots.txt GET may have spent; a robots.txt GET passes the cap
+// only.
 func (p *pinned) admitException(req *http.Request, sent *atomic.Int64) error {
-	if sent != nil && sent.Load() >= exceptionRequests {
-		return &Failure{Kind: Permanent, Host: req.URL.Hostname(), Msg: "the call already sent its 4 requests"}
+	host := req.URL.Hostname()
+	if req.Context().Value(robotsKey{}) == nil {
+		if spent(sent) {
+			return spentFailure(host)
+		}
+		if err := p.robotsGate(req); err != nil {
+			return err
+		}
 	}
-	return p.robotsGate(req)
+	if !reserve(sent) {
+		return spentFailure(host)
+	}
+	return nil
+}
+
+const spentMsg = "the call already sent its 4 requests"
+
+func spentFailure(host string) *Failure {
+	return &Failure{Kind: Permanent, Host: host, Msg: spentMsg}
+}
+
+// isSpent reports whether err is the cap's refusal of a request.
+func isSpent(err error) bool {
+	f, ok := errors.AsType[*Failure](err)
+	return ok && f.Kind == Permanent && f.Msg == spentMsg
+}
+
+func spent(sent *atomic.Int64) bool {
+	return sent != nil && sent.Load() >= exceptionRequests
+}
+
+// reserve counts one request against sent's cap, false when none is left;
+// a nil sent, a Detached call's, has no cap.
+func reserve(sent *atomic.Int64) bool {
+	if sent == nil {
+		return true
+	}
+	for {
+		n := sent.Load()
+		if n >= exceptionRequests {
+			return false
+		}
+		if sent.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
 }
 
 // sentKey carries the wrapper's per-call request count, so a Skipped
@@ -158,7 +206,7 @@ func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeou
 // as a *Failure. A GET or HEAD is retried on a Transient failure, 3 attempts
 // from 2 seconds; any other method is sent once, so a quota-spending POST
 // never spends twice. An Exception entry's 403, 429 or 503 is RateLimited
-// for at least an hour and never retried.
+// for at least an hour, Whole, and never retried.
 func (c Client) Do(req *http.Request) (*http.Response, error) { return c.do(req, true) }
 
 // DoNoRedirect is Do for a provider whose answers never redirect: a 3xx is
@@ -210,11 +258,11 @@ func (c Client) once(req *http.Request, follow bool) (*http.Response, error) {
 }
 
 // exceptionBackoff is an Exception entry's answer to a 403, 429 or 503, its
-// robots.txt's 429 included: RateLimited for an hour, or longer when
-// Retry-After says so.
+// robots.txt's 429 included: RateLimited for every op of the provider for an
+// hour, or longer when Retry-After says so.
 func exceptionBackoff(resp *http.Response, host string) *Failure {
 	return &Failure{
 		Kind: RateLimited, Host: host, Status: resp.StatusCode, Msg: http.StatusText(resp.StatusCode),
-		RetryAfter: max(httpclient.ParseRetryAfterResponse(resp), exceptionPause),
+		RetryAfter: max(httpclient.ParseRetryAfterResponse(resp), exceptionPause), Whole: true,
 	}
 }

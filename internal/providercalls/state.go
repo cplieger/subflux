@@ -194,14 +194,17 @@ func (f *Funnel) writeRecord(ctx context.Context, p *providerState, credential, 
 	return true
 }
 
-// ratePause is the RateLimited row; p.mu is held.
-func (f *Funnel) ratePause(p *providerState, op Op, fail *provider.Failure) {
+// ratePause is the RateLimited row, pausing each of ops; p.mu is held.
+func (f *Funnel) ratePause(p *providerState, fail *provider.Failure, ops ...Op) {
 	d := fail.RetryAfter
 	if d <= 0 {
 		d = ratePauseDefault
 	}
-	if until := time.Now().Add(min(d, ratePauseMax)); until.After(p.paused[op]) {
-		p.paused[op] = until
+	until := time.Now().Add(min(d, ratePauseMax))
+	for _, op := range ops {
+		if until.After(p.paused[op]) {
+			p.paused[op] = until
+		}
 	}
 	f.publish(p)
 }

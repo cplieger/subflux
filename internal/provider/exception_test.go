@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -209,20 +210,69 @@ func TestExceptionRules(t *testing.T) {
 			}
 		})
 	})
-	t.Run("one call sends at most 4 requests", func(t *testing.T) {
-		s := &site{}
-		ctx := providertest.Serve(t, t.Context(), s, host)
-		a := exceptionAdapter(t, "/1", "/2", "/3", "/4", "/5")
-		_, err := a.Search(ctx, provider.Query{})
-		if f := failure(t, err); f.Kind != provider.Permanent {
-			t.Errorf("%+v, want the fifth request Permanent", f)
+	t.Run("one call puts at most 4 requests on the wire", func(t *testing.T) {
+		var failed atomic.Bool
+		answer := func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/r":
+				http.Redirect(w, r, "/2", http.StatusFound)
+			case "/e":
+				if failed.CompareAndSwap(false, true) {
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}
 		}
-		if _, err := a.Fetch(ctx, provider.NewRef("/f")); err != nil {
-			t.Errorf("the next call: %v", err)
+		for _, tc := range []struct {
+			name  string
+			paths []string
+			want  []string
+		}{
+			{"robots.txt counts", []string{"/1", "/2", "/3", "/4"}, []string{"/robots.txt", "/1", "/2", "/3"}},
+			{"a redirect hop counts", []string{"/r", "/3", "/4"}, []string{"/robots.txt", "/r", "/2", "/3"}},
+			{"a retry counts", []string{"/e", "/3", "/4"}, []string{"/robots.txt", "/e", "/e", "/3"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					failed.Store(false)
+					s := &site{answer: answer}
+					ctx := providertest.Serve(t, t.Context(), s, host)
+					a := exceptionAdapter(t, tc.paths...)
+					_, err := a.Search(ctx, provider.Query{})
+					if f := failure(t, err); f.Kind != provider.Permanent {
+						t.Errorf("%+v, want the fifth request Permanent", f)
+					}
+					if got := s.paths(); !slices.Equal(got, tc.want) {
+						t.Errorf("requests %v, want %v", got, tc.want)
+					}
+					if _, err := a.Fetch(ctx, provider.NewRef("/f")); err != nil {
+						t.Errorf("the next call: %v", err)
+					}
+				})
+			})
 		}
-		if got := s.paths(); !slices.Equal(got, []string{"/robots.txt", "/1", "/2", "/3", "/4", "/f"}) {
-			t.Errorf("requests %v", got)
-		}
+	})
+	t.Run("a robots.txt GET cut short by the cap is asked again", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			hops := func(w http.ResponseWriter, r *http.Request) {
+				if n, err := strconv.Atoi(r.URL.Path[len("/h"):]); err == nil {
+					http.Redirect(w, r, "/h"+strconv.Itoa(n+1), http.StatusFound)
+				}
+			}
+			s := &site{robots: redirectTo("/h1"), answer: hops}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			a := exceptionAdapter(t, "/a")
+			_, err := a.Search(ctx, provider.Query{})
+			if f := failure(t, err); f.Kind != provider.Permanent {
+				t.Errorf("%+v, want the fifth request Permanent", f)
+			}
+			s.set(nil, nil)
+			if _, err := a.Search(ctx, provider.Query{}); err != nil {
+				t.Fatalf("the next call: %v", err)
+			}
+			if got, want := s.paths(), []string{"/robots.txt", "/h1", "/h2", "/h3", "/robots.txt", "/a"}; !slices.Equal(got, want) {
+				t.Errorf("requests %v, want %v", got, want)
+			}
+		})
 	})
 	t.Run("a 403, 429 or 503 backs off an hour after one request", func(t *testing.T) {
 		for _, tc := range []struct {
@@ -242,12 +292,12 @@ func TestExceptionRules(t *testing.T) {
 					ctx := providertest.Serve(t, t.Context(), s, host)
 					a := exceptionAdapter(t, "/a")
 					_, err := a.Search(ctx, provider.Query{})
-					if f := failure(t, err); f.Kind != provider.RateLimited || f.RetryAfter != tc.want || f.Status != tc.code {
-						t.Errorf("search: %+v, want RateLimited for %v", f, tc.want)
+					if f := failure(t, err); f.Kind != provider.RateLimited || f.RetryAfter != tc.want || f.Status != tc.code || !f.Whole {
+						t.Errorf("search: %+v, want RateLimited for %v, Whole", f, tc.want)
 					}
 					_, err = a.Fetch(ctx, provider.NewRef("/f"))
-					if f := failure(t, err); f.Kind != provider.RateLimited || f.RetryAfter != tc.want {
-						t.Errorf("fetch: %+v, want RateLimited for %v", f, tc.want)
+					if f := failure(t, err); f.Kind != provider.RateLimited || f.RetryAfter != tc.want || !f.Whole {
+						t.Errorf("fetch: %+v, want RateLimited for %v, Whole", f, tc.want)
 					}
 					if got := s.paths(); !slices.Equal(got, []string{"/robots.txt", "/a", "/f"}) {
 						t.Errorf("requests %v, want each sent once", got)
@@ -260,8 +310,8 @@ func TestExceptionRules(t *testing.T) {
 		s := &site{answer: statusWith(http.StatusUnauthorized, "")}
 		ctx := providertest.Serve(t, t.Context(), s, host)
 		_, err := exceptionAdapter(t, "/a").Search(ctx, provider.Query{})
-		if f := failure(t, err); f.Kind != provider.Auth {
-			t.Errorf("%+v, want Auth", f)
+		if f := failure(t, err); f.Kind != provider.Auth || f.Whole {
+			t.Errorf("%+v, want Auth without Whole", f)
 		}
 	})
 }

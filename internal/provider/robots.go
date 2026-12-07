@@ -209,8 +209,7 @@ type robotsHost struct {
 	rules        robotsRules
 }
 
-// robotsKey marks the context of a robots.txt GET, which the gate, the
-// request cap and the call's request count skip.
+// robotsKey marks the context of a robots.txt GET, which the gate skips.
 type robotsKey struct{}
 
 func (p *pinned) robots(host string) *robotsHost {
@@ -272,6 +271,10 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost) error {
 	})}
 	resp, err := c.Do(rreq) // #nosec G704 -- p refuses every host outside the entry's Hosts before dialing
 	if err != nil {
+		if isSpent(err) {
+			// The call ran out of requests, which says nothing of the file.
+			return spentFailure(host)
+		}
 		if ctx.Err() != nil {
 			return transportFailure(ctx, host, err)
 		}

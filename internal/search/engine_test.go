@@ -1,6 +1,7 @@
 package search_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -245,5 +247,51 @@ func TestEntryDataReconciled(t *testing.T) {
 	snap, _ := deps.Status.Snapshot()
 	if len(snap.Alerts) != 1 {
 		t.Errorf("alerts %v, want only %s", snap.Alerts, src)
+	}
+}
+
+// TestExceptionSpacing pins New's interval: an Exception entry's Automatic
+// calls start at least 10 s apart whatever scan_delay says (5.1).
+func TestExceptionSpacing(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		exception bool
+		want      time.Duration
+	}{
+		{"an exception waits 10 s", true, 10 * time.Second},
+		{"any other entry waits scan_delay", false, 5 * time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.cfg.ScanDelay = 5 * time.Second
+				var mu sync.Mutex
+				var starts []time.Time
+				stamp := func(context.Context) error {
+					mu.Lock()
+					defer mu.Unlock()
+					starts = append(starts, time.Now())
+					return nil
+				}
+				s := r.provider("p", "en").answer(nil, movieCand("en"))
+				s.onSearch, s.onFetch = stamp, stamp
+				r.entries[0].Exception = c.exception
+				inst := r.seed(film, nil, movie())[0]
+				for range 2 {
+					if err := search.RunFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Item}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if len(starts) != 3 {
+					t.Fatalf("calls started at %v, want a search, a fetch, then the next engine's search", starts)
+				}
+				for i, what := range []string{"the fetch", "the next engine's search"} {
+					if got := starts[i+1].Sub(starts[i]); got != c.want {
+						t.Errorf("%s started %v after the call before it, want %v", what, got, c.want)
+					}
+				}
+			})
+		})
 	}
 }

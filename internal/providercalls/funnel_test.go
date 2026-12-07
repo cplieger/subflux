@@ -504,6 +504,54 @@ func TestPauseNotClearedBySuccess(t *testing.T) {
 	})
 }
 
+func TestWholePause(t *testing.T) {
+	whole := func(after time.Duration) error {
+		return &provider.Failure{Kind: provider.RateLimited, Host: "www.example.test", Status: 403, RetryAfter: after, Whole: true}
+	}
+	inBubble(t, "a search's whole pause refuses fetch and search", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		start := time.Now()
+		_ = b.Call(t.Context(), Search, Automatic, returns(whole(time.Hour)))
+		for _, op := range []Op{Fetch, Search} {
+			if called, err := ran(t, b, op, Interactive); called || !backoffUntil(t, err).Equal(start.Add(time.Hour)) {
+				t.Errorf("%v: ran %v, err %v; want refused until the hour", op, called, err)
+			}
+		}
+		time.Sleep(time.Hour)
+		for _, op := range []Op{Fetch, Search} {
+			if called, err := ran(t, b, op, Automatic); !called || err != nil {
+				t.Errorf("%v after the pause: ran %v, err %v", op, called, err)
+			}
+		}
+	})
+	inBubble(t, "a fetch's whole pause refuses search", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		_ = b.Call(t.Context(), Fetch, Interactive, returns(whole(time.Hour)))
+		if called, err := ran(t, b, Search, Automatic); called || err == nil {
+			t.Errorf("search: ran %v, err %v; want refused", called, err)
+		}
+	})
+	inBubble(t, "a pause without Whole covers its op only", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		_ = b.Call(t.Context(), Search, Automatic, returns(rateFail(time.Hour)))
+		if called, err := ran(t, b, Fetch, Automatic); !called || err != nil {
+			t.Errorf("fetch: ran %v, err %v; want only search paused", called, err)
+		}
+	})
+	inBubble(t, "a 48-hour Retry-After pauses 24 hours", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		start := time.Now()
+		_ = b.Call(t.Context(), Search, Automatic, returns(whole(48*time.Hour)))
+		if called, err := ran(t, b, Fetch, Interactive); called || !backoffUntil(t, err).Equal(start.Add(24*time.Hour)) {
+			t.Errorf("fetch: ran %v, err %v; want refused 24 hours", called, err)
+		}
+	})
+}
+
 func TestRatePauseLength(t *testing.T) {
 	cases := []struct {
 		name string

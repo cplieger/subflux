@@ -42,7 +42,7 @@ You need a Sonarr or Radarr instance with its API key, and your media mounted wr
 | Assrt | Chinese and English subtitles | An API token |
 | SubX | Spanish subtitles from the Subdivx catalogue | An API key |
 
-Every site but two is read through its official API or published feed. The exceptions are YIFY Subtitles, which has no API, and SubX, which re-serves Subdivx, a site with no API. subflux reads both sparingly: it honours each host's `robots.txt`, sends at most four requests per search and pauses the site for at least an hour after any refusal.
+Every site but two is read through its official API or published feed. The exceptions are YIFY Subtitles, which has no API, and SubX, which re-serves Subdivx, a site with no API. subflux reads both sparingly: it honours each host's `robots.txt`, sends at most four requests per search or download, waits at least 10 seconds between automatic ones and pauses the whole site for at least an hour after any refusal.
 
 Anime episode mapping comes from [animap](https://github.com/cplieger/animap), where you can report wrong or missing anime subtitles caused by a mapping.
 

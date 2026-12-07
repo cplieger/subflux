@@ -37,7 +37,7 @@ func (f *Funnel) Probe(ctx context.Context, id provider.ProviderID, credential s
 		}
 		if fail := (*provider.Failure)(nil); errors.As(err, &fail) && fail.Kind == provider.RateLimited {
 			p.mu.Lock()
-			f.ratePause(p, Test, fail)
+			f.ratePause(p, fail, Test)
 			p.mu.Unlock()
 		}
 		return false, err

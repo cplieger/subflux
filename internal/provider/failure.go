@@ -44,6 +44,9 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	Status     int           // 0: no HTTP answer
 	Cause      httpclient.Cause
 	Kind       FailureKind
+	// Whole makes a RateLimited pause cover every op of the provider; only
+	// an Exception entry's back-off sets it.
+	Whole bool
 }
 
 func (f *Failure) Error() string {
