@@ -195,6 +195,9 @@ func TestHTTPSPredicate(t *testing.T) {
 	r := New(listedProxy)
 	tlsReq := request("203.0.113.7:5000")
 	tlsReq.TLS = &tls.ConnectionState{}
+	// A trusted peer's own TLS hop says nothing of the client's.
+	listedTLS := request(proxyAddr + ":443")
+	listedTLS.TLS = &tls.ConnectionState{}
 	cases := []struct {
 		name string
 		req  *http.Request
@@ -210,10 +213,12 @@ func TestHTTPSPredicate(t *testing.T) {
 		{"listed peer forwarding nothing", request(proxyAddr + ":80"), false},
 		{"unlisted peer forwarding https", request("192.168.1.5:80", "X-Forwarded-Proto", "https"), false},
 		{"zoned IPv4-mapped peer inside the list forwarding https", request("[::ffff:"+proxyAddr+"%eth0]:80", "X-Forwarded-Proto", "https"), false},
+		{"listed peer over TLS forwarding nothing", listedTLS, false},
+		{"IPv4-mapped listed peer forwarding https", request("[::ffff:"+proxyAddr+"]:80", "X-Forwarded-Proto", "https"), true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := https(c.req, r.resolve(c.req)); got != c.want {
+			if got := r.https(c.req, r.resolve(c.req)); got != c.want {
 				t.Errorf("https = %v, want %v", got, c.want)
 			}
 		})

@@ -43,8 +43,8 @@ type Deps struct {
 	Metrics   droppedCounter
 	Breach    *http.Client
 	// OIDC is the client for discovery, JWKS and token calls; its Timeout
-	// bounds discovery (10 s when zero). The service uses a copy that
-	// follows no redirect (noRedirects).
+	// bounds discovery (10 s when zero). access follows no redirect on any
+	// of them and never asks its CheckRedirect.
 	OIDC   *http.Client
 	Logger *slog.Logger
 	// Boot is the auth section settings' Boot left in force, the defaults
@@ -139,18 +139,6 @@ func (d *Deps) check() error {
 	return fmt.Errorf("accounts: New needs Deps.%s", missing)
 }
 
-// errOIDCRedirect refuses an identity provider's redirect.
-var errOIDCRedirect = errors.New("accounts: the identity provider answered with a redirect, which is not followed; configure its final URL")
-
-// noRedirects is a copy of c that follows no redirect. A 307 or 308 keeps a
-// POST and its body, so a followed token call would send the authorization
-// code and the client secret to the redirect's host (RFC 9700 section 4.11).
-func noRedirects(c *http.Client) *http.Client {
-	cp := *c
-	cp.CheckRedirect = func(*http.Request, []*http.Request) error { return errOIDCRedirect }
-	return &cp
-}
-
 // compose is New's wiring over store, every field the library's
 // constructors take named here.
 func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error) {
@@ -166,12 +154,12 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		hasher:   &Hasher{h},
 		users:    store,
 		passkeys: &relyingParties{logger: d.Logger},
-		oidc:     &oidcProviders{flows: access.NewEphemeralSealer(), client: noRedirects(d.OIDC), logger: d.Logger, now: time.Now},
+		oidc:     &oidcProviders{flows: access.NewEphemeralSealer(), client: d.OIDC, logger: d.Logger, now: time.Now},
 		audit:    newAuditSink(d.Metrics, d.Logger),
 		deps:     *d,
 	}
 	if s.authn, err = access.New(store, access.Config{
-		Cookie:           access.CookieConfig{Posture: access.PosturePerRequest, Name: "sfx_session"},
+		Cookie:           access.CookieConfig{Name: "sfx_session"},
 		TimeoutSource:    func() access.SessionTimeouts { return s.config().timeouts() },
 		ActivityThrottle: time.Minute,
 		ClientAddr:       s.clientAddr,

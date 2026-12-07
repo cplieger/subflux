@@ -106,7 +106,7 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 | `timing.audio_fallback` | `false` | Also try the video's speech when its subtitle tracks cannot verify a download's timing |
 | `post_processing.strip_hi` | `false` | Remove hearing-impaired annotations such as `[music]` and speaker labels such as `JOHN:`. Overlapping annotations end at the first closing bracket, so `(a[b)c]` keeps `c]`, and a speaker label never takes the next line |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
-| `server.trusted_proxies` | `[]` | Your reverse proxy's address, so the real client address is logged and rate-limited. List it before exposing subflux |
+| `server.trusted_proxies` | `[]` | Your reverse proxy's address, so the real client address is logged and rate-limited, and its HTTPS is believed. List it by its single address before exposing subflux |
 | `server.allowed_hosts` | `[]` | The host names the web page and the API answer for; any other is refused with 403. Leave empty to accept any |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
 | `auth.passkey_origins` | `[]` | The `https` addresses passkeys sign in from. Empty turns passkeys off |

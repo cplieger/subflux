@@ -147,11 +147,10 @@ func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
 	} else {
 		_, _ = fmt.Fprintf(stderr, "%s signs in once with it before %s, then sets a password or passkey; their password, sessions and API keys are revoked\n", user, expiry)
 	}
-	switch {
-	case in.HTTPSOnly && in.HTTPSOrigin != "":
-		_, _ = fmt.Fprintf(stderr, "use it over HTTPS, at %s: sent over plain HTTP it can be spent without signing in\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))
-	case in.HTTPSOnly:
-		_, _ = fmt.Fprintln(stderr, "use it over HTTPS: sent over plain HTTP it can be spent without signing in")
+	if in.HTTPSOrigin != "" {
+		_, _ = fmt.Fprintf(stderr, "use it over HTTPS, at %s\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))
+	} else {
+		_, _ = fmt.Fprintln(stderr, "use it over HTTPS")
 	}
 	_, _ = fmt.Fprintln(stderr, noSignInPage)
 }

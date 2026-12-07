@@ -156,9 +156,15 @@ func (b *browser) call(t *testing.T, st *site, name string, v any) *httptest.Res
 
 func codeOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
+	return answerOf(t, w).Code
+}
+
+// answerOf is the refusal w's body holds, zero when it holds none.
+func answerOf(t *testing.T, w *httptest.ResponseRecorder) answer {
+	t.Helper()
 	var a answer
 	_ = json.Unmarshal(w.Body.Bytes(), &a)
-	return a.Code
+	return a
 }
 
 // signInPassword signs name in from b with testPassword.

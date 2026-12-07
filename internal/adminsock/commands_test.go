@@ -86,7 +86,7 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 // fakeIssued is what the fake's temporary-password issue decided.
 var fakeIssued = accounts.IssuedPassword{
 	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw",
-	HTTPSOrigin: "https://subflux.example", HTTPSOnly: true, Dormant: true, PasswordKept: true,
+	HTTPSOrigin: "https://subflux.example", Dormant: true, PasswordKept: true,
 }
 
 func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
@@ -253,7 +253,7 @@ func TestServerRunsEachCommand(t *testing.T) {
 	t.Run("temporary-password carries what the issue decided", func(t *testing.T) {
 		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "alice"})
 		f.take()
-		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, HTTPSOnly: true, Dormant: true, PasswordKept: true}
+		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true}
 		if err != nil || reply.Issued == nil || *reply.Issued != want {
 			t.Errorf("Issued = %+v, %v; want %+v", reply.Issued, err, want)
 		}

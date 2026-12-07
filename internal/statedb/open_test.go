@@ -651,3 +651,45 @@ func TestSecondCloseNil(t *testing.T) {
 		t.Errorf("second Close: %v, want nil", err)
 	}
 }
+
+// TestBaseFileResetsAuth opens a store the code before access
+// v1.0.0-dev.24 wrote (testdata/base-75f1d5a6.md): the user, session and
+// log codecs changed, so auth is recreated empty and kept whole as a .old
+// copy, while core keeps its row.
+func TestBaseFileResetsAuth(t *testing.T) {
+	path, fixture := copyFixture(t, "base-75f1d5a6.bolt")
+	s := mustOpen(t, path, productionConfig())
+	r := s.db.OpenReport()
+	if len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+		t.Errorf("reset %v, want auth alone", r.Reset)
+	}
+	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
+		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
+	}
+	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
+		t.Errorf("kept copy differs from the fixture (%v)", err)
+	}
+	ctx := t.Context()
+	a := s.Accounts()
+	if n, err := a.UserCount(ctx); err != nil || n != 0 {
+		t.Errorf("users = %d, %v; want none", n, err)
+	}
+	for _, h := range []string{"plain-token", "sso-token"} {
+		if _, ok, err := a.SessionByHash(ctx, access.NewHash(h)); ok || err != nil {
+			t.Errorf("session %s held %v, %v; want gone", h, ok, err)
+		}
+	}
+	if _, ok, err := a.APIKeyByHash(ctx, access.NewHash("owner-key")); ok || err != nil {
+		t.Errorf("API key held %v, %v; want gone", ok, err)
+	}
+	err := s.db.View(ctx, func(tx *bolttable.ReadTx) error {
+		_, item, err := s.t.items.Get(tx, mustKey(t, "tmdb-603"))
+		if !item {
+			t.Error("core lost its item row")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("View: %v", err)
+	}
+}

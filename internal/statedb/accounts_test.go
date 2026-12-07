@@ -33,12 +33,11 @@ func mustCreateUser(t *testing.T, a *AccountStore, name string) *access.User {
 	return u
 }
 
-// testSession is a session over HTTPS, so only the timeouts and caps a test
-// sets bound it.
+// testSession is a session only the timeouts and caps a test sets bound.
 func testSession(userID int64, id string, last time.Time) *access.Session {
 	return &access.Session{
 		CreatedAt: accountsAt, LastActivity: last, AuthTime: accountsAt, ID: id, TokenHash: access.NewHash("session-" + id),
-		AuthMethod: access.MethodPassword, UserID: userID, Secure: true,
+		AuthMethod: access.MethodPassword, UserID: userID,
 	}
 }
 
@@ -233,22 +232,6 @@ func TestCleanupHonoursSessionCaps(t *testing.T) {
 	}
 	if _, ok := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "uncapped"}); !ok {
 		t.Error("the uncapped session was deleted")
-	}
-}
-
-func TestCleanupEndsPlainSessionsSooner(t *testing.T) {
-	s, a := newAccounts(t)
-	u := mustCreateUser(t, a, "ada")
-	plain := testSession(u.ID, "plain", accountsAt)
-	plain.Secure = false
-	mustCreateSession(t, a, plain)
-	mustCreateSession(t, a, testSession(u.ID, "secure", accountsAt))
-	refs, err := a.CleanupExpiredSessions(t.Context(), accountsAt.Add(access.PlainSessionIdle+time.Minute), cleanupTimeouts, 10)
-	if err != nil || !slices.Equal(refs, []access.SessionRef{{UserID: u.ID, ID: "plain"}}) {
-		t.Fatalf("CleanupExpiredSessions = %v, %v; want the plain session alone", refs, err)
-	}
-	if row, ok := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "secure"}); !ok || !row.Secure {
-		t.Errorf("the secure session is gone or stored plain: %+v, %v", row, ok)
 	}
 }
 

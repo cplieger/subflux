@@ -549,7 +549,7 @@ func (w *world) signIn(t *testing.T, name string) access.Principal {
 	r := httptest.NewRequest(http.MethodGet, "https://127.0.0.1:8374/api/session", nil)
 	r.RemoteAddr = "127.0.0.1:40000"
 	cookie := w.s.Authenticator().Cookie()
-	r.AddCookie(&http.Cookie{Name: cookie.CookieName(true), Value: in.SignedIn.Token.Reveal()})
+	r.AddCookie(&http.Cookie{Name: cookie.CookieName(), Value: in.SignedIn.Token.Reveal()})
 	p, err := w.s.Authenticator().Authenticate(r)
 	if err != nil {
 		t.Fatalf("authenticate %s: %v", name, err)

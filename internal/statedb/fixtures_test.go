@@ -208,13 +208,13 @@ func authFixtures(t *testing.T) []fixture {
 			3, userRow{
 				CreatedAt: fixtureAt, UpdatedAt: fixtureAt.Add(time.Second), Username: "ada", Email: "ada@example.com", DisplayName: "Ada",
 				PasswordHash: fixturePasswordHash, Role: string(access.RoleAdmin), OIDCIssuer: "https://idp.example", OIDCSubject: "sub-1",
-				WebAuthnHandle: handle, Enabled: true, Owner: true, WaitingApproval: true,
+				WebAuthnHandle: handle, RecoveryGen: 7, Enabled: true, Owner: true, WaitingApproval: true,
 			}, fixturePasswordHash, b64(handle)),
 		authFix(t, "sessions", func(a *authTables) *bolttable.Table[access.SessionRef, sessionRow] { return a.sessions }, sessionKeys, sessionCodec,
 			session, sessionRow{
 				CreatedAt: fixtureAt, AuthTime: fixtureAt.Add(time.Second), TokenHash: fixtureSessionHash, AuthMethod: string(access.MethodPasskey),
 				UserAgent: "Firefox", Label: "laptop",
-				IdleCap: int64(30 * time.Minute), AbsoluteCap: int64(12 * time.Hour), Secure: true,
+				IdleCap: int64(30 * time.Minute), AbsoluteCap: int64(12 * time.Hour),
 			}, fixtureSessionHash),
 		authFix(t, "session_activity", func(a *authTables) *bolttable.Table[access.SessionRef, activityRow] { return a.activity }, sessionKeys, activityCodec,
 			session, activityRow{LastActivity: fixtureAt.Add(time.Minute), LastIP: "2001:db8::1"}),
@@ -293,7 +293,7 @@ func fixtureLogEntry() account.LogEntry {
 			At: at, Kind: account.EventKeyMinted, Method: access.MethodPasskey, Role: access.RoleAdmin,
 			SessionIDs: []string{"0123456789abcdef", "fedcba9876543210"},
 			Actor:      account.EventActor{SessionID: "0123456789abcdef", OutOfBand: "cli", UserID: 3, KeyID: 5},
-			UserID:     4, KeyID: 6, PasskeyID: 7, IssuerUserID: 3, Seq: 9, Trusted: true, Plain: true,
+			UserID:     4, KeyID: 6, PasskeyID: 7, IssuerUserID: 3, Seq: 9, Trusted: true,
 			SSOMode: account.SSOOnly, PreviousSSOMode: account.SSOForLinked,
 		},
 	}
