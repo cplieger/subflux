@@ -249,8 +249,16 @@ type rig struct {
 	scanner *scan.Scanner
 	set     *mediasource.Set
 	stop    func()
-	policy  language.Policy
-	sched   mediasource.Schedule
+	// bumped and due are the Scanner's Deps.Bumped and Deps.Due.
+	bumped func(media.SourceID)
+	due    []media.SourceID
+	policy language.Policy
+	sched  mediasource.Schedule
+}
+
+// deps is the Scanner's Deps over the rig.
+func (r *rig) deps() scan.Deps {
+	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped, Due: r.due}
 }
 
 // newRig builds the rig over caps and sched; start runs it.
@@ -311,7 +319,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	}
 	r.set = set
 	r.status = &statusHook{Store: r.jobs}
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: sched}, set)
+	r.scanner = scan.New(r.deps(), set)
 	return r
 }
 
@@ -369,7 +377,7 @@ func newAdapter(lib *sourcetest.Library, caps mediasource.Capabilities) *adapter
 func (r *rig) restart(t *testing.T) {
 	t.Helper()
 	r.stop()
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched}, r.set)
+	r.scanner = scan.New(r.deps(), r.set)
 	r.start(t)
 }
 

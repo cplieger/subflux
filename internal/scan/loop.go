@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -54,9 +55,10 @@ type loop struct {
 
 	// cur is the cursor batches read from, read from curInstance over
 	// curKinds: the stored one, a whole pass's head, or a failed one's when
-	// there was none. haveCur is false before a fresh source's first whole
-	// pass starts and once the cursor is invalidated; batches poll only while
-	// the probe declares Changes.
+	// there was none, which is provisional: batches poll from it but store
+	// none. haveCur is false before a fresh source's first whole pass starts
+	// and once the cursor is invalidated; batches poll only while the probe
+	// declares Changes.
 	cur         mediasource.Cursor
 	curInstance string
 	curKinds    []media.Kind
@@ -68,12 +70,13 @@ type loop struct {
 	// invalid makes a whole pass due at once, which replaces the stored
 	// cursor or, failing, deletes it. headless is set by a completed walk
 	// that took no head, so a kind gaining Changes walks for its baseline.
-	invalid    bool
-	headless   bool
-	wholeRetry bool
-	haveCur    bool
-	cursorRead bool
-	poked      bool
+	invalid     bool
+	headless    bool
+	provisional bool
+	wholeRetry  bool
+	haveCur     bool
+	cursorRead  bool
+	poked       bool
 	// unprobed is set by a tick that found no good probe yet; the next
 	// published snapshot starts a tick at once.
 	unprobed bool
@@ -213,13 +216,20 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 
 // tick reads the stored cursor once, probes the source, then runs a due
 // whole pass or else a change batch, and answers the error it ended on. A
-// failed cursor read or probe ends the tick.
+// failed cursor read or probe ends the tick, as does a source with no good
+// probe yet, on its first probe's failure once that failure is published.
 func (l *loop) tick(ctx context.Context, now time.Time) error {
 	l.lastTick = now
 	set, sched := l.s.current()
 	snap, err := set.Snapshot(l.src)
 	l.unprobed = err == nil && !snap.Probed
-	if err != nil || !snap.Probed {
+	if err != nil {
+		return errNoVerdict
+	}
+	if !snap.Probed {
+		if se, ok := errors.AsType[*mediasource.SourceError](snap.Err); ok {
+			return se
+		}
 		return errNoVerdict
 	}
 	l.unserved = set.Unserved(l.src)
@@ -261,6 +271,9 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 		l.invalidate()
 		l.cursorRead, l.headless = true, false
 		clear(l.retry)
+		if l.s.bumped != nil {
+			l.s.bumped(l.src)
+		}
 	}
 	return nil
 }
@@ -301,6 +314,6 @@ func (l *loop) checkCoverage(kinds []media.Kind) {
 
 // invalidate drops the cursor and makes a whole pass due.
 func (l *loop) invalidate() {
-	l.invalid, l.haveCur = true, false
+	l.invalid, l.haveCur, l.provisional = true, false, false
 	l.cur, l.curInstance, l.curKinds = mediasource.Cursor{}, "", nil
 }

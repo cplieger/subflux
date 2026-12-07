@@ -11,7 +11,8 @@ import (
 
 // errNoVerdict ends a tick that says nothing about the source's health: a
 // cancelled or cut pass, a job that could not be recorded, a source the Set
-// no longer holds. It leaves source:<id> as it was.
+// no longer holds or whose first probe has not ended. It leaves
+// source:<id> as it was.
 var errNoVerdict = errors.New("scan: the tick reached no verdict")
 
 // reconcileSource sets source:<id> after a tick: raised while the tick ended

@@ -280,3 +280,67 @@ func TestChangesOffWalkRestartOn(t *testing.T) {
 		}
 	})
 }
+
+// An expired cursor is deleted from the store at once, so a walk failing
+// before it opens its pass leaves no cursor a restart would poll from.
+func TestExpiryDropsStoredCursor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		if r.stored(t) == nil {
+			t.Fatal("the boot walk stored no cursor")
+		}
+		r.ad.Fail("Changes", &mediasource.SourceError{Cause: mediasource.Expired, Err: errors.New("history pruned")})
+		advance(daily.Change)
+		advance(daily.Change)
+		if n := len(r.ad.took("Items")); n != 0 {
+			t.Fatalf("%d walks, want none: the head read fails", n)
+		}
+		if c := r.stored(t); c != nil {
+			t.Errorf("stored cursor %x after an expiry, want none", c)
+		}
+	})
+}
+
+// A failed first walk's head serves the polls during its backoff, but no
+// batch stores it: no complete walk backs it.
+func TestFailedWalkHeadIsNotStored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.put(1, 2)
+		r.ad.Fail("Items", unreachable("down"))
+		r.start(t)
+		advance(30 * time.Second)
+		j, err := r.scanner.Start(t.Context(), refetch(1, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		if got := r.job(t, j.ID); got.State != status.Done || got.Outcome != status.Succeeded {
+			t.Fatalf("the refetch during the backoff: %v %v, want succeeded", got.State, got.Outcome)
+		}
+		if c := r.stored(t); c != nil {
+			t.Errorf("stored cursor %x after a batch over a failed walk's head, want none", c)
+		}
+	})
+}
+
+// A walk over the kinds a mixed source serves now retires no root of a
+// kind it stopped serving: it never enumerated them.
+func TestWalkRetiresOnlyServedKinds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, bothCaps, daily)
+		r.lib.Put(showRoot(1))
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); len(got) != 2 {
+			t.Fatalf("listed %v after the boot walk, want the show and the film", got)
+		}
+		r.reprobe("", movieCaps)
+		r.scanner.PassNow()
+		synctest.Wait()
+		if got := r.listed(t); !slices.Equal(got, []string{"Movie 1", "Show 1"}) {
+			t.Errorf("listed %v after a films-only walk, want the show kept", got)
+		}
+	})
+}

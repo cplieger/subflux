@@ -17,8 +17,9 @@ import (
 
 // over replaces the rig's scanner, before start, with one over set.
 func (r *rig) over(set *mediasource.Set) {
+	r.set.Close()
 	r.set = set
-	r.scanner = scan.New(scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched}, set)
+	r.scanner = scan.New(r.deps(), set)
 }
 
 // gated makes a's walk wait on release before it reads, and answers a

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ type sources interface {
 // passes is scan's subset of *statedb.Store.
 type passes interface {
 	SourceCursor(context.Context, media.SourceID) (statedb.StoredCursor, bool, error)
+	DropCursor(context.Context, media.SourceID) error
 	ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bool, error)
 	BeginPass(context.Context, media.SourceID, statedb.PassScope) (statedb.PassID, error)
 	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
@@ -55,11 +57,17 @@ var (
 	_ jobs    = (*status.Store)(nil)
 )
 
-// Deps is what a Scanner runs over. Logger nil is slog.Default().
+// Deps is what a Scanner runs over. Logger nil is slog.Default(). Due
+// names the sources whose first whole pass runs at the first good probe
+// rather than after the startup delay: those whose scope the boot bumped.
+// Bumped, when set, is called with a source once its loop's ConfirmScope
+// bumped its scope, before the loop reads under the new one.
 type Deps struct {
 	Store    passes
 	Status   jobs
 	Logger   *slog.Logger
+	Bumped   func(media.SourceID)
+	Due      []media.SourceID
 	Schedule mediasource.Schedule
 }
 
@@ -79,6 +87,7 @@ type Scanner struct {
 	store  passes
 	status jobs
 	log    *slog.Logger
+	bumped func(media.SourceID)
 
 	set     sources
 	metrics metrics
@@ -108,13 +117,17 @@ func New(d Deps, set sources) *Scanner {
 		log = slog.Default()
 	}
 	s := &Scanner{
-		store: d.Store, status: d.Status, log: log, set: set, sched: d.Schedule,
+		store: d.Store, status: d.Status, log: log, bumped: d.Bumped, set: set, sched: d.Schedule,
 		loops: map[media.SourceID]*loop{}, reloads: make(chan reload), exited: make(chan struct{}),
 		metrics: newMetrics(),
 	}
 	s.metrics.interval(d.Schedule)
 	for _, id := range set.Sources() {
-		s.loops[id] = newLoop(s, id, startupDelay)
+		delay := startupDelay
+		if slices.Contains(d.Due, id) {
+			delay = 0
+		}
+		s.loops[id] = newLoop(s, id, delay)
 	}
 	return s
 }

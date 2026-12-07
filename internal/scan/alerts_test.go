@@ -317,3 +317,35 @@ func TestRemovedSourceRaisesNothing(t *testing.T) {
 		}
 	})
 }
+
+// A first probe that fails is the source's health: its class raises
+// source:<id> while a manual scan waits queued, and the first good probe
+// runs that scan and clears the alert.
+func TestFailedFirstProbeRaisesAlert(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.put(1, 1)
+		r.ad.Fail("Probe", &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errors.New("bad key")})
+		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad}))
+		r.start(t)
+		j, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(time.Minute)
+		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused the API key") {
+			t.Errorf("alert %+v %v after a refused first probe, want the refused key", a, ok)
+		}
+		if got := r.job(t, j.ID); got.State != status.Queued {
+			t.Errorf("the manual scan is %v, want queued until the source answers", got.State)
+		}
+		r.ad.Fail("Probe", nil)
+		advance(time.Minute)
+		if got := r.job(t, j.ID); got.State != status.Done || got.Outcome != status.Succeeded {
+			t.Errorf("the manual scan after recovery: %v %v, want succeeded", got.State, got.Outcome)
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %+v after the source answered, want cleared", a)
+		}
+	})
+}

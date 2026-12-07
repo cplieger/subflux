@@ -24,6 +24,19 @@ func (s *Scanner) PassNow() {
 	}
 }
 
+// Rewalk is PassNow for the loops of ids alone; an id with no loop is
+// skipped.
+func (s *Scanner) Rewalk(ids []media.SourceID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if l, ok := s.loops[id]; ok {
+			l.q.markPassNow()
+			signal(l.poke)
+		}
+	}
+}
+
 // whole runs one whole pass made due by d, moves the loop's facts by how it
 // ended, and answers what failed it.
 func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, d due) error {
@@ -85,8 +98,9 @@ type unreadRoot struct {
 }
 
 // walk takes the head before the pass opens, so changes made during the
-// walk replay afterwards, then observes every root Items yields and
-// collects every unread one and unfinished kind. A walk with unread roots
+// walk replay afterwards, then observes every root Items yields over the
+// served kinds, the pass's scope, and collects every unread one and
+// unfinished kind. A walk with unread roots
 // probes the source again: a failed probe fails the pass as an outage, else
 // the pass completes keeping the unread roots and unfinished kinds, with
 // that head when every kind finished. A failed walk closes the pass
@@ -103,7 +117,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		}
 		w.tookHead, w.instance, w.kinds = true, probe.Instance, caps.CursorKinds()
 	}
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{})
+	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: caps.Served()})
 	if err != nil {
 		w.err = err
 		return w
@@ -242,6 +256,7 @@ func (l *loop) completed(w *walked, end time.Time) {
 	l.headless = !w.tookHead
 	if w.tookHead {
 		l.holdHead(w)
+		l.provisional = false
 	}
 	for _, ref := range w.read {
 		delete(l.retry, ref)
@@ -252,7 +267,8 @@ func (l *loop) completed(w *walked, end time.Time) {
 }
 
 // failed sets the retry whatever failed the pass; only a source's failure
-// moves wholeSourceErr.
+// moves wholeSourceErr. A source with no cursor polls from the failed
+// walk's head meanwhile, provisional, since no complete walk backs it.
 func (l *loop) failed(w *walked, end time.Time) {
 	l.wholeRetry = true
 	l.backoff = min(max(2*l.backoff, retryMin), retryMax)
@@ -262,6 +278,7 @@ func (l *loop) failed(w *walked, end time.Time) {
 	}
 	if !l.haveCur && w.tookHead {
 		l.holdHead(w)
+		l.provisional = true
 	}
 }
 

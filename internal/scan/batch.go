@@ -56,7 +56,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	}
 	l.s.status.Update(b.job, func(j *status.Job) { j.State, j.Total = status.Running, len(roots) })
 	cu := statedb.KeepCursor()
-	if poll {
+	if poll && !l.provisional {
 		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
 	}
 	o := b.run(bctx, set, roots, cu)
@@ -77,7 +77,8 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 
 // changed reads the roots changed since the loop's cursor when poll, less
 // those waiting in the retry set, with the cursor read from and the one
-// after them; none otherwise. Expired invalidates the cursor.
+// after them; none otherwise. Expired invalidates the cursor, the stored
+// one too, so a restart before the next walk does not poll from it.
 func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
 	if !poll {
 		return nil, c, next, nil
@@ -89,6 +90,9 @@ func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Tim
 		if se, ok := errors.AsType[*mediasource.SourceError](err); ok && se.Cause == mediasource.Expired && ctx.Err() == nil {
 			l.invalidate()
 			l.s.log.Info("scan: the source no longer serves its cursor; a whole pass replaces it", "source", l.src)
+			if derr := l.s.store.DropCursor(ctx, l.src); derr != nil && ctx.Err() == nil {
+				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", derr)
+			}
 		}
 		return nil, c, next, err
 	}

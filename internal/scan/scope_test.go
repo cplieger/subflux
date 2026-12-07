@@ -1,10 +1,12 @@
 package scan_test
 
 import (
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -91,9 +93,14 @@ func TestPendingEditOfOtherInstanceBumps(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r, _ := pendingAfterBoot(t)
 				r.answerAs(t, instance)
+				var bumped []media.SourceID
+				r.bumped = func(id media.SourceID) { bumped = append(bumped, id) }
 				started := r.ad.blockWalk()
 				r.restart(t)
 				walkStarted(t, started)
+				if !slices.Equal(bumped, []media.SourceID{src}) {
+					t.Errorf("Bumped called with %v, want the source once", bumped)
+				}
 				if got := r.listed(t); len(got) != 0 {
 					t.Errorf("listed %v during the walk, want the older scope's rows hidden", got)
 				}
