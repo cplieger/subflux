@@ -3,6 +3,7 @@ package search
 import (
 	"testing"
 
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
@@ -80,6 +81,43 @@ func TestReleaseNamesTitle(t *testing.T) {
 	for _, c := range cases {
 		if got := anyReleaseNameMatches([]string{c.title}, c.release); got != c.want {
 			t.Errorf("%q names %q = %v, want %v", c.release, c.title, got, c.want)
+		}
+	}
+}
+
+func TestIdentifyPlaced(t *testing.T) {
+	heartOfGold := media.Numbering{Season: 1, Episode: 12}
+	theMessage := media.Numbering{Season: 1, Episode: 14}
+	ep := episodes([]string{"Firefly"}, 2002, heartOfGold)
+	double := episodes([]string{"Firefly"}, 2002, heartOfGold, media.Numbering{Season: 1, Episode: 13})
+	placed := func(release string, covers ...media.Numbering) provider.Candidate {
+		return provider.Candidate{Release: release, Title: "Firefly", MatchedBy: rank.Title, Covers: covers, Placed: true}
+	}
+	unconfirmed := func(release string) provider.Candidate {
+		return provider.Candidate{Release: release, Title: "Firefly", MatchedBy: rank.Title, Unconfirmed: true}
+	}
+	cases := []struct {
+		s    *subject
+		c    provider.Candidate
+		name string
+		want identity
+	}{
+		{ep, placed("Firefly 1x14 Heart of Gold", heartOfGold), "placed on the item over a name naming another episode", identityOK},
+		{ep, placed("Firefly 1x14 Heart of Gold", theMessage), "placed elsewhere", identityContradicted},
+		{ep, placed("Firefly 1x12 Heart of Gold", theMessage), "placed on another item, its name naming this one", identityContradicted},
+		{double, placed("Firefly 1x12 Heart of Gold", heartOfGold), "placed on one of two items", identityPartial},
+		{ep, unconfirmed("Firefly 1x14 Heart of Gold"), "unconfirmed, its name naming another episode", identityContradicted},
+		{ep, unconfirmed("Firefly (DVDRip.ORPHEUS)"), "unconfirmed, its name naming nothing", identityUnconfirmed},
+	}
+	for _, c := range cases {
+		got, byNumber := identify(c.s, &c.c)
+		if got != c.want || byNumber {
+			t.Errorf("%s: identify = %d, by number %t, want %d and not by number", c.name, got, byNumber, c.want)
+		}
+		if got == identityUnconfirmed {
+			if why := (&Engine{}).whyNot(language.Tag{}, &judged{offer: &offer{ident: got}}); why != IdentityUnconfirmed {
+				t.Errorf("%s: WhyNot %v, want IdentityUnconfirmed", c.name, why)
+			}
 		}
 	}
 }

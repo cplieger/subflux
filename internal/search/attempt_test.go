@@ -450,7 +450,11 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 		{name: "unreadable", serve: served(srtBytes), align: func(*testing.T) []searchtest.Result { return []searchtest.Result{unreadable} }, want: "format_unsupported"},
 		{name: "archive refused", serve: served([]byte("PK\x03\x04 not a zip")), want: "format_unsupported"},
 		{
-			name: "a member chosen by number refused", serve: servedZip("Show.S01E01.srt"), want: "different_episode",
+			name: "a member chosen by number refused", serve: servedZip("Show.S01E01.WEB.srt", "Show.S01E01.HDTV.srt"), want: "different_episode",
+			align: func(*testing.T) []searchtest.Result { return []searchtest.Result{refusedCut} },
+		},
+		{
+			name: "a one-member archive refused as a single name", serve: servedZip("Show.S01E01.srt"), want: "different_cut",
 			align: func(*testing.T) []searchtest.Result { return []searchtest.Result{refusedCut} },
 		},
 		{name: "a pack short of the season", serve: servedZip("Show.S01E01.srt", "Show.S01E02.srt"), want: "episode_count"},

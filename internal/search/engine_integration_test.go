@@ -70,12 +70,6 @@ func (g *recordedGestdown) requests() []string {
 	return slices.Clone(g.paths)
 }
 
-// breakingBad is the series root Gestdown's recordings answer for.
-var breakingBad = mediasource.Root{
-	Native: mediasource.NativeRef{ID: "81189", Kind: media.Episode}, Title: "Breaking Bad",
-	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
-}
-
 // bbEpisode is Breaking Bad's episode S<season>E<n>, its video a CtrlHD
 // BluRay release.
 func bbEpisode(season, n int, title string) mediasource.Item {

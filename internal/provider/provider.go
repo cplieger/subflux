@@ -120,7 +120,9 @@ type Query struct {
 // matched ("" when it matched by id) and Year its year (0 when none); Covers
 // is the numbering the provider claims, nil for none. An adapter sets Covers
 // with MatchedBy ID only when a published mapping placed the file on those
-// episodes, since search then reads them instead of the name.
+// episodes, or with Placed only when the site's own episode list, matched
+// by the queried episode's title, placed it, since search then reads them
+// instead of the name.
 type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
@@ -132,6 +134,9 @@ type Candidate struct {
 	Flags   language.Flags
 	// MatchedBy is how the provider matched the query.
 	MatchedBy rank.MatchedBy
+	// Placed marks Covers placed by the site's own episode list, matched by
+	// the queried episode's title.
+	Placed bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool

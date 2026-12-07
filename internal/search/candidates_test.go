@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,9 +17,11 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/providercalls"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -342,4 +345,70 @@ func TestCandidatesCapacity(t *testing.T) {
 			t.Errorf("a search refused for capacity asked the provider %d times", p.calls())
 		}
 	})
+}
+
+func TestTitleFoldsDiacritics(t *testing.T) {
+	amelie := mediasource.Root{
+		Native: mediasource.NativeRef{ID: "194", Kind: media.Movie}, Title: "Amélie",
+		External: media.ExternalIDs{TMDB: 194}, Year: 2001,
+	}
+	amelieFilm := mediasource.Item{Native: "m1", Title: "Amélie", VideoPath: filepath.Join("Amelie (2001)", "Amelie.2001.1080p.BluRay.x264-GRP.mkv"), SceneName: "Amelie.2001.1080p.BluRay.x264-GRP"}
+	series := func(id, title string) mediasource.Root {
+		return mediasource.Root{
+			Native: mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode}, Title: title,
+			External: media.ExternalIDs{TVDB: 7000}, Year: 1965, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+		}
+	}
+	titled := func(token, title, release string, year int) provider.Candidate {
+		return provider.Candidate{Ref: provider.NewRef(token), Lang: mustTag("en"), Title: title, Year: year, Release: release, MatchedBy: rank.Title}
+	}
+	for _, c := range []struct {
+		root  mediasource.Root
+		item  mediasource.Item
+		name  string
+		cands []provider.Candidate
+		want  []string
+	}{
+		{
+			name: "a film", root: amelie, item: amelieFilm,
+			cands: []provider.Candidate{
+				titled("same", "Amelie", "Amelie.2001.1080p.BluRay.x264-GRP", 2001),
+				titled("off", "Amelie", "Amelie.2003.DVDRip.x264-OLD", 2003),
+			},
+			want: []string{"Amelie.2001.1080p.BluRay.x264-GRP"},
+		},
+		{
+			name: "a series", root: series("70", "Belphégor"), item: withScene(episode(1), "Belphegor.S01E01.720p.HDTV.x264-GRP"),
+			cands: []provider.Candidate{titled("same", "Belphegor", "Belphegor.S01E01.720p.HDTV.x264-GRP", 0)},
+			want:  []string{"Belphegor.S01E01.720p.HDTV.x264-GRP"},
+		},
+		{
+			name: "a sequel", root: series("71", "Dragon Ball"), item: withScene(episode(1), "Dragon.Ball.S01E01.720p.HDTV.x264-GRP"),
+			cands: []provider.Candidate{
+				titled("sequel", "Dragon Ball Z", "Dragon.Ball.Z.S01E01.720p.HDTV.x264-GRP", 0),
+				titled("same", "Dragon Ball", "Dragon.Ball.S01E01.720p.HDTV.x264-GRP", 0),
+			},
+			want: []string{"Dragon.Ball.S01E01.720p.HDTV.x264-GRP"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, c.cands...)
+				inst := r.seed(c.root, nil, c.item)[0]
+				var listed []string
+				for _, a := range r.candidates(r.engine(), inst, "en").Candidates {
+					listed = append(listed, a.Release)
+				}
+				if !slices.Equal(listed, c.want) {
+					t.Errorf("listed %q, want %q", listed, c.want)
+				}
+			})
+		})
+	}
+}
+
+// withScene is it with its video named scene.
+func withScene(it mediasource.Item, scene string) mediasource.Item {
+	it.SceneName, it.VideoPath = scene, filepath.Join(filepath.Dir(it.VideoPath), scene+".mkv")
+	return it
 }

@@ -3,6 +3,7 @@ package search_test
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -508,6 +509,104 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 				}
 				if row.Refusal != c.refusal {
 					t.Errorf("row %q, want %q", row.Refusal, c.refusal)
+				}
+			})
+		})
+	}
+}
+
+// breakingBad is Breaking Bad's root (TVDB 81189) in the aired order, the
+// series Gestdown's and TVsubtitles' recordings answer for.
+var breakingBad = mediasource.Root{
+	Native: mediasource.NativeRef{ID: "81189", Kind: media.Episode}, Title: "Breaking Bad",
+	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+}
+
+// breakingBadSeason1 is its first season's 7 episodes, which no order of
+// the series moves.
+var breakingBadSeason1 = []string{
+	"Pilot", "Cat's in the Bag...", "...And the Bag's in the River", "Cancer Man",
+	"Gray Matter", "Crazy Handful of Nothin'", "A No-Rough-Stuff-Type Deal",
+}
+
+// seedBreakingBad seeds its first season with a reading listing no other
+// order, so the order index is false, and returns S01E01's instance.
+func (r *rig) seedBreakingBad() statedb.InstanceID {
+	r.t.Helper()
+	s := series{root: breakingBad, name: "Breaking.Bad", season: 1, titles: breakingBadSeason1}
+	for i := range breakingBadSeason1 {
+		s.own = append(s.own, i+1)
+	}
+	return r.seedSeries(&s, 1)
+}
+
+// placedOn is a title-matched candidate named release whose Covers the
+// site's own episode list placed on aired S01E<episode>.
+func placedOn(release string, episode int) provider.Candidate {
+	c := packCand(release)
+	c.Title, c.MatchedBy, c.Placed = "", rank.Title, true
+	c.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: episode}}
+	return c
+}
+
+func TestSingleMemberArchive(t *testing.T) {
+	pilot, err := os.ReadFile(filepath.Join("testdata", "tv-file-12100.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bbItem := mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}}
+	fireflyAired := firefly14(false)
+	fireflyAired.other = nil
+	heartOfGold := mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 12}}
+	untitled := packCand("Firefly.DVDRip.XviD")
+	untitled.MatchedBy = rank.Title
+	for _, c := range []struct {
+		seed    func(r *rig) statedb.InstanceID
+		root    mediasource.Root
+		item    mediasource.Item
+		cand    provider.Candidate
+		name    string
+		refusal string
+		payload []byte
+	}{
+		{
+			name: "the recorded pilot ZIP", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: placedOn("Breaking Bad 1x01 (DVDRip.ORPHEUS)", 1), payload: pilot,
+		},
+		{
+			name: "a member placed by its Covers", root: fireflyAired.root, item: heartOfGold,
+			seed: func(r *rig) statedb.InstanceID { return r.seedSeries(&fireflyAired, 12) },
+			cand: placedOn("Firefly 1x14 (DVDRip.XviD)", 12), payload: zipOf(t, "Firefly - 1x14 - Heart of Gold.en.srt"),
+		},
+		{
+			name: "a member whose name names another episode", root: fireflyAired.root, item: heartOfGold,
+			seed: func(r *rig) statedb.InstanceID { return r.seedSeries(&fireflyAired, 12) },
+			cand: untitled, payload: zipOf(t, "Firefly - 1x14 - Heart of Gold.en.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "an HI-only member for a Standard pair", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), refusal: search.RefusalFormatUnsupported,
+			payload: zipOf(t, "Breaking Bad - 1x01 - Pilot.DVDRip.ORPHEUS.en.sdh.srt"),
+		},
+		{
+			name: "a pack of two short of the season", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01.DVDRip.XviD-ORPHEUS"), refusal: search.RefusalEpisodeCount,
+			payload: zipOf(t, "Breaking.Bad.S01E01.DVDRip.srt", "Breaking.Bad.S01E02.DVDRip.srt"),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				token := c.cand.Ref.Token()
+				r.provider("p", "en").answer(nil, c.cand).serve(token, nil, c.payload)
+				inst := c.seed(r)
+				r.script(alignedAs(t, timing.Verified))
+				r.mustRun(inst, statedb.Scan)
+				row := rowOf(t, r.history(keyOf(t, c.root, c.item)), "p", token)
+				if row.Refusal != c.refusal || row.Delivered != (c.refusal == "") {
+					t.Errorf("row %+v, want refusal %q", row, c.refusal)
+				}
+				if subs := r.subtitles(inst); len(subs) != 0 == (c.refusal != "") {
+					t.Errorf("subtitles %q, want %d", subs, map[bool]int{true: 1}[c.refusal == ""])
 				}
 			})
 		})
