@@ -325,3 +325,14 @@ func TestLabelNamesIDAndDisplay(t *testing.T) {
 		t.Errorf("Label of an unknown id = %q, want the id alone", got)
 	}
 }
+
+func TestProbeRefusesOrdersOnMovies(t *testing.T) {
+	s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+		return mediasource.Probe{Capabilities: mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Orders: true}}}}, nil
+	}}
+	set, _ := oneSet(t, s, mediasource.Config{})
+	snap, err := set.Probe(t.Context(), "src")
+	if causeOf(t, err) != mediasource.Protocol || snap.Probed {
+		t.Errorf("Probe declaring orders on movies = %+v %v, want protocol and unprobed", snap, err)
+	}
+}

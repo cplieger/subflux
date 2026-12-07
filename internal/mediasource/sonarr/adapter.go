@@ -14,12 +14,15 @@ import (
 )
 
 // capabilities are Episode roots with Changes, Rescan and Posters, listed
-// in one read, and Tags and Folders.
-var capabilities = mediasource.Capabilities{
-	Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {
-		Changes: true, Rescan: true, Posters: true, Listing: mediasource.ListConsistent,
-	}},
-	Tags: true, Folders: true,
+// in one read, Orders where the engine lists series orders, and Tags and
+// Folders.
+func capabilities(f arrsonarr.Features) mediasource.Capabilities {
+	return mediasource.Capabilities{
+		Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {
+			Changes: true, Rescan: true, Posters: true, Orders: f.SeriesOrders, Listing: mediasource.ListConsistent,
+		}},
+		Tags: true, Folders: true,
+	}
 }
 
 // Probe is arrapi's Info: a fresh detection, which fails for another
@@ -31,7 +34,7 @@ func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
 		return mediasource.Probe{}, arr.Classify(err)
 	}
 	a.version.Note(a.log, info.Version, info.API)
-	return mediasource.Probe{Version: info.Version, Capabilities: capabilities}, nil
+	return mediasource.Probe{Version: info.Version, Capabilities: capabilities(info.Features)}, nil
 }
 
 // Items reads the series list, then each series' episodes, in list order,

@@ -109,3 +109,32 @@ func (r *rig) confirmed() []mediasource.NativeRef {
 	}
 	return out
 }
+
+// A films page failing after page one is an unfinished kind: movie 5, gone
+// from the app, does not retire, since the walk never reached its page.
+func TestPageFailingMidWalkRetiresNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, pagedFilms(mediasource.ListBestEffort), daily)
+		r.put(1, 5)
+		r.ad.Page(2, nil)
+		r.start(t)
+		advance(30 * time.Second)
+		r.lib.Remove(movieRef(5))
+		var once sync.Once
+		r.ad.Page(2, func() {
+			once.Do(func() { r.ad.FailKind(media.Movie, &mediasource.SourceError{Cause: mediasource.Unreachable}) })
+		})
+		r.scanner.PassNow()
+		synctest.Wait()
+		want := []string{"Movie 1", "Movie 2", "Movie 3", "Movie 4", "Movie 5"}
+		if got := r.listed(t); !slices.Equal(got, want) {
+			t.Errorf("listed %v after the interrupted walk, want %v", got, want)
+		}
+		if _, ok := r.alert(sourceAlert); !ok {
+			t.Error("an interrupted walk raised no source alert")
+		}
+		if n := len(r.ad.took("Root")); n != 0 {
+			t.Errorf("%d Root reads after an unfinished kind, want none", n)
+		}
+	})
+}

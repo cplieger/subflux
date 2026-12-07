@@ -62,8 +62,8 @@ func (f *Fake) FailKind(k media.Kind, err *mediasource.SourceError) {
 }
 
 // Page makes Items list each kind by offset, size roots a page, reading
-// the library afresh for every page and calling between after each page
-// that has a next one; size 0 lists in one read. A kind the probe declares
+// the library and FailKind afresh for every page and calling between after
+// each page that has a next one; size 0 lists in one read. A kind the probe declares
 // ListConsistent whose count moved since its first page is reported to
 // unread.Kind, as an adapter checking the app's total; any other kind
 // skips what a deletion shifted past the next page's offset.
@@ -218,15 +218,15 @@ func (f *Fake) pageKind(ctx context.Context, k media.Kind, size int, between fun
 	f.mu.Lock()
 	consistent := f.probe.Capabilities.Kinds[k].Listing == mediasource.ListConsistent
 	f.mu.Unlock()
-	total := -1
+	total := len(f.ofKind(k))
 	for offset := 0; ; offset += size {
 		if err := ctx.Err(); err != nil {
 			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: err}
 		}
-		roots := f.ofKind(k)
-		if total < 0 {
-			total = len(roots)
+		if se := f.kindFailure(k); se != nil {
+			return unread.Kind(k, se)
 		}
+		roots := f.ofKind(k)
 		if consistent && len(roots) != total {
 			return unread.Kind(k, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errListingMoved})
 		}
@@ -263,19 +263,27 @@ func (f *Fake) ofKind(k media.Kind) []LibRoot {
 func (f *Fake) readable(kinds []media.Kind, unread mediasource.Unread) (map[media.Kind]bool, error) {
 	want := map[media.Kind]bool{}
 	for _, k := range kinds {
-		f.mu.Lock()
-		se := f.failKind[k]
-		f.mu.Unlock()
+		se := f.kindFailure(k)
 		if se == nil {
 			want[k] = true
 			continue
 		}
-		c := *se
-		if err := unread.Kind(k, &c); err != nil {
+		if err := unread.Kind(k, se); err != nil {
 			return nil, err
 		}
 	}
 	return want, nil
+}
+
+// kindFailure answers a copy of k's injected failure, nil when none.
+func (f *Fake) kindFailure(k media.Kind) *mediasource.SourceError {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if se := f.failKind[k]; se != nil {
+		c := *se
+		return &c
+	}
+	return nil
 }
 
 // Root reads one root; false when the library lists none.

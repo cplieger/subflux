@@ -201,3 +201,62 @@ func fakeValues(t testing.TB, token string) formschema.Values {
 	}
 	return vals
 }
+
+func TestPageFailingMidKind(t *testing.T) {
+	lib := &sourcetest.Library{}
+	for _, id := range []mediasource.NativeID{"1", "2", "3"} {
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: id, Kind: media.Movie}}})
+	}
+	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
+	f.Page(1, func() { f.FailKind(media.Movie, &mediasource.SourceError{Cause: mediasource.Unreachable}) })
+	var yielded []mediasource.NativeID
+	var failed []media.Kind
+	err := f.Items(t.Context(), []media.Kind{media.Movie}, func(r mediasource.Root, _ []mediasource.Item) error {
+		yielded = append(yielded, r.Native.ID)
+		return nil
+	}, mediasource.Unread{Kind: func(k media.Kind, _ *mediasource.SourceError) error {
+		failed = append(failed, k)
+		return nil
+	}})
+	if err != nil || !slices.Equal(yielded, []mediasource.NativeID{"1"}) || !slices.Equal(failed, []media.Kind{media.Movie}) {
+		t.Errorf("Items = %v yielded %v unread kinds %v, want 1 yielded, then movies unread", err, yielded, failed)
+	}
+}
+
+// TestSameIDInTwoInstances: native id 42 in two sources, and under both
+// kinds in one, names three roots, each read from its own source.
+func TestSameIDInTwoInstances(t *testing.T) {
+	both := mediasource.KindCapabilities{Listing: mediasource.ListConsistent}
+	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: both, media.Movie: both}}
+	put := func(lib *sourcetest.Library, k media.Kind, title string) {
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "42", Kind: k}, Title: title}})
+	}
+	a, b := &sourcetest.Library{}, &sourcetest.Library{}
+	put(a, media.Episode, "A series")
+	put(a, media.Movie, "A film")
+	put(b, media.Movie, "B film")
+	set, err := mediasource.NewSet(
+		[]mediasource.AdapterKind{sourcetest.FakeKind("fake-a", sourcetest.NewFake(a, caps)), sourcetest.FakeKind("fake-b", sourcetest.NewFake(b, caps))},
+		[]mediasource.Config{{ID: "a", Type: "fake-a"}, {ID: "b", Type: "fake-b"}}, mediasource.Deps{}, sourcetest.OwnPlaces{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(set.Close)
+	for _, c := range []struct {
+		src   media.SourceID
+		kind  media.Kind
+		title string
+	}{{"a", media.Episode, "A series"}, {"a", media.Movie, "A film"}, {"b", media.Movie, "B film"}} {
+		if _, err := set.Probe(t.Context(), c.src); err != nil {
+			t.Fatalf("Probe(%s) = %v", c.src, err)
+		}
+		r, _, ok, err := set.Root(t.Context(), c.src, mediasource.NativeRef{ID: "42", Kind: c.kind})
+		if err != nil || !ok || r.Title != c.title {
+			t.Errorf("Root(%s, 42, kind %d) = %q %v %v, want %q", c.src, c.kind, r.Title, ok, err, c.title)
+		}
+	}
+	if _, _, ok, err := set.Root(t.Context(), "b", mediasource.NativeRef{ID: "42", Kind: media.Episode}); ok || err != nil {
+		t.Errorf("Root(b, 42, episode) = %v %v, want absent: only a lists that series", ok, err)
+	}
+}

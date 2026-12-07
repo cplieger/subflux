@@ -218,7 +218,7 @@ func probeClass(err error) *SourceError {
 }
 
 // probe checks a probe's answer: at least one kind, each an Episode or a
-// Movie with a defined Listing, and an Instance of bounded text, which is
+// Movie with a defined Listing and Orders on episodes only, and an Instance of bounded text, which is
 // compared whole and so never cut.
 func (a *answer) probe(p *Probe) *SourceError {
 	c := &p.Capabilities
@@ -231,6 +231,9 @@ func (a *answer) probe(p *Probe) *SourceError {
 		}
 		if kc.Listing > ListConsistent {
 			return a.refuse("kind %d declares listing %d", k, kc.Listing)
+		}
+		if kc.Orders && k != media.Episode {
+			return a.refuse("kind %d declares orders, which only episodes have", k)
 		}
 	}
 	if len(p.Instance) > maxInstanceBytes || line(p.Instance, maxInstanceBytes) != p.Instance {

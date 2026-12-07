@@ -221,6 +221,23 @@ func TestProbeIsInfo(t *testing.T) {
 	}
 }
 
+// TestProbeDeclaresOrders: only Sonarr v5 lists a series in an order other
+// than aired (arrapi's Features.SeriesOrders).
+func TestProbeDeclaresOrders(t *testing.T) {
+	for dir, want := range map[string]bool{v4Dir: false, v5Dir: true} {
+		t.Run(dir, func(t *testing.T) {
+			a, _ := adapter(t, arrtest.Load(t, dir), "")
+			p, err := a.Probe(t.Context())
+			if err != nil {
+				t.Fatalf("Probe = %v", err)
+			}
+			if got := p.Capabilities.Kinds[media.Episode].Orders; got != want {
+				t.Errorf("Orders = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func posts(srv *arrtest.Server) int {
 	n := 0
 	for _, r := range srv.Requests() {

@@ -79,6 +79,9 @@ func Contract(t *testing.T, h Harness) {
 	if len(caps.CursorKinds()) > 0 {
 		t.Run("Changes from the head", c.changesFromHead)
 	}
+	if len(caps.Served()) > 1 {
+		t.Run("one id under both kinds", c.oneIDBothKinds)
+	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
 	t.Run("FreshAdapter", func(t *testing.T) { c.freshAdapter(t, kind, &cfg) })
 	t.Run("refused credential", func(t *testing.T) {
@@ -288,14 +291,44 @@ func (c *contract) changesFromHead(t *testing.T) {
 	c.lib.Put(roots[len(roots)-1])
 }
 
+// oneIDBothKinds lists native id n under every served kind: each kind's
+// root is its own, read and walked apart.
+func (c *contract) oneIDBothKinds(t *testing.T) {
+	id := c.h.NativeID(7000)
+	put := make([]mediasource.NativeRef, 0, len(c.caps.Served()))
+	for _, k := range c.caps.Served() {
+		ref := mediasource.NativeRef{ID: id, Kind: k}
+		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k)}})
+		put = append(put, ref)
+	}
+	defer func() {
+		for _, ref := range put {
+			c.lib.Remove(ref)
+		}
+	}()
+	w := c.walk(t)
+	for _, ref := range put {
+		want := fmt.Sprintf("Kind %d", ref.Kind)
+		if got, ok := w.roots[ref]; !ok || got.root.Title != want {
+			t.Errorf("Items did not yield %v as %q", ref, want)
+		}
+		r, _, ok, err := c.set.Root(t.Context(), contractID, ref)
+		if err != nil || !ok || r.Title != want {
+			t.Errorf("Root(%v) = %q %v %v, want %q", ref, r.Title, ok, err, want)
+		}
+	}
+}
+
 func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
 	ctx := t.Context()
 	_, tags, folders, _ := c.lib.Snapshot()
 	if c.caps.Tags {
 		c.adapterTags(t, kind, cfg, tags)
 	}
-	if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
-		t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
+	if c.caps.Folders {
+		if got, err := c.set.RootFolders(ctx, contractID); err != nil || !slices.Equal(got, folders) {
+			t.Errorf("RootFolders = %v %v, want %v", got, err, folders)
+		}
 	}
 	if _, err := c.set.Probe(ctx, contractID); err != nil {
 		t.Errorf("Probe = %v, want nil", err)
