@@ -2,12 +2,15 @@ package mediawrite
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -20,6 +23,7 @@ type rootState struct {
 	ready        chan struct{} // closed once the first probe and its recovery settle, or the root leaves
 	check        chan struct{} // FolderState's slot: one check outstanding
 	path         string
+	id           string // rootID of path
 	isReady      bool
 	gone         bool // left the configuration
 	recovered    bool // the handle in cur has had its recovery; calls wait or fail until then
@@ -95,12 +99,20 @@ func (w *Writer) applyRootsLocked(paths []string) {
 	live := make([]status.AlertSource, 0, len(want))
 	for p := range want {
 		if w.paths[p] == nil {
-			w.paths[p] = &rootState{path: p, ready: make(chan struct{}), check: make(chan struct{}, 1)}
+			w.paths[p] = &rootState{path: p, id: rootID(p), ready: make(chan struct{}), check: make(chan struct{}, 1)}
 		}
 		live = append(live, status.MediaRootAlert(p))
 	}
 	slices.Sort(live)
 	w.alerts.RetainAlerts(status.MediaRootAlerts, live)
+}
+
+// rootID is path's 4-byte SHA-256 prefix in hex, stable across restarts,
+// naming the root where its path is not shown. A guessed path still matches
+// its id.
+func rootID(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:4])
 }
 
 // stateOfLocked is the deepest configured root containing path lexically.
@@ -122,21 +134,21 @@ func (w *Writer) stateOfLocked(path string) (*rootState, string, bool) {
 	return best, bestRel, best != nil
 }
 
-// borrow maps video, an absolute path, to its root and holds that root's
-// handle until release. It waits for Run's first reading of the roots and
-// for the root's first probe and recovery.
-func (w *Writer) borrow(ctx context.Context, video string) (*borrowed, error) {
+// borrow maps in's video to its root and holds that root's handle until
+// release. It waits for Run's first reading of the roots and for the root's
+// first probe and recovery.
+func (w *Writer) borrow(ctx context.Context, in *statedb.Instance) (*borrowed, error) {
 	if err := wait(ctx, w.started); err != nil {
 		return nil, err
 	}
-	video = filepath.Clean(video)
+	video := filepath.Clean(in.VideoPath)
 	for {
 		w.mu.Lock()
 		rs, rel, ok := w.stateOfLocked(video)
 		w.mu.Unlock()
 		if !ok {
-			w.log.Warn("mediawrite: video is outside every media root", "video", video)
-			return nil, fmt.Errorf("%w: %s", ErrOutsideRoot, video)
+			w.log.Warn("mediawrite: video is outside every media root", "instance", in.ID)
+			return nil, fmt.Errorf("%w: instance %d", ErrOutsideRoot, in.ID)
 		}
 		if err := wait(ctx, rs.ready); err != nil {
 			return nil, err

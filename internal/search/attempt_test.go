@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -876,4 +878,61 @@ func TestWriteRefusalRetried(t *testing.T) {
 			t.Errorf("subtitles %q, want the replay delivered", subs)
 		}
 	})
+}
+
+// TestAttemptLogsNoReleaseName pins that a fetch failure, a refusal, a
+// delivery and an upload refusal log no release or file name: the provider
+// or the uploader chose it, and it can echo a credential.
+func TestAttemptLogsNoReleaseName(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	named := func(c *provider.Candidate) { c.Release = stem(1) + "." + marker }
+	for name, arrange := range map[string]func(*rig, *scripted){
+		"fetch failed": func(_ *rig, p *scripted) {
+			p.serve("ref-en-01", &provider.Failure{Kind: provider.Transient, Msg: "scripted"}, nil)
+		},
+		"refused": func(r *rig, p *scripted) { p.serve("ref-en-01", nil, srtBytes); r.script(refusedCut) },
+		"delivered": func(r *rig, p *scripted) {
+			p.serve("ref-en-01", nil, srtBytes)
+			r.script(alignedAs(t, timing.Verified))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				p := r.provider("p", "en").answer(nil, cand(1, "en", named, withRef("ref-en-01")))
+				arrange(r, p)
+				inst := r.seed(show, nil, ep1)[0]
+				r.mustRun(inst, statedb.Scan)
+				if p.fetches() == nil {
+					t.Fatal("no fetch, want the marked candidate fetched")
+				}
+				r.logsHoldNo(marker)
+			})
+		})
+	}
+	t.Run("upload refused", func(t *testing.T) {
+		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inst := r.seed(show, nil, ep1)[0]
+			r.script(refusedCut)
+			if j := r.uploaded(r.engine(), inst, uploadOf(r.firstItem(inst), marker+".srt", srtBytes)); j.Outcome != status.Failed {
+				t.Fatalf("upload job %v, want Failed", j.Outcome)
+			}
+			r.logsHoldNo(marker)
+		})
+	})
+}
+
+// logsHoldNo fails the test when a logged message or attribute holds sub.
+func (r *rig) logsHoldNo(sub string) {
+	r.t.Helper()
+	for _, rec := range r.logs.Records() {
+		if strings.Contains(rec.Message, sub) {
+			r.t.Errorf("message %q holds %s", rec.Message, sub)
+		}
+		rec.Attrs(func(a slog.Attr) bool {
+			if strings.Contains(a.Value.String(), sub) {
+				r.t.Errorf("%s: %s=%s holds %s", rec.Message, a.Key, a.Value, sub)
+			}
+			return true
+		})
+	}
 }

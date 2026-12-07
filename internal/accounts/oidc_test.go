@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
+	"github.com/cplieger/go/slogx/capture"
 )
 
 const siteCallback = siteOrigin + callbackPath
@@ -476,5 +477,22 @@ func TestOIDCDiscoveryCancelled(t *testing.T) {
 	}
 	if p := o.get(t.Context(), c); p == nil {
 		t.Error("the next caller after a cancelled discovery got no provider, want one built at once")
+	}
+}
+
+// TestOIDCUnavailableLogNamesTheSetting pins that a failed provider build
+// logs the issuer setting's name, never its value.
+func TestOIDCUnavailableLogNamesTheSetting(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://MARKER.invalid"})
+	logger, rec := capture.New()
+	o := &oidcProviders{
+		flows: access.NewEphemeralSealer(), client: &http.Client{Transport: &discovery{next: idp.Client().Transport, fail: true}, Timeout: 5 * time.Second},
+		logger: logger, now: time.Now,
+	}
+	if p := o.get(t.Context(), oidcSection(t, idp, siteCallback, nil)); p != nil {
+		t.Fatal("a failed discovery built a provider")
+	}
+	if text := logText(rec); !strings.Contains(text, keyOIDCIssuer) || strings.Contains(strings.ToLower(text), "marker") {
+		t.Errorf("logs %q, want the oidc_issuer setting named and not its value", text)
 	}
 }

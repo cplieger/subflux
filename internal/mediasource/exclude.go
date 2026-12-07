@@ -2,7 +2,7 @@ package mediasource
 
 import (
 	"context"
-	"slices"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -109,17 +109,17 @@ func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError 
 	}}
 }
 
-// warnUnmatched logs, once per whole pass, the configured labels that name
-// no tag; the default label is silent, since most sources never define it.
+// warnUnmatched logs, once per whole pass, the field paths of the configured
+// labels that name no tag, never the labels: a label can be an expanded
+// variable. The default label is silent, since most sources never define it.
 func (s *Set) warnUnmatched(src *source, matched map[string]bool) {
 	var missing []string
-	for l := range src.labels {
-		if l != defaultExcludeTag && !matched[l] {
-			missing = append(missing, l)
+	for i, l := range src.cfg.ExcludeTags {
+		if l = normLabel(l); l != defaultExcludeTag && !matched[l] {
+			missing = append(missing, fmt.Sprintf("%s[%d]", keyExcludeTags, i))
 		}
 	}
 	if len(missing) > 0 {
-		slices.Sort(missing)
-		s.log.Warn("source exclude_tags name no tag, so they exclude nothing", "source", src.id, "labels", missing)
+		s.log.Warn("source exclude_tags name no tag, so they exclude nothing", "source", src.id, "fields", missing)
 	}
 }

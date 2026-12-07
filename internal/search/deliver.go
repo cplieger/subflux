@@ -25,7 +25,7 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 		return fmt.Errorf("search: deliver instance %d's %s: %w", row.Inst, t.want.target, err)
 	}
 	e.log.Info("search: delivered", "instance", row.Inst, "target", t.want.target, "provider", row.Provenance.Provider,
-		"release", c.Release, "fit", j.fit, "verdict", a.Outcome.Verdict, "manual", t.manual)
+		"fit", j.fit, "verdict", a.Outcome.Verdict, "manual", t.manual)
 	return nil
 }
 

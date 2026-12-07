@@ -28,7 +28,7 @@ type fsOps struct {
 	Lstat           func(dir *os.Root, name string) (fs.FileInfo, error)
 	ReadDir         func(dir *os.Root) ([]fs.DirEntry, error)
 	OpenRead        func(dir *os.Root, name string) (*os.File, fs.FileInfo, error)
-	ProbeWrite      func(ctx context.Context, root *os.Root) error
+	ProbeWrite      func(ctx context.Context, root *os.Root, log *slog.Logger) error
 	DirStat         func(dir *os.Root) (fs.FileInfo, error)
 	CreateStage     func(dir *os.Root, name string) (*os.File, error)
 	Write           func(f *os.File, b []byte) error
@@ -46,7 +46,7 @@ type fsOps struct {
 	Pause           func(point string)
 }
 
-func productionFS(log *slog.Logger, store *statedb.Store) fsOps {
+func productionFS(store *statedb.Store) fsOps {
 	return fsOps{
 		Stat:            os.Stat,
 		OpenRoot:        os.OpenRoot,
@@ -55,7 +55,7 @@ func productionFS(log *slog.Logger, store *statedb.Store) fsOps {
 		Lstat:           (*os.Root).Lstat,
 		ReadDir:         readDir,
 		OpenRead:        filesafe.OpenRegularInRootNoFollow,
-		ProbeWrite:      func(ctx context.Context, root *os.Root) error { return probeWritable(ctx, root, log) },
+		ProbeWrite:      probeWritable,
 		DirStat:         func(dir *os.Root) (fs.FileInfo, error) { return dir.Stat(".") },
 		CreateStage:     createStage,
 		Write:           writeAll,
@@ -100,7 +100,7 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return fmt.Errorf("write probe: %s: %w", res.Phase, res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("mediawrite: sweeping the write probe's temps failed", "root", root.Name(), "err", err)
+		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", err)
 	}
 	return nil
 }

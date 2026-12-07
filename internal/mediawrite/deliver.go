@@ -63,7 +63,7 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 	if err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)
 	}

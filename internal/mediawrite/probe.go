@@ -54,7 +54,7 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 	w.goRootLocked(&w.rootCalls, rs.path, func() {
 		pctx, cancel := context.WithTimeout(detached, rootProbeTimeout)
 		defer cancel()
-		res := w.probeRoot(pctx, rs.path, cur, write)
+		res := w.probeRoot(pctx, rs, cur, write)
 		overdue.Stop()
 		w.finishProbe(rs, r, cur, res)
 	})
@@ -64,7 +64,8 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 // probeRoot reads the root through cur while the path still names the
 // directory cur holds, else through a fresh handle: the root must be a
 // directory listing an entry, and with write it must take a write.
-func (w *Writer) probeRoot(ctx context.Context, path string, cur *rootHandle, write bool) probeResult {
+func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, write bool) probeResult {
+	path := rs.path
 	if !filepath.IsAbs(path) {
 		return probeResult{err: errRelativeRoot}
 	}
@@ -89,7 +90,7 @@ func (w *Writer) probeRoot(ctx context.Context, path string, cur *rootHandle, wr
 		return res.failed(err)
 	}
 	if write {
-		if err := w.fs.ProbeWrite(ctx, root); err != nil {
+		if err := w.fs.ProbeWrite(ctx, root, w.log.With("root", rs.id)); err != nil {
 			return res.failed(err)
 		}
 	}

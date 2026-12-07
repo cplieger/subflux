@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/cplieger/subflux/internal/statedb"
@@ -130,7 +129,7 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	key := dirKey{root: b.state.path, dir: s.l.dirRel}
 	f, err := w.fs.CreateStage(s.l.dir, stage)
 	if errors.Is(err, fs.ErrExist) {
-		w.log.Warn("mediawrite: a leftover stage of an earlier write is removed", "dir", filepath.Join(b.state.path, s.l.dirRel), "stage", stage)
+		w.log.Warn("mediawrite: a leftover stage of an earlier write is removed", "instance", s.l.inst)
 		if rmErr := w.fs.Remove(s.l.dir, stage); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 			return "", w.abandon(ctx, s, "", fmt.Errorf("mediawrite: remove the leftover stage of %q: %w", s.name, w.writeErr(ctx, b, rmErr)))
 		}

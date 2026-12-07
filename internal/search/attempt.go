@@ -184,7 +184,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	case err != nil:
 		row.Refusal = fetchRefusal(err)
-		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "release", row.Provenance.Release, "refusal", row.Refusal, "err", err)
+		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", err)
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}
@@ -199,7 +199,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 	row.Provenance.Facts = a.facts
 	if a.refusal != refusalNone {
 		row.Refusal = a.refusal
-		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "release", row.Provenance.Release, "refusal", row.Refusal, "err", a.cause)
+		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", a.cause)
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}

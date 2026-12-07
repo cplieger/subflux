@@ -97,7 +97,7 @@ func TestRelyingPartyBuiltOncePerOrigins(t *testing.T) {
 			return nil, errors.New("planted build failure")
 		})
 		e.set(func(e *env) {
-			e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://media.nas.example", siteOrigin}})
+			e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://marker.nas.example"}})
 		})
 		if code, answer := begin(t); code != http.StatusBadRequest || answer != string(access.CodePasskeysUnavailable) {
 			t.Errorf("passkey begin after a build error = %d %s, want 400 %s", code, answer, access.CodePasskeysUnavailable)
@@ -108,6 +108,9 @@ func TestRelyingPartyBuiltOncePerOrigins(t *testing.T) {
 		}
 		if !logged {
 			t.Error("a build error logged no ERROR line")
+		}
+		if text := logText(rec); !strings.Contains(text, keyPasskeyOrigins) || strings.Contains(text, "marker") {
+			t.Errorf("logs %q, want the passkey_origins setting named and not the RP ID it gave", text)
 		}
 	})
 }

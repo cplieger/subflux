@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,12 +61,12 @@ func TestWriteErrnoSchedulesProbe(t *testing.T) {
 	var readOnly atomic.Bool
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b), Alerts: alerts}, func(f *mediawrite.Faults) {
 		write := f.ProbeWrite
-		f.ProbeWrite = func(ctx context.Context, root *os.Root) error {
+		f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
 			probes.Add(1)
 			if readOnly.Load() {
 				return &fs.PathError{Op: "open", Path: ".probe", Err: syscall.EROFS}
 			}
-			return write(ctx, root)
+			return write(ctx, root, log)
 		}
 		f.CreateStage = func(_ *os.Root, name string) (*os.File, error) {
 			if readOnly.Load() {
@@ -129,9 +130,9 @@ func TestPathErrorRaisesNothing(t *testing.T) {
 			}
 			return openDir(parent, name)
 		}
-		f.ProbeWrite = func(ctx context.Context, root *os.Root) error {
+		f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
 			probes.Add(1)
-			return write(ctx, root)
+			return write(ctx, root, log)
 		}
 	})
 	run(t, w)
@@ -245,10 +246,10 @@ func runBlockedProbe(t *testing.T, store *statedb.Store, root string) *blockedPr
 	p := &blockedProbe{release: make(chan struct{}), done: make(chan error, 1)}
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(root)}, func(f *mediawrite.Faults) {
 		write := f.ProbeWrite
-		f.ProbeWrite = func(ctx context.Context, r *os.Root) error {
+		f.ProbeWrite = func(ctx context.Context, r *os.Root, log *slog.Logger) error {
 			<-p.release
 			defer p.wrote.Store(true)
-			return write(ctx, r)
+			return write(ctx, r, log)
 		}
 	})
 	ctx, stop := context.WithCancel(context.Background())
@@ -290,9 +291,9 @@ func TestPeriodicProbeWritesNothing(t *testing.T) {
 		var writes atomic.Int32
 		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a)}, func(f *mediawrite.Faults) {
 			write := f.ProbeWrite
-			f.ProbeWrite = func(ctx context.Context, root *os.Root) error {
+			f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
 				writes.Add(1)
-				return write(ctx, root)
+				return write(ctx, root, log)
 			}
 		})
 		run(t, w)
@@ -528,4 +529,26 @@ func TestRunJoinsHungProbe(t *testing.T) {
 			t.Errorf("stats of the root = %d, want only the boot probe's: a probe started after Run", got)
 		}
 	})
+}
+
+// TestWriteProbeLogsNameTheRoot pins that the write probe logs through a
+// logger naming its root by RootID, never by path.
+func TestWriteProbeLogsNameTheRoot(t *testing.T) {
+	b := filepath.Join(t.TempDir(), "MARKER")
+	writeFile(t, filepath.Join(b, "Show", "S01E01.mkv"), "video")
+	log, rec := capture.New()
+	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(b), Logger: log}, func(f *mediawrite.Faults) {
+		write := f.ProbeWrite
+		f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
+			log.Warn("probe ran")
+			return write(ctx, root, log)
+		}
+	})
+	run(t, w)
+	if !rec.HasAttr("probe ran", "root", mediawrite.RootID(b)) {
+		t.Errorf("logs %q, want the probe's lines naming root %s", logText(rec), mediawrite.RootID(b))
+	}
+	if strings.Contains(logText(rec), "MARKER") {
+		t.Errorf("logs %q hold the root's path", logText(rec))
+	}
 }

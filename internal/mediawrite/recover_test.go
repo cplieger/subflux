@@ -785,3 +785,26 @@ func TestRunWaitsOnRecoveryOutstanding(t *testing.T) {
 		}
 	})
 }
+
+// TestRecoveryLogNamesNoRootPath pins that a failed recovery read is logged
+// without its root's path.
+func TestRecoveryLogNamesNoRootPath(t *testing.T) {
+	a := filepath.Join(t.TempDir(), "MARKER")
+	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	log, rec := capture.New()
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Logger: log}, nil)
+	run(t, w)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !mediawrite.RecoverNow(t.Context(), w, a) {
+		t.Fatal("RecoverNow found no root or a running attempt")
+	}
+	if !rec.HasAttr("reading the pending writes for recovery failed", "root", mediawrite.RootID(a)) {
+		t.Fatalf("logged %q, want the failed recovery read naming root %s", logText(rec), mediawrite.RootID(a))
+	}
+	if text := logText(rec); strings.Contains(text, "MARKER") {
+		t.Errorf("logs %q, want no root path", text)
+	}
+}

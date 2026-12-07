@@ -19,7 +19,7 @@ func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.Fi
 	if err != nil {
 		return nil, err
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return nil, err
 	}

@@ -111,5 +111,5 @@ func (m *publishModes) first(log *slog.Logger, p *staged, mode publishMode) {
 	if mode == modeChecked {
 		level = slog.LevelWarn
 	}
-	log.Log(context.Background(), level, "mediawrite: publishing on this device by "+modeText[mode], "device", p.dirID.dev, "dir", p.l.b.state.path)
+	log.Log(context.Background(), level, "mediawrite: publishing on this device by "+modeText[mode], "device", p.dirID.dev)
 }

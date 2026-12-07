@@ -249,7 +249,7 @@ func (e *Engine) unopened(inst *statedb.Instance, err error) error {
 	case errors.Is(err, mediawrite.ErrInvalidRef):
 		return nil
 	}
-	e.log.Warn("search: video cannot be opened", "instance", inst.ID, "video", inst.VideoPath, "err", err)
+	e.log.Warn("search: video cannot be opened", "instance", inst.ID, "err", err)
 	return nil
 }
 

@@ -131,8 +131,10 @@ func TestHealthProbe(t *testing.T) {
 		}
 	})
 	t.Run("address_refused", func(t *testing.T) {
-		if code, stderr := probe(t, "no-port"); code != 1 || !strings.Contains(stderr, `OPS_LISTEN_ADDR "no-port"`) {
-			t.Errorf("health on a bad address = %d, %q; want 1 naming the setting and address", code, stderr)
+		for _, addr := range []string{"MARKER.invalid", "MARKER:notaport"} {
+			if code, stderr := probe(t, addr); code != 1 || !strings.Contains(stderr, "OPS_LISTEN_ADDR") || strings.Contains(stderr, "MARKER") {
+				t.Errorf("health on %q = %d, %q; want 1 naming the setting and not its value", addr, code, stderr)
+			}
 		}
 	})
 	t.Run("probes_healthz", func(t *testing.T) {

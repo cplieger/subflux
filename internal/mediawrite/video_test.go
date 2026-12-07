@@ -4,8 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/mediawrite"
 )
 
@@ -100,5 +103,28 @@ func TestSymlinkedDirAndNameRefused(t *testing.T) {
 	defer f.Close()
 	if got := readAll(t, f); got != "inside" {
 		t.Errorf("the in-root symlink read %q, want its target", got)
+	}
+}
+
+// TestOutsideRootNamesTheInstance pins that a video outside every root is
+// logged and refused by its instance, never its path.
+func TestOutsideRootNamesTheInstance(t *testing.T) {
+	dir := t.TempDir()
+	b := filepath.Join(dir, "b")
+	writeFile(t, filepath.Join(b, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	inst := seed(t, store, filepath.Join(dir, "MARKER", "S01E01.mkv"))[0]
+	log, rec := capture.New()
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b), Logger: log}, nil)
+	run(t, w)
+	_, err := w.OpenVideo(t.Context(), inst)
+	if !errors.Is(err, mediawrite.ErrOutsideRoot) {
+		t.Fatalf("OpenVideo = %v, want ErrOutsideRoot", err)
+	}
+	if !rec.HasAttr("video is outside every media root", "instance", strconv.FormatUint(uint64(inst), 10)) {
+		t.Errorf("logs %q, want the refusal naming instance %d", logText(rec), inst)
+	}
+	if text := logText(rec); strings.Contains(text, "MARKER") || strings.Contains(err.Error(), "MARKER") {
+		t.Errorf("log %q, error %q; want no video path", text, err)
 	}
 }

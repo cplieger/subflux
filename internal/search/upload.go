@@ -90,7 +90,7 @@ func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *Upl
 // delivers it, and answers the job's end.
 func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *UploadFile) (end status.Outcome, cause string) {
 	if len(f.Bytes) == 0 || len(f.Bytes) > provider.MaxBody {
-		e.log.Info("search: upload refused", "instance", inst, "release", f.Name, "bytes", len(f.Bytes), "refusal", RefusalFormatUnsupported)
+		e.log.Info("search: upload refused", "instance", inst, "bytes", len(f.Bytes), "refusal", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
 	}
 	r, ok := e.downloadRun(ctx, inst)
@@ -114,7 +114,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("search: upload refused", "instance", inst, "release", f.Name, "refusal", a.refusal, "err", a.cause)
+		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", a.cause)
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

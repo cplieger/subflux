@@ -377,6 +377,24 @@ func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan st
 	return b, release
 }
 
+// TestBootLogsNoOpsAddress pins that the listening line says whether the
+// ops listener runs and never its address, OPS_LISTEN_ADDR's value.
+func TestBootLogsNoOpsAddress(t *testing.T) {
+	free, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opsAddr := free.Addr().String()
+	if err := free.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var logs syncBuffer
+	boot(t, "", func(c *Config) { c.LogOutput, c.OpsAddr = &logs, opsAddr })
+	if out := logs.String(); !strings.Contains(out, `"ops_listener":true`) || strings.Contains(out, opsAddr) {
+		t.Errorf("logs %q, want the ops listener named running without %s", out, opsAddr)
+	}
+}
+
 func TestListenerFailureAfterReadiness(t *testing.T) {
 	failing := func(t *testing.T) (*failingListener, func(*Config)) {
 		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")

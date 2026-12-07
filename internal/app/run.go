@@ -272,7 +272,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if sockLn, ok := bindAdminSocket(ctx, cfg.Paths.SocketDir, cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
 	}
-	slog.Info("HTTP server listening", "addr", ln.Addr().String(), "ops_addr", addrText(ops.Addr()))
+	slog.Info("HTTP server listening", "addr", ln.Addr().String(), "ops_listener", ops.Addr() != nil)
 	return &supervision{
 		producers: producers,
 		sinks: []component{
@@ -348,14 +348,6 @@ func checkListenAddrs(ln net.Listener, opsAddr string) error {
 		httpserver.ListenSetting{Name: "the HTTP listener", Addr: addr},
 		httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
 	)
-}
-
-// addrText is a's text, "" for none.
-func addrText(a net.Addr) string {
-	if a == nil {
-		return ""
-	}
-	return a.String()
 }
 
 // bindAdminSocket binds the admin socket at path in dir. A failure logs

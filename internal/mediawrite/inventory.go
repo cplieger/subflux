@@ -61,7 +61,7 @@ func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 	if err != nil {
 		return Inventory{}, err
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return Inventory{}, err
 	}
@@ -276,7 +276,7 @@ func (l *listing) recordState(w *Writer, name string, info fs.FileInfo, rec *sta
 		return recordGone, sum, false
 	}
 	w.log.Warn("mediawrite: a managed subtitle could not be read; its record stays",
-		"dir", filepath.Join(l.b.state.path, l.dirRel), "name", name, "err", err)
+		"instance", l.inst, "err", err)
 	return recordUnread, sum, false
 }
 
@@ -295,7 +295,7 @@ func (l *listing) expect(w *Writer, f *Found, info fs.FileInfo, sum [32]byte, ha
 		return false
 	case !errors.Is(err, errTooLarge):
 		w.log.Warn("mediawrite: a subtitle could not be read; it is listed with no expectation",
-			"dir", filepath.Join(l.b.state.path, l.dirRel), "name", f.Name, "err", err)
+			"instance", l.inst, "err", err)
 	}
 	return true
 }

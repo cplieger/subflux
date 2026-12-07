@@ -72,7 +72,7 @@ func (w *Writer) recoverRoot(ctx context.Context, rs *rootState) {
 	kept, err := w.recoverIntents(ctx, rs, h)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("mediawrite: reading the pending writes for recovery failed", "root", rs.path, "err", err)
+			w.log.Warn("mediawrite: reading the pending writes for recovery failed", "root", rs.id, "err", err)
 		}
 		return
 	}

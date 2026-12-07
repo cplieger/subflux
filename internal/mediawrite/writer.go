@@ -103,7 +103,7 @@ func New(d Deps) *Writer {
 		alerts:     d.Alerts,
 		log:        log,
 		policy:     d.Policy,
-		fs:         productionFS(log, d.Store),
+		fs:         productionFS(d.Store),
 		leases:     newLeases(),
 		hashes:     newHashCache(),
 		unwritable: newUnwritableDirs(),

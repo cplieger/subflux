@@ -156,11 +156,12 @@ func OpsAddr(value string) string { return httpserver.ListenAddr(value, defaultO
 
 // ProbeHealth is the health subcommand: it GETs /healthz on addr, the ops
 // listener's address, over loopback and exits 0 on a 2xx answer, 1
-// otherwise, writing the failure to stderr.
+// otherwise, writing the failure to stderr. A refused addr is named by its
+// setting alone: the library's error quotes the value.
 func ProbeHealth(addr string) {
 	u, err := probe.LocalURL(addr, "/healthz")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "health: %s %q: %v\n", OpsAddrSetting, addr, err)
+		fmt.Fprintf(os.Stderr, "health: %s is not a listen address\n", OpsAddrSetting)
 		os.Exit(1)
 	}
 	probe.Run(healthProbeTimeout, u)

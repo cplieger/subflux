@@ -93,7 +93,7 @@ func (w *Writer) acquire(ctx context.Context, ref FileRef) (*target, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return nil, err
 	}

@@ -213,8 +213,8 @@ func TestProbeIsInfo(t *testing.T) {
 						t.Fatalf("Probe = %v", err)
 					}
 				}
-				if n := strings.Count(l.String(), "source server version"); n != 1 || !strings.Contains(l.String(), srv.Version()) {
-					t.Errorf("two Pings logged %d version lines in %q, want one naming %s", n, l.String(), srv.Version())
+				if n := strings.Count(l.String(), "source server version changed"); n != 1 || !strings.Contains(l.String(), "api=") || strings.Contains(l.String(), srv.Version()) {
+					t.Errorf("two Pings logged %d version lines in %q, want one naming the API and not version %s", n, l.String(), srv.Version())
 				}
 			})
 		})
