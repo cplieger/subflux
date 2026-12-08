@@ -2,6 +2,7 @@ package sonarr_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -113,6 +114,39 @@ func TestRootReadAboveCeiling(t *testing.T) {
 		}
 		if r.Scheme != media.None || r.Unidentified != mediasource.ReasonSchemeUnknown || r.Unverified != aboveCeiling {
 			t.Errorf("Root of both ids above the ceiling = %v, %v, %q; want None, scheme_unknown, %q", r.Scheme, r.Unidentified, r.Unverified, aboveCeiling)
+		}
+	})
+}
+
+// TestUnverifiedBuildLogged walks at the ceiling, above it twice and at it
+// again: one Warn when the build turns unverified, naming it and the series
+// left scheme_unknown, and one Info when it is verified again.
+func TestUnverifiedBuildLogged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := arrtest.Load(t, v5Dir)
+		recorded := srv.Version()
+		a, l := adapter(t, srv, "")
+		walk := func() string {
+			t.Helper()
+			before := len(l.String())
+			if w := walkItems(t, a); w.err != nil {
+				t.Fatal(w.err)
+			}
+			return l.String()[before:]
+		}
+		if got := walk(); strings.Contains(got, "Sonarr build") {
+			t.Errorf("a walk at the ceiling logged %q, want no build line", got)
+		}
+		upgrade(t, srv, "v5", aboveCeiling)
+		if got := walk(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, "version="+aboveCeiling) || !strings.Contains(got, "scheme_unknown=3") {
+			t.Errorf("the first walk above the ceiling logged %q, want a WARN naming %s and scheme_unknown=3", got, aboveCeiling)
+		}
+		if got := walk(); strings.Contains(got, "Sonarr build") {
+			t.Errorf("a second walk on the same unverified build logged %q, want nothing", got)
+		}
+		upgrade(t, srv, "v5", recorded)
+		if got := walk(); !strings.Contains(got, "level=INFO") || !strings.Contains(got, "verified again") || !strings.Contains(got, "version="+recorded) {
+			t.Errorf("a walk back at the ceiling logged %q, want an INFO naming %s", got, recorded)
 		}
 	})
 }

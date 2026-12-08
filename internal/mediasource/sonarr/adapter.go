@@ -44,7 +44,8 @@ func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
 // through one pinned server version, yielding one root per series. A failed
 // series list fails the call; a failed episode read reports that series to
 // unread and the walk goes on, except a server change, which fails the call
-// so no item read from another version is yielded.
+// so no item read from another version is yielded. A completed walk logs
+// when the read's build turns unverified or verified again (noteBuild).
 func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, unread mediasource.Unread) error {
 	p, err := a.c.Pin(ctx)
 	if err != nil {
@@ -55,12 +56,16 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 		return arr.Classify(err)
 	}
 	unverified := unverifiedBuild(p.Info())
+	var unknown int
 	for i := range series {
 		s := &series[i]
 		eps, err := p.EpisodesWithFiles(ctx, s.ID)
 		switch {
 		case err == nil:
 			r := a.root(s, unverified)
+			if r.Unidentified == mediasource.ReasonSchemeUnknown {
+				unknown++
+			}
 			if yerr := yield(r, items(&r, s, eps)); yerr != nil {
 				return yerr
 			}
@@ -72,7 +77,24 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 			}
 		}
 	}
+	a.noteBuild(unverified, p.Info().Version, unknown)
 	return nil
+}
+
+// noteBuild logs a completed walk's build when its verification differs
+// from the last walk's: a Warn naming an unverified build and the series it
+// left scheme_unknown, an Info when the build is verified again. Until the
+// store raises Root.Unverified as a condition, this is its only signal.
+func (a *Adapter) noteBuild(unverified, version string, unknown int) {
+	prev := a.unverified.Swap(&unverified)
+	switch {
+	case prev == nil && unverified == "", prev != nil && *prev == unverified:
+	case unverified != "":
+		a.log.Warn("Sonarr build is not one subflux is verified on; series with a TMDB id are left unidentified until this build is recorded and the verified build raised",
+			"version", unverified, "verified", verifiedV5, "scheme_unknown", unknown)
+	default:
+		a.log.Info("Sonarr build is verified again; series are keyed by TVDB", "version", version)
+	}
 }
 
 // Root reads one series and its episodes fresh through one pinned server

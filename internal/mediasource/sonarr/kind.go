@@ -6,6 +6,7 @@ package sonarr
 
 import (
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/arrapi/v3"
@@ -19,11 +20,13 @@ var Kind = mediasource.AdapterKind{Type: "sonarr", Display: "Sonarr", Schema: ar
 
 // Adapter answers for one Sonarr entry. It is safe for concurrent use.
 type Adapter struct {
-	c       *arrsonarr.Client
-	poster  *arr.Poster
-	log     *slog.Logger
-	v       arr.Values
-	version arr.Version
+	c      *arrsonarr.Client
+	poster *arr.Poster
+	log    *slog.Logger
+	// unverified is the last completed walk's unverifiedBuild; nil reads as "".
+	unverified atomic.Pointer[string]
+	v          arr.Values
+	version    arr.Version
 }
 
 var _ mediasource.Adapter = (*Adapter)(nil)
