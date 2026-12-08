@@ -204,12 +204,12 @@ func TestXZRefusesEachMalformedPart(t *testing.T) {
 // whole, never truncated, whatever the container declared.
 func TestReadMemberRefusesPastCap(t *testing.T) {
 	t.Parallel()
-	got, err := readMember("a.srt", bytes.NewReader(bytes.Repeat([]byte("a"), maxMember+1)))
+	got, err := readMember(bytes.NewReader(bytes.Repeat([]byte("a"), maxMember+1)))
 	if got != nil || err == nil {
 		t.Fatalf("readMember = %d bytes, %v; want a refusal", len(got), err)
 	}
 	assertRefusal(t, err)
-	if got, err := readMember("a.srt", bytes.NewReader(bytes.Repeat([]byte("a"), maxMember))); err != nil || len(got) != maxMember {
+	if got, err := readMember(bytes.NewReader(bytes.Repeat([]byte("a"), maxMember))); err != nil || len(got) != maxMember {
 		t.Errorf("readMember at the cap = %d bytes, %v", len(got), err)
 	}
 }

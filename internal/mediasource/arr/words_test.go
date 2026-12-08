@@ -1,0 +1,53 @@
+package arr_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/arrapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource/arr"
+)
+
+func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
+	marker := errors.New("MARKER")
+	status := &arrapi.StatusError{Code: 500, Message: "MARKER", Body: `{"message":"MARKER"}`, Path: "/api/v3/MARKER"}
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"an untyped error":           {marker, "*errors.errorString"},
+		"a status":                   {fmt.Errorf("MARKER: %w", status), "HTTP 500"},
+		"a status in a join":         {errors.Join(marker, status), "HTTP 500"},
+		"a cap":                      {&arrapi.ResponseTooLargeError{Path: "/MARKER", Limit: 1024}, "the answer is over its 1024-byte limit"},
+		"a decode":                   {&arrapi.DecodeError{Err: &json.SyntaxError{Offset: 7}, Path: "/api/v3/MARKER"}, "the answer does not decode: invalid JSON at byte 7"},
+		"a decode with no cause":     {&arrapi.DecodeError{Path: "/api/v3/MARKER"}, "the answer does not decode"},
+		"a wrong app":                {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Version: "MARKER", Want: "Radarr"}, "the URL answers as another application, not Radarr"},
+		"a wrong app, odd want":      {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Want: "MARKER"}, "the URL answers as another application"},
+		"a check":                    {&arrapi.CheckError{Reason: arrapi.CheckKey, Err: &arrapi.StatusError{Code: 401, Message: "MARKER"}}, "the API key is refused: HTTP 401"},
+		"a check without cause":      {&arrapi.CheckError{Reason: arrapi.CheckServer}, "the server failed"},
+		"a grab":                     {&arrapi.GrabError{Reason: arrapi.GrabUnmapped, Err: &arrapi.StatusError{Code: 404, Body: "MARKER"}}, "grab refused (not mapped): HTTP 404"},
+		"a grab without status":      {&arrapi.GrabError{Reason: arrapi.GrabNotCached}, "grab refused (not in the search cache)"},
+		"a server change":            {&arrapi.ServerChangedError{Origin: "https://MARKER", From: "MARKER", To: "MARKER2"}, "the server behind the URL changed"},
+		"a command verdict":          {fmt.Errorf("MARKER: %w", arrapi.ErrCommandOutcomeUnknown), "rescan outcome unknown: the command's outcome is unknown"},
+		"a command not sent":         {fmt.Errorf("MARKER: %w", arrapi.ErrCommandNotSent), "the command was not sent"},
+		"an own sentence in a chain": {fmt.Errorf("MARKER: %w", errtext.New("own words")), "own words"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			se := arr.Classify(c.err)
+			if got := se.Err.Error(); got != c.want {
+				t.Errorf("Classify(...).Err = %q, want %q", got, c.want)
+			}
+			if got := errtext.Line(se); strings.Contains(got, "MARKER") {
+				t.Errorf("Line = %q holds a server's or library's text", got)
+			}
+			if !errors.Is(se, c.err) {
+				t.Errorf("Classify(...) does not wrap %v", c.err)
+			}
+		})
+	}
+}

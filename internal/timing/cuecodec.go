@@ -3,8 +3,8 @@ package timing
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/subtitleenc"
 )
 
@@ -35,22 +35,22 @@ func AppendCues(b []byte, c Cues) []byte {
 func DecodeCues(b []byte) (Cues, error) {
 	c, err := decodeCues(b)
 	if err != nil {
-		return Cues{}, fmt.Errorf("decode cues: %w", err)
+		return Cues{}, errtext.Errorf("decode cues: %w", err)
 	}
 	return c, nil
 }
 
 func decodeCues(b []byte) (Cues, error) {
 	if len(b) < 3 {
-		return Cues{}, fmt.Errorf("%w: %w", ErrFormatUnsupported, errTruncated)
+		return Cues{}, errtext.Errorf("%w: %w", ErrFormatUnsupported, errTruncated)
 	}
 	enc := subtitleenc.Encoding(b[2])
 	if !enc.Valid() {
-		return Cues{}, fmt.Errorf("%w: undeclared encoding %d", ErrFormatUnsupported, b[2])
+		return Cues{}, errtext.Errorf("%w: undeclared encoding %d", ErrFormatUnsupported, b[2])
 	}
 	_, k := binary.Uvarint(b[3:])
 	if k <= 0 {
-		return Cues{}, fmt.Errorf("%w: %w", ErrFormatUnsupported, errTruncated)
+		return Cues{}, errtext.Errorf("%w: %w", ErrFormatUnsupported, errTruncated)
 	}
 	doc := b[3+k:]
 	if err := checkSize(doc, maxParsedBytes); err != nil {
@@ -62,7 +62,7 @@ func decodeCues(b []byte) (Cues, error) {
 		return Cues{}, err
 	}
 	if !bytes.Equal(AppendCues(nil, c), b) {
-		return Cues{}, fmt.Errorf("%w: layout, format or length does not match the document", ErrFormatUnsupported)
+		return Cues{}, errtext.Errorf("%w: layout, format or length does not match the document", ErrFormatUnsupported)
 	}
 	return c, nil
 }

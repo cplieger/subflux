@@ -3,12 +3,12 @@ package syncsched
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"os"
 	"slices"
 	"sync"
 
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -69,7 +69,7 @@ func (a *Aligner) referenceSpans(ctx context.Context, inst statedb.InstanceID, s
 	}
 	cues, err := timing.ParseCues(doc)
 	if err != nil {
-		return nil, fmt.Errorf("syncsched: reference stream %d: %w", track.Index, err)
+		return nil, errtext.Errorf("syncsched: reference stream %d: %w", track.Index, err)
 	}
 	spans := subsync.DialogueSpans(cues)
 	a.spans.put(key, spans)

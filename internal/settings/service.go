@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -17,11 +18,11 @@ import (
 var (
 	// ErrActivation is Save's answer when activate failed: the file is
 	// restored and the previous settings stay live.
-	ErrActivation = errors.New("settings: the saved settings could not be activated")
+	ErrActivation = errtext.New("settings: the saved settings could not be activated")
 	// ErrClosed is Save's answer once Shutdown has begun.
-	ErrClosed = errors.New("settings: shutting down")
+	ErrClosed = errtext.New("settings: shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
-	ErrConflict = errors.New("settings: saved from an older revision")
+	ErrConflict = errtext.New("settings: saved from an older revision")
 )
 
 // SaveCheck is app's save-time check: Save runs it after the parse and before
@@ -105,7 +106,7 @@ func (s *Service) Diverged() bool { return s.diverged.Load() }
 // not be nil. The expanded copy lives only for that call: Merge returns no
 // document, writes nothing and logs nothing. A field error names an
 // unchanged path with no saved value, a refused shape or an unresolved
-// variable, never a value; parse's own errors are returned as it gave them.
+// variable, never a value. parse's own errors are returned as it gave them.
 func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *yaml.Node) []formschema.FieldError) []formschema.FieldError {
 	if entry == nil {
 		return []formschema.FieldError{{Path: section, Message: msgEnterEntry}}

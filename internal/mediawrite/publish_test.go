@@ -59,6 +59,9 @@ func TestPublishNeverOverwrites(t *testing.T) {
 			if !logged {
 				t.Errorf("no log names the %s publish mode", m.logged)
 			}
+			if text := logs.text(); !strings.Contains(text, m.logged) || !strings.Contains(text, " device=") || strings.Contains(text, l.root) {
+				t.Errorf("logs %q, want the %s publish mode named by device alone", text, m.logged)
+			}
 		})
 		t.Run(m.name+" with a writer racing the publish", func(t *testing.T) {
 			t.Parallel()

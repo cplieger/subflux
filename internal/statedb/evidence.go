@@ -2,9 +2,9 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -32,7 +32,7 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 		return err
 	})
 	if err != nil {
-		return mediasource.RootEvidence{}, false, fmt.Errorf("statedb: root evidence: %w", err)
+		return mediasource.RootEvidence{}, false, errtext.Errorf("statedb: root evidence: %w", err)
 	}
 	return ev, found, nil
 }
@@ -45,7 +45,7 @@ func checkEvidence(root *mediasource.Root) error {
 		return nil
 	}
 	if got := ev.Bound.Catalogue.TVDB; got != root.External.TVDB {
-		return fmt.Errorf("statedb: root %q names TVDB %d, its evidence %d", root.Native.ID, root.External.TVDB, got)
+		return errtext.Errorf("statedb: root %s names TVDB %d, its evidence %d", root.Native.ID.Shown(), root.External.TVDB, got)
 	}
 	return nil
 }

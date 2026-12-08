@@ -61,9 +61,8 @@ func callOf(args []string) Call {
 // FloodBytes is how much "stderr-flood" writes to stderr.
 const FloodBytes = 1 << 30
 
-// FloodAt is the byte "stderr-flood" writes at offset i, so a test can
-// rebuild any part of the stream.
-func FloodAt(i int64) byte { return byte('a' + i%26) }
+// floodAt is the byte "stderr-flood" writes at offset i.
+func floodAt(i int64) byte { return byte('a' + i%26) }
 
 // videoArg is the one video argument the runner passes.
 const videoArg = "file:/proc/self/fd/3"
@@ -268,13 +267,13 @@ func echoVideo(_ string, video *os.File) int {
 }
 
 func stderrFlood(string, *os.File) int {
-	// FloodAt repeats every 26 bytes, so each block is a window of one
+	// floodAt repeats every 26 bytes, so each block is a window of one
 	// precomputed pattern: the child spends its time writing, and the
 	// call's duration measures the runner's drain, not this loop.
 	const blockLen = 1 << 20
 	pattern := make([]byte, blockLen+26)
 	for i := range pattern {
-		pattern[i] = FloodAt(int64(i))
+		pattern[i] = floodAt(int64(i))
 	}
 	for off := int64(0); off < FloodBytes; off += blockLen {
 		if _, err := os.Stderr.Write(pattern[off%26 : off%26+blockLen]); err != nil {

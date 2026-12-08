@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -63,10 +64,10 @@ type searchAnswer struct {
 // members: the video string as a file name, else the first title.
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.Kind != media.Episode && q.Kind != media.Movie {
-		return nil, &provider.Skipped{Cause: "not an episode or a movie"}
+		return nil, &provider.Skipped{Cause: errtext.Say("not an episode or a movie")}
 	}
 	if !slices.ContainsFunc(q.Langs, func(t language.Tag) bool { return len(languages.Wires(t)) > 0 }) {
-		return nil, &provider.Skipped{Cause: "no asked language is Chinese or English"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no asked language is Chinese or English")}
 	}
 	v := url.Values{"cnt": {strconv.Itoa(maxHits)}, "filelist": {"1"}}
 	switch {
@@ -76,7 +77,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	case len(q.Titles) > 0 && utf8.RuneCountInString(q.Titles[0]) >= minQuery:
 		v.Set("q", q.Titles[0])
 	default:
-		return nil, &provider.Skipped{Cause: "no video name or title of 3 or more characters"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no video name or title of 3 or more characters")}
 	}
 	var r searchAnswer
 	if err := a.call(ctx, "/sub/search", v.Encode(), &r); err != nil {

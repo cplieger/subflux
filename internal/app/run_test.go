@@ -32,6 +32,7 @@ import (
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -227,6 +228,12 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port %s", err, port)
 		}
 	})
+	t.Run("host_name", func(t *testing.T) {
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: "MARKER.invalid:8374"})
+		if err == nil || !strings.Contains(err.Error(), "set its host as an IP literal") || strings.Contains(err.Error(), "MARKER") {
+			t.Errorf("Run = %v, want the IP literal hint and no ops value", err)
+		}
+	})
 }
 
 func TestRunReturnsOpsBindError(t *testing.T) {
@@ -243,8 +250,8 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	paths := testPaths(t, t.TempDir())
 	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: io.Discard, OpsAddr: held.Addr().String()})
-	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and %s", err, held.Addr())
+	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), held.Addr().String()) {
+		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not %s", err, held.Addr())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
@@ -348,7 +355,7 @@ func (l *failingListener) Accept() (net.Conn, error) {
 		return l.Listener.Accept()
 	}
 	<-l.fail
-	return nil, errors.New("accept: listener torn down")
+	return nil, errtext.New("accept: listener torn down")
 }
 
 // holdRequest boots with a route that blocks until release closes, sends
@@ -375,6 +382,24 @@ func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan st
 	}()
 	<-entered
 	return b, release
+}
+
+// TestBootLogsNoOpsAddress pins that the listening line says whether the
+// ops listener runs and never its address, OPS_LISTEN_ADDR's value.
+func TestBootLogsNoOpsAddress(t *testing.T) {
+	free, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opsAddr := free.Addr().String()
+	if err := free.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var logs syncBuffer
+	boot(t, "", func(c *Config) { c.LogOutput, c.OpsAddr = &logs, opsAddr })
+	if out := logs.String(); !strings.Contains(out, `"ops_listener":true`) || strings.Contains(out, opsAddr) {
+		t.Errorf("logs %q, want the ops listener named running without %s", out, opsAddr)
+	}
 }
 
 func TestListenerFailureAfterReadiness(t *testing.T) {

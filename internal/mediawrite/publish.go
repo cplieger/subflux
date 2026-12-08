@@ -3,11 +3,12 @@ package mediawrite
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"sync"
 	"syscall"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // publishMode is the step of the publish chain a publish ended on.
@@ -45,7 +46,7 @@ func (w *Writer) publish(p *staged, stage string) error {
 		w.modes.first(w.log, p, modeLink)
 		w.fs.Step("linked")
 		if rmErr := w.fs.Remove(p.l.dir, stage); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			return fmt.Errorf("mediawrite: remove the linked stage of %q: %w", p.name, rmErr)
+			return errtext.Errorf("mediawrite: remove the linked stage of the subtitle: %w", rmErr)
 		}
 		return nil
 	case errors.Is(err, fs.ErrExist):
@@ -68,7 +69,7 @@ func (w *Writer) publish(p *staged, stage string) error {
 }
 
 func contended(p *staged, err error) error {
-	return fmt.Errorf("%w: an outside writer took %q of instance %d: %w", ErrNameContended, p.name, p.l.inst, err)
+	return errtext.Errorf("%w: an outside writer took the subtitle of instance %d: %w", ErrNameContended, p.l.inst, err)
 }
 
 func isErrno(err error, errnos ...syscall.Errno) bool {
@@ -111,5 +112,5 @@ func (m *publishModes) first(log *slog.Logger, p *staged, mode publishMode) {
 	if mode == modeChecked {
 		level = slog.LevelWarn
 	}
-	log.Log(context.Background(), level, "mediawrite: publishing on this device by "+modeText[mode], "device", p.dirID.dev, "dir", p.l.b.state.path)
+	log.Log(context.Background(), level, "mediawrite: publishing on this device by "+modeText[mode], "device", p.dirID.dev)
 }

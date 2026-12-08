@@ -2,10 +2,12 @@ package mediasource
 
 import (
 	"context"
-	"slices"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // defaultExcludeTag applies when an entry names no exclude_tags, on a
@@ -76,7 +78,8 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 			return excluded, nil
 		}
 	}
-	tags, err := src.adapter.Tags(ctx)
+	var tags map[TagRef]string
+	err := a.guard(func() (err error) { tags, err = src.adapter.Tags(ctx); return err })
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}
@@ -104,21 +107,21 @@ func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError 
 		return nil
 	}
 	return &SourceError{Source: src.id, Op: op, Cause: Unsupported, Err: &UnservedSettingError{
-		Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
+		Text: errtext.Say("%s no longer lists tags, so the excluded tags cannot be applied", s.Label(src.id)),
 	}}
 }
 
-// warnUnmatched logs, once per whole pass, the configured labels that name
-// no tag; the default label is silent, since most sources never define it.
+// warnUnmatched logs, once per whole pass, the field paths of the configured
+// labels that name no tag, never the labels: a label can be an expanded
+// variable. The default label is silent, since most sources never define it.
 func (s *Set) warnUnmatched(src *source, matched map[string]bool) {
 	var missing []string
-	for l := range src.labels {
-		if l != defaultExcludeTag && !matched[l] {
-			missing = append(missing, l)
+	for i, l := range src.cfg.ExcludeTags {
+		if l = normLabel(l); l != defaultExcludeTag && !matched[l] {
+			missing = append(missing, fmt.Sprintf("%s[%d]", keyExcludeTags, i))
 		}
 	}
 	if len(missing) > 0 {
-		slices.Sort(missing)
-		s.log.Warn("source exclude_tags name no tag, so they exclude nothing", "source", src.id, "labels", missing)
+		s.log.Warn("source exclude_tags name no tag, so they exclude nothing", "source", src.id, "fields", missing)
 	}
 }

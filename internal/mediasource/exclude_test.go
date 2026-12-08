@@ -3,7 +3,9 @@ package mediasource_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -128,8 +130,8 @@ func TestUnmatchedLabelWarnsOncePerPass(t *testing.T) {
 	if n := rec.Count("name no tag"); n != 2 {
 		t.Errorf("%d unmatched-label WARNs over two passes and a Root, want 2", n)
 	}
-	if v, _ := rec.AttrValue("name no tag", "labels"); v != "[keep-out]" {
-		t.Errorf("WARN names %s, want [keep-out] alone: the default label is silent", v)
+	if v, _ := rec.AttrValue("name no tag", "fields"); v != "[exclude_tags[1]]" {
+		t.Errorf("WARN names %s, want [exclude_tags[1]] alone: the default label is silent", v)
 	}
 
 	quiet, rec := oneSet(t, &script{caps: allCaps, items: l.walk, tags: tagsOf(nil)}, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
@@ -232,9 +234,33 @@ func TestUnservedTags(t *testing.T) {
 				continue
 			}
 			ue, ok := errors.AsType[*mediasource.UnservedSettingError](se)
-			if se.Cause != mediasource.Unsupported || !ok || ue.Text != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
+			if se.Cause != mediasource.Unsupported || !ok || ue.Text.String() != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
 				t.Errorf("%s: Unserved = %v, want Unsupported naming the exclude list", name, se)
 			}
 		}
 	})
+}
+
+// TestUnmatchedLabelLogsNoLabel pins that the unmatched-label WARN names the
+// label's field path, never the label, which can be an expanded variable.
+func TestUnmatchedLabelLogsNoLabel(t *testing.T) {
+	const marker = "markera1b2c3d4"
+	var l lib
+	l.add(series("1"), tagged("11"))
+	s := &script{caps: allCaps, items: l.walk, tags: tagsOf(map[mediasource.TagRef]string{"1": "anime"})}
+	set, rec := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"anime", marker}})
+	if err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{}); err != nil {
+		t.Fatal(err)
+	}
+	if !rec.Contains("name no tag") {
+		t.Fatalf("logs %q, want the unmatched-label WARN", rec.Messages())
+	}
+	for _, r := range rec.Records() {
+		r.Attrs(func(a slog.Attr) bool {
+			if strings.Contains(a.Value.String(), marker) {
+				t.Errorf("%s: %s=%s holds the configured label", r.Message, a.Key, a.Value)
+			}
+			return true
+		})
+	}
 }

@@ -1,10 +1,10 @@
 package arr
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/cplieger/arrapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -27,7 +27,7 @@ func External(id int) uint64 {
 func ID(ref mediasource.NativeRef, kind media.Kind) (int, error) {
 	id, err := strconv.Atoi(string(ref.ID))
 	if ref.Kind != kind || err != nil || id < 1 || Native(id) != ref.ID {
-		return 0, &mediasource.SourceError{Cause: mediasource.Protocol, Err: fmt.Errorf("root %q of kind %d is not an arr id of kind %d", string(ref.ID), ref.Kind, kind)}
+		return 0, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("root %s of kind %d is not an arr id of kind %d", ref.ID.Shown(), ref.Kind, kind)}
 	}
 	return id, nil
 }

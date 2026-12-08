@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/subtitleenc"
 )
@@ -122,10 +123,10 @@ func ParseCues(b []byte) (Cues, error) {
 
 func checkSize(b []byte, limit int) error {
 	if len(b) == 0 {
-		return fmt.Errorf("%w: empty document", ErrFormatUnsupported)
+		return errtext.Errorf("%w: empty document", ErrFormatUnsupported)
 	}
 	if len(b) > limit {
-		return fmt.Errorf("%w: %d bytes, over %d", ErrFormatUnsupported, len(b), limit)
+		return errtext.Errorf("%w: %d bytes, over %d", ErrFormatUnsupported, len(b), limit)
 	}
 	return nil
 }
@@ -135,7 +136,7 @@ func checkSize(b []byte, limit int) error {
 // see maxParsedBytes).
 func parse(b []byte, enc subtitleenc.Encoding) (Cues, error) {
 	if name := container(b); name != "" {
-		return Cues{}, fmt.Errorf("%w: %s", ErrFormatUnsupported, name)
+		return Cues{}, errtext.Errorf("%w: %s", ErrFormatUnsupported, errtext.Own(name))
 	}
 	v, err := newView(b, enc)
 	if err != nil {
@@ -154,7 +155,7 @@ func parse(b []byte, enc subtitleenc.Encoding) (Cues, error) {
 		return Cues{}, err
 	}
 	if len(c.events) == 0 {
-		return Cues{}, fmt.Errorf("%w: %s", ErrFormatUnsupported, v.untimed())
+		return Cues{}, errtext.Errorf("%w: %s", ErrFormatUnsupported, errtext.Own(v.untimed()))
 	}
 	return c, nil
 }
@@ -187,7 +188,7 @@ func newView(b []byte, enc subtitleenc.Encoding) (view, error) {
 		return utf16View(b, enc == subtitleenc.UTF16LE)
 	}
 	if !enc.ASCIITransparent() {
-		return view{}, fmt.Errorf("%w: %v is not ASCII-transparent", ErrFormatUnsupported, enc)
+		return view{}, errtext.Errorf("%w: %s is not ASCII-transparent", ErrFormatUnsupported, errtext.Own(enc.String()))
 	}
 	base := 0
 	if bytes.HasPrefix(b, bomUTF8) {
@@ -205,7 +206,7 @@ func utf16View(b []byte, little bool) (view, error) {
 		base = len(bom)
 	}
 	if (len(b)-base)%2 != 0 {
-		return view{}, fmt.Errorf("%w: UTF-16 document of odd length", ErrFormatUnsupported)
+		return view{}, errtext.Errorf("%w: UTF-16 document of odd length", ErrFormatUnsupported)
 	}
 	nb := make([]byte, (len(b)-base)/2)
 	for i := range nb {
@@ -334,7 +335,7 @@ func clock(b []byte, i int, seps string, fracDigits int, fracMs int64) (ms int64
 
 func countEvent(n int) error {
 	if n >= maxEvents {
-		return fmt.Errorf("%w: over %d events", ErrFormatUnsupported, maxEvents)
+		return errtext.Errorf("%w: over %d events", ErrFormatUnsupported, maxEvents)
 	}
 	return nil
 }

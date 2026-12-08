@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -34,10 +35,10 @@ type file struct {
 	Name string `json:"name"`
 }
 
-// apiError is Jimaku's error body, {"error": "unauthorized", "code": 7}.
+// apiError is Jimaku's error body, {"error": "unauthorized", "code": 7}, of
+// which subflux reads the code: the error text is Jimaku's own wording.
 type apiError struct {
-	Error string `json:"error"`
-	Code  int    `json:"code"`
+	Code int `json:"code"`
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
@@ -48,10 +49,10 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	case media.Movie:
 		kind = "movie"
 	default:
-		return nil, &provider.Skipped{Cause: "not an episode or a movie"}
+		return nil, &provider.Skipped{Cause: errtext.Say("not an episode or a movie")}
 	}
 	if q.External.TMDB == 0 {
-		return nil, &provider.Skipped{Cause: "no TMDB id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB id")}
 	}
 	id := kind + ":" + strconv.FormatUint(q.External.TMDB, 10)
 	es, err := a.entries(ctx, id, false)
@@ -102,15 +103,15 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 	if bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 		var e apiError
 		if err := json.Unmarshal(b, &e); err != nil {
-			return provider.Fail(provider.Permanent, "decode Jimaku error: "+err.Error())
+			return provider.Fail(provider.Permanent, errtext.Say("decode Jimaku error: %w", err))
 		}
 		if e.Code == codeUnauthorized {
-			return provider.Fail(provider.Auth, "Jimaku refused the key: "+e.Error)
+			return provider.Fail(provider.Auth, errtext.Say("Jimaku refused the key"))
 		}
-		return provider.Fail(provider.Permanent, "Jimaku error "+strconv.Itoa(e.Code)+": "+e.Error)
+		return provider.Fail(provider.Permanent, errtext.Say("Jimaku error %d", e.Code))
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode Jimaku answer: "+err.Error())
+		return provider.Fail(provider.Permanent, errtext.Say("decode Jimaku answer: %w", err))
 	}
 	return nil
 }

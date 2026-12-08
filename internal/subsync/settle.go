@@ -1,8 +1,7 @@
 package subsync
 
 import (
-	"errors"
-
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -10,7 +9,7 @@ import (
 // of the video: reference dialogue it leaves uncovered past either end, time
 // it inserts, or an end of the subtitle that fits the reference worse than
 // edgeGate.
-var ErrDifferentCut = errors.New("subsync: the subtitle is for a different cut")
+var ErrDifferentCut = errtext.New("subsync: the subtitle is for a different cut")
 
 // Fallback is what a caller delivers for a fit below its gate.
 type Fallback uint8

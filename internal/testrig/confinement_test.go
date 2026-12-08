@@ -93,7 +93,8 @@ func providertestRule(module string) importRule {
 }
 
 // execRule keeps the service's child processes behind the one ffmpeg
-// runner, which owns their deadlines, output caps and stderr bound.
+// runner, which owns their deadlines and output caps and discards their
+// stderr.
 // release-patterns, which the image never ships, runs the go toolchain to
 // re-record labels.json against regenerated patterns.
 func execRule(module string) importRule {

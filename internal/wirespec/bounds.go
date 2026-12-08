@@ -2,11 +2,10 @@ package wirespec
 
 import (
 	"encoding/base64"
-	"errors"
-	"fmt"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 )
 
@@ -52,7 +51,7 @@ func (n FileName) MarshalText() ([]byte, error) { return []byte(n), nil }
 // runs.
 func (n *FileName) UnmarshalText(b []byte) error {
 	if len(b) > FileName("").MaxBytes() {
-		return fmt.Errorf("wirespec: file name of %d bytes, over %d", len(b), FileName("").MaxBytes())
+		return errtext.Errorf("wirespec: file name of %d bytes, over %d", len(b), FileName("").MaxBytes())
 	}
 	if err := mediawrite.ValidName(string(b)); err != nil {
 		return err
@@ -70,15 +69,15 @@ func (n UploadName) MarshalText() ([]byte, error) { return []byte(n), nil }
 func (n *UploadName) UnmarshalText(b []byte) error {
 	switch {
 	case len(b) == 0:
-		return errors.New("wirespec: empty upload name")
+		return errtext.New("wirespec: empty upload name")
 	case len(b) > UploadName("").MaxBytes():
-		return fmt.Errorf("wirespec: upload name of %d bytes, over %d", len(b), UploadName("").MaxBytes())
+		return errtext.Errorf("wirespec: upload name of %d bytes, over %d", len(b), UploadName("").MaxBytes())
 	case !utf8.Valid(b):
-		return errors.New("wirespec: upload name is not valid UTF-8")
+		return errtext.New("wirespec: upload name is not valid UTF-8")
 	}
 	for _, r := range string(b) {
 		if unicode.IsControl(r) {
-			return fmt.Errorf("wirespec: upload name holds control character %U", r)
+			return errtext.Errorf("wirespec: upload name holds control character %U", r)
 		}
 	}
 	*n = UploadName(b)
@@ -94,18 +93,18 @@ func (u UploadBytes) MarshalText() ([]byte, error) {
 // more than UploadMax decoded bytes.
 func (u *UploadBytes) UnmarshalText(b []byte) error {
 	if len(b) > UploadBytes(nil).MaxBytes() {
-		return fmt.Errorf("wirespec: upload of %d base64 bytes, over %d", len(b), UploadBytes(nil).MaxBytes())
+		return errtext.Errorf("wirespec: upload of %d base64 bytes, over %d", len(b), UploadBytes(nil).MaxBytes())
 	}
 	out := make([]byte, base64.StdEncoding.DecodedLen(len(b)))
 	n, err := base64.StdEncoding.Strict().Decode(out, b)
 	if err != nil {
-		return fmt.Errorf("wirespec: upload is not standard base64: %w", err)
+		return errtext.Errorf("wirespec: upload is not standard base64: %w", err)
 	}
 	switch {
 	case n == 0:
-		return errors.New("wirespec: empty upload")
+		return errtext.New("wirespec: empty upload")
 	case n > UploadMax:
-		return fmt.Errorf("wirespec: upload of %d bytes, over %d", n, UploadMax)
+		return errtext.Errorf("wirespec: upload of %d bytes, over %d", n, UploadMax)
 	}
 	*u = UploadBytes(out[:n])
 	return nil

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/app"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/testchild"
 	"github.com/cplieger/subflux/internal/testrig"
 )
@@ -28,7 +29,7 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	var got app.Config
 	swapRunApp(t, func(_ context.Context, cfg app.Config) error {
 		got = cfg
-		return errors.New("listen tcp :8374: bind: address already in use\nforged line")
+		return errtext.New("listen tcp :8374: bind: address already in use\nforged line")
 	})
 	var stdout, stderr strings.Builder
 	if code := run(nil, nil, &stdout, &stderr); code != 1 {
@@ -131,8 +132,10 @@ func TestHealthProbe(t *testing.T) {
 		}
 	})
 	t.Run("address_refused", func(t *testing.T) {
-		if code, stderr := probe(t, "no-port"); code != 1 || !strings.Contains(stderr, `OPS_LISTEN_ADDR "no-port"`) {
-			t.Errorf("health on a bad address = %d, %q; want 1 naming the setting and address", code, stderr)
+		for _, addr := range []string{"MARKER.invalid", "MARKER:notaport"} {
+			if code, stderr := probe(t, addr); code != 1 || !strings.Contains(stderr, "OPS_LISTEN_ADDR") || strings.Contains(stderr, "MARKER") {
+				t.Errorf("health on %q = %d, %q; want 1 naming the setting and not its value", addr, code, stderr)
+			}
 		}
 	})
 	t.Run("probes_healthz", func(t *testing.T) {

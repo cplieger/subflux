@@ -242,8 +242,8 @@ func TestSubSourceKeyStaysHome(t *testing.T) {
 		ctx = providertest.Serve(t, ctx, home, e.Hosts...)
 		a := providertest.Build(t, e, values(t, e))
 		_, err := a.Search(ctx, queries()[0])
-		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != foreign {
-			t.Fatalf("error %v, want the redirect refused as Permanent on %s", err, foreign)
+		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), foreign) {
+			t.Fatalf("error %v, want the redirect refused as Permanent naming no host, not %s", err, foreign)
 		}
 		reqs := home.seen()
 		if len(reqs) == 0 || !carries(reqs[0], secret("api_key")) {
@@ -286,8 +286,8 @@ func TestStoredLinkOnUnlistedHost(t *testing.T) {
 		}), e.Hosts...)
 		a := providertest.Build(t, e, values(t, e))
 		_, err := a.Fetch(ctx, provider.NewRef("1"))
-		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != foreign {
-			t.Fatalf("error %v, want the link refused as Permanent on %s", err, foreign)
+		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), foreign) {
+			t.Fatalf("error %v, want the link refused as Permanent naming no host, not %s", err, foreign)
 		}
 		if n := len(away.seen()); n != 0 {
 			t.Fatalf("the stored link reached the foreign host %d times", n)

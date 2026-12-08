@@ -1,0 +1,165 @@
+package errtext_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"strings"
+	"syscall"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
+)
+
+// own is a Sentence over a field and what it wraps.
+type own struct {
+	err  error
+	name string
+}
+
+func (e *own) Error() string { return e.Said().String() }
+func (e *own) Unwrap() error { return e.err }
+func (e *own) Said() errtext.Said {
+	return errtext.Say("own %s: %w", errtext.Own(e.name), e.err)
+}
+
+func decodeErr(t *testing.T, body string, into any) error {
+	t.Helper()
+	err := json.Unmarshal([]byte(body), into)
+	if err == nil {
+		t.Fatalf("decoding %q succeeded", body)
+	}
+	return err
+}
+
+// errNamed is a library sentinel given words by Name.
+var errNamed = errors.New("MARKER: a library's sentinel")
+
+func init() { errtext.Name("the named thing failed", errNamed) }
+
+// namedErrno is a library error matching errNamed and wrapping an errno, as
+// bolttable's commit error wraps bbolt's.
+type namedErrno struct{ errno syscall.Errno }
+
+func (namedErrno) Error() string        { return "MARKER" }
+func (e namedErrno) Unwrap() error      { return e.errno }
+func (namedErrno) Is(target error) bool { return target == errNamed }
+
+func TestLineRendersTypedFactsOnly(t *testing.T) {
+	marker := errors.New("MARKER")
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"nil":                        {nil, ""},
+		"an untyped error":           {marker, "*errors.errorString"},
+		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*fmt.wrapError"},
+		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
+		"a plex status":              {&plexapi.StatusError{Code: 503, Status: "503 MARKER", Method: "GET", Path: "/MARKER"}, "HTTP 503"},
+		"a plex cap":                 {&plexapi.ResponseTooLargeError{Path: "/MARKER", Limit: 2048}, "the answer is over its 2048-byte limit"},
+		"a plex not found":           {fmt.Errorf("MARKER: %w", plexapi.ErrNotFound), "not found"},
+		"a cancel":                   {fmt.Errorf("MARKER: %w", context.Canceled), "canceled"},
+		"a deadline":                 {fmt.Errorf("MARKER: %w", context.DeadlineExceeded), "deadline exceeded"},
+		"a path error":               {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}, "open: no such file or directory"},
+		"a path error without errno": {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: marker}, "open: *errors.errorString"},
+		"a link error":               {&os.LinkError{Op: "rename", Old: "/MARKER", New: "/MARKER2", Err: syscall.EXDEV}, "rename: invalid cross-device link"},
+		"a syscall error":            {os.NewSyscallError("fsync", syscall.EIO), "fsync: input/output error"},
+		"a bare errno":               {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device"},
+		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
+		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
+		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
+		"an ssrf refusal":            {&ssrf.Error{Kind: ssrf.KindNonPublicIP, Host: "MARKER.lan", Msg: "MARKER"}, "the address is refused (not a public host)"},
+		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
+		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
+		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
+		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
+		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
+		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; *errors.errorString; open: no such file or directory"},
+		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
+		"a named sentinel":           {fmt.Errorf("MARKER: %w", errNamed), "the named thing failed"},
+		"a named sentinel and errno": {fmt.Errorf("MARKER: %w", namedErrno{syscall.ENOSPC}), "the named thing failed: no space left on device"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := errtext.Line(c.err); got != c.want {
+				t.Errorf("Line = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestOwnSentences(t *testing.T) {
+	opened := &fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}
+	sentinel := errtext.New("the folder is not served")
+	err := errtext.Errorf("root %s: %w, then %v", "r1", opened, sentinel)
+	if got, want := errtext.Line(err), "root r1: open: no such file or directory, then the folder is not served"; got != want {
+		t.Errorf("Line(Errorf) = %q, want %q", got, want)
+	}
+	if got := err.Error(); strings.Contains(got, "MARKER") {
+		t.Errorf("Errorf's text %q holds the path", got)
+	}
+	if !errors.Is(err, sentinel) || !errors.As(err, new(*fs.PathError)) {
+		t.Errorf("Errorf wraps neither %v nor the path error", sentinel)
+	}
+	if got := errtext.Line(fmt.Errorf("MARKER: %w", sentinel)); got != "the folder is not served" {
+		t.Errorf("Line(New wrapped) = %q, want the sentence", got)
+	}
+}
+
+func TestLineIsOneCappedLine(t *testing.T) {
+	long := &own{name: strings.Repeat("x\n", 400)}
+	got := errtext.Line(long)
+	if len(got) > 256 || strings.ContainsAny(got, "\r\n") || !utf8.ValidString(got) || !strings.HasPrefix(got, "own x x") {
+		t.Errorf("Line = %q (%d bytes), want one valid line of at most 256 bytes", got, len(got))
+	}
+}
+
+func TestText(t *testing.T) {
+	t.Run("a code word", func(t *testing.T) {
+		if got := errtext.Code("provider_failed").String(); got != "provider_failed" {
+			t.Errorf("Code = %q, want provider_failed", got)
+		}
+	})
+	t.Run("a word outside the code grammar", func(t *testing.T) {
+		for _, w := range []string{"", "MARKER", "no space", "a-b", "https://h", strings.Repeat("a", 65)} {
+			if got := errtext.Code(w); got != (errtext.Text{}) {
+				t.Errorf("Code(%q) = %q, want the zero Text", w, got)
+			}
+		}
+	})
+	t.Run("an error", func(t *testing.T) {
+		if got := errtext.Of(errors.New("MARKER")).String(); got != "*errors.errorString" {
+			t.Errorf("Of = %q, want the type name", got)
+		}
+		if got := errtext.Of(nil); got != (errtext.Text{}) {
+			t.Errorf("Of(nil) = %q, want the zero Text", got)
+		}
+	})
+	t.Run("a list", func(t *testing.T) {
+		got := errtext.List(errtext.Code("no_candidate"), errtext.Text{}, errtext.Code("different_cut"))
+		if got.String() != "no_candidate,different_cut" {
+			t.Errorf("List = %q, want the two words", got)
+		}
+	})
+	t.Run("a stored text", func(t *testing.T) {
+		b, err := errtext.Code("sync_failed").MarshalText()
+		var back errtext.Text
+		if err != nil || back.UnmarshalText(b) != nil || back != errtext.Code("sync_failed") {
+			t.Errorf("round trip = %q, %v; want sync_failed", back, err)
+		}
+		var edited errtext.Text
+		_ = edited.UnmarshalText([]byte(strings.Repeat("y\n", 400)))
+		if s := edited.String(); len(s) > 512 || len(s) < 500 || strings.ContainsAny(s, "\r\n") {
+			t.Errorf("edited text = %q (%d bytes), want one line cut at 512 bytes", s, len(s))
+		}
+	})
+}

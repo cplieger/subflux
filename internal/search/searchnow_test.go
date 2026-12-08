@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
@@ -205,7 +206,7 @@ func TestSearchNowSettles(t *testing.T) {
 			e := r.engine()
 			defer r.drain(e)()
 			j := r.searchNow(e, inst, nil)
-			if got := r.settled(j.ID); got.Outcome != status.Partial || got.Cause != "no_candidate" {
+			if got := r.settled(j.ID); got.Outcome != status.Partial || got.Cause.String() != "no_candidate" {
 				t.Errorf("job %+v, want Partial, no_candidate for the French pair", got)
 			}
 		})
@@ -397,7 +398,7 @@ func TestSearchNowRetiredInstanceSettles(t *testing.T) {
 		defer r.drain(e)()
 		p.onInsert = func() { r.retire() }
 		j := r.searchNow(e, inst, nil)
-		if got := r.settled(j.ID); got.Outcome != status.Failed || got.Cause != "instance_unknown" {
+		if got := r.settled(j.ID); got.Outcome != status.Failed || got.Cause.String() != "instance_unknown" {
 			t.Errorf("job %+v, want Failed, instance_unknown", got)
 		}
 		p.onInsert = nil
@@ -435,7 +436,7 @@ func TestSearchNowOnDrainedEngine(t *testing.T) {
 			t.Fatal(err)
 		}
 		j := r.searchNow(e, inst, nil)
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause != "settings_changed" {
+		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("job %+v, want Interrupted, settings_changed at once", j)
 		}
 		if rows := r.due(); len(rows) != 1 || rows[0].Cause != statedb.Item {
@@ -452,7 +453,7 @@ func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		if got := r.settled(j.ID); got.Outcome != status.Interrupted || got.Cause != "settings_changed" {
+		if got := r.settled(j.ID); got.Outcome != status.Interrupted || got.Cause.String() != "settings_changed" {
 			t.Errorf("job %+v, want Interrupted, settings_changed", got)
 		}
 		if rows := r.due(); len(rows) != 1 {
@@ -463,7 +464,7 @@ func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 
 func TestEngineSwapKeepsCooldown(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow", RetryAfter: time.Hour})
+		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour})
 		inst := r.seed(show, nil, ep1)[0]
 		old := r.engine()
 		r.candidates(old, inst, "en")

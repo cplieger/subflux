@@ -3,12 +3,16 @@ package search_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -446,7 +450,7 @@ var undeclaredCases = []struct {
 func TestPlannerSkipsUndeclared(t *testing.T) {
 	t.Run("paused", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: 12 * time.Hour})
+			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: 12 * time.Hour})
 			open := r.provider("open", "en")
 			tvdb := r.seed(show, nil, episode(1))[0]
 			e := r.engine()
@@ -518,5 +522,31 @@ func TestPlannerSkipsUndeclared(t *testing.T) {
 				}
 			}
 		})
+	})
+}
+
+// TestUnopenedVideoLogsTheInstance pins that a video that cannot be opened
+// is logged by its instance, never its server path.
+func TestUnopenedVideoLogsTheInstance(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		inst := r.seed(show, nil, episode(1))[0]
+		if err := os.Remove(filepath.Join(r.dir, episode(1).VideoPath)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := search.PickFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Item}); err != nil || got != nil || p.calls() != 0 {
+			t.Fatalf("PickFor of a missing video = %+v, %v, %d provider calls; want nothing planned", got, err, p.calls())
+		}
+		if !r.logs.HasAttr("video cannot be opened", "instance", strconv.FormatUint(uint64(inst), 10)) {
+			t.Errorf("logs %q, want the unopened video logged by instance %d", r.logs.Messages(), inst)
+		}
+		for _, rec := range r.logs.Records() {
+			rec.Attrs(func(a slog.Attr) bool {
+				if strings.Contains(a.Value.String(), r.dir) || strings.Contains(a.Value.String(), filepath.Base(episode(1).VideoPath)) {
+					t.Errorf("%s: %s=%s holds the server path %s or the video's name", rec.Message, a.Key, a.Value, r.dir)
+				}
+				return true
+			})
+		}
 	})
 }

@@ -1,6 +1,7 @@
 package arr_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cplieger/arrapi/v3"
@@ -30,6 +31,23 @@ func TestReadValues(t *testing.T) {
 	for _, bad := range []string{"ftp://s.example", "/relative", "https://", "https://s.example/?q=1", "https://s.example/#x", "https://s.example/?"} {
 		if _, err := arr.ReadValues(decodeArr(t, "url: http://s\napi_key: k\npublic_url: '"+bad+"'")); err == nil {
 			t.Errorf("public_url %q accepted", bad)
+		}
+	}
+}
+
+func TestReadValuesRefusalNamesNoValue(t *testing.T) {
+	for _, doc := range []string{
+		"url: 'https://user:MARKER@sonarr:8989'\napi_key: k",
+		"url: 'https://sonarr:8989/?apikey=MARKER'\napi_key: k",
+		"url: 'https://sonarr:8989/#MARKER'\napi_key: k",
+		"url: 'MARKER://sonarr'\napi_key: k",
+		"url: 'http://sonarr:MARKER'\napi_key: k",
+		"url: http://sonarr\napi_key: 'MARKER key'",
+		"url: http://sonarr\napi_key: k\npublic_url: 'https://user:MARKER@sonarr.example'",
+	} {
+		_, err := arr.ReadValues(decodeArr(t, doc))
+		if err == nil || strings.Contains(err.Error(), "MARKER") || !strings.Contains(err.Error(), "must") {
+			t.Errorf("ReadValues(%q) = %v, want a refusal naming the setting and no value", doc, err)
 		}
 	}
 }

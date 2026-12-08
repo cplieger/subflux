@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -47,7 +48,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	defer cancel()
 	j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 	if err != nil {
-		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", err)
+		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err))
 		return errNoVerdict
 	}
 	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots()}
@@ -91,7 +92,7 @@ func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Tim
 			l.invalidate()
 			l.s.log.Info("scan: the source no longer serves its cursor; a whole pass replaces it", "source", l.src)
 			if derr := l.s.store.DropCursor(ctx, l.src); derr != nil && ctx.Err() == nil {
-				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", derr)
+				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", errtext.Line(derr))
 			}
 		}
 		return nil, c, next, err
@@ -130,13 +131,13 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 		case err == nil:
 			delete(l.retry, ref)
 			fails = 0
-			b.endRoot(ref, status.Succeeded, "")
+			b.endRoot(ref, status.Succeeded, status.Cause{})
 		case ctx.Err() != nil || !isSource:
 			b.err = err
 			return status.Failed
 		case errors.Is(err, mediasource.ErrAiredOrderUnavailable):
 			l.retryLater(ref, se, time.Now())
-			b.endRoot(ref, status.Failed, se.Error())
+			b.endRoot(ref, status.Failed, errtext.Of(se))
 		default:
 			if _, perr := l.probe(ctx, set); perr != nil {
 				b.err = perr
@@ -144,12 +145,12 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 			}
 			now := time.Now()
 			l.retryLater(ref, se, now)
-			b.endRoot(ref, status.Failed, se.Error())
+			b.endRoot(ref, status.Failed, errtext.Of(se))
 			fails++
 			if fails == batchFailBudget {
 				for _, rest := range roots[i+1:] {
 					l.deferUnread(rest, se, now)
-					b.endRoot(rest, status.Failed, se.Error())
+					b.endRoot(rest, status.Failed, errtext.Of(se))
 				}
 				return status.Succeeded
 			}
@@ -160,7 +161,7 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 
 // endRoot ends ref's refetch jobs the batch still carries and counts the
 // root done.
-func (b *batchRun) endRoot(ref mediasource.NativeRef, o status.Outcome, cause string) {
+func (b *batchRun) endRoot(ref mediasource.NativeRef, o status.Outcome, cause status.Cause) {
 	b.done++
 	for _, id := range b.l.q.release(b.reqs[ref]) {
 		b.l.s.status.Update(id, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, o, cause })
@@ -171,10 +172,10 @@ func (b *batchRun) endRoot(ref mediasource.NativeRef, o status.Outcome, cause st
 
 // end ends the Import job and every refetch job still carried with o.
 func (b *batchRun) end(o status.Outcome, roots []mediasource.NativeRef) {
-	cause := ""
+	var cause status.Cause
 	if o == status.Failed && b.err != nil {
-		cause = b.err.Error()
-		b.l.s.log.Warn("scan: change batch failed; it replays at the next tick", "source", b.l.src, "error", b.err)
+		cause = errtext.Of(b.err)
+		b.l.s.log.Warn("scan: change batch failed; it replays at the next tick", "source", b.l.src, "error", errtext.Line(b.err))
 	}
 	for _, ref := range roots {
 		for _, id := range b.l.q.release(b.reqs[ref]) {

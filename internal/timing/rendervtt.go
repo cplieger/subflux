@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // PreviewSpan is the media one preview window covers from its start.
@@ -19,7 +21,7 @@ const PreviewSpan = 10 * time.Minute
 // ErrTimingInvalid.
 func RenderVTT(c Cues, t Timing, from time.Duration) ([]byte, error) {
 	if from < 0 {
-		return nil, fmt.Errorf("%w: preview from %v, before 0", ErrTimingInvalid, from)
+		return nil, errtext.Errorf("%w: preview from %dms, before 0", ErrTimingInvalid, from.Milliseconds())
 	}
 	mapped, err := mapEvents(c, t)
 	if err != nil {

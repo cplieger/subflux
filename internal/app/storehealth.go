@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -33,7 +34,7 @@ func storeHealth(ctx context.Context, h writeHealth, st *status.Store) error {
 		failing := w.LastFailed.After(w.LastOK)
 		text := ""
 		if failing && w.Last != nil {
-			text = fmt.Sprintf("the state store could not write (%d failed writes since start): %v", w.Failures, w.Last)
+			text = fmt.Sprintf("the state store could not write (%d failed writes since start): %s", w.Failures, errtext.Line(w.Last))
 		}
 		st.Reconcile(status.AlertStore, failing, text)
 	}

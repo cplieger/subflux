@@ -3,10 +3,10 @@ package statedb
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 )
 
@@ -27,14 +27,14 @@ func (s *Store) PutExternal(ctx context.Context, inst InstanceID, files []LocalF
 	row := localRow{Files: make([]localFileRow, 0, len(files))}
 	for _, f := range files {
 		if f.Name == "" {
-			return fmt.Errorf("statedb: put external: instance %d lists a file with no name", inst)
+			return errtext.Errorf("statedb: put external: instance %d lists a file with no name", inst)
 		}
 		row.Files = append(row.Files, localFileRow{Name: f.Name, Tag: rowTag{t: f.Tag}, Flags: flagsByte(f.Flags)})
 	}
 	slices.SortFunc(row.Files, func(a, b localFileRow) int { return cmp.Compare(a.Name, b.Name) })
 	for i := 1; i < len(row.Files); i++ {
 		if row.Files[i-1].Name == row.Files[i].Name {
-			return fmt.Errorf("statedb: put external: instance %d lists %q twice", inst, row.Files[i].Name)
+			return errtext.Errorf("statedb: put external: instance %d lists one subtitle twice", inst)
 		}
 	}
 	return s.putInventory(ctx, "put external", inst, true, func(tx *bolttable.Tx) error {

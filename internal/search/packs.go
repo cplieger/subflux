@@ -3,12 +3,12 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/cplieger/subflux/internal/episodematch"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
@@ -30,7 +30,7 @@ type aligned struct {
 }
 
 // errNoMember is choose's answer when 8.11 gives the item no member.
-var errNoMember = errors.New("no member is the item's")
+var errNoMember = errtext.New("no member is the item's")
 
 // alignPayload decompresses payload, takes the item's member when it is an
 // archive (8.11; bytes that are no archive are a single name) and aligns
@@ -136,14 +136,14 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []by
 			return err
 		case k == 0 && a.Outcome.Method == timing.MethodNone:
 			out.refusal = packRefusal(true, t.selectMembers(j.cand, t.names, true).Refusal)
-			out.cause = errors.New("no reference track to compare the pack's members against")
+			out.cause = errtext.New("no reference track to compare the pack's members against")
 			return nil
 		case best < 0 || a.Outcome.Confidence > out.Outcome.Confidence:
 			best, out.Aligned = m, a
 		}
 	}
 	if best < 0 {
-		out.refusal, out.cause = RefusalDifferentEpisode, fmt.Errorf("the reference refused all %d compared members", len(members))
+		out.refusal, out.cause = RefusalDifferentEpisode, errtext.Errorf("the reference refused all %d compared members", len(members))
 		return nil
 	}
 	out.flags = t.memberFlags(j.cand, best)

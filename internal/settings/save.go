@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -115,7 +115,7 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 	defer cancel()
 	defer context.AfterFunc(s.stop, cancel)()
 	if err := writeFile(sctx, s.path, next.p.file.data); err != nil {
-		return cur, nil, fmt.Errorf("settings: write config.yaml: %w", err)
+		return cur, nil, errtext.Errorf("settings: write config.yaml: %w", err)
 	}
 	if s.activate != nil {
 		if err := s.activate(sctx, *active); err != nil {
@@ -124,7 +124,7 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 				slog.Warn("settings: the save was refused on activation; config.yaml is restored", "path", s.path, "fields", fieldText(refused.Fields))
 				return cur, refused.Fields, nil
 			}
-			return cur, nil, fmt.Errorf("%w: %w", ErrActivation, err)
+			return cur, nil, errtext.Errorf("%w: %w", ErrActivation, err)
 		}
 	}
 	s.seen = next.p.file
@@ -149,7 +149,7 @@ func (s *Service) restore() {
 	if err == nil {
 		return
 	}
-	slog.Error("settings: config.yaml could not be restored after a failed save; it holds settings that are not live", "error", err)
+	slog.Error("settings: config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err))
 	s.seen = readFile(s.path)
 	s.diverged.Store(true)
 	s.signal()
@@ -212,13 +212,13 @@ func encode(n *yaml.Node) ([]byte, error) {
 	var b bytes.Buffer
 	d, err := yaml.NewDumper(&b, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
 	if err != nil {
-		return nil, fmt.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("settings: encode the document: %w", err)
 	}
 	if err := d.Dump(deepCopy(n)); err != nil {
-		return nil, fmt.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("settings: encode the document: %w", err)
 	}
 	if err := d.Close(); err != nil {
-		return nil, fmt.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("settings: encode the document: %w", err)
 	}
 	return b.Bytes(), nil
 }
@@ -232,7 +232,7 @@ func reread(n *yaml.Node) (*yaml.Node, error) {
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("settings: reread the document: %w", err)
+		return nil, errtext.Errorf("settings: reread the document: %w", err)
 	}
 	return doc.Content[0], nil
 }

@@ -3,10 +3,10 @@ package mediawrite
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"slices"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -21,7 +21,7 @@ func (w *Writer) removable(ctx context.Context, p *prepared, in *statedb.Instanc
 	var recs []*statedb.FileRecord
 	for _, s := range p.d.Supersedes {
 		if p.l.pending[s.File.name] {
-			return nil, fmt.Errorf("%w: supersede %q of instance %d", ErrPathPending, s.File.name, p.d.Inst)
+			return nil, errtext.Errorf("%w: the superseded subtitle of instance %d", ErrPathPending, p.d.Inst)
 		}
 		if rec := w.confirmed(p, s); rec != nil && indexOf(set, rec.Name) < 0 {
 			set = append(set, statedb.Removal{Name: rec.Name, SHA256: rec.Identity.SHA256})
@@ -43,7 +43,7 @@ func (w *Writer) removable(ctx context.Context, p *prepared, in *statedb.Instanc
 		f := statedb.LocalFile{Name: r.Name, Tag: recs[i].Tag, Flags: recs[i].Flags}
 		if needed(policy, pairs, &f, kept) {
 			kept = append(kept, f)
-			w.log.Info("mediawrite: a superseded subtitle stays: another configured language needs it", "instance", p.d.Inst, "name", r.Name)
+			w.log.Info("mediawrite: a superseded subtitle stays: another configured language needs it", "instance", p.d.Inst)
 			continue
 		}
 		out = append(out, r)
@@ -60,7 +60,7 @@ func (w *Writer) confirmed(p *prepared, s Superseded) *statedb.FileRecord {
 	}
 	sum, _, err := w.hashFile(p.l.dir, rec.Name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errTooLarge) {
-		w.log.Warn("mediawrite: hashing a superseded subtitle failed; it stays", "instance", p.d.Inst, "name", rec.Name, "err", err)
+		w.log.Warn("mediawrite: hashing a superseded subtitle failed; it stays", "instance", p.d.Inst, "err", errtext.Line(err))
 	}
 	if err != nil || sum != s.Expect.SHA256 {
 		return nil
@@ -74,7 +74,7 @@ func (w *Writer) otherPairs(ctx context.Context, in *statedb.Instance, d *Delive
 	for _, k := range in.Items {
 		rows, err := w.store.Coverage(ctx, k)
 		if err != nil {
-			return nil, fmt.Errorf("mediawrite: read the configured pairs of instance %d: %w", d.Inst, err)
+			return nil, errtext.Errorf("mediawrite: read the configured pairs of instance %d: %w", d.Inst, err)
 		}
 		for _, r := range rows {
 			same := func(q statedb.CoverageRow) bool { return q.Target == r.Target && q.Variant == r.Variant }

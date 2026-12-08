@@ -2,7 +2,6 @@ package mediasource
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -10,8 +9,10 @@ import (
 	"time"
 
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/panicguard"
 )
 
 // Bounds the Set enforces on every adapter answer and ParseConfigs on every
@@ -42,9 +43,6 @@ const (
 )
 
 const cutMarker = "…"
-
-// quoteMax bounds an untrusted id or path an error names.
-const quoteMax = 128
 
 // answer checks one Set call's adapter answer before any consumer sees it,
 // logging at most one WARN for the call's cut counts. afterProbe marks a
@@ -77,8 +75,13 @@ func (a *answer) note(err error) {
 	a.set.noteAnswer(a.src, err)
 }
 
-func (a *answer) refuse(format string, args ...any) *SourceError {
-	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: fmt.Errorf(format, args...)}
+func (a *answer) refuse(err error) *SourceError {
+	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: err}
+}
+
+// guard runs call, one adapter call, under panicguard.
+func (a *answer) guard(call func() error) error {
+	return panicguard.Run(a.log, "mediasource: the adapter panicked", call, "source", a.src.id, "op", a.op)
 }
 
 // adapterError gives an adapter's error the call's Source and Op; any error
@@ -100,10 +103,10 @@ func (a *answer) adapterError(err error) *SourceError {
 // and a valid id.
 func (a *answer) ref(r NativeRef) *SourceError {
 	if !validNativeID(r.ID) {
-		return a.refuse("root %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", quote(string(r.ID)), maxNativeID)
+		return a.refuse(errtext.Errorf("a root's id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", maxNativeID))
 	}
 	if !a.caps.Serves(r.Kind) {
-		return a.refuse("root %s: kind %d is not one this source lists", r.ID, r.Kind)
+		return a.refuse(errtext.Errorf("root %s: kind %d is not one this source lists", r.ID.Shown(), r.Kind))
 	}
 	return nil
 }
@@ -126,7 +129,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 		if it.VideoPath != "" {
 			local, err := a.src.m.Map(it.VideoPath)
 			if err != nil {
-				return nil, a.refuse("root %s: item %s: video path %q %w", r.ID, it.Native, quote(it.VideoPath), err)
+				return nil, a.refuse(errtext.Errorf("root %s: item %s: video path %w", r.ID.Shown(), it.Native.Shown(), err))
 			}
 			it.VideoPath = local
 		}
@@ -134,7 +137,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 			return nil, se
 		}
 		if !validAirDate(it.AirDate) {
-			return nil, a.refuse("root %s: item %s: air date %q is not YYYY-MM-DD", r.ID, it.Native, quote(it.AirDate))
+			return nil, a.refuse(errtext.Errorf("root %s: item %s: air date is not YYYY-MM-DD", r.ID.Shown(), it.Native.Shown()))
 		}
 		it.Title = line(it.Title, maxTitleBytes)
 		it.SceneName = line(it.SceneName, maxTitleBytes)
@@ -214,14 +217,14 @@ type itemRef struct{ native, variant NativeID }
 // item of the root has both.
 func (a *answer) itemID(r NativeRef, it *Item, seen map[itemRef]struct{}) *SourceError {
 	if !validNativeID(it.Native) {
-		return a.refuse("root %s: item %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, quote(string(it.Native)), maxNativeID)
+		return a.refuse(errtext.Errorf("root %s: an item's id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID.Shown(), maxNativeID))
 	}
 	if it.Variant != "" && !validNativeID(it.Variant) {
-		return a.refuse("root %s: item %s: variant %q is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, it.Native, quote(string(it.Variant)), maxNativeID)
+		return a.refuse(errtext.Errorf("root %s: item %s: its variant is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID.Shown(), it.Native.Shown(), maxNativeID))
 	}
 	ref := itemRef{it.Native, it.Variant}
 	if _, dup := seen[ref]; dup {
-		return a.refuse("root %s: item %s is listed twice", r.ID, it.Native)
+		return a.refuse(errtext.Errorf("root %s: item %s is listed twice", r.ID.Shown(), it.Native.Shown()))
 	}
 	seen[ref] = struct{}{}
 	return nil
@@ -235,30 +238,30 @@ func (a *answer) identified(root *Root) *SourceError {
 	r := root.Native
 	for _, s := range []media.Scheme{media.TVDB, media.TMDB, media.IMDb} {
 		if id, _ := root.External.Of(s); id != 0 && !media.ValidExternalID(id) {
-			return a.refuse("root %s: %s id %d is not 1 to 2^53-1", r.ID, schemeName(s), id)
+			return a.refuse(errtext.Errorf("root %s: %s id %d is not 1 to 2^53-1", r.ID.Shown(), errtext.Own(schemeName(s)), id))
 		}
 	}
 	switch root.Scheme {
 	case media.None:
 		if root.Unidentified != ReasonNoID && root.Unidentified != ReasonSchemeUnknown {
-			return a.refuse("root %s: no scheme and no reason it has none", r.ID)
+			return a.refuse(errtext.Errorf("root %s: no scheme and no reason it has none", r.ID.Shown()))
 		}
 		return nil
 	case media.TVDB, media.TMDB, media.IMDb:
 	default:
-		return a.refuse("root %s: scheme %d is not one subflux knows", r.ID, root.Scheme)
+		return a.refuse(errtext.Errorf("root %s: scheme %d is not one subflux knows", r.ID.Shown(), root.Scheme))
 	}
 	if root.Unidentified != ReasonNone {
-		return a.refuse("root %s: scheme %s with a reason it has none", r.ID, schemeName(root.Scheme))
+		return a.refuse(errtext.Errorf("root %s: scheme %s with a reason it has none", r.ID.Shown(), errtext.Own(schemeName(root.Scheme))))
 	}
 	if _, ok := root.External.Of(root.Scheme); !ok {
-		return a.refuse("root %s: no valid %s id for its scheme", r.ID, schemeName(root.Scheme))
+		return a.refuse(errtext.Errorf("root %s: no valid %s id for its scheme", r.ID.Shown(), errtext.Own(schemeName(root.Scheme))))
 	}
 	if r.Kind == media.Episode && !root.Order.KeyOrder && !a.caps.Kinds[media.Episode].Orders {
 		if a.set != nil && !a.afterProbe {
 			a.set.capsMismatch(a.src, a.gen)
 		}
-		return a.refuse("root %s: listed in order %q, but the source declares no orders", r.ID, quote(root.Order.ID))
+		return a.refuse(errtext.Errorf("root %s: listed in an order, but the source declares no orders", r.ID.Shown()))
 	}
 	return nil
 }
@@ -269,21 +272,21 @@ func (a *answer) identified(root *Root) *SourceError {
 func (a *answer) placed(root *Root, it *Item) *SourceError {
 	r := root.Native
 	if it.SchemeEpisodeID != 0 && (r.Kind != media.Episode || root.Scheme == media.None || !media.ValidExternalID(it.SchemeEpisodeID)) {
-		return a.refuse("root %s: item %s: scheme episode id %d is not a valid episode id", r.ID, it.Native, it.SchemeEpisodeID)
+		return a.refuse(errtext.Errorf("root %s: item %s: scheme episode id %d is not a valid episode id", r.ID.Shown(), it.Native.Shown(), it.SchemeEpisodeID))
 	}
 	n := it.SeriesNumbering
 	switch {
 	case r.Kind != media.Episode:
 		if n != (media.Numbering{}) || it.Unplaced {
-			return a.refuse("root %s: item %s: a movie with a season or episode", r.ID, it.Native)
+			return a.refuse(errtext.Errorf("root %s: item %s: a movie with a season or episode", r.ID.Shown(), it.Native.Shown()))
 		}
 	case it.Unplaced:
 		if n != (media.Numbering{}) {
-			return a.refuse("root %s: item %s: unplaced with a season or episode", r.ID, it.Native)
+			return a.refuse(errtext.Errorf("root %s: item %s: unplaced with a season or episode", r.ID.Shown(), it.Native.Shown()))
 		}
 	case (root.Scheme != media.None && n.Scheme != root.Scheme) || n.Scheme > media.IMDb ||
 		!media.ValidEpisodeNumber(n.Season) || !media.ValidEpisodeNumber(n.Episode):
-		return a.refuse("root %s: item %s: numbering is not a season and episode of 0 to 65535 in its root's scheme", r.ID, it.Native)
+		return a.refuse(errtext.Errorf("root %s: item %s: numbering is not a season and episode of 0 to 65535 in its root's scheme", r.ID.Shown(), it.Native.Shown()))
 	}
 	return nil
 }
@@ -310,5 +313,3 @@ func link(s string) string {
 	}
 	return s
 }
-
-func quote(s string) string { return textsafe.CapBytes(s, quoteMax) }

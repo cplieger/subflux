@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -122,7 +123,7 @@ func quirk(resp *http.Response, _ []byte) error {
 	if wait <= 0 {
 		wait = untilUTCMidnight(time.Now())
 	}
-	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: wait, Msg: "the daily download quota is spent"}
+	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: wait, Msg: errtext.Say("the daily download quota is spent")}
 }
 
 func untilUTCMidnight(now time.Time) time.Duration {
@@ -349,7 +350,7 @@ type downloadAnswer struct {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id, err := strconv.ParseUint(ref.Token(), 10, 31)
 	if err != nil || id == 0 {
-		return nil, provider.Fail(provider.Permanent, "the file id is not a number")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the file id is not a number"))
 	}
 	s, err := a.session(ctx)
 	if err != nil {
@@ -374,11 +375,11 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	link, err := url.Parse(r.Link)
 	if err != nil || r.Link == "" {
-		return nil, provider.Fail(provider.Permanent, "OpenSubtitles answered a download with no link")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("OpenSubtitles answered a download with no link"))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link.String(), http.NoBody)
 	if err != nil {
-		return nil, provider.Fail(provider.Permanent, "OpenSubtitles answered an unusable link")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("OpenSubtitles answered an unusable link"))
 	}
 	resp, err := a.do(req, "")
 	if err != nil {
@@ -390,7 +391,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "OpenSubtitles answered an empty file")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("OpenSubtitles answered an empty file"))
 	}
 	return b, nil
 }
@@ -426,7 +427,7 @@ func (a *adapter) call(ctx context.Context, method, host, path string, params ur
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode OpenSubtitles answer: "+err.Error())
+		return provider.Fail(provider.Permanent, errtext.Say("decode OpenSubtitles answer: %w", err))
 	}
 	return nil
 }

@@ -2,7 +2,9 @@ package accounts
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/cookiejar"
@@ -17,6 +19,7 @@ import (
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/clientaddr"
 )
 
@@ -272,4 +275,19 @@ func authorize(t *testing.T, idp *accesstest.IdP, authURL string) string {
 		t.Fatalf("authorize answered %s with no redirect", resp.Status)
 	}
 	return loc.String()
+}
+
+// logText renders every record rec holds, one per line, as message and
+// key=value attributes.
+func logText(rec *capture.Recorder) string {
+	var b strings.Builder
+	for _, r := range rec.Records() {
+		b.WriteString(r.Message)
+		r.Attrs(func(a slog.Attr) bool {
+			fmt.Fprintf(&b, " %s=%s", a.Key, a.Value)
+			return true
+		})
+		b.WriteByte('\n')
+	}
+	return b.String()
 }

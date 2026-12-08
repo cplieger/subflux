@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,10 +209,10 @@ func TestObserveRefusals(t *testing.T) {
 		{name: "inactive source", src: "radarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "")}, want: ErrSourceInactive},
 		{name: "unknown pass", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "")}, stale: true, want: ErrPassUnknown},
 		{name: "empty native id", src: "sonarr", root: r, items: []mediasource.Item{episode("", 1, 1, "")}},
-		{name: "duplicate native id", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, ""), episode("1", 1, 2, "")}},
-		{name: "relative path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "tv/e1.mkv")}},
-		{name: "unclean path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/../e1.mkv")}},
-		{name: "trailing slash", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/e1/")}},
+		{name: "duplicate native id", src: "sonarr", root: r, items: []mediasource.Item{episode("MARKER", 1, 1, ""), episode("MARKER", 1, 2, "")}},
+		{name: "relative path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "tv/MARKER.mkv")}},
+		{name: "unclean path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/../MARKER.mkv")}},
+		{name: "trailing slash", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/MARKER/")}},
 		{name: "root of no kind", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{ID: "1"}, Unidentified: mediasource.ReasonNoID}, items: nil},
 		{name: "root with no id", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{Kind: media.Episode}, Unidentified: mediasource.ReasonNoID}, items: nil},
 	}
@@ -226,6 +227,9 @@ func TestObserveRefusals(t *testing.T) {
 			err := s.ObserveItems(t.Context(), tc.src, p, tc.root, tc.items)
 			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
 				t.Fatalf("ObserveItems: %v, want a refusal (%v)", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "MARKER") {
+				t.Errorf("ObserveItems: %v holds the server's id or video path", err)
 			}
 			if got := headRev(t, s); got != head {
 				t.Errorf("the refusal moved the head from %d to %d", head, got)

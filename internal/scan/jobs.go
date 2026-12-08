@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -23,7 +24,7 @@ func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc) 
 	if d.system() {
 		j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Scan, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 		if err != nil {
-			l.s.log.Warn("scan: cannot record a whole pass's job; it waits for the next tick", "source", l.src, "error", err)
+			l.s.log.Warn("scan: cannot record a whole pass's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err))
 			return nil, false
 		}
 		pj.system = j.ID
@@ -51,8 +52,8 @@ func (pj *passJobs) progress(done, total int) {
 }
 
 // end ends every job of the pass still live with o; cause is the failure's
-// text, "" otherwise.
-func (pj *passJobs) end(o status.Outcome, cause string) {
+// line, the zero Cause otherwise.
+func (pj *passJobs) end(o status.Outcome, cause status.Cause) {
 	pj.l.q.endWhole()
 	for _, id := range pj.ids {
 		pj.l.s.status.Update(id, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, o, cause })

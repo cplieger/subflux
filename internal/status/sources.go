@@ -74,8 +74,8 @@ func SourceOverlapAlert(id string) AlertSource { return entitySource(SourceOverl
 // MediaServerAlert is the source for a media server, by its id.
 func MediaServerAlert(id string) AlertSource { return entitySource(MediaServerAlerts, id) }
 
-// MediaRootAlert is the source for a media root, by its path.
-func MediaRootAlert(path string) AlertSource { return entitySource(MediaRootAlerts, path) }
+// MediaRootAlert is the source for a media root, by its opaque id.
+func MediaRootAlert(id string) AlertSource { return entitySource(MediaRootAlerts, id) }
 
 func entitySource(kind AlertKind, value string) AlertSource {
 	if s := kind.name + ":" + value; len(s) <= MaxAlertSource && printableLine(value) {

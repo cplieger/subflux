@@ -3,13 +3,13 @@ package backup
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -133,7 +133,7 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	defer cancel()
 	j, _, err := r.d.Status.Begin(ctx, status.Job{Kind: status.Backup, Owner: status.SystemOwner}, cancel)
 	if err != nil {
-		r.d.Logger.Warn("backup: cannot record the backup job; it waits for the next tick", "error", err)
+		r.d.Logger.Warn("backup: cannot record the backup job; it waits for the next tick", "error", errtext.Line(err))
 		return
 	}
 	r.d.Status.Update(j.ID, func(j *status.Job) { j.State = status.Running })
@@ -154,9 +154,9 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	default:
 		r.failed, r.retryAt = true, time.Now().Add(retryAfter)
 		r.d.Metrics.IncBackupFailure()
-		r.d.Status.Reconcile(status.AlertBackup, true, err.Error())
-		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, err.Error() })
-		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", err)
+		r.d.Status.Reconcile(status.AlertBackup, true, "the backup failed: "+errtext.Line(err))
+		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
+		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", errtext.Line(err))
 	}
 }
 
@@ -189,7 +189,7 @@ func (r *Runner) list(dir string, now time.Time) ([]named, error) {
 		case at.After(now):
 			if !r.warned[e.Name()] {
 				r.warned[e.Name()] = true
-				r.d.Logger.Warn("backup: a backup is named after now, so the clock may have moved back; it is kept and not counted", "name", e.Name())
+				r.d.Logger.Warn("backup: a backup is named after now, so the clock may have moved back; it is kept and not counted", "backup_time", at.UTC().Format(time.RFC3339))
 			}
 		default:
 			past = append(past, named{at: at, name: e.Name()})
@@ -214,7 +214,7 @@ func prune(dir string, past []named, retention int) error {
 	var errs []error
 	for i := range len(past) - retention {
 		if err := os.Remove(filepath.Join(dir, past[i].name)); err != nil {
-			errs = append(errs, fmt.Errorf("backup: prune %s: %w", past[i].name, err))
+			errs = append(errs, errtext.Errorf("backup: prune the backup of %s: %w", errtext.Own(past[i].at.UTC().Format(time.RFC3339)), err))
 		}
 	}
 	return errors.Join(errs...)

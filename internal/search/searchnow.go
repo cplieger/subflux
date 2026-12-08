@@ -2,11 +2,10 @@ package search
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -74,20 +73,20 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 	}
 	e.mu.Unlock()
 	if cancelled {
-		e.settleWaiters([]*waiter{w}, status.Cancelled, "")
+		e.settleWaiters([]*waiter{w}, status.Cancelled, status.Cause{})
 		return nil
 	}
 	if err := e.deps.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item); err != nil {
 		e.dropWaiter(inst, w)
-		e.settleWaiters([]*waiter{w}, status.Failed, "")
-		return fmt.Errorf("search: enqueue instance %d's search: %w", inst, err)
+		e.settleWaiters([]*waiter{w}, status.Failed, status.Cause{})
+		return errtext.Errorf("search: enqueue instance %d's search: %w", inst, err)
 	}
 	switch ok, err := e.attached(ctx, inst); {
 	case drained:
-		e.settleWaiters([]*waiter{w}, status.Interrupted, causeSettingsChanged)
+		e.settleWaiters([]*waiter{w}, status.Interrupted, errtext.Code(causeSettingsChanged))
 	case err == nil && !ok:
 		e.dropWaiter(inst, w)
-		e.settleWaiters([]*waiter{w}, status.Failed, causeInstanceUnknown)
+		e.settleWaiters([]*waiter{w}, status.Failed, errtext.Code(causeInstanceUnknown))
 	}
 	return nil
 }
@@ -96,7 +95,7 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 func (e *Engine) attached(ctx context.Context, inst statedb.InstanceID) (bool, error) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return false, fmt.Errorf("search: read instance %d: %w", inst, err)
+		return false, errtext.Errorf("search: read instance %d: %w", inst, err)
 	}
 	return found && len(in.Items) > 0, nil
 }
@@ -186,24 +185,28 @@ func (e *Engine) cancelWaiter(inst statedb.InstanceID, w *waiter) {
 		}
 	}
 	e.mu.Unlock()
-	e.settleWaiters([]*waiter{w}, status.Cancelled, "")
+	e.settleWaiters([]*waiter{w}, status.Cancelled, status.Cause{})
 }
 
 // settleRun settles ws by their run's report.
 func (e *Engine) settleRun(ws []*waiter, rep runReport) {
 	switch {
 	case rep.gone:
-		e.settleWaiters(ws, status.Failed, causeInstanceUnknown)
+		e.settleWaiters(ws, status.Failed, errtext.Code(causeInstanceUnknown))
 	case len(rep.skips) > 0:
 		reasons := slices.Compact(slices.Sorted(slices.Values(rep.skips)))
-		e.settleWaiters(ws, status.Partial, strings.Join(reasons, ","))
+		codes := make([]status.Cause, len(reasons))
+		for i, r := range reasons {
+			codes[i] = errtext.Code(r)
+		}
+		e.settleWaiters(ws, status.Partial, errtext.List(codes...))
 	default:
-		e.settleWaiters(ws, status.Succeeded, "")
+		e.settleWaiters(ws, status.Succeeded, status.Cause{})
 	}
 }
 
 // settleWaiters settles each of ws not yet settled with outcome and cause.
-func (e *Engine) settleWaiters(ws []*waiter, o status.Outcome, cause string) {
+func (e *Engine) settleWaiters(ws []*waiter, o status.Outcome, cause status.Cause) {
 	e.mu.Lock()
 	var ids []status.JobID
 	for _, w := range ws {

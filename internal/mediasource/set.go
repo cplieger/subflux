@@ -3,7 +3,6 @@ package mediasource
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -129,7 +129,7 @@ type source struct {
 // It starts each source's first probe in the background; Close ends them.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*Set, error) {
 	if orders == nil || reflect.ValueOf(orders).Kind() == reflect.Pointer && reflect.ValueOf(orders).IsNil() {
-		return nil, errors.New("mediasource: NewSet needs an OrderJoin")
+		return nil, errtext.New("mediasource: NewSet needs an OrderJoin")
 	}
 	log := deps.Logger
 	if log == nil {
@@ -140,16 +140,16 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*S
 	for _, cfg := range cfgs {
 		i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 		if i < 0 {
-			return nil, fmt.Errorf("mediasource: source %s: unknown type %q", cfg.ID, cfg.Type)
+			return nil, errtext.Errorf("mediasource: source %s: its type is not a known source type", errtext.Own(string(cfg.ID)))
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
-			return nil, fmt.Errorf("mediasource: source %s is configured twice", cfg.ID)
+			return nil, errtext.Errorf("mediasource: source %s is configured twice", errtext.Own(string(cfg.ID)))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		cfg.ExcludeTags = slices.Clone(cfg.ExcludeTags)
 		ad, err := kinds[i].New(cfg, deps)
 		if err != nil {
-			return nil, fmt.Errorf("mediasource: source %s: %w", cfg.ID, err)
+			return nil, errtext.Errorf("mediasource: source %s: %w", errtext.Own(string(cfg.ID)), err)
 		}
 		src := &source{
 			id: cfg.ID, cfg: cfg, schema: kinds[i].Schema, display: kinds[i].Display, adapter: ad,
@@ -174,11 +174,11 @@ func (s *Set) Sources() []media.SourceID { return slices.Clone(s.ids) }
 
 // Label names a source to the user, "{id}, {display}", since two sources
 // of one app share a Display.
-func (s *Set) Label(id media.SourceID) string {
+func (s *Set) Label(id media.SourceID) errtext.Value {
 	if src, ok := s.byID[id]; ok && src.display != "" {
-		return string(id) + ", " + src.display
+		return errtext.Own(string(id) + ", " + src.display)
 	}
-	return string(id)
+	return errtext.Own(string(id))
 }
 
 // call starts one Set call: UnknownSource for an unknown id, the first
@@ -208,7 +208,7 @@ func kindNeeds(k media.Kind, has func(KindCapabilities) bool) func(*Capabilities
 	}
 }
 
-var errNoAnswer = fmt.Errorf("did not answer in time: %w", context.DeadlineExceeded)
+var errNoAnswer = errtext.Errorf("did not answer in time: %w", context.DeadlineExceeded)
 
 // fail maps an adapter call's error: the caller's cancellation unwrapped, a
 // passed deadline Unreachable unless the source answered, anything else
@@ -260,7 +260,7 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 	}
 	for _, k := range kinds {
 		if !a.caps.Serves(k) {
-			return &SourceError{Source: id, Op: "Items", Cause: Unsupported, Err: fmt.Errorf("kind %d is not one this source serves", k)}
+			return &SourceError{Source: id, Op: "Items", Cause: Unsupported, Err: errtext.Errorf("kind %d is not one this source serves", k)}
 		}
 	}
 	excluded, err := s.exclusions(ctx, a, true)
@@ -268,8 +268,10 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 		return err
 	}
 	w := &walk{a: a, orders: s.orders, yield: yield, unread: unread, excluded: excluded, kinds: slices.Clone(kinds), seen: map[NativeRef]struct{}{}}
-	err = a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
-		Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
+	err = a.guard(func() error {
+		return a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
+			Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
+	})
 	if w.end != nil {
 		return w.end
 	}
@@ -328,7 +330,7 @@ func (w *walk) adapterUnread(ref NativeRef, se *SourceError) error {
 		return w.stop(bad)
 	}
 	if se == nil {
-		return w.skip(ref, w.a.refuse("root %s reported unread with no error", ref.ID))
+		return w.skip(ref, w.a.refuse(errtext.Errorf("root %s reported unread with no error", ref.ID.Shown())))
 	}
 	mapped := w.a.adapterError(se)
 	w.a.note(mapped)
@@ -342,11 +344,11 @@ func (w *walk) adapterUnreadKind(k media.Kind, se *SourceError) error {
 		return w.end
 	}
 	if !slices.Contains(w.kinds, k) || slices.Contains(w.failed, k) {
-		return w.stop(w.a.refuse("kind %d reported unread twice or unasked", k))
+		return w.stop(w.a.refuse(errtext.Errorf("kind %d reported unread twice or unasked", k)))
 	}
 	w.failed = append(w.failed, k)
 	if se == nil {
-		se = w.a.refuse("kind %d reported unread with no error", k)
+		se = w.a.refuse(errtext.Errorf("kind %d reported unread with no error", k))
 	} else {
 		se = w.a.adapterError(se)
 	}
@@ -364,10 +366,10 @@ func (w *walk) identity(ref NativeRef) *SourceError {
 		return se
 	}
 	if !slices.Contains(w.kinds, ref.Kind) {
-		return w.a.refuse("root %s: kind %d is not one the walk asked for", ref.ID, ref.Kind)
+		return w.a.refuse(errtext.Errorf("root %s: kind %d is not one the walk asked for", ref.ID.Shown(), ref.Kind))
 	}
 	if _, dup := w.seen[ref]; dup {
-		return w.a.refuse("root %s is listed twice", ref.ID)
+		return w.a.refuse(errtext.Errorf("root %s is listed twice", ref.ID.Shown()))
 	}
 	w.seen[ref] = struct{}{}
 	return nil
@@ -428,19 +430,24 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 // *SourceError is the source's answer about ref, any other error the
 // call's own failure.
 func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded map[TagRef]struct{}) (Root, []Item, bool, error) {
-	r, items, ok, err := a.src.adapter.Root(ctx, ref)
+	var (
+		r     Root
+		items []Item
+		ok    bool
+	)
+	err := a.guard(func() (err error) { r, items, ok, err = a.src.adapter.Root(ctx, ref); return err })
 	if err != nil {
 		return Root{}, nil, false, fail(ctx, a, err)
 	}
 	a.note(nil)
 	if !ok {
 		if len(items) > 0 || !reflect.ValueOf(r).IsZero() {
-			return Root{}, nil, false, a.refuse("root %s: answered absent with a root or items", ref.ID)
+			return Root{}, nil, false, a.refuse(errtext.Errorf("root %s: answered absent with a root or items", ref.ID.Shown()))
 		}
 		return Root{}, nil, false, nil
 	}
 	if r.Native != ref {
-		return Root{}, nil, false, a.refuse("root %s: answered root %q", ref.ID, quote(string(r.Native.ID)))
+		return Root{}, nil, false, a.refuse(errtext.Errorf("root %s: answered another root", ref.ID.Shown()))
 	}
 	out, se := a.items(&r, items, excluded)
 	if se != nil {
@@ -482,7 +489,7 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 	w := &walk{a: a, unread: Unread{Root: unread}, kinds: kinds, seen: map[NativeRef]struct{}{}, total: unreadSoFar}
 	for _, ref := range refs {
 		if !slices.Contains(kinds, ref.Kind) {
-			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: fmt.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID, ref.Kind)}
+			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: errtext.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID.Shown(), ref.Kind)}
 		}
 		if err := s.confirmOne(ctx, w, ref, excluded, yield); err != nil {
 			return err
@@ -518,13 +525,17 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 	if err != nil {
 		return nil, Cursor{}, err
 	}
-	changes, next, err := a.src.adapter.Changes(ctx, cur)
+	var (
+		changes []Change
+		next    Cursor
+	)
+	err = a.guard(func() (err error) { changes, next, err = a.src.adapter.Changes(ctx, cur); return err })
 	if err != nil {
 		return nil, Cursor{}, fail(ctx, a, err)
 	}
 	a.note(nil)
 	if next.IsZero() {
-		return nil, Cursor{}, a.refuse("the next cursor names no position")
+		return nil, Cursor{}, a.refuse(errtext.Errorf("the next cursor names no position"))
 	}
 	seen := make(map[NativeRef]struct{}, len(changes))
 	for _, c := range changes {
@@ -532,10 +543,10 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 			return nil, Cursor{}, se
 		}
 		if _, dup := seen[c.Root]; dup {
-			return nil, Cursor{}, a.refuse("change root %s is named twice", c.Root.ID)
+			return nil, Cursor{}, a.refuse(errtext.Errorf("change root %s is named twice", c.Root.ID.Shown()))
 		}
 		if !a.caps.Kinds[c.Root.Kind].Changes {
-			return nil, Cursor{}, a.refuse("change root %s: kind %d has no change cursor", c.Root.ID, c.Root.Kind)
+			return nil, Cursor{}, a.refuse(errtext.Errorf("change root %s: kind %d has no change cursor", c.Root.ID.Shown(), c.Root.Kind))
 		}
 		seen[c.Root] = struct{}{}
 	}
@@ -551,7 +562,7 @@ func (s *Set) Rescan(ctx context.Context, id media.SourceID, ref NativeRef) erro
 	if se := a.ref(ref); se != nil {
 		return se
 	}
-	return fail(ctx, a, a.src.adapter.Rescan(ctx, ref))
+	return fail(ctx, a, a.guard(func() error { return a.src.adapter.Rescan(ctx, ref) }))
 }
 
 // Poster opens a root's poster with its content type; false when it has
@@ -564,7 +575,11 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	if se := a.ref(ref); se != nil {
 		return nil, "", false, se
 	}
-	body, ctype, ok, err := a.src.adapter.Poster(ctx, ref)
+	var (
+		ctype string
+		ok    bool
+	)
+	err = a.guard(func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref); return err })
 	if err == nil {
 		a.note(nil)
 	}
@@ -573,11 +588,11 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 		return nil, "", false, fail(ctx, a, err)
 	case !ok && body != nil:
 		_ = body.Close()
-		return nil, "", false, a.refuse("root %s: answered no poster with a body", ref.ID)
+		return nil, "", false, a.refuse(errtext.Errorf("root %s: answered no poster with a body", ref.ID.Shown()))
 	case !ok:
 		return nil, "", false, nil
 	case body == nil:
-		return nil, "", false, a.refuse("root %s: answered a poster with no body", ref.ID)
+		return nil, "", false, a.refuse(errtext.Errorf("root %s: answered a poster with no body", ref.ID.Shown()))
 	}
 	return body, line(ctype, maxTitleBytes), true, nil
 }
@@ -597,18 +612,19 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 		return nil, 0, err
 	}
 	a.afterProbe = afterProbe
-	folders, err := a.src.adapter.Folders(ctx)
+	var folders []string
+	err = a.guard(func() (err error) { folders, err = a.src.adapter.Folders(ctx); return err })
 	if err != nil {
 		return nil, a.gen, fail(ctx, a, err)
 	}
 	a.note(nil)
 	if len(folders) > maxFolders {
 		s.log.Warn("source folders refused: too many; the last answer stays", "source", id, "folders", len(folders), "max", maxFolders)
-		return nil, a.gen, a.refuse("%d folders listed, more than %d", len(folders), maxFolders)
+		return nil, a.gen, a.refuse(errtext.Errorf("%d folders listed, more than %d", len(folders), maxFolders))
 	}
 	if n := a.src.holdingSecret(folders); n > 0 {
 		s.log.Warn("source folders refused: a folder holds the entry's credential; the last answer stays", "source", id, "folders", n)
-		return nil, a.gen, a.refuse("%d folders hold the entry's credential", n)
+		return nil, a.gen, a.refuse(errtext.Errorf("%d folders hold the entry's credential", n))
 	}
 	out = make([]string, 0, len(folders))
 	invalid, private := 0, 0

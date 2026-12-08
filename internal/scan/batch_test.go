@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
@@ -228,8 +229,9 @@ func (j *failJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediaso
 // joinError is seriesorder's refusal shape: its text the reason alone.
 type joinError struct{ reason string }
 
-func (e *joinError) Error() string { return e.reason }
-func (*joinError) Unwrap() error   { return mediasource.ErrAiredOrderUnavailable }
+func (e *joinError) Error() string      { return e.reason }
+func (*joinError) Unwrap() error        { return mediasource.ErrAiredOrderUnavailable }
+func (e *joinError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.reason)) }
 
 // dvdShow is series n in DVD order with one episode.
 func dvdShow(n int) sourcetest.LibRoot {

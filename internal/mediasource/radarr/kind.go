@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/arrapi/v3"
 	arrradarr "github.com/cplieger/arrapi/v3/radarr"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
@@ -29,6 +30,10 @@ type Adapter struct {
 }
 
 var _ mediasource.Adapter = (*Adapter)(nil)
+
+// errClient is arrapi's refusal of an entry ReadValues passed, whose text
+// subflux does not relay.
+var errClient = errtext.New("the Radarr client refuses url or api_key")
 
 // newAdapter is Kind.New: it validates the entry and builds the client,
 // making no request. A nil Deps field leaves arrapi's default.
@@ -51,7 +56,7 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	}
 	c, err := arrradarr.New(v.URL, arrapi.APIKey(v.APIKey), opts...)
 	if err != nil {
-		return nil, err
+		return nil, errClient
 	}
 	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP), log: log, v: v}, nil
 }

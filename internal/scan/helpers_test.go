@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -283,11 +284,12 @@ type rig struct {
 	bumped func(context.Context, media.SourceID)
 	policy language.Policy
 	sched  mediasource.Schedule
+	log    *slog.Logger
 }
 
 // deps is the Scanner's Deps over the rig.
 func (r *rig) deps() scan.Deps {
-	return scan.Deps{Store: r.db, Status: r.status, Logger: quiet(), Schedule: r.sched, Bumped: r.bumped}
+	return scan.Deps{Store: r.db, Status: r.status, Logger: r.log, Schedule: r.sched, Bumped: r.bumped}
 }
 
 // newRig builds the rig over caps and sched; start runs it.
@@ -295,6 +297,7 @@ func (r *rig) deps() scan.Deps {
 // aired join.
 type rigConfig struct {
 	orders mediasource.OrderJoin
+	log    *slog.Logger
 	cfg    mediasource.Config
 }
 
@@ -308,6 +311,30 @@ func mappedTo(to string) option {
 	return func(c *rigConfig) { c.cfg.PathMappings = []mediasource.PathMapping{{From: "/movies", To: to}} }
 }
 
+// logs is a log both the Set and the Scanner write, read once they stop.
+type logs struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *logs) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logs) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func loggedTo(l *logs) option {
+	return func(c *rigConfig) {
+		c.log = slog.New(slog.NewTextHandler(l, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+}
+
 func joinedBy(j mediasource.OrderJoin) option {
 	return func(c *rigConfig) { c.orders = j }
 }
@@ -317,11 +344,12 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
 	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
-	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}}
+	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}, log: quiet()}
 	for _, o := range opts {
 		o(&rc)
 	}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{rc.cfg}, mediasource.Deps{Logger: quiet()}, rc.orders)
+	r.log = rc.log
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{rc.cfg}, mediasource.Deps{Logger: rc.log}, rc.orders)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -627,7 +655,7 @@ func walkStarted(t *testing.T, started <-chan struct{}) {
 }
 
 func unreachable(msg string) *mediasource.SourceError {
-	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: fmt.Errorf("%s", msg)}
+	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errtext.New(msg)}
 }
 
 var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}

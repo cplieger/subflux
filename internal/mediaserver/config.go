@@ -2,10 +2,12 @@ package mediaserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"go.yaml.in/yaml/v4"
@@ -129,11 +131,22 @@ func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.F
 	errs = append(errs, verrs...)
 	cfg.Values = vals
 	if len(errs) == 0 {
-		if _, err := kind.New(cfg, mediasource.Deps{}); err != nil {
-			errs = append(errs, formschema.FieldError{Message: err.Error()})
-		}
+		errs = newRefusals(kind, cfg)
 	}
 	return cfg, enabled, errs
+}
+
+// newRefusals is kind.New's refusal of cfg as field errors: a
+// *formschema.RefusedError's own fields, any other error at the entry.
+func newRefusals(kind *AdapterKind, cfg Config) []formschema.FieldError {
+	_, err := kind.New(cfg, mediasource.Deps{})
+	if r, ok := errors.AsType[*formschema.RefusedError](err); ok {
+		return r.Fields
+	}
+	if err != nil {
+		return []formschema.FieldError{{Message: errtext.Line(err)}}
+	}
+	return nil
 }
 
 // splitEntry parts a mapping entry into its envelope values, by key, and the

@@ -7,11 +7,11 @@ package scan
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -130,7 +130,7 @@ func (s *Scanner) Run(ctx context.Context) error {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
-		return errors.New("scan: Run called twice")
+		return errtext.New("scan: Run called twice")
 	}
 	s.running = true
 	changed, unsub := s.set.Subscribe()

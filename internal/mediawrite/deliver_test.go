@@ -179,6 +179,9 @@ func TestLeftoverStageReplacedOnDeliver(t *testing.T) {
 		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "leftover stage") {
 			t.Errorf("WARN logs = %q, want one naming the leftover stage", warns)
 		}
+		if text := logs.text(); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {
+			t.Errorf("logs %q, want the leftover stage named by instance %d alone", text, l.inst)
+		}
 		if rows := history(t, l.store, l.key); len(rows) != 1 || !rows[0].Delivered {
 			t.Errorf("history = %+v, want the one attempt delivered", rows)
 		}

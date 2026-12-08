@@ -5,9 +5,10 @@
 package arr
 
 import (
-	"errors"
 	"net/url"
+	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
@@ -34,20 +35,39 @@ func Schema(app string) formschema.Schema {
 	}}
 }
 
-var errBadPublicURL = errors.New("public_url must be an absolute http or https URL with a host and no query or fragment")
+var (
+	errBadURL       = errtext.New("url must be an absolute http or https URL with a host and no user name or password, query or fragment")
+	errBadKey       = errtext.New("api_key must hold only letters, digits, '.', '_' and '-'")
+	errBadPublicURL = errtext.New("public_url must be an absolute http or https URL with a host and no user name or password, query or fragment")
+)
+
+// keyAlphabet is every byte arrapi's client accepts in a key.
+const keyAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
 
 // ReadValues reads an entry decoded by Schema, whose Required fields refuse
-// an absent or empty url and api_key. It refuses a public_url that is not
-// an absolute http or https URL with a host and no query or fragment,
-// naming the rule and never the value; url is the arrapi client's to check,
-// whose refusals name no URL or key either.
+// an absent or empty url and api_key. It refuses a url or public_url that
+// plainHTTP refuses or that carries user information, and a key outside
+// keyAlphabet, each with a sentence naming the field and never the value.
 func ReadValues(vals formschema.Values) (Values, error) {
 	v := Values{URL: vals.String("url"), APIKey: vals.Secret("api_key"), PublicURL: vals.String("public_url")}
-	if v.PublicURL != "" {
-		u, err := url.Parse(v.PublicURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-			return Values{}, errBadPublicURL
-		}
+	if u, ok := plainHTTP(v.URL); !ok || u.User != nil {
+		return Values{}, errBadURL
+	}
+	if strings.ContainsFunc(v.APIKey, func(r rune) bool { return !strings.ContainsRune(keyAlphabet, r) }) {
+		return Values{}, errBadKey
+	}
+	if u, ok := plainHTTP(v.PublicURL); v.PublicURL != "" && (!ok || u.User != nil) {
+		return Values{}, errBadPublicURL
 	}
 	return v, nil
+}
+
+// plainHTTP parses raw when it is an absolute http or https URL with a host
+// and no query or fragment.
+func plainHTTP(raw string) (*url.URL, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(raw, "?#") {
+		return nil, false
+	}
+	return u, true
 }

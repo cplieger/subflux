@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/arrapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -45,7 +46,7 @@ type cursor struct {
 	seen  []int64
 }
 
-var errCursorVersion = errors.New("the change cursor is from another version")
+var errCursorVersion = errtext.New("the change cursor is from another version")
 
 func (c cursor) encode() mediasource.Cursor {
 	b := binary.AppendVarint([]byte{cursorVersion}, c.since.UnixMilli())

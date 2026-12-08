@@ -2,18 +2,17 @@ package statedb
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
 
 // ErrNotLockable is SetLock's refusal: an unknown or ownerless instance, a
 // pair none of its items configures, or locking a pair none can serve.
-var ErrNotLockable = errors.New("statedb: nothing to lock")
+var ErrNotLockable = errtext.New("statedb: nothing to lock")
 
 // CoverageRow is how one configured pair of an item is covered, whether
 // the user locked it, and the wire spelling of the last automatic run's
@@ -101,14 +100,14 @@ func (s *Store) lockable(r *bolttable.ReadTx, a *activation, inst InstanceID, ta
 		return nil, err
 	}
 	if !found || row.Owner == "" {
-		return nil, fmt.Errorf("%w: instance %d is unknown", ErrNotLockable, inst)
+		return nil, errtext.Errorf("%w: instance %d is unknown", ErrNotLockable, inst)
 	}
 	keys, err := s.configuring(r, a, &row, tag, v)
 	if err != nil {
 		return nil, err
 	}
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("%w: instance %d configures no %s %d", ErrNotLockable, inst, tag, v)
+		return nil, errtext.Errorf("%w: instance %d configures no %s %d", ErrNotLockable, inst, errtext.Own(tag.String()), v)
 	}
 	if !locking {
 		return keys, nil
@@ -118,7 +117,7 @@ func (s *Store) lockable(r *bolttable.ReadTx, a *activation, inst InstanceID, ta
 		return nil, err
 	}
 	if !judge(a.policy, tag, v, ev).servable {
-		return nil, fmt.Errorf("%w: nothing of instance %d serves %s %d", ErrNotLockable, inst, tag, v)
+		return nil, errtext.Errorf("%w: nothing of instance %d serves %s %d", ErrNotLockable, inst, errtext.Own(tag.String()), v)
 	}
 	return keys, nil
 }
@@ -150,7 +149,7 @@ func (s *Store) configuring(r *bolttable.ReadTx, a *activation, inst *instanceRo
 // empty refusal, is refused, writing nothing.
 func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.Tag, v language.Variant, refusal string) error {
 	if refusal == "" {
-		return errors.New("statedb: note refusal: an empty refusal")
+		return errtext.New("statedb: note refusal: an empty refusal")
 	}
 	return s.write(ctx, "note refusal", s.db.Update, func(tx *bolttable.Tx) error {
 		row, found, err := s.t.instances.Get(tx.Read(), inst)
@@ -158,7 +157,7 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 			return err
 		}
 		if !found || row.Owner == "" {
-			return fmt.Errorf("statedb: note refusal: instance %d is unknown", inst)
+			return errtext.Errorf("statedb: note refusal: instance %d is unknown", inst)
 		}
 		for _, x := range row.Items {
 			if err := s.setRefusal(tx, x.k, tag, v, refusal); err != nil {

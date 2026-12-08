@@ -121,8 +121,8 @@ func TestRootAgreesWithItems(t *testing.T) {
 func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, err := first(adapter(t, arrtest.Load(t, "../sonarr/testdata/v5-api-v5"), "")).Probe(t.Context())
-		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "Radarr") || !strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Probe of a Sonarr = %v, want protocol naming Sonarr and Radarr", err)
+		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "not Radarr") || strings.Contains(err.Error(), "Sonarr") {
+			t.Errorf("Probe of a Sonarr = %v, want protocol naming Radarr and not the server's own app name", err)
 		}
 	})
 }
@@ -136,8 +136,8 @@ func TestProbeIsInfo(t *testing.T) {
 				t.Fatalf("Probe = %v", err)
 			}
 		}
-		if n := strings.Count(l.String(), "source server version"); n != 1 || !strings.Contains(l.String(), srv.Version()) {
-			t.Errorf("two Pings logged %d version lines in %q, want one naming %s", n, l.String(), srv.Version())
+		if n := strings.Count(l.String(), "source server version changed"); n != 1 || !strings.Contains(l.String(), "api=") || strings.Contains(l.String(), srv.Version()) {
+			t.Errorf("two Pings logged %d version lines in %q, want one naming the API and not version %s", n, l.String(), srv.Version())
 		}
 	})
 }
@@ -267,9 +267,8 @@ func TestAudioTracksFromList(t *testing.T) {
 func TestRootLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for publicURL, want := range map[string]string{
-			"":                                 base + "/movie/8392",
-			"https://movies.example":           "https://movies.example/movie/8392",
-			"https://user:pass@movies.example": "https://movies.example/movie/8392",
+			"":                       base + "/movie/8392",
+			"https://movies.example": "https://movies.example/movie/8392",
 		} {
 			r, _, ok, err := first(adapter(t, arrtest.Load(t, dir), publicURL)).Root(t.Context(), ref(totoro))
 			if err != nil || !ok || r.Link != want {

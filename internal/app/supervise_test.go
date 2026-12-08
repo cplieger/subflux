@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // waitBudget bounds every wait in these tests; a supervisor that misses a
@@ -183,7 +184,7 @@ func TestSuperviseFirstCause(t *testing.T) {
 	})
 	t.Run("stop_error", func(t *testing.T) {
 		j := &journal{}
-		boom, grace := errors.New("listener gone"), errors.New("grace expired")
+		boom, grace := errtext.New("listener gone"), errtext.New("grace expired")
 		sv := base(j)
 		sv.producers = []component{{
 			name: "http server",

@@ -1,12 +1,11 @@
 package search
 
 import (
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/rank"
@@ -175,24 +174,24 @@ func targetFit(key string, v *yaml.Node, targets []language.Target, seen map[lan
 }
 
 // errConfig is New's refusal of a Config no ParseConfig returns.
-var errConfig = errors.New("search: config out of bounds")
+var errConfig = errtext.New("search: config out of bounds")
 
 // check repeats ParseConfig's refusals on a Config built some other way.
 func (c *Config) check(p language.Policy) error {
 	if !validFit(c.MinFit) {
-		return fmt.Errorf("%w: min_fit %d", errConfig, c.MinFit)
+		return errtext.Errorf("%w: min_fit %d", errConfig, c.MinFit)
 	}
 	targets := p.Targets()
 	for tag, fit := range c.TargetMinFit {
 		if !slices.ContainsFunc(targets, func(t language.Target) bool { return t.Tag == tag }) || !validFit(fit) {
-			return fmt.Errorf("%w: min_fit_by_target %s %d", errConfig, tag, fit)
+			return errtext.Errorf("%w: min_fit_by_target %s %d", errConfig, errtext.Own(tag.String()), fit)
 		}
 	}
 	if c.UpgradeWindowDays < 0 || c.UpgradeWindowDays > maxUpgradeWindowDays {
-		return fmt.Errorf("%w: upgrade_window_days %d", errConfig, c.UpgradeWindowDays)
+		return errtext.Errorf("%w: upgrade_window_days %d", errConfig, c.UpgradeWindowDays)
 	}
 	if c.ScanDelay < minScanDelay || c.ScanDelay > maxScanDelay {
-		return fmt.Errorf("%w: scan_delay %s", errConfig, c.ScanDelay)
+		return errtext.Errorf("%w: scan_delay %s", errConfig, errtext.Own(c.ScanDelay.String()))
 	}
 	return nil
 }

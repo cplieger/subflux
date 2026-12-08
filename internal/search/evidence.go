@@ -2,10 +2,10 @@ package search
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -48,7 +48,7 @@ func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, pic
 		return nil
 	}
 	if err := e.deps.Store.PutNoResults(ctx, rows); err != nil {
-		return fmt.Errorf("search: book instance %d's no-result evidence: %w", r.inst.ID, err)
+		return errtext.Errorf("search: book instance %d's no-result evidence: %w", r.inst.ID, err)
 	}
 	return nil
 }

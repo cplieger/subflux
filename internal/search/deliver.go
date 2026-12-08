@@ -2,8 +2,8 @@ package search
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -22,10 +22,10 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 		d.Supersedes = t.r.supersedes(t.want.pair)
 	}
 	if _, err := e.deliverTo(ctx, d); err != nil {
-		return fmt.Errorf("search: deliver instance %d's %s: %w", row.Inst, t.want.target, err)
+		return errtext.Errorf("search: deliver instance %d's %s: %w", row.Inst, errtext.Own(t.want.target.String()), err)
 	}
 	e.log.Info("search: delivered", "instance", row.Inst, "target", t.want.target, "provider", row.Provenance.Provider,
-		"release", c.Release, "fit", j.fit, "verdict", a.Outcome.Verdict, "manual", t.manual)
+		"fit", j.fit, "verdict", a.Outcome.Verdict, "manual", t.manual)
 	return nil
 }
 

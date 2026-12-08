@@ -23,9 +23,11 @@ import (
 	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/subtitleext"
@@ -143,12 +145,12 @@ func (a *adapter) lookup(q *provider.Query) (body map[string]any, cacheKey strin
 		body["tvdb"] = map[string]any{"id": q.External.TVDB, "season": q.Numbering.Season}
 		return body, keyenc.Join("tvdb", strconv.FormatUint(q.External.TVDB, 10), strconv.Itoa(q.Numbering.Season)), nil
 	case q.Kind == media.Episode:
-		return nil, "", &provider.Skipped{Cause: "no TVDB id"}
+		return nil, "", &provider.Skipped{Cause: errtext.Say("no TVDB id")}
 	case q.External.IMDb != 0:
 		body["imdb"] = map[string]any{"id": q.External.IMDb}
 		return body, keyenc.Join("imdb", strconv.FormatUint(q.External.IMDb, 10)), nil
 	}
-	return nil, "", &provider.Skipped{Cause: "no IMDb id"}
+	return nil, "", &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 }
 
 // torrentIDs are the lookup's torrents, the first maxTorrents of them.
@@ -192,7 +194,8 @@ func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag,
 	pace := rate.NewLimiter(rate.Every(listInterval), 1)
 	for _, id := range ids {
 		g.Go(func() error {
-			got, err := a.list(gctx, pace, id, want, titles)
+			var got []provider.Candidate
+			err := panicguard.Run(slog.Default(), "hdbits: reading a subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, id, want, titles); return err })
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -321,22 +324,33 @@ func (a *adapter) Test(ctx context.Context) error {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id := ref.Token()
 	if n, err := strconv.ParseUint(id, 10, 31); err != nil || n == 0 || strconv.FormatUint(n, 10) != id {
-		return nil, provider.Fail(provider.Permanent, "the token is not a subtitle id")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the token is not a subtitle id"))
 	}
 	if b, ok := a.downloads.get(id); ok {
 		return b, nil
 	}
-	v, err, _ := a.fetches.Do(id, func() (any, error) {
+	v, err, _ := a.fetches.Do(id, recovered(func() ([]byte, error) {
 		if b, ok := a.downloads.get(id); ok {
 			return b, nil
 		}
 		return a.download(ctx, id)
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}
 	b, _ := v.([]byte)
 	return b, nil
+}
+
+// recovered is fetch as a singleflight call run under panicguard:
+// singleflight keeps a panic's value, and a stack with its argument words,
+// in the error and in the panic it hands every waiter.
+func recovered(fetch func() ([]byte, error)) func() (any, error) {
+	return func() (any, error) {
+		var b []byte
+		err := panicguard.Run(slog.Default(), "hdbits: a download panicked", func() (err error) { b, err = fetch(); return err })
+		return b, err
+	}
 }
 
 func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {
@@ -358,7 +372,7 @@ func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "HDBits answered an empty download")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("HDBits answered an empty download"))
 	}
 	a.downloads.put(id, b, func() {
 		slog.Warn("hdbits: a download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
@@ -374,25 +388,25 @@ func downloadVerdict(b []byte) error {
 		return nil
 	}
 	var v struct {
-		Status  *int   `json:"status"`
-		Message string `json:"message"`
+		Status *int `json:"status"`
 	}
 	if json.Unmarshal(b, &v) != nil || v.Status == nil {
 		return nil
 	}
-	return verdict(*v.Status, v.Message)
+	return verdict(*v.Status)
 }
 
 // verdict is one API status: nil for success, Auth for a refused account,
-// Permanent otherwise.
-func verdict(status int, message string) error {
+// Permanent otherwise. It names the status and not the answer's message,
+// HDBits' own wording.
+func verdict(status int) error {
 	switch status {
 	case statusSuccess:
 		return nil
 	case statusAuthDataMissing, statusAuthFailed:
-		return provider.Fail(provider.Auth, "HDBits refused the username and passkey (status "+strconv.Itoa(status)+": "+message+")")
+		return provider.Fail(provider.Auth, errtext.Say("HDBits refused the username and passkey (status %d)", status))
 	}
-	return provider.Fail(provider.Permanent, "HDBits answered status "+strconv.Itoa(status)+": "+message)
+	return provider.Fail(provider.Permanent, errtext.Say("HDBits answered status %d", status))
 }
 
 // post sends one API call; HDBits answers 200 with its verdict in status,
@@ -417,17 +431,16 @@ func (a *adapter) post(ctx context.Context, endpoint string, body map[string]any
 		return err
 	}
 	var status struct {
-		Status  *int   `json:"status"`
-		Message string `json:"message"`
+		Status *int `json:"status"`
 	}
 	if err := json.Unmarshal(answer, &status); err != nil || status.Status == nil {
-		return provider.Fail(provider.Permanent, "HDBits answered no status")
+		return provider.Fail(provider.Permanent, errtext.Say("HDBits answered no status"))
 	}
-	if err := verdict(*status.Status, status.Message); err != nil {
+	if err := verdict(*status.Status); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(answer, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode HDBits answer: "+err.Error())
+		return provider.Fail(provider.Permanent, errtext.Say("decode HDBits answer: %w", err))
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"go.yaml.in/yaml/v4"
@@ -98,7 +99,7 @@ func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.F
 	cfg.Values = vals
 	if len(errs) == 0 {
 		if _, err := kind.New(cfg, Deps{}); err != nil {
-			errs = append(errs, formschema.FieldError{Message: err.Error()})
+			errs = append(errs, formschema.FieldError{Message: errtext.Line(err)})
 		}
 	}
 	return cfg, enabled, errs

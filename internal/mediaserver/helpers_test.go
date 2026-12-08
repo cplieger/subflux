@@ -2,11 +2,11 @@ package mediaserver_test
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sync"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -72,7 +72,7 @@ func (f *fake) calls() []string {
 	return slices.Clone(f.refreshed)
 }
 
-var errBadURL = errors.New("the url must be an absolute http or https URL")
+var errBadURL = errtext.New("the url must be an absolute http or https URL")
 
 // fakeKind answers adapters[cfg.ID] from New, refusing a url of "bad".
 func fakeKind(adapters map[string]*fake) mediaserver.AdapterKind {

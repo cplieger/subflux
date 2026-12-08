@@ -133,7 +133,8 @@ func TestRootReadOnNewerBuild(t *testing.T) {
 	})
 }
 
-// TestLogNamesSource: the adapter's own lines carry its source id.
+// TestLogNamesSource: the adapter's own lines carry its source id, and the
+// version line its API generation, never the server's version text.
 func TestLogNamesSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
@@ -141,8 +142,8 @@ func TestLogNamesSource(t *testing.T) {
 		if _, err := a.Probe(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := l.String(); !oneLine(got, "level=INFO", "source server version", "source=sonarr", "version="+srv.Version()) {
-			t.Errorf("the probe logged %q, want one INFO naming the source and its version", got)
+		if got := l.String(); !oneLine(got, "level=INFO", "source server version changed", "source=sonarr", "api=v5") || strings.Contains(got, srv.Version()) {
+			t.Errorf("the probe logged %q, want one INFO naming the source and its API generation, not its version", got)
 		}
 	})
 }

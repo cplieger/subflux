@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -13,7 +14,7 @@ import (
 // cancelled or cut pass, a job that could not be recorded, a source the Set
 // no longer holds or whose first probe has not ended. It leaves
 // source:<id> as it was.
-var errNoVerdict = errors.New("scan: the tick reached no verdict")
+var errNoVerdict = errtext.New("scan: the tick reached no verdict")
 
 // reconcileSource sets source:<id> after a tick: raised while the tick ended
 // on a *SourceError other than Expired, while the latest whole pass failed
@@ -65,14 +66,15 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 // sourceWords is source:<id>'s one line: the source, the cause in words and
 // the failing request, or a refusal's own line.
 func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
+	id := errtext.Own(string(src))
 	if ae, ok := errors.AsType[*mediasource.AliasedPathError](se); ok {
-		return string(src) + " reports " + ae.Path + " under " + ae.To + ", which a mapping already serves: map that folder too or remove the overlap"
+		return errtext.Say("%s reports a file under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap", id, ae.Mapping).String()
 	}
 	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
-		return ue.Text
+		return ue.Text.String()
 	}
 	if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); ok {
-		return string(src) + " lists " + ae.Title + " in another episode order, and its aired order cannot be read now: " + ae.Err.Error()
+		return errtext.Say("%s lists root %s in another episode order, and its aired order cannot be read now: %w", id, ae.Root.Shown(), ae.Err).String()
 	}
 	var words string
 	switch se.Cause {
@@ -90,7 +92,7 @@ func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 		line += "; failing request: " + se.Op
 	}
 	if se.Err != nil {
-		line += ": " + se.Err.Error()
+		line += ": " + errtext.Line(se.Err)
 	}
 	return line
 }

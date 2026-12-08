@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -65,7 +66,7 @@ func (a *adapter) login(ctx context.Context) (session, error) {
 		return session{}, err
 	}
 	if r.Token == "" {
-		return session{}, provider.Fail(provider.Permanent, "OpenSubtitles answered a login with no token")
+		return session{}, provider.Fail(provider.Permanent, errtext.Say("OpenSubtitles answered a login with no token"))
 	}
 	host := apiHost
 	if r.BaseURL == vipHost {

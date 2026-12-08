@@ -437,7 +437,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 					t.Errorf("at %v active %v; want %v", rp.at.Sub(start), rp.active, want)
 				}
 			}
-			want := "AnimeTosho's anime map has not refreshed since 2000-01-01T00:00:00Z: https://github.com/cplieger/animap/releases/latest answered HTTP 502"
+			want := "AnimeTosho's anime map has not refreshed since 2000-01-01T00:00:00Z: HTTP 502"
 			if last := l.last(); last.text != want {
 				t.Errorf("text %q; want %q", last.text, want)
 			}
@@ -503,7 +503,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 			l := &reportLog{}
 			animetosho.NewEntry(r.m).Data(l.add)
 			r.search(t, episodeQuery(t, series, 1, 1))
-			want := "AnimeTosho's anime map could not be downloaded: https://github.com/cplieger/animap/releases/latest answered HTTP 502"
+			want := "AnimeTosho's anime map could not be downloaded: HTTP 502"
 			if last := l.last(); !last.active || last.text != want {
 				t.Errorf("last report %+v; want active %q", last, want)
 			}

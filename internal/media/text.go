@@ -1,8 +1,7 @@
 package media
 
 import (
-	"errors"
-	"fmt"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 var (
@@ -10,7 +9,7 @@ var (
 	schemeNames = [...]string{None: "none", TVDB: "tvdb", TMDB: "tmdb", IMDb: "imdb"}
 )
 
-var errZeroKey = errors.New("media: the zero key has no text")
+var errZeroKey = errtext.New("media: the zero key has no text")
 
 // MarshalText is String; the zero Key, which UnmarshalText would refuse, is
 // an error rather than "".
@@ -65,7 +64,7 @@ func (s *Scheme) UnmarshalText(b []byte) error {
 
 func marshalName[E ~uint8](names []string, what string, v, first E) ([]byte, error) {
 	if v < first || int(v) >= len(names) {
-		return nil, fmt.Errorf("media: invalid %s %d", what, v)
+		return nil, errtext.Errorf("media: invalid %s %d", errtext.Own(what), uint8(v))
 	}
 	return []byte(names[v]), nil
 }
@@ -77,5 +76,5 @@ func unmarshalName[E ~uint8](names []string, what string, b []byte, v *E, first 
 			return nil
 		}
 	}
-	return fmt.Errorf("media: unknown %s", what)
+	return errtext.Errorf("media: unknown %s", errtext.Own(what))
 }

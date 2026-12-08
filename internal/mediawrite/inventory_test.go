@@ -293,6 +293,9 @@ func TestListKeepsRecordOnReadError(t *testing.T) {
 	if warns := logs.messages(slog.LevelWarn); len(warns) != 2 {
 		t.Errorf("WARN logs %q, want one per file that could not be read", warns)
 	}
+	if text := logs.text(); strings.Count(text, fmt.Sprintf("instance=%d", insts[0])) != 2 || strings.Contains(text, " name=") || strings.Contains(text, " dir=") {
+		t.Errorf("logs %q, want both unread files named by instance %d alone", text, insts[0])
+	}
 }
 
 func TestListOmitsFileGoneAtRead(t *testing.T) {

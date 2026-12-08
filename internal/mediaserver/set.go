@@ -3,14 +3,16 @@ package mediaserver
 import (
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -55,8 +57,9 @@ var errClosed error = closedError{}
 
 type closedError struct{}
 
-func (closedError) Error() string     { return "mediaserver: server set closed" }
-func (closedError) IsTransient() bool { return true }
+func (e closedError) Error() string    { return e.Said().String() }
+func (closedError) Said() errtext.Said { return errtext.Say("mediaserver: server set closed") }
+func (closedError) IsTransient() bool  { return true }
 
 // NewSet builds each entry's adapter over deps. An unknown type or a
 // duplicate id is a programming fault, since ParseConfigs refused both. An
@@ -65,23 +68,23 @@ func (closedError) IsTransient() bool { return true }
 // alert cleared, since nothing has failed in this Set yet.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store) (*Set, error) {
 	if alerts == nil {
-		return nil, errors.New("mediaserver: NewSet needs a status store")
+		return nil, errtext.New("mediaserver: NewSet needs a status store")
 	}
 	s := &Set{alerts: alerts, byID: make(map[string]*server, len(cfgs)), closing: make(chan struct{}), done: make(chan struct{})}
 	for _, cfg := range cfgs {
 		k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 		if k < 0 {
-			return nil, fmt.Errorf("mediaserver: server %s: unknown type %q", cfg.ID, cfg.Type)
+			return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
-			return nil, fmt.Errorf("mediaserver: server %s is configured twice", cfg.ID)
+			return nil, errtext.Errorf("mediaserver: server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		srv := &server{m: serverMapper(&cfg)}
 		srv.adapter, srv.newErr = kinds[k].New(cfg, deps)
 		if srv.newErr != nil {
 			srv.adapter = nil
-			alerts.Reconcile(status.MediaServerAlert(cfg.ID), true, "media server "+cfg.ID+" could not be set up: "+srv.newErr.Error())
+			alerts.Reconcile(status.MediaServerAlert(cfg.ID), true, "media server "+cfg.ID+" could not be set up: "+errtext.Line(srv.newErr))
 		} else {
 			alerts.Reconcile(status.MediaServerAlert(cfg.ID), false, "")
 		}
@@ -113,9 +116,9 @@ func (s *Set) lookup(id string) (*server, error) {
 	srv, ok := s.byID[id]
 	switch {
 	case !ok:
-		return nil, fmt.Errorf("mediaserver: unknown server %q", id)
+		return nil, errtext.Errorf("mediaserver: server %s is not configured", errtext.Own(id))
 	case srv.newErr != nil:
-		return nil, fmt.Errorf("mediaserver: server %s is unavailable: %w", id, srv.newErr)
+		return nil, errtext.Errorf("mediaserver: server %s is unavailable: %w", errtext.Own(id), srv.newErr)
 	}
 	return srv, nil
 }
@@ -133,7 +136,7 @@ func (s *Set) Refresh(ctx context.Context, videoPath string, servers []string) [
 			out[i] = Result{Server: id}
 			srv, err := s.lookup(id)
 			if err == nil {
-				err = srv.refresh(ctx, videoPath)
+				err = srv.refresh(ctx, id, videoPath)
 				s.report(ctx, id, err)
 			}
 			out[i].Err, out[i].Transient = err, transient(ctx, err)
@@ -150,7 +153,7 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 	if err != nil {
 		return err
 	}
-	err = srv.adapter.Ping(ctx)
+	err = guard(server, func() error { return srv.adapter.Ping(ctx) })
 	s.report(ctx, server, err)
 	return err
 }
@@ -161,20 +164,20 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps, cfg Config) error {
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return fmt.Errorf("mediaserver: server %s: unknown type %q", cfg.ID, cfg.Type)
+		return errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
 	}
 	ad, err := kinds[k].New(cfg, deps)
 	if err != nil {
-		return fmt.Errorf("mediaserver: server %s: %w", cfg.ID, err)
+		return errtext.Errorf("mediaserver: server %s: %w", errtext.Own(cfg.ID), err)
 	}
 	pctx, cancel := context.WithTimeout(ctx, pingBudget)
 	defer cancel()
-	return errors.Join(ad.Ping(pctx), ad.Shutdown(ctx))
+	return errors.Join(guard(cfg.ID, func() error { return ad.Ping(pctx) }), guard(cfg.ID, func() error { return ad.Shutdown(ctx) }))
 }
 
 // Labels asks every configured server in parallel, each under 5 s, how it
 // labels videoPath's subtitles, in entry order. A server's failure is its
-// ServerLabels.Err, so Labels fails only when ctx ends. Every string is
+// ServerLabels.Err, as its errtext line, so Labels fails only when ctx ends. Every string is
 // sanitised to one line of at most 512 bytes, whatever the server answered.
 func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, error) {
 	out := make([]ServerLabels, len(s.ids))
@@ -184,7 +187,7 @@ func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, err
 			out[i] = ServerLabels{Server: id}
 			labels, err := s.labelsOf(ctx, id, videoPath)
 			if err != nil {
-				out[i].Err = bound(err.Error())
+				out[i].Err = bound(errtext.Line(err))
 				return
 			}
 			for j := range labels {
@@ -208,13 +211,14 @@ func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ([]Label, erro
 	}
 	p, err := srv.m.Map(videoPath)
 	if err != nil {
-		return nil, fmt.Errorf("the video path %w", err)
+		return nil, errtext.Errorf("the video path %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, labelsTimeout)
 	defer cancel()
-	labels, err := srv.adapter.Labels(ctx, p)
+	var labels []Label
+	err = guard(id, func() (err error) { labels, err = srv.adapter.Labels(ctx, p); return err })
 	if err != nil {
-		return nil, fmt.Errorf("reading the labels: %w", err)
+		return nil, errtext.Errorf("reading the labels: %w", err)
 	}
 	return labels, nil
 }
@@ -243,8 +247,8 @@ func (s *Set) shutAdapters(ctx context.Context) {
 	for i, id := range s.ids {
 		if ad := s.byID[id].adapter; ad != nil {
 			wg.Go(func() {
-				if err := ad.Shutdown(ctx); err != nil {
-					errs[i] = fmt.Errorf("mediaserver: server %s: %w", id, err)
+				if err := guard(id, func() error { return ad.Shutdown(ctx) }); err != nil {
+					errs[i] = errtext.Errorf("mediaserver: server %s: %w", errtext.Own(id), err)
 				}
 			})
 		}
@@ -254,15 +258,20 @@ func (s *Set) shutAdapters(ctx context.Context) {
 	close(s.done)
 }
 
-func (srv *server) refresh(ctx context.Context, videoPath string) error {
+func (srv *server) refresh(ctx context.Context, id, videoPath string) error {
 	p, err := srv.m.Map(videoPath)
 	if err != nil {
-		return fmt.Errorf("the video path %w", err)
+		return errtext.Errorf("the video path %w", err)
 	}
-	if err := srv.adapter.Refresh(ctx, p); err != nil {
-		return fmt.Errorf("refreshing the video: %w", err)
+	if err := guard(id, func() error { return srv.adapter.Refresh(ctx, p) }); err != nil {
+		return errtext.Errorf("refreshing the video: %w", err)
 	}
 	return nil
+}
+
+// guard runs call, one call on server id's adapter, under panicguard.
+func guard(id string, call func() error) error {
+	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
 }
 
 // report raises or clears the server's alert by err, unless the caller
@@ -273,7 +282,7 @@ func (s *Set) report(ctx context.Context, id string, err error) {
 	}
 	text := ""
 	if err != nil {
-		text = "media server " + id + " failed: " + err.Error()
+		text = "media server " + id + " failed: " + errtext.Line(err)
 	}
 	s.alerts.Reconcile(status.MediaServerAlert(id), err != nil, text)
 }

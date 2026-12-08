@@ -2,7 +2,9 @@ package syncsched_test
 
 import (
 	"errors"
+	"log/slog"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -360,4 +362,23 @@ func TestProposalBounds(t *testing.T) {
 		}
 		r.wait(t, job.ID)
 	})
+}
+
+// TestFailedSyncLogHoldsNoChildText pins that a pass whose ffmpeg child
+// fails logs the call and its exit status, never the child's stderr.
+func TestFailedSyncLogHoldsNoChildText(t *testing.T) {
+	video := episode(22, 60)
+	var logs logBuffer
+	r := newRig(t, withDeps(func(d *syncsched.Deps) { d.Logger = slog.New(slog.NewTextHandler(&logs, nil)) }))
+	withReference(t, nil, track{codec: "hdmv_pgs_subtitle", lang: "jpn", index: 2})
+	ffmpegtest.UseFor(t, ffmpegtest.PCM, "fail")
+	f := r.subtitle(t, "Show S01E01.en.srt", srt(video))
+	job := r.propose(t, f, timing.Audio)
+	if job.Outcome != status.Failed {
+		t.Errorf("job %+v, want Failed", job)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "sync failed") || !strings.Contains(out, "exit status 1") || strings.Contains(out, "boom") {
+		t.Errorf("logs %q, want the failed sync with its exit status and no stderr", out)
+	}
 }

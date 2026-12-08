@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/ssrf"
 	"github.com/cplieger/subflux/internal/buildinfo"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 )
 
@@ -106,7 +107,7 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 		if req.Body != nil {
 			_ = req.Body.Close()
 		}
-		return nil, &Failure{Kind: Permanent, Host: host, Msg: "not one of the provider's hosts"}
+		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
 	}
 	ctx := req.Context()
 	req = req.Clone(ctx)
@@ -145,7 +146,7 @@ func (p *pinned) admitException(req *http.Request, sent *atomic.Int64) error {
 	return nil
 }
 
-const spentMsg = "the call already sent its 4 requests"
+var spentMsg = errtext.Say("the call already sent its 4 requests")
 
 func spentFailure(host string) *Failure {
 	return &Failure{Kind: Permanent, Host: host, Msg: spentMsg, spent: true}
@@ -237,13 +238,13 @@ func (c Client) once(req *http.Request, follow bool) (*http.Response, error) {
 		return resp, nil
 	case !follow && resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != http.StatusNotModified:
 		httpclient.DrainClose(resp.Body)
-		return nil, &Failure{Kind: Permanent, Host: host, Status: resp.StatusCode, Msg: "answered a redirect, which this provider never sends"}
+		return nil, &Failure{Kind: Permanent, Host: host, Status: resp.StatusCode, Msg: errtext.Say("answered a redirect, which this provider never sends")}
 	case resp.StatusCode == http.StatusNotModified:
 		if req.Header.Get("If-None-Match") != "" || req.Header.Get("If-Modified-Since") != "" {
 			return resp, nil
 		}
 		httpclient.DrainClose(resp.Body)
-		return nil, &Failure{Kind: Permanent, Host: resp.Request.URL.Hostname(), Status: resp.StatusCode, Msg: "unsolicited 304"}
+		return nil, &Failure{Kind: Permanent, Host: resp.Request.URL.Hostname(), Status: resp.StatusCode, Msg: errtext.Say("unsolicited 304")}
 	}
 	if c.exception {
 		switch resp.StatusCode {
@@ -262,7 +263,7 @@ func (c Client) once(req *http.Request, follow bool) (*http.Response, error) {
 // hour, or longer when Retry-After says so.
 func exceptionBackoff(resp *http.Response, host string) *Failure {
 	return &Failure{
-		Kind: RateLimited, Host: host, Status: resp.StatusCode, Msg: http.StatusText(resp.StatusCode),
+		Kind: RateLimited, Host: host, Status: resp.StatusCode, Msg: statusText(resp.StatusCode),
 		RetryAfter: max(httpclient.ParseRetryAfterResponse(resp), exceptionPause), Whole: true,
 	}
 }

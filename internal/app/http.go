@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -122,7 +123,7 @@ func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops) compon
 				return nil
 			}
 			if err := srv.Shutdown(ctx); err != nil {
-				return fmt.Errorf("shutdown: %w", err)
+				return errtext.Errorf("shutdown: %w", err)
 			}
 			return nil
 		},
@@ -156,11 +157,12 @@ func OpsAddr(value string) string { return httpserver.ListenAddr(value, defaultO
 
 // ProbeHealth is the health subcommand: it GETs /healthz on addr, the ops
 // listener's address, over loopback and exits 0 on a 2xx answer, 1
-// otherwise, writing the failure to stderr.
+// otherwise, writing the failure to stderr. A refused addr is named by its
+// setting alone: the library's error quotes the value.
 func ProbeHealth(addr string) {
 	u, err := probe.LocalURL(addr, "/healthz")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "health: %s %q: %v\n", OpsAddrSetting, addr, err)
+		fmt.Fprintf(os.Stderr, "health: %s is not a listen address\n", OpsAddrSetting)
 		os.Exit(1)
 	}
 	probe.Run(healthProbeTimeout, u)

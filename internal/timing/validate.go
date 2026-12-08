@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // The bounds of architecture contract C7.
@@ -27,7 +29,7 @@ func Validate(t Timing) error {
 	}
 	// Canonical changes a value exactly when it changes its variant.
 	if c := Canonical(t); reflect.TypeOf(c) != reflect.TypeOf(t) {
-		return fmt.Errorf("%w: %T is not canonical, use %T", ErrTimingInvalid, t, c)
+		return errtext.Errorf("%w: %s is not canonical, use %s", ErrTimingInvalid, errtext.Own(fmt.Sprintf("%T", t)), errtext.Own(fmt.Sprintf("%T", c)))
 	}
 	return nil
 }
@@ -49,20 +51,20 @@ func checkBounds(t Timing) error {
 		}
 		return checkSegments(v.Segments)
 	default:
-		return fmt.Errorf("%w: unknown variant %T", ErrTimingInvalid, t)
+		return errtext.Errorf("%w: unknown variant %s", ErrTimingInvalid, errtext.Own(fmt.Sprintf("%T", t)))
 	}
 }
 
 func checkOffset(field string, ms int64) error {
 	if ms < -maxOffsetMs || ms > maxOffsetMs {
-		return fmt.Errorf("%w: %s %d outside ±%d", ErrTimingInvalid, field, ms, maxOffsetMs)
+		return errtext.Errorf("%w: %s %d outside ±%d", ErrTimingInvalid, errtext.Own(field), ms, maxOffsetMs)
 	}
 	return nil
 }
 
 func checkScale(s float64) error {
 	if math.IsNaN(s) || s < minScale || s > maxScale {
-		return fmt.Errorf("%w: Scale %v outside [%v, %v]", ErrTimingInvalid, s, minScale, maxScale)
+		return errtext.Errorf("%w: Scale %v outside [%v, %v]", ErrTimingInvalid, s, minScale, maxScale)
 	}
 	return nil
 }
@@ -70,23 +72,23 @@ func checkScale(s float64) error {
 func checkSegments(segs []Segment) error {
 	n := len(segs)
 	if n < minSegments || n > maxSegments {
-		return fmt.Errorf("%w: %d segments outside [%d, %d]", ErrTimingInvalid, n, minSegments, maxSegments)
+		return errtext.Errorf("%w: %d segments outside [%d, %d]", ErrTimingInvalid, n, minSegments, maxSegments)
 	}
 	var from int64
 	for i, s := range segs {
 		if s.FromMs != from {
-			return fmt.Errorf("%w: segment %d starts at %d, want %d", ErrTimingInvalid, i, s.FromMs, from)
+			return errtext.Errorf("%w: segment %d starts at %d, want %d", ErrTimingInvalid, i, s.FromMs, from)
 		}
 		if s.OffsetMs < -maxOffsetMs || s.OffsetMs > maxOffsetMs {
-			return fmt.Errorf("%w: segment %d offset %d outside ±%d", ErrTimingInvalid, i, s.OffsetMs, maxOffsetMs)
+			return errtext.Errorf("%w: segment %d offset %d outside ±%d", ErrTimingInvalid, i, s.OffsetMs, maxOffsetMs)
 		}
 		if i < n-1 && (s.ToMs <= s.FromMs || s.ToMs > maxSegmentEndMs) {
-			return fmt.Errorf("%w: segment %d ends at %d, outside (%d, %d]", ErrTimingInvalid, i, s.ToMs, s.FromMs, maxSegmentEndMs)
+			return errtext.Errorf("%w: segment %d ends at %d, outside (%d, %d]", ErrTimingInvalid, i, s.ToMs, s.FromMs, maxSegmentEndMs)
 		}
 		from = s.ToMs
 	}
 	if last := segs[n-1].ToMs; last != 0 {
-		return fmt.Errorf("%w: last segment ends at %d, want 0 (open-ended)", ErrTimingInvalid, last)
+		return errtext.Errorf("%w: last segment ends at %d, want 0 (open-ended)", ErrTimingInvalid, last)
 	}
 	return nil
 }

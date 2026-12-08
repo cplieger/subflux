@@ -3,9 +3,9 @@ package statedb
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
-	"fmt"
 	"slices"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // ListCursor is a page's position in one list: "" asks for the first page,
@@ -15,7 +15,7 @@ type ListCursor string
 
 // ErrCursorInvalid refuses a cursor that does not decode to a position of
 // the list and scope it is given to.
-var ErrCursorInvalid = errors.New("statedb: cursor names no position of this list")
+var ErrCursorInvalid = errtext.New("statedb: cursor names no position of this list")
 
 // maxListLimit bounds every list page; api validates a limit first.
 const maxListLimit = 500
@@ -52,7 +52,7 @@ func (l *listScope) position(c ListCursor) ([]byte, error) {
 	}
 	b, err := base64.RawURLEncoding.DecodeString(string(c))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCursorInvalid, err)
+		return nil, errtext.Errorf("%w: %w", ErrCursorInvalid, err)
 	}
 	last, ok := bytes.CutPrefix(b, []byte{byte(l.list)})
 	if !ok || !bytes.HasPrefix(last, l.prefix) || !l.valid(last) {
@@ -100,7 +100,7 @@ func (p *page[T]) add(row T, key []byte) {
 
 func checkLimit(limit int) error {
 	if limit < 1 || limit > maxListLimit {
-		return fmt.Errorf("statedb: list limit %d is outside 1 to %d", limit, maxListLimit)
+		return errtext.Errorf("statedb: list limit %d is outside 1 to %d", limit, maxListLimit)
 	}
 	return nil
 }

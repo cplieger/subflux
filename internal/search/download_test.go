@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
@@ -238,10 +239,10 @@ func TestDownloadCausesClosed(t *testing.T) {
 		{name: "different cut", want: "different_cut", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(refusedCut) }},
 		{name: "unreadable", want: "format_unsupported", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(unreadable) }},
 		{name: "fetch gone", want: "provider_failed", outcome: status.Failed, arrange: func(_ *rig, p *scripted) {
-			p.serve("a", provider.Fail(provider.NotFound, "gone"), nil)
+			p.serve("a", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
 		}},
 		{name: "fetch refused by the funnel", want: "provider_failed", outcome: status.Failed, arrange: func(_ *rig, p *scripted) {
-			p.serve("a", &provider.Failure{Kind: provider.RateLimited, Msg: "slow", RetryAfter: time.Hour}, nil)
+			p.serve("a", &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour}, nil)
 		}},
 		{name: "root unavailable", want: "media_root_unavailable", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
 			p.onFetch = func(context.Context) error { return r.rootGoneFromHook() }
@@ -291,7 +292,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 				}
 				if c.name == "fetch refused by the funnel" {
 					first := r.downloaded(e, h, language.Standard)
-					if first.Cause != "provider_failed" {
+					if first.Cause.String() != "provider_failed" {
 						t.Fatalf("the rate-limited fetch ended %+v", first)
 					}
 					h = handleOf(t, r.candidates(e, r.seededInst(), "en"))
@@ -309,10 +310,10 @@ func TestDownloadCausesClosed(t *testing.T) {
 				} else {
 					j = r.downloaded(e, h, language.Standard)
 				}
-				if j.State != status.Done || j.Outcome != c.outcome || j.Cause != c.want {
+				if j.State != status.Done || j.Outcome != c.outcome || j.Cause.String() != c.want {
 					t.Errorf("job %+v, want %d with %q", j, c.outcome, c.want)
 				}
-				if j.Cause != "" && !slices.Contains(search.DownloadCauses, j.Cause) {
+				if j.Cause.String() != "" && !slices.Contains(search.DownloadCauses, j.Cause.String()) {
 					t.Errorf("cause %q outside DownloadCauses", j.Cause)
 				}
 			})
@@ -399,7 +400,7 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause != "settings_changed" {
+		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("a download finding the engine draining answered %+v, want Interrupted, settings_changed", j)
 		}
 	})
@@ -432,7 +433,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 				if err := stop(); !errors.Is(err, context.Canceled) {
 					t.Fatal(err)
 				}
-				if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause != "settings_changed" {
+				if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 					t.Errorf("job %+v, want Interrupted, settings_changed", j)
 				}
 				const unrecorded = "search: a drained download's attempt was not recorded"

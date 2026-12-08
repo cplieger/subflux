@@ -3,7 +3,6 @@ package provider
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // The robots.txt rules for an Exception entry, RFC 9309
@@ -257,7 +257,7 @@ func (r *Robots) host(id ProviderID, host string) *robotsHost {
 type robotsHost struct {
 	refusedUntil time.Time
 	turn         chan struct{}
-	refusal      string
+	refusal      errtext.Said
 	verdicts     []*robotsVerdict // most recently used first
 }
 
@@ -321,7 +321,7 @@ func (p *pinned) robotsGate(req *http.Request) error {
 	if !v.rules.allowed(req.URL.RequestURI()) {
 		// The path is left out: a redirect hop's is the server's, and can
 		// carry a token no redaction knows.
-		return &Failure{Kind: Permanent, Host: host, Msg: "robots.txt disallows the path"}
+		return &Failure{Kind: Permanent, Host: host, Msg: errtext.Say("robots.txt disallows the path")}
 	}
 	return nil
 }
@@ -387,9 +387,9 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict)
 // from cause or status alone: every credential reads it and each wrapper
 // redacts only its own secrets, so error text could carry another's.
 func (h *robotsHost) refuse(host string, cause httpclient.Cause, status int) error {
-	why := "robots.txt could not be read: " + cause.String()
+	why := errtext.Say("robots.txt could not be read: %s", errtext.Own(cause.String()))
 	if status != 0 {
-		why = fmt.Sprintf("robots.txt answered %d", status)
+		why = errtext.Say("robots.txt answered %d", status)
 	}
 	h.verdicts = nil
 	h.refusedUntil = time.Now().Add(robotsRetry)

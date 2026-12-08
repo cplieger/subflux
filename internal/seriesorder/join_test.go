@@ -108,8 +108,8 @@ func TestJoinUnplacedEpisodeNotOK(t *testing.T) {
 	if ev == nil || len(ev.Bound.Catalogue.Orders) != 1 || len(ev.Bound.Catalogue.Orders[0].Extra) != 1 {
 		t.Fatalf("evidence %+v, want one order whose Extra holds the deleted scenes", ev)
 	}
-	if n := r.warns("stay unidentified"); n != 1 || !strings.Contains(r.logs.String(), "episodes=2") {
-		t.Errorf("logged %d unplaced WARNs (%s), want one naming 2 episodes", n, r.logs)
+	if n := r.warns("stay unidentified"); n != 1 || !strings.Contains(r.logs.String(), "episodes=2") || strings.Contains(r.logs.String(), "order=") {
+		t.Errorf("logged %d unplaced WARNs (%s), want one naming 2 episodes and not the order Sonarr chose", n, r.logs)
 	}
 }
 
@@ -461,8 +461,8 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		if !strings.Contains(err.Error(), "1 episode is listed otherwise") {
 			t.Errorf("error %q, want the one disagreeing episode counted", err)
 		}
-		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 {
-			t.Errorf("%d disagreement WARNs, want 1", n)
+		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
+			t.Errorf("%d disagreement WARNs (%s), want 1 not naming the order Sonarr chose", n, r.logs)
 		}
 		r.unread(t, q)
 		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 {

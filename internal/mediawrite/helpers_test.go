@@ -3,15 +3,18 @@ package mediawrite_test
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -80,8 +83,9 @@ func (a *fakeAlerts) activeCount() int {
 }
 
 // fakeRoots is a configured root set a test may change; it counts its
-// reads. unknown answers it incomplete.
+// reads. unknown answers it incomplete; origins are RootOrigins' answers.
 type fakeRoots struct {
+	origins map[string][]string
 	paths   []string
 	read    int
 	mu      sync.Mutex
@@ -95,6 +99,22 @@ func (r *fakeRoots) MediaRoots(context.Context) ([]string, bool) {
 	defer r.mu.Unlock()
 	r.read++
 	return slices.Clone(r.paths), !r.unknown
+}
+
+func (r *fakeRoots) RootOrigins(path string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.origins[path]
+}
+
+// setOrigins has RootOrigins answer origins for path.
+func (r *fakeRoots) setOrigins(path string, origins ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.origins == nil {
+		r.origins = map[string][]string{}
+	}
+	r.origins[path] = origins
 }
 
 // setUnknown answers paths, incomplete while unknown.
@@ -473,4 +493,36 @@ func (l *logRecords) messages(level slog.Level) []string {
 		}
 	}
 	return out
+}
+
+// text renders every record held, one per line, as message and key=value
+// attributes.
+func (l *logRecords) text() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var b strings.Builder
+	for _, r := range l.recs {
+		b.WriteString(r.Message)
+		r.Attrs(func(a slog.Attr) bool {
+			fmt.Fprintf(&b, " %s=%s", a.Key, a.Value)
+			return true
+		})
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// logText renders every record rec holds, one per line, as message and
+// key=value attributes.
+func logText(rec *capture.Recorder) string {
+	var b strings.Builder
+	for _, r := range rec.Records() {
+		b.WriteString(r.Message)
+		r.Attrs(func(a slog.Attr) bool {
+			fmt.Fprintf(&b, " %s=%s", a.Key, a.Value)
+			return true
+		})
+		b.WriteByte('\n')
+	}
+	return b.String()
 }

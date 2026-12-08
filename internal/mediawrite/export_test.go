@@ -9,6 +9,9 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
+// RootID is how a log line or alert names the root at path.
+var RootID = rootID
+
 const (
 	ProbeInterval    = probeInterval
 	RootProbeTimeout = rootProbeTimeout
@@ -50,7 +53,7 @@ func Available(w *Writer, path string) bool {
 
 // Borrow holds the handle of video's root until release.
 func Borrow(ctx context.Context, w *Writer, video string) (*os.Root, func(), error) {
-	b, err := w.borrow(ctx, video)
+	b, err := w.borrow(ctx, &statedb.Instance{VideoPath: video})
 	if err != nil {
 		return nil, nil, err
 	}

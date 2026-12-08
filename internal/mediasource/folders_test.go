@@ -564,3 +564,31 @@ func TestOutdatedProbeAnswersPublished(t *testing.T) {
 		}
 	})
 }
+
+// RootOrigins names each source mapping a root by its path_mappings
+// position, and an unmapped source whose folders hold it as a root folder.
+func TestRootOrigins(t *testing.T) {
+	unmapped := &script{caps: allCaps, folders: folders("/tv", "/media")}
+	mapped := &script{caps: allCaps, folders: folders("/ignored")}
+	kinds := []mediasource.AdapterKind{scriptKind("unmapped", unmapped), scriptKind("mapped", mapped)}
+	cfgs := []mediasource.Config{
+		{ID: "src", Type: "unmapped"},
+		{ID: "m", Type: "mapped", PathMappings: []mediasource.PathMapping{{From: "/x", To: "/movies"}, {From: "/y", To: "/media"}}},
+	}
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	set.MediaRoots(t.Context())
+	for path, want := range map[string][]string{
+		"/media":   {"src root folder", "m path mapping 2"},
+		"/movies/": {"m path mapping 1"},
+		"/tv":      {"src root folder"},
+		"/ignored": nil,
+	} {
+		if got := set.RootOrigins(path); !slices.Equal(got, want) {
+			t.Errorf("RootOrigins(%s) = %q, want %q", path, got, want)
+		}
+	}
+}

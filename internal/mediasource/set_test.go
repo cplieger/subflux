@@ -145,31 +145,31 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 	})
 	t.Run("the third consecutive unread root fails the call", func(t *testing.T) {
 		var l lib
-		l.add(series("A"))
-		for _, id := range []string{"B", "C", "D"} {
+		l.add(series("1"))
+		for _, id := range []string{"2", "3", "4"} {
 			l.add(series(id), mediasource.Item{Native: "bad/id"})
 		}
-		l.add(series("E"))
+		l.add(series("5"))
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
 		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
-		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root D") {
-			t.Errorf("Items = %v, want the third unread root D's error", err)
+		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root 4") {
+			t.Errorf("Items = %v, want the third unread root 4's error", err)
 		}
-		if joined(w.unread) != "B,C" || joined(w.yielded) != "A" {
-			t.Errorf("unread %s yielded %s, want B,C and A", joined(w.unread), joined(w.yielded))
+		if joined(w.unread) != "2,3" || joined(w.yielded) != "1" {
+			t.Errorf("unread %s yielded %s, want 2,3 and 1", joined(w.unread), joined(w.yielded))
 		}
 	})
 	t.Run("the 33rd unread root fails the call", func(t *testing.T) {
 		var l lib
 		for i := range 33 {
-			l.add(series(fmt.Sprintf("bad%d", i)), mediasource.Item{Native: "bad/id"})
-			l.add(series(fmt.Sprintf("ok%d", i)))
+			l.add(series(fmt.Sprintf("1%03d", i)), mediasource.Item{Native: "bad/id"})
+			l.add(series(fmt.Sprintf("2%03d", i)))
 		}
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
 		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
-		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root bad32") {
+		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root 1032") {
 			t.Errorf("Items = %v, want the 33rd unread root's error", err)
 		}
 		if len(w.unread) != 32 || len(w.yielded) != 32 {

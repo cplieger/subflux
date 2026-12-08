@@ -2,11 +2,10 @@ package mediasource
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -127,19 +126,19 @@ func (c Catalogue) Reordered() bool { //nolint:gocritic // hugeParam: Catalogue 
 // TVDB id or fetched no later than Bound.
 func (r RootEvidence) Validate() error { //nolint:gocritic // hugeParam: RootEvidence is a value type, checked where it is decoded
 	if err := r.Bound.validate(); err != nil {
-		return refusal(fmt.Errorf("bound reading: %w", err))
+		return refusal(errtext.Errorf("bound reading: %w", err))
 	}
 	if r.Held == nil {
 		return nil
 	}
 	if err := r.Held.validate(); err != nil {
-		return refusal(fmt.Errorf("held reading: %w", err))
+		return refusal(errtext.Errorf("held reading: %w", err))
 	}
 	switch bound, held := r.Bound.Catalogue, r.Held.Catalogue; {
 	case held.TVDB != bound.TVDB:
-		return refusal(fmt.Errorf("held reading is of series %d, bound of %d", held.TVDB, bound.TVDB))
+		return refusal(errtext.Errorf("held reading is of series %d, bound of %d", held.TVDB, bound.TVDB))
 	case !held.Fetched.After(bound.Fetched):
-		return refusal(errors.New("held reading was fetched no later than the bound one"))
+		return refusal(errtext.New("held reading was fetched no later than the bound one"))
 	}
 	return nil
 }
@@ -148,24 +147,24 @@ func refusal(err error) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("mediasource: %w", err)
+	return errtext.Errorf("mediasource: %w", err)
 }
 
 func (c *Catalogue) validate() error {
 	if !media.ValidExternalID(c.TVDB) {
-		return fmt.Errorf("series id %d is outside 1 to 2^53-1", c.TVDB)
+		return errtext.Errorf("series id %d is outside 1 to 2^53-1", c.TVDB)
 	}
 	ids := make(map[uint64]bool, len(c.Episodes))
 	for i, e := range c.Episodes {
 		switch {
 		case !media.ValidExternalID(e.ID):
-			return fmt.Errorf("episode %d: id %d is outside 1 to 2^53-1", i, e.ID)
+			return errtext.Errorf("episode %d: id %d is outside 1 to 2^53-1", i, e.ID)
 		case ids[e.ID]:
-			return fmt.Errorf("episode %d is listed twice", e.ID)
+			return errtext.Errorf("episode %d is listed twice", e.ID)
 		case !validPlace(e.Season, e.Episode):
-			return fmt.Errorf("episode %d: %w", e.ID, placeError(e.Season, e.Episode))
+			return errtext.Errorf("episode %d: %w", e.ID, placeError(e.Season, e.Episode))
 		case !validAirDate(e.AirDate):
-			return fmt.Errorf("episode %d: air date %q is not YYYY-MM-DD", e.ID, e.AirDate)
+			return errtext.Errorf("episode %d: its air date is not YYYY-MM-DD", e.ID)
 		}
 		ids[e.ID] = true
 	}
@@ -174,13 +173,13 @@ func (c *Catalogue) validate() error {
 		o := &c.Orders[i]
 		switch {
 		case o.Type == "" || o.Type == officialOrder || o.Type == absoluteOrder:
-			return fmt.Errorf("order type %q is not an order besides the aired one", o.Type)
+			return errtext.Errorf("order %d's type is not an order besides the aired one", i)
 		case types[o.Type]:
-			return fmt.Errorf("order %q is listed twice", o.Type)
+			return errtext.Errorf("order %d's type is listed twice", i)
 		}
 		types[o.Type] = true
 		if err := o.validate(len(c.Episodes)); err != nil {
-			return fmt.Errorf("order %q: %w", o.Type, err)
+			return errtext.Errorf("order %d: %w", i, err)
 		}
 	}
 	return nil
@@ -188,7 +187,7 @@ func (c *Catalogue) validate() error {
 
 func (o *CatalogueOrder) validate(episodes int) error {
 	if len(o.Places) != episodes {
-		return fmt.Errorf("%d places for %d episodes", len(o.Places), episodes)
+		return errtext.Errorf("%d places for %d episodes", len(o.Places), episodes)
 	}
 	for _, p := range o.Places {
 		if !validPlace(p.Season, p.Episode) {
@@ -198,11 +197,11 @@ func (o *CatalogueOrder) validate(episodes int) error {
 	for i, x := range o.Extra {
 		switch {
 		case !validPlace(x.Season, x.Episode):
-			return fmt.Errorf("extra place: %w", placeError(x.Season, x.Episode))
+			return errtext.Errorf("extra place: %w", placeError(x.Season, x.Episode))
 		case !validAirDate(x.AirDate):
-			return fmt.Errorf("extra place S%02dE%02d: air date %q is not YYYY-MM-DD", x.Season, x.Episode, x.AirDate)
+			return errtext.Errorf("extra place S%02dE%02d: its air date is not YYYY-MM-DD", x.Season, x.Episode)
 		case i > 0 && cmpExtra(o.Extra[i-1], x) > 0:
-			return fmt.Errorf("extra place S%02dE%02d is listed after S%02dE%02d", x.Season, x.Episode, o.Extra[i-1].Season, o.Extra[i-1].Episode)
+			return errtext.Errorf("extra place S%02dE%02d is listed after S%02dE%02d", x.Season, x.Episode, o.Extra[i-1].Season, o.Extra[i-1].Episode)
 		}
 	}
 	return nil
@@ -210,19 +209,19 @@ func (o *CatalogueOrder) validate(episodes int) error {
 
 func (t TitleSet) validate() error {
 	if !iso3Code(t.Language) {
-		return fmt.Errorf("title language %q is not three lowercase letters", t.Language)
+		return errtext.New("its language is not three lowercase letters")
 	}
 	if !t.Found && len(t.Titles) > 0 {
-		return fmt.Errorf("title set %s holds titles SkyHook did not find", t.Language)
+		return errtext.New("it holds titles SkyHook did not find")
 	}
 	for i, e := range t.Titles {
 		switch {
 		case !media.ValidExternalID(e.ID):
-			return fmt.Errorf("title set %s: id %d is outside 1 to 2^53-1", t.Language, e.ID)
+			return errtext.Errorf("id %d is outside 1 to 2^53-1", e.ID)
 		case i > 0 && t.Titles[i-1].ID >= e.ID:
-			return fmt.Errorf("title set %s: id %d follows %d", t.Language, e.ID, t.Titles[i-1].ID)
+			return errtext.Errorf("id %d follows %d", e.ID, t.Titles[i-1].ID)
 		case e.Title == "":
-			return fmt.Errorf("title set %s: episode %d has an empty title", t.Language, e.ID)
+			return errtext.Errorf("episode %d has an empty title", e.ID)
 		}
 	}
 	return nil
@@ -238,14 +237,14 @@ func (s *SeriesEvidence) validate() error {
 	}
 	for i, t := range s.Titles {
 		if err := t.validate(); err != nil {
-			return err
+			return errtext.Errorf("title set %d: %w", i, err)
 		}
 		if i > 0 && s.Titles[i-1].Language >= t.Language {
-			return fmt.Errorf("title set %s follows %s", t.Language, s.Titles[i-1].Language)
+			return errtext.Errorf("title set %d's language sorts before set %d's", i, i-1)
 		}
 		for _, e := range t.Titles {
 			if !ids[e.ID] {
-				return fmt.Errorf("title set %s titles episode %d, which the catalogue lacks", t.Language, e.ID)
+				return errtext.Errorf("title set %d titles episode %d, which the catalogue lacks", i, e.ID)
 			}
 		}
 	}
@@ -257,7 +256,7 @@ func validPlace(season, episode int) bool {
 }
 
 func placeError(season, episode int) error {
-	return fmt.Errorf("season %d episode %d is outside 0 to 65,535", season, episode)
+	return errtext.Errorf("season %d episode %d is outside 0 to 65,535", season, episode)
 }
 
 func validAirDate(s string) bool {

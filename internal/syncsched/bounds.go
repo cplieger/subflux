@@ -1,9 +1,9 @@
 package syncsched
 
 import (
-	"fmt"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
@@ -64,17 +64,17 @@ func newLedger() ledger {
 func (l *ledger) admit(owner int64, proposal bool, now time.Time) error {
 	switch {
 	case l.jobs[owner] >= MaxQueuedPerOwner:
-		return fmt.Errorf("%w: %d sync jobs queued or running for this user", ErrSyncCapacity, MaxQueuedPerOwner)
+		return errtext.Errorf("%w: %d sync jobs queued or running for this user", ErrSyncCapacity, MaxQueuedPerOwner)
 	case l.jobsTotal >= MaxQueued:
-		return fmt.Errorf("%w: %d sync jobs queued or running", ErrSyncCapacity, MaxQueued)
+		return errtext.Errorf("%w: %d sync jobs queued or running", ErrSyncCapacity, MaxQueued)
 	}
 	if proposal {
 		l.expire(now)
 		switch {
 		case l.heldBy[owner] >= MaxProposalsPerOwner:
-			return fmt.Errorf("%w: %d proposals held for this user", ErrSyncCapacity, MaxProposalsPerOwner)
+			return errtext.Errorf("%w: %d proposals held for this user", ErrSyncCapacity, MaxProposalsPerOwner)
 		case l.heldTotal >= MaxProposals:
-			return fmt.Errorf("%w: %d proposals held", ErrSyncCapacity, MaxProposals)
+			return errtext.Errorf("%w: %d proposals held", ErrSyncCapacity, MaxProposals)
 		}
 		l.heldBy[owner]++
 		l.heldTotal++

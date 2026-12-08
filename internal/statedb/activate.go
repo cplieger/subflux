@@ -2,10 +2,10 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -122,7 +122,7 @@ func normalize(a Activation) (*activation, error) {
 	slices.Sort(sources)
 	for i := 1; i < len(sources); i++ {
 		if sources[i-1] == sources[i] {
-			return nil, fmt.Errorf("statedb: activation names source %q twice", sources[i])
+			return nil, errtext.Errorf("statedb: activation names source %q twice", errtext.Own(string(sources[i])))
 		}
 	}
 	codecs := slices.Clone(a.IgnoredCodecs)

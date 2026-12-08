@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"golang.org/x/term"
 )
 
@@ -36,10 +37,10 @@ const (
 )
 
 var (
-	errPasswordsDiffer = errors.New("the two passwords differ")
-	errPasswordEmpty   = errors.New("no password given")
-	errPasswordLong    = fmt.Errorf("the password is over %d bytes", maxPasswordBytes)
-	errNotTerminal     = errors.New("stdin is not a terminal")
+	errPasswordsDiffer = errtext.New("the two passwords differ")
+	errPasswordEmpty   = errtext.New("no password given")
+	errPasswordLong    = errtext.Errorf("the password is over %d bytes", maxPasswordBytes)
+	errNotTerminal     = errtext.New("stdin is not a terminal")
 )
 
 // password reads the new password: twice with echo off from a terminal,
@@ -48,7 +49,7 @@ func password(stdin io.Reader, stderr io.Writer) (string, error) {
 	if !isTerminal(stdin) {
 		line, err := bufio.NewReader(io.LimitReader(stdin, pipedLineBytes)).ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
-			return "", fmt.Errorf("read the password: %w", err)
+			return "", errtext.Errorf("read the password: %w", err)
 		}
 		if len(line) == pipedLineBytes && !strings.HasSuffix(line, "\n") {
 			return "", errPasswordLong
@@ -67,7 +68,7 @@ func password(stdin io.Reader, stderr io.Writer) (string, error) {
 		b, err := readPassword(stdin)
 		_, _ = fmt.Fprintln(stderr)
 		if err != nil {
-			return "", fmt.Errorf("read the password: %w", err)
+			return "", errtext.Errorf("read the password: %w", err)
 		}
 		typed[i] = string(b)
 	}

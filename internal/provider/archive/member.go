@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/subtitleext"
 )
 
@@ -61,16 +61,16 @@ func gate(m member) bool {
 
 // readMember reads one member's content whole, refusing it past maxMember
 // rather than truncating it.
-func readMember(name string, r io.Reader) ([]byte, error) {
+// Its refusals name no member: an archive's names are the uploader's.
+func readMember(r io.Reader) ([]byte, error) {
 	content, err := io.ReadAll(io.LimitReader(r, maxMember+1))
-	safe := textsafe.SanitizeSingleLineBounded(name, maxNameBytes)
 	switch {
 	case err != nil:
-		return nil, refuse(err, "read member %s", safe)
+		return nil, refuse(err, errtext.Say("read the member"))
 	case len(content) == 0:
-		return nil, refuse(nil, "member %s is empty", safe)
+		return nil, refuse(nil, errtext.Say("the member is empty"))
 	case len(content) > maxMember:
-		return nil, refuse(nil, "member %s is above the %d-byte cap", safe, maxMember)
+		return nil, refuse(nil, errtext.Say("the member is above the %d-byte cap", maxMember))
 	}
 	return content, nil
 }

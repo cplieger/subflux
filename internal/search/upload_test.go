@@ -109,7 +109,7 @@ func TestUploadRefusesBeforeJob(t *testing.T) {
 				inst := r.seed(show, nil, ep1)[0]
 				al := r.script(alignedAs(t, timing.Verified))
 				j := r.uploaded(r.engine(), inst, uploadOf(k1, "a.srt", b))
-				if j.Outcome != status.Failed || j.Cause != search.RefusalFormatUnsupported {
+				if j.Outcome != status.Failed || j.Cause.String() != search.RefusalFormatUnsupported {
 					t.Errorf("job %v %q, want Failed format_unsupported", j.Outcome, j.Cause)
 				}
 				if n := len(al.Payloads()); n != 0 {
@@ -143,7 +143,7 @@ func TestUploadArchiveCaps(t *testing.T) {
 				e := r.engine()
 				al := r.script(c.align)
 				j := r.uploaded(e, inst, uploadOf(keyOf(t, show, ep1), "upload.bin", c.data(t)))
-				if j.Outcome != status.Failed || j.Cause != search.RefusalFormatUnsupported {
+				if j.Outcome != status.Failed || j.Cause.String() != search.RefusalFormatUnsupported {
 					t.Errorf("job %v %q, want Failed format_unsupported", j.Outcome, j.Cause)
 				}
 				if n := len(al.Payloads()); n != 0 && !c.aligned {
@@ -206,7 +206,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 			e := r.engine()
 			r.script(refusedCut)
 			j := r.uploaded(e, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes))
-			if j.Outcome != status.Failed || j.Cause != search.RefusalDifferentCut {
+			if j.Outcome != status.Failed || j.Cause.String() != search.RefusalDifferentCut {
 				t.Errorf("job %v %q, want Failed different_cut", j.Outcome, j.Cause)
 			}
 			r.wroteNothing(inst, keyOf(t, show, ep1))
@@ -316,7 +316,7 @@ func TestUploadDuringDrain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause != search.CauseSettingsChanged {
+		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != search.CauseSettingsChanged {
 			t.Errorf("job %+v, want Interrupted, settings_changed", j)
 		}
 		r.wroteNothing(inst, keyOf(t, show, ep1))

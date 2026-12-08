@@ -1,9 +1,9 @@
 package rank
 
 import (
-	"fmt"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/release"
 )
 
@@ -143,7 +143,7 @@ func marshalName[T ~uint8](kind string, names []string, v T) ([]byte, error) {
 	if int(v) < len(names) && names[v] != "" {
 		return []byte(names[v]), nil
 	}
-	return nil, fmt.Errorf("rank: %s %d has no name", kind, v)
+	return nil, errtext.Errorf("rank: %s %d has no name", errtext.Own(kind), uint8(v))
 }
 
 // unmarshalName reads one of names exactly.
@@ -154,7 +154,7 @@ func unmarshalName[T ~uint8](kind string, names []string, text []byte, v *T) err
 			return nil
 		}
 	}
-	return fmt.Errorf("rank: %q is not a %s", text, kind)
+	return errtext.Errorf("rank: a %d-byte text is not a %s", len(text), errtext.Own(kind))
 }
 
 // MarshalText is unknown, same or differs.

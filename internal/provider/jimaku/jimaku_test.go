@@ -478,3 +478,22 @@ func TestJimakuEmptyFile(t *testing.T) {
 		}
 	})
 }
+
+// TestJimakuErrorTextStaysOut: Jimaku's own error wording never reaches the
+// failure; its code still classifies it.
+func TestJimakuErrorTextStaysOut(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want provider.FailureKind
+	}{
+		{`{"code":7,"error":"MARKER"}`, provider.Auth},
+		{`{"code":3,"error":"MARKER"}`, provider.Permanent},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			f := searchFailure(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.body)) })
+			if f.Kind != c.want || strings.Contains(f.Error(), "MARKER") {
+				t.Errorf("200 %s: %v, want %v naming no Jimaku text", c.body, f, c.want)
+			}
+		})
+	}
+}

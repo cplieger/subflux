@@ -3,11 +3,12 @@ package ffmpeg
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Stream is one stream of a probed video.
@@ -53,11 +54,11 @@ type probeStream struct {
 // not a finite positive number, or a cover picture's, reads as 0.
 func parseProbeOutput(data []byte) ([]Stream, error) {
 	if len(data) > maxProbeBytes {
-		return nil, fmt.Errorf("ffprobe output: %d bytes over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
+		return nil, errtext.Errorf("ffprobe output: %d bytes over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
 	}
 	var out probeOutput
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, fmt.Errorf("ffprobe output: %w", err)
+		return nil, errtext.Errorf("ffprobe output: %w", err)
 	}
 	streams := make([]Stream, 0, len(out.Streams))
 	for _, s := range out.Streams {

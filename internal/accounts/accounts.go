@@ -3,7 +3,6 @@ package accounts
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -17,6 +16,7 @@ import (
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
@@ -135,7 +135,7 @@ func (d *Deps) check() error {
 	default:
 		return nil
 	}
-	return fmt.Errorf("accounts: New needs Deps.%s", missing)
+	return errtext.Errorf("accounts: New needs Deps.%s", errtext.Own(missing))
 }
 
 // compose is New's wiring over store, every field the library's
@@ -224,7 +224,7 @@ func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	err := s.account.MigrateSSO(ctx, account.SSOForLinked)
 	s.grant.Store(nil)
 	if err != nil {
-		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", err)
+		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", errtext.Line(accessError{err}))
 		return nil
 	}
 	s.migrated.Store(true)

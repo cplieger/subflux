@@ -2,10 +2,10 @@ package status
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // JobLimits bounds stored job records. PerOwner bounds each owner, system
@@ -49,11 +49,11 @@ const (
 // never reads back as running.
 func New(ctx context.Context, p Persister) (*Store, error) {
 	if p == nil {
-		return nil, errors.New("status: nil persister")
+		return nil, errtext.New("status: nil persister")
 	}
 	recs, err := p.UnfinishedJobs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("status: read unfinished jobs: %w", err)
+		return nil, errtext.Errorf("status: read unfinished jobs: %w", err)
 	}
 	s := newStore()
 	s.p = p
@@ -63,7 +63,7 @@ func New(ctx context.Context, p Persister) (*Store, error) {
 		j.State, j.Outcome, j.Cancellable, j.Ended = Done, Interrupted, false, now
 		j.Rev++
 		if err := p.PutJob(ctx, *j); err != nil {
-			return nil, fmt.Errorf("status: mark job %s interrupted: %w", j.ID, err)
+			return nil, errtext.Errorf("status: mark job %s interrupted: %w", errtext.Own(string(j.ID)), err)
 		}
 		s.live[j.ID] = &liveJob{job: *j, durable: true}
 	}
@@ -161,7 +161,7 @@ func (s *Store) persist(id JobID) {
 	l.saving = false
 	if err != nil {
 		s.mu.Unlock()
-		slog.Warn("status: could not store a finished job; retrying", "job", string(id), "error", err)
+		slog.Warn("status: could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err))
 		s.Reconcile(AlertJobRecords, true, "finished jobs are not yet stored")
 		select {
 		case s.retryWake <- struct{}{}:
@@ -187,7 +187,7 @@ func (s *Store) sweepRecords() {
 	defer cancel()
 	n, err := s.p.DeleteJobsEndedBefore(ctx, time.Now().Add(-recordMaxAge))
 	if err != nil {
-		slog.Warn("status: job record sweep failed", "error", err)
+		slog.Warn("status: job record sweep failed", "error", errtext.Line(err))
 		return
 	}
 	slog.Info("status: job record sweep finished", "deleted", n)

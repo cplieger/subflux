@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/adminsock"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // commandUsage is each local command's argument line.
@@ -25,7 +26,7 @@ var commandUsage = map[adminsock.Command]string{
 }
 
 // errUsage is a command line its parser refused; the parser printed why.
-var errUsage = errors.New("usage")
+var errUsage = errtext.New("usage")
 
 // command runs the local command args names through the admin socket and
 // answers its exit code, and false when args[0] is no command's word.
@@ -159,7 +160,7 @@ func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
 func fail(stderr io.Writer, err error) int {
 	e, ok := errors.AsType[*adminsock.Error](err)
 	if !ok {
-		e = &adminsock.Error{Code: "failed", Message: textsafe.SanitizeSingleLine(err.Error())}
+		e = &adminsock.Error{Code: "failed", Message: errtext.Line(err)}
 	}
 	b, _ := json.Marshal(e)
 	_, _ = fmt.Fprintln(stderr, string(b))

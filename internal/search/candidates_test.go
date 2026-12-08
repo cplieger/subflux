@@ -3,7 +3,6 @@ package search_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -63,12 +63,12 @@ func answerOf(t *testing.T, got search.Results, id provider.ProviderID) search.P
 
 func TestCandidatesReportsProviderAnswers(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		paused := r.provider("paused", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: time.Hour})
+		paused := r.provider("paused", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour})
 		r.credentialed("disabled", "old-key", "en")
-		r.credentialed("failing", "s3cret", "en").answer(&provider.Failure{Kind: provider.Transient, Status: 503, Msg: "upstream said s3cret is busy"})
+		r.credentialed("failing", "s3cret", "en").answer(&provider.Failure{Kind: provider.Transient, Status: 503, Msg: errtext.Say("upstream said s3cret is busy")})
 		machine := func(c *provider.Candidate) { c.MachineTranslated = true }
 		r.provider("answers", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"), machine))
-		r.provider("skips", "en").answer(&provider.Skipped{Cause: "no IMDb id"})
+		r.provider("skips", "en").answer(&provider.Skipped{Cause: errtext.Say("no IMDb id")})
 		unmapped := r.provider("unmapped", "fr")
 		slow := r.provider("slow", "en")
 		slow.onSearch = func(ctx context.Context) error {
@@ -76,7 +76,7 @@ func TestCandidatesReportsProviderAnswers(t *testing.T) {
 			return ctx.Err()
 		}
 		r.provider("timesout", "en").onSearch = func(context.Context) error {
-			return fmt.Errorf("site timed out: %w", context.DeadlineExceeded)
+			return errtext.Errorf("site timed out: %w", context.DeadlineExceeded)
 		}
 		fp := keyenc.Join("old-key")
 		if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "disabled", Fingerprint: fp, Reason: "refused"}); err != nil {

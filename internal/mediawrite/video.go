@@ -2,10 +2,10 @@ package mediawrite
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
@@ -19,27 +19,27 @@ func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.Fi
 	if err != nil {
 		return nil, err
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return nil, err
 	}
 	defer b.release()
 	dir, err := w.fs.OpenDir(b.h.root, filepath.Dir(b.rel))
 	if err != nil {
-		return nil, fmt.Errorf("mediawrite: open video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: open video directory of instance %d: %w", inst, err)
 	}
 	defer dir.Close()
 	f, err := w.fs.Open(dir, filepath.Base(b.rel))
 	if err != nil {
-		return nil, fmt.Errorf("mediawrite: open video of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: open video of instance %d: %w", inst, err)
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
-		err = fmt.Errorf("%s is not a regular file", in.VideoPath)
+		err = errtext.New("not a regular file")
 	}
 	if err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("mediawrite: open video of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: open video of instance %d: %w", inst, err)
 	}
 	return f, nil
 }
@@ -49,9 +49,9 @@ func (w *Writer) instance(ctx context.Context, inst statedb.InstanceID) (statedb
 	in, found, err := w.fs.Instance(ctx, inst)
 	switch {
 	case err != nil:
-		return statedb.Instance{}, fmt.Errorf("mediawrite: read instance %d: %w", inst, err)
+		return statedb.Instance{}, errtext.Errorf("mediawrite: read instance %d: %w", inst, err)
 	case !found:
-		return statedb.Instance{}, fmt.Errorf("%w: instance %d is unknown", ErrInvalidRef, inst)
+		return statedb.Instance{}, errtext.Errorf("%w: instance %d is unknown", ErrInvalidRef, inst)
 	}
 	return in, nil
 }

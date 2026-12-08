@@ -2,9 +2,9 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 )
 
@@ -77,7 +77,7 @@ func (s *Store) putInventory(ctx context.Context, op string, inst InstanceID, in
 			return err
 		}
 		if !found {
-			return fmt.Errorf("statedb: %s: instance %d is unknown", op, inst)
+			return errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), inst)
 		}
 		if err := put(tx); err != nil {
 			return err

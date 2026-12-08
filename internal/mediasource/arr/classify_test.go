@@ -51,6 +51,14 @@ func TestClassify(t *testing.T) {
 			t.Errorf("hop cap: %v %q, want protocol naming the loop", got.Cause, got.Err)
 		}
 	})
+	t.Run("an origin that is not a bare origin is not named", func(t *testing.T) {
+		for _, origin := range []string{"http://u:MARKER@h", "http://h/MARKER", "http://h?MARKER"} {
+			got := arr.Classify(&httpclient.RedirectRefusedError{Origin: origin, Reason: httpclient.RedirectOtherOrigin})
+			if text := got.Err.Error(); strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
+				t.Errorf("origin %q: %q, want the fix and no origin", origin, text)
+			}
+		}
+	})
 }
 
 func TestClassifyServerChangedBeforeCode(t *testing.T) {
@@ -79,13 +87,19 @@ func TestClassifyServerChangedBeforeCode(t *testing.T) {
 
 func TestClassifyUnsupportedAPI(t *testing.T) {
 	notAPI := &arrapi.UnsupportedAPIError{Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status"}
-	if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(got.Err.Error(), "check the URL's base path") {
-		t.Errorf("not the API: %v %q, want not_found with arrapi's base-path sentence", got.Cause, got.Err)
+	if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(got.Err.Error(), "check its base path") {
+		t.Errorf("not the API: %v %q, want not_found naming the base path", got.Cause, got.Err)
 	}
-	for _, r := range []arrapi.UnsupportedReason{arrapi.ReasonV5Unreachable, arrapi.ReasonUnsupportedVersion, arrapi.ReasonUnknownGeneration, arrapi.ReasonWrongApp, arrapi.ReasonNoVersionHeader} {
-		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "Radarr"}
-		if got := arr.Classify(err); got.Cause != mediasource.Protocol || got.Err.Error() != err.Error() {
-			t.Errorf("reason %d: %v %q, want protocol with arrapi's text", r, got.Cause, got.Err)
+	for r, want := range map[arrapi.UnsupportedReason]string{
+		arrapi.ReasonV5Unreachable:      "the announced API path does not answer: let it through the reverse proxy",
+		arrapi.ReasonUnsupportedVersion: "the server's version is not supported",
+		arrapi.ReasonUnknownGeneration:  "the server announces an API generation that cannot be read",
+		arrapi.ReasonWrongApp:           "the URL answers as another application, not Sonarr",
+		arrapi.ReasonNoVersionHeader:    "the answer carries no X-Application-Version: let the header through the reverse proxy",
+	} {
+		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "MARKER", Version: "MARKER", Current: "MARKER"}
+		if got := arr.Classify(err); got.Cause != mediasource.Protocol || got.Err.Error() != want {
+			t.Errorf("reason %d: %v %q, want protocol with %q", r, got.Cause, got.Err, want)
 		}
 	}
 	t.Run("nothing answers at the base path", func(t *testing.T) {

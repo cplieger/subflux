@@ -2,13 +2,12 @@ package accounts
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/errtext"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -17,11 +16,11 @@ import (
 const adminSocket = "admin-socket"
 
 // ErrUnknownRole is a CreateUser role other than admin or user.
-var ErrUnknownRole = errors.New("accounts: the role must be admin or user")
+var ErrUnknownRole = errtext.New("accounts: the role must be admin or user")
 
 // ErrNoRecoveryMethod is a temporary password no sign-in could finish under
 // the settings in force; its message names the setting that would let one.
-var ErrNoRecoveryMethod = errors.New("accounts: no sign-in could finish a temporary password")
+var ErrNoRecoveryMethod = errtext.New("accounts: no sign-in could finish a temporary password")
 
 // IssuedPassword is a temporary password and what its issue decided, for
 // the admin to pass on with it.
@@ -91,13 +90,13 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	}
 	switch {
 	case !set && !parsed && dormant(account.SSOForLinked, u):
-		return fmt.Errorf("%w: the auth section failed to load and the account links single sign-on; repair config.yaml first", ErrNoRecoveryMethod)
+		return errtext.Errorf("%w: the auth section failed to load and the account links single sign-on; repair config.yaml first", ErrNoRecoveryMethod)
 	case dormant(mode, u):
 		return s.linkable(ctx, c, u)
 	case cfg.passwordLogin, s.passkeys.id(c) != "":
 		return nil
 	}
-	return fmt.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
+	return errtext.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
 }
 
 // linkable refuses a dormant issue for u that single sign-on, its only way
@@ -111,11 +110,11 @@ func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error 
 	case !u.OIDC.IsZero():
 		return account.ErrSSOLinked
 	case !cfg.oidcEnabled:
-		return fmt.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
+		return errtext.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
 	case cfg.autoProvision:
-		return fmt.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
+		return errtext.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
 	case !s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil:
-		return fmt.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
+		return errtext.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
 	}
 	return nil
 }
@@ -168,7 +167,7 @@ func (s *Service) SetupToken(ctx context.Context) (string, error) {
 	n, err := s.users.UserCount(ctx)
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("%w: %w", access.ErrAuthBackend, err)
+		return "", errtext.Errorf("%w: %w", access.ErrAuthBackend, err)
 	case n > 0:
 		return "", account.ErrSetupComplete
 	}
@@ -190,7 +189,7 @@ func (s *Service) lookup(ctx context.Context, username string) (*access.User, er
 	u, ok, err := s.users.UserByUsername(ctx, canonical)
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("%w: %w", access.ErrAuthBackend, err)
+		return nil, errtext.Errorf("%w: %w", access.ErrAuthBackend, err)
 	case !ok:
 		return nil, account.ErrNotFound
 	}

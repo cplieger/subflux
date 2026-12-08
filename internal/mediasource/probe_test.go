@@ -351,10 +351,10 @@ func TestLabelNamesIDAndDisplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer set.Close()
-	if got := set.Label("tv-4k"); got != "tv-4k, Script" {
+	if got := set.Label("tv-4k").String(); got != "tv-4k, Script" {
 		t.Errorf("Label = %q, want tv-4k, Script", got)
 	}
-	if got := set.Label("other"); got != "other" {
+	if got := set.Label("other").String(); got != "other" {
 		t.Errorf("Label of an unknown id = %q, want the id alone", got)
 	}
 }

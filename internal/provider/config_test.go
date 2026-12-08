@@ -1,11 +1,11 @@
 package provider_test
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"go.yaml.in/yaml/v4"
@@ -24,7 +24,7 @@ func configNode(t *testing.T, text string) *yaml.Node {
 var regionField = formschema.Field{Key: "region", Label: "Region", Kind: formschema.String, Default: "eu"}
 
 // configEntries are two entries: keyed, whose New refuses the key "wrong"
-// quoting it and counts its calls, and open, with no settings.
+// with a sentence quoting it and counts its calls, and open, with no settings.
 func configEntries(builds *int) []provider.Entry {
 	keyed := entry(&scripted{}, []string{host}, keyField, regionField)
 	keyed.ID = "keyed"
@@ -32,7 +32,7 @@ func configEntries(builds *int) []provider.Entry {
 	keyed.New = func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 		*builds++
 		if k := v.Secret("api_key"); k == "wrong" {
-			return nil, errors.New("the key " + k + " is not 32 hex characters")
+			return nil, errtext.New("the key " + k + " is not 32 hex characters")
 		}
 		return inner(c, v)
 	}

@@ -3,10 +3,10 @@ package statedb
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -73,12 +73,12 @@ func (s *Store) Inspect(ctx context.Context, o InspectOptions) (Inspection, erro
 	if o.Verify || o.Repair {
 		var err error
 		if in.Mismatches, err = s.verify(ctx, o.Repair); err != nil {
-			return Inspection{}, fmt.Errorf("statedb: inspect: %w", err)
+			return Inspection{}, errtext.Errorf("statedb: inspect: %w", err)
 		}
 		in.Verified = true
 	}
 	if err := s.inspectStats(ctx, &in); err != nil {
-		return Inspection{}, fmt.Errorf("statedb: inspect: %w", err)
+		return Inspection{}, errtext.Errorf("statedb: inspect: %w", err)
 	}
 	return in, nil
 }

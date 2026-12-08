@@ -3,6 +3,7 @@ package statedb
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -293,7 +295,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 func TestOpenReportLogs(t *testing.T) {
 	stored, want := [32]byte{0x0a, 0x1b, 0x2c, 0x3d}, [32]byte{0xde, 0xad, 0xbe, 0xef}
 	reset := []bolttable.NamespaceDigest{{Name: "bolttable"}, {Name: "core", Stored: stored, Want: want}}
-	compactErr := errors.New("directory fsync failed")
+	compactErr := &fs.PathError{Op: "fsync", Path: "/config/MARKER", Err: syscall.EIO}
 	type lines struct{ info, warn int }
 	cases := []struct {
 		name string
@@ -314,8 +316,8 @@ func TestOpenReportLogs(t *testing.T) {
 			if got != tc.want || rec.Len() != tc.want.info+tc.want.warn {
 				t.Errorf("logged %d records (%+v), want %+v", rec.Len(), got, tc.want)
 			}
-			if tc.r.CompactErr != nil && !rec.AttrContains("compaction failed", "error", "directory fsync failed") {
-				t.Error("compaction WARN does not carry the error")
+			if tc.r.CompactErr != nil && (!rec.AttrContains("compaction failed", "error", "fsync: input/output error") || rec.AttrContains("compaction failed", "error", "MARKER")) {
+				t.Error("compaction WARN does not carry the error's op and errno alone")
 			}
 			if len(tc.r.Reset) > 0 {
 				for _, sub := range []string{"bolttable stored none recreated none", "core stored 0a1b2c3d recreated deadbeef"} {

@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -109,7 +110,7 @@ func (a *adapter) Close(ctx context.Context) error { return a.titles.Close(ctx) 
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.External.IMDb == 0 {
-		return nil, &provider.Skipped{Cause: "no IMDb id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 	}
 	movieID, err := a.title(ctx, &q)
 	if err != nil || movieID == 0 {
@@ -147,7 +148,7 @@ func (a *adapter) Test(ctx context.Context) error {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id, err := strconv.ParseUint(ref.Token(), 10, 63)
 	if err != nil {
-		return nil, provider.Fail(provider.Permanent, "the subtitle id is not a number")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the subtitle id is not a number"))
 	}
 	resp, err := a.get(ctx, fmt.Sprintf("/subtitles/%d/download", id), url.Values{})
 	if err != nil {
@@ -159,7 +160,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "SubSource answered an empty download")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("SubSource answered an empty download"))
 	}
 	return b, nil
 }
@@ -185,7 +186,7 @@ func (a *adapter) getJSON(ctx context.Context, path string, params url.Values, l
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode SubSource answer: "+err.Error())
+		return provider.Fail(provider.Permanent, errtext.Say("decode SubSource answer: %w", err))
 	}
 	return nil
 }
@@ -318,7 +319,8 @@ var (
 )
 
 // refusal is a 200 answer's success:false error: Auth for a refused key, nil
-// for no results, else Permanent.
+// for no results, else Permanent; msg is matched, never quoted, since it is
+// SubSource's own wording.
 func refusal(msg string) error {
 	lower := strings.ToLower(msg)
 	has := func(ps []string) bool {
@@ -331,11 +333,11 @@ func refusal(msg string) error {
 	}
 	switch {
 	case has(keyRefusals):
-		return provider.Fail(provider.Auth, "SubSource refused the API key: "+msg)
+		return provider.Fail(provider.Auth, errtext.Say("SubSource refused the API key"))
 	case has(noResults):
 		return nil
 	}
-	return provider.Fail(provider.Permanent, "SubSource: "+msg)
+	return provider.Fail(provider.Permanent, errtext.Say("SubSource refused the request"))
 }
 
 // candidates are one per release name of each file.

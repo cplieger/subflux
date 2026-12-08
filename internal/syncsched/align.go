@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"runtime/debug"
 	"time"
 
+	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -42,7 +44,7 @@ func (a *Aligner) Align(ctx context.Context, inst statedb.InstanceID, payload []
 		return Aligned{Cues: cues, Timing: timing.Identity{}, Outcome: timing.Outcome{Decision: d, Verdict: timing.Trusted}}, nil
 	case timing.ActionReference, timing.ReferenceThenAudio, timing.RigidReference:
 	default:
-		return Aligned{}, fmt.Errorf("syncsched: Align with action %d", d.Action)
+		return Aligned{}, errtext.Errorf("syncsched: Align with action %d", d.Action)
 	}
 	p := pass{
 		inst: inst, cues: cues, tag: tag, origin: originSearch,
@@ -54,7 +56,7 @@ func (a *Aligner) Align(ctx context.Context, inst statedb.InstanceID, payload []
 	}
 	out := Aligned{Cues: cues, Timing: r.timing, Outcome: r.outcome(d)}
 	if r.failure != nil {
-		return out, fmt.Errorf("%w: %w", ErrSyncFailed, r.failure)
+		return out, errtext.Errorf("%w: %w", ErrSyncFailed, r.failure)
 	}
 	return out, nil
 }
@@ -93,7 +95,8 @@ func (r *result) outcome(d timing.Decision) timing.Outcome {
 }
 
 // runPass runs p in the slot under class c. A panic becomes a failure with
-// an Identity, Unverified result.
+// an Identity, Unverified result; its value can quote what the pass was
+// handed, so only its type is logged and kept.
 func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err error) {
 	release, err := a.slot.acquire(ctx, c)
 	if err != nil {
@@ -106,9 +109,9 @@ func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err 
 	start := time.Now()
 	defer func() {
 		if v := recover(); v != nil {
-			a.log.Error("syncsched: alignment panicked", "instance", p.inst, "panic", v, "stack", string(debug.Stack()))
+			a.log.LogAttrs(ctx, slog.LevelError, "syncsched: alignment panicked", append([]slog.Attr{slog.Any("instance", p.inst)}, slogx.PanicAttrs(v)...)...)
 			a.m.failures.Inc(string(stagePanic))
-			r, err = unverified(fmt.Errorf("alignment panicked: %v", v)), nil
+			r, err = unverified(errtext.Errorf("alignment panicked: %s", errtext.Own(fmt.Sprintf("%T", v)))), nil
 		}
 		a.m.ran(p.origin, &r, err, time.Since(start))
 		a.logPass(p, &r, err)
@@ -121,7 +124,7 @@ func (a *Aligner) logPass(p *pass, r *result, err error) {
 	case errors.Is(err, ErrDifferentCut):
 		a.log.Info("syncsched: the subtitle is for a different cut of the video", "instance", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
 	case err == nil && r.failure != nil:
-		a.log.Warn("syncsched: sync failed", "instance", p.inst, "origin", p.origin, "error", r.failure)
+		a.log.Warn("syncsched: sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure))
 	}
 }
 

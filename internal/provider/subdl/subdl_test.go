@@ -181,7 +181,7 @@ func TestStatusFalse(t *testing.T) {
 		switch {
 		case tc.kind == 0 && (err != nil || len(got) != 0):
 			t.Errorf("%s: %v, %v; want no answer and no error", tc.body, got, err)
-		case tc.kind != 0 && (!isFailure || f.Kind != tc.kind || strings.Contains(f.Msg, key)):
+		case tc.kind != 0 && (!isFailure || f.Kind != tc.kind || strings.Contains(f.Msg.String(), key)):
 			t.Errorf("%s: err %v, want %s", tc.body, err, tc.kind)
 		}
 	}

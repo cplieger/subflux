@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -237,7 +238,7 @@ func TestSetShutdownWaitsForAdapters(t *testing.T) {
 		release := make(chan struct{})
 		var aDone, bDone bool
 		a := &fake{shutdown: func(context.Context) error { <-release; aDone = true; return nil }}
-		b := &fake{shutdown: func(context.Context) error { bDone = true; return errors.New("b stuck") }}
+		b := &fake{shutdown: func(context.Context) error { bDone = true; return errtext.New("b stuck") }}
 		s := newSet(t, newStore(t), map[string]*fake{"a": a, "b": b}, cfg("a", "http://a"), cfg("b", "http://b"))
 
 		returned := make(chan error, 1)
@@ -287,7 +288,7 @@ func TestSetShutdownHonoursContext(t *testing.T) {
 
 func TestLabelsFailOnlyOnCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		boom := errors.New("boom")
+		boom := errtext.New("boom")
 		failing := &fake{labels: func(context.Context, string) ([]mediaserver.Label, error) { return nil, boom }}
 		hung := &fake{labels: func(ctx context.Context, _ string) ([]mediaserver.Label, error) {
 			<-ctx.Done()
@@ -354,7 +355,7 @@ func TestLabelsBoundedStrings(t *testing.T) {
 
 func TestLabelsErrorBounded(t *testing.T) {
 	long := strings.Repeat("line one\nline two "+dirty, 8<<10/24)
-	f := &fake{labels: func(context.Context, string) ([]mediaserver.Label, error) { return nil, errors.New(long) }}
+	f := &fake{labels: func(context.Context, string) ([]mediaserver.Label, error) { return nil, errtext.New(long) }}
 	s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
 	got, err := s.Labels(t.Context(), "/m/a.mkv")
 	if err != nil || len(got) != 1 {

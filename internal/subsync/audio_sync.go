@@ -2,8 +2,8 @@ package subsync
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/subsync/vad"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -31,7 +31,7 @@ const (
 // reference one. durationMs is the video's duration.
 func AlignAudio(ctx context.Context, speech Speech, ref, inc []Span, durationMs int64) (Result, error) {
 	if durationMs <= 0 {
-		return Result{}, fmt.Errorf("subsync: AlignAudio over a %d ms video", durationMs)
+		return Result{}, errtext.Errorf("subsync: AlignAudio over a %d ms video", durationMs)
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err

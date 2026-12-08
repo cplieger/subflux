@@ -3,11 +3,11 @@ package providercalls
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -56,12 +56,12 @@ const (
 var (
 	// ErrReleased refuses a call on a binding whose engine was replaced, so
 	// it would run under settings no longer live.
-	ErrReleased = errors.New("providercalls: the binding's settings were replaced")
+	ErrReleased = errtext.New("providercalls: the binding's settings were replaced")
 	// ErrCredentialDisabled refuses a call under a credential the provider
 	// refused three times; a passing Probe of it lifts the refusal.
-	ErrCredentialDisabled = errors.New("providercalls: the credential is disabled")
+	ErrCredentialDisabled = errtext.New("providercalls: the credential is disabled")
 
-	errBadCall = errors.New("providercalls: Call takes Search or Fetch, Automatic or Interactive")
+	errBadCall = errtext.New("providercalls: Call takes Search or Fetch, Automatic or Interactive")
 )
 
 // BackoffError refuses a call, sending nothing, until the provider's pause,
@@ -71,8 +71,11 @@ type BackoffError struct {
 	Provider provider.ProviderID
 }
 
-func (e *BackoffError) Error() string {
-	return fmt.Sprintf("providercalls: %s backs off until %s", e.Provider, e.Until.UTC().Format(time.RFC3339))
+func (e *BackoffError) Error() string { return e.Said().String() }
+
+// Said names the provider by its registry id.
+func (e *BackoffError) Said() errtext.Said {
+	return errtext.Say("providercalls: %s backs off until %s", errtext.Own(string(e.Provider)), errtext.Own(e.Until.UTC().Format(time.RFC3339)))
 }
 
 // credentialHasher fingerprints a credential for its disable record and

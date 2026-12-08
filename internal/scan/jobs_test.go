@@ -2,11 +2,15 @@ package scan_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -135,7 +139,7 @@ func TestRefetchIntoRetryEndsFailed(t *testing.T) {
 		}
 		advance(daily.Change)
 		got := r.job(t, j.ID)
-		if got.State != status.Done || got.Outcome != status.Failed || got.Cause == "" {
+		if got.State != status.Done || got.Outcome != status.Failed || got.Cause == (status.Cause{}) {
 			t.Errorf("the refetch is %v %v %q, want Done Failed with the read's error", got.State, got.Outcome, got.Cause)
 		}
 		r.ad.FailRoot(one, nil)
@@ -306,6 +310,61 @@ func TestPassProgress(t *testing.T) {
 		}
 		if batch == nil || batch.Done != 2 || batch.Total != 2 || batch.Outcome != status.Succeeded || batch.Source != src {
 			t.Errorf("the batch's job is %+v, want 2 of 2 Succeeded for %s", batch, src)
+		}
+	})
+}
+
+// TestAdapterPanicFailsTheScanJob pins that a panic in the adapter's walk
+// ends the scan job Failed, as any failed walk does, and that neither the
+// job nor a log holds the panic's value.
+func TestAdapterPanicFailsTheScanJob(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	synctest.Test(t, func(t *testing.T) {
+		var l logs
+		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
+		r.ad.setItems(func(context.Context, yieldFunc, mediasource.Unread) error {
+			panic(errors.New("GET http://sonarr:8989/api?apikey=" + marker))
+		})
+		j, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got := r.job(t, j.ID)
+		if got.State != status.Done || got.Outcome != status.Failed {
+			t.Errorf("the job is %v %v, want Done Failed", got.State, got.Outcome)
+		}
+		if strings.Contains(fmt.Sprint(got.Cause), marker) {
+			t.Errorf("job cause %q holds the panic value", got.Cause)
+		}
+		r.ad.setItems(nil)
+		if out := l.String(); !strings.Contains(out, "the adapter panicked") || strings.Contains(out, marker) {
+			t.Errorf("logs %q, want the panic logged without its value", out)
+		}
+	})
+}
+
+func TestFailedPassCauseHoldsNoServerText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		server := arrtest.Status(500, "MARKER").Err
+		r.ad.Fail("Items", &mediasource.SourceError{Source: src, Op: "Items", Cause: mediasource.Unreachable, Err: server})
+		whole, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		one := movieRef(1)
+		r.ad.FailRoot(one, &mediasource.SourceError{Source: src, Op: "Root", Cause: mediasource.Unreachable, Err: server})
+		root, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &one})
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		for name, id := range map[string]status.JobID{"whole pass": whole.ID, "root refetch": root.ID} {
+			got := r.job(t, id)
+			if cause := fmt.Sprint(got.Cause); got.Outcome != status.Failed || strings.Contains(cause, "MARKER") || !strings.Contains(cause, "500") {
+				t.Errorf("the %s ended %v with cause %q, want Failed naming HTTP 500 and no server text", name, got.Outcome, cause)
+			}
 		}
 	})
 }

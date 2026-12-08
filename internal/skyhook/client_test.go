@@ -371,16 +371,44 @@ func TestShowErrorText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := &fakeSkyHook{answers: []answer{a}}
-				_, _, err := fakeClient(f).Show(t.Context(), 121361, "eng", "dvd")
+				_, _, err := fakeClient(f).Show(t.Context(), 121361, "eng", "markerorder")
 				if err == nil {
 					t.Fatal("Show error = nil")
 				}
 				text := err.Error()
-				if !strings.HasPrefix(text, "skyhook: series 121361, order dvd in eng: ") {
-					t.Errorf("error %q does not name the series and order", text)
+				if !strings.HasPrefix(text, "skyhook: series 121361: ") {
+					t.Errorf("error %q does not name the series", text)
 				}
-				if strings.Contains(text, "leak-me") || strings.Contains(text, "98765") || strings.ContainsAny(text, "\r\n") {
-					t.Errorf("error %q carries the body or breaks the line", text)
+				if strings.Contains(text, "leak-me") || strings.Contains(text, "98765") || strings.Contains(text, "markerorder") || strings.ContainsAny(text, "\r\n") {
+					t.Errorf("error %q carries the body or the order, or breaks the line", text)
+				}
+			})
+		})
+	}
+}
+
+// TestShowLogsNameNoUpstreamText pins that neither Show's error nor any
+// attempt's log line, at DEBUG too, holds the order Sonarr chose or a
+// redirect target SkyHook or a proxy chose.
+func TestShowLogsNameNoUpstreamText(t *testing.T) {
+	for name, answers := range map[string][]answer{
+		"a retried status":   {{code: http.StatusServiceUnavailable}},
+		"a refused redirect": {{code: http.StatusFound, header: http.Header{"Location": {"https://marker2.example.org/v2/tvdb/shows/eng/78874/marker1"}}}},
+		"a malformed answer": {ok([]byte(`{"marker1":`))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var logs bytes.Buffer
+				c := New(nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+				c.http.Transport = &fakeSkyHook{answers: answers}
+				_, _, err := c.Show(t.Context(), 78874, "eng", "marker1")
+				if err == nil || !strings.Contains(err.Error(), "series 78874") {
+					t.Fatalf("Show error = %v, want one naming the series", err)
+				}
+				for what, got := range map[string]string{"error": err.Error(), "logs": logs.String()} {
+					if strings.Contains(got, "marker1") || strings.Contains(got, "marker2") {
+						t.Errorf("%s %q hold the order or the redirect target", what, got)
+					}
 				}
 			})
 		})

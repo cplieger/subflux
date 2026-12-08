@@ -1,16 +1,15 @@
 package statedb
 
 import (
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
 
-var errNoActivation = errors.New("statedb: no activation in force; Activate runs first")
+var errNoActivation = errtext.New("statedb: no activation in force; Activate runs first")
 
 // evidence is one subtitle an instance holds that coverage counts: a file
 // record, a local file or a non-ignored embedded track.
@@ -161,7 +160,7 @@ func (s *Store) judgeKey(r *bolttable.ReadTx, a *activation, k media.Key) (keyJu
 		return keyJudgement{}, true, err
 	}
 	if !named {
-		return keyJudgement{}, true, fmt.Errorf("statedb: item %s names a sighting that is gone", k)
+		return keyJudgement{}, true, errtext.Errorf("statedb: item %s names a sighting that is gone", errtext.Own(k.String()))
 	}
 	pairs := configured(a, &sg)
 	for i, p := range pairs {
@@ -198,7 +197,7 @@ func (s *Store) itemEvidence(r *bolttable.ReadTx, a *activation, k media.Key, re
 	case err != nil:
 		return nil, false, false, err
 	case !held:
-		return nil, false, false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, rec.Inst)
+		return nil, false, false, errtext.Errorf("statedb: item %s names instance %d, which is gone", errtext.Own(k.String()), rec.Inst)
 	case inst.Owner == "":
 		return nil, false, true, nil
 	}

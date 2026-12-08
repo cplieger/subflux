@@ -2,11 +2,11 @@ package search
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -35,7 +35,7 @@ const (
 	closeTimeout = 5 * time.Second
 )
 
-var errDrainTwice = errors.New("search: Drain called twice")
+var errDrainTwice = errtext.New("search: Drain called twice")
 
 // Drain is the one drainer of the work queue and owns every goroutine the
 // engine starts until ctx ends; it then waits for them, releases the
@@ -97,7 +97,7 @@ func (e *Engine) stop() {
 		delete(e.waiters, inst)
 	}
 	e.mu.Unlock()
-	e.settleWaiters(left, status.Interrupted, causeSettingsChanged)
+	e.settleWaiters(left, status.Interrupted, errtext.Code(causeSettingsChanged))
 }
 
 // poll starts every due row whose instance is neither running nor waiting
@@ -114,7 +114,7 @@ func (e *Engine) poll(ctx context.Context, polls *backoff) (time.Duration, bool)
 			return 0, false
 		}
 		if polls.fail() == 1 {
-			e.log.Warn("search: reading the work queue failed", "err", err)
+			e.log.Warn("search: reading the work queue failed", "err", errtext.Line(err))
 		}
 		return polls.wait, true
 	}
@@ -236,6 +236,6 @@ func closeAdapter(ctx context.Context, log *slog.Logger, e *provider.Entry, a pr
 		return
 	}
 	if err := c.Close(ctx); err != nil {
-		log.Warn("search: a provider's goroutines outlived its close", "provider", e.ID, "error", err)
+		log.Warn("search: a provider's goroutines outlived its close", "provider", e.ID, "error", errtext.Line(err))
 	}
 }

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -130,7 +130,7 @@ func returns(err error) func(context.Context) error {
 }
 
 func authFail() error {
-	return &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: "Unauthorized"}
+	return &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: errtext.Say("Unauthorized")}
 }
 
 func rateFail(after time.Duration) error {
@@ -138,7 +138,7 @@ func rateFail(after time.Duration) error {
 }
 
 func transientFail(c httpclient.Cause, host string) error {
-	return &provider.Failure{Kind: provider.Transient, Host: host, Cause: c, Msg: "unreachable"}
+	return &provider.Failure{Kind: provider.Transient, Host: host, Cause: c, Msg: errtext.Say("unreachable")}
 }
 
 // ran reports whether a call reached its fn.
@@ -208,19 +208,86 @@ func TestAuthLadder(t *testing.T) {
 	})
 }
 
-func TestRecordReasonBounded(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		b := r.f.Bind(prov, "key-a", 0)
-		long := &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: strings.Repeat("é", 200)}
-		for _, wait := range []time.Duration{5 * time.Minute, 30 * time.Minute, 0} {
-			_ = b.Call(t.Context(), Search, Automatic, returns(long))
-			time.Sleep(wait)
+// TestReasonNamesOnlyRefusalFacts disables a credential whose refusals carry
+// MARKER in their text, and reopens a record stored before the upgrade whose
+// Reason holds it: neither the record, the status, the alert nor the log
+// may repeat it; each names the refusal count and the answer's status.
+func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	check := func(t *testing.T, r *rig, logs *strings.Builder) {
+		t.Helper()
+		s := r.providerState(t)
+		a, ok := r.alert(t)
+		rec, _ := r.record(t)
+		for what, got := range map[string]string{"record": rec.Reason, "status": s.Reason, "alert": a.Text, "log": logs.String()} {
+			if strings.Contains(got, marker) {
+				t.Errorf("%s = %q, holds the refusal's text", what, got)
+			}
 		}
-		rec, found := r.record(t)
-		if !found || len(rec.Reason) > maxReason || len(rec.Reason) < maxReason-1 || !utf8.ValidString(rec.Reason) {
-			t.Errorf("record reason %d bytes, valid %v, found %v; want %d on a rune boundary", len(rec.Reason), utf8.ValidString(rec.Reason), found, maxReason)
+		if s.Health != status.Disabled || !strings.Contains(s.Reason, "refused 3 times") || !strings.Contains(s.Reason, "HTTP 401") {
+			t.Errorf("status = %+v; want Disabled naming the refusals and HTTP 401", s)
 		}
+		if !ok || !strings.Contains(a.Text, "refused 3 times") {
+			t.Errorf("alert = %+v, %v; want the disabled credential's", a, ok)
+		}
+	}
+	capture := func(t *testing.T) *strings.Builder {
+		t.Helper()
+		var logs strings.Builder
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(prev) })
+		return &logs
+	}
+	t.Run("live", func(t *testing.T) {
+		logs := capture(t)
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			b := r.f.Bind(prov, "key-a", 0)
+			fail := &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: 401, Msg: errtext.Say("%s", errtext.Own(marker))}
+			for _, wait := range []time.Duration{5 * time.Minute, 30 * time.Minute, 0} {
+				_ = b.Call(t.Context(), Search, Automatic, returns(fail))
+				time.Sleep(wait)
+			}
+			check(t, r, logs)
+		})
+	})
+	t.Run("stored_before_upgrade", func(t *testing.T) {
+		logs := capture(t)
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			old := statedb.CredentialDisable{At: time.Now(), Provider: string(prov), Fingerprint: "fp:key-a", Reason: "refused 3 times: auth api.example.invalid status 401: " + marker}
+			if err := r.db.PutCredentialDisable(t.Context(), old); err != nil {
+				t.Fatal(err)
+			}
+			f := NewFunnel(r.db, r.h, r.st)
+			if called, err := ran(t, f.Bind(prov, "key-a", 0), Search, Interactive); called || !errors.Is(err, ErrCredentialDisabled) {
+				t.Fatalf("the stored record's key: ran %v, err %v; want ErrCredentialDisabled", called, err)
+			}
+			s := r.providerState(t)
+			if strings.Contains(s.Reason, marker) || !strings.Contains(s.Reason, "refused 3 times") {
+				t.Errorf("status = %+v; want the refusal count without the stored text", s)
+			}
+			if a, ok := r.alert(t); !ok || strings.Contains(a.Text, marker) {
+				t.Errorf("alert = %+v, %v; want one without the stored text", a, ok)
+			}
+			if strings.Contains(logs.String(), marker) {
+				t.Errorf("log holds the stored text: %q", logs.String())
+			}
+		})
+	})
+	t.Run("stored_status_kept", func(t *testing.T) {
+		logs := capture(t)
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			disable(t, r.f.Bind(prov, "key-a", 0))
+			f := NewFunnel(r.db, r.h, r.st)
+			r.f = f
+			if called, err := ran(t, f.Bind(prov, "key-a", 0), Search, Interactive); called || !errors.Is(err, ErrCredentialDisabled) {
+				t.Fatalf("after a restart: ran %v, err %v; want ErrCredentialDisabled", called, err)
+			}
+			check(t, r, logs)
+		})
 	})
 }
 
@@ -289,7 +356,7 @@ func TestSkippedChangesNothing(t *testing.T) {
 		b := r.f.Bind(prov, "key-a", 0)
 		_ = b.Call(t.Context(), Search, Automatic, returns(authFail()))
 		time.Sleep(5 * time.Minute)
-		skip := &provider.Skipped{Cause: "no IMDb id"}
+		skip := &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 		if err := b.Call(t.Context(), Search, Automatic, returns(skip)); !errors.Is(err, skip) {
 			t.Fatalf("Skipped came back as %v", err)
 		}

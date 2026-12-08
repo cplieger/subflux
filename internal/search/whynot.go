@@ -1,7 +1,7 @@
 package search
 
 import (
-	"fmt"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // WhyNot is why a candidate is not taken automatically, or why a pair was
@@ -39,7 +39,7 @@ var whyNotText = [...]string{
 // MarshalText is the reason's wire spelling, refusing any other value.
 func (w WhyNot) MarshalText() ([]byte, error) {
 	if int(w) >= len(whyNotText) {
-		return nil, fmt.Errorf("search: no WhyNot %d", w)
+		return nil, errtext.Errorf("search: no WhyNot %d", w)
 	}
 	return []byte(whyNotText[w]), nil
 }
@@ -52,5 +52,5 @@ func (w *WhyNot) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("search: no WhyNot %q", b)
+	return errtext.Errorf("search: a %d-byte text is no WhyNot", len(b))
 }

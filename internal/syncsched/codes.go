@@ -1,10 +1,10 @@
 package syncsched
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/timing"
@@ -13,7 +13,7 @@ import (
 var (
 	// ErrSyncFailed wraps a tool, extraction or panic failure; Align still
 	// returns a usable Identity and Unverified result beside it.
-	ErrSyncFailed = errors.New("syncsched: sync failed")
+	ErrSyncFailed = errtext.New("syncsched: sync failed")
 	// ErrDifferentCut is Align's answer for a candidate made for another cut
 	// of the video: it carries no result, and a proposal or batch file
 	// ending on it applies nothing.
@@ -21,13 +21,13 @@ var (
 	// ErrSyncCapacity is MaxQueuedPerOwner queued or running jobs for the
 	// owner or MaxQueued overall, or MaxProposalsPerOwner unexpired
 	// proposals for the owner or MaxProposals overall.
-	ErrSyncCapacity = errors.New("syncsched: sync capacity")
+	ErrSyncCapacity = errtext.New("syncsched: sync capacity")
 	// ErrBatchTooLarge is a Resync over more than MaxBatch files.
-	ErrBatchTooLarge = errors.New("syncsched: batch too large")
+	ErrBatchTooLarge = errtext.New("syncsched: batch too large")
 	// ErrPreviewCapacity is MaxPreviews previews streaming.
-	ErrPreviewCapacity = errors.New("syncsched: preview capacity")
+	ErrPreviewCapacity = errtext.New("syncsched: preview capacity")
 	// ErrPreviewRange is a preview start outside 0 to 24 h.
-	ErrPreviewRange = errors.New("syncsched: preview start out of range")
+	ErrPreviewRange = errtext.New("syncsched: preview start out of range")
 )
 
 // Owner maps every sentinel the API-called exports (Propose, Proposal,

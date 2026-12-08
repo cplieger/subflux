@@ -610,11 +610,10 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 
 		idle := time.Now()
 		r.scanner.PassNow()
-		r.scanner.PassNow()
 		synctest.Wait()
 		for id, ad := range map[media.SourceID]*adapter{src: a, other: b} {
 			if n := len(ad.took("Items")); n != 1 {
-				t.Errorf("%s walked %d times after two PassNow calls, want 1", id, n)
+				t.Errorf("%s walked %d times after PassNow, want 1", id, n)
 			}
 			js := r.systemScans(id, idle)
 			if len(js) != 1 || js[0].Outcome != status.Succeeded {

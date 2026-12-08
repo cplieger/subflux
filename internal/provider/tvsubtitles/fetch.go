@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -23,7 +24,7 @@ var (
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	tok := ref.Token()
 	if !subtitleID.MatchString(tok) {
-		return nil, provider.Fail(provider.Permanent, "not a TVsubtitles subtitle id")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not a TVsubtitles subtitle id"))
 	}
 	page, err := a.page(ctx, siteURL+"/download-"+tok+".html", maxPageBody)
 	if err != nil {
@@ -31,14 +32,14 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	p, ok := filePath(string(page))
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "the download page names no file under files/")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the download page names no file under files/"))
 	}
 	b, err := a.page(ctx, (&url.URL{Scheme: "https", Host: host, Path: "/" + p}).String(), maxDownloadBody)
 	if err != nil {
 		return nil, err
 	}
 	if !bytes.HasPrefix(b, zipMagic) {
-		return nil, provider.Fail(provider.Permanent, "the download is not a ZIP")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the download is not a ZIP"))
 	}
 	return b, nil
 }

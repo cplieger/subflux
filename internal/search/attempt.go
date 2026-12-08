@@ -5,9 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
+	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
@@ -39,6 +40,20 @@ const (
 	// (mediawrite and statedb write it).
 	RefusalWriteFailed = "write_failed"
 )
+
+// storedRefusal is s when it is a spelling NoteRefusal is given (a WhyNot's
+// or a payload refusal's), else "": a stored row can be edited, and the
+// reason reaches a job's cause.
+func storedRefusal(s string) string {
+	switch s {
+	case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined:
+		return s
+	}
+	if slices.Contains(whyNotText[:], s) {
+		return s
+	}
+	return ""
+}
 
 // remembered reports whether an attempt row of refusal keeps its candidate
 // from being fetched again within attemptMemory.
@@ -139,7 +154,7 @@ func (e *Engine) attempt(ctx context.Context, t *trial, p *pick) (string, error)
 		o, err := e.try(ctx, t, j)
 		switch {
 		case errors.Is(err, mediawrite.ErrNameContended), errors.Is(err, mediawrite.ErrOutsideRoot):
-			e.log.Warn("search: delivery refused, pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", err)
+			e.log.Warn("search: delivery refused, pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", errtext.Line(err))
 			return t.skipped(writeSkip(err)), nil
 		case err != nil:
 			return "", err
@@ -184,7 +199,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	case err != nil:
 		row.Refusal = fetchRefusal(err)
-		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "release", row.Provenance.Release, "refusal", row.Refusal, "err", err)
+		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err))
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}
@@ -194,12 +209,12 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 	case ctx.Err() != nil:
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	case err != nil:
-		return refused, e.ended(ctx, t, &row, fmt.Errorf("search: align instance %d's attempt: %w", row.Inst, err))
+		return refused, e.ended(ctx, t, &row, errtext.Errorf("search: align instance %d's attempt: %w", row.Inst, err))
 	}
 	row.Provenance.Facts = a.facts
 	if a.refusal != refusalNone {
 		row.Refusal = a.refusal
-		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "release", row.Provenance.Release, "refusal", row.Refusal, "err", a.cause)
+		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(a.cause))
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}
@@ -257,7 +272,7 @@ func (e *Engine) ended(ctx context.Context, t *trial, row *statedb.Download, cau
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedRecordTimeout)
 	defer cancel()
 	if err := e.deps.Store.RecordAttempts(wctx, t.rows); err != nil {
-		return fmt.Errorf("search: record instance %d's ended attempts: %w", row.Inst, err)
+		return errtext.Errorf("search: record instance %d's ended attempts: %w", row.Inst, err)
 	}
 	return cause
 }
@@ -273,7 +288,7 @@ func (e *Engine) settle(ctx context.Context, t *trial, p *pick) (string, error) 
 	inst := t.r.inst.ID
 	if len(t.rows) > 0 {
 		if err := e.deps.Store.RecordAttempts(ctx, t.rows); err != nil {
-			return "", fmt.Errorf("search: record instance %d's attempts: %w", inst, err)
+			return "", errtext.Errorf("search: record instance %d's attempts: %w", inst, err)
 		}
 	}
 	refusal := t.refusal()
@@ -286,7 +301,7 @@ func (e *Engine) settle(ctx context.Context, t *trial, p *pick) (string, error) 
 	}
 	if refusal != "" {
 		if err := e.deps.Store.NoteRefusal(ctx, inst, t.want.target, t.want.variant, refusal); err != nil {
-			return "", fmt.Errorf("search: note instance %d's refusal: %w", inst, err)
+			return "", errtext.Errorf("search: note instance %d's refusal: %w", inst, err)
 		}
 	}
 	reason := cmp.Or(refusal, t.lastRow(), t.want.lastRefusal, whyNotText[NoCandidate])

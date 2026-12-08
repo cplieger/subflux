@@ -3,8 +3,8 @@ package skyhook
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -59,7 +59,7 @@ func decode(body []byte) (Show, error) {
 	for i, e := range w.Episodes {
 		ep, err := e.episode()
 		if err != nil {
-			return Show{}, fmt.Errorf("episode %d: %w", i, err)
+			return Show{}, errtext.Errorf("episode %d: %w", i, err)
 		}
 		s.Episodes[i] = ep
 	}
@@ -69,13 +69,13 @@ func decode(body []byte) (Show, error) {
 func (e *wireEpisode) episode() (Episode, error) {
 	switch {
 	case !media.ValidExternalID(e.ID):
-		return Episode{}, fmt.Errorf("tvdbId %d is out of range", e.ID)
+		return Episode{}, errtext.Errorf("tvdbId %d is out of range", e.ID)
 	case e.Season == nil || e.Number == nil:
-		return Episode{}, errors.New("no season or episode number")
+		return Episode{}, errtext.New("no season or episode number")
 	case !media.ValidEpisodeNumber(*e.Season) || !media.ValidEpisodeNumber(*e.Number):
-		return Episode{}, fmt.Errorf("season %d, episode %d is out of range", *e.Season, *e.Number)
+		return Episode{}, errtext.Errorf("season %d, episode %d is out of range", *e.Season, *e.Number)
 	case e.Absolute != nil && !media.ValidEpisodeNumber(*e.Absolute):
-		return Episode{}, fmt.Errorf("absolute number %d is out of range", *e.Absolute)
+		return Episode{}, errtext.Errorf("absolute number %d is out of range", *e.Absolute)
 	}
 	return Episode{
 		AirDate:  deref(e.AirDate),
@@ -104,9 +104,9 @@ func decodeError(err error) error {
 	)
 	switch {
 	case errors.As(err, &syntax):
-		return fmt.Errorf("the answer is not JSON at byte %d", syntax.Offset)
+		return errtext.Errorf("the answer is not JSON at byte %d", syntax.Offset)
 	case errors.As(err, &typ):
-		return fmt.Errorf("the answer's %s is not a %s", typ.Field, typ.Type)
+		return errtext.Errorf("the answer holds a value that is not a %s", errtext.Own(typ.Type.String()))
 	}
-	return errors.New("the answer is not a SkyHook show")
+	return errtext.New("the answer is not a SkyHook show")
 }

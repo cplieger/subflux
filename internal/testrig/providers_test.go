@@ -217,6 +217,9 @@ func (r *engineRig) reopen() {
 // MediaRoots is the rig's one media root, always complete.
 func (r *engineRig) MediaRoots(context.Context) ([]string, bool) { return []string{r.dir}, true }
 
+// RootOrigins names no root's origin.
+func (*engineRig) RootOrigins(string) []string { return nil }
+
 // Evidence reads breakingBad as the items seed saw, in aired order and
 // titled in English.
 func (r *engineRig) Evidence(_ context.Context, _ media.SourceID, root mediasource.NativeRef) (mediasource.SeriesEvidence, bool, error) {

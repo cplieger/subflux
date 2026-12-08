@@ -1,12 +1,13 @@
 package mediasource_test
 
 import (
-	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -32,7 +33,7 @@ func (k *arrKind) kind(typ string) mediasource.AdapterKind {
 		k.news = append(k.news, deps)
 		raw := cfg.Values.String("url")
 		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, errors.New("baseURL must be an absolute http or https URL")
+			return nil, errtext.New("url must be an absolute http or https URL")
 		}
 		if k.s == nil {
 			return &script{caps: allCaps}, nil
@@ -126,7 +127,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 	if msg, _ := errorAt(errs, "sources[3].type"); msg != "must be one of radarr, sonarr" {
 		t.Errorf("unknown type message %q, want the known types listed", msg)
 	}
-	if msg, _ := errorAt(errs, "sources[12]"); !strings.Contains(msg, "baseURL") || strings.Contains(msg, "ftp://x") {
+	if msg, _ := errorAt(errs, "sources[12]"); !strings.Contains(msg, "url must be") || strings.Contains(msg, "ftp://x") {
 		t.Errorf("New's refusal %q, want its sentence without the URL", msg)
 	}
 }
@@ -215,5 +216,15 @@ func TestEnabledFalseKeptInDocument(t *testing.T) {
 	_, errs = mediasource.ParseConfigs(parseYAML(t, "- {id: off, type: sonarr, url: 'ftp://a', api_key: k, enabled: false}"), arrKinds(k))
 	if _, ok := errorAt(errs, "sources[0]"); !ok {
 		t.Errorf("a disabled entry with a bad url: %v, want it validated", errs)
+	}
+}
+
+func TestParseConfigsAdapterRefusalHoldsNoLibraryText(t *testing.T) {
+	kind := mediasource.AdapterKind{Type: "sonarr", Schema: arrSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {
+		return nil, fmt.Errorf("library: %s", "https://u:MARKER@h")
+	}}
+	_, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://s', api_key: k}"), []mediasource.AdapterKind{kind})
+	if msg, ok := errorAt(errs, "sources[0]"); !ok || strings.Contains(msg, "MARKER") {
+		t.Errorf("error at sources[0] = %q (%v), want one naming no library text; all: %v", msg, ok, errs)
 	}
 }

@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -48,7 +48,7 @@ type Superseded struct {
 	Expect Expectation
 }
 
-var errInvalidDelivery = errors.New("mediawrite: invalid delivery")
+var errInvalidDelivery = errtext.New("mediawrite: invalid delivery")
 
 // Deliver cleans and renders d under the post_processing section, publishes
 // it beside the instance's video without replacing any file it cannot
@@ -63,7 +63,7 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 	if err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)
 	}
-	b, err := w.borrow(ctx, in.VideoPath)
+	b, err := w.borrow(ctx, &in)
 	if err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)
 	}
@@ -84,7 +84,7 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 	}
 	defer unlockPaths()
 	if err := w.store.BeginDeliver(ctx, p.pending()); err != nil {
-		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, fmt.Errorf("%w of %q: %w", errBegin, p.name, err))
+		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")
 	// Past the intent the call runs to a settled outcome: a cancelled
@@ -101,26 +101,26 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 func (w *Writer) checkDelivery(ctx context.Context, d *Delivery) (statedb.Instance, error) {
 	in, err := w.instance(ctx, d.Inst)
 	if errors.Is(err, ErrInvalidRef) {
-		return statedb.Instance{}, fmt.Errorf("%w: %w", errInvalidDelivery, err)
+		return statedb.Instance{}, errtext.Errorf("%w: %w", errInvalidDelivery, err)
 	}
 	if err != nil {
 		return statedb.Instance{}, err
 	}
 	for _, s := range d.Supersedes {
 		if s.File.inst != d.Inst {
-			return in, fmt.Errorf("%w: %w: supersede %q is of instance %d, not %d", errInvalidDelivery, ErrInvalidRef, s.File.name, s.File.inst, d.Inst)
+			return in, errtext.Errorf("%w: %w: the superseded subtitle is of instance %d, not %d", errInvalidDelivery, ErrInvalidRef, s.File.inst, d.Inst)
 		}
 	}
 	switch {
 	case d.Tag == (language.Tag{}), d.Target == (language.Tag{}):
-		return in, fmt.Errorf("%w: no language tag or target", errInvalidDelivery)
+		return in, errtext.Errorf("%w: no language tag or target", errInvalidDelivery)
 	case !d.Flags.Serves(d.Variant):
-		return in, fmt.Errorf("%w: flags %+v do not serve variant %d", errInvalidDelivery, d.Flags, d.Variant)
+		return in, errtext.Errorf("%w: the flags do not serve variant %d", errInvalidDelivery, d.Variant)
 	case !d.rowsValid():
-		return in, fmt.Errorf("%w: run, attempt or rejected attempts out of range", errInvalidDelivery)
+		return in, errtext.Errorf("%w: run, attempt or rejected attempts out of range", errInvalidDelivery)
 	}
 	if err := timing.Validate(d.Timing); err != nil {
-		return in, fmt.Errorf("%w: %w", errInvalidDelivery, err)
+		return in, errtext.Errorf("%w: %w", errInvalidDelivery, err)
 	}
 	return in, nil
 }
@@ -166,7 +166,7 @@ func (w *Writer) unbegun(ctx context.Context, d *Delivery, in *statedb.Instance,
 		rows[0].Refusal = "format_unsupported"
 	}
 	if err := w.store.RecordAttempts(context.WithoutCancel(ctx), rows); err != nil {
-		return errors.Join(cause, fmt.Errorf("mediawrite: record the attempts of instance %d: %w", d.Inst, err))
+		return errors.Join(cause, errtext.Errorf("mediawrite: record the attempts of instance %d: %w", d.Inst, err))
 	}
 	return cause
 }
@@ -175,14 +175,14 @@ func (w *Writer) unbegun(ctx context.Context, d *Delivery, in *statedb.Instance,
 func (w *Writer) record(ctx context.Context, inst statedb.InstanceID, name string) (statedb.FileRecord, error) {
 	recs, err := w.store.Files(ctx, inst)
 	if err != nil {
-		return statedb.FileRecord{}, fmt.Errorf("mediawrite: read back %q of instance %d: %w", name, inst, err)
+		return statedb.FileRecord{}, errtext.Errorf("mediawrite: read back the subtitle of instance %d: %w", inst, err)
 	}
 	for i := range recs {
 		if recs[i].Name == name {
 			return recs[i], nil
 		}
 	}
-	return statedb.FileRecord{}, fmt.Errorf("mediawrite: %q of instance %d landed with no record", name, inst)
+	return statedb.FileRecord{}, errtext.Errorf("mediawrite: the subtitle of instance %d landed with no record", inst)
 }
 
 // prepared is a delivery ready to stage: its write, record and baseline,
@@ -259,7 +259,7 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 func (w *Writer) render(d *Delivery) (baseline timing.Cues, rendered []byte, err error) {
 	baseline, err = timing.Clean(d.Cues, w.cfg.Load().Clean, d.Tag)
 	if err != nil {
-		return timing.Cues{}, nil, fmt.Errorf("mediawrite: clean the delivery: %w", err)
+		return timing.Cues{}, nil, errtext.Errorf("mediawrite: clean the delivery: %w", err)
 	}
 	doc, err := timing.Render(baseline, timing.Identity{})
 	if err == nil && len(doc) <= maxSubtitleBytes {
@@ -267,9 +267,9 @@ func (w *Writer) render(d *Delivery) (baseline timing.Cues, rendered []byte, err
 	}
 	switch {
 	case err != nil:
-		return timing.Cues{}, nil, fmt.Errorf("mediawrite: render the delivery: %w", err)
+		return timing.Cues{}, nil, errtext.Errorf("mediawrite: render the delivery: %w", err)
 	case len(doc) > maxSubtitleBytes, len(rendered) > maxSubtitleBytes:
-		return timing.Cues{}, nil, fmt.Errorf("%w: the subtitle is over %d bytes", timing.ErrFormatUnsupported, maxSubtitleBytes)
+		return timing.Cues{}, nil, errtext.Errorf("%w: the subtitle is over %d bytes", timing.ErrFormatUnsupported, maxSubtitleBytes)
 	}
 	return baseline, rendered, nil
 }
@@ -286,7 +286,7 @@ func (w *Writer) choose(ctx context.Context, p *prepared, in *statedb.Instance) 
 	ext := subtitlefile.ExtOf(p.baseline.Format())
 	plain, err := subtitlefile.Build(p.l.stem, subtitlefile.Name{Tag: p.d.Tag, Flags: p.d.Flags, Ext: ext})
 	if err != nil {
-		return fmt.Errorf("mediawrite: name the delivery: %w", err)
+		return errtext.Errorf("mediawrite: name the delivery: %w", err)
 	}
 	p.removes = set
 	if !p.d.Numbered {
@@ -296,7 +296,7 @@ func (w *Writer) choose(ctx context.Context, p *prepared, in *statedb.Instance) 
 			return nil
 		}
 		if p.l.pending[plain] {
-			return fmt.Errorf("%w: %q of instance %d", ErrPathPending, plain, p.d.Inst)
+			return errtext.Errorf("%w: the subtitle of instance %d", ErrPathPending, p.d.Inst)
 		}
 		var free bool
 		if free, err = w.free(p.l, plain); err != nil {
@@ -324,11 +324,11 @@ func (w *Writer) numbered(ctx context.Context, l *listing, d *Delivery, ext subt
 	for range maxNameTries {
 		n, err := w.store.ReserveOrdinal(ctx, key, highest)
 		if err != nil {
-			return "", fmt.Errorf("mediawrite: reserve an ordinal for instance %d: %w", d.Inst, err)
+			return "", errtext.Errorf("mediawrite: reserve an ordinal for instance %d: %w", d.Inst, err)
 		}
 		name, err := subtitlefile.Build(l.stem, subtitlefile.Name{Tag: d.Tag, Flags: d.Flags, Ordinal: n, Ext: ext})
 		if err != nil {
-			return "", fmt.Errorf("mediawrite: name the delivery: %w", err)
+			return "", errtext.Errorf("mediawrite: name the delivery: %w", err)
 		}
 		if l.pending[name] {
 			continue
@@ -341,7 +341,7 @@ func (w *Writer) numbered(ctx context.Context, l *listing, d *Delivery, ext subt
 			return name, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
+	return "", errtext.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
 }
 
 // free reports whether Lstat finds nothing at name, so on a
@@ -354,7 +354,7 @@ func (w *Writer) free(l *listing, name string) (bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return true, nil
 	}
-	return false, fmt.Errorf("mediawrite: check %q beside instance %d's video: %w", name, l.inst, err)
+	return false, errtext.Errorf("mediawrite: check the subtitle beside instance %d's video: %w", l.inst, err)
 }
 
 func indexOf(set []statedb.Removal, name string) int {

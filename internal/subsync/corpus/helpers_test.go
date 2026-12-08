@@ -112,6 +112,8 @@ type fixedRoots []string
 
 func (r fixedRoots) MediaRoots(context.Context) ([]string, bool) { return r, true }
 
+func (fixedRoots) RootOrigins(string) []string { return nil }
+
 // newRig observes videos, paths under root, as one show's episodes in
 // order.
 func newRig(t *testing.T, root string, videos []string) *rig {

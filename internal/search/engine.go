@@ -3,8 +3,6 @@ package search
 import (
 	"cmp"
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
@@ -92,7 +91,7 @@ type bound struct {
 
 // errRegistry is every New refusal: a fault in the provider registry or in
 // a configuration no parser returned, never a user's value.
-var errRegistry = errors.New("search: registry fault")
+var errRegistry = errtext.New("search: registry fault")
 
 // New checks every entry's Summary, Credit and declarations and repeats
 // ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to
@@ -108,7 +107,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		return nil, err
 	}
 	if err := cfg.check(p); err != nil {
-		return nil, fmt.Errorf("%w: %w", errRegistry, err)
+		return nil, errtext.Errorf("%w: %w", errRegistry, err)
 	}
 	enabled, err := build(entries, cfgs, deps.Funnel.Robots())
 	if err != nil {
@@ -154,7 +153,7 @@ func interval(e *provider.Entry, scanDelay time.Duration) time.Duration {
 
 func checkDeps(d *Deps) error {
 	if d.Starts == nil || d.Store == nil || d.Funnel == nil || d.Writer == nil || d.Prober == nil || d.Aligner == nil || d.Evidence == nil || d.Status == nil {
-		return fmt.Errorf("%w: Deps lacks a required field", errRegistry)
+		return errtext.Errorf("%w: Deps lacks a required field", errRegistry)
 	}
 	return nil
 }
@@ -173,11 +172,11 @@ func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Ro
 		j := slices.IndexFunc(entries, func(e provider.Entry) bool { return e.ID == c.ID })
 		switch {
 		case j < 0:
-			return nil, fmt.Errorf("%w: no entry for provider %q", errRegistry, c.ID)
+			return nil, errtext.Errorf("%w: no entry for provider %q", errRegistry, errtext.Own(string(c.ID)))
 		case seen[c.ID]:
-			return nil, fmt.Errorf("%w: provider %q configured twice", errRegistry, c.ID)
+			return nil, errtext.Errorf("%w: provider %q configured twice", errRegistry, errtext.Own(string(c.ID)))
 		case c.Priority < 0 || c.Priority > provider.MaxPriority:
-			return nil, fmt.Errorf("%w: provider %q priority %d", errRegistry, c.ID, c.Priority)
+			return nil, errtext.Errorf("%w: provider %q priority %d", errRegistry, errtext.Own(string(c.ID)), c.Priority)
 		}
 		seen[c.ID] = true
 		if !c.Enabled {
@@ -185,7 +184,7 @@ func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Ro
 		}
 		a, err := provider.Build(entries[j], c, robots)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errRegistry, err)
+			return nil, errtext.Errorf("%w: %w", errRegistry, err)
 		}
 		out = append(out, bound{entry: entries[j], config: c, adapter: a})
 	}
@@ -203,11 +202,11 @@ func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Ro
 func checkEntry(e *provider.Entry) error {
 	switch {
 	case !oneLine(e.Summary):
-		return fmt.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, e.ID, maxLine)
+		return errtext.Errorf("%w: %s's Summary is not one line of 1 to %d bytes", errRegistry, errtext.Own(string(e.ID)), maxLine)
 	case !validCredit(e.Credit):
-		return fmt.Errorf("%w: %s's Credit is not one line of 1 to %d bytes with an absolute https URL", errRegistry, e.ID, maxLine)
+		return errtext.Errorf("%w: %s's Credit is not one line of 1 to %d bytes with an absolute https URL", errRegistry, errtext.Own(string(e.ID)), maxLine)
 	case e.Kinds != nil && len(e.Kinds) == 0, e.Schemes != nil && len(e.Schemes) == 0:
-		return fmt.Errorf("%w: %s declares an empty Kinds or Schemes", errRegistry, e.ID)
+		return errtext.Errorf("%w: %s declares an empty Kinds or Schemes", errRegistry, errtext.Own(string(e.ID)))
 	}
 	return nil
 }

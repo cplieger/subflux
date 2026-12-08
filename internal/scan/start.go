@@ -2,8 +2,8 @@ package scan
 
 import (
 	"context"
-	"errors"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -22,7 +22,7 @@ type Request struct {
 
 // ErrScanCapacity answers a request needing a new queue slot while its
 // source holds 16 or its owner 4 there.
-var ErrScanCapacity = errors.New("scan: too many queued requests for this source or owner")
+var ErrScanCapacity = errtext.New("scan: too many queued requests for this source or owner")
 
 // Start records a Queued job and hands it to the source's loop, which runs
 // it with the next pass of its scope. In order: a keyed request already

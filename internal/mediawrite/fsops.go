@@ -2,7 +2,6 @@ package mediawrite
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"golang.org/x/sys/unix"
 )
@@ -28,7 +28,7 @@ type fsOps struct {
 	Lstat           func(dir *os.Root, name string) (fs.FileInfo, error)
 	ReadDir         func(dir *os.Root) ([]fs.DirEntry, error)
 	OpenRead        func(dir *os.Root, name string) (*os.File, fs.FileInfo, error)
-	ProbeWrite      func(ctx context.Context, root *os.Root) error
+	ProbeWrite      func(ctx context.Context, root *os.Root, log *slog.Logger) error
 	DirStat         func(dir *os.Root) (fs.FileInfo, error)
 	CreateStage     func(dir *os.Root, name string) (*os.File, error)
 	Write           func(f *os.File, b []byte) error
@@ -46,7 +46,7 @@ type fsOps struct {
 	Pause           func(point string)
 }
 
-func productionFS(log *slog.Logger, store *statedb.Store) fsOps {
+func productionFS(store *statedb.Store) fsOps {
 	return fsOps{
 		Stat:            os.Stat,
 		OpenRoot:        os.OpenRoot,
@@ -55,7 +55,7 @@ func productionFS(log *slog.Logger, store *statedb.Store) fsOps {
 		Lstat:           (*os.Root).Lstat,
 		ReadDir:         readDir,
 		OpenRead:        filesafe.OpenRegularInRootNoFollow,
-		ProbeWrite:      func(ctx context.Context, root *os.Root) error { return probeWritable(ctx, root, log) },
+		ProbeWrite:      probeWritable,
 		DirStat:         func(dir *os.Root) (fs.FileInfo, error) { return dir.Stat(".") },
 		CreateStage:     createStage,
 		Write:           writeAll,
@@ -85,7 +85,7 @@ func endOf(store *statedb.Store) func(ctx context.Context, op statedb.Op, inst s
 		case statedb.Delete:
 			return store.EndDelete(ctx, inst, name, landed)
 		}
-		return fmt.Errorf("mediawrite: settle %q of instance %d: unknown op %d", name, inst, op)
+		return errtext.Errorf("mediawrite: settle the subtitle of instance %d: unknown op %d", inst, op)
 	}
 }
 
@@ -97,10 +97,10 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return err
 	}
 	if !res.Writable() {
-		return fmt.Errorf("write probe: %s: %w", res.Phase, res.Err)
+		return errtext.Errorf("write probe: %s: %w", errtext.Own(res.Phase.String()), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("mediawrite: sweeping the write probe's temps failed", "root", root.Name(), "err", err)
+		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", errtext.Line(err))
 	}
 	return nil
 }

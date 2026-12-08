@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/providercalls"
@@ -16,7 +17,7 @@ import (
 
 // ErrVariantUnserved is a variant the handle's target does not list or its
 // candidate's flags do not serve.
-var ErrVariantUnserved = errors.New("search: variant not served by this candidate")
+var ErrVariantUnserved = errtext.New("search: variant not served by this candidate")
 
 // The Download job causes beyond the attempt refusals.
 const (
@@ -81,7 +82,7 @@ func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceI
 	if e.draining {
 		e.mu.Unlock()
 		cancel()
-		e.end(j.ID, status.Interrupted, causeSettingsChanged)
+		e.end(j.ID, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return e.job(ctx, j)
 	}
 	e.jobs[j.ID] = cancel
@@ -116,7 +117,7 @@ func (e *Engine) forget(id status.JobID) {
 }
 
 // end settles job id Done with outcome and cause.
-func (e *Engine) end(id status.JobID, o status.Outcome, cause string) {
+func (e *Engine) end(id status.JobID, o status.Outcome, cause status.Cause) {
 	e.deps.Status.Update(id, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, o, cause })
 }
 
@@ -126,18 +127,18 @@ func (e *Engine) runJob(ctx context.Context, id status.JobID, inst statedb.Insta
 	case e.slots <- struct{}{}:
 		defer func() { <-e.slots }()
 	case <-ctx.Done():
-		e.end(id, status.Interrupted, causeSettingsChanged)
+		e.end(id, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return
 	}
 	unlock, err := e.gate.Lock(ctx, inst)
 	if err != nil {
-		e.end(id, status.Interrupted, causeSettingsChanged)
+		e.end(id, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return
 	}
 	defer unlock()
 	e.deps.Status.Update(id, func(j *status.Job) { j.State, j.Phase = status.Running, phase })
 	o, cause := run(ctx)
-	e.end(id, o, cause)
+	e.end(id, o, errtext.Code(cause))
 }
 
 // downloadOnce runs c's one attempt and answers the job's end.
@@ -157,7 +158,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Succeeded, ""
 	case ctx.Err() != nil:
 		if err != nil && !errors.Is(err, ctx.Err()) {
-			e.log.Error("search: a drained download's attempt was not recorded", "instance", c.inst, "err", err)
+			e.log.Error("search: a drained download's attempt was not recorded", "instance", c.inst, "err", errtext.Line(err))
 		}
 		return status.Interrupted, causeSettingsChanged
 	case err != nil:
@@ -185,7 +186,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 		}
 	}
 	if err != nil && ctx.Err() == nil {
-		e.log.Error("search: a download could not read its instance", "instance", inst, "err", err)
+		e.log.Error("search: a download could not read its instance", "instance", inst, "err", errtext.Line(err))
 	}
 	return nil, false
 }
@@ -194,7 +195,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 // a fetch failure is the provider's, any other refusal its own spelling.
 func (e *Engine) refusedCause(ctx context.Context, t *trial) string {
 	if err := e.deps.Store.RecordAttempts(ctx, t.rows); err != nil {
-		e.log.Error("search: a download's attempt was not recorded", "instance", t.r.inst.ID, "err", err)
+		e.log.Error("search: a download's attempt was not recorded", "instance", t.r.inst.ID, "err", errtext.Line(err))
 	}
 	switch refusal := t.rows[len(t.rows)-1].Refusal; refusal {
 	case RefusalFetchGone, RefusalFetchFailed:
@@ -212,6 +213,6 @@ func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 	case errors.Is(err, mediawrite.ErrOutsideRoot):
 		return causeOutsideRoot
 	}
-	e.log.Warn("search: a download was not written", "instance", inst, "err", err)
+	e.log.Warn("search: a download was not written", "instance", inst, "err", errtext.Line(err))
 	return causeWriteFailed
 }

@@ -5,10 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io/fs"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -40,7 +40,7 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 	defer s.close()
 	rec.Identity = statedb.Identity{Size: int64(len(rendered)), MtimeNs: s.mtimeNs, SHA256: s.sum}
 	if err = w.store.BeginRetime(ctx, rec, adopt); err != nil {
-		return statedb.FileRecord{}, w.refused(ref.inst, fmt.Errorf("%w of %q: %w", errBegin, ref.name, err))
+		return statedb.FileRecord{}, w.refused(ref.inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")
 	// Past the intent the call runs to a settled outcome, as Deliver does.
@@ -61,7 +61,7 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 // held.
 func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing) (*target, []byte, *timing.Cues, error) {
 	if err := timing.Validate(tm); err != nil {
-		return nil, nil, nil, fmt.Errorf("mediawrite: retime %q: %w", ref.name, err)
+		return nil, nil, nil, errtext.Errorf("mediawrite: retime the subtitle: %w", err)
 	}
 	t, err := w.acquire(ctx, ref)
 	if err != nil {
@@ -78,7 +78,7 @@ func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectatio
 // retimeRender confirms expect on t and renders t's baseline under tm.
 func (w *Writer) retimeRender(ctx context.Context, t *target, expect Expectation, tm timing.Timing) ([]byte, *timing.Cues, error) {
 	if t.rec == nil && t.parsed.Tag == (language.Tag{}) {
-		return nil, nil, fmt.Errorf("%w: %q names no language, so it cannot be adopted", ErrInvalidRef, t.name)
+		return nil, nil, errtext.Errorf("%w: the subtitle names no language, so it cannot be adopted", ErrInvalidRef)
 	}
 	if err := w.confirm(ctx, t, expect); err != nil {
 		return nil, nil, err
@@ -90,9 +90,9 @@ func (w *Writer) retimeRender(ctx context.Context, t *target, expect Expectation
 	rendered, err := timing.Render(baseline, tm)
 	switch {
 	case err != nil:
-		return nil, nil, fmt.Errorf("mediawrite: retime %q: %w", t.name, err)
+		return nil, nil, errtext.Errorf("mediawrite: retime the subtitle: %w", err)
 	case len(rendered) > maxSubtitleBytes:
-		return nil, nil, fmt.Errorf("%w: %q retimed is over %d bytes", timing.ErrFormatUnsupported, t.name, maxSubtitleBytes)
+		return nil, nil, errtext.Errorf("%w: the retimed subtitle is over %d bytes", timing.ErrFormatUnsupported, maxSubtitleBytes)
 	}
 	return rendered, adopt, nil
 }
@@ -105,7 +105,7 @@ func (w *Writer) retimeBaseline(ctx context.Context, t *target) (baseline timing
 		return baseline, nil, err
 	}
 	if baseline, err = timing.ParseCues(t.bytes); err != nil {
-		return timing.Cues{}, nil, fmt.Errorf("mediawrite: adopt %q: %w", t.name, err)
+		return timing.Cues{}, nil, errtext.Errorf("mediawrite: adopt the subtitle: %w", err)
 	}
 	return baseline, &baseline, nil
 }
@@ -114,12 +114,12 @@ func (w *Writer) retimeBaseline(ctx context.Context, t *target) (baseline timing
 // record changes.
 func (w *Writer) retimeRecord(ctx context.Context, rec *statedb.FileRecord, adopt *timing.Cues) (statedb.FileRecord, error) {
 	if err := w.store.BeginRetime(ctx, *rec, adopt); err != nil {
-		return statedb.FileRecord{}, w.refused(rec.Inst, fmt.Errorf("%w of %q: %w", errBegin, rec.Name, err))
+		return statedb.FileRecord{}, w.refused(rec.Inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	if err := w.fs.End(context.WithoutCancel(ctx), statedb.Retime, rec.Inst, rec.Name, true); err != nil {
-		err = fmt.Errorf("%w of %q: %w", errSettle, rec.Name, err)
-		w.log.Error("mediawrite: a write is left for recovery", "instance", rec.Inst, "name", rec.Name, "err", err)
-		return statedb.FileRecord{}, fmt.Errorf("mediawrite: retime %q of instance %d is left for recovery: %w", rec.Name, rec.Inst, err)
+		err = errtext.Errorf("%w of the subtitle: %w", errSettle, err)
+		w.log.Error("mediawrite: a write is left for recovery", "instance", rec.Inst, "err", errtext.Line(err))
+		return statedb.FileRecord{}, errtext.Errorf("mediawrite: the retime of a subtitle of instance %d is left for recovery: %w", rec.Inst, err)
 	}
 	return w.record(ctx, rec.Inst, rec.Name)
 }
@@ -131,11 +131,11 @@ func (w *Writer) replace(ctx context.Context, t *target, s *staged, stage string
 	sum, _, err := w.hashFile(t.l.dir, t.name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return w.abandon(ctx, s, stage, fmt.Errorf("%w: %q was removed before its retime", ErrExpectation, t.name))
+		return w.abandon(ctx, s, stage, errtext.Errorf("%w: the subtitle was removed before its retime", ErrExpectation))
 	case err != nil:
-		return w.abandon(ctx, s, stage, fmt.Errorf("mediawrite: re-hash %q: %w", t.name, err))
+		return w.abandon(ctx, s, stage, errtext.Errorf("mediawrite: re-hash the subtitle: %w", err))
 	case sum != t.sum:
-		return w.abandon(ctx, s, stage, fmt.Errorf("%w: %q changed before its retime", ErrExpectation, t.name))
+		return w.abandon(ctx, s, stage, errtext.Errorf("%w: the subtitle changed before its retime", ErrExpectation))
 	}
 	if err := w.fs.Rename(t.l.dir, stage, t.name); err != nil {
 		return w.leave(s, w.writeErr(ctx, t.b, err))

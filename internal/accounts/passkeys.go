@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/cplieger/access/webauthn"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // newRelyingParty is the relying party build, a seam for the build-error
@@ -39,7 +40,7 @@ func (p *relyingParties) get(c Config) *webauthn.RelyingParty {
 	}
 	rp, err := newRelyingParty(rpConfig(cfg.rpID, cfg.origins))
 	if err != nil {
-		p.logger.Error("accounts: the passkey relying party did not build; passkeys are off", "rp_id", cfg.rpID, "error", err)
+		p.logger.Error("accounts: the passkey relying party did not build; passkeys are off", "setting", SectionKey+"."+keyPasskeyOrigins, "error", errtext.Line(accessError{err}))
 		rp = nil
 	}
 	p.rp, p.key, p.built = rp, key, true

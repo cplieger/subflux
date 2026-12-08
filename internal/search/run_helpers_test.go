@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -227,6 +228,9 @@ func (r *rig) MediaRoots(context.Context) ([]string, bool) {
 	defer r.rootsMu.Unlock()
 	return slices.Clone(r.roots), true
 }
+
+// RootOrigins names no root's origin.
+func (*rig) RootOrigins(string) []string { return nil }
 
 // setRoots configures paths as the rig's roots; the caller tells the writer.
 func (r *rig) setRoots(paths ...string) {
@@ -590,7 +594,7 @@ func (s *scripted) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) 
 	}
 	switch {
 	case !ok:
-		return nil, provider.Fail(provider.Permanent, "the script serves nothing for "+ref.Token())
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the script serves nothing for %s", errtext.Own(ref.Token())))
 	case p.err != nil:
 		return nil, p.err
 	}

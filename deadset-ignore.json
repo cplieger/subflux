@@ -524,12 +524,6 @@
       "reason": "Retained until AP-1 (internal/mediawrite#Inventory.Unparsed): api's library.item, which lists the unparsed names, lands there."
     },
     {
-      "code": "DS1101",
-      "symbol": "go://github.com/cplieger/subflux/internal/cache#panicError.Error",
-      "path": "internal/cache/cache.go",
-      "reason": "The runtime calls it when it prints an unrecovered panic (runtime.printpanicval), so a waiter's re-panic shows the fetch's own value and stack; golang.org/x/sync/singleflight's panicError has the same shape."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/release#override.upstream",
       "path": "internal/release/overrides.go",

@@ -4,13 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync/atomic"
 
 	"github.com/cplieger/go/keyenc"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/panicguard"
 )
 
 // maxMsg bounds a Failure's Msg once the wrapper returns it.
@@ -28,17 +28,17 @@ const redactMark = "[redacted]"
 // when e.New's does.
 func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
-		return nil, fmt.Errorf("provider: config for %q given to entry %q", cfg.ID, e.ID)
+		return nil, errtext.Errorf("provider: config for %s given to entry %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
 	}
 	if e.UserAgent != "" && !e.Exception {
-		return nil, fmt.Errorf("provider: %s sets a User-Agent but is no Exception", e.ID)
+		return nil, errtext.Errorf("provider: %s sets a User-Agent but is no Exception", errtext.Own(string(e.ID)))
 	}
 	var secrets []string
 	credentialed := false
 	for i := range e.Schema.Fields {
 		f := &e.Schema.Fields[i]
 		if _, ok := cfg.Values[f.Key]; !ok {
-			return nil, fmt.Errorf("provider: %s config has no value for %q", e.ID, f.Key)
+			return nil, errtext.Errorf("provider: %s config has no value for %s", errtext.Own(string(e.ID)), errtext.Own(f.Key))
 		}
 		if f.Kind == formschema.Secret {
 			credentialed = true
@@ -48,12 +48,12 @@ func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocr
 		}
 	}
 	if len(cfg.Values) != len(e.Schema.Fields) {
-		return nil, fmt.Errorf("provider: %s config has %d values for %d fields", e.ID, len(cfg.Values), len(e.Schema.Fields))
+		return nil, errtext.Errorf("provider: %s config has %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
 	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg)))), cfg.Values)
 	if err != nil {
-		msg, _ := textsafe.RedactSingleLineCapped(err.Error(), maxMsg, redactMark, secrets...)
-		return nil, fmt.Errorf("provider: %s: %s", e.ID, msg)
+		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
+		return nil, errtext.Errorf("provider: %s: %s", errtext.Own(string(e.ID)), msg)
 	}
 	w := &wrapped{inner: a, id: e.ID, secrets: secrets}
 	if t, ok := a.(Tester); ok {
@@ -95,14 +95,14 @@ type testable struct {
 // Close closes the wrapped adapter when it is a Closer.
 func (w *wrapped) Close(ctx context.Context) error {
 	if c, ok := w.inner.(Closer); ok {
-		return c.Close(ctx)
+		return w.guard(func() error { return c.Close(ctx) })
 	}
 	return nil
 }
 
 func (w *testable) Test(ctx context.Context) error {
 	ctx, sent := counting(ctx)
-	return w.fail(ctx, w.tester.Test(ctx), sent)
+	return w.fail(ctx, w.guard(func() error { return w.tester.Test(ctx) }), sent)
 }
 
 func counting(ctx context.Context) (context.Context, *atomic.Int64) {
@@ -112,17 +112,24 @@ func counting(ctx context.Context) (context.Context, *atomic.Int64) {
 
 func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) { //nolint:gocritic // hugeParam: Adapter takes the Query by value, so concurrent adapters never share one
 	ctx, sent := counting(ctx)
-	cands, err := w.inner.Search(ctx, q)
+	var cands []Candidate
+	err := w.guard(func() (err error) { cands, err = w.inner.Search(ctx, q); return err })
 	return w.bound(cands), w.fail(ctx, err, sent)
 }
 
 func (w *wrapped) Fetch(ctx context.Context, ref Ref) ([]byte, error) {
 	ctx, sent := counting(ctx)
-	p, err := w.inner.Fetch(ctx, ref)
+	var p []byte
+	err := w.guard(func() (err error) { p, err = w.inner.Fetch(ctx, ref); return err })
 	if err != nil {
 		return nil, w.fail(ctx, err, sent)
 	}
 	return p, nil
+}
+
+// guard runs call, one adapter call, under panicguard.
+func (w *wrapped) guard(call func() error) error {
+	return panicguard.Run(slog.Default(), "provider: the adapter panicked", call, "provider", w.id)
 }
 
 // fail is the one redaction point: every failure, whoever made it, leaves
@@ -132,11 +139,11 @@ func (w *wrapped) fail(ctx context.Context, err error, sent *atomic.Int64) error
 		return nil
 	}
 	if s := (*Skipped)(nil); errors.As(err, &s) {
-		cause, _ := textsafe.RedactSingleLineCapped(s.Cause, maxSkipCause, redactMark, w.secrets...)
+		cause := errtext.Redact(s.Cause, maxSkipCause, redactMark, w.secrets...)
 		if sent.Load() == 0 {
 			return &Skipped{Cause: cause}
 		}
-		return &Failure{Kind: Permanent, Msg: w.redact("skipped after a request: " + cause)}
+		return &Failure{Kind: Permanent, Msg: w.redact(errtext.Say("skipped after a request: %s", cause))}
 	}
 	var out Failure
 	if f := (*Failure)(nil); errors.As(err, &f) {
@@ -149,9 +156,8 @@ func (w *wrapped) fail(ctx context.Context, err error, sent *atomic.Int64) error
 	return &out
 }
 
-func (w *wrapped) redact(s string) string {
-	msg, _ := textsafe.RedactSingleLineCapped(s, maxMsg, redactMark, w.secrets...)
-	return msg
+func (w *wrapped) redact(s errtext.Said) errtext.Said {
+	return errtext.Redact(s, maxMsg, redactMark, w.secrets...)
 }
 
 // bound drops the malformed candidates, then keeps the first MaxAnswer, and

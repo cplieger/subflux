@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 )
@@ -16,7 +17,7 @@ import (
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id, ok := attachmentID(ref.Token())
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "not a TsukiHime attachment id")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not a TsukiHime attachment id"))
 	}
 	u := fmt.Sprintf("https://%s/attach/%08X/%d.xz", storageHost, id, id)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, http.NoBody)
@@ -34,10 +35,10 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	out, err := archive.Decompress(b)
 	if err != nil {
-		return nil, provider.Fail(provider.Permanent, "TsukiHime attachment: "+err.Error())
+		return nil, provider.Fail(provider.Permanent, errtext.Say("TsukiHime attachment: %w", err))
 	}
 	if len(out) == 0 {
-		return nil, provider.Fail(provider.Permanent, "TsukiHime answered an empty attachment")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered an empty attachment"))
 	}
 	return out, nil
 }

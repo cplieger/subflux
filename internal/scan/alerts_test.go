@@ -3,6 +3,7 @@ package scan_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -196,15 +198,15 @@ func TestAlertWords(t *testing.T) {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: 401"},
-		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: 401"},
-		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: 401"},
-		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: 401"},
+		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: HTTP 401"},
+		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: HTTP 401"},
+		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: HTTP 401"},
+		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: HTTP 401"},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := booted(t, movieCaps, daily, 1)
-				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: errors.New("401")})
+				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: arrtest.Status(401, "Unauthorized").Err})
 				advance(daily.Change)
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != tc.words {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, tc.words)
@@ -218,7 +220,7 @@ func TestAlertWords(t *testing.T) {
 			r := booted(t, movieCaps, daily, 0, mapped)
 			r.put(1, 1)
 			advance(daily.Change)
-			want := "src reports /movies/1.mkv under /movies, which a mapping already serves: map that folder too or remove the overlap"
+			want := "src reports a file under path_mappings[0]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
 			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 				t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 			}
@@ -232,7 +234,7 @@ func TestAlertWords(t *testing.T) {
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
-				want := "src lists Show 1 in another episode order, and its aired order cannot be read now: " + reason
+				want := "src lists root 1 in another episode order, and its aired order cannot be read now: " + reason
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 				}
@@ -347,5 +349,73 @@ func TestFailedFirstProbeRaisesAlert(t *testing.T) {
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("alert %+v after the source answered, want cleared", a)
 		}
+	})
+}
+
+func TestSourceAlertHoldsNoServerText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var l logs
+		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
+		r.ad.Fail("Items", &mediasource.SourceError{Op: "Items", Cause: mediasource.Unreachable, Err: arrtest.Status(500, "MARKER").Err})
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src}); err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		a, ok := r.alert(sourceAlert)
+		if want := "src cannot be reached; failing request: Items: HTTP 500"; !ok || a.Text != want {
+			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		}
+		r.stop()
+		if got := l.String(); strings.Contains(got, "MARKER") || !strings.Contains(got, "HTTP 500") {
+			t.Errorf("logs %q, want the failed pass naming HTTP 500 and no server text", got)
+		}
+	})
+}
+
+// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path and an
+// unreadable aired order fail the walk naming the mapping's position or the
+// root's id: no title, file name or folder reaches the alert, a job or a log.
+func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
+	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
+	check := func(t *testing.T, r *rig, l *logs, want string) {
+		t.Helper()
+		a, ok := r.alert(sourceAlert)
+		if !ok || !strings.Contains(a.Text, want) {
+			t.Errorf("alert %q, %v; want it naming %q", a.Text, ok, want)
+		}
+		snap, _ := r.jobs.Snapshot()
+		r.stop()
+		for what, got := range map[string]string{"alert": a.Text, "jobs": fmt.Sprint(snap.Jobs), "logs": l.String()} {
+			for _, m := range []string{title, dir, base} {
+				if strings.Contains(got, m) {
+					t.Errorf("%s %q hold %s", what, got, m)
+				}
+			}
+		}
+	}
+	t.Run("an aliased path", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			mapped := func(c *rigConfig) { c.cfg.PathMappings = []mediasource.PathMapping{{From: "/arr", To: "/movies"}} }
+			r := booted(t, movieCaps, daily, 0, mapped, loggedTo(&l))
+			m := movieRoot(1)
+			m.Root.Title, m.Items[0].VideoPath = title, "/movies/"+dir+"/"+base+".mkv"
+			r.lib.Put(m)
+			advance(daily.Change)
+			check(t, r, &l, "path_mappings[0]")
+		})
+	})
+	t.Run("an unreadable aired order", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
+			caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+			r := booted(t, caps, daily, 0, joinedBy(j), loggedTo(&l))
+			s := dvdShow(1)
+			s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+"/"+base+".mkv"
+			r.lib.Put(s)
+			advance(daily.Change)
+			check(t, r, &l, "root 1")
+		})
 	})
 }

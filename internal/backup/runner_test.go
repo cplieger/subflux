@@ -265,6 +265,12 @@ func TestRetentionIgnoresFutureAndForeignNames(t *testing.T) {
 		for _, rec := range r.logs.Records() {
 			if rec.Level == slog.LevelWarn && strings.Contains(rec.Message, "named after now") {
 				warns++
+				rec.Attrs(func(a slog.Attr) bool {
+					if a.Key == "name" || strings.Contains(a.Value.String(), future) {
+						t.Errorf("future-name WARN attribute %s holds the file name %q", a, future)
+					}
+					return true
+				})
 			}
 		}
 		if warns != 1 {
@@ -287,4 +293,75 @@ func TestDisabledRunsNothing(t *testing.T) {
 			t.Errorf("schedule gauges = %v, %v; want off at 24h", r.m.enabled, r.m.interval)
 		}
 	})
+}
+
+func TestFailureNamesNoBackupPath(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, enabledAt(""))
+		file := filepath.Join(t.TempDir(), "MARKER")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.cfg = parse(t, "enabled: true\npath: "+filepath.Join(file, "backups")+"\n", "/config")
+		r.start(t)
+		defer r.stop(t)
+		r.failedWithout(t, "MARKER", "not a directory")
+	})
+}
+
+// TestStoreFailureNamesNoBackupPath fails the store's own backup, past the
+// folder checks: a directory squats on the due backup's name.
+func TestStoreFailureNamesNoBackupPath(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, enabledAt(""))
+		dir := filepath.Join(t.TempDir(), "MARKER")
+		if err := os.MkdirAll(filepath.Join(dir, nameAt(time.Now())), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r.cfg = parse(t, "enabled: true\npath: "+dir+"\n", "/config")
+		r.start(t)
+		defer r.stop(t)
+		r.failedWithout(t, "MARKER", "statedb: backup: file already exists")
+	})
+}
+
+// failedWithout requires one backup alert, one failed backup job and one
+// failure log, each naming words and none holding marker.
+func (r *rig) failedWithout(t *testing.T, marker, words string) {
+	t.Helper()
+	snap, _ := r.st.Snapshot()
+	alerts := 0
+	for _, a := range snap.Alerts {
+		if a.Source != status.AlertBackup {
+			continue
+		}
+		alerts++
+		if strings.Contains(a.Text, marker) || !strings.Contains(a.Text, words) {
+			t.Errorf("backup alert %q, want the failure in words and no backup path", a.Text)
+		}
+	}
+	jobs := 0
+	for _, j := range snap.Jobs {
+		if j.Kind != status.Backup || j.Outcome != status.Failed {
+			continue
+		}
+		jobs++
+		if cause := j.Cause.String(); strings.Contains(cause, marker) || !strings.Contains(cause, words) {
+			t.Errorf("backup job cause %q, want the failure in words and no backup path", cause)
+		}
+	}
+	failures := 0
+	for _, rec := range r.logs.Records() {
+		line := rec.Message
+		rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
+		if strings.HasPrefix(rec.Message, "backup: run failed") {
+			failures++
+		}
+		if strings.Contains(line, marker) {
+			t.Errorf("log %q holds the backup path", line)
+		}
+	}
+	if alerts != 1 || jobs != 1 || failures != 1 {
+		t.Errorf("%d backup alerts, %d failed backup jobs and %d failure logs, want one each", alerts, jobs, failures)
+	}
 }

@@ -3,17 +3,17 @@ package statedb
 import (
 	"bytes"
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 var (
-	errLogClass     = errors.New("statedb: a log class outside account.LogClasses")
-	errLogLimit     = errors.New("statedb: a log limit below 1")
-	errLogCriterion = errors.New("statedb: a log prune needs exactly one of a positive Keep and a non-zero Before")
+	errLogClass     = errtext.New("statedb: a log class outside account.LogClasses")
+	errLogLimit     = errtext.New("statedb: a log limit below 1")
+	errLogCriterion = errtext.New("statedb: a log prune needs exactly one of a positive Keep and a non-zero Before")
 )
 
 // logReadKind is one read the log helpers report to logRead.

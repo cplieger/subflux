@@ -317,7 +317,8 @@ func TestTwoSourcesJoinFromOwnEvidence(t *testing.T) {
 }
 
 // TestFetchFailsOnMissingOrder: an order SkyHook lists but answers 404 for
-// fails the fetch, as a 404 for the series does.
+// fails the fetch, as a 404 for the series does, naming no order: Sonarr
+// and SkyHook chose it.
 func TestFetchFailsOnMissingOrder(t *testing.T) {
 	r := newRig()
 	r.sky.record(t, firefly)
@@ -325,7 +326,7 @@ func TestFetchFailsOnMissingOrder(t *testing.T) {
 	off.Orders = append(off.Orders, skyhook.Order{Type: "alternate", Name: "Story Order"})
 	r.sky.set(firefly, english, airedOrder, off)
 	err := r.unread(t, dvdQuery(t, r.sky, "sonarr", firefly))
-	if !strings.Contains(err.Error(), "order alternate") {
-		t.Errorf("error %q, want the missing order named", err)
+	if !strings.Contains(err.Error(), "SkyHook lists no such series in that order and language") || strings.Contains(err.Error(), "alternate") {
+		t.Errorf("error %q, want the missing series named without its order", err)
 	}
 }

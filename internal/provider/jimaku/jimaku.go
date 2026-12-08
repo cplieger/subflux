@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -61,7 +62,7 @@ func quirk(resp *http.Response, _ []byte) error {
 		return nil
 	}
 	wait := time.Duration(math.Ceil(min(s, maxResetAfter.Seconds()))) * time.Second
-	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: wait, Msg: "Jimaku's rate limit"}
+	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: wait, Msg: errtext.Say("Jimaku's rate limit")}
 }
 
 type adapter struct {

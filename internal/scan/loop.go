@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -262,7 +263,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	bumped, err := l.s.store.ConfirmScope(ctx, l.src, instance)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("scan: cannot confirm the source's scope", "source", l.src, "error", err)
+			l.s.log.Warn("scan: cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err))
 		}
 		return err
 	}
@@ -288,7 +289,7 @@ func (l *loop) readCursor(ctx context.Context) error {
 	c, found, err := l.s.store.SourceCursor(ctx, l.src)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("scan: cannot read the stored cursor", "source", l.src, "error", err)
+			l.s.log.Warn("scan: cannot read the stored cursor", "source", l.src, "error", errtext.Line(err))
 		}
 		return err
 	}

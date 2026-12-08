@@ -3,13 +3,13 @@ package statedb
 import (
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Store is subflux's state store over one bolttable file.
@@ -58,7 +58,7 @@ func productionConfig() config {
 }
 
 // ErrLocked is Open's failure while another process holds the store.
-var ErrLocked = errors.New("statedb: the store is held by another process")
+var ErrLocked = errtext.New("statedb: the store is held by another process")
 
 // ErrCorrupt is matched by every corrupt-store error statedb returns: a row
 // or key that does not decode, or a reference between tables to a row that
@@ -85,16 +85,16 @@ func open(path string, cfg *config) (*Store, error) {
 	opts.OnCommit = s.onCommit
 	db, err := bolttable.Open(path, cfg.tables.schema, opts)
 	if errors.Is(err, bolttable.ErrLocked) {
-		return nil, fmt.Errorf("%w: %s: %w", ErrLocked, path, err)
+		return nil, errtext.Errorf("%w: %s: %w", ErrLocked, errtext.Own(path), err)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("statedb: open %s: %w", path, err)
+		return nil, errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err)
 	}
 	s.db = db
 	report := db.OpenReport()
 	logOpenReport(&report)
 	if err := s.wakeForStoredWork(); err != nil {
-		return nil, errors.Join(fmt.Errorf("statedb: open %s: %w", path, err), db.Close())
+		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), db.Close())
 	}
 	return s, nil
 }
@@ -114,7 +114,7 @@ func logOpenReport(r *bolttable.OpenReport) {
 		slog.Info("statedb: store compacted")
 	}
 	if r.CompactErr != nil {
-		slog.Warn("statedb: store compaction failed", "error", r.CompactErr)
+		slog.Warn("statedb: store compaction failed", "error", errtext.Line(r.CompactErr))
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // maxWireBytes bounds a provider's language label, far above any real one.
@@ -41,7 +43,7 @@ func newProviderMap(pairs []WirePair) (ProviderMap, error) {
 			problem = "label is listed twice"
 		}
 		if problem != "" {
-			return ProviderMap{}, fmt.Errorf("language: provider map pair %d (%q, %q): %s", i, p.Wire, p.Tag, problem)
+			return ProviderMap{}, errtext.Errorf("language: provider map pair %d (%q, %q): %s", i, errtext.Own(p.Wire), errtext.Own(p.Tag.String()), errtext.Own(problem))
 		}
 		if _, tagSeen := m.byTag[p.Tag]; !tagSeen {
 			m.tags = append(m.tags, p.Tag)

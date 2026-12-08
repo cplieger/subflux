@@ -1,8 +1,11 @@
 package animemap
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,4 +111,42 @@ func TestCloseBoundedByContext(t *testing.T) {
 		wg.Wait()
 		time.Sleep(time.Minute)
 	})
+}
+
+// TestRefreshPanicFailsTheAttempt: a panic in an attempt ends that attempt
+// as a failed one, its flight closed and its cause the panic's type, and
+// no log line or alert holds the panic's value.
+func TestRefreshPanicFailsTheAttempt(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	var logs bytes.Buffer
+	prevLog := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prevLog) })
+	prev := attemptFn
+	attemptFn = func(context.Context, provider.Client, string, func(string) error) outcome {
+		panic(errors.New("GET https://release-assets.githubusercontent.com/?sig=" + marker))
+	}
+	t.Cleanup(func() { attemptFn = prev })
+	m := New()
+	var text string
+	var active bool
+	m.Report("animetosho", func(s string, a bool) { text, active = s, a })
+	if x := m.Index(t.Context(), provider.Client{}); x != nil {
+		t.Fatalf("Index = %v, want no index", x)
+	}
+	m.mu.Lock()
+	flight := m.flight
+	m.mu.Unlock()
+	if flight != nil {
+		t.Error("the panicked attempt left its flight open")
+	}
+	if want := "animetosho's anime map could not be downloaded: panicked: *errors.errorString"; !active || text != want {
+		t.Errorf("alert = %q, %v; want %q, active", text, active, want)
+	}
+	if !strings.Contains(logs.String(), "panic_type=*errors.errorString") {
+		t.Errorf("logs %q, want the panic's type", logs.String())
+	}
+	if strings.Contains(logs.String(), marker) || strings.Contains(text, marker) {
+		t.Errorf("logs %q or alert %q hold the panic value", logs.String(), text)
+	}
 }
