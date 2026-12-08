@@ -318,8 +318,8 @@ func TestMovieKeyedByTMDB(t *testing.T) {
 				t.Errorf("movie %d: Scheme %v, Unidentified %v, External %+v; want %v, %v, %+v", id, r.Scheme, r.Unidentified, r.External, want.scheme, want.reason, want.ids)
 			}
 		}
-		if n := strings.Count(l.String(), "no TMDB id"); n != 1 || !strings.Contains(l.String(), "count=2") {
-			t.Errorf("a walk with two movies of no TMDB id logged %q, want one line counting 2", l.String())
+		if n := strings.Count(l.String(), "no TMDB id"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=\"movies with no TMDB id are left unidentified\" source=radarr count=2") {
+			t.Errorf("a walk with two movies of no TMDB id logged %q, want one WARN naming the source and counting 2", l.String())
 		}
 		if _, _, err := walkItems(t, a); err != nil || strings.Count(l.String(), "no TMDB id") != 1 {
 			t.Errorf("a second walk with the same count logged %q (%v), want no new line", l.String(), err)

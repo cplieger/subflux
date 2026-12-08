@@ -2,6 +2,7 @@ package sonarr_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -138,17 +139,27 @@ func TestUnverifiedBuildLogged(t *testing.T) {
 			t.Errorf("a walk at the ceiling logged %q, want no build line", got)
 		}
 		upgrade(t, srv, "v5", aboveCeiling)
-		if got := walk(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, "version="+aboveCeiling) || !strings.Contains(got, "scheme_unknown=3") {
-			t.Errorf("the first walk above the ceiling logged %q, want a WARN naming %s and scheme_unknown=3", got, aboveCeiling)
+		if got := walk(); !oneLine(got, "level=WARN", "Sonarr build", "source=sonarr", "version="+aboveCeiling, "verified=5.0.0.3041", "scheme_unknown=3") {
+			t.Errorf("the first walk above the ceiling logged %q, want one WARN naming the source, %s, the verified build and scheme_unknown=3", got, aboveCeiling)
 		}
 		if got := walk(); strings.Contains(got, "Sonarr build") {
 			t.Errorf("a second walk on the same unverified build logged %q, want nothing", got)
 		}
 		upgrade(t, srv, "v5", recorded)
-		if got := walk(); !strings.Contains(got, "level=INFO") || !strings.Contains(got, "verified again") || !strings.Contains(got, "version="+recorded) {
-			t.Errorf("a walk back at the ceiling logged %q, want an INFO naming %s", got, recorded)
+		if got := walk(); !oneLine(got, "level=INFO", "verified again", "source=sonarr", "version="+recorded) {
+			t.Errorf("a walk back at the ceiling logged %q, want one INFO naming the source and %s", got, recorded)
 		}
 	})
+}
+
+// oneLine reports whether one line of log holds every part.
+func oneLine(log string, parts ...string) bool {
+	for line := range strings.Lines(log) {
+		if !slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(line, p) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // recordedEpisode is the part of a recorded episode the item facts come from.

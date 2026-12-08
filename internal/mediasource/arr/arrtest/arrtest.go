@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 	"go.yaml.in/yaml/v4"
@@ -58,7 +59,7 @@ func config(t testing.TB, app, url, publicURL, key string) mediasource.Config {
 	if len(errs) > 0 {
 		t.Fatalf("arrtest: %v", errs)
 	}
-	return mediasource.Config{Values: vals, Type: strings.ToLower(app)}
+	return mediasource.Config{Values: vals, ID: media.SourceID(strings.ToLower(app)), Type: strings.ToLower(app)}
 }
 
 // answer is one recorded answer as testdata/<server>/answers.json lists it.

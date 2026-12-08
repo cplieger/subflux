@@ -45,7 +45,10 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	log := slog.Default()
 	if deps.Logger != nil {
 		log = deps.Logger
-		opts = append(opts, arrsonarr.WithLogger(deps.Logger))
+	}
+	log = log.With("source", cfg.ID)
+	if deps.Logger != nil {
+		opts = append(opts, arrsonarr.WithLogger(log))
 	}
 	c, err := arrsonarr.New(v.URL, arrapi.APIKey(v.APIKey), opts...)
 	if err != nil {
