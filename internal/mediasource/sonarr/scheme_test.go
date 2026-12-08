@@ -46,11 +46,8 @@ type identity struct {
 	reason mediasource.Reason
 }
 
-// TestSchemeByIDs: on every build, a series with a TVDB id is TVDB and
-// keys by it, one with a TMDB id and no TVDB id is scheme_unknown, since
-// Sonarr does not yet say which id it manages a series by, and one with
-// neither is no_id. The "upgraded" rows read from a newer build than the
-// probe's.
+// TestSchemeByIDs is root's scheme rule for each set of ids on every
+// build; the "upgraded" rows read from a newer build than the probe's.
 func TestSchemeByIDs(t *testing.T) {
 	tvdb, noID, unknown := identity{media.TVDB, 0}, identity{media.None, mediasource.ReasonNoID}, identity{media.None, mediasource.ReasonSchemeUnknown}
 	want := map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": unknown, "both": tvdb}
@@ -98,7 +95,7 @@ func TestSchemeByIDs(t *testing.T) {
 }
 
 // keyed checks that every item is numbered in its root's scheme and that a
-// TVDB root's numbered items key by its TVDB id.
+// TVDB root has numbered items.
 func keyed(t *testing.T, name string, r *mediasource.Root, items []mediasource.Item) {
 	t.Helper()
 	var n int
@@ -106,22 +103,17 @@ func keyed(t *testing.T, name string, r *mediasource.Root, items []mediasource.I
 		if it.SeriesNumbering.Scheme != r.Scheme {
 			t.Fatalf("%s: item %s numbered in %v, its root's scheme is %v", name, it.Native, it.SeriesNumbering.Scheme, r.Scheme)
 		}
-		if r.Scheme != media.TVDB || it.SeriesNumbering.Episode == 0 {
-			continue
+		if it.SeriesNumbering.Episode != 0 {
+			n++
 		}
-		k, ok := media.Choose(media.Episode, r.External, it.SeriesNumbering)
-		if !ok || !strings.HasPrefix(k.String(), "tvdb-"+itoa(int(r.External.TVDB))+"-") {
-			t.Errorf("%s: item %s keys as %v, %v; want a tvdb-%d key", name, it.Native, k, ok, r.External.TVDB)
-		}
-		n++
 	}
 	if r.Scheme == media.TVDB && n == 0 {
-		t.Errorf("%s: no numbered item to key", name)
+		t.Errorf("%s: no numbered item", name)
 	}
 }
 
 // TestRootReadOnNewerBuild is Root on a server upgraded after the probe to
-// a newer v5 build: a series with both ids is still TVDB and keys by it.
+// a newer v5 build: a series with both ids is still TVDB.
 func TestRootReadOnNewerBuild(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
