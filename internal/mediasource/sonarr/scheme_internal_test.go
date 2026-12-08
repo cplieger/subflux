@@ -30,3 +30,23 @@ func TestUnverifiedBuild(t *testing.T) {
 		}
 	}
 }
+
+// TestCompareBuildsParsesEveryPart: a malformed part after the first
+// difference still makes the version unreadable.
+func TestCompareBuildsParsesEveryPart(t *testing.T) {
+	for _, c := range []struct {
+		x, y  string
+		order int
+		ok    bool
+	}{
+		{"5.0.0.12", "5.1.0.1", -1, true},
+		{"5.0.0.12-rc", "5.1.0.1", 0, false},
+		{"4.x.0.1", "5.0.0.1", 0, false},
+		{"5.0.0.1", "5.0.0.1", 0, true},
+		{"6.0.0.1", "5.9.9.9", 1, true},
+	} {
+		if order, ok := compareBuilds(c.x, c.y); order != c.order || ok != c.ok {
+			t.Errorf("compareBuilds(%q, %q) = %d, %v; want %d, %v", c.x, c.y, order, ok, c.order, c.ok)
+		}
+	}
+}

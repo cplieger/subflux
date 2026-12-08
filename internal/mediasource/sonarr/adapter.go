@@ -217,7 +217,7 @@ func unverifiedBuild(info arrsonarr.Info) string {
 
 // compareBuilds compares two dotted numeric versions of as many parts; ok
 // is false when either is not one or their part counts differ, so a
-// truncated version is never read as at or below the ceiling.
+// truncated or suffixed version is never read as at or below the ceiling.
 func compareBuilds(x, y string) (order int, ok bool) {
 	xs, ys := strings.Split(x, "."), strings.Split(y, ".")
 	if len(xs) != len(ys) {
@@ -232,11 +232,11 @@ func compareBuilds(x, y string) (order int, ok bool) {
 		if err != nil {
 			return 0, false
 		}
-		if c := cmp.Compare(xn, yn); c != 0 {
-			return c, true
+		if order == 0 {
+			order = cmp.Compare(xn, yn)
 		}
 	}
-	return 0, true
+	return order, true
 }
 
 // root maps a series read from a build that is unverified when non-empty:
