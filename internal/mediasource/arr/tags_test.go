@@ -27,3 +27,12 @@ func TestID(t *testing.T) {
 		}
 	}
 }
+
+// TestExternal: an id below 1 is 0, unknown, never a catalogue id.
+func TestExternal(t *testing.T) {
+	for in, want := range map[int]uint64{0: 0, -1: 0, 5: 5} {
+		if got := arr.External(in); got != want {
+			t.Errorf("External(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
