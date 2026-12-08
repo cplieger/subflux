@@ -82,17 +82,17 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err := a.call(ctx, "/sub/search", v.Encode(), &r); err != nil {
 		return nil, err
 	}
-	return candidates(r.Sub.Subs, q.Langs), nil
+	return candidates(r.Sub.Subs, q.Langs, q.Titles), nil
 }
 
 // candidates are one per subtitle file of each hit per asked tag: a file
 // whose language segment names a mapped tag is that tag's alone, any other
 // takes the hit's langlist. The first kind come first, since the wrapper
 // keeps the first provider.MaxAnswer.
-func candidates(hits []hit, langs []language.Tag) []provider.Candidate {
+func candidates(hits []hit, langs []language.Tag, titles []string) []provider.Candidate {
 	var named, listed []provider.Candidate
 	for i := range hits {
-		n, l := offer(&hits[i], langs)
+		n, l := offer(&hits[i], langs, titles)
 		named, listed = append(named, n...), append(listed, l...)
 	}
 	return append(named, listed...)
@@ -100,7 +100,7 @@ func candidates(hits []hit, langs []language.Tag) []provider.Candidate {
 
 // offer is h's candidates in langs, those its files' language segments name
 // apart from those its langlist gives.
-func offer(h *hit, langs []language.Tag) (named, listed []provider.Candidate) {
+func offer(h *hit, langs []language.Tag, titles []string) (named, listed []provider.Candidate) {
 	var list map[string]bool
 	if h.Lang != nil {
 		list = h.Lang.List
@@ -109,13 +109,13 @@ func offer(h *hit, langs []language.Tag) (named, listed []provider.Candidate) {
 	for _, f := range files(h) {
 		if tag, ok := segmentTag(f); ok {
 			if slices.Contains(langs, tag) {
-				named = append(named, candidate(h.ID, f, tag))
+				named = append(named, candidate(h.ID, f, tag, titles))
 			}
 			continue
 		}
 		for _, tag := range tags {
 			if slices.Contains(langs, tag) {
-				listed = append(listed, candidate(h.ID, f, tag))
+				listed = append(listed, candidate(h.ID, f, tag, titles))
 			}
 		}
 	}
@@ -146,13 +146,13 @@ func files(h *hit) []string {
 }
 
 // candidate is file f of subtitle id in tag, matched by its name.
-func candidate(id int64, f string, tag language.Tag) provider.Candidate {
+func candidate(id int64, f string, tag language.Tag, titles []string) provider.Candidate {
 	base := path.Base(strings.ReplaceAll(f, `\`, "/"))
 	return provider.Candidate{
 		Ref:       provider.NewRef(strconv.FormatInt(id, 10) + "/" + f),
 		Lang:      tag,
 		Release:   base,
-		Flags:     provider.Flags(language.Flags{}, base),
+		Flags:     provider.Flags(language.Flags{}, titles, base),
 		MatchedBy: rank.Title,
 	}
 }

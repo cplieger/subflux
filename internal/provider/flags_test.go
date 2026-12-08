@@ -67,8 +67,31 @@ func TestFlags(t *testing.T) {
 		{[]string{"Show.S01E01.SDH.srt"}, forced, language.Flags{HI: true, Forced: true}},
 	}
 	for _, tc := range cases {
-		if got := Flags(tc.flagged, tc.texts...); got != tc.want {
+		if got := Flags(tc.flagged, nil, tc.texts...); got != tc.want {
 			t.Errorf("Flags(%+v, %q) = %+v, want %+v", tc.flagged, tc.texts, got, tc.want)
+		}
+	}
+}
+
+// TestFlagsBesideTitles: a flag word in the queried title names nothing,
+// one beside it still does, and a provider's own flag stands.
+func TestFlagsBesideTitles(t *testing.T) {
+	titles := []string{"Rescue: HI-Surf", "Foreign Bodies"}
+	for _, tc := range []struct {
+		text    string
+		flagged language.Flags
+		want    language.Flags
+	}{
+		{"Rescue: HI-Surf 1x01 (WEB.NTb)", language.Flags{}, language.Flags{}},
+		{"Rescue HI-Surf - 1x01 - Pilot.en.srt", language.Flags{}, language.Flags{}},
+		{"Rescue.HI-Surf.S01E01.HI.WEB.srt", language.Flags{}, language.Flags{HI: true}},
+		{"Rescue HI-Surf S01E01", language.Flags{HI: true}, language.Flags{HI: true}},
+		{"Foreign.Bodies.S01E01.srt", language.Flags{}, language.Flags{}},
+		{"Foreign.Bodies.S01E01.Foreign.srt", language.Flags{}, language.Flags{Forced: true}},
+		{"Other.Show.HI.S01E01.srt", language.Flags{}, language.Flags{HI: true}},
+	} {
+		if got := Flags(tc.flagged, titles, tc.text); got != tc.want {
+			t.Errorf("Flags(%+v, %q) = %+v, want %+v", tc.flagged, tc.text, got, tc.want)
 		}
 	}
 }

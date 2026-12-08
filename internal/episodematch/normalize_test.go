@@ -51,3 +51,26 @@ func TestSimilarity(t *testing.T) {
 		}
 	}
 }
+
+func TestSameTitle(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"Heart of Gold", "heart of gold", true},
+		{"Heart of Gold", "Heart Of Gold!", true},
+		{"Belphégor", "Belphegor", true},
+		{"The Message", "Message", true},
+		{"Heart", "Heart of Gold", false},
+		{"Part 1", "Part 2", false},
+		{"Jupiter Jazz (1)", "Jupiter Jazz, Part 1", true},
+		{"Jupiter Jazz (1)", "Jupiter Jazz", false},
+		{"Trash", "The Message", false},
+		{"", "", false},
+		{"The", "A", false},
+	} {
+		if got := SameTitle(c.a, c.b); got != c.want {
+			t.Errorf("SameTitle(%q, %q) = %v; want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

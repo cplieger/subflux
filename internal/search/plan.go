@@ -519,8 +519,9 @@ func (h *heldEvidence) settled(p pair) bool {
 }
 
 // planQuery fills the query every provider is asked with, less its tags
-// and the hash: the instance's media, its first item's numbering, the
-// root's year and titles and the video string, which it also parses.
+// and the hash: the instance's media, its first item's numbering and
+// episode title, the root's year and titles and the video string, which it
+// also parses.
 func (r *run) planQuery(probe statedb.VideoProbe) {
 	first := r.items[0].item
 	kind := r.root.Native.Kind
@@ -538,10 +539,14 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 		base := filepath.Base(r.inst.VideoPath)
 		video = strings.TrimSuffix(base, filepath.Ext(base))
 	}
+	var episodeTitle string
+	if kind == media.Episode {
+		episodeTitle = first.Title
+	}
 	r.planSubject()
 	r.query = provider.Query{
 		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: r.subject.titles, Video: video,
+		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle,
 	}
 }
 

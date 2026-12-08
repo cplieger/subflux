@@ -103,17 +103,19 @@ type Closer interface {
 // alternative titles; Langs are this provider's tags from the query union;
 // OSHash is the video's OpenSubtitles hash, zero when unknown; Video is the
 // video's scene name, else its file's base name less its extension, "" when
-// neither is known.
+// neither is known. EpisodeTitle is the first item's episode title as its
+// source lists it, "" when unknown or for a film.
 type Query struct {
-	Video     string
-	Titles    []string
-	Langs     []language.Tag
-	External  media.ExternalIDs
-	OSHash    uint64
-	Numbering media.Numbering
-	Year      int
-	Absolute  int
-	Kind      media.Kind
+	Video        string
+	EpisodeTitle string
+	Titles       []string
+	Langs        []language.Tag
+	External     media.ExternalIDs
+	OSHash       uint64
+	Numbering    media.Numbering
+	Year         int
+	Absolute     int
+	Kind         media.Kind
 }
 
 // Candidate is one result. Title is the provider's name for the media it

@@ -479,6 +479,28 @@ func TestPackMemberServesItsVariant(t *testing.T) {
 	})
 }
 
+// TestPackMemberFlagsBesideTitle: a flag word in the series' own title
+// flags no member, so a Standard target takes the plain member, never the
+// HI one beside it.
+func TestPackMemberFlagsBesideTitle(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		root := show
+		root.Title = "Rescue: HI-Surf"
+		const rel = "Rescue.HI-Surf.S01.720p.HDTV.x264-A"
+		pack := []string{"Rescue.HI-Surf.S01E01.srt", "Rescue.HI-Surf.S01E02.HI.srt", "Rescue.HI-Surf.S01E02.srt", "Rescue.HI-Surf.S01E03.srt"}
+		r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+		inst := r.seed(root, nil, episode(1), episode(2), episode(3))[1]
+		rec := r.script(alignedAs(t, timing.Verified))
+		r.mustRun(inst, statedb.Scan)
+		if got := alignedMembers(rec, pack); !slices.Equal(got, []string{"Rescue.HI-Surf.S01E02.srt"}) {
+			t.Errorf("aligned %q, want the Standard member", got)
+		}
+		if got := r.record(inst).Flags; got != (language.Flags{}) {
+			t.Errorf("delivered flags %+v, want Standard", got)
+		}
+	})
+}
+
 func TestPackMemberParsesBaseName(t *testing.T) {
 	long := strings.Repeat("x", release.MaxNameLen) + ".S01E02.srt"
 	for _, c := range []struct {

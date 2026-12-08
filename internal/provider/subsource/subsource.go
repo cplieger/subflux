@@ -128,7 +128,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 				seen[it.SubtitleID] = true
 				return dup
 			})
-			out = append(out, candidates(items, tag)...)
+			out = append(out, candidates(items, tag, q.Titles)...)
 		}
 	}
 	return out, nil
@@ -339,7 +339,7 @@ func refusal(msg string) error {
 }
 
 // candidates are one per release name of each file.
-func candidates(items []item, tag language.Tag) []provider.Candidate {
+func candidates(items []item, tag language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, it := range items {
 		if it.SubtitleID <= 0 {
@@ -354,7 +354,7 @@ func candidates(items []item, tag language.Tag) []provider.Candidate {
 				Ref:       provider.NewRef(strconv.Itoa(it.SubtitleID)),
 				Lang:      tag,
 				Release:   rel,
-				Flags:     provider.Flags(language.Flags{HI: it.HearingImpaired, Forced: it.ForeignParts}, it.Commentary, rel),
+				Flags:     provider.Flags(language.Flags{HI: it.HearingImpaired, Forced: it.ForeignParts}, titles, it.Commentary, rel),
 				MatchedBy: rank.ID,
 			})
 		}

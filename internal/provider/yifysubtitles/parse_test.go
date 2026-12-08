@@ -42,12 +42,12 @@ func TestParseResults(t *testing.T) {
 		{"no rows", "<div>none</div>", en, ""},
 	}
 	for _, tc := range cases {
-		got := parseResults(tc.page, tc.langs)
+		got := parseResults(tc.page, tc.langs, nil)
 		if (tc.ref == "") != (len(got) == 0) || (tc.ref != "" && got[0].Ref.Token() != tc.ref) {
 			t.Errorf("%s: %+v, want ref %q", tc.name, got, tc.ref)
 		}
 	}
-	got := parseResults(row("Brazillian Portuguese", "/subtitles/b", "A.720p<br />\nB.1080p", true), []language.Tag{tagOf(t, "pt-BR")})
+	got := parseResults(row("Brazillian Portuguese", "/subtitles/b", "A.720p<br />\nB.1080p", true), []language.Tag{tagOf(t, "pt-BR")}, nil)
 	if len(got) != 1 || got[0].Release != "A.720p B.1080p" || !got[0].Flags.HI || got[0].Lang != tagOf(t, "pt-BR") {
 		t.Errorf("the misspelt Brazilian row: %+v", got)
 	}
@@ -75,7 +75,7 @@ func FuzzParseResults(f *testing.F) {
 	f.Add(row("English", "/subtitles/x", "r", true))
 	f.Add("<tr><td></td></tr>")
 	f.Fuzz(func(t *testing.T, page string) {
-		for _, c := range parseResults(page, languages.Tags()) {
+		for _, c := range parseResults(page, languages.Tags(), nil) {
 			tok := c.Ref.Token()
 			if len(tok) < 2 || tok[0] != '/' || tok[1] == '/' {
 				t.Fatalf("kept a link off the site: %q", tok)

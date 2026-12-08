@@ -48,7 +48,7 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 			continue
 		}
 		for j := range an.files[i].Attachments {
-			c, ok := subtitle(&an.files[i].Attachments[j], an.title, p.q.Langs)
+			c, ok := subtitle(&an.files[i].Attachments[j], an.title, p.q)
 			if !ok {
 				continue
 			}
@@ -131,7 +131,7 @@ func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 			continue
 		}
 		for j := range an.files[i].Attachments {
-			if c, ok := subtitle(&an.files[i].Attachments[j], an.title, q.Langs); ok {
+			if c, ok := subtitle(&an.files[i].Attachments[j], an.title, q); ok {
 				c.MatchedBy = rank.Title
 				out = append(out, c)
 			}
@@ -187,7 +187,7 @@ func fileNames(fs []file) []string {
 // storage in one of langs. Its language is its ISO 639-2 code, English when
 // empty (AnimeTosho's default), refined by its track name; any other
 // unreadable code is dropped.
-func subtitle(at *attachment, release string, langs []language.Tag) (provider.Candidate, bool) {
+func subtitle(at *attachment, release string, q *provider.Query) (provider.Candidate, bool) {
 	if at.Type != "subtitle" {
 		return provider.Candidate{}, false
 	}
@@ -202,14 +202,14 @@ func subtitle(at *attachment, release string, langs []language.Tag) (provider.Ca
 		tag = english
 	}
 	refined := language.RefineFromTitle(tag, at.Info.Name)
-	if !slices.Contains(langs, tag) && !slices.Contains(langs, refined) {
+	if !slices.Contains(q.Langs, tag) && !slices.Contains(q.Langs, refined) {
 		return provider.Candidate{}, false
 	}
 	return provider.Candidate{
 		Ref:     provider.NewRef(at.URL),
 		Lang:    refined,
 		Release: release,
-		Flags:   provider.Flags(language.Flags{Forced: at.Info.Forced}, at.Info.Name),
+		Flags:   provider.Flags(language.Flags{Forced: at.Info.Forced}, q.Titles, at.Info.Name),
 	}, true
 }
 

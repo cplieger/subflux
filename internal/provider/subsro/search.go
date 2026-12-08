@@ -43,14 +43,14 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, provider.Fail(provider.Permanent, "decode Subs.ro answer: "+err.Error())
 	}
-	return candidates(r.Items, q.Langs), nil
+	return candidates(r.Items, q.Langs, q.Titles), nil
 }
 
 // candidates are the items in an asked language, each matched by id with
 // no Covers, so the engine reads its episode from its name, and with its
 // year, so the engine drops an item Subs.ro filed under another title's id
 // (testdata/README.md).
-func candidates(items []item, langs []language.Tag) []provider.Candidate {
+func candidates(items []item, langs []language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for i := range items {
 		it := &items[i]
@@ -64,7 +64,7 @@ func candidates(items []item, langs []language.Tag) []provider.Candidate {
 			Lang:      tag,
 			Release:   release,
 			Year:      it.Year,
-			Flags:     provider.Flags(language.Flags{}, release, it.Description),
+			Flags:     provider.Flags(language.Flags{}, titles, release, it.Description),
 			MatchedBy: rank.ID,
 		})
 	}

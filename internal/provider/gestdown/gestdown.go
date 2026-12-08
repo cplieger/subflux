@@ -132,7 +132,7 @@ func (a *adapter) firstShowWith(ctx context.Context, shows []string, q *provider
 		if err != nil {
 			return nil, err
 		}
-		if found := candidates(eps, q.Numbering.Episode, tag); len(found) > 0 {
+		if found := candidates(eps, q.Numbering.Episode, tag, q.Titles); len(found) > 0 {
 			return found, nil
 		}
 	}
@@ -226,7 +226,7 @@ func (a *adapter) season(ctx context.Context, show string, season int, wire stri
 
 // candidates are episode's completed subtitles whose download path is the
 // one Fetch rebuilds from the subtitle id.
-func candidates(eps []seasonEpisode, episode int, tag language.Tag) []provider.Candidate {
+func candidates(eps []seasonEpisode, episode int, tag language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, ep := range eps {
 		if ep.Number != episode {
@@ -245,7 +245,7 @@ func candidates(eps []seasonEpisode, episode int, tag language.Tag) []provider.C
 				Ref:       provider.NewRef(s.SubtitleID),
 				Lang:      tag,
 				Release:   release,
-				Flags:     provider.Flags(language.Flags{HI: s.HearingImpaired}, release),
+				Flags:     provider.Flags(language.Flags{HI: s.HearingImpaired}, titles, release),
 				MatchedBy: rank.ID,
 			})
 		}

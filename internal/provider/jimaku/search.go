@@ -67,7 +67,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		if err := a.get(ctx, apiURL+"/entries/"+strconv.FormatInt(e.ID, 10)+"/files", &fs); err != nil {
 			return out, err
 		}
-		out = append(out, candidates(fs)...)
+		out = append(out, candidates(fs, q.Titles)...)
 	}
 	return out, nil
 }
@@ -118,7 +118,7 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 // candidates are the subtitle files and zip or rar packs of an entry's
 // files whose URL Fetch accepts, each Japanese and matched by id; the engine
 // chooses a pack's member.
-func candidates(fs []file) []provider.Candidate {
+func candidates(fs []file, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, f := range fs {
 		if _, ok := fileURL(f.URL); !ok || !offered(f.Name) {
@@ -128,7 +128,7 @@ func candidates(fs []file) []provider.Candidate {
 			Ref:       provider.NewRef(f.URL),
 			Lang:      japanese,
 			Release:   f.Name,
-			Flags:     provider.Flags(language.Flags{}, f.Name),
+			Flags:     provider.Flags(language.Flags{}, titles, f.Name),
 			MatchedBy: rank.ID,
 		})
 	}
