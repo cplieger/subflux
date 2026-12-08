@@ -1,6 +1,6 @@
 module github.com/cplieger/subflux
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/cplieger/access v1.0.0-dev.24
