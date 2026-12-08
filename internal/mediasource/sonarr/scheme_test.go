@@ -16,12 +16,22 @@ import (
 // newest the adapter is verified on.
 const aboveCeiling = "5.0.1.3001"
 
-// idSets edit one series' list entry to each pair of ids it can carry.
+// idSets edit one series' list entry to each set of ids it can carry.
 var idSets = map[string]func(map[string]any){
-	"none":      func(s map[string]any) { s["tvdbId"], s["tmdbId"] = 0, 0 },
-	"tvdb only": func(s map[string]any) { s["tmdbId"] = 0 },
-	"tmdb only": func(s map[string]any) { s["tvdbId"] = 0 },
+	"none":      func(s map[string]any) { s["tvdbId"], s["tmdbId"], s["imdbId"] = 0, 0, "" },
+	"imdb only": func(s map[string]any) { s["tvdbId"], s["tmdbId"] = 0, 0 },
+	"tvdb only": func(s map[string]any) { s["tmdbId"], s["imdbId"] = 0, "" },
+	"tmdb only": func(s map[string]any) { s["tvdbId"], s["imdbId"] = 0, "" },
 	"both":      func(map[string]any) {},
+}
+
+// fireflyIDs are Firefly's recorded ids under each of idSets.
+var fireflyIDs = map[string]media.ExternalIDs{
+	"none":      {},
+	"imdb only": {IMDb: 303461},
+	"tvdb only": {TVDB: 78874},
+	"tmdb only": {TMDB: 1437},
+	"both":      {TVDB: 78874, TMDB: 1437, IMDb: 303461},
 }
 
 // upgrade makes srv answer as build version, its status included, as a
@@ -42,7 +52,7 @@ type identity struct {
 // the probe's in the "upgraded" rows.
 func TestSchemeByReadVersion(t *testing.T) {
 	tvdb, noID, unknown := identity{media.TVDB, 0}, identity{media.None, mediasource.ReasonNoID}, identity{media.None, mediasource.ReasonSchemeUnknown}
-	verified := map[string]identity{"none": noID, "tvdb only": tvdb, "tmdb only": noID, "both": tvdb}
+	verified := map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": noID, "both": tvdb}
 	for _, c := range []struct {
 		name, dir, api, upgrade string
 		id                      int
@@ -55,7 +65,7 @@ func TestSchemeByReadVersion(t *testing.T) {
 		{name: "v5 downgraded below the ceiling", dir: v5Dir, api: "v5", id: firefly, upgrade: "5.0.0.2701", want: verified},
 		{
 			name: "v5 upgraded above the ceiling", dir: v5Dir, api: "v5", id: firefly, upgrade: aboveCeiling, unverified: true,
-			want: map[string]identity{"none": noID, "tvdb only": tvdb, "tmdb only": unknown, "both": unknown},
+			want: map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": unknown, "both": unknown},
 		},
 	} {
 		for ids, edit := range idSets {
@@ -84,6 +94,9 @@ func TestSchemeByReadVersion(t *testing.T) {
 					r := w.root(t, c.id)
 					if got := (identity{r.Scheme, r.Unidentified}); got != c.want[ids] {
 						t.Errorf("%s, %s: Scheme %v, Unidentified %v; want %v, %v", c.name, ids, got.scheme, got.reason, c.want[ids].scheme, c.want[ids].reason)
+					}
+					if r.External != fireflyIDs[ids] {
+						t.Errorf("%s, %s: External %+v, want %+v", c.name, ids, r.External, fireflyIDs[ids])
 					}
 					if want := map[bool]string{true: read}[c.unverified]; r.Unverified != want {
 						t.Errorf("%s, %s: Unverified %q, want %q (probe %s, read %s)", c.name, ids, r.Unverified, want, p.Version, read)
@@ -171,9 +184,12 @@ type recordedEpisode struct {
 }
 
 // TestEpisodeFacts checks each recorded episode's TVDB id, file id and
-// placeholder title against the item, under TVDB and under None.
+// placeholder title against the item, under TVDB and under None: the walk
+// yields exactly the recorded episodes, TBA titles and files two episodes
+// share among them.
 func TestEpisodeFacts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		var tba, shared int
 		for _, c := range []struct {
 			dir, file string
 			series    int
@@ -183,8 +199,12 @@ func TestEpisodeFacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			byID := map[mediasource.NativeID]recordedEpisode{}
+			fileUses := map[int]int{}
 			for _, e := range recs {
 				byID[mediasource.NativeID(itoa(e.ID))] = e
+				if e.FileID > 0 {
+					fileUses[e.FileID]++
+				}
 			}
 			for _, ids := range []string{"both", "none"} {
 				srv := arrtest.Load(t, c.dir)
@@ -194,21 +214,27 @@ func TestEpisodeFacts(t *testing.T) {
 					}
 				})
 				w := walkItems(t, first(adapter(t, srv, "")))
-				var tvdbIDs, files, tba int
+				if w.err != nil || len(w.unread) != 0 {
+					t.Fatalf("%s %s: walk = %v, unread %v", c.file, ids, w.err, w.unread)
+				}
+				w.root(t, c.series)
+				got := map[mediasource.NativeID]bool{}
 				for _, it := range w.items[c.series] {
 					e, ok := byID[it.Native]
-					if !ok {
-						t.Fatalf("%s %s: item %s is not recorded", c.file, ids, it.Native)
+					if !ok || got[it.Native] {
+						t.Fatalf("%s %s: item %s is not recorded or is yielded twice", c.file, ids, it.Native)
 					}
+					got[it.Native] = true
 					wantEp := uint64(0)
 					if ids == "both" && e.TVDBID > 0 {
 						wantEp = uint64(e.TVDBID)
-						tvdbIDs++
 					}
 					wantVariant := mediasource.NativeID("")
 					if e.FileID > 0 {
 						wantVariant = mediasource.NativeID(itoa(e.FileID))
-						files++
+						if fileUses[e.FileID] > 1 {
+							shared++
+						}
 					}
 					if e.Title == "TBA" {
 						tba++
@@ -218,10 +244,13 @@ func TestEpisodeFacts(t *testing.T) {
 							c.file, ids, it.Native, it.SchemeEpisodeID, it.Variant, it.TitleUnknown, it.Title, wantEp, wantVariant, e.Title == "TBA", e.Title)
 					}
 				}
-				if ids == "both" {
-					t.Logf("%s: %d items, %d TVDB episode ids, %d with a file, %d TBA", c.file, len(w.items[c.series]), tvdbIDs, files, tba)
+				if len(got) != len(byID) {
+					t.Errorf("%s %s: %d items yielded, want the %d recorded", c.file, ids, len(got), len(byID))
 				}
 			}
+		}
+		if tba == 0 || shared == 0 {
+			t.Errorf("the recordings yielded %d TBA items and %d sharing a file, want some of each", tba, shared)
 		}
 	})
 }
@@ -245,7 +274,11 @@ func TestOrderNamesCatalogueOrder(t *testing.T) {
 		}
 		srv := arrtest.Load(t, v5Dir)
 		rewrite(t, srv, "/api/v5/series", "series.json", idSets["none"])
-		for _, r := range walkItems(t, first(adapter(t, srv, ""))).roots {
+		none := walkItems(t, first(adapter(t, srv, "")))
+		if none.err != nil || len(none.roots) != 3 {
+			t.Fatalf("walk under None = %v with %d roots, want 3", none.err, len(none.roots))
+		}
+		for _, r := range none.roots {
 			if r.Order.KeyOrder || r.Order.Catalogue != "" {
 				t.Errorf("series %s under None: Order %+v, want no key order and no catalogue order", r.Native.ID, r.Order)
 			}
