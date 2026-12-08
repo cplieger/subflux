@@ -2,6 +2,7 @@ package backup_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -285,6 +286,37 @@ func TestDisabledRunsNothing(t *testing.T) {
 		}
 		if r.m.enabled || r.m.interval != 24*time.Hour {
 			t.Errorf("schedule gauges = %v, %v; want off at 24h", r.m.enabled, r.m.interval)
+		}
+	})
+}
+
+func TestFailureNamesNoBackupPath(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, enabledAt(""))
+		file := filepath.Join(t.TempDir(), "MARKER")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.cfg = parse(t, "enabled: true\npath: "+filepath.Join(file, "backups")+"\n", "/config")
+		r.start(t)
+		defer r.stop(t)
+		snap, _ := r.st.Snapshot()
+		for _, a := range snap.Alerts {
+			if a.Source == status.AlertBackup && (strings.Contains(a.Text, "MARKER") || !strings.Contains(a.Text, "not a directory")) {
+				t.Errorf("backup alert %q, want the failure in words and no backup path", a.Text)
+			}
+		}
+		for _, j := range snap.Jobs {
+			if cause := fmt.Sprint(j.Cause); j.Kind == status.Backup && (strings.Contains(cause, "MARKER") || !strings.Contains(cause, "not a directory")) {
+				t.Errorf("backup job cause %q, want the failure in words and no backup path", cause)
+			}
+		}
+		for _, rec := range r.logs.Records() {
+			line := rec.Message
+			rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
+			if strings.Contains(line, "MARKER") {
+				t.Errorf("log %q holds the backup path", line)
+			}
 		}
 	})
 }

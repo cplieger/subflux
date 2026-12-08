@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -53,21 +54,21 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 	switch {
 	case w.err == nil:
 		l.completed(&w, end)
-		pj.end(status.Succeeded, "")
+		pj.end(status.Succeeded, status.Cause{})
 		l.s.log.Info("scan: whole pass complete", "source", l.src, "roots", w.roots)
 		return nil
 	case ctx.Err() != nil:
-		pj.end(status.Interrupted, "")
+		pj.end(status.Interrupted, status.Cause{})
 		l.s.log.Info("scan: whole pass interrupted", "source", l.src)
 		return errNoVerdict
 	case passCtx.Err() != nil:
 		l.cancelled(d, end)
-		pj.end(status.Cancelled, "")
+		pj.end(status.Cancelled, status.Cause{})
 		l.s.log.Info("scan: whole pass cancelled", "source", l.src)
 		return errNoVerdict
 	default:
 		l.failed(&w, end)
-		pj.end(status.Failed, w.err.Error())
+		pj.end(status.Failed, errtext.Of(w.err))
 		l.s.log.Warn("scan: whole pass failed", "source", l.src, "error", w.err, "retry_in", l.backoff)
 		return w.err
 	}

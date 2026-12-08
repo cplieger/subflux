@@ -592,21 +592,21 @@ func (r *workRow) check() error { return enumIn("work cause", r.Cause, uint8(Sca
 
 // 0x14 jobs: status.Job less ID, which the key holds.
 type jobRow struct {
-	Started     time.Time  `json:"started"`
-	Ended       time.Time  `json:"ended"`
-	Key         *jobKeyRow `json:"key,omitempty"`
-	Scope       string     `json:"scope"`
-	Source      string     `json:"source"`
-	Phase       string     `json:"phase"`
-	Cause       string     `json:"cause"`
-	Owner       int64      `json:"owner"`
-	Done        int        `json:"done"`
-	Total       int        `json:"total"`
-	Rev         uint64     `json:"rev"`
-	Kind        uint8      `json:"kind"`
-	State       uint8      `json:"state"`
-	Outcome     uint8      `json:"outcome"`
-	Cancellable bool       `json:"cancellable"`
+	Started     time.Time    `json:"started"`
+	Ended       time.Time    `json:"ended"`
+	Key         *jobKeyRow   `json:"key,omitempty"`
+	Scope       string       `json:"scope"`
+	Source      string       `json:"source"`
+	Phase       string       `json:"phase"`
+	Cause       status.Cause `json:"cause"`
+	Owner       int64        `json:"owner"`
+	Done        int          `json:"done"`
+	Total       int          `json:"total"`
+	Rev         uint64       `json:"rev"`
+	Kind        uint8        `json:"kind"`
+	State       uint8        `json:"state"`
+	Outcome     uint8        `json:"outcome"`
+	Cancellable bool         `json:"cancellable"`
 }
 
 type jobKeyRow struct {

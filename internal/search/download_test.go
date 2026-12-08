@@ -291,7 +291,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 				}
 				if c.name == "fetch refused by the funnel" {
 					first := r.downloaded(e, h, language.Standard)
-					if first.Cause != "provider_failed" {
+					if first.Cause.String() != "provider_failed" {
 						t.Fatalf("the rate-limited fetch ended %+v", first)
 					}
 					h = handleOf(t, r.candidates(e, r.seededInst(), "en"))
@@ -309,10 +309,10 @@ func TestDownloadCausesClosed(t *testing.T) {
 				} else {
 					j = r.downloaded(e, h, language.Standard)
 				}
-				if j.State != status.Done || j.Outcome != c.outcome || j.Cause != c.want {
+				if j.State != status.Done || j.Outcome != c.outcome || j.Cause.String() != c.want {
 					t.Errorf("job %+v, want %d with %q", j, c.outcome, c.want)
 				}
-				if j.Cause != "" && !slices.Contains(search.DownloadCauses, j.Cause) {
+				if j.Cause.String() != "" && !slices.Contains(search.DownloadCauses, j.Cause.String()) {
 					t.Errorf("cause %q outside DownloadCauses", j.Cause)
 				}
 			})
@@ -399,7 +399,7 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause != "settings_changed" {
+		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("a download finding the engine draining answered %+v, want Interrupted, settings_changed", j)
 		}
 	})
@@ -432,7 +432,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 				if err := stop(); !errors.Is(err, context.Canceled) {
 					t.Fatal(err)
 				}
-				if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause != "settings_changed" {
+				if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 					t.Errorf("job %+v, want Interrupted, settings_changed", j)
 				}
 				const unrecorded = "search: a drained download's attempt was not recorded"

@@ -383,7 +383,7 @@ func (r *rig) wait(t *testing.T, id status.JobID) status.Job {
 			t.Fatalf("job %s: %v, %v", id, ok, err)
 		}
 		if j.State == status.Done {
-			if j.Cause != "" && !slices.Contains(syncsched.Causes, j.Cause) {
+			if j.Cause != (status.Cause{}) && !slices.Contains(syncsched.Causes, j.Cause.String()) {
 				t.Errorf("job %s ended with cause %q, outside syncsched.Causes", id, j.Cause)
 			}
 			return j
@@ -398,5 +398,5 @@ func (r *rig) wait(t *testing.T, id status.JobID) status.Job {
 
 // ended reports whether j ended with outcome and cause.
 func ended(j *status.Job, o status.Outcome, cause string) bool {
-	return j.State == status.Done && j.Outcome == o && j.Cause == cause
+	return j.State == status.Done && j.Outcome == o && j.Cause.String() == cause
 }

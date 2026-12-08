@@ -36,7 +36,7 @@ func TestManualPackNeverRefusedByCount(t *testing.T) {
 				h := handleOf(t, r.candidates(e, inst, "en"))
 				rec := r.script(c.align)
 				j := r.downloaded(e, h, language.Standard)
-				if j.Outcome != c.outcome || j.Cause != c.cause {
+				if j.Outcome != c.outcome || j.Cause.String() != c.cause {
 					t.Errorf("job %v %q, want %v %q", j.Outcome, j.Cause, c.outcome, c.cause)
 				}
 				if got := alignedMembers(rec, pack); !slices.Equal(got, []string{pack[4]}) {

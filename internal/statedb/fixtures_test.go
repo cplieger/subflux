@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -153,7 +154,7 @@ func coreFixtures(t *testing.T) []fixture {
 		fix(t, "jobs", func(c *coreTables) *bolttable.Table[status.JobID, jobRow] { return c.jobs }, jobKeys, jobCodec,
 			"0123456789abcdef0123456789abcdef", jobRow{
 				Started: fixtureAt, Ended: fixtureAt.Add(time.Minute), Key: &jobKeyRow{Key: "k1", Fingerprint: sum32{7}}, Scope: "library", Source: "sonarr",
-				Phase: "done", Cause: "manual", Owner: 1, Done: 3, Total: 3, Rev: 4,
+				Phase: "done", Cause: errtext.Code("manual"), Owner: 1, Done: 3, Total: 3, Rev: 4,
 				Kind: uint8(status.Scan), State: uint8(status.Done), Outcome: uint8(status.Succeeded),
 			}),
 		fix(t, "credentials", func(c *coreTables) *bolttable.Table[string, credentialRow] { return c.credentials }, textKeys, credentialCodec,

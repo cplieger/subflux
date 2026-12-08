@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -64,6 +65,10 @@ var (
 	ErrJobNotOwned    = errors.New("status: job is another owner's")
 )
 
+// Cause is why a job ended as it did: a code word or an error's line, which
+// only errtext builds.
+type Cause = errtext.Text
+
 // JobKey is an Idempotency-Key as its owner sent it; the owner is Job.Owner.
 type JobKey struct {
 	Key         string
@@ -78,7 +83,7 @@ type Job struct {
 	ID      JobID
 	Scope   string
 	Phase   string
-	Cause   string
+	Cause   Cause
 	// Source is the media source a scan job reads, "" for every other job.
 	Source media.SourceID
 	// Owner is the starting principal's user ID, BypassOwner for the bypass
@@ -127,7 +132,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 	job.State = Queued
 	job.Outcome = None
 	job.Done = 0
-	job.Phase, job.Cause = "", ""
+	job.Phase, job.Cause = "", Cause{}
 	job.Started = time.Now()
 	job.Ended = time.Time{}
 	job.Cancellable = stop != nil

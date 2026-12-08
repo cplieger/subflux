@@ -51,8 +51,8 @@ func (pj *passJobs) progress(done, total int) {
 }
 
 // end ends every job of the pass still live with o; cause is the failure's
-// text, "" otherwise.
-func (pj *passJobs) end(o status.Outcome, cause string) {
+// line, the zero Cause otherwise.
+func (pj *passJobs) end(o status.Outcome, cause status.Cause) {
 	pj.l.q.endWhole()
 	for _, id := range pj.ids {
 		pj.l.s.status.Update(id, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, o, cause })

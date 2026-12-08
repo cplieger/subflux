@@ -48,7 +48,7 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 		e.keepWaiters(w.Inst, ws)
 		err = e.deferRow(ctx, w, err)
 	default:
-		e.settleWaiters(ws, status.Failed, "")
+		e.settleWaiters(ws, status.Failed, status.Cause{})
 	}
 	if err != nil {
 		e.failed(ctx, w, err)

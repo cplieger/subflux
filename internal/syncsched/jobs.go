@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -117,7 +118,7 @@ func (a *Aligner) finish(job *status.Job, e ending) {
 	a.ledger.ended(job.Owner, job.ID)
 	a.mu.Unlock()
 	a.status.Update(job.ID, func(j *status.Job) {
-		j.State, j.Outcome, j.Cause = status.Done, e.outcome, e.cause
+		j.State, j.Outcome, j.Cause = status.Done, e.outcome, errtext.Code(e.cause)
 	})
 	a.log.Info("syncsched: sync job ended", "job", job.ID, "outcome", e.outcome.String(), "cause", e.cause)
 }

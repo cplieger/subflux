@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -97,7 +98,7 @@ func (e *Engine) stop() {
 		delete(e.waiters, inst)
 	}
 	e.mu.Unlock()
-	e.settleWaiters(left, status.Interrupted, causeSettingsChanged)
+	e.settleWaiters(left, status.Interrupted, errtext.Code(causeSettingsChanged))
 }
 
 // poll starts every due row whose instance is neither running nor waiting

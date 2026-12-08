@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
@@ -139,7 +140,7 @@ func TestRefetchIntoRetryEndsFailed(t *testing.T) {
 		}
 		advance(daily.Change)
 		got := r.job(t, j.ID)
-		if got.State != status.Done || got.Outcome != status.Failed || got.Cause == "" {
+		if got.State != status.Done || got.Outcome != status.Failed || got.Cause == (status.Cause{}) {
 			t.Errorf("the refetch is %v %v %q, want Done Failed with the read's error", got.State, got.Outcome, got.Cause)
 		}
 		r.ad.FailRoot(one, nil)
@@ -348,5 +349,30 @@ func TestAdapterPanicFailsTheScanJob(t *testing.T) {
 			})
 		}
 		r.ad.setItems(nil)
+	})
+}
+
+func TestFailedPassCauseHoldsNoServerText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		server := &arrapi.StatusError{Code: 500, Path: "/api/v3/movie", Message: "MARKER"}
+		r.ad.Fail("Items", &mediasource.SourceError{Source: src, Op: "Items", Cause: mediasource.Unreachable, Err: server})
+		whole, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		one := movieRef(1)
+		r.ad.FailRoot(one, &mediasource.SourceError{Source: src, Op: "Root", Cause: mediasource.Unreachable, Err: server})
+		root, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &one})
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		for name, id := range map[string]status.JobID{"whole pass": whole.ID, "root refetch": root.ID} {
+			got := r.job(t, id)
+			if cause := fmt.Sprint(got.Cause); got.Outcome != status.Failed || strings.Contains(cause, "MARKER") || !strings.Contains(cause, "500") {
+				t.Errorf("the %s ended %v with cause %q, want Failed naming HTTP 500 and no server text", name, got.Outcome, cause)
+			}
+		}
 	})
 }

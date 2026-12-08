@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/providercalls"
@@ -81,7 +82,7 @@ func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceI
 	if e.draining {
 		e.mu.Unlock()
 		cancel()
-		e.end(j.ID, status.Interrupted, causeSettingsChanged)
+		e.end(j.ID, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return e.job(ctx, j)
 	}
 	e.jobs[j.ID] = cancel
@@ -116,7 +117,7 @@ func (e *Engine) forget(id status.JobID) {
 }
 
 // end settles job id Done with outcome and cause.
-func (e *Engine) end(id status.JobID, o status.Outcome, cause string) {
+func (e *Engine) end(id status.JobID, o status.Outcome, cause status.Cause) {
 	e.deps.Status.Update(id, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, o, cause })
 }
 
@@ -126,18 +127,18 @@ func (e *Engine) runJob(ctx context.Context, id status.JobID, inst statedb.Insta
 	case e.slots <- struct{}{}:
 		defer func() { <-e.slots }()
 	case <-ctx.Done():
-		e.end(id, status.Interrupted, causeSettingsChanged)
+		e.end(id, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return
 	}
 	unlock, err := e.gate.Lock(ctx, inst)
 	if err != nil {
-		e.end(id, status.Interrupted, causeSettingsChanged)
+		e.end(id, status.Interrupted, errtext.Code(causeSettingsChanged))
 		return
 	}
 	defer unlock()
 	e.deps.Status.Update(id, func(j *status.Job) { j.State, j.Phase = status.Running, phase })
 	o, cause := run(ctx)
-	e.end(id, o, cause)
+	e.end(id, o, errtext.Code(cause))
 }
 
 // downloadOnce runs c's one attempt and answers the job's end.

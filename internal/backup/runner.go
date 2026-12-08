@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -154,9 +155,9 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	default:
 		r.failed, r.retryAt = true, time.Now().Add(retryAfter)
 		r.d.Metrics.IncBackupFailure()
-		r.d.Status.Reconcile(status.AlertBackup, true, err.Error())
-		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, err.Error() })
-		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", err)
+		r.d.Status.Reconcile(status.AlertBackup, true, "the backup failed: "+errtext.Line(err))
+		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
+		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", errtext.Line(err))
 	}
 }
 
