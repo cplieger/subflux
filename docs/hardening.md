@@ -18,7 +18,7 @@ Until the first account exists, subflux logs this line at every start:
 accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
 ```
 
-Run `docker exec -it subflux subflux create-user <name> --role admin`. The command reaches subflux through a socket only processes inside the container can open, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on: with `auth.password_login: false`, run `docker exec subflux subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
+Run `docker exec -it subflux /subflux create-user <name> --role admin`. The command reaches subflux through a socket only processes inside the container can open, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on: with `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
 
 After an upgrade that resets the accounts, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-the-accounts-reset) explains.
 
@@ -89,7 +89,7 @@ subflux is built for your own network. If you expose it to the internet anyway:
 
 - **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP, takes no credential over it, and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
 - **List the proxy in `server.trusted_proxies` by its single address before exposing it**, and set `server.allowed_hosts` to the public host name.
-- **Create the admin account before you expose it**, with `subflux create-user <name> --role admin` on the host.
+- **Create the admin account before you expose it**, with `docker exec -it subflux /subflux create-user <name> --role admin`.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.
