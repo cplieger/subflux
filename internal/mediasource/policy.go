@@ -256,6 +256,9 @@ func (a *answer) identified(root *Root) *SourceError {
 		return a.refuse("root %s: no valid %s id for its scheme", r.ID, schemeName(root.Scheme))
 	}
 	if r.Kind == media.Episode && !root.Order.KeyOrder && !a.caps.Kinds[media.Episode].Orders {
+		if a.set != nil && !a.afterProbe {
+			a.set.capsMismatch(a.src, a.gen)
+		}
 		return a.refuse("root %s: listed in order %q, but the source declares no orders", r.ID, quote(root.Order.ID))
 	}
 	return nil
