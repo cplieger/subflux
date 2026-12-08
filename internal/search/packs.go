@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -151,8 +152,8 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []by
 
 // choose is 8.11's member for the trial's item among an archive's gated
 // names, which it keeps for compare: the first member serving the pair for
-// a movie, a single name for an episode's one-member archive, else
-// Select's choice.
+// a movie, a single name for an episode's one-member archive, else Select's
+// choice; a member whose name gives another language is never chosen.
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
 	t.names = make([]string, len(names))
 	for i, n := range names {
@@ -161,7 +162,7 @@ func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choic
 	switch {
 	case len(t.r.subject.index) == 0:
 		for i := range t.names {
-			if t.memberFlags(c, i).Serves(t.want.variant) {
+			if !namesOtherLanguage(t.names[i], c.Lang) && t.memberFlags(c, i).Serves(t.want.variant) {
 				return episodematch.Choice{Member: i}
 			}
 		}
@@ -177,12 +178,13 @@ var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
 // single decides an episode's one-member archive as a single name (8.3):
 // c named as its member passes identify as a bare file would (OK on an
 // automatic trial, not contradicted on a manual one), its Covers or name
-// place it on the trial's item, and the member's flags serve the pair. The
+// place it on the trial's item, and the member's flags serve the pair and
+// its name no other language. The
 // count rule, which reads packs of two or more members, never applies: a
 // one-episode ZIP would fail it.
 func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	s := &t.r.subject
-	if !t.memberFlags(c, 0).Serves(t.want.variant) {
+	if namesOtherLanguage(t.names[0], c.Lang) || !t.memberFlags(c, 0).Serves(t.want.variant) {
 		return noMember
 	}
 	named := *c
@@ -204,16 +206,57 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
 }
 
-// selectMembers runs Select over names for the trial's item.
+// selectMembers runs Select over names for the trial's item, less every
+// name giving another language than c's, its choice in names' indices.
 func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference bool) episodematch.Choice {
-	members := make([]episodematch.Member, len(names))
+	var members []episodematch.Member
+	var index []int
 	for i, n := range names {
-		members[i] = episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, t.r.subject.titles, n)}
+		if !namesOtherLanguage(n, c.Lang) {
+			members = append(members, episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, t.r.subject.titles, n)})
+			index = append(index, i)
+		}
 	}
-	return episodematch.Select(&episodematch.Input{
+	ch := episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
 		Variant: t.want.variant, Manual: t.manual, NoReference: noReference,
 	})
+	if ch.Member >= 0 {
+		ch.Member = index[ch.Member]
+	}
+	for k, m := range ch.Compare {
+		ch.Compare[k] = index[m]
+	}
+	return ch
+}
+
+// namesOtherLanguage reports whether a member's name gives it a language
+// other than lang: its last dot segment before the extension past any flag
+// word, its language subtag in lower case as a written tag's is, read by
+// language.ReadFilename as a language with a two-letter code ("Film.fr.srt",
+// "Film.fre.sdh.srt"). Only those count, because every three-letter ISO
+// 639-3 code also reads ("Film.dts.srt" would be Dats), and a capitalised
+// word ("Dr.No.srt") is a title's.
+func namesOtherLanguage(name string, lang language.Tag) bool {
+	segs := strings.Split(strings.TrimSuffix(name, filepath.Ext(name)), ".")
+	for i := len(segs) - 1; i > 0; i-- {
+		if language.ReadFlags(segs[i]) != (language.Flags{}) {
+			continue
+		}
+		sub, _, _ := strings.Cut(segs[i], "-")
+		if sub != strings.ToLower(sub) {
+			return false
+		}
+		got, ok := language.ReadFilename(segs[i])
+		return ok && len(baseLanguage(got)) == 2 && baseLanguage(got) != baseLanguage(lang)
+	}
+	return false
+}
+
+// baseLanguage is t's language subtag, so pt-BR and pt agree.
+func baseLanguage(t language.Tag) string {
+	base, _, _ := strings.Cut(t.String(), "-")
+	return base
 }
 
 // memberFlags are member i's flags: the candidate's, and what its name says.

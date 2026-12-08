@@ -501,6 +501,25 @@ func TestPackMemberFlagsBesideTitle(t *testing.T) {
 	})
 }
 
+// TestPackMemberOfAnotherLanguage: a pack of two languages delivers the
+// item's member in the candidate's, never the other's before it.
+func TestPackMemberOfAnotherLanguage(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		const rel = "Show.S01.720p.HDTV.x264-A"
+		pack := []string{
+			"Show.S01E01.fr.srt", "Show.S01E02.fr.srt", "Show.S01E03.fr.srt",
+			"Show.S01E01.en.srt", "Show.S01E02.en.srt", "Show.S01E03.en.srt",
+		}
+		r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+		inst := r.seed(show, nil, episode(1), episode(2), episode(3))[1]
+		rec := r.script(alignedAs(t, timing.Verified))
+		r.mustRun(inst, statedb.Scan)
+		if got := alignedMembers(rec, pack); !slices.Equal(got, []string{"Show.S01E02.en.srt"}) {
+			t.Errorf("aligned %q, want the English member", got)
+		}
+	})
+}
+
 func TestPackMemberParsesBaseName(t *testing.T) {
 	long := strings.Repeat("x", release.MaxNameLen) + ".S01E02.srt"
 	for _, c := range []struct {
@@ -639,6 +658,11 @@ func TestSingleMemberArchive(t *testing.T) {
 			payload: zipOf(t, "Breaking Bad - 1x01 - Pilot.DVDRip.ORPHEUS.en.sdh.srt"),
 		},
 		{
+			name: "a member naming another language", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), refusal: search.RefusalFormatUnsupported,
+			payload: zipOf(t, "Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS.fr.srt"),
+		},
+		{
 			name: "a pack of two short of the season", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
 			cand: packCand("Breaking.Bad.S01.DVDRip.XviD-ORPHEUS"), refusal: search.RefusalEpisodeCount,
 			payload: zipOf(t, "Breaking.Bad.S01E01.DVDRip.srt", "Breaking.Bad.S01E02.DVDRip.srt"),
@@ -657,6 +681,49 @@ func TestSingleMemberArchive(t *testing.T) {
 				}
 				if subs := r.subtitles(inst); len(subs) != 0 == (c.refusal != "") {
 					t.Errorf("subtitles %q, want %d", subs, map[bool]int{true: 1}[c.refusal == ""])
+				}
+			})
+		})
+	}
+}
+
+// TestMovieMemberLanguage: a film's archive delivers the first member
+// serving the pair whose name gives it no other language than the
+// candidate's, and refuses when none is left.
+func TestMovieMemberLanguage(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		pack    []string
+		want    string // the member aligned, "" for an archive refused
+		refusal string
+		hi      bool
+	}{
+		{name: "another language's member first", pack: []string{"Dune.2021.fr.srt", "Dune.2021.en.srt"}, want: "Dune.2021.en.srt"},
+		{name: "a three-letter code", pack: []string{"Dune.2021.fre.srt", "Dune.2021.srt"}, want: "Dune.2021.srt"},
+		{name: "the language before a flag word", pack: []string{"Dune.2021.fr.hi.srt", "Dune.2021.en.hi.srt"}, want: "Dune.2021.en.hi.srt", hi: true},
+		{name: "a member of another language alone", pack: []string{"Dune.2021.fr.srt"}, refusal: search.RefusalFormatUnsupported},
+		{name: "a region of the language", pack: []string{"Dune.2021.en-GB.srt"}, want: "Dune.2021.en-GB.srt"},
+		{name: "a name giving no language", pack: []string{"Dune.2021.1080p.WEB-DL.x264-GRP.srt"}, want: "Dune.2021.1080p.WEB-DL.x264-GRP.srt"},
+		{name: "a word an ISO 639-3 code spells", pack: []string{"Dune.2021.dts.srt"}, want: "Dune.2021.dts.srt"},
+		{name: "a capitalised word", pack: []string{"Dune.Part.No.srt"}, want: "Dune.Part.No.srt"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			policy, hi := "default: [{tag: en}]", c.hi
+			if hi {
+				policy = "default: [{tag: en, variants: [hi]}]"
+			}
+			inRig(t, policy, func(t *testing.T, r *rig) {
+				cand := movieCand("en", func(c *provider.Candidate) { c.Flags.HI = hi })
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, c.pack...))
+				inst := r.seed(film, nil, movie())[0]
+				rec := r.script(alignedAs(t, timing.Verified))
+				r.mustRun(inst, statedb.Scan)
+				if got := alignedMembers(rec, c.pack); c.want != "" && !slices.Equal(got, []string{c.want}) {
+					t.Errorf("aligned %q, want %s", got, c.want)
+				}
+				row := rowOf(t, r.history(keyOf(t, film, movie())), "p", cand.Ref.Token())
+				if row.Refusal != c.refusal || row.Delivered != (c.refusal == "") {
+					t.Errorf("row %+v, want refusal %q", row, c.refusal)
 				}
 			})
 		})

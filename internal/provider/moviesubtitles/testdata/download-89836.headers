@@ -1,0 +1,10 @@
+HTTP 302
+Server: nginx/1.30.8
+Date: Tue, 08 Dec 2026 07:26:03 GMT
+Content-Type: text/html; charset=UTF-8
+Content-Length: 0
+Connection: close
+X-Powered-By: PHP/8.5.12
+Set-Cookie: visited=1; expires=Tue, 08 Dec 2026 19:26:03 GMT; Max-Age=43200; path=/; SameSite=Lax
+Location: /files/Inception_2010.en.zip
+Strict-Transport-Security: max-age=31536000

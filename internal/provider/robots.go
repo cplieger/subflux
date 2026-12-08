@@ -44,9 +44,11 @@ type robotsRule struct {
 type robotsRules []robotsRule
 
 // parseRobots reads body's group for subflux: every group naming the product
-// token, else every "*" group, merged (RFC 9309 2.2.1).
+// token, else every "*" group, merged (RFC 9309 2.2.1). A leading UTF-8 BOM
+// is dropped, as 2.2 allows, so it never hides the first line's key.
 func parseRobots(body []byte) robotsRules {
 	var p robotsParser
+	body = bytes.TrimPrefix(body, []byte("\uFEFF"))
 	for line := range bytes.FieldsFuncSeq(body, func(r rune) bool { return r == '\n' || r == '\r' }) {
 		if i := bytes.IndexByte(line, '#'); i >= 0 {
 			line = line[:i]
@@ -317,7 +319,9 @@ func (p *pinned) robotsGate(req *http.Request) error {
 		h.keep(v)
 	}
 	if !v.rules.allowed(req.URL.RequestURI()) {
-		return &Failure{Kind: Permanent, Host: host, Msg: "robots.txt disallows " + req.URL.EscapedPath()}
+		// The path is left out: a redirect hop's is the server's, and can
+		// carry a token no redaction knows.
+		return &Failure{Kind: Permanent, Host: host, Msg: "robots.txt disallows the path"}
 	}
 	return nil
 }
