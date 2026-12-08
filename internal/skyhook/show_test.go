@@ -11,8 +11,9 @@ import (
 )
 
 // TestShowRecordedAnswers decodes SkyHook's answers as recorded on
-// 2026-11-02, overviews and images stripped; each expected value is read off
-// the recording.
+// 2026-11-02 (Monogatari's on 2026-12-08, beside the Sonarr v5 recording it
+// joins), actors, overviews and images stripped; each expected value is
+// read off the recording.
 func TestShowRecordedAnswers(t *testing.T) {
 	firefly := []Order{{"official", "Aired Order"}, {"dvd", "DVD Order"}}
 	thrones := firefly
@@ -35,8 +36,8 @@ func TestShowRecordedAnswers(t *testing.T) {
 		{"eng", "dvd", thrones, Episode{AirDate: "2011-04-17", Title: "Winter Is Coming", ID: 3254641, Season: 1, Number: 1}, 121361, 73, 0, 0},
 		{"eng", "official", futurama, Episode{AirDate: "2007-11-27", Title: "Everybody Loves Hypnotoad", ID: 389457, Number: 1}, 73871, 170, 0, 0},
 		{"eng", "dvd", futurama, Episode{AirDate: "2007-11-27", Title: "Everybody Loves Hypnotoad", ID: 389457, Number: 1}, 73871, 170, 0, 0},
-		{"eng", "official", monogatari, Episode{AirDate: "2009-08-07", Title: "Episode 5.5 (Recap)", ID: 3406651, Number: 1}, 102261, 122, 0, 1},
-		{"eng", "alternate", monogatari, Episode{AirDate: "2009-07-03", Title: "Hitagi Crab - Part 1", ID: 830421, Season: 1, Number: 1}, 102261, 125, 0, 1},
+		{"eng", "official", monogatari, Episode{AirDate: "2009-08-07", Title: "Episode 5.5 (Recap)", ID: 3406651, Number: 1}, 102261, 122, 0, 0},
+		{"eng", "alternate", monogatari, Episode{AirDate: "2009-07-03", Title: "Hitagi Crab - Part 1", ID: 830421, Season: 1, Number: 1}, 102261, 125, 0, 0},
 	} {
 		name := strconv.Itoa(tc.id) + "-" + tc.lang + "-" + tc.order
 		t.Run(name, func(t *testing.T) {
