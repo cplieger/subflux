@@ -2,11 +2,10 @@ package statedb
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -15,7 +14,7 @@ import (
 // replay writes nothing.
 func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
 	if lim.PerOwner < 1 || lim.Total < 1 {
-		return status.Job{}, false, fmt.Errorf("statedb: insert job: limits %+v bound nothing", lim)
+		return status.Job{}, false, errtext.Errorf("statedb: insert job: limits of %d per owner and %d in total bound nothing", lim.PerOwner, lim.Total)
 	}
 	var stored status.Job
 	var replayed bool
@@ -24,7 +23,7 @@ func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimit
 		return err
 	})
 	if err != nil {
-		return status.Job{}, false, fmt.Errorf("statedb: insert job: %w", err)
+		return status.Job{}, false, errtext.Errorf("statedb: insert job: %w", err)
 	}
 	return stored, replayed, nil
 }
@@ -37,7 +36,7 @@ func (s *Store) insertJob(tx *bolttable.Tx, j *status.Job, lim status.JobLimits)
 	}
 	if _, exists, err := s.t.jobs.Get(r, j.ID); err != nil || exists {
 		if exists {
-			err = fmt.Errorf("statedb: job %s exists", j.ID)
+			err = errtext.Errorf("statedb: job %s exists", errtext.Own(string(j.ID)))
 		}
 		return status.Job{}, false, err
 	}
@@ -120,14 +119,14 @@ func (s *Store) PutJob(ctx context.Context, j status.Job) error { //nolint:gocri
 		case err != nil:
 			return err
 		case !found:
-			return fmt.Errorf("statedb: job %s is not stored", j.ID)
+			return errtext.Errorf("statedb: job %s is not stored", errtext.Own(string(j.ID)))
 		case j.Rev <= prev.Rev:
-			return fmt.Errorf("statedb: job %s rev %d is not above the stored %d", j.ID, j.Rev, prev.Rev)
+			return errtext.Errorf("statedb: job %s rev %d is not above the stored %d", errtext.Own(string(j.ID)), j.Rev, prev.Rev)
 		}
 		return s.t.jobs.Put(tx, j.ID, &row)
 	})
 	if err != nil {
-		return fmt.Errorf("statedb: put job: %w", err)
+		return errtext.Errorf("statedb: put job: %w", err)
 	}
 	return nil
 }
@@ -144,7 +143,7 @@ func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, 
 		return err
 	})
 	if err != nil {
-		return status.Job{}, false, fmt.Errorf("statedb: get job: %w", err)
+		return status.Job{}, false, errtext.Errorf("statedb: get job: %w", err)
 	}
 	return j, found, nil
 }
@@ -158,7 +157,7 @@ func (s *Store) JobByKey(ctx context.Context, owner int64, key string) (status.J
 		return err
 	})
 	if err != nil {
-		return status.Job{}, false, fmt.Errorf("statedb: job by key: %w", err)
+		return status.Job{}, false, errtext.Errorf("statedb: job by key: %w", err)
 	}
 	return j, found, nil
 }
@@ -173,14 +172,14 @@ func (s *Store) jobByKey(r *bolttable.ReadTx, owner int64, key string) (status.J
 	case err != nil:
 		return status.Job{}, false, err
 	case !found:
-		return status.Job{}, false, fmt.Errorf("%w: the key index names job %s, which is gone", ErrCorrupt, id)
+		return status.Job{}, false, errtext.Errorf("%w: the key index names job %s, which is gone", ErrCorrupt, errtext.Own(string(id)))
 	}
 	return jobOf(id, &row), true, nil
 }
 
 // errTooManyJobs is UnfinishedJobs past the most records the default
 // bounds admit, which only a write outside InsertJob can store.
-var errTooManyJobs = errors.New("statedb: the jobs table holds more records than its bounds admit")
+var errTooManyJobs = errtext.New("statedb: the jobs table holds more records than its bounds admit")
 
 // UnfinishedJobs implements status.Persister, scanning at most the
 // DefaultLimits' Total plus one owner's PerOwner (SystemOwner's) records.
@@ -201,7 +200,7 @@ func (s *Store) UnfinishedJobs(ctx context.Context) ([]status.Job, error) {
 		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("statedb: unfinished jobs: %w", err)
+		return nil, errtext.Errorf("statedb: unfinished jobs: %w", err)
 	}
 	return out, nil
 }
@@ -228,7 +227,7 @@ func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (int, er
 		return nil
 	})
 	if err != nil {
-		return 0, fmt.Errorf("statedb: delete ended jobs: %w", err)
+		return 0, errtext.Errorf("statedb: delete ended jobs: %w", err)
 	}
 	return n, nil
 }

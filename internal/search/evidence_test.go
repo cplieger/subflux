@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -174,7 +175,7 @@ func TestPartialAnswerBooksNothing(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").
 			answer(nil).
-			answer(provider.Fail(provider.Transient, "page 2 failed"), cand(1, "en"))
+			answer(provider.Fail(provider.Transient, errtext.Say("page 2 failed")), cand(1, "en"))
 		item := episode(1)
 		inst := r.seed(show, nil, item)[0]
 		key := keyOf(t, show, item)
@@ -196,7 +197,7 @@ func TestPartialAnswerBooksNothing(t *testing.T) {
 
 func TestSkippedBooksNoEvidence(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		r.provider("skips", "en").answer(&provider.Skipped{Cause: "no IMDb id"})
+		r.provider("skips", "en").answer(&provider.Skipped{Cause: errtext.Say("no IMDb id")})
 		r.provider("answers", "en")
 		item := episode(1)
 		r.pick(r.seed(show, nil, item)[0], statedb.Scan)

@@ -1,7 +1,6 @@
 package ffmpeg
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -49,7 +48,9 @@ func bounded(t *testing.T, d time.Duration) context.Context {
 	return ctx
 }
 
-func TestStderrFloodKeepsTail(t *testing.T) {
+// TestStderrStaysOut pins that a child's stderr is discarded: a flood of it
+// costs neither time nor memory, and the error holds none of it.
+func TestStderrStaysOut(t *testing.T) {
 	r := fake(t, "stderr-flood")
 	v := video(t, "")
 	var before, after runtime.MemStats
@@ -66,16 +67,8 @@ func TestStderrFloodKeepsTail(t *testing.T) {
 	if took > 30*time.Second {
 		t.Errorf("call took %v, want under 30s", took)
 	}
-	want := make([]byte, maxStderrBytes)
-	for i := range want {
-		want[i] = ffmpegtest.FloodAt(ffmpegtest.FloodBytes - maxStderrBytes + int64(i))
-	}
-	msg := err.Error()
-	if !strings.HasSuffix(msg, string(want)) {
-		t.Errorf("error does not end with the stream's last %d bytes", maxStderrBytes)
-	}
-	if len(msg) > maxStderrBytes+100 {
-		t.Errorf("error carries %d bytes, want at most the %d-byte tail and its label", len(msg), maxStderrBytes)
+	if msg := err.Error(); msg != "ffmpeg extract: exit status 1" {
+		t.Errorf("error = %.200q, want the exit status and none of the stderr", msg)
 	}
 	if grew := after.TotalAlloc - before.TotalAlloc; grew > 8<<20 {
 		t.Errorf("the call allocated %d bytes, want under 8 MiB", grew)
@@ -270,16 +263,18 @@ func TestPreviewChildFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rc.Close()
-	if _, err := io.ReadAll(rc); err == nil || !strings.Contains(err.Error(), "boom") {
-		t.Errorf("read error = %v, want the child's failure with its stderr", err)
+	if _, err := io.ReadAll(rc); err == nil || strings.Contains(err.Error(), "boom") {
+		t.Errorf("read error = %v, want the child's failure without its stderr", err)
 	}
 }
 
-func TestFailureCarriesStderr(t *testing.T) {
+// TestFailureHoldsNoStderr pins that a failed call's error names the call
+// and the exit status, never the child's own stderr text.
+func TestFailureHoldsNoStderr(t *testing.T) {
 	r := fake(t, "fail")
 	_, err := r.Probe(bounded(t, time.Minute), video(t, ""))
-	if err == nil || !strings.HasSuffix(err.Error(), ": boom") {
-		t.Errorf("Probe error = %v, want the exit error ending in the stderr", err)
+	if err == nil || err.Error() != "ffmpeg probe: exit status 1" {
+		t.Errorf("Probe error = %v, want the exit status without the stderr", err)
 	}
 }
 
@@ -398,38 +393,5 @@ func TestCallerBugsRefused(t *testing.T) {
 	}
 	if _, err := r.Preview(t.Context(), v, -time.Second); err == nil {
 		t.Error("Preview(from -1s) succeeded")
-	}
-}
-
-func TestTailKeepsLastBytes(t *testing.T) {
-	t.Parallel()
-	for _, sizes := range [][]int{
-		{10},
-		{maxStderrBytes},
-		{maxStderrBytes + 1},
-		{3 * maxStderrBytes},
-		{maxStderrBytes - 1, 1},
-		{maxStderrBytes - 1, 2},
-		{40 << 10, 40 << 10, 40 << 10},
-		{1, maxStderrBytes, 7},
-	} {
-		var tl tail
-		var all []byte
-		next := byte(0)
-		for _, n := range sizes {
-			p := make([]byte, n)
-			for i := range p {
-				p[i] = next
-				next++
-			}
-			if w, err := tl.Write(p); w != n || err != nil {
-				t.Fatalf("Write(%d bytes) = %d, %v", n, w, err)
-			}
-			all = append(all, p...)
-		}
-		want := all[max(0, len(all)-maxStderrBytes):]
-		if got := tl.bytes(); !bytes.Equal(got, want) {
-			t.Errorf("writes %v: kept %d bytes, want the last %d in order", sizes, len(got), len(want))
-		}
 	}
 }

@@ -6,7 +6,6 @@ package obs
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/subflux/internal/buildinfo"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Metric is the metrics library's collector, so a series another package
@@ -75,7 +75,7 @@ func New() *Metrics {
 func (m *Metrics) Register(ms ...Metric) error {
 	for _, c := range ms {
 		if err := m.registry.Register(c); err != nil {
-			return fmt.Errorf("obs: %w", err)
+			return errtext.Errorf("obs: %w", err)
 		}
 	}
 	return nil

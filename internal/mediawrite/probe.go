@@ -3,22 +3,23 @@ package mediawrite
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
 var (
-	errRelativeRoot = errors.New("not an absolute path")
-	errEmptyRoot    = errors.New("the directory is empty; the share may not be mounted")
-	errNotDir       = errors.New("not a directory")
-	errOverdue      = fmt.Errorf("no answer within %s; the mount may be hung", rootProbeTimeout)
+	errRelativeRoot = errtext.New("not an absolute path")
+	errEmptyRoot    = errtext.New("the directory is empty; the share may not be mounted")
+	errNotDir       = errtext.New("not a directory")
+	errOverdue      = errtext.Errorf("no answer within %s; the mount may be hung", rootProbeTimeout)
 )
 
 // probeRun is one probe of a root. settled closes at its result or when it
@@ -51,10 +52,11 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 	}
 	overdue := time.AfterFunc(rootProbeTimeout, func() { w.overdue(rs, r) })
 	detached := context.WithoutCancel(ctx)
+	log := w.log.With(rs.logAttrsLocked()...)
 	w.goRootLocked(&w.rootCalls, rs.path, func() {
 		pctx, cancel := context.WithTimeout(detached, rootProbeTimeout)
 		defer cancel()
-		res := w.probeRoot(pctx, rs, cur, write)
+		res := w.probeRoot(pctx, rs, cur, write, log)
 		overdue.Stop()
 		w.finishProbe(rs, r, cur, res)
 	})
@@ -63,8 +65,9 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 
 // probeRoot reads the root through cur while the path still names the
 // directory cur holds, else through a fresh handle: the root must be a
-// directory listing an entry, and with write it must take a write.
-func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, write bool) probeResult {
+// directory listing an entry, and with write it must take a write, logging
+// through log.
+func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, write bool, log *slog.Logger) probeResult {
 	path := rs.path
 	if !filepath.IsAbs(path) {
 		return probeResult{err: errRelativeRoot}
@@ -90,7 +93,7 @@ func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, 
 		return res.failed(err)
 	}
 	if write {
-		if err := w.fs.ProbeWrite(ctx, root, w.log.With("root", rs.id)); err != nil {
+		if err := w.fs.ProbeWrite(ctx, root, log); err != nil {
 			return res.failed(err)
 		}
 	}
@@ -177,7 +180,7 @@ func (w *Writer) unavailableLocked(rs *rootState, cause error) {
 		rs.cur.retireLocked()
 		rs.cur = nil
 	}
-	w.alerts.Reconcile(status.MediaRootAlert(rs.path), true, fmt.Sprintf("Media root %s is unavailable: %v", rs.path, cause))
+	w.alerts.Reconcile(status.MediaRootAlert(rs.id), true, "Media root "+rs.labelLocked()+" is unavailable: "+errtext.Line(cause))
 }
 
 func (w *Writer) availableLocked(rs *rootState, res probeResult) {
@@ -190,7 +193,7 @@ func (w *Writer) availableLocked(rs *rootState, res probeResult) {
 		}
 		rs.cur = &rootHandle{root: res.root, info: res.info}
 	}
-	w.alerts.Reconcile(status.MediaRootAlert(rs.path), false, "")
+	w.alerts.Reconcile(status.MediaRootAlert(rs.id), false, "")
 }
 
 // probeAndWait runs or joins a probe of rs that writes when write is set,
@@ -231,5 +234,5 @@ func (w *Writer) writeErr(ctx context.Context, b *borrowed, err error) error {
 	if w.probeAndWait(ctx, b.state, true) {
 		return err
 	}
-	return fmt.Errorf("%w: %w", ErrRootUnavailable, err)
+	return errtext.Errorf("%w: %w", ErrRootUnavailable, err)
 }

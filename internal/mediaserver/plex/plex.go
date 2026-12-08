@@ -87,9 +87,11 @@ var errShutDown error = shutDownError{}
 
 type shutDownError struct{}
 
-func (shutDownError) Error() string     { return "plex: the adapter was shut down" }
+func (e shutDownError) Error() string { return e.Said().String() }
+func (shutDownError) Said() errtext.Said {
+	return errtext.Say("plex: the adapter was shut down")
+}
 func (shutDownError) IsTransient() bool { return true }
-func (shutDownError) OwnSentence()      {}
 
 // run calls f on ctx joined to the adapter's lifetime: refused once Shutdown
 // began, cancelled by it and waited for, so no request outlives Shutdown.
@@ -138,7 +140,7 @@ func (a *adapter) Refresh(ctx context.Context, serverPath string) error {
 	_, err := run(ctx, a, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, a.holders(ctx, serverPath, func(key string, _ *plexapi.Part) (bool, error) {
 			if err := a.c.RefreshMetadata(ctx, plexapi.RatingKey(key)); err != nil {
-				return false, errtext.Errorf("refreshing item %s: %w", key, err)
+				return false, errtext.Errorf("refreshing item %s: %w", errtext.Numeric(key), err)
 			}
 			return false, nil
 		})

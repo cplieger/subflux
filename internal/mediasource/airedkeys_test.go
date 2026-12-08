@@ -156,11 +156,11 @@ func TestSetJoinUnavailableUnread(t *testing.T) {
 		t.Fatalf("Items = %v, unread %s, yielded %s; want four unread and r4 yielded", err, joined(w.unread), joined(w.yielded))
 	}
 	for _, se := range reports {
-		if se.Cause != mediasource.Unreachable || !errors.Is(se, mediasource.ErrAiredOrderUnavailable) || !strings.Contains(se.Error(), "the aired order of Show r") {
-			t.Errorf("unread report %v, want Unreachable naming the series and wrapping ErrAiredOrderUnavailable", se)
+		if se.Cause != mediasource.Unreachable || !errors.Is(se, mediasource.ErrAiredOrderUnavailable) || !strings.Contains(se.Error(), "the aired order of root ? cannot be read") || strings.Contains(se.Error(), "Show") {
+			t.Errorf("unread report %v, want Unreachable naming the root, not the series' title, and wrapping ErrAiredOrderUnavailable", se)
 		}
-		if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); !ok || !strings.HasPrefix(ae.Title, "Show r") || ae.Err.Error() != errListedOtherwise.Error() {
-			t.Errorf("unread report %v, want an AiredOrderError with the series' title and the join's reason", se)
+		if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); !ok || !strings.HasPrefix(string(ae.Root), "r") || ae.Err.Error() != errListedOtherwise.Error() {
+			t.Errorf("unread report %v, want an AiredOrderError with the root and the join's reason", se)
 		}
 	}
 	_, _, found, err := set.Root(t.Context(), "src", series("r0"))

@@ -45,7 +45,7 @@ type item struct {
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	v, ok := params(&q)
 	if !ok {
-		return nil, &provider.Skipped{Cause: "no IMDb id or title"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id or title")}
 	}
 	if q.Kind != media.Episode {
 		v.Set("video_type", "movie")
@@ -57,7 +57,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	s, e := q.Numbering.Season, q.Numbering.Episode
 	if s < 1 || e < 1 {
-		return nil, &provider.Skipped{Cause: "SubX numbers episodes from season 1"}
+		return nil, &provider.Skipped{Cause: errtext.Say("SubX numbers episodes from season 1")}
 	}
 	v.Set("video_type", "episode")
 	v.Set("season", strconv.Itoa(s))
@@ -109,7 +109,7 @@ func (a *adapter) search(ctx context.Context, v url.Values) ([]item, error) {
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, "decode SubX answer: "+errtext.Line(err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("decode SubX answer: %w", err))
 	}
 	return r.Items, nil
 }

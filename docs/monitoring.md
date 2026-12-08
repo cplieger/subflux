@@ -26,7 +26,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
-The `id` label of `subflux_alerts_active` names what a problem is about: a subtitle site, media source or media server by the name you gave it, or a media root by its path. Anyone who can reach `/metrics` can read those names and paths.
+The `id` label of `subflux_alerts_active` names what a problem is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. Anyone who can reach `/metrics` can read those names and ids.
 
 ## Logs
 

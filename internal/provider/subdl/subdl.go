@@ -77,7 +77,7 @@ func NewEntry() provider.Entry {
 // key's download limit is spent, as no such file.
 func quirk(resp *http.Response, body []byte) error {
 	if resp.StatusCode == http.StatusInternalServerError && len(body) < limitBody {
-		return provider.Fail(provider.NotFound, "SubDL's download limit answer")
+		return provider.Fail(provider.NotFound, errtext.Say("SubDL's download limit answer"))
 	}
 	return nil
 }
@@ -97,7 +97,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	params, by, ok := searchParams(&q, wires)
 	if !ok {
-		return nil, &provider.Skipped{Cause: "no IMDb id, TMDB id or title"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id, TMDB id or title")}
 	}
 	params.Set(keyAPIKey, a.key)
 	var r answer
@@ -161,7 +161,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode SubDL answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode SubDL answer: %w", err))
 	}
 	return nil
 }
@@ -223,11 +223,11 @@ func refusal(msg string) error {
 	}
 	switch {
 	case contains(authRefusals):
-		return provider.Fail(provider.Auth, "SubDL refused the key")
+		return provider.Fail(provider.Auth, errtext.Say("SubDL refused the key"))
 	case contains(notFound), msg == "":
 		return nil
 	}
-	return provider.Fail(provider.Permanent, "SubDL refused the request")
+	return provider.Fail(provider.Permanent, errtext.Say("SubDL refused the request"))
 }
 
 type answer struct {

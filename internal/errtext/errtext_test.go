@@ -26,9 +26,11 @@ type own struct {
 	name string
 }
 
-func (e *own) Error() string { return "own " + e.name + ": " + errtext.Line(e.err) }
+func (e *own) Error() string { return e.Said().String() }
 func (e *own) Unwrap() error { return e.err }
-func (*own) OwnSentence()    {}
+func (e *own) Said() errtext.Said {
+	return errtext.Say("own %s: %w", errtext.Own(e.name), e.err)
+}
 
 func decodeErr(t *testing.T, body string, into any) error {
 	t.Helper()
@@ -38,6 +40,19 @@ func decodeErr(t *testing.T, body string, into any) error {
 	}
 	return err
 }
+
+// errNamed is a library sentinel given words by Name.
+var errNamed = errors.New("MARKER: a library's sentinel")
+
+func init() { errtext.Name("the named thing failed", errNamed) }
+
+// namedErrno is a library error matching errNamed and wrapping an errno, as
+// bolttable's commit error wraps bbolt's.
+type namedErrno struct{ errno syscall.Errno }
+
+func (namedErrno) Error() string        { return "MARKER" }
+func (e namedErrno) Unwrap() error      { return e.errno }
+func (namedErrno) Is(target error) bool { return target == errNamed }
 
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
@@ -59,14 +74,19 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a link error":               {&os.LinkError{Op: "rename", Old: "/MARKER", New: "/MARKER2", Err: syscall.EXDEV}, "rename: invalid cross-device link"},
 		"a syscall error":            {os.NewSyscallError("fsync", syscall.EIO), "fsync: input/output error"},
 		"a bare errno":               {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device"},
+		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
 		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
 		"an ssrf refusal":            {&ssrf.Error{Kind: ssrf.KindNonPublicIP, Host: "MARKER.lan", Msg: "MARKER"}, "the address is refused (not a public host)"},
 		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
-		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "the connection was reset"},
+		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
 		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
+		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; *errors.errorString; open: no such file or directory"},
+		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
+		"a named sentinel":           {fmt.Errorf("MARKER: %w", errNamed), "the named thing failed"},
+		"a named sentinel and errno": {fmt.Errorf("MARKER: %w", namedErrno{syscall.ENOSPC}), "the named thing failed: no space left on device"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -3,11 +3,11 @@ package search
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
@@ -35,10 +35,10 @@ type Handle string
 
 var (
 	// ErrSearchCapacity is a search whose handles would pass maxHandles.
-	ErrSearchCapacity = errors.New("search: too many search results held")
+	ErrSearchCapacity = errtext.New("search: too many search results held")
 	// ErrCandidateUnknown is a handle unknown, expired, another owner's or
 	// already taken.
-	ErrCandidateUnknown = errors.New("search: candidate unknown")
+	ErrCandidateUnknown = errtext.New("search: candidate unknown")
 )
 
 // held is one handle's candidate and what Download needs to try it again,

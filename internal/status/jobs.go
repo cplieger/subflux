@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -57,12 +56,12 @@ const (
 
 // The sentinels the job calls return.
 var (
-	ErrJobUnrecorded  = errors.New("status: job not recorded")
-	ErrKeyReused      = errors.New("status: idempotency key reused with another request")
-	ErrJobCapacity    = errors.New("status: job record capacity reached")
-	ErrNotCancellable = errors.New("status: job is not cancellable")
-	ErrUnknownJob     = errors.New("status: unknown job")
-	ErrJobNotOwned    = errors.New("status: job is another owner's")
+	ErrJobUnrecorded  = errtext.New("status: job not recorded")
+	ErrKeyReused      = errtext.New("status: idempotency key reused with another request")
+	ErrJobCapacity    = errtext.New("status: job record capacity reached")
+	ErrNotCancellable = errtext.New("status: job is not cancellable")
+	ErrUnknownJob     = errtext.New("status: unknown job")
+	ErrJobNotOwned    = errtext.New("status: job is another owner's")
 )
 
 // Cause is why a job ended as it did: a code word or an error's line, which
@@ -147,7 +146,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 		}
 		return Job{}, false, ErrJobCapacity
 	case err != nil:
-		slog.Error("status: could not record a job", "kind", job.Kind.String(), "error", err)
+		slog.Error("status: could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 
@@ -170,7 +169,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 func (s *Store) Keyed(ctx context.Context, owner int64, k JobKey) (Job, bool, error) {
 	j, ok, err := s.p.JobByKey(ctx, owner, k.Key)
 	if err != nil {
-		slog.Error("status: could not read a keyed job", "error", err)
+		slog.Error("status: could not read a keyed job", "error", errtext.Line(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 	if !ok {
@@ -198,7 +197,7 @@ func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 	s.mu.Unlock()
 	j, ok, err := s.p.GetJob(ctx, id)
 	if err != nil {
-		return Job{}, false, fmt.Errorf("status: read job: %w", err)
+		return Job{}, false, errtext.Errorf("status: read job: %w", err)
 	}
 	return j, ok, nil
 }
@@ -356,7 +355,7 @@ func (h *Health) UnmarshalText(b []byte) error { return unmarshalName(healthName
 // error, so no id Begin did not assign reaches the wire.
 func (id JobID) MarshalText() ([]byte, error) {
 	if !validJobID(string(id)) {
-		return nil, errors.New("status: invalid job id")
+		return nil, errtext.New("status: invalid job id")
 	}
 	return []byte(id), nil
 }
@@ -364,7 +363,7 @@ func (id JobID) MarshalText() ([]byte, error) {
 // UnmarshalText reads 32 lowercase hex digits, refusing every other text.
 func (id *JobID) UnmarshalText(b []byte) error {
 	if !validJobID(string(b)) {
-		return errors.New("status: invalid job id")
+		return errtext.New("status: invalid job id")
 	}
 	*id = JobID(b)
 	return nil
@@ -387,7 +386,7 @@ func marshalName[T ~uint8](names []string, v T, what string) ([]byte, error) {
 	if int(v) < len(names) && names[v] != "" {
 		return []byte(names[v]), nil
 	}
-	return nil, fmt.Errorf("status: no %s named %d", what, v)
+	return nil, errtext.Errorf("status: no %s named %d", errtext.Own(what), uint8(v))
 }
 
 func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error {
@@ -395,5 +394,5 @@ func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error 
 		*v = T(i)
 		return nil
 	}
-	return fmt.Errorf("status: unknown %s", what)
+	return errtext.Errorf("status: unknown %s", errtext.Own(what))
 }

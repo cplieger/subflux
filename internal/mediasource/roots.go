@@ -2,6 +2,8 @@ package mediasource
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -97,6 +99,30 @@ func (s *Set) MediaRoots(ctx context.Context) (roots []string, complete bool) {
 	return sortedSet(out), complete
 }
 
+// RootOrigins names, for the owner, what makes path a media root: each
+// source mapping it as "{id} path mapping {n}", n counting the source's
+// path_mappings from 1, and each unmapped source whose folders hold it as
+// "{id} root folder". None when no source answers path now.
+func (s *Set) RootOrigins(path string) []string {
+	path = filepath.Clean(path)
+	var out []string
+	for _, id := range s.ids {
+		src := s.byID[id]
+		for j, pm := range src.cfg.PathMappings {
+			if filepath.Clean(pm.To) == path {
+				out = append(out, fmt.Sprintf("%s path mapping %d", id, j+1))
+			}
+		}
+		if len(src.cfg.PathMappings) > 0 {
+			continue
+		}
+		if folders, _ := src.served(); slices.ContainsFunc(folders, func(f string) bool { return filepath.Clean(f) == path }) {
+			out = append(out, string(id)+" root folder")
+		}
+	}
+	return out
+}
+
 // waitRead waits for src's read to end, at most until ctx ends, and
 // answers what src then serves.
 func waitRead(ctx context.Context, src *source, fill chan struct{}) ([]string, bool) {
@@ -172,7 +198,7 @@ func (s *Set) Unserved(id media.SourceID) *SourceError {
 	}
 	if lostFolders(src) {
 		return &SourceError{Source: id, Op: "Folders", Cause: Unsupported, Err: &UnservedSettingError{
-			Text: s.Label(id) + " lists no folders now: add path mappings in its settings",
+			Text: errtext.Say("%s lists no folders now: add path mappings in its settings", s.Label(id)),
 		}}
 	}
 	if snap := src.probe.snapshot(); snap.Probed {
@@ -378,7 +404,7 @@ func (s *Set) LocalPath(src media.SourceID, remote string) (string, error) {
 	a := &answer{src: known, log: s.log, op: "LocalPath"}
 	local, err := known.m.Map(remote)
 	if err != nil {
-		return "", a.refuse("a folder %w", err)
+		return "", a.refuse(errtext.Errorf("a folder %w", err))
 	}
 	return local, nil
 }

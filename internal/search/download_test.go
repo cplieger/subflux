@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
@@ -238,10 +239,10 @@ func TestDownloadCausesClosed(t *testing.T) {
 		{name: "different cut", want: "different_cut", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(refusedCut) }},
 		{name: "unreadable", want: "format_unsupported", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(unreadable) }},
 		{name: "fetch gone", want: "provider_failed", outcome: status.Failed, arrange: func(_ *rig, p *scripted) {
-			p.serve("a", provider.Fail(provider.NotFound, "gone"), nil)
+			p.serve("a", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
 		}},
 		{name: "fetch refused by the funnel", want: "provider_failed", outcome: status.Failed, arrange: func(_ *rig, p *scripted) {
-			p.serve("a", &provider.Failure{Kind: provider.RateLimited, Msg: "slow", RetryAfter: time.Hour}, nil)
+			p.serve("a", &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour}, nil)
 		}},
 		{name: "root unavailable", want: "media_root_unavailable", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
 			p.onFetch = func(context.Context) error { return r.rootGoneFromHook() }

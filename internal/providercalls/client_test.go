@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -41,7 +42,7 @@ func (g getter) Search(ctx context.Context, _ provider.Query) ([]provider.Candid
 }
 
 func (getter) Fetch(context.Context, provider.Ref) ([]byte, error) {
-	return nil, provider.Fail(provider.Permanent, "getter fetches nothing")
+	return nil, provider.Fail(provider.Permanent, errtext.Say("getter fetches nothing"))
 }
 
 // getterEntry is prov's entry over apiHost and feedHost, its adapter a
@@ -80,7 +81,7 @@ func TestQuirkRateLimitPausesOnce(t *testing.T) {
 			if resp.StatusCode != http.StatusTeapot {
 				return nil
 			}
-			return &provider.Failure{Kind: provider.RateLimited, Msg: "the site is throttled"}
+			return &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("the site is throttled")}
 		}
 		search := searchOf(providertest.Build(t, getterEntry(apiHost, quirk), ""))
 		b := newRig(t).f.Bind(prov, "", 0)

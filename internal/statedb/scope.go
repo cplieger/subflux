@@ -2,9 +2,9 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -51,7 +51,7 @@ func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp media
 
 func (s *Store) reconcileScope(tx *bolttable.Tx, src media.SourceID, fp mediasource.Fingerprints) (ScopeChange, error) {
 	if !s.isActive(src) {
-		return ScopeKept, fmt.Errorf("%w: %s", ErrSourceInactive, src)
+		return ScopeKept, errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 	}
 	row, found, err := s.t.scopes.Get(tx.Read(), src)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance s
 	var bumped bool
 	err := s.write(ctx, "confirm scope", s.db.Update, func(tx *bolttable.Tx) error {
 		if !s.isActive(src) {
-			return fmt.Errorf("%w: %s", ErrSourceInactive, src)
+			return errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 		}
 		r := tx.Read()
 		row, _, err := s.t.scopes.Get(r, src)

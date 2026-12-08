@@ -73,24 +73,24 @@ type goneKey struct {
 
 // errIndexBuilding answers a caller whose deadline ends before the build it
 // waits on; transient, so mediarefresh retries.
-var errIndexBuilding error = transientError("plex: the path index is still being built")
+var errIndexBuilding error = transientError{errtext.Say("plex: the path index is still being built")}
 
-type transientError string
+type transientError struct{ said errtext.Said }
 
-func (e transientError) Error() string   { return string(e) }
-func (transientError) IsTransient() bool { return true }
-func (transientError) OwnSentence()      {}
+func (e transientError) Error() string      { return e.said.String() }
+func (e transientError) Said() errtext.Said { return e.said }
+func (transientError) IsTransient() bool    { return true }
 
 // unbuiltError is a lookup with no index because the latest build failed;
 // transient, since the next build may succeed.
 type unbuiltError struct{ err error }
 
-func (e unbuiltError) Error() string {
-	return "plex: the path index could not be built: " + errtext.Line(e.err)
+func (e unbuiltError) Error() string { return e.Said().String() }
+func (e unbuiltError) Said() errtext.Said {
+	return errtext.Say("plex: the path index could not be built: %w", e.err)
 }
 func (e unbuiltError) Unwrap() error   { return e.err }
 func (unbuiltError) IsTransient() bool { return true }
-func (unbuiltError) OwnSentence()      {}
 
 // holders calls f with each located item Plex confirms holds a part over
 // serverPath, in index order, until f answers stop. Every answer Plex gives
@@ -148,7 +148,7 @@ func (a *adapter) confirm(ctx context.Context, key, serverPath string) (*plexapi
 		a.idx.correct(key, nil, time.Now())
 		return nil, nil
 	case err != nil:
-		return nil, errtext.Errorf("reading item %s: %w", key, err)
+		return nil, errtext.Errorf("reading item %s: %w", errtext.Numeric(key), err)
 	}
 	a.idx.correct(key, it, time.Now())
 	return partAt(it, serverPath), nil
@@ -318,7 +318,7 @@ func (a *adapter) walk(ctx context.Context) (*built, error) {
 		b.sections = append(b.sections, sec)
 		for it, err := range a.c.WalkSectionItems(ctx, sec.key, typ, plexapi.Page{Size: pageSize}, nil) {
 			if err != nil {
-				return nil, errtext.Errorf("reading section %s: %w", s.Key, err)
+				return nil, errtext.Errorf("reading section %s: %w", errtext.Numeric(s.Key), err)
 			}
 			b.put(&it)
 		}

@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"sync"
@@ -26,9 +25,9 @@ const manualSearchTimeout = 30 * time.Second
 var (
 	// ErrInstanceUnknown is an instance the store does not hold, or one
 	// with no item.
-	ErrInstanceUnknown = errors.New("search: instance unknown")
+	ErrInstanceUnknown = errtext.New("search: instance unknown")
 	// ErrTargetUnconfigured is a tag none of the instance's items targets.
-	ErrTargetUnconfigured = errors.New("search: target not configured for this item")
+	ErrTargetUnconfigured = errtext.New("search: target not configured for this item")
 )
 
 // Results is Candidates' answer: the candidates in rank order and one
@@ -91,7 +90,7 @@ var answerText = [...]string{Answered: "answered", Paused: "paused", Disabled: "
 // MarshalText is the answer's wire spelling, refusing any other value.
 func (a Answer) MarshalText() ([]byte, error) {
 	if int(a) >= len(answerText) {
-		return nil, fmt.Errorf("search: no Answer %d", a)
+		return nil, errtext.Errorf("search: no Answer %d", a)
 	}
 	return []byte(answerText[a]), nil
 }
@@ -104,7 +103,7 @@ func (a *Answer) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("search: no Answer %q", b)
+	return errtext.Errorf("search: a %d-byte text is no Answer", len(b))
 }
 
 // Candidates is a manual search of one configured target of inst: every
@@ -153,7 +152,7 @@ func (e *Engine) Candidates(ctx context.Context, owner int64, inst statedb.Insta
 func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target language.Tag) (*run, []language.Variant, error) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return nil, nil, fmt.Errorf("search: read instance %d: %w", inst, err)
+		return nil, nil, errtext.Errorf("search: read instance %d: %w", inst, err)
 	}
 	if !found || len(in.Items) == 0 {
 		return nil, nil, ErrInstanceUnknown
@@ -176,7 +175,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	probe, _, err := e.deps.Store.Embedded(ctx, inst)
 	if err != nil {
-		return nil, nil, fmt.Errorf("search: read instance %d's probe: %w", inst, err)
+		return nil, nil, errtext.Errorf("search: read instance %d's probe: %w", inst, err)
 	}
 	r.planQuery(probe)
 	if serr := r.readSeries(ctx, e); serr != nil {
@@ -184,7 +183,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	video, err := e.deps.Writer.OpenVideo(ctx, inst)
 	if err != nil {
-		e.log.Warn("search: video cannot be opened, searching without its hash", "instance", inst, "err", err)
+		e.log.Warn("search: video cannot be opened, searching without its hash", "instance", inst, "err", errtext.Line(err))
 		return r, variants, nil
 	}
 	defer func() { _ = video.Close() }()
@@ -199,7 +198,7 @@ func (e *Engine) variantsOf(ctx context.Context, r *run, target language.Tag) ([
 	for i := range r.items {
 		rows, err := e.deps.Store.Coverage(ctx, r.items[i].key)
 		if err != nil {
-			return nil, fmt.Errorf("search: read %s's coverage: %w", r.items[i].key, err)
+			return nil, errtext.Errorf("search: read %s's coverage: %w", errtext.Own(r.items[i].key.String()), err)
 		}
 		for _, row := range rows {
 			if row.Target == target && !slices.Contains(out, row.Variant) {
@@ -272,9 +271,9 @@ func answerOf(ctx context.Context, budget time.Time, id provider.ProviderID, cou
 	case errors.Is(err, providercalls.ErrCredentialDisabled):
 		a.Answer = Disabled
 	case errors.As(err, &skipped):
-		a.Answer, a.Cause = NotAsked, skipped.Cause
+		a.Answer, a.Cause = NotAsked, skipped.Cause.String()
 	case errors.As(err, &fail):
-		a.Answer, a.Cause = Failed, fail.Msg
+		a.Answer, a.Cause = Failed, fail.Msg.String()
 	default:
 		a.Answer, a.Cause = Failed, errtext.Line(err)
 	}

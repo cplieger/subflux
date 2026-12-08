@@ -6,11 +6,11 @@
 package subtitlefile
 
 import (
-	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/subtitleext"
 	"github.com/cplieger/subflux/internal/timing"
@@ -65,10 +65,10 @@ func ExtOf(f timing.Format) Ext {
 
 // The refusals of Build.
 var (
-	ErrZeroTag       = errors.New("subtitlefile: a name needs a language")
-	ErrTagUnreadable = errors.New("subtitlefile: the language segment reads back as another language")
-	ErrOrdinal       = errors.New("subtitlefile: an ordinal is from 1 to 999,999,999")
-	ErrNotWritable   = errors.New("subtitlefile: no writer produces this extension")
+	ErrZeroTag       = errtext.New("subtitlefile: a name needs a language")
+	ErrTagUnreadable = errtext.New("subtitlefile: the language segment reads back as another language")
+	ErrOrdinal       = errtext.New("subtitlefile: an ordinal is from 1 to 999,999,999")
+	ErrNotWritable   = errtext.New("subtitlefile: no writer produces this extension")
 )
 
 // Build is the name of n beside a video whose stem is stem. It writes HI as

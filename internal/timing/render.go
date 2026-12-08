@@ -5,6 +5,8 @@ import (
 	"math"
 	"slices"
 	"strconv"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // The latest time each format's stamp writes: SRT up to maxSRTHour, ASS
@@ -75,7 +77,7 @@ type mappedCue struct {
 // answer, so the preview never differs from the file.
 func mapEvents(c Cues, t Timing) ([]mappedCue, error) {
 	if c.format == 0 {
-		return nil, fmt.Errorf("%w: no document", ErrFormatUnsupported)
+		return nil, errtext.Errorf("%w: no document", ErrFormatUnsupported)
 	}
 	if err := Validate(t); err != nil {
 		return nil, err
@@ -101,7 +103,7 @@ func mapEvents(c Cues, t Timing) ([]mappedCue, error) {
 		m.startMs = max(m.startMs, 0)
 		for _, ms := range [...]struct{ mapped, baseline int64 }{{m.startMs, e.startMs}, {m.endMs, e.endMs}} {
 			if ms.mapped != ms.baseline && ms.mapped > maxMs {
-				return nil, fmt.Errorf("%w: a cue maps to %d ms, past the format's last time %d ms", ErrTimingInvalid, ms.mapped, maxMs)
+				return nil, errtext.Errorf("%w: a cue maps to %d ms, past the format's last time %d ms", ErrTimingInvalid, ms.mapped, maxMs)
 			}
 		}
 		out[i] = m

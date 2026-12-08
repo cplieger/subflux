@@ -3,10 +3,10 @@ package seriesorder
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/skyhook"
 )
@@ -44,7 +44,7 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	}
 	r := mediasource.SeriesEvidence{Catalogue: c, Titles: []mediasource.TitleSet{titleSet(english, official.Episodes)}}
 	if err := (mediasource.RootEvidence{Bound: r}).Validate(); err != nil {
-		return mediasource.SeriesEvidence{}, fmt.Errorf("skyhook: series %d: %w", tvdb, err)
+		return mediasource.SeriesEvidence{}, errtext.Errorf("skyhook: series %d: %w", tvdb, err)
 	}
 	return r, nil
 }
@@ -56,7 +56,7 @@ func (s *Service) show(ctx context.Context, tvdb int, lang, order string) (skyho
 	case err != nil:
 		return skyhook.Show{}, err
 	case !found:
-		return skyhook.Show{}, fmt.Errorf("skyhook: series %d, order %s in %s: SkyHook lists no such series", tvdb, order, lang)
+		return skyhook.Show{}, errtext.Errorf("skyhook: series %d: SkyHook lists no such series in that order and language", tvdb)
 	}
 	return show, nil
 }

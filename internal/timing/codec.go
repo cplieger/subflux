@@ -3,9 +3,9 @@ package timing
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"math"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Kind bytes. 0 is never written for a Timing, so a nil one encodes as
@@ -23,8 +23,8 @@ const (
 const minSegmentBytes = 4
 
 var (
-	errTruncated = errors.New("truncated")
-	errOverflow  = errors.New("varint overflows 64 bits")
+	errTruncated = errtext.New("truncated")
+	errOverflow  = errtext.New("varint overflows 64 bits")
 )
 
 // AppendTiming appends t's encoding to b: a kind byte, then zig-zag varints
@@ -63,14 +63,14 @@ func DecodeTiming(b []byte) (Timing, error) {
 	d := decoder{b: b}
 	t, err := d.timing()
 	if err != nil {
-		return nil, fmt.Errorf("%w: decode: %w", ErrTimingInvalid, err)
+		return nil, errtext.Errorf("%w: decode: %w", ErrTimingInvalid, err)
 	}
 	if err := Validate(t); err != nil {
 		return nil, err
 	}
 	// Also refuses trailing bytes and overlong varints.
 	if !bytes.Equal(AppendTiming(nil, t), b) {
-		return nil, fmt.Errorf("%w: decode: not the encoding of %#v", ErrTimingInvalid, t)
+		return nil, errtext.Errorf("%w: decode: %d bytes are not the encoding of the timing they decode to", ErrTimingInvalid, len(b))
 	}
 	return t, nil
 }
@@ -98,7 +98,7 @@ func (d *decoder) timing() (Timing, error) {
 	case kindPiecewise:
 		return d.piecewise()
 	default:
-		return nil, fmt.Errorf("unknown kind %d", kind)
+		return nil, errtext.Errorf("unknown kind %d", kind)
 	}
 }
 
@@ -116,7 +116,7 @@ func (d *decoder) piecewise() (Timing, error) {
 	}
 	d.b = d.b[k:]
 	if n > maxSegments || n*minSegmentBytes > uint64(len(d.b)) {
-		return nil, fmt.Errorf("segment count %d exceeds the input or %d", n, maxSegments)
+		return nil, errtext.Errorf("segment count %d exceeds the input or %d", n, maxSegments)
 	}
 	segs := make([]Segment, n)
 	for i := range segs {
@@ -140,7 +140,7 @@ func (d *decoder) segment() (Segment, error) {
 		return s, err
 	}
 	if drop > 1 {
-		return s, fmt.Errorf("drop byte %d", drop)
+		return s, errtext.Errorf("drop byte %d", drop)
 	}
 	s.Drop = drop == 1
 	return s, nil

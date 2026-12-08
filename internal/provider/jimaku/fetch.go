@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -14,7 +15,7 @@ import (
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	u, ok := fileURL(ref.Token())
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "not a Jimaku download URL")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not a Jimaku download URL"))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
@@ -30,7 +31,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "Jimaku answered an empty file")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("Jimaku answered an empty file"))
 	}
 	return b, nil
 }

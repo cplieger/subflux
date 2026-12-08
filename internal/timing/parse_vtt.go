@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/subtitleenc"
 )
 
@@ -46,7 +47,7 @@ func parseVTT(doc []byte, v view, enc subtitleenc.Encoding) (Cues, error) {
 		return Cues{}, w.err
 	}
 	if w.n == 0 {
-		return Cues{}, fmt.Errorf("%w: WebVTT with no cue", ErrFormatUnsupported)
+		return Cues{}, errtext.Errorf("%w: WebVTT with no cue", ErrFormatUnsupported)
 	}
 	return parse(w.out, enc)
 }
@@ -197,8 +198,8 @@ func (w *vttWriter) reference(r struct{ utf8, ascii string }) {
 }
 
 var (
-	errNoVTTTiming = errors.New("no WebVTT timing")
-	errVTTPastSRT  = fmt.Errorf("%w: WebVTT timestamp past 999:59:59.999", ErrFormatUnsupported)
+	errNoVTTTiming = errtext.New("no WebVTT timing")
+	errVTTPastSRT  = errtext.Errorf("%w: WebVTT timestamp past 999:59:59.999", ErrFormatUnsupported)
 )
 
 // maxSRTHour is the last hour srtStamp writes that clock reads back: clock

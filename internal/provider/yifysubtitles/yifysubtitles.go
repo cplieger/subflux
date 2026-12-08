@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -75,7 +76,7 @@ type adapter struct{ c provider.Client }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.External.IMDb == 0 {
-		return nil, &provider.Skipped{Cause: "no IMDb id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 	}
 	page, err := a.page(ctx, fmt.Sprintf("%s/movie-imdb/tt%07d", siteURL, q.External.IMDb), siteURL)
 	if notFound(err) {
@@ -97,7 +98,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	link := downloadLink(page)
 	if link == "" {
-		return nil, provider.Fail(provider.Permanent, "the subtitle page has no download link")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the subtitle page has no download link"))
 	}
 	resp, err := a.get(ctx, siteURL+link, pageURL)
 	if err != nil {

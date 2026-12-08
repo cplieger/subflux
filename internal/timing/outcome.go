@@ -1,6 +1,6 @@
 package timing
 
-import "fmt"
+import "github.com/cplieger/subflux/internal/errtext"
 
 // Action is what a timing pass does with a subtitle.
 type Action uint8
@@ -79,7 +79,7 @@ var (
 
 func marshalName(names []string, typ string, v uint8) ([]byte, error) {
 	if int(v) >= len(names) || names[v] == "" {
-		return nil, fmt.Errorf("timing: %s %d has no name", typ, v)
+		return nil, errtext.Errorf("timing: %s %d has no name", errtext.Own(typ), v)
 	}
 	return []byte(names[v]), nil
 }
@@ -92,7 +92,7 @@ func unmarshalName[T ~uint8](dst *T, names []string, typ string, b []byte) error
 			return nil
 		}
 	}
-	return fmt.Errorf("timing: unknown %s %q", typ, b)
+	return errtext.Errorf("timing: unknown %s of %d bytes", errtext.Own(typ), len(b))
 }
 
 // MarshalText answers the action's snake_case name and refuses the zero Action.

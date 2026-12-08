@@ -6,7 +6,6 @@ package skyhook
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 // transportOptions extend the ssrf transport New builds; tests add a resolver.
 var transportOptions []ssrf.TransportOption
 
-var errAbsent = errors.New("skyhook lists no such series")
+var errAbsent = errtext.New("skyhook lists no such series")
 
 // Client reads SkyHook; it is safe for concurrent use.
 type Client struct {
@@ -56,26 +56,32 @@ func New(base *http.Client, log *slog.Logger) *Client {
 // lang three ASCII lowercase letters and order 1 to 32 bytes of [a-z0-9]; any
 // other is an error with nothing sent. A 404 answers (Show{}, false, nil). A
 // 408, 429, 5xx or transport failure, after the last attempt, is an
-// httpclient.IsTransient error, and no other failure is. An error's text is one
-// line naming the series and order, never the answer's body; the caller logs
-// the failure, which Show logs only at DEBUG.
+// httpclient.IsTransient error, and no other failure is. Every error, and each
+// attempt's DEBUG line, is one errtext line naming the series, never the
+// order, the language or the answer's body; the caller logs the failure.
 func (c *Client) Show(ctx context.Context, tvdbID int, lang, order string) (Show, bool, error) {
 	if err := checkSegments(tvdbID, lang, order); err != nil {
 		return Show{}, false, err
 	}
 	u := origin + "/v2/tvdb/shows/" + lang + "/" + strconv.Itoa(tvdbID) + "/" + order
-	body, err := httpclient.Do(ctx, func(ctx context.Context) ([]byte, error) { return c.get(ctx, u) },
+	body, err := httpclient.Do(ctx, func(ctx context.Context) ([]byte, error) {
+		b, err := c.get(ctx, u)
+		if err != nil {
+			return nil, errtext.Errorf("%w", err)
+		}
+		return b, nil
+	},
 		httpclient.WithMaxAttempts(maxAttempts), httpclient.WithLogger(c.log), httpclient.WithLabel("skyhook"),
 		httpclient.WithExhaustedLevel(slog.LevelDebug))
 	switch {
 	case errors.Is(err, errAbsent):
 		return Show{}, false, nil
 	case err != nil:
-		return Show{}, false, showError(tvdbID, lang, order, err)
+		return Show{}, false, showError(tvdbID, err)
 	}
 	s, err := decode(body)
 	if err != nil {
-		return Show{}, false, showError(tvdbID, lang, order, err)
+		return Show{}, false, showError(tvdbID, err)
 	}
 	return s, true, nil
 }
@@ -109,23 +115,25 @@ type statusError struct {
 	retryAfter time.Duration
 }
 
-func (e *statusError) Error() string { return "HTTP " + strconv.Itoa(e.code) }
+func (e *statusError) Error() string      { return e.Said().String() }
+func (e *statusError) Said() errtext.Said { return errtext.Say("HTTP %d", e.code) }
 
 func (e *statusError) IsTransient() bool             { return httpclient.IsRetryableStatus(e.code) }
 func (e *statusError) RetryAfterHint() time.Duration { return e.retryAfter }
 
-func showError(tvdbID int, lang, order string, err error) error {
-	return fmt.Errorf("skyhook: series %d, order %s in %s: %w", tvdbID, order, lang, err)
+// showError names the series alone: Sonarr chose the order and language.
+func showError(tvdbID int, err error) error {
+	return errtext.Errorf("skyhook: series %d: %w", tvdbID, err)
 }
 
 func checkSegments(tvdbID int, lang, order string) error {
 	switch {
 	case tvdbID < 1 || tvdbID > maxTVDBID:
-		return fmt.Errorf("skyhook: series id %d is outside 1 to %d", tvdbID, maxTVDBID)
+		return errtext.Errorf("skyhook: series id %d is outside 1 to %d", tvdbID, maxTVDBID)
 	case len(lang) != 3 || !segmentOK(lang, false):
-		return fmt.Errorf("skyhook: language %q is not three lowercase letters", lang)
+		return errtext.New("skyhook: the language is not three lowercase letters")
 	case order == "" || len(order) > maxOrderLen || !segmentOK(order, true):
-		return fmt.Errorf("skyhook: order %q is not 1 to %d bytes of [a-z0-9]", order, maxOrderLen)
+		return errtext.Errorf("skyhook: the order is not 1 to %d bytes of [a-z0-9]", maxOrderLen)
 	}
 	return nil
 }

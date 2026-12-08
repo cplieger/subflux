@@ -3,10 +3,10 @@ package search
 import (
 	"context"
 	"crypto/sha256"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -53,7 +53,7 @@ func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, ho
 	for {
 		rows, next, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), cursor, historyPage)
 		if err != nil {
-			return itemHistory{}, fmt.Errorf("search: read %s's history: %w", k, err)
+			return itemHistory{}, errtext.Errorf("search: read %s's history: %w", errtext.Own(k.String()), err)
 		}
 		for i := range rows {
 			if !h.add(&rows[i], now.Sub(rows[i].At), horizon) {

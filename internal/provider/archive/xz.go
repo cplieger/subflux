@@ -8,6 +8,7 @@ import (
 	"hash/crc64"
 	"io"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/ulikunitz/xz/lzma"
 )
 
@@ -35,15 +36,15 @@ type xzRecord struct{ unpadded, uncompressed int }
 // decompressXZ decodes one xz stream that fills data exactly.
 func decompressXZ(data []byte) ([]byte, error) {
 	if len(data) < xzHeaderLen+xzFooterLen {
-		return nil, refuse(nil, "xz stream is %d bytes", len(data))
+		return nil, refuse(nil, errtext.Say("xz stream is %d bytes", len(data)))
 	}
 	flags := data[6:8]
 	if flags[0] != 0 || flags[1]&0xF0 != 0 || crc32.ChecksumIEEE(flags) != binary.LittleEndian.Uint32(data[8:]) {
-		return nil, refuse(nil, "xz stream header is invalid")
+		return nil, refuse(nil, errtext.Say("xz stream header is invalid"))
 	}
 	check, checkLen, ok := xzCheck(flags[1])
 	if !ok {
-		return nil, refuse(nil, "xz check type %d is unsupported", flags[1])
+		return nil, refuse(nil, errtext.Say("xz check type %d is unsupported", flags[1]))
 	}
 	indexAt, err := xzFooter(data, flags)
 	if err != nil {
@@ -58,19 +59,19 @@ func decompressXZ(data []byte) ([]byte, error) {
 		total += r.uncompressed
 	}
 	if total > maxMember {
-		return nil, refuse(nil, "xz output is above the %d-byte cap", maxMember)
+		return nil, refuse(nil, errtext.Say("xz output is above the %d-byte cap", maxMember))
 	}
 	out := bytes.NewBuffer(make([]byte, 0, total))
 	pos := xzHeaderLen
 	for i, rec := range records {
 		n, err := xzBlock(data[pos:indexAt], rec, check, checkLen, out)
 		if err != nil {
-			return nil, refuse(err, "xz block %d", i+1)
+			return nil, refuse(err, errtext.Say("xz block %d", i+1))
 		}
 		pos += n
 	}
 	if pos != indexAt {
-		return nil, refuse(nil, "xz blocks end at %d, the index starts at %d", pos, indexAt)
+		return nil, refuse(nil, errtext.Say("xz blocks end at %d, the index starts at %d", pos, indexAt))
 	}
 	return out.Bytes(), nil
 }
@@ -80,11 +81,11 @@ func decompressXZ(data []byte) ([]byte, error) {
 func xzFooter(data, flags []byte) (int, error) {
 	f := data[len(data)-xzFooterLen:]
 	if string(f[10:]) != "YZ" || !bytes.Equal(f[8:10], flags) || crc32.ChecksumIEEE(f[4:10]) != binary.LittleEndian.Uint32(f) {
-		return 0, refuse(nil, "xz stream footer is invalid")
+		return 0, refuse(nil, errtext.Say("xz stream footer is invalid"))
 	}
 	size := (int64(binary.LittleEndian.Uint32(f[4:])) + 1) * 4
 	if size > int64(len(data)-xzHeaderLen-xzFooterLen) {
-		return 0, refuse(nil, "xz index size %d does not fit the stream", size)
+		return 0, refuse(nil, errtext.Say("xz index size %d does not fit the stream", size))
 	}
 	return len(data) - xzFooterLen - int(size), nil
 }
@@ -93,24 +94,24 @@ func xzFooter(data, flags []byte) (int, error) {
 // within the stream's and each output within maxMember.
 func xzIndex(idx []byte, streamLen int) ([]xzRecord, error) {
 	if idx[0] != 0 || crc32.ChecksumIEEE(idx[:len(idx)-4]) != binary.LittleEndian.Uint32(idx[len(idx)-4:]) {
-		return nil, refuse(nil, "xz index is invalid")
+		return nil, refuse(nil, errtext.Say("xz index is invalid"))
 	}
 	b := idx[1 : len(idx)-4]
 	count, ok := readVLI(&b, maxEntries)
 	if !ok {
-		return nil, refuse(nil, "xz index lists more than %d blocks", maxEntries)
+		return nil, refuse(nil, errtext.Say("xz index lists more than %d blocks", maxEntries))
 	}
 	records := make([]xzRecord, 0, count)
 	for range count {
 		u, ok1 := readVLI(&b, streamLen)
 		c, ok2 := readVLI(&b, maxMember)
 		if !ok1 || !ok2 || u == 0 {
-			return nil, refuse(nil, "xz index record is invalid or above the caps")
+			return nil, refuse(nil, errtext.Say("xz index record is invalid or above the caps"))
 		}
 		records = append(records, xzRecord{unpadded: u, uncompressed: c})
 	}
 	if len(b) > 3 || !allZero(b) {
-		return nil, refuse(nil, "xz index padding is invalid")
+		return nil, refuse(nil, errtext.Say("xz index padding is invalid"))
 	}
 	return records, nil
 }
@@ -122,15 +123,15 @@ func xzIndex(idx []byte, streamLen int) ([]xzRecord, error) {
 // its dictionary at each block.
 func xzBlock(region []byte, rec xzRecord, check func([]byte) []byte, checkLen int, out *bytes.Buffer) (int, error) {
 	if len(region) == 0 || region[0] == 0 {
-		return 0, refuse(nil, "the index lists a block the stream does not hold")
+		return 0, refuse(nil, errtext.Say("the index lists a block the stream does not hold"))
 	}
 	hlen := (int(region[0]) + 1) * 4
 	if hlen > len(region) {
-		return 0, refuse(nil, "header is cut short")
+		return 0, refuse(nil, errtext.Say("header is cut short"))
 	}
 	h := region[:hlen]
 	if crc32.ChecksumIEEE(h[:hlen-4]) != binary.LittleEndian.Uint32(h[hlen-4:]) {
-		return 0, refuse(nil, "header checksum is wrong")
+		return 0, refuse(nil, errtext.Say("header checksum is wrong"))
 	}
 	declared, dict, err := xzBlockHeader(h[1:hlen-4], len(region))
 	if err != nil {
@@ -139,27 +140,27 @@ func xzBlock(region []byte, rec xzRecord, check func([]byte) []byte, checkLen in
 	r := bytes.NewReader(region[hlen:])
 	lr, err := lzma.Reader2Config{DictCap: max(min(dict, rec.uncompressed), lzma.MinDictCap)}.NewReader2(r)
 	if err != nil {
-		return 0, refuse(err, "LZMA2")
+		return 0, refuse(err, errtext.Say("LZMA2"))
 	}
 	start := out.Len()
 	if _, err := io.Copy(out, io.LimitReader(lr, int64(rec.uncompressed)+1)); err != nil {
-		return 0, refuse(err, "LZMA2")
+		return 0, refuse(err, errtext.Say("LZMA2"))
 	}
 	got := out.Bytes()[start:]
 	compressed := len(region) - hlen - r.Len()
 	if len(got) != rec.uncompressed || !declared.agrees(compressed, len(got)) {
-		return 0, refuse(nil, "sizes contradict its header or the index")
+		return 0, refuse(nil, errtext.Say("sizes contradict its header or the index"))
 	}
 	pad := (4 - (hlen+compressed)%4) % 4
 	end := hlen + compressed + pad + checkLen
 	if end > len(region) || !allZero(region[hlen+compressed:hlen+compressed+pad]) {
-		return 0, refuse(nil, "padding is invalid")
+		return 0, refuse(nil, errtext.Say("padding is invalid"))
 	}
 	if hlen+compressed+checkLen != rec.unpadded {
-		return 0, refuse(nil, "size contradicts the index")
+		return 0, refuse(nil, errtext.Say("size contradicts the index"))
 	}
 	if checkLen > 0 && !bytes.Equal(check(got), region[end-checkLen:end]) {
-		return 0, refuse(nil, "check is wrong")
+		return 0, refuse(nil, errtext.Say("check is wrong"))
 	}
 	return end, nil
 }
@@ -179,26 +180,26 @@ func xzBlockHeader(b []byte, regionLen int) (xzSizes, int, error) {
 	flags := b[0]
 	b = b[1:]
 	if flags&0x3C != 0 {
-		return xzSizes{}, 0, refuse(nil, "header flags are invalid")
+		return xzSizes{}, 0, refuse(nil, errtext.Say("header flags are invalid"))
 	}
 	sizes, ok := xzHeaderSizes(&b, flags, regionLen)
 	if !ok {
-		return xzSizes{}, 0, refuse(nil, "header size fields are invalid or above the caps")
+		return xzSizes{}, 0, refuse(nil, errtext.Say("header size fields are invalid or above the caps"))
 	}
 	if flags&0x03 != 0 {
-		return xzSizes{}, 0, refuse(nil, "filter chain of %d is not a lone LZMA2", flags&0x03+1)
+		return xzSizes{}, 0, refuse(nil, errtext.Say("filter chain of %d is not a lone LZMA2", flags&0x03+1))
 	}
 	id, ok1 := readVLI(&b, xzLZMA2)
 	props, ok2 := readVLI(&b, 1)
 	if !ok1 || !ok2 || id != xzLZMA2 || props != 1 || len(b) < 1 {
-		return xzSizes{}, 0, refuse(nil, "filter is not LZMA2")
+		return xzSizes{}, 0, refuse(nil, errtext.Say("filter is not LZMA2"))
 	}
 	d := b[0]
 	if d&0xC0 != 0 || d > 40 || !allZero(b[1:]) {
-		return xzSizes{}, 0, refuse(nil, "LZMA2 properties are invalid")
+		return xzSizes{}, 0, refuse(nil, errtext.Say("LZMA2 properties are invalid"))
 	}
 	if d > xzDictMaxProp {
-		return xzSizes{}, 0, refuse(nil, "LZMA2 dictionary of %d bytes is above the %d-byte cap", lzma2Dict(d), maxXZDictionary)
+		return xzSizes{}, 0, refuse(nil, errtext.Say("LZMA2 dictionary of %d bytes is above the %d-byte cap", lzma2Dict(d), maxXZDictionary))
 	}
 	return sizes, (2 | int(d&1)) << (d/2 + 11), nil
 }

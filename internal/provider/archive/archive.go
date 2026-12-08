@@ -10,7 +10,6 @@ package archive
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -26,8 +25,6 @@ const (
 	// maxEntries bounds the zip central-directory records and rar headers
 	// read; real subtitle packs hold a few dozen.
 	maxEntries = 4096
-
-	maxNameBytes = 128
 )
 
 // Extract returns the member choose picks, calling it once with every gated
@@ -50,7 +47,7 @@ func Extract(data []byte, choose func(names []string) (int, error)) ([]byte, err
 		}
 	}
 	if len(gated) == 0 {
-		return nil, refuse(nil, "archive holds no subtitle member among its %d", len(members))
+		return nil, refuse(nil, errtext.Say("archive holds no subtitle member among its %d", len(members)))
 	}
 	names := make([]string, len(gated))
 	for i := range gated {
@@ -58,10 +55,10 @@ func Extract(data []byte, choose func(names []string) (int, error)) ([]byte, err
 	}
 	i, err := choose(names)
 	if err != nil {
-		return nil, refuse(err, "no member chosen of %d", len(gated))
+		return nil, refuse(err, errtext.Say("no member chosen of %d", len(gated)))
 	}
 	if i < 0 || i >= len(gated) {
-		return nil, refuse(nil, "member %d chosen of %d", i, len(gated))
+		return nil, refuse(nil, errtext.Say("member %d chosen of %d", i, len(gated)))
 	}
 	return gated[i].read()
 }
@@ -73,13 +70,13 @@ func open(data []byte) ([]member, error) {
 	case hasZIPMagic(data):
 		ms, err := zipMembers(data)
 		if errors.Is(err, errNoContainer) {
-			return nil, refuse(nil, "zip has no end of central directory record")
+			return nil, refuse(nil, errtext.Say("zip has no end of central directory record"))
 		}
 		return ms, err
 	case hasRARMagic(data):
 		ms, err := rarMembers(data)
 		if errors.Is(err, errNoContainer) {
-			return nil, refuse(nil, "rar signature unreadable")
+			return nil, refuse(nil, errtext.Say("rar signature unreadable"))
 		}
 		return ms, err
 	}
@@ -96,30 +93,29 @@ func open(data []byte) ([]member, error) {
 
 // errNoContainer is a reader finding no trace of its container, which open
 // turns into ErrNotArchive or, under that container's magic, a refusal.
-var errNoContainer = errors.New("no container")
+var errNoContainer = errtext.New("no container")
 
 // refusal is every refusal of bytes that opened. Its text lands in a slog
 // attribute, so it is one line rather than an errors.Join, and names its
 // cause by its errtext line, never a decoder's own text.
 type refusal struct {
 	err error
-	msg string
+	msg errtext.Said
 }
 
-func (r *refusal) Error() string {
+func (r *refusal) Error() string { return r.Said().String() }
+
+func (r *refusal) Said() errtext.Said {
 	if r.err == nil {
 		return r.msg
 	}
-	return r.msg + ": " + errtext.Line(r.err)
+	return errtext.Say("%s: %w", r.msg, r.err)
 }
-
-// OwnSentence marks refusal's text as subflux's own.
-func (*refusal) OwnSentence() {}
 
 func (r *refusal) Unwrap() error { return r.err }
 
-func refuse(cause error, format string, args ...any) error {
-	return httpclient.Permanent(&refusal{err: cause, msg: fmt.Sprintf(format, args...)})
+func refuse(cause error, msg errtext.Said) error {
+	return httpclient.Permanent(&refusal{err: cause, msg: msg})
 }
 
 func hasZIPMagic(data []byte) bool {

@@ -2,11 +2,11 @@ package search
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -62,14 +62,14 @@ func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceI
 func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *UploadFile) error {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return fmt.Errorf("search: read instance %d: %w", inst, err)
+		return errtext.Errorf("search: read instance %d: %w", inst, err)
 	}
 	if !found || !slices.Contains(in.Items, f.Item) {
 		return ErrInstanceUnknown
 	}
 	rows, err := e.deps.Store.Coverage(ctx, f.Item)
 	if err != nil {
-		return fmt.Errorf("search: read %s's coverage: %w", f.Item, err)
+		return errtext.Errorf("search: read %s's coverage: %w", errtext.Own(f.Item.String()), err)
 	}
 	targeted := false
 	for _, row := range rows {
@@ -114,7 +114,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", a.cause)
+		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause))
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

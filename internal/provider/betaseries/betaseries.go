@@ -88,9 +88,9 @@ func quirk(resp *http.Response, body []byte) error {
 	}
 	switch r.Errors[0].Code {
 	case codeNotFound:
-		return provider.Fail(provider.NotFound, "BetaSeries knows no such series")
+		return provider.Fail(provider.NotFound, errtext.Say("BetaSeries knows no such series"))
 	case codeBadKey:
-		return provider.Fail(provider.Auth, "BetaSeries refused the API key")
+		return provider.Fail(provider.Auth, errtext.Say("BetaSeries refused the API key"))
 	}
 	return nil
 }
@@ -102,7 +102,7 @@ type adapter struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.External.TVDB == 0 {
-		return nil, &provider.Skipped{Cause: "no TVDB id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB id")}
 	}
 	params := url.Values{
 		"thetvdb_id": {strconv.FormatUint(q.External.TVDB, 10)},
@@ -121,7 +121,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		return nil, err
 	}
 	if len(r.Errors) > 0 {
-		return nil, provider.Fail(provider.Permanent, "BetaSeries error "+strconv.Itoa(r.Errors[0].Code))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("BetaSeries error %d", r.Errors[0].Code))
 	}
 	if len(r.Episodes) == 0 {
 		return nil, nil
@@ -170,7 +170,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode BetaSeries answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode BetaSeries answer: %w", err))
 	}
 	return nil
 }

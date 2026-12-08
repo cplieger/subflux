@@ -13,15 +13,17 @@ import (
 // it, since errtext.Line cannot read arrapi's types.
 type arrError struct{ err error }
 
-func (e arrError) Error() string { return words(e.err) }
+func (e arrError) Error() string { return e.Said().String() }
 func (e arrError) Unwrap() error { return e.err }
-func (arrError) OwnSentence()    {}
+
+// Said is words, built of this file's fixed words, numbers and errtext lines.
+func (e arrError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(words(e.err))) }
 
 // words is the first own Sentence in err's chain, else its first arrapi
 // fact, else errtext.Line.
 func words(err error) string {
 	if s, ok := errors.AsType[errtext.Sentence](err); ok {
-		return s.Error()
+		return s.Said().String()
 	}
 	if line, ok := arrFacts(err); ok {
 		return line
@@ -54,7 +56,7 @@ func arrFacts(err error) (string, bool) {
 		return errtext.TooLarge(e.Limit), true
 	}
 	if e, ok := errors.AsType[*arrapi.DecodeError](err); ok {
-		return e.Error(), true
+		return withCause("the answer does not decode", e.Err), true
 	}
 	switch {
 	case errors.Is(err, arrapi.ErrCommandOutcomeUnknown):

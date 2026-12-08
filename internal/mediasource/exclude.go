@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // defaultExcludeTag applies when an entry names no exclude_tags, on a
@@ -105,7 +107,7 @@ func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError 
 		return nil
 	}
 	return &SourceError{Source: src.id, Op: op, Cause: Unsupported, Err: &UnservedSettingError{
-		Text: s.Label(src.id) + " no longer lists tags, so the excluded tags cannot be applied",
+		Text: errtext.Say("%s no longer lists tags, so the excluded tags cannot be applied", s.Label(src.id)),
 	}}
 }
 

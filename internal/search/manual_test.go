@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -49,7 +50,7 @@ func TestManualPackNeverRefusedByCount(t *testing.T) {
 
 func TestProviderAnswerCredit(t *testing.T) {
 	credit := provider.Credit{Text: "Results from Subs (subs.example.test)", URL: "https://subs.example.test"}
-	slow := &provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: time.Hour}
+	slow := &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour}
 	cases := []struct {
 		add  func(r *rig, id provider.ProviderID)
 		name string
@@ -64,10 +65,10 @@ func TestProviderAnswerCredit(t *testing.T) {
 			}
 		}},
 		{name: "failed", want: search.Failed, add: func(r *rig, id provider.ProviderID) {
-			r.provider(id, "en").answer(&provider.Failure{Kind: provider.Transient, Status: 503, Msg: "busy"})
+			r.provider(id, "en").answer(&provider.Failure{Kind: provider.Transient, Status: 503, Msg: errtext.Say("busy")})
 		}},
 		{name: "skipped", want: search.NotAsked, add: func(r *rig, id provider.ProviderID) {
-			r.provider(id, "en").answer(&provider.Skipped{Cause: "no IMDb id"})
+			r.provider(id, "en").answer(&provider.Skipped{Cause: errtext.Say("no IMDb id")})
 		}},
 		{name: "unmapped", want: search.NotAsked, add: func(r *rig, id provider.ProviderID) { r.provider(id, "fr") }},
 		{name: "undeclared", want: search.NotAsked, add: func(r *rig, id provider.ProviderID) {

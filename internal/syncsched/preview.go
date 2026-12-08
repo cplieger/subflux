@@ -3,11 +3,11 @@ package syncsched
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -22,13 +22,13 @@ const previewType = "video/mp4"
 // the matching subtitle track is timing.RenderVTT's with the same from.
 func (a *Aligner) Preview(ctx context.Context, inst statedb.InstanceID, from time.Duration) (stream io.ReadCloser, contentType string, found bool, err error) {
 	if from < 0 || from > maxPreviewFrom {
-		return nil, "", false, fmt.Errorf("%w: %v", ErrPreviewRange, from)
+		return nil, "", false, errtext.Errorf("%w: %dms", ErrPreviewRange, from.Milliseconds())
 	}
 	a.mu.Lock()
 	opened := a.ledger.openPreview()
 	a.mu.Unlock()
 	if !opened {
-		return nil, "", false, fmt.Errorf("%w: %d previews streaming", ErrPreviewCapacity, MaxPreviews)
+		return nil, "", false, errtext.Errorf("%w: %d previews streaming", ErrPreviewCapacity, MaxPreviews)
 	}
 	release := sync.OnceFunc(func() {
 		a.mu.Lock()

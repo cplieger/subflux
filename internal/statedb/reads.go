@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -166,7 +166,7 @@ func (s *Store) listed(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, er
 		case err != nil:
 			return false, err
 		case !held:
-			return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, rec.Inst)
+			return false, errtext.Errorf("statedb: item %s names instance %d, which is gone", errtext.Own(k.String()), rec.Inst)
 		case inst.Owner == "":
 			return false, nil
 		}
@@ -193,7 +193,7 @@ func (s *Store) rootRow(r *bolttable.ReadTx, root media.RootKey, rec *itemRow) (
 	case err != nil:
 		return RootRow{}, err
 	case !found:
-		return RootRow{}, fmt.Errorf("statedb: root %s names %s's root %s, which is gone", root, ref.Source, ref.Root.ID)
+		return RootRow{}, errtext.Errorf("statedb: root %s names %s's root %s, which is gone", errtext.Own(root.String()), errtext.Own(string(ref.Source)), ref.Root.ID.Shown())
 	}
 	has, err := s.hasHistory(r, RootHistory(root))
 	if err != nil {
@@ -282,7 +282,7 @@ func (s *Store) itemRow(r *bolttable.ReadTx, k media.Key, rec *itemRow) (ItemRow
 func (s *Store) namedSighting(r *bolttable.ReadTx, k media.Key, ref itemRef) (sightingRow, error) {
 	sg, found, err := s.t.sightings.Get(r, ref)
 	if err == nil && !found {
-		err = fmt.Errorf("statedb: item %s names %s's sighting %s, which is gone", k, ref.Source, ref.Item)
+		err = errtext.Errorf("statedb: item %s names %s's sighting %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)), ref.Item.Shown())
 	}
 	return sg, err
 }
@@ -308,7 +308,7 @@ func (s *Store) Item(ctx context.Context, k media.Key) (mediasource.Item, medias
 		}
 		rr, stored, err := s.t.roots.Get(r, ref.rootRef)
 		if err == nil && !stored {
-			err = fmt.Errorf("statedb: item %s names %s's root %s, which is gone", k, ref.Source, ref.Root.ID)
+			err = errtext.Errorf("statedb: item %s names %s's root %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)), ref.Root.ID.Shown())
 		}
 		it, root = sg.item(ref.Item), rr.root(ref.Root)
 		found = err == nil
@@ -355,7 +355,7 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) ([]Un
 func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedRow, bool, error) {
 	sg, found, err := s.t.sightings.Get(r, ref)
 	if err == nil && !found {
-		err = fmt.Errorf("%w: the unidentified index names %s's sighting %s, which is gone", ErrCorrupt, ref.Source, ref.Item)
+		err = errtext.Errorf("%w: the unidentified index names %s's sighting %s, which is gone", ErrCorrupt, errtext.Own(string(ref.Source)), ref.Item.Shown())
 	}
 	if err != nil {
 		return UnidentifiedRow{}, false, err
@@ -366,7 +366,7 @@ func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedR
 	}
 	rr, found, err := s.t.roots.Get(r, ref.rootRef)
 	if err == nil && !found {
-		err = fmt.Errorf("statedb: %s's sighting %s names root %s, which is gone", ref.Source, ref.Item, ref.Root.ID)
+		err = errtext.Errorf("statedb: %s's sighting %s names root %s, which is gone", errtext.Own(string(ref.Source)), ref.Item.Shown(), ref.Root.ID.Shown())
 	}
 	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref.Item)}, true, err
 }
@@ -426,7 +426,7 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarg
 			case err != nil:
 				return false, err
 			case !held:
-				return false, fmt.Errorf("statedb: item %s names instance %d, which is gone", k, id)
+				return false, errtext.Errorf("statedb: item %s names instance %d, which is gone", errtext.Own(k.String()), id)
 			case inst.Owner == "":
 				seen[id] = true
 				return true, nil

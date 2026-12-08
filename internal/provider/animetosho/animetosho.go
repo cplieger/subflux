@@ -41,7 +41,7 @@ type adapter struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.Kind != media.Episode && q.Kind != media.Movie {
-		return nil, &provider.Skipped{Cause: "not an episode or a movie"}
+		return nil, &provider.Skipped{Cause: errtext.Say("not an episode or a movie")}
 	}
 	if animemap.Keyed(&q) {
 		if x := a.m.Index(ctx, a.c); x != nil {
@@ -51,7 +51,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		}
 	}
 	if len(q.Titles) == 0 {
-		return nil, &provider.Skipped{Cause: "no title and no AniDB episode"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no title and no AniDB episode")}
 	}
 	query := q.Titles[0]
 	if q.Kind == media.Episode {
@@ -216,7 +216,7 @@ func (a *adapter) details(ctx context.Context, es []entry) ([]answer, error) {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	u, ok := storageURL(ref.Token())
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "not an AnimeTosho storage link")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not an AnimeTosho storage link"))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
@@ -232,7 +232,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "AnimeTosho answered an empty attachment")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("AnimeTosho answered an empty attachment"))
 	}
 	return b, nil
 }
@@ -262,7 +262,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode AnimeTosho answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode AnimeTosho answer: %w", err))
 	}
 	return nil
 }

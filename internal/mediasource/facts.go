@@ -6,6 +6,7 @@ package mediasource
 import (
 	"maps"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -14,6 +15,9 @@ import (
 // [A-Za-z0-9._:-], canonical decimal on Sonarr and Radarr. It is never
 // identity; media.Key is.
 type NativeID string
+
+// Shown is id as an errtext operand: shown only when it is a number.
+func (id NativeID) Shown() errtext.Value { return errtext.Numeric(string(id)) }
 
 // NativeRef names a root in its source.
 type NativeRef struct {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Decompress unwraps gzip or one xz stream, found by magic, and returns any
@@ -16,7 +18,7 @@ func Decompress(data []byte) ([]byte, error) {
 	case bytes.HasPrefix(data, gzipMagic):
 		gr, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
-			return nil, refuse(err, "gzip")
+			return nil, refuse(err, errtext.Say("gzip"))
 		}
 		return readCapped("gzip", gr)
 	}
@@ -29,9 +31,9 @@ func readCapped(format string, r io.Reader) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(r, maxMember+1))
 	switch {
 	case err != nil:
-		return nil, refuse(err, "%s", format)
+		return nil, refuse(err, errtext.Say("%s", errtext.Own(format)))
 	case len(out) > maxMember:
-		return nil, refuse(nil, "%s output is above the %d-byte cap", format, maxMember)
+		return nil, refuse(nil, errtext.Say("%s output is above the %d-byte cap", errtext.Own(format), maxMember))
 	}
 	return out, nil
 }

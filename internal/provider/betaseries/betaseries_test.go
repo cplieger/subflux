@@ -135,7 +135,7 @@ func TestBetaSeriesErrorsArrayFails(t *testing.T) {
 	if !ok || f.Kind != provider.Permanent || len(got) != 0 {
 		t.Fatalf("got %d candidates, err %v; want a Permanent failure", len(got), err)
 	}
-	if !strings.Contains(f.Msg, "2001") || strings.Contains(f.Error(), key) {
+	if !strings.Contains(f.Msg.String(), "2001") || strings.Contains(f.Error(), key) {
 		t.Errorf("failure %q, want the error code with the key redacted", f.Error())
 	}
 	if req.URL == nil {
@@ -183,8 +183,8 @@ func TestFetchFollowsSrtLink(t *testing.T) {
 			http.Redirect(w, r, "https://dl.elsewhere.example/x.zip", http.StatusFound)
 		}), siteHost)
 		_, err := providertest.Build(t, betaseries.NewEntry(), values).Fetch(ctx, provider.NewRef("1"))
-		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Permanent || f.Host != "dl.elsewhere.example" {
-			t.Errorf("err %v, want Permanent on dl.elsewhere.example", err)
+		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), "dl.elsewhere.example") {
+			t.Errorf("err %v, want Permanent naming no host", err)
 		}
 	})
 }

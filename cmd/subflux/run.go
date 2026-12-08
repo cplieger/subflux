@@ -10,9 +10,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/app"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Test seams: the boot path and the container layout.
@@ -43,7 +43,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 0:
 		if err := runApp(ctx, app.Config{Paths: paths, OpsAddr: app.OpsAddr(os.Getenv(app.OpsAddrSetting))}); err != nil {
-			_, _ = fmt.Fprintln(stderr, "subflux: "+textsafe.SanitizeSingleLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "subflux: "+errtext.Line(err))
 			return 1
 		}
 		return 0

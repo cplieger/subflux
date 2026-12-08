@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -23,13 +24,13 @@ func TestDialHookKeepsHostPin(t *testing.T) {
 		ctx, calls := recordingHook(t.Context())
 		c := clientFor(t, host)
 		_, err := get(t, ctx, c, "https://"+other+"/")
-		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != other {
-			t.Errorf("direct: %+v, want Permanent on %s", f, other)
+		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), other) {
+			t.Errorf("direct: %+v, want Permanent naming no host, not %s", f, other)
 		}
 		ctx = providertest.Serve(t, ctx, redirectTo("https://"+other+"/x"), host)
 		_, err = get(t, ctx, c, "https://"+host+"/")
-		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != other {
-			t.Errorf("redirect: %+v, want Permanent on %s", f, other)
+		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), other) {
+			t.Errorf("redirect: %+v, want Permanent naming no host, not %s", f, other)
 		}
 		if n := calls.Load(); n != 0 {
 			t.Errorf("hook called %d times, want 0", n)
@@ -102,8 +103,8 @@ func TestHTTPClientKeepsHostPin(t *testing.T) {
 			resp.Body.Close()
 			t.Fatal("redirect to an unlisted host answered")
 		}
-		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != other {
-			t.Errorf("%+v, want Permanent on %s", f, other)
+		if f := failure(t, err); f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), other) {
+			t.Errorf("%+v, want Permanent naming no host, not %s", f, other)
 		}
 		if n := calls.Load(); n != 0 {
 			t.Errorf("unlisted host dialed %d times", n)
@@ -212,4 +213,14 @@ func TestDoNoRedirect(t *testing.T) {
 			t.Errorf("Do: %q, %v; want the redirect followed", body, err)
 		}
 	})
+}
+
+// TestRefusedHostIsNotNamed pins that a request to a host off the entry's
+// list fails naming no host: a server chose it, and it can echo a key.
+func TestRefusedHostIsNotNamed(t *testing.T) {
+	c := clientFor(t, host)
+	_, err := get(t, t.Context(), c, "https://key-markera1b2c3d4.example.test/")
+	if f := failure(t, err); f.Kind != provider.Permanent || f.Host != "" || strings.Contains(errtext.Line(err), "markera1b2c3d4") {
+		t.Errorf("%+v (%s), want Permanent naming no host", f, errtext.Line(err))
+	}
 }

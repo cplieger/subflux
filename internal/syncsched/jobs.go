@@ -3,7 +3,6 @@ package syncsched
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 )
 
 // errStopped is a job context's cause when its owner stopped the job.
-var errStopped = errors.New("syncsched: job stopped")
+var errStopped = errtext.New("syncsched: job stopped")
 
 // stopper is a job's stop handle, made before status.Begin takes it.
 type stopper struct {
@@ -55,7 +54,7 @@ func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ s
 			a.mu.Unlock()
 			job, found, err := a.status.Get(ctx, id)
 			if err == nil && !found {
-				err = fmt.Errorf("syncsched: status lost proposal job %s", id)
+				err = errtext.Errorf("syncsched: status lost proposal job %s", errtext.Own(string(id)))
 			}
 			return job, stopper{}, true, err
 		}
@@ -148,7 +147,7 @@ func decisionOf(timed *mediawrite.Timed) timing.Decision {
 
 func validMethod(m timing.Method) error {
 	if m != timing.MethodReference && m != timing.Audio {
-		return fmt.Errorf("syncsched: a sync job with method %d", m)
+		return errtext.Errorf("syncsched: a sync job with method %d", m)
 	}
 	return nil
 }

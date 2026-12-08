@@ -3,6 +3,7 @@ package scan_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -219,7 +220,7 @@ func TestAlertWords(t *testing.T) {
 			r := booted(t, movieCaps, daily, 0, mapped)
 			r.put(1, 1)
 			advance(daily.Change)
-			want := "src reports 1.mkv under a path mapping's to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
+			want := "src reports a file under path_mappings[0]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
 			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 				t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 			}
@@ -233,7 +234,7 @@ func TestAlertWords(t *testing.T) {
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
-				want := "src lists Show 1 in another episode order, and its aired order cannot be read now: " + reason
+				want := "src lists root 1 in another episode order, and its aired order cannot be read now: " + reason
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 				}
@@ -368,5 +369,53 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 		if got := l.String(); strings.Contains(got, "MARKER") || !strings.Contains(got, "HTTP 500") {
 			t.Errorf("logs %q, want the failed pass naming HTTP 500 and no server text", got)
 		}
+	})
+}
+
+// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path and an
+// unreadable aired order fail the walk naming the mapping's position or the
+// root's id: no title, file name or folder reaches the alert, a job or a log.
+func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
+	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
+	check := func(t *testing.T, r *rig, l *logs, want string) {
+		t.Helper()
+		a, ok := r.alert(sourceAlert)
+		if !ok || !strings.Contains(a.Text, want) {
+			t.Errorf("alert %q, %v; want it naming %q", a.Text, ok, want)
+		}
+		snap, _ := r.jobs.Snapshot()
+		r.stop()
+		for what, got := range map[string]string{"alert": a.Text, "jobs": fmt.Sprint(snap.Jobs), "logs": l.String()} {
+			for _, m := range []string{title, dir, base} {
+				if strings.Contains(got, m) {
+					t.Errorf("%s %q hold %s", what, got, m)
+				}
+			}
+		}
+	}
+	t.Run("an aliased path", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			mapped := func(c *rigConfig) { c.cfg.PathMappings = []mediasource.PathMapping{{From: "/arr", To: "/movies"}} }
+			r := booted(t, movieCaps, daily, 0, mapped, loggedTo(&l))
+			m := movieRoot(1)
+			m.Root.Title, m.Items[0].VideoPath = title, "/movies/"+dir+"/"+base+".mkv"
+			r.lib.Put(m)
+			advance(daily.Change)
+			check(t, r, &l, "path_mappings[0]")
+		})
+	})
+	t.Run("an unreadable aired order", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
+			caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+			r := booted(t, caps, daily, 0, joinedBy(j), loggedTo(&l))
+			s := dvdShow(1)
+			s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+"/"+base+".mkv"
+			r.lib.Put(s)
+			advance(daily.Change)
+			check(t, r, &l, "root 1")
+		})
 	})
 }

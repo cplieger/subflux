@@ -113,6 +113,27 @@ func TestRelyingPartyBuiltOncePerOrigins(t *testing.T) {
 			t.Errorf("logs %q, want the passkey_origins setting named and not the RP ID it gave", text)
 		}
 	})
+	t.Run("an origin refusal names its position and reason", func(t *testing.T) {
+		before := len(rec.Records())
+		swap(t, &newRelyingParty, func(c webauthn.RPConfig) (*webauthn.RelyingParty, error) {
+			return webauthn.New(webauthn.RPConfig{ID: c.ID, Origins: []string{"https://" + c.ID, "http://marker." + c.ID}})
+		})
+		e.set(func(e *env) {
+			e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://app.nas.example"}})
+		})
+		if code, _ := begin(t); code != http.StatusBadRequest {
+			t.Errorf("passkey begin after an origin refusal = %d, want 400", code)
+		}
+		var text string
+		for _, r := range rec.Records()[before:] {
+			if r.Level == slog.LevelError {
+				r.Attrs(func(a slog.Attr) bool { text += " " + a.Key + "=" + a.Value.String(); return true })
+			}
+		}
+		if !strings.Contains(text, "origin 1 is refused (insecure_scheme)") || strings.Contains(text, "marker") || strings.Contains(text, "*") {
+			t.Errorf("logs %q, want the refused origin's position and reason, not its value or a Go type name", text)
+		}
+	})
 }
 
 func TestPasskeySiblingOriginRefused(t *testing.T) {

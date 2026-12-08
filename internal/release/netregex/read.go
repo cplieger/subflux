@@ -1,19 +1,25 @@
 package netregex
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // UnsupportedError names a .NET construct the executor does not run.
 type UnsupportedError struct{ Construct string }
 
-func (e *UnsupportedError) Error() string { return "unsupported construct " + e.Construct }
+func (e *UnsupportedError) Error() string { return e.Said().String() }
+
+// Said quotes the construct, a piece of a pattern subflux ships.
+func (e *UnsupportedError) Said() errtext.Said {
+	return errtext.Say("unsupported construct %s", errtext.Own(e.Construct))
+}
 
 func unsupported(construct string) error { return &UnsupportedError{Construct: construct} }
 
@@ -54,7 +60,7 @@ func (r *reader) read() (string, error) {
 		return "", err
 	}
 	if r.pos < len(r.src) {
-		return "", errors.New("unbalanced )")
+		return "", errtext.New("unbalanced )")
 	}
 	return text, nil
 }
@@ -123,7 +129,7 @@ func (r *reader) atom() (atom, error) {
 		r.pos++
 		return atom{text: string(c), zero: true}, nil
 	case '*', '+', '?':
-		return atom{}, errors.New("quantifier without an operand")
+		return atom{}, errtext.New("quantifier without an operand")
 	case '{':
 		r.pos++
 		return atom{text: `\{`}, nil
@@ -164,7 +170,7 @@ func (r *reader) group() (atom, error) {
 	case strings.HasPrefix(rest, "(?#"):
 		end := strings.IndexByte(rest, ')')
 		if end < 0 {
-			return atom{}, errors.New("unterminated (?#")
+			return atom{}, errtext.New("unterminated (?#")
 		}
 		r.pos += end + 1
 		return atom{}, nil
@@ -200,7 +206,7 @@ func (r *reader) body() (string, error) {
 		return "", err
 	}
 	if r.pos >= len(r.src) {
-		return "", errors.New("missing )")
+		return "", errtext.New("missing )")
 	}
 	r.pos++
 	return text, nil
@@ -256,7 +262,7 @@ var counted = regexp.MustCompile(`^\{\d+(?:,\d*)?\}`)
 
 func (r *reader) escape() (atom, error) {
 	if r.pos+1 >= len(r.src) {
-		return atom{}, errors.New(`trailing \`)
+		return atom{}, errtext.New(`trailing \`)
 	}
 	c := r.src[r.pos+1]
 	r.pos += 2
@@ -309,7 +315,7 @@ func (r *reader) escapeBody(c byte) (string, error) {
 func (r *reader) property(c byte) (string, error) {
 	end := strings.IndexByte(r.src[r.pos:], '}')
 	if !strings.HasPrefix(r.src[r.pos:], "{") || end < 0 {
-		return "", errors.New(`malformed \p`)
+		return "", errtext.New(`malformed \p`)
 	}
 	text := `\` + string(c) + r.src[r.pos:r.pos+end+1]
 	r.pos += end + 1
@@ -318,11 +324,11 @@ func (r *reader) property(c byte) (string, error) {
 
 func (r *reader) hex(n int) (string, error) {
 	if r.pos+n > len(r.src) {
-		return "", errors.New("short hex escape")
+		return "", errtext.New("short hex escape")
 	}
 	digits := r.src[r.pos : r.pos+n]
 	if strings.Trim(digits, "0123456789abcdefABCDEF") != "" {
-		return "", errors.New("malformed hex escape")
+		return "", errtext.New("malformed hex escape")
 	}
 	r.pos += n
 	return `\x{` + digits + `}`, nil
@@ -367,12 +373,12 @@ func (r *reader) class() (string, error) {
 			r.pos += w
 		}
 	}
-	return "", errors.New("unterminated [")
+	return "", errtext.New("unterminated [")
 }
 
 func (r *reader) classEscape() (string, error) {
 	if r.pos+1 >= len(r.src) {
-		return "", errors.New(`trailing \`)
+		return "", errtext.New(`trailing \`)
 	}
 	c := r.src[r.pos+1]
 	r.pos += 2

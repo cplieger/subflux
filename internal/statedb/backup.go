@@ -2,9 +2,10 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Backup writes a compacted copy of the store to path, mode 0600, while the
@@ -17,10 +18,10 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	s.backupMu.Lock()
 	defer s.backupMu.Unlock()
 	if err := removeStrandedTemps(filepath.Dir(path)); err != nil {
-		return fmt.Errorf("statedb: backup %s: %w", path, err)
+		return errtext.Errorf("statedb: backup: %w", err)
 	}
 	if err := s.db.Backup(ctx, path); err != nil {
-		return fmt.Errorf("statedb: backup %s: %w", path, err)
+		return errtext.Errorf("statedb: backup: %w", err)
 	}
 	return nil
 }

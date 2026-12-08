@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/app"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/testchild"
 	"github.com/cplieger/subflux/internal/testrig"
 )
@@ -28,7 +29,7 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	var got app.Config
 	swapRunApp(t, func(_ context.Context, cfg app.Config) error {
 		got = cfg
-		return errors.New("listen tcp :8374: bind: address already in use\nforged line")
+		return errtext.New("listen tcp :8374: bind: address already in use\nforged line")
 	})
 	var stdout, stderr strings.Builder
 	if code := run(nil, nil, &stdout, &stderr); code != 1 {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Run runs call. A panic in it is logged to log at ERROR as msg with attrs
@@ -20,7 +21,7 @@ func Run(log *slog.Logger, msg string, call func() error, attrs ...any) (err err
 				attrs = append(attrs, a)
 			}
 			log.Error(msg, attrs...)
-			err = fmt.Errorf("panicked: %T", v)
+			err = errtext.Errorf("panicked: %s", errtext.Own(fmt.Sprintf("%T", v)))
 		}
 	}()
 	return call()

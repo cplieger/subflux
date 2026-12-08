@@ -3,9 +3,9 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -42,7 +42,7 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 	case err == nil || cancelled:
 		e.settleRun(ws, rep)
 		if err = e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-			err = fmt.Errorf("search: acknowledge instance %d's work: %w", w.Inst, err)
+			err = errtext.Errorf("search: acknowledge instance %d's work: %w", w.Inst, err)
 		}
 	case deferrable(err):
 		e.keepWaiters(w.Inst, ws)
@@ -94,21 +94,21 @@ func (e *Engine) failed(ctx context.Context, w statedb.Work, err error) {
 		return
 	}
 	if n == 1 {
-		e.log.Error("search: run failed", "instance", w.Inst, "retry_in", wait, "err", err)
+		e.log.Error("search: run failed", "instance", w.Inst, "retry_in", wait, "err", errtext.Line(err))
 		return
 	}
-	e.log.Warn("search: run failed again", "instance", w.Inst, "failures", n, "retry_in", wait, "err", err)
+	e.log.Warn("search: run failed again", "instance", w.Inst, "failures", n, "retry_in", wait, "err", errtext.Line(err))
 }
 
 // giveUp acknowledges a row whose stored record does not decode; a failed
 // acknowledgement leaves it waiting as before.
 func (e *Engine) giveUp(ctx context.Context, w statedb.Work, cause error) {
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-		e.log.Warn("search: acknowledging a corrupt instance's work failed", "instance", w.Inst, "err", err)
+		e.log.Warn("search: acknowledging a corrupt instance's work failed", "instance", w.Inst, "err", errtext.Line(err))
 		return
 	}
 	e.mu.Lock()
 	delete(e.retries, w.Inst)
 	e.mu.Unlock()
-	e.log.Error("search: work acknowledged, its instance's stored record does not decode", "instance", w.Inst, "failures", corruptAcks, "err", cause)
+	e.log.Error("search: work acknowledged, its instance's stored record does not decode", "instance", w.Inst, "failures", corruptAcks, "err", errtext.Line(cause))
 }

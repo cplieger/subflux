@@ -3,12 +3,12 @@ package statedb
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // AccountStore is v7's account.Store over the store's auth namespace. Every
@@ -90,16 +90,16 @@ func viewList[T any](ctx context.Context, a *AccountStore, read func(authReader)
 // The backend errors: a caller fault the account package has no sentinel
 // for (rule 12). account answers each as access.ErrAuthBackend.
 var (
-	errNoHash         = errors.New("statedb: the record has no hash")
-	errNoSessionID    = errors.New("statedb: the session has no id")
-	errNoCredentialID = errors.New("statedb: the passkey has no credential id")
-	errNoUser         = errors.New("statedb: the record names no user")
-	errRowExists      = errors.New("statedb: the record is already stored")
-	errIDRange        = errors.New("statedb: the next id is above 2^53 - 1")
-	errRotationRef    = errors.New("statedb: a rotation's next session changes its id or user")
-	errCleanupLimit   = errors.New("statedb: a cleanup limit below 1")
-	errListLimit      = errors.New("statedb: a list limit below 1")
-	errCleanupTimeout = errors.New("statedb: a cleanup with a timeout not above zero")
+	errNoHash         = errtext.New("statedb: the record has no hash")
+	errNoSessionID    = errtext.New("statedb: the session has no id")
+	errNoCredentialID = errtext.New("statedb: the passkey has no credential id")
+	errNoUser         = errtext.New("statedb: the record names no user")
+	errRowExists      = errtext.New("statedb: the record is already stored")
+	errIDRange        = errtext.New("statedb: the next id is above 2^53 - 1")
+	errRotationRef    = errtext.New("statedb: a rotation's next session changes its id or user")
+	errCleanupLimit   = errtext.New("statedb: a cleanup limit below 1")
+	errListLimit      = errtext.New("statedb: a list limit below 1")
+	errCleanupTimeout = errtext.New("statedb: a cleanup with a timeout not above zero")
 )
 
 // drawID is the sequence an account ID or log Seq is drawn from; a test
@@ -116,7 +116,7 @@ func newSeq[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V]) (uint64, error
 		return 0, err
 	}
 	if n == 0 || n > maxID {
-		return 0, fmt.Errorf("%w: %d", errIDRange, n)
+		return 0, errtext.Errorf("%w: %d", errIDRange, n)
 	}
 	return n, nil
 }
@@ -136,13 +136,13 @@ func conflictErr(err error) error {
 	}
 	switch c.Index {
 	case ixUsername:
-		return fmt.Errorf("%w: %w", account.ErrUsernameTaken, err)
+		return errtext.Errorf("%w: %w", account.ErrUsernameTaken, err)
 	case ixOIDC:
-		return fmt.Errorf("%w: %w", account.ErrOIDCIdentityTaken, err)
+		return errtext.Errorf("%w: %w", account.ErrOIDCIdentityTaken, err)
 	case ixCredential:
-		return fmt.Errorf("%w: %w", account.ErrDuplicateCredential, err)
+		return errtext.Errorf("%w: %w", account.ErrDuplicateCredential, err)
 	}
-	return fmt.Errorf("statedb: %w", err)
+	return errtext.Errorf("statedb: %w", err)
 }
 
 // CleanupExpiredSessions deletes, in one db.Batch, at most limit of the

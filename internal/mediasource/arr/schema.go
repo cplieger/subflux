@@ -38,17 +38,16 @@ func Schema(app string) formschema.Schema {
 var (
 	errBadURL       = errtext.New("url must be an absolute http or https URL with a host and no user name or password, query or fragment")
 	errBadKey       = errtext.New("api_key must hold only letters, digits, '.', '_' and '-'")
-	errBadPublicURL = errtext.New("public_url must be an absolute http or https URL with a host and no query or fragment")
+	errBadPublicURL = errtext.New("public_url must be an absolute http or https URL with a host and no user name or password, query or fragment")
 )
 
 // keyAlphabet is every byte arrapi's client accepts in a key.
 const keyAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
 
 // ReadValues reads an entry decoded by Schema, whose Required fields refuse
-// an absent or empty url and api_key. It refuses a url that plainHTTP
-// refuses or that carries user information, a key outside keyAlphabet, and
-// a public_url that plainHTTP refuses, each with a sentence naming the
-// field and never the value; a link drops public_url's user information.
+// an absent or empty url and api_key. It refuses a url or public_url that
+// plainHTTP refuses or that carries user information, and a key outside
+// keyAlphabet, each with a sentence naming the field and never the value.
 func ReadValues(vals formschema.Values) (Values, error) {
 	v := Values{URL: vals.String("url"), APIKey: vals.Secret("api_key"), PublicURL: vals.String("public_url")}
 	if u, ok := plainHTTP(v.URL); !ok || u.User != nil {
@@ -57,7 +56,7 @@ func ReadValues(vals formschema.Values) (Values, error) {
 	if strings.ContainsFunc(v.APIKey, func(r rune) bool { return !strings.ContainsRune(keyAlphabet, r) }) {
 		return Values{}, errBadKey
 	}
-	if _, ok := plainHTTP(v.PublicURL); v.PublicURL != "" && !ok {
+	if u, ok := plainHTTP(v.PublicURL); v.PublicURL != "" && (!ok || u.User != nil) {
 		return Values{}, errBadPublicURL
 	}
 	return v, nil

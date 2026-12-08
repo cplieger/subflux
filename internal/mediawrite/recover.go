@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -60,6 +61,7 @@ func (w *Writer) recoverRoot(ctx context.Context, rs *rootState) {
 	if h != nil {
 		h.borrows++
 	}
+	attrs := rs.logAttrsLocked()
 	w.mu.Unlock()
 	var kept []statedb.Intent
 	read := false
@@ -72,7 +74,7 @@ func (w *Writer) recoverRoot(ctx context.Context, rs *rootState) {
 	kept, err := w.recoverIntents(ctx, rs, h)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("mediawrite: reading the pending writes for recovery failed", "root", rs.id, "err", err)
+			w.log.Warn("mediawrite: reading the pending writes for recovery failed", append(attrs, "err", errtext.Line(err))...)
 		}
 		return
 	}
@@ -155,7 +157,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	defer unlock()
 	current, err := w.matches(ctx, it)
 	if err != nil {
-		w.log.Warn("mediawrite: re-reading a pending write failed; it stays pending", "instance", it.Inst, "name", it.Name, "err", err)
+		w.log.Warn("mediawrite: re-reading a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err))
 		return false
 	}
 	if !current {
@@ -165,7 +167,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	if it.Op == statedb.Deliver {
 		d, found, rerr := w.store.PendingDeliverOf(ctx, it.Inst, it.Name)
 		if rerr != nil || !found {
-			w.log.Warn("mediawrite: reading a pending delivery failed; it stays pending", "instance", it.Inst, "name", it.Name, "err", rerr)
+			w.log.Warn("mediawrite: reading a pending delivery failed; it stays pending", "instance", it.Inst, "err", errtext.Line(rerr))
 			return false
 		}
 		removes = d.Removes
@@ -185,7 +187,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	case errors.Is(err, ErrPathPending):
 		return false
 	case err != nil:
-		w.log.Warn("mediawrite: recovering a pending write failed; it stays pending", "instance", it.Inst, "name", it.Name, "err", err)
+		w.log.Warn("mediawrite: recovering a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err))
 		return false
 	}
 	return true
@@ -211,7 +213,7 @@ func (w *Writer) settle(ctx context.Context, b *borrowed, it *statedb.Intent, re
 		return w.settleGone(ctx, b, it, dirRel)
 	}
 	if openErr != nil {
-		return fmt.Errorf("mediawrite: open the video directory: %w", openErr)
+		return errtext.Errorf("mediawrite: open the video directory: %w", openErr)
 	}
 	defer dir.Close()
 	s := staged{l: &listing{dir: dir, b: b, inst: it.Inst, dirRel: dirRel}, name: it.Name, sum: it.SHA256}
@@ -227,13 +229,13 @@ func (w *Writer) settle(ctx context.Context, b *borrowed, it *statedb.Intent, re
 		return err
 	}
 	if err := w.fs.FsyncDir(s.dirFile); err != nil {
-		return fmt.Errorf("mediawrite: fsync the video directory: %w", err)
+		return errtext.Errorf("mediawrite: fsync the video directory: %w", err)
 	}
 	w.fs.Step("recover-synced")
 	if err := w.fs.End(ctx, it.Op, it.Inst, it.Name, landed); err != nil {
 		return err
 	}
-	w.log.Info("mediawrite: recovered a pending write", "instance", it.Inst, "name", it.Name, "op", opText(it.Op), "landed", landed)
+	w.log.Info("mediawrite: recovered a pending write", "instance", it.Inst, "op", opText(it.Op), "landed", landed)
 	return nil
 }
 
@@ -291,7 +293,7 @@ func (w *Writer) onDisk(s *staged, op statedb.Op) (bool, error) {
 // name is subflux's.
 func (w *Writer) removeStage(s *staged) error {
 	if err := w.fs.Remove(s.l.dir, s.stageName()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("mediawrite: remove the stage of %q: %w", s.name, err)
+		return errtext.Errorf("mediawrite: remove the stage of the subtitle: %w", err)
 	}
 	return nil
 }
@@ -304,7 +306,7 @@ func (w *Writer) holds(dir *os.Root, name string, sum [32]byte) (presence, error
 	case errors.Is(err, fs.ErrNotExist):
 		return absent, nil
 	case err != nil:
-		return 0, fmt.Errorf("mediawrite: check %q: %w", name, err)
+		return 0, errtext.Errorf("mediawrite: check the subtitle: %w", err)
 	case !info.Mode().IsRegular(), info.Size() > maxSubtitleBytes:
 		return holdsOther, nil
 	}
@@ -313,7 +315,7 @@ func (w *Writer) holds(dir *os.Root, name string, sum [32]byte) (presence, error
 	case errors.Is(err, fs.ErrNotExist):
 		return absent, nil
 	case err != nil:
-		return 0, fmt.Errorf("mediawrite: hash %q: %w", name, err)
+		return 0, errtext.Errorf("mediawrite: hash the subtitle: %w", err)
 	case got != sum:
 		return holdsOther, nil
 	}
@@ -328,14 +330,14 @@ func (w *Writer) settleGone(ctx context.Context, b *borrowed, it *statedb.Intent
 	case err != nil:
 		return err
 	case !mounted:
-		return fmt.Errorf("%w: the folder of %q is on a mount that is down", ErrPathPending, it.Name)
+		return errtext.Errorf("%w: the folder of the subtitle is on a mount that is down", ErrPathPending)
 	}
 	landed := it.Op == statedb.Delete
 	if err := w.fs.End(ctx, it.Op, it.Inst, it.Name, landed); err != nil {
 		return err
 	}
 	w.log.Info("mediawrite: the folder of a pending write is gone; it is settled by what is on disk",
-		"instance", it.Inst, "name", it.Name, "op", opText(it.Op), "landed", landed)
+		"instance", it.Inst, "op", opText(it.Op), "landed", landed)
 	return nil
 }
 
@@ -349,7 +351,7 @@ func (w *Writer) ancestorLists(root *os.Root, dirRel string) (bool, error) {
 			continue
 		}
 		if err != nil {
-			return false, fmt.Errorf("mediawrite: open %q: %w", d, err)
+			return false, errtext.Errorf("mediawrite: open its folder: %w", err)
 		}
 		err = w.listsEntry(dir)
 		_ = dir.Close()
@@ -357,7 +359,7 @@ func (w *Writer) ancestorLists(root *os.Root, dirRel string) (bool, error) {
 		case errors.Is(err, errEmptyRoot):
 			return false, nil
 		case err != nil:
-			return false, fmt.Errorf("mediawrite: list %q: %w", d, err)
+			return false, errtext.Errorf("mediawrite: list its folder: %w", err)
 		}
 		return true, nil
 	}
@@ -392,7 +394,7 @@ func (w *Writer) settleOrphans(ctx context.Context) (kept []statedb.Intent, ok b
 	intents, err := w.store.PendingWrites(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("mediawrite: reading the pending writes failed", "err", err)
+			w.log.Warn("mediawrite: reading the pending writes failed", "err", errtext.Line(err))
 		}
 		return nil, false
 	}
@@ -401,7 +403,7 @@ func (w *Writer) settleOrphans(ctx context.Context) (kept []statedb.Intent, ok b
 		owner, _, err := w.rootOf(ctx, it.Inst)
 		switch {
 		case err != nil:
-			w.log.Warn("mediawrite: a pending write's instance cannot be read; it stays pending", "instance", it.Inst, "name", it.Name, "err", err)
+			w.log.Warn("mediawrite: a pending write's instance cannot be read; it stays pending", "instance", it.Inst, "err", errtext.Line(err))
 			kept = append(kept, *it)
 		case owner == nil && !w.settleOrphan(ctx, it):
 			kept = append(kept, *it)
@@ -420,11 +422,11 @@ func (w *Writer) settleOrphan(ctx context.Context, it *statedb.Intent) bool {
 		return err == nil
 	}
 	if err := w.fs.End(ctx, it.Op, it.Inst, it.Name, false); err != nil {
-		w.log.Warn("mediawrite: settling a pending write of an unconfigured root failed", "instance", it.Inst, "name", it.Name, "err", err)
+		w.log.Warn("mediawrite: settling a pending write of an unconfigured root failed", "instance", it.Inst, "err", errtext.Line(err))
 		return false
 	}
 	w.log.Warn("mediawrite: the media root of a pending write is no longer configured; it is settled not landed and its file left alone",
-		"instance", it.Inst, "name", it.Name, "op", opText(it.Op))
+		"instance", it.Inst, "op", opText(it.Op))
 	return true
 }
 
@@ -455,7 +457,7 @@ func (w *Writer) countPending(ctx context.Context) {
 	intents, err := w.store.PendingWrites(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("mediawrite: reading the pending writes to count them failed", "err", err)
+			w.log.Warn("mediawrite: reading the pending writes to count them failed", "err", errtext.Line(err))
 		}
 		return
 	}
@@ -464,7 +466,7 @@ func (w *Writer) countPending(ctx context.Context) {
 	for _, it := range intents {
 		stored[it] = true
 	}
-	c := pendingCount{under: map[string]int{}}
+	c := pendingCount{under: map[*rootState]int{}}
 	for it := range before {
 		if !stored[it] {
 			continue
@@ -475,7 +477,7 @@ func (w *Writer) countPending(ctx context.Context) {
 		case owner == nil:
 			c.removed++
 		default:
-			c.under[owner.path]++
+			c.under[owner]++
 		}
 	}
 	w.mu.Lock()
@@ -485,14 +487,14 @@ func (w *Writer) countPending(ctx context.Context) {
 			delete(w.outlived, it)
 		}
 	}
-	w.alerts.Reconcile(status.AlertPendingWrites, c.total() > 0, c.text())
+	w.alerts.Reconcile(status.AlertPendingWrites, c.total() > 0, c.textLocked())
 }
 
 // pendingCount is where the intents of one count wait: under a removed
 // media root, with an instance that cannot be read, or under each
-// configured root by path.
+// configured root.
 type pendingCount struct {
-	under           map[string]int
+	under           map[*rootState]int
 	removed, unread int
 }
 
@@ -504,7 +506,9 @@ func (c *pendingCount) total() int {
 	return n
 }
 
-func (c *pendingCount) text() string {
+// textLocked names each configured root by its label, which reads the
+// root's state: the caller holds w.mu.
+func (c *pendingCount) textLocked() string {
 	total := c.total()
 	if total == 0 {
 		return ""
@@ -516,8 +520,12 @@ func (c *pendingCount) text() string {
 	if c.unread > 0 {
 		parts = append(parts, fmt.Sprintf("%d whose video cannot be looked up", c.unread))
 	}
-	for _, p := range slices.Sorted(maps.Keys(c.under)) {
-		parts = append(parts, fmt.Sprintf("%d under %s", c.under[p], p))
+	byLabel := make(map[string]int, len(c.under))
+	for rs, n := range c.under {
+		byLabel[rs.labelLocked()] += n
+	}
+	for _, l := range slices.Sorted(maps.Keys(byLabel)) {
+		parts = append(parts, fmt.Sprintf("%d under media root %s", byLabel[l], l))
 	}
 	return fmt.Sprintf("%d subtitle writes wait for their media folders: %s", total, strings.Join(parts, ", "))
 }

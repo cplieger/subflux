@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -557,8 +558,12 @@ func TestBeginRefusals(t *testing.T) {
 	for name, call := range cases {
 		t.Run(name, func(t *testing.T) {
 			before, pending := headRev(t, s), pendingCount(t, s)
-			if err := call(); err == nil {
+			err := call()
+			if err == nil {
 				t.Fatal("accepted")
+			}
+			if strings.Contains(err.Error(), ".en.srt") {
+				t.Errorf("refusal %v names the subtitle file", err)
 			}
 			if headRev(t, s) != before || pendingCount(t, s) != pending {
 				t.Error("a refusal wrote")

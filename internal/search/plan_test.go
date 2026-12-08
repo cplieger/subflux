@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -449,7 +450,7 @@ var undeclaredCases = []struct {
 func TestPlannerSkipsUndeclared(t *testing.T) {
 	t.Run("paused", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: 12 * time.Hour})
+			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: 12 * time.Hour})
 			open := r.provider("open", "en")
 			tvdb := r.seed(show, nil, episode(1))[0]
 			e := r.engine()
@@ -541,8 +542,8 @@ func TestUnopenedVideoLogsTheInstance(t *testing.T) {
 		}
 		for _, rec := range r.logs.Records() {
 			rec.Attrs(func(a slog.Attr) bool {
-				if strings.Contains(a.Value.String(), r.dir) {
-					t.Errorf("%s: %s=%s holds the server path %s", rec.Message, a.Key, a.Value, r.dir)
+				if strings.Contains(a.Value.String(), r.dir) || strings.Contains(a.Value.String(), filepath.Base(episode(1).VideoPath)) {
+					t.Errorf("%s: %s=%s holds the server path %s or the video's name", rec.Message, a.Key, a.Value, r.dir)
 				}
 				return true
 			})

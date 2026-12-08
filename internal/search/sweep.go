@@ -3,12 +3,12 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -125,7 +125,7 @@ func (r *run) readNoResults(ctx context.Context, e *Engine) error {
 			var err error
 			rows, err = e.deps.Store.NoResults(ctx, s.root, uint16(s.number)) //nolint:gosec // G115: a season passes media.ValidEpisodeNumber
 			if err != nil {
-				return fmt.Errorf("search: read the no-result rows of %s: %w", it.key, err)
+				return errtext.Errorf("search: read the no-result rows of %s: %w", errtext.Own(it.key.String()), err)
 			}
 			read[s] = rows
 		}

@@ -32,6 +32,7 @@ import (
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -227,6 +228,12 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port %s", err, port)
 		}
 	})
+	t.Run("host_name", func(t *testing.T) {
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: "MARKER.invalid:8374"})
+		if err == nil || !strings.Contains(err.Error(), "set its host as an IP literal") || strings.Contains(err.Error(), "MARKER") {
+			t.Errorf("Run = %v, want the IP literal hint and no ops value", err)
+		}
+	})
 }
 
 func TestRunReturnsOpsBindError(t *testing.T) {
@@ -243,8 +250,8 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	paths := testPaths(t, t.TempDir())
 	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: io.Discard, OpsAddr: held.Addr().String()})
-	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and %s", err, held.Addr())
+	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), held.Addr().String()) {
+		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not %s", err, held.Addr())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
@@ -348,7 +355,7 @@ func (l *failingListener) Accept() (net.Conn, error) {
 		return l.Listener.Accept()
 	}
 	<-l.fail
-	return nil, errors.New("accept: listener torn down")
+	return nil, errtext.New("accept: listener torn down")
 }
 
 // holdRequest boots with a route that blocks until release closes, sends

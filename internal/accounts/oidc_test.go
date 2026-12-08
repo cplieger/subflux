@@ -495,4 +495,7 @@ func TestOIDCUnavailableLogNamesTheSetting(t *testing.T) {
 	if text := logText(rec); !strings.Contains(text, keyOIDCIssuer) || strings.Contains(strings.ToLower(text), "marker") {
 		t.Errorf("logs %q, want the oidc_issuer setting named and not its value", text)
 	}
+	if text := logText(rec); !strings.Contains(text, "error=the OIDC provider's discovery failed") || strings.Contains(text, "*") {
+		t.Errorf("logs %q, want the discovery failure named and no Go type name", text)
+	}
 }

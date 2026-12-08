@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
@@ -463,7 +464,7 @@ func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 
 func TestEngineSwapKeepsCooldown(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: "slow", RetryAfter: time.Hour})
+		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour})
 		inst := r.seed(show, nil, ep1)[0]
 		old := r.engine()
 		r.candidates(old, inst, "en")

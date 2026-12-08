@@ -51,6 +51,8 @@ type fixedRoots []string
 
 func (r fixedRoots) MediaRoots(context.Context) ([]string, bool) { return r, true }
 
+func (fixedRoots) RootOrigins(string) []string { return nil }
+
 // rigSetup is what a rigOption may change before the rig is built.
 type rigSetup struct {
 	persister  status.Persister

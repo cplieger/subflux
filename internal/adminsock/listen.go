@@ -3,12 +3,12 @@ package adminsock
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net"
 	"os"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // The container's socket directory and path.
@@ -23,17 +23,17 @@ const (
 // state store's lock: that proves no live process owns the socket.
 func Listen(ctx context.Context, dir, path string) (net.Listener, error) {
 	if _, err := filesafe.EnsurePrivateDir(dir); err != nil {
-		return nil, fmt.Errorf("adminsock: socket directory %s: %w", dir, err)
+		return nil, errtext.Errorf("adminsock: socket directory %s: %w", errtext.Own(dir), err)
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("adminsock: remove the stale socket: %w", err)
+		return nil, errtext.Errorf("adminsock: remove the stale socket: %w", err)
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "unix", path)
 	if err != nil {
-		return nil, fmt.Errorf("adminsock: %w", err)
+		return nil, errtext.Errorf("adminsock: %w", err)
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
-		return nil, errors.Join(fmt.Errorf("adminsock: chmod the socket: %w", err), ln.Close())
+		return nil, errors.Join(errtext.Errorf("adminsock: chmod the socket: %w", err), ln.Close())
 	}
 	return ln, nil
 }

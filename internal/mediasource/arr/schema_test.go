@@ -43,6 +43,7 @@ func TestReadValuesRefusalNamesNoValue(t *testing.T) {
 		"url: 'MARKER://sonarr'\napi_key: k",
 		"url: 'http://sonarr:MARKER'\napi_key: k",
 		"url: http://sonarr\napi_key: 'MARKER key'",
+		"url: http://sonarr\napi_key: k\npublic_url: 'https://user:MARKER@sonarr.example'",
 	} {
 		_, err := arr.ReadValues(decodeArr(t, doc))
 		if err == nil || strings.Contains(err.Error(), "MARKER") || !strings.Contains(err.Error(), "must") {

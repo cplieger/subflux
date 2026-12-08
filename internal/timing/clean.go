@@ -2,10 +2,10 @@ package timing
 
 import (
 	"bytes"
-	"fmt"
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/subtitleenc"
 )
@@ -27,7 +27,7 @@ type CleanOptions struct {
 // Cues, is ErrFormatUnsupported.
 func Clean(c Cues, opts CleanOptions, tag language.Tag) (Cues, error) {
 	if c.format == 0 {
-		return Cues{}, fmt.Errorf("%w: no document", ErrFormatUnsupported)
+		return Cues{}, errtext.Errorf("%w: no document", ErrFormatUnsupported)
 	}
 	if enc := subtitleenc.Detect(c.doc, tag); enc != c.enc {
 		var err error

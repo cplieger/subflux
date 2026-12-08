@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -33,7 +34,7 @@ const (
 	monogatari = 102261
 )
 
-var errSkyHookDown = errors.New("skyhook: HTTP 503")
+var errSkyHookDown = errtext.New("skyhook: HTTP 503")
 
 type request struct {
 	lang, order string

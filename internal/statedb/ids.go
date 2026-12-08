@@ -5,10 +5,9 @@
 package statedb
 
 import (
-	"errors"
-	"fmt"
 	"strconv"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 )
 
@@ -18,7 +17,7 @@ type InstanceID uint64
 // String is the canonical base-10 text ParseInstanceID reads.
 func (id InstanceID) String() string { return strconv.FormatUint(uint64(id), 10) }
 
-var errInstanceID = errors.New("statedb: an instance id is a non-zero decimal with no sign, space or leading zero")
+var errInstanceID = errtext.New("statedb: an instance id is a non-zero decimal with no sign, space or leading zero")
 
 // ParseInstanceID is String's inverse for a non-zero id, refusing every other
 // spelling: a sign, a space, a leading zero, a base prefix, a value past
@@ -82,7 +81,7 @@ var coverageText = [...]string{Missing: "missing", Substitute: "substitute", Exa
 // MarshalText is missing, substitute or exact, refusing any other value.
 func (c Coverage) MarshalText() ([]byte, error) {
 	if c < Missing || c > Exact {
-		return nil, fmt.Errorf("statedb: coverage %d is not missing, substitute or exact", c)
+		return nil, errtext.Errorf("statedb: coverage %d is not missing, substitute or exact", c)
 	}
 	return []byte(coverageText[c]), nil
 }
@@ -96,7 +95,7 @@ func (c *Coverage) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("statedb: coverage %q is not missing, substitute or exact", b)
+	return errtext.Errorf("statedb: a coverage of %d bytes is not missing, substitute or exact", len(b))
 }
 
 // WorkCause is why an instance is queued for work; Item outranks Import,

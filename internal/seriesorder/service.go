@@ -7,12 +7,12 @@ package seriesorder
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -105,9 +105,9 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 	switch {
 	case err == nil, errors.Is(err, errHung):
 	case budgetPassed:
-		err = fmt.Errorf("%w: %w", errHung, err)
+		err = errtext.Errorf("%w: %w", errHung, err)
 	default:
-		err = fmt.Errorf("SkyHook (skyhook.sonarr.tv) did not answer: %w; it is asked again at the next pass", err)
+		err = errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer: %w; it is asked again at the next pass", err)
 	}
 	switch {
 	case !due:
@@ -117,7 +117,7 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 			if !st.fetchWarned {
 				st.fetchWarned = true
 				s.log.Warn("no new SkyHook reading for a series",
-					"source", q.Source, "root", q.Root.ID, "series", q.TVDB, "err", err)
+					"source", q.Source, "root", q.Root.ID, "series", q.TVDB, "err", errtext.Line(err))
 			}
 		})
 		return s.choose(&l, kept, false, err)

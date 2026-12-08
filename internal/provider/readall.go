@@ -2,11 +2,11 @@ package provider
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // ReadAll reads resp's body; the caller closes it. A body past limit (at
@@ -23,7 +23,7 @@ func ReadAll(resp *http.Response, limit int64) ([]byte, error) {
 		return nil, transportFailure(ctx, host, err)
 	}
 	if int64(len(b)) > limit {
-		return nil, &Failure{Kind: Permanent, Cause: httpclient.CauseTooLarge, Host: host, Msg: fmt.Sprintf("body over its %d-byte limit", limit)}
+		return nil, &Failure{Kind: Permanent, Cause: httpclient.CauseTooLarge, Host: host, Msg: errtext.Say("body over its %d-byte limit", limit)}
 	}
 	return b, nil
 }

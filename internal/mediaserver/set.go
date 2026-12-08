@@ -57,9 +57,9 @@ var errClosed error = closedError{}
 
 type closedError struct{}
 
-func (closedError) Error() string     { return "mediaserver: server set closed" }
-func (closedError) IsTransient() bool { return true }
-func (closedError) OwnSentence()      {}
+func (e closedError) Error() string    { return e.Said().String() }
+func (closedError) Said() errtext.Said { return errtext.Say("mediaserver: server set closed") }
+func (closedError) IsTransient() bool  { return true }
 
 // NewSet builds each entry's adapter over deps. An unknown type or a
 // duplicate id is a programming fault, since ParseConfigs refused both. An
@@ -68,16 +68,16 @@ func (closedError) OwnSentence()      {}
 // alert cleared, since nothing has failed in this Set yet.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store) (*Set, error) {
 	if alerts == nil {
-		return nil, errors.New("mediaserver: NewSet needs a status store")
+		return nil, errtext.New("mediaserver: NewSet needs a status store")
 	}
 	s := &Set{alerts: alerts, byID: make(map[string]*server, len(cfgs)), closing: make(chan struct{}), done: make(chan struct{})}
 	for _, cfg := range cfgs {
 		k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 		if k < 0 {
-			return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", cfg.ID)
+			return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
-			return nil, errtext.Errorf("mediaserver: server %s is configured twice", cfg.ID)
+			return nil, errtext.Errorf("mediaserver: server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		srv := &server{m: serverMapper(&cfg)}
@@ -116,9 +116,9 @@ func (s *Set) lookup(id string) (*server, error) {
 	srv, ok := s.byID[id]
 	switch {
 	case !ok:
-		return nil, errtext.Errorf("mediaserver: server %s is not configured", id)
+		return nil, errtext.Errorf("mediaserver: server %s is not configured", errtext.Own(id))
 	case srv.newErr != nil:
-		return nil, errtext.Errorf("mediaserver: server %s is unavailable: %w", id, srv.newErr)
+		return nil, errtext.Errorf("mediaserver: server %s is unavailable: %w", errtext.Own(id), srv.newErr)
 	}
 	return srv, nil
 }
@@ -164,11 +164,11 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps, cfg Config) error {
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return errtext.Errorf("mediaserver: server %s: its type is not a known media server type", cfg.ID)
+		return errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
 	}
 	ad, err := kinds[k].New(cfg, deps)
 	if err != nil {
-		return errtext.Errorf("mediaserver: server %s: %w", cfg.ID, err)
+		return errtext.Errorf("mediaserver: server %s: %w", errtext.Own(cfg.ID), err)
 	}
 	pctx, cancel := context.WithTimeout(ctx, pingBudget)
 	defer cancel()
@@ -248,7 +248,7 @@ func (s *Set) shutAdapters(ctx context.Context) {
 		if ad := s.byID[id].adapter; ad != nil {
 			wg.Go(func() {
 				if err := guard(id, func() error { return ad.Shutdown(ctx) }); err != nil {
-					errs[i] = errtext.Errorf("mediaserver: server %s: %w", id, err)
+					errs[i] = errtext.Errorf("mediaserver: server %s: %w", errtext.Own(id), err)
 				}
 			})
 		}

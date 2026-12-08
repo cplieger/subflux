@@ -580,7 +580,7 @@ func TestAssrtErrmsgStaysOut(t *testing.T) {
 		s.routes["/v1/sub/search"] = route{body: `{"errmsg":"MARKER","status":20001}`}
 		ctx := providertest.Serve(t, t.Context(), s, apiHost, fileHost)
 		_, err := build(t, entry()).Search(ctx, inception("zh-Hans"))
-		if f := failure(t, err); f.Kind != provider.Auth || !strings.Contains(f.Msg, "20001") || strings.Contains(f.Error(), "MARKER") {
+		if f := failure(t, err); f.Kind != provider.Auth || !strings.Contains(f.Msg.String(), "20001") || strings.Contains(f.Error(), "MARKER") {
 			t.Errorf("%v, want Auth naming status 20001 and no Assrt text", f)
 		}
 	})

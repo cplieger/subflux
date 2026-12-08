@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/cplieger/subflux/internal/episodematch"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -44,10 +45,10 @@ var (
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.Numbering.Season < 1 {
-		return nil, &provider.Skipped{Cause: "no season number"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no season number")}
 	}
 	if len(q.Titles) == 0 || strings.TrimSpace(q.Titles[0]) == "" {
-		return nil, &provider.Skipped{Cause: "no title"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no title")}
 	}
 	index, err := a.index.GetOrFetch(ctx, "index", a.readIndex)
 	if err != nil {
@@ -97,7 +98,7 @@ func (a *adapter) readIndex(ctx context.Context) ([]show, error) {
 	}
 	index := parseIndex(string(b))
 	if len(index) == 0 {
-		return nil, provider.Fail(provider.Permanent, "the show index has no rows")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the show index has no rows"))
 	}
 	return index, nil
 }

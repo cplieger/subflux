@@ -5,10 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -60,13 +60,13 @@ func (rowCodec[V, P]) Decode(b []byte, v *V) error {
 }
 
 var (
-	errRowEnum     = errors.New("statedb: stored enum outside its set")
-	errRowTrailing = errors.New("statedb: stored row has trailing data")
+	errRowEnum     = errtext.New("statedb: stored enum outside its set")
+	errRowTrailing = errtext.New("statedb: stored row has trailing data")
 )
 
 func enumIn(what string, v, lo, hi uint8) error {
 	if v < lo || v > hi {
-		return fmt.Errorf("%w: %s %d", errRowEnum, what, v)
+		return errtext.Errorf("%w: %s %d", errRowEnum, errtext.Own(what), v)
 	}
 	return nil
 }
@@ -77,7 +77,7 @@ func checkVariant(v uint8) error {
 
 func checkFlags(f uint8) error {
 	if f&^flagsAll != 0 {
-		return fmt.Errorf("%w: flags %#x", errRowEnum, f)
+		return errtext.Errorf("%w: flags %#x", errRowEnum, f)
 	}
 	return nil
 }
@@ -97,7 +97,7 @@ func (s id16) MarshalText() ([]byte, error) { return hex.AppendEncode(nil, s[:])
 
 func (s *id16) UnmarshalText(b []byte) error { return unhexInto(s[:], b) }
 
-var errRowHex = errors.New("statedb: stored hex has the wrong length")
+var errRowHex = errtext.New("statedb: stored hex has the wrong length")
 
 func unhexInto(dst, b []byte) error {
 	if hex.DecodedLen(len(b)) != len(dst) {
@@ -189,7 +189,7 @@ type cursorRow struct {
 
 func (r *cursorRow) check() error {
 	if len(r.Kinds) == 0 {
-		return fmt.Errorf("%w: a cursor of no kind", errRowEnum)
+		return errtext.Errorf("%w: a cursor of no kind", errRowEnum)
 	}
 	return nil
 }
@@ -295,7 +295,7 @@ type coveragePair struct {
 	Coverage    uint8  `json:"coverage"`
 }
 
-var errRefusalNotMissing = errors.New("statedb: a refusal stored on a pair that is not missing")
+var errRefusalNotMissing = errtext.New("statedb: a refusal stored on a pair that is not missing")
 
 func (r *coverageRow) check() error {
 	for _, p := range r.Pairs {
@@ -340,7 +340,7 @@ type scopeRow struct {
 
 func (*scopeRow) check() error { return nil }
 
-var errCountsPartition = errors.New("statedb: exact, substitute and missing do not partition items")
+var errCountsPartition = errtext.New("statedb: exact, substitute and missing do not partition items")
 
 func (r *countsRow) check() error {
 	for _, p := range r.Pairs {
@@ -618,10 +618,10 @@ type jobKeyRow struct {
 // whose place in the ended indexes would be no instant.
 func (r *jobRow) check() error {
 	if r.Owner < status.BypassOwner {
-		return fmt.Errorf("statedb: job owner %d is below BypassOwner", r.Owner)
+		return errtext.Errorf("statedb: job owner %d is below BypassOwner", r.Owner)
 	}
 	if r.State == uint8(status.Done) && r.Ended.IsZero() {
-		return errors.New("statedb: a done job has no end time")
+		return errtext.New("statedb: a done job has no end time")
 	}
 	if err := enumIn("job kind", r.Kind, uint8(status.Scan), uint8(status.Backup)); err != nil {
 		return err
@@ -654,7 +654,7 @@ type noResultRow struct {
 
 func (r *noResultRow) check() error {
 	if r.Count < 1 {
-		return fmt.Errorf("statedb: stored no-result count %d is below 1", r.Count)
+		return errtext.Errorf("statedb: stored no-result count %d is below 1", r.Count)
 	}
 	return nil
 }

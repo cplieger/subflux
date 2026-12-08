@@ -4,10 +4,10 @@
 package adminsock
 
 import (
-	"errors"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -36,7 +36,7 @@ var words = [...]string{
 }
 
 // errUnknownCommand is a Command or a word outside Words.
-var errUnknownCommand = errors.New("adminsock: unknown command")
+var errUnknownCommand = errtext.New("adminsock: unknown command")
 
 // MarshalText answers c's CLI word.
 func (c Command) MarshalText() ([]byte, error) {

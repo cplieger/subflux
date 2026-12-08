@@ -3,10 +3,10 @@ package statedb
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -42,7 +42,7 @@ func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16
 func (s *Store) PutNoResults(ctx context.Context, rows []NoResult) error {
 	for i := range rows {
 		if rows[i].Count < 0 {
-			return fmt.Errorf("statedb: no-result count %d is negative", rows[i].Count)
+			return errtext.Errorf("statedb: no-result count %d is negative", rows[i].Count)
 		}
 	}
 	return s.write(ctx, "put no results", s.db.Update, func(tx *bolttable.Tx) error {

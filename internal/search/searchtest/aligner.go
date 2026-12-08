@@ -5,10 +5,10 @@ package searchtest
 import (
 	"bytes"
 	"context"
-	"errors"
 	"slices"
 	"sync"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -22,7 +22,7 @@ type Result struct {
 }
 
 // ErrScriptEnded is Align's answer once every scripted Result is spent.
-var ErrScriptEnded = errors.New("searchtest: no scripted Align answer left")
+var ErrScriptEnded = errtext.New("searchtest: no scripted Align answer left")
 
 // Aligner answers each Align call with the Result scripted for a member
 // its payload holds, else the next scripted Result in order, and records

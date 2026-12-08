@@ -2,10 +2,10 @@ package statedb
 
 import (
 	"encoding/binary"
-	"fmt"
 	"math"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -76,7 +76,7 @@ type keyReader struct {
 
 func (r *keyReader) fail(what string) {
 	if r.err == nil {
-		r.err = fmt.Errorf("%w: key %s", ErrCorrupt, what)
+		r.err = errtext.Errorf("%w: key %s", ErrCorrupt, errtext.Own(what))
 	}
 	r.b = nil
 }

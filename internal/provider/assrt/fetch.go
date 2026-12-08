@@ -3,7 +3,6 @@ package assrt
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"path"
@@ -31,19 +30,19 @@ type detailAnswer struct {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id, name, ok := parseRef(ref.Token())
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "not an Assrt subtitle id and file name")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not an Assrt subtitle id and file name"))
 	}
 	var d detailAnswer
 	if err := a.call(ctx, "/sub/detail", url.Values{"id": {id}}.Encode(), &d); err != nil {
 		return nil, err
 	}
 	if len(d.Sub.Subs) == 0 {
-		return nil, provider.Fail(provider.NotFound, "Assrt lists no subtitle "+id)
+		return nil, provider.Fail(provider.NotFound, errtext.Say("Assrt lists no subtitle %s", errtext.Numeric(id)))
 	}
 	sub := d.Sub.Subs[0]
 	link, ok := archiveLink(sub.URL)
 	if !ok {
-		return nil, provider.Fail(provider.Permanent, "Assrt's download link is not on "+fileHost)
+		return nil, provider.Fail(provider.Permanent, errtext.Say("Assrt's download link is not on "+fileHost))
 	}
 	data, err := a.download(ctx, link)
 	if err != nil {
@@ -55,13 +54,13 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 				return i, nil
 			}
 		}
-		return 0, fmt.Errorf("no member %q among its %d", name, len(names))
+		return 0, errtext.Errorf("no member of the listed name among its %d", len(names))
 	})
 	switch {
 	case errors.Is(err, archive.ErrNotArchive) && sub.Filename == name:
 		return data, nil
 	case err != nil:
-		return nil, provider.Fail(provider.Permanent, "Assrt archive: "+errtext.Line(err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("Assrt archive: %w", err))
 	}
 	return member, nil
 }
@@ -86,7 +85,7 @@ func (a *adapter) download(ctx context.Context, link string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "Assrt answered an empty download")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("Assrt answered an empty download"))
 	}
 	return b, nil
 }

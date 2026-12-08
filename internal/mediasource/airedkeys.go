@@ -3,8 +3,8 @@ package mediasource
 import (
 	"context"
 	"errors"
-	"fmt"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -47,11 +47,11 @@ func (a *answer) key(ctx context.Context, orders OrderJoin, r *Root, titles []st
 	joined, ev, err := orders.Join(ctx, q)
 	switch {
 	case errors.Is(err, ErrAiredOrderUnavailable):
-		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &AiredOrderError{Title: r.Title, Err: err}}, nil
+		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &AiredOrderError{Root: r.Native.ID, Err: err}}, nil
 	case err != nil:
-		return nil, fmt.Errorf("mediasource: source %s: aired join of root %s: %w", a.src.id, r.Native.ID, err)
+		return nil, errtext.Errorf("mediasource: source %s: aired join of root %s: %w", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), err)
 	case len(joined) != len(listed):
-		return nil, fmt.Errorf("mediasource: source %s: aired join of root %s answered %d episodes for %d", a.src.id, r.Native.ID, len(joined), len(listed))
+		return nil, errtext.Errorf("mediasource: source %s: aired join of root %s answered %d episodes for %d", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), len(joined), len(listed))
 	}
 	for k, j := range joined {
 		it := &items[listed[k]]

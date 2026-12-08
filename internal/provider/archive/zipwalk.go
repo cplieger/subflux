@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 const (
@@ -30,10 +30,10 @@ func zipMembers(data []byte) ([]member, error) {
 	}
 	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, refuse(err, "zip")
+		return nil, refuse(err, errtext.Say("zip"))
 	}
 	if len(r.File) > maxEntries {
-		return nil, refuse(nil, "zip holds %d entries, above the %d cap", len(r.File), maxEntries)
+		return nil, refuse(nil, errtext.Say("zip holds %d entries, above the %d cap", len(r.File), maxEntries))
 	}
 	ms := make([]member, 0, len(r.File))
 	for _, f := range r.File {
@@ -60,10 +60,10 @@ func zipMember(f *zip.File) member {
 func readZipMember(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
-		return nil, refuse(err, "open member %s", textsafe.SanitizeSingleLineBounded(f.Name, maxNameBytes))
+		return nil, refuse(err, errtext.Say("open the member"))
 	}
 	defer rc.Close()
-	return readMember(f.Name, rc)
+	return readMember(rc)
 }
 
 // walkZipDirectory counts the central-directory records zip.NewReader would
@@ -86,7 +86,7 @@ func walkZipDirectory(data []byte) error {
 	// walked, since this walk's record check is looser than the reader's.
 	start := dir.endAt - dir.size
 	if dir.size < 0 || start < 0 {
-		return refuse(nil, "zip central directory does not fit the %d bytes", len(data))
+		return refuse(nil, errtext.Say("zip central directory does not fit the %d bytes", len(data)))
 	}
 	starts := []int{start}
 	if dir.offset >= 0 && dir.offset < start && zipRecordAt(data, dir.offset) {
@@ -94,11 +94,11 @@ func walkZipDirectory(data []byte) error {
 	}
 	for _, s := range starts {
 		if n := countZipRecords(data, s); n > maxEntries {
-			return refuse(nil, "zip central directory holds more than %d records", maxEntries)
+			return refuse(nil, errtext.Say("zip central directory holds more than %d records", maxEntries))
 		}
 	}
 	if n := countZipRecords(data, starts[0]); n != dir.records {
-		return refuse(nil, "zip central directory holds %d records where its end record declares %s", n, dir.declared())
+		return refuse(nil, errtext.Say("zip central directory holds %d records where its end record declares %s", n, errtext.Own(dir.declared())))
 	}
 	return nil
 }
@@ -166,11 +166,11 @@ func readZip64End(data []byte, dir zipEnd) (zipEnd, error) {
 	}
 	p := leWithin(l[8:16], len(data)-zip64EndLen)
 	if p < 0 {
-		return zipEnd{}, refuse(nil, "zip64 end record is outside the %d bytes", len(data))
+		return zipEnd{}, refuse(nil, errtext.Say("zip64 end record is outside the %d bytes", len(data)))
 	}
 	e := data[p:]
 	if binary.LittleEndian.Uint32(e) != zip64EndSig {
-		return zipEnd{}, refuse(nil, "zip64 end record at %d has no signature", p)
+		return zipEnd{}, refuse(nil, errtext.Say("zip64 end record at %d has no signature", p))
 	}
 	return zipEnd{
 		endAt:   p,

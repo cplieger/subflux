@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -16,7 +17,7 @@ var subtitleID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	tok := ref.Token()
 	if !subtitleID.MatchString(tok) {
-		return nil, provider.Fail(provider.Permanent, "not a SubX subtitle id")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("not a SubX subtitle id"))
 	}
 	resp, err := a.get(ctx, apiURL+"/"+tok+"/download")
 	if err != nil {
@@ -28,7 +29,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "SubX answered an empty file")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("SubX answered an empty file"))
 	}
 	return b, nil
 }

@@ -3,11 +3,12 @@ package mediawrite
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // FolderState is what one check of a reported folder found. Zero is
@@ -30,7 +31,7 @@ var folderText = [...]string{FolderOutside: "outside", FolderUnavailable: "unava
 // value.
 func (s FolderState) MarshalText() ([]byte, error) {
 	if s < FolderOutside || s > FolderMissing {
-		return nil, fmt.Errorf("mediawrite: folder state %d is not outside, unavailable, found or missing", s)
+		return nil, errtext.Errorf("mediawrite: folder state %d is not outside, unavailable, found or missing", s)
 	}
 	return []byte(folderText[s]), nil
 }
@@ -44,7 +45,7 @@ func (s *FolderState) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("mediawrite: folder state %q is not outside, unavailable, found or missing", b)
+	return errtext.Errorf("mediawrite: a folder state of %d bytes is not outside, unavailable, found or missing", len(b))
 }
 
 // FolderState checks path with one Lstat through the deepest containing

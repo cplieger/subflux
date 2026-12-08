@@ -2,11 +2,10 @@ package statedb
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/timing"
@@ -59,10 +58,10 @@ type PendingDeliver struct {
 	Record   FileRecord
 }
 
-var errNoBaseline = errors.New("statedb: the baseline holds no parsed cues")
+var errNoBaseline = errtext.New("statedb: the baseline holds no parsed cues")
 
 // errPinned refuses a change to an instance a pending write pins.
-var errPinned = errors.New("statedb: instance has a pending write")
+var errPinned = errtext.New("statedb: instance has a pending write")
 
 // BeginDeliver stages d under its record's name: nothing live changes until
 // EndDeliver. It refuses, writing nothing, a name with a pending intent, an
@@ -116,7 +115,7 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 			}
 		}
 		if !cur {
-			return fmt.Errorf("statedb: the delivered attempt names %s, which its source does not serve now", k)
+			return errtext.Errorf("statedb: the delivered attempt names %s, which its source does not serve now", errtext.Own(k.String()))
 		}
 	}
 	return nil
@@ -146,9 +145,9 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 		case err != nil:
 			return err
 		case managed && adopt != nil:
-			return fmt.Errorf("statedb: %q of instance %d is managed; adopting it is refused", rec.Name, rec.Inst)
+			return errtext.Errorf("statedb: the subtitle of instance %d is managed; adopting it is refused", rec.Inst)
 		case !managed && adopt == nil:
-			return fmt.Errorf("statedb: %q of instance %d has no record to retime", rec.Name, rec.Inst)
+			return errtext.Errorf("statedb: the subtitle of instance %d has no record to retime", rec.Inst)
 		}
 		return nil
 	})
@@ -166,7 +165,7 @@ func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, r
 // write; only the silent intents table changes.
 func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow, check func(*bolttable.ReadTx, *instanceRow) error) error {
 	if fk.Name == "" {
-		return fmt.Errorf("statedb: %s: no file name", op)
+		return errtext.Errorf("statedb: %s: no file name", errtext.Own(op))
 	}
 	return s.write(ctx, op, s.db.Update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
@@ -175,14 +174,14 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 			return err
 		}
 		if !known {
-			return fmt.Errorf("statedb: %s: instance %d is unknown", op, fk.Inst)
+			return errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), fk.Inst)
 		}
 		_, pending, err := s.t.intents.Get(r, fk)
 		if err != nil {
 			return err
 		}
 		if pending {
-			return fmt.Errorf("statedb: %s: %q of instance %d already has a pending write", op, fk.Name, fk.Inst)
+			return errtext.Errorf("statedb: %s: the subtitle of instance %d already has a pending write", errtext.Own(op), fk.Inst)
 		}
 		if check != nil {
 			if err := check(r, &inst); err != nil {
@@ -256,7 +255,7 @@ func (s *Store) takeIntent(tx *bolttable.Tx, op string, want Op, fk fileKey) (in
 		return intentRow{}, false, err
 	}
 	if Op(ir.Op) != want {
-		return intentRow{}, false, fmt.Errorf("statedb: %s: %q of instance %d has a pending op %d", op, fk.Name, fk.Inst, ir.Op)
+		return intentRow{}, false, errtext.Errorf("statedb: %s: the subtitle of instance %d has a pending op %d", errtext.Own(op), fk.Inst, ir.Op)
 	}
 	if _, err := s.t.intents.Delete(tx, fk); err != nil {
 		return intentRow{}, false, err
@@ -444,7 +443,7 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 		return PendingDeliver{}, false, err
 	}
 	if d.Baseline, err = timing.DecodeCues(ir.Baseline); err != nil {
-		return PendingDeliver{}, false, fmt.Errorf("%w: intent baseline of %q: %w", ErrCorrupt, name, err)
+		return PendingDeliver{}, false, errtext.Errorf("%w: intent baseline of the subtitle: %w", ErrCorrupt, err)
 	}
 	for i := range ir.Attempts {
 		d.Attempts = append(d.Attempts, ir.Attempts[i].download())
@@ -468,7 +467,7 @@ func (s *Store) Baseline(ctx context.Context, inst InstanceID, name string) (tim
 	}
 	c, err := timing.DecodeCues(row.Cues)
 	if err != nil {
-		return timing.Cues{}, false, fmt.Errorf("%w: baseline of %q: %w", ErrCorrupt, name, err)
+		return timing.Cues{}, false, errtext.Errorf("%w: baseline of the subtitle: %w", ErrCorrupt, err)
 	}
 	return c, true, nil
 }
@@ -480,7 +479,7 @@ func (s *Store) checkUnpinned(r *bolttable.ReadTx, id InstanceID) error {
 		return err
 	}
 	if pinned {
-		return fmt.Errorf("%w: instance %d", errPinned, id)
+		return errtext.Errorf("%w: instance %d", errPinned, id)
 	}
 	return nil
 }
@@ -498,7 +497,7 @@ func (s *Store) pinned(r *bolttable.ReadTx, id InstanceID) (bool, error) {
 // Generation, which End sets; a Timing Validate refuses is refused.
 func fileRowOf(rec *FileRecord) (fileRow, error) {
 	if err := timing.Validate(rec.Timing); err != nil {
-		return fileRow{}, fmt.Errorf("statedb: record %q: %w", rec.Name, err)
+		return fileRow{}, errtext.Errorf("statedb: record the subtitle of instance %d: %w", rec.Inst, err)
 	}
 	row := fileRow{
 		Tag: rowTag{t: rec.Tag}, Timing: timing.AppendTiming(nil, rec.Timing), Ordinal: rec.Ordinal, Flags: flagsByte(rec.Flags), Locked: rec.Locked,
@@ -513,7 +512,7 @@ func fileRowOf(rec *FileRecord) (fileRow, error) {
 func (r *fileRow) record(fk fileKey) (FileRecord, error) {
 	t, err := timing.DecodeTiming(r.Timing)
 	if err != nil {
-		return FileRecord{}, fmt.Errorf("%w: record %q of instance %d: %w", ErrCorrupt, fk.Name, fk.Inst, err)
+		return FileRecord{}, errtext.Errorf("%w: a subtitle record of instance %d: %w", ErrCorrupt, fk.Inst, err)
 	}
 	rec := FileRecord{
 		Timing: t, Name: fk.Name, Tag: r.Tag.t, Ordinal: r.Ordinal, Inst: fk.Inst, Generation: r.Generation, Flags: flagsOf(r.Flags), Locked: r.Locked,

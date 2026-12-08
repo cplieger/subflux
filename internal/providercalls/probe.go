@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -80,7 +81,7 @@ func (f *Funnel) probePassed(ctx context.Context, p *providerState, credential s
 		}
 		if match {
 			if err := f.db.DeleteCredentialDisable(ctx, string(p.id)); err != nil {
-				slog.Error("provider credential record delete failed", "provider", p.id, "err", err)
+				slog.Error("provider credential record delete failed", "provider", p.id, "err", errtext.Line(err))
 				return false, err
 			}
 			p.setDisabled(nil, "")

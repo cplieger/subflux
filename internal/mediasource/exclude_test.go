@@ -234,7 +234,7 @@ func TestUnservedTags(t *testing.T) {
 				continue
 			}
 			ue, ok := errors.AsType[*mediasource.UnservedSettingError](se)
-			if se.Cause != mediasource.Unsupported || !ok || ue.Text != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
+			if se.Cause != mediasource.Unsupported || !ok || ue.Text.String() != "src, Script no longer lists tags, so the excluded tags cannot be applied" {
 				t.Errorf("%s: Unserved = %v, want Unsupported naming the exclude list", name, se)
 			}
 		}

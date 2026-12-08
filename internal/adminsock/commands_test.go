@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -288,11 +289,11 @@ func TestServerStorePassesFlags(t *testing.T) {
 }
 
 func TestServerRefusals(t *testing.T) {
-	t.Run("an unknown user is a JSON not_found error", func(t *testing.T) {
-		path, _ := served(t, &fakes{err: account.ErrNotFound})
+	t.Run("an unknown user is a JSON not_found error in the sentinel's words", func(t *testing.T) {
+		path, _ := served(t, &fakes{err: fmt.Errorf("store MARKER: %w", account.ErrNotFound)})
 		_, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "nobody"})
-		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message == "" {
-			t.Errorf("Call: %v, want a not_found Error", err)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message != account.ErrNotFound.Error() {
+			t.Errorf("Call: %v, want a not_found Error with %q and no wrapping text", err, account.ErrNotFound)
 		}
 	})
 	for _, c := range []struct {
@@ -324,7 +325,7 @@ func TestServerRefusals(t *testing.T) {
 		}
 	})
 	t.Run("a backend failure is internal and logged", func(t *testing.T) {
-		path, rec := served(t, &fakes{err: errors.New("disk on fire")})
+		path, rec := served(t, &fakes{err: errtext.New("disk on fire")})
 		_, err := Call(t.Context(), path, &Request{Command: SetupToken})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "internal_error" || strings.Contains(e.Message, "disk") {
 			t.Errorf("Call: %v, want an internal Error naming no cause", err)
@@ -341,7 +342,7 @@ func TestServerRefusals(t *testing.T) {
 		}
 	})
 	t.Run("a store refusal is answered with its text", func(t *testing.T) {
-		path, rec := served(t, &fakes{err: errors.New("statedb: inspect: no activation in force")})
+		path, rec := served(t, &fakes{err: errtext.New("statedb: inspect: no activation in force")})
 		_, err := Call(t.Context(), path, &Request{Command: Store, Verify: true})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "inspect_failed" || !strings.Contains(e.Message, "no activation") {
 			t.Errorf("Call: %v, want inspect_failed naming the cause", err)

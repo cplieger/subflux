@@ -102,7 +102,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		url bool
 	}{
 		{"an adapter's Fail quoting its key", func(context.Context, provider.Client) error {
-			return provider.Fail(provider.Auth, "the API refused key "+key)
+			return provider.Fail(provider.Auth, errtext.Say("the API refused key %s", errtext.Own(key)))
 		}, nil, false},
 		{"an adapter's sentence quoting its key", func(context.Context, provider.Client) error {
 			return errtext.New(fmt.Sprintf("decode answer for %s:\nline two", key))
@@ -123,7 +123,10 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 			return err
 		}, func(t *testing.T) context.Context { return providertest.Unresolvable(t.Context(), host) }, true},
 		{"an over-long failure", func(context.Context, provider.Client) error {
-			return provider.Fail(provider.Permanent, strings.Repeat("x", 300)+key)
+			return provider.Fail(provider.Permanent, errtext.Say("%s", errtext.Own(strings.Repeat("x", 300)+key)))
+		}, nil, false},
+		{"a failure whose key straddles the cut", func(context.Context, provider.Client) error {
+			return errtext.Errorf("%s", errtext.Own(strings.Repeat("x", 240)+key))
 		}, nil, false},
 	}
 	for _, tc := range cases {
@@ -149,14 +152,14 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 					if strings.Contains(f.Error(), key) || strings.Contains(f.Error(), key[:12]) || strings.Contains(f.Error(), linkToken) {
 						t.Errorf("failure keeps the key or the link's token: %q", f.Error())
 					}
-					if len(f.Msg) > 256 || strings.ContainsAny(f.Msg, "\r\n") {
-						t.Errorf("Msg is %d bytes or several lines: %q", len(f.Msg), f.Msg)
+					if len(f.Msg.String()) > 256 || strings.ContainsAny(f.Msg.String(), "\r\n") {
+						t.Errorf("Msg is %d bytes or several lines: %q", len(f.Msg.String()), f.Msg.String())
 					}
 					switch {
-					case tc.url && strings.Contains(f.Msg, "https://"):
-						t.Errorf("Msg %q keeps the request's URL", f.Msg)
-					case !tc.url && !strings.Contains(f.Msg, "[redacted]") && !strings.HasSuffix(tc.name, "over-long failure"):
-						t.Errorf("Msg %q carries no redaction mark", f.Msg)
+					case tc.url && strings.Contains(f.Msg.String(), "https://"):
+						t.Errorf("Msg %q keeps the request's URL", f.Msg.String())
+					case !tc.url && !strings.Contains(f.Msg.String(), "[redacted]") && !strings.HasSuffix(tc.name, "over-long failure"):
+						t.Errorf("Msg %q carries no redaction mark", f.Msg.String())
 					}
 				}
 			})
@@ -188,11 +191,11 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 func TestSkippedPassesThrough(t *testing.T) {
 	t.Run("before any request", func(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
-			return nil, &provider.Skipped{Cause: "no IMDb id for " + key}
+			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id for %s", errtext.Own(key))}
 		}}
 		_, err := providertest.Build(t, entry(s, []string{host}, keyField), "api_key: "+key).Search(t.Context(), provider.Query{})
 		sk, ok := errors.AsType[*provider.Skipped](err)
-		if !ok || strings.Contains(sk.Cause, key) || !strings.HasPrefix(sk.Cause, "no IMDb id for ") {
+		if !ok || strings.Contains(sk.Cause.String(), key) || !strings.HasPrefix(sk.Cause.String(), "no IMDb id for ") {
 			t.Errorf("err %v (%T), want a redacted *Skipped", err, err)
 		}
 	})
@@ -202,7 +205,7 @@ func TestSkippedPassesThrough(t *testing.T) {
 			if _, err := get(t, ctx, c, "https://"+host+"/"); err != nil {
 				return nil, err
 			}
-			return nil, &provider.Skipped{Cause: "no IMDb id"}
+			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 		}}
 		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Permanent {
@@ -215,7 +218,7 @@ func TestSkippedPassesThrough(t *testing.T) {
 			if _, err := get(t, provider.Detached(ctx), c, "https://"+host+"/"); err != nil {
 				return nil, err
 			}
-			return nil, &provider.Skipped{Cause: "no IMDb id"}
+			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 		}}
 		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
 		if _, ok := errors.AsType[*provider.Skipped](err); !ok {
@@ -306,14 +309,14 @@ func TestBuild(t *testing.T) {
 		if _, ok := providertest.Build(t, e, "api_key: x").(provider.Tester); ok {
 			t.Error("a scripted adapter without Test is a Tester")
 		}
-		ta := &testerAdapter{err: provider.Fail(provider.Auth, "refused "+key)}
+		ta := &testerAdapter{err: provider.Fail(provider.Auth, errtext.Say("refused %s", errtext.Own(key)))}
 		e := e
 		e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) { return ta, nil }
 		tt, ok := providertest.Build(t, e, "api_key: "+key).(provider.Tester)
 		if !ok {
 			t.Fatal("a Tester adapter lost Test")
 		}
-		if f := failure(t, tt.Test(t.Context())); f.Kind != provider.Auth || strings.Contains(f.Msg, key) {
+		if f := failure(t, tt.Test(t.Context())); f.Kind != provider.Auth || strings.Contains(f.Msg.String(), key) {
 			t.Errorf("Test: %+v", f)
 		}
 	})

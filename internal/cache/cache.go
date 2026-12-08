@@ -9,12 +9,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 const (
@@ -54,11 +54,11 @@ type flight[T any] struct {
 }
 
 // errClosed answers GetOrFetch after Close.
-var errClosed = errors.New("cache: closed")
+var errClosed = errtext.New("cache: closed")
 
 // errFetchExited answers the waiters of a fn that ended its goroutine
 // (runtime.Goexit) without returning.
-var errFetchExited = errors.New("cache: the fetch exited without returning")
+var errFetchExited = errtext.New("cache: the fetch exited without returning")
 
 // panicError is what every waiting caller re-panics with: slogx.PanicAttrs
 // of fn's panic value, its type and the fetch goroutine's position-only

@@ -71,8 +71,11 @@ type BackoffError struct {
 	Provider provider.ProviderID
 }
 
-func (e *BackoffError) Error() string {
-	return fmt.Sprintf("providercalls: %s backs off until %s", e.Provider, e.Until.UTC().Format(time.RFC3339))
+func (e *BackoffError) Error() string { return e.Said().String() }
+
+// Said names the provider by its registry id.
+func (e *BackoffError) Said() errtext.Said {
+	return errtext.Say("providercalls: %s backs off until %s", errtext.Own(string(e.Provider)), errtext.Own(e.Until.UTC().Format(time.RFC3339)))
 }
 
 // credentialHasher fingerprints a credential for its disable record and

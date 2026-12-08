@@ -3,10 +3,10 @@ package seriesorder
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -30,12 +30,12 @@ const (
 
 // errHung is the fetch failure of a Join whose budget passed, and of every
 // Join hungFor after it, which asks SkyHook nothing.
-var errHung = fmt.Errorf("SkyHook (skyhook.sonarr.tv) did not answer within %d seconds; it is asked again %d minutes later",
+var errHung = errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer within %d seconds; it is asked again %d minutes later",
 	joinBudget/time.Second, hungFor/time.Minute)
 
 // outOfTimeReason is the reason of a Join whose ctx's deadline passed in the
 // root's read: answering own places then would drop the stored readings.
-const outOfTimeReason = "SkyHook (skyhook.sonarr.tv) was not asked, since the scan ran out of time reading the root; it is asked again at the next pass"
+var outOfTimeReason = errtext.Say("SkyHook (skyhook.sonarr.tv) was not asked, since the scan ran out of time reading the root; it is asked again at the next pass")
 
 // rootState is what the service remembers of one source's root between
 // Joins; a restart loses it, which costs such a root one more fetch.
@@ -158,7 +158,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
 				s.log.Warn("SkyHook did not answer a series' titles; they are asked again in an hour",
-					"source", q.Source, "root", q.Root.ID, "series", q.TVDB, "language", lang, "err", err)
+					"source", q.Source, "root", q.Root.ID, "series", q.TVDB, "language", lang, "err", errtext.Line(err))
 			}
 		})
 		return nil
@@ -240,7 +240,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
 		s.log.Warn("some episodes have no aired place in SkyHook's lists and stay unidentified",
-			"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.ID, "episodes", unplaced)
+			"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "episodes", unplaced)
 	}
 	return joined, ev, nil
 }
@@ -250,25 +250,24 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fetchErr error) error {
 	switch {
 	case errors.Is(fetchErr, errHung):
-		return &unavailableError{reason: errHung.Error(), cause: fetchErr}
+		return &unavailableError{reason: errtext.Say("%w", errHung), cause: fetchErr}
 	case fetchErr != nil:
-		return &unavailableError{reason: fetchErr.Error(), cause: fetchErr}
+		return &unavailableError{reason: errtext.Say("%w", fetchErr), cause: fetchErr}
 	}
 	var newest *mediasource.SeriesEvidence
 	if n := len(cands); n > 0 {
 		newest = &cands[n-1]
 	}
 	n := l.disagreeing(newest)
-	verb := "episodes are"
+	reason := errtext.Say("%d episodes are listed otherwise than SkyHook (skyhook.sonarr.tv) lists them; a refresh of the series in Sonarr brings them into step", n)
 	if n == 1 {
-		verb = "episode is"
+		reason = errtext.Say("1 episode is listed otherwise than SkyHook (skyhook.sonarr.tv) lists it; a refresh of the series in Sonarr brings it into step")
 	}
-	reason := fmt.Sprintf("%d %s listed otherwise than SkyHook (skyhook.sonarr.tv) lists them; a refresh of the series in Sonarr brings them into step", n, verb)
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
 			s.log.Warn("a series is listed otherwise than SkyHook lists it, so its aired order cannot be read",
-				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.ID, "episodes", n)
+				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "episodes", n)
 		}
 	})
 	return &unavailableError{reason: reason}
@@ -294,16 +293,14 @@ func (s *Service) prune(id rootID, keep []mediasource.SeriesEvidence) {
 }
 
 // unavailableError wraps mediasource.ErrAiredOrderUnavailable; its text is
-// the reason alone, an errtext.Sentence the Set prefixes with the series'
-// title.
+// the reason alone, an errtext.Sentence.
 type unavailableError struct {
 	cause  error
-	reason string
+	reason errtext.Said
 }
 
-func (e *unavailableError) Error() string { return e.reason }
-
-func (*unavailableError) OwnSentence() {}
+func (e *unavailableError) Error() string      { return e.reason.String() }
+func (e *unavailableError) Said() errtext.Said { return e.reason }
 
 func (e *unavailableError) Unwrap() []error {
 	if e.cause == nil {

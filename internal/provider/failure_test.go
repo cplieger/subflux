@@ -99,7 +99,7 @@ func TestFailureTable(t *testing.T) {
 			w.WriteHeader(http.StatusFound)
 		})
 		f := failure(t, answerOnce(t, t.Context(), h, nil))
-		if f.Msg != "the redirect's Location header does not parse" || strings.Contains(f.Error(), token) {
+		if f.Msg.String() != "the redirect's Location header does not parse" || strings.Contains(f.Error(), token) {
 			t.Errorf("%+v, want the fixed sentence alone", f)
 		}
 	})
@@ -128,12 +128,12 @@ func TestQuirkFirst(t *testing.T) {
 		quirk := func(r *http.Response, b []byte) error {
 			seen = len(b)
 			if r.StatusCode == http.StatusLocked {
-				return provider.Fail(provider.RateLimited, "locked")
+				return provider.Fail(provider.RateLimited, errtext.Say("locked"))
 			}
 			return nil
 		}
 		f := failure(t, answerOnce(t, t.Context(), h, quirk))
-		if f.Kind != provider.RateLimited || f.Status != http.StatusLocked || f.Host != host || f.Msg != "locked" {
+		if f.Kind != provider.RateLimited || f.Status != http.StatusLocked || f.Host != host || f.Msg.String() != "locked" {
 			t.Errorf("%+v, want the quirk's RateLimited with status and host filled", f)
 		}
 		if seen != 4<<10 {
@@ -148,7 +148,7 @@ func TestQuirkFirst(t *testing.T) {
 	})
 	t.Run("a quirk's sentence is Permanent", func(t *testing.T) {
 		f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errtext.New("odd answer") }))
-		if f.Kind != provider.Permanent || f.Msg != "odd answer" || f.Status != http.StatusLocked {
+		if f.Kind != provider.Permanent || f.Msg.String() != "odd answer" || f.Status != http.StatusLocked {
 			t.Errorf("%+v, want Permanent odd answer", f)
 		}
 	})
@@ -193,11 +193,11 @@ func TestFailureKindNames(t *testing.T) {
 			t.Errorf("%d.String() = %q, want %q", k, k.String(), s)
 		}
 	}
-	f := &provider.Failure{Kind: provider.NotFound, Host: host, Status: 404, Msg: "Not Found"}
+	f := &provider.Failure{Kind: provider.NotFound, Host: host, Status: 404, Msg: errtext.Say("Not Found")}
 	if got := f.Error(); got != "not_found "+host+" status 404: Not Found" {
 		t.Errorf("Error() = %q", got)
 	}
-	if got := provider.Fail(provider.Permanent, "x").Error(); got != "permanent: x" {
+	if got := provider.Fail(provider.Permanent, errtext.Say("x")).Error(); got != "permanent: x" {
 		t.Errorf("Fail Error() = %q", got)
 	}
 }
@@ -207,7 +207,7 @@ func TestFailureKindNames(t *testing.T) {
 func TestQuirkAndTransportTextIsErrtext(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusLocked) })
 	f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errors.New("MARKER") }))
-	if f.Kind != provider.Permanent || strings.Contains(f.Msg, "MARKER") {
+	if f.Kind != provider.Permanent || strings.Contains(f.Msg.String(), "MARKER") {
 		t.Errorf("%+v, want Permanent naming no quirk text", f)
 	}
 }

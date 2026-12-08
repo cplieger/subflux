@@ -3,9 +3,9 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -33,16 +33,16 @@ func (e *Engine) deferRow(ctx context.Context, w statedb.Work, cause error) erro
 	first, deferred, err := e.deps.Store.DeferWork(ctx, w, now.Add(rescheduleAfter))
 	switch {
 	case err != nil:
-		return fmt.Errorf("search: defer instance %d's work: %w", w.Inst, err)
+		return errtext.Errorf("search: defer instance %d's work: %w", w.Inst, err)
 	case !deferred:
 		return nil
 	case now.Sub(first) < rescheduleFor:
-		e.log.Info("search: run deferred", "instance", w.Inst, "until", now.Add(rescheduleAfter), "cause", cause)
+		e.log.Info("search: run deferred", "instance", w.Inst, "until", now.Add(rescheduleAfter), "cause", errtext.Line(cause))
 		return nil
 	}
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-		return fmt.Errorf("search: acknowledge instance %d's work: %w", w.Inst, err)
+		return errtext.Errorf("search: acknowledge instance %d's work: %w", w.Inst, err)
 	}
-	e.log.Info("search: run given up, deferred since its first deferral", "instance", w.Inst, "first_deferral", first, "cause", cause)
+	e.log.Info("search: run given up, deferred since its first deferral", "instance", w.Inst, "first_deferral", first, "cause", errtext.Line(cause))
 	return nil
 }

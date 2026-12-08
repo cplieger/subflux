@@ -267,9 +267,8 @@ func TestAudioTracksFromList(t *testing.T) {
 func TestRootLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for publicURL, want := range map[string]string{
-			"":                                 base + "/movie/8392",
-			"https://movies.example":           "https://movies.example/movie/8392",
-			"https://user:pass@movies.example": "https://movies.example/movie/8392",
+			"":                       base + "/movie/8392",
+			"https://movies.example": "https://movies.example/movie/8392",
 		} {
 			r, _, ok, err := first(adapter(t, arrtest.Load(t, dir), publicURL)).Root(t.Context(), ref(totoro))
 			if err != nil || !ok || r.Link != want {

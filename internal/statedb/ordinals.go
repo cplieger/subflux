@@ -2,11 +2,10 @@ package statedb
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // ReserveOrdinal returns the next ordinal of k's numbered files: above
@@ -16,7 +15,7 @@ import (
 // math.MaxInt is returned every later call for k is refused, across restarts.
 func (s *Store) ReserveOrdinal(ctx context.Context, k OrdinalKey, highestOnDisk int) (int, error) {
 	if highestOnDisk < 0 {
-		return 0, fmt.Errorf("statedb: highest ordinal on disk %d is negative", highestOnDisk)
+		return 0, errtext.Errorf("statedb: highest ordinal on disk %d is negative", highestOnDisk)
 	}
 	var n uint64
 	err := s.write(ctx, "reserve ordinal", s.db.Update, func(tx *bolttable.Tx) error {
@@ -26,7 +25,7 @@ func (s *Store) ReserveOrdinal(ctx context.Context, k OrdinalKey, highestOnDisk 
 			return err
 		}
 		if !known {
-			return fmt.Errorf("statedb: reserve ordinal: instance %d is unknown", k.Inst)
+			return errtext.Errorf("statedb: reserve ordinal: instance %d is unknown", k.Inst)
 		}
 		row, _, err := s.t.ordinals.Get(r, k)
 		if err != nil {
@@ -44,4 +43,4 @@ func (s *Store) ReserveOrdinal(ctx context.Context, k OrdinalKey, highestOnDisk 
 	return int(n), nil
 }
 
-var errOrdinalsExhausted = errors.New("statedb: no ordinal is left below math.MaxInt")
+var errOrdinalsExhausted = errtext.New("statedb: no ordinal is left below math.MaxInt")

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/subtitleext"
@@ -105,12 +105,12 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 	l := &listing{b: b, inst: inst, dirRel: filepath.Dir(b.rel), stem: subtitlefile.Stem(filepath.Base(b.rel))}
 	dir, err := w.fs.OpenDir(b.h.root, l.dirRel)
 	if err != nil {
-		return nil, fmt.Errorf("mediawrite: open video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: open video directory of instance %d: %w", inst, err)
 	}
 	l.dir = dir
 	if l.entries, err = w.fs.ReadDir(dir); err != nil {
 		_ = dir.Close()
-		return nil, fmt.Errorf("mediawrite: read video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: read video directory of instance %d: %w", inst, err)
 	}
 	video := filepath.Base(b.rel)
 	held := false
@@ -122,7 +122,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 	}
 	if !held {
 		_ = dir.Close()
-		return nil, fmt.Errorf("mediawrite: video of instance %d is gone from its directory: %w", inst, fs.ErrNotExist)
+		return nil, errtext.Errorf("mediawrite: video of instance %d is gone from its directory: %w", inst, fs.ErrNotExist)
 	}
 	recs, err := w.store.Files(ctx, inst)
 	if err == nil {
@@ -130,7 +130,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 	}
 	if err != nil {
 		_ = dir.Close()
-		return nil, fmt.Errorf("mediawrite: read records of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("mediawrite: read records of instance %d: %w", inst, err)
 	}
 	l.records = make(map[string]*statedb.FileRecord, len(recs))
 	for i := range recs {
@@ -276,7 +276,7 @@ func (l *listing) recordState(w *Writer, name string, info fs.FileInfo, rec *sta
 		return recordGone, sum, false
 	}
 	w.log.Warn("mediawrite: a managed subtitle could not be read; its record stays",
-		"instance", l.inst, "err", err)
+		"instance", l.inst, "err", errtext.Line(err))
 	return recordUnread, sum, false
 }
 
@@ -295,7 +295,7 @@ func (l *listing) expect(w *Writer, f *Found, info fs.FileInfo, sum [32]byte, ha
 		return false
 	case !errors.Is(err, errTooLarge):
 		w.log.Warn("mediawrite: a subtitle could not be read; it is listed with no expectation",
-			"instance", l.inst, "err", err)
+			"instance", l.inst, "err", errtext.Line(err))
 	}
 	return true
 }
@@ -323,7 +323,7 @@ func (l *listing) hash(w *Writer, name string, info fs.FileInfo) ([32]byte, erro
 
 // errTooLarge is a file past maxSubtitleBytes, whose bytes no expectation
 // or intent can name.
-var errTooLarge = errors.New("mediawrite: the subtitle is over 16 MiB")
+var errTooLarge = errtext.New("mediawrite: the subtitle is over 16 MiB")
 
 // hashFile reads at most maxSubtitleBytes of the regular file at name,
 // refusing a symlink, and returns its hash with the stat of what it read;
@@ -340,7 +340,7 @@ func (w *Writer) hashFile(dir *os.Root, name string) ([32]byte, fs.FileInfo, err
 	case err != nil:
 		return [32]byte{}, nil, err
 	case n > maxSubtitleBytes:
-		return [32]byte{}, nil, fmt.Errorf("%q: %w", name, errTooLarge)
+		return [32]byte{}, nil, errtext.Errorf("the subtitle: %w", errTooLarge)
 	}
 	return [32]byte(h.Sum(nil)), info, nil
 }
@@ -394,12 +394,12 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
 		if err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256); err != nil {
-			return fmt.Errorf("mediawrite: reconcile %q of instance %d: %w", rec.Name, inst, err)
+			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", inst, err)
 		}
 		if err := w.fs.End(ctx, statedb.Delete, inst, rec.Name, true); err != nil {
-			return fmt.Errorf("mediawrite: reconcile %q of instance %d: %w", rec.Name, inst, err)
+			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", inst, err)
 		}
-		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", inst, "name", rec.Name)
+		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", inst)
 	}
 	return nil
 }

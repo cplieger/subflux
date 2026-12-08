@@ -64,6 +64,7 @@ func TestNestedMountDownAtRecovery(t *testing.T) {
 	t.Parallel()
 	season := filepath.Join("Show", "Season 1")
 	l := newLibIn(t, season, "E01.mkv", "E02.mkv")
+	l.roots.setOrigins(l.root, "sonarr path mapping 1")
 	kept := landRecord(t, l.store, l.insts[1], l.keys[1], l.path("E02.en.srt"), srtOf("kept"))
 	l.start(nil)
 	crashDeliver(t, l, "published")
@@ -89,8 +90,8 @@ func TestNestedMountDownAtRecovery(t *testing.T) {
 		t.Fatalf("%d intents while the mount is down, want both kept", n)
 	}
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-	if text, _ := l.pendingAlert(); !strings.Contains(text, "2 under "+l.root) {
-		t.Errorf("pending_writes = %q, want the count and the root", text)
+	if text, _ := l.pendingAlert(); !strings.Contains(text, "2 under media root "+mediawrite.RootID(l.root)+" (sonarr path mapping 1)") {
+		t.Errorf("pending_writes = %q, want the count and the root with its origin", text)
 	}
 	if _, found := l.record(l.insts[1], "E02.en.srt"); !found {
 		t.Error("the pending delete settled landed while its file exists")
@@ -301,7 +302,7 @@ func TestRootUnmountedDuringDeliver(t *testing.T) {
 	if n := pendingCount(t, l.store); n != 1 {
 		t.Fatalf("%d intents while the root is unmounted, want 1", n)
 	}
-	if _, on := l.alerts.text(status.MediaRootAlert(l.root)); !on {
+	if _, on := l.alerts.text(status.MediaRootAlert(mediawrite.RootID(l.root))); !on {
 		t.Error("no media_root alert for the unmounted root")
 	}
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
@@ -442,7 +443,7 @@ func TestPendingWritesAlert(t *testing.T) {
 
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
 	text, _ := l.pendingAlert()
-	if !strings.Contains(text, "2 subtitle writes") || !strings.Contains(text, "2 under "+l.root) || strings.Contains(text, other) {
+	if !strings.Contains(text, "2 subtitle writes") || !strings.Contains(text, "2 under media root "+mediawrite.RootID(l.root)) || strings.Contains(text, other) {
 		t.Errorf("pending_writes = %q, want two writes under %s only", text, l.root)
 	}
 
@@ -544,7 +545,7 @@ func TestAlertHoldsUntilTheOwningRootRecovers(t *testing.T) {
 	}
 	text, on := l.pendingAlert()
 	close(release)
-	if !on || !strings.HasPrefix(text, "1 subtitle writes") || !strings.Contains(text, "1 under "+l.root) {
+	if !on || !strings.HasPrefix(text, "1 subtitle writes") || !strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root)) {
 		t.Errorf("pending_writes = %q (on %v) while the root's recovery has not run, want the write counted under its root", text, on)
 	}
 	eventually(t, "the alert to clear", func() bool { _, on := l.pendingAlert(); return !on })
@@ -576,7 +577,7 @@ func TestAlertHoldsWhenTheInstanceTurnsUnreadable(t *testing.T) {
 	})
 	eventually(t, "the write counted under its root", func() bool {
 		text, on := l.pendingAlert()
-		return on && strings.Contains(text, "1 under "+l.root)
+		return on && strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root))
 	})
 
 	instDown.Store(true)
@@ -630,7 +631,7 @@ func TestCountKeepsAnIntentKeptAfterItsRead(t *testing.T) {
 	close(release)
 	eventually(t, "the delete counted under its root", func() bool {
 		text, on := l.pendingAlert()
-		return on && strings.Contains(text, "1 under "+l.root)
+		return on && strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root))
 	})
 }
 
@@ -787,13 +788,15 @@ func TestRunWaitsOnRecoveryOutstanding(t *testing.T) {
 }
 
 // TestRecoveryLogNamesNoRootPath pins that a failed recovery read is logged
-// without its root's path.
+// naming its root by id and origin, without its path.
 func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	a := filepath.Join(t.TempDir(), "MARKER")
 	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
 	store := openStore(t)
 	log, rec := capture.New()
-	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Logger: log}, nil)
+	roots := rootsOf(a)
+	roots.setOrigins(a, "radarr root folder")
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: roots, Logger: log}, nil)
 	run(t, w)
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
@@ -803,6 +806,9 @@ func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	}
 	if !rec.HasAttr("reading the pending writes for recovery failed", "root", mediawrite.RootID(a)) {
 		t.Fatalf("logged %q, want the failed recovery read naming root %s", logText(rec), mediawrite.RootID(a))
+	}
+	if !rec.HasAttr("reading the pending writes for recovery failed", "origin", "radarr root folder") {
+		t.Errorf("logged %q, want the failed recovery read naming the root's origin", logText(rec))
 	}
 	if text := logText(rec); strings.Contains(text, "MARKER") {
 		t.Errorf("logs %q, want no root path", text)

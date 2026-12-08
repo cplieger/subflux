@@ -29,7 +29,7 @@ type item struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.External.IMDb == 0 {
-		return nil, &provider.Skipped{Cause: "no IMDb id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 	}
 	resp, err := a.get(ctx, fmt.Sprintf("%s/search/imdbid/tt%07d", apiURL, q.External.IMDb))
 	if err != nil {
@@ -42,7 +42,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, "decode Subs.ro answer: "+errtext.Line(err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("decode Subs.ro answer: %w", err))
 	}
 	return candidates(r.Items, q.Langs, q.Titles), nil
 }

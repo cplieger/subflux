@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -253,7 +254,7 @@ func TestAllAttemptsRefusedNotesDifferentCut(t *testing.T) {
 func TestNothingRankedNotesSkip(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil).answer(nil, cand(1, "en")).
-			serve("ref-en-01", provider.Fail(provider.Transient, "busy"), nil)
+			serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("busy")), nil)
 		inst := r.seed(show, nil, ep1)[0]
 		k := keyOf(t, show, ep1)
 		r.mustRun(inst, statedb.Item)
@@ -333,7 +334,7 @@ func TestDeliveredAttemptKeyedByCandidate(t *testing.T) {
 
 func TestFetchGoneRemembered(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.NotFound, "gone"), nil)
+		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
 		inst := r.seed(show, nil, ep1)[0]
 		r.mustRun(inst, statedb.Scan)
 		r.mustRun(inst, statedb.Item)
@@ -348,7 +349,7 @@ func TestFetchGoneRemembered(t *testing.T) {
 
 func TestFetchTransientRetried(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.Transient, "status 503"), nil)
+		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("status 503")), nil)
 		inst := r.seed(show, nil, ep1)[0]
 		r.mustRun(inst, statedb.Scan)
 		r.mustRun(inst, statedb.Scan)
@@ -421,7 +422,7 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 	}
 	fail := func(k provider.FailureKind) func(*scripted) {
 		return func(s *scripted) {
-			s.serve("ref-en-01", &provider.Failure{Kind: k, Msg: "scripted", RetryAfter: time.Minute}, nil)
+			s.serve("ref-en-01", &provider.Failure{Kind: k, Msg: errtext.Say("scripted"), RetryAfter: time.Minute}, nil)
 		}
 	}
 	served := func(body []byte) func(*scripted) {
@@ -647,7 +648,7 @@ func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
 func TestRefusedCallWritesNoRow(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a1")), cand(1, "en", withRef("a2")), cand(1, "en", withRef("a3"))).
-			serve("a1", &provider.Failure{Kind: provider.RateLimited, Msg: "slow down", RetryAfter: time.Hour}, nil).
+			serve("a1", &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour}, nil).
 			serve("a2", nil, srtBytes).serve("a3", nil, srtBytes)
 		q := r.provider("q", "en").answer(nil, cand(1, "en", withRef("b1")), cand(1, "en", withRef("b2"))).
 			serve("b1", nil, srtBytes).serve("b2", nil, srtBytes)
@@ -888,7 +889,7 @@ func TestAttemptLogsNoReleaseName(t *testing.T) {
 	named := func(c *provider.Candidate) { c.Release = stem(1) + "." + marker }
 	for name, arrange := range map[string]func(*rig, *scripted){
 		"fetch failed": func(_ *rig, p *scripted) {
-			p.serve("ref-en-01", &provider.Failure{Kind: provider.Transient, Msg: "scripted"}, nil)
+			p.serve("ref-en-01", &provider.Failure{Kind: provider.Transient, Msg: errtext.Say("scripted")}, nil)
 		},
 		"refused": func(r *rig, p *scripted) { p.serve("ref-en-01", nil, srtBytes); r.script(refusedCut) },
 		"delivered": func(r *rig, p *scripted) {

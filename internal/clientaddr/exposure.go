@@ -1,7 +1,6 @@
 package clientaddr
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Reason is why a public client's request counts as exposure.
@@ -34,7 +34,7 @@ func (r Reason) MarshalText() ([]byte, error) {
 	case NoTrustedProxies:
 		return []byte("no_trusted_proxies"), nil
 	}
-	return nil, fmt.Errorf("clientaddr: unknown exposure reason %d", uint8(r))
+	return nil, errtext.Errorf("clientaddr: unknown exposure reason %d", uint8(r))
 }
 
 // UnmarshalText reads MarshalText's spellings and refuses every other text.
@@ -45,7 +45,7 @@ func (r *Reason) UnmarshalText(b []byte) error {
 	case "no_trusted_proxies":
 		*r = NoTrustedProxies
 	default:
-		return fmt.Errorf("clientaddr: unknown exposure reason %q", b)
+		return errtext.Errorf("clientaddr: an exposure reason of %d bytes is none known", len(b))
 	}
 	return nil
 }

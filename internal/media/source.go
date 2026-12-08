@@ -1,6 +1,6 @@
 package media
 
-import "errors"
+import "github.com/cplieger/subflux/internal/errtext"
 
 // SourceID names one configured media source: 1 to 32 bytes of [a-z0-9-].
 type SourceID string
@@ -9,7 +9,7 @@ const maxSourceID = 32
 
 // errSourceID is the one refusal of a source id, worded as the field error the
 // sources section reports at an entry's id.
-var errSourceID = errors.New("must be 1 to 32 characters of a-z, 0-9 and -, such as sonarr-4k")
+var errSourceID = errtext.New("must be 1 to 32 characters of a-z, 0-9 and -, such as sonarr-4k")
 
 // MarshalText refuses an id outside [a-z0-9-]{1,32}, so no id is written that
 // UnmarshalText would refuse.

@@ -2,10 +2,9 @@ package syncsched
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
@@ -36,9 +35,9 @@ type ResyncRequest struct {
 func (a *Aligner) Resync(ctx context.Context, req ResyncRequest) (status.Job, error) {
 	switch {
 	case len(req.Files) == 0:
-		return status.Job{}, errors.New("syncsched: Resync over no file")
+		return status.Job{}, errtext.New("syncsched: Resync over no file")
 	case len(req.Files) > MaxBatch:
-		return status.Job{}, fmt.Errorf("%w: %d files, at most %d", ErrBatchTooLarge, len(req.Files), MaxBatch)
+		return status.Job{}, errtext.Errorf("%w: %d files, at most %d", ErrBatchTooLarge, len(req.Files), MaxBatch)
 	}
 	if err := validMethod(req.Method); err != nil {
 		return status.Job{}, err

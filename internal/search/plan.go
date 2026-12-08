@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/episodematch"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -71,7 +71,8 @@ type noResultKey struct {
 // want is one pair the run searches for: missing, or upgradable over cur.
 type want struct {
 	cur *standing
-	// lastRefusal is why an earlier run of the pair delivered nothing.
+	// lastRefusal is why an earlier run of the pair delivered nothing, a
+	// spelling storedRefusal admits.
 	lastRefusal string
 	pair
 	// anyUntried: over an Unverified file any untried candidate qualifies.
@@ -126,7 +127,7 @@ func (e *Engine) picks(r *run, offers []*offer) []pick {
 
 // errInstanceGone is plan's answer for an instance the store no longer
 // holds, or one with no item left: the run acknowledges its row.
-var errInstanceGone = errors.New("search: instance gone")
+var errInstanceGone = errtext.New("search: instance gone")
 
 // plan reads the work row's instance and plans its run: errInstanceGone
 // when the instance is gone or has no item, nil when it plans nothing for
@@ -135,7 +136,7 @@ var errInstanceGone = errors.New("search: instance gone")
 func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	inst, found, err := e.deps.Store.Instance(ctx, w.Inst)
 	if err != nil {
-		return nil, fmt.Errorf("search: read instance %d: %w", w.Inst, err)
+		return nil, errtext.Errorf("search: read instance %d: %w", w.Inst, err)
 	}
 	if !found || len(inst.Items) == 0 {
 		return nil, errInstanceGone
@@ -192,7 +193,7 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	}
 	ev, found, err := e.deps.Evidence.Evidence(ctx, r.inst.Source, r.root.Native)
 	if err != nil {
-		return fmt.Errorf("search: read the series evidence of instance %d: %w", r.inst.ID, err)
+		return errtext.Errorf("search: read the series evidence of instance %d: %w", r.inst.ID, err)
 	}
 	ser := episodematch.Series{Order: r.root.Order}
 	if found {
@@ -204,7 +205,7 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	for {
 		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
 		if err != nil {
-			return fmt.Errorf("search: read the items of instance %d's root: %w", r.inst.ID, err)
+			return errtext.Errorf("search: read the items of instance %d's root: %w", r.inst.ID, err)
 		}
 		for i := range rows {
 			at[rows[i].Key] = len(ser.Items)
@@ -249,7 +250,7 @@ func (e *Engine) unopened(inst *statedb.Instance, err error) error {
 	case errors.Is(err, mediawrite.ErrInvalidRef):
 		return nil
 	}
-	e.log.Warn("search: video cannot be opened", "instance", inst.ID, "err", err)
+	e.log.Warn("search: video cannot be opened", "instance", inst.ID, "err", errtext.Line(err))
 	return nil
 }
 
@@ -259,10 +260,10 @@ func (e *Engine) probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 	if err == nil {
 		return p, nil
 	}
-	e.log.Warn("search: probe failed, planning with what is stored", "instance", inst, "err", err)
+	e.log.Warn("search: probe failed, planning with what is stored", "instance", inst, "err", errtext.Line(err))
 	p, _, err = e.deps.Store.Embedded(ctx, inst)
 	if err != nil {
-		return statedb.VideoProbe{}, fmt.Errorf("search: read instance %d's probe: %w", inst, err)
+		return statedb.VideoProbe{}, errtext.Errorf("search: read instance %d's probe: %w", inst, err)
 	}
 	return p, nil
 }
@@ -272,7 +273,7 @@ func (e *Engine) probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediawrite.Inventory, error) {
 	inv, err := e.deps.Writer.List(ctx, inst, mediawrite.ListOptions{})
 	if err != nil {
-		return mediawrite.Inventory{}, fmt.Errorf("search: list instance %d: %w", inst, err)
+		return mediawrite.Inventory{}, errtext.Errorf("search: list instance %d: %w", inst, err)
 	}
 	local := []statedb.LocalFile{}
 	for i := range inv.Files {
@@ -281,7 +282,7 @@ func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediaw
 		}
 	}
 	if err := e.deps.Store.PutExternal(ctx, inst, local); err != nil {
-		return mediawrite.Inventory{}, fmt.Errorf("search: store instance %d's local files: %w", inst, err)
+		return mediawrite.Inventory{}, errtext.Errorf("search: store instance %d's local files: %w", inst, err)
 	}
 	return inv, nil
 }
@@ -290,7 +291,7 @@ func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediaw
 func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 	h, err := videoHash(video)
 	if err != nil {
-		e.log.Warn("search: video not hashed", "instance", inst, "err", err)
+		e.log.Warn("search: video not hashed", "instance", inst, "err", errtext.Line(err))
 	}
 	return h
 }
@@ -301,7 +302,7 @@ func (r *run) readItems(ctx context.Context, e *Engine) error {
 	for _, k := range r.inst.Items {
 		item, root, found, err := e.deps.Store.Item(ctx, k)
 		if err != nil {
-			return fmt.Errorf("search: read item %s: %w", k, err)
+			return errtext.Errorf("search: read item %s: %w", errtext.Own(k.String()), err)
 		}
 		if found {
 			r.root = root
@@ -317,7 +318,7 @@ func (r *run) readItems(ctx context.Context, e *Engine) error {
 func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory, probe statedb.VideoProbe) error {
 	records, err := e.deps.Store.Files(ctx, r.inst.ID)
 	if err != nil {
-		return fmt.Errorf("search: read instance %d's files: %w", r.inst.ID, err)
+		return errtext.Errorf("search: read instance %d's files: %w", r.inst.ID, err)
 	}
 	horizon := max(attemptMemory, time.Duration(e.cfg.UpgradeWindowDays)*24*time.Hour)
 	var cov coverage
@@ -325,7 +326,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 		it := &r.items[i]
 		rows, err := e.deps.Store.Coverage(ctx, it.key)
 		if err != nil {
-			return fmt.Errorf("search: read %s's coverage: %w", it.key, err)
+			return errtext.Errorf("search: read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
 		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon); err != nil {
@@ -343,7 +344,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 			continue
 		}
 		if w, ok := r.wantOf(e, p, cov.worst[p], &r.held, noReference); ok {
-			w.lastRefusal = cov.refusal[p]
+			w.lastRefusal = storedRefusal(cov.refusal[p])
 			r.wants = append(r.wants, w)
 		}
 	}

@@ -494,9 +494,8 @@ func TestFilelessEpisodeIsWanted(t *testing.T) {
 func TestRootLink(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for publicURL, want := range map[string]string{
-			"":                             base + "/series/firefly",
-			"https://tv.example":           "https://tv.example/series/firefly",
-			"https://user:pass@tv.example": "https://tv.example/series/firefly",
+			"":                   base + "/series/firefly",
+			"https://tv.example": "https://tv.example/series/firefly",
 		} {
 			a, _ := adapter(t, arrtest.Load(t, v5Dir), publicURL)
 			r, _, ok, err := a.Root(t.Context(), ref(firefly))

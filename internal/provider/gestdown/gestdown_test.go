@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -164,6 +165,30 @@ func TestSearchTakesFirstShowWithEpisode(t *testing.T) {
 				t.Errorf("requests %q, want %q", paths, tc.wantPaths)
 			}
 		})
+	}
+}
+
+// TestMalformedSeasonNamesNoShow: a season answer that is not JSON fails
+// the search with the decoder's position, never the request path, which
+// holds Gestdown's show id.
+func TestMalformedSeasonNamesNoShow(t *testing.T) {
+	const marker = "MARKERa1b2c3d4"
+	ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/shows/external/tvdb/81189":
+			_, _ = w.Write([]byte(`{"shows":[{"id":"` + marker + `"}]}`))
+		case "/shows/" + marker + "/1/en":
+			_, _ = w.Write([]byte(`{"episodes":`))
+		default:
+			http.NotFound(w, r)
+		}
+	}), host)
+	_, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "en"))
+	if err == nil {
+		t.Fatal("a malformed season answer searched clean")
+	}
+	if strings.Contains(err.Error(), marker) || !strings.Contains(err.Error(), "decode Gestdown answer") {
+		t.Errorf("err = %q; want the decode failure without the show id", err)
 	}
 }
 

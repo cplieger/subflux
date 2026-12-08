@@ -3,11 +3,11 @@ package mediawrite
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -22,7 +22,7 @@ func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) er
 	}
 	defer t.release()
 	if strings.EqualFold(filepath.Ext(ref.name), ".sub") {
-		return fmt.Errorf("%w: %q is VobSub, whose .idx would be left behind", timing.ErrFormatUnsupported, ref.name)
+		return errtext.Errorf("%w: the subtitle is VobSub, whose .idx would be left behind", timing.ErrFormatUnsupported)
 	}
 	if err := w.confirm(ctx, t, expect); err != nil {
 		return w.refused(ref.inst, err)
@@ -33,7 +33,7 @@ func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) er
 	}
 	defer s.close()
 	if err := w.store.BeginDelete(ctx, ref.inst, ref.name, t.sum); err != nil {
-		return w.refused(ref.inst, fmt.Errorf("%w of %q: %w", errBegin, ref.name, err))
+		return w.refused(ref.inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")
 	// Past the intent the call runs to a settled outcome, as Deliver does.
@@ -48,11 +48,11 @@ func (w *Writer) remove(ctx context.Context, t *target, s *staged) error {
 	sum, _, err := w.hashFile(t.l.dir, t.name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return w.abandon(ctx, s, "", fmt.Errorf("%w: %q was removed outside subflux", ErrExpectation, t.name))
+		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle was removed outside subflux", ErrExpectation))
 	case err != nil:
-		return w.abandon(ctx, s, "", fmt.Errorf("mediawrite: re-hash %q: %w", t.name, err))
+		return w.abandon(ctx, s, "", errtext.Errorf("mediawrite: re-hash the subtitle: %w", err))
 	case sum != t.sum:
-		return w.abandon(ctx, s, "", fmt.Errorf("%w: %q changed before its removal", ErrExpectation, t.name))
+		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle changed before its removal", ErrExpectation))
 	}
 	if err := w.fs.Remove(t.l.dir, t.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return w.leave(s, w.writeErr(ctx, t.b, err))

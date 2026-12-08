@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -165,36 +166,54 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 }
 
 // errRepairNeedsVerify is a Store request asking for Repair without Verify.
-var errRepairNeedsVerify = errors.New("adminsock: repair needs verify")
+var errRepairNeedsVerify = errtext.New("adminsock: repair needs verify")
 
 // inspectError is the store's refusal of an inspection: a damaged row or no
 // settings in force, which the operator acts on, so its text is answered.
 type inspectError struct{ err error }
 
-func (e *inspectError) Error() string { return e.err.Error() }
-func (e *inspectError) Unwrap() error { return e.err }
+func (e *inspectError) Error() string      { return e.Said().String() }
+func (e *inspectError) Said() errtext.Said { return errtext.Say("%w", e.err) }
+func (e *inspectError) Unwrap() error      { return e.err }
 
 var (
-	errTooLarge  = errors.New("adminsock: the request is over 4 KiB")
-	errMalformed = errors.New("adminsock: the request is not one JSON object of known fields")
+	errTooLarge  = errtext.New("adminsock: the request is over 4 KiB")
+	errMalformed = errtext.New("adminsock: the request is not one JSON object of known fields")
 )
 
-// refusal is how an error is answered with its text, which names no
-// secret, logged at level; any other error is logged and answered as
-// internal.
+// refusal is how an error is answered, logged at level; any other error is
+// logged and answered as internal. match reports whether it matches and the
+// message it answers: the matched sentinel's or typed error's own text,
+// which subflux or access builds from constants and closed reasons, never
+// the text of err's chain.
 type refusal struct {
-	is     func(error) bool
+	match  func(error) (string, bool)
 	code   string
 	status int
 	level  slog.Level
 }
 
-func sentinel(target error) func(error) bool {
-	return func(err error) bool { return errors.Is(err, target) }
+func sentinel(target error) func(error) (string, bool) {
+	return func(err error) (string, bool) { return target.Error(), errors.Is(err, target) }
 }
 
-func typed[E error]() func(error) bool {
-	return func(err error) bool { _, ok := errors.AsType[E](err); return ok }
+func typed[E error]() func(error) (string, bool) {
+	return func(err error) (string, bool) {
+		e, ok := errors.AsType[E](err)
+		if !ok {
+			return "", false
+		}
+		return e.Error(), true
+	}
+}
+
+// inspected answers an inspectError's line.
+func inspected(err error) (string, bool) {
+	e, ok := errors.AsType[*inspectError](err)
+	if !ok {
+		return "", false
+	}
+	return errtext.Line(e), true
 }
 
 const codeUsernameInvalid = "username_invalid"
@@ -219,19 +238,19 @@ var refusals = []refusal{
 	{sentinel(account.ErrSSOLinked), "sso_linked", http.StatusForbidden, slog.LevelInfo},
 	{sentinel(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
 	{sentinel(account.ErrPolicyRefused), "forbidden", http.StatusForbidden, slog.LevelInfo},
-	{typed[*inspectError](), "inspect_failed", http.StatusInternalServerError, slog.LevelError},
+	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, req *Request, err error) {
 	for _, f := range refusals {
-		if f.is(err) {
-			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "username", textsafe.SanitizeSingleLine(req.Username), "code", f.code, "error", err)
-			writeJSON(w, f.status, &Error{Code: f.code, Message: err.Error()})
+		if msg, ok := f.match(err); ok {
+			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "username", textsafe.SanitizeSingleLine(req.Username), "code", f.code, "error", msg)
+			writeJSON(w, f.status, &Error{Code: f.code, Message: msg})
 			return
 		}
 	}
 	if r.Context().Err() == nil {
-		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "error", err)
+		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "error", errtext.Line(err))
 	}
 	writeJSON(w, http.StatusInternalServerError, &Error{Code: "internal_error", Message: "the command failed; the server log names why"})
 }

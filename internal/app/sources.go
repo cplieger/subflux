@@ -182,6 +182,14 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (l *liveSources) load() *mediasource.Set { return l.set.Load() }
 
+// RootOrigins is the live Set's origins of path; none before the first Set.
+func (l *liveSources) RootOrigins(path string) []string {
+	if set := l.load(); set != nil {
+		return set.RootOrigins(path)
+	}
+	return nil
+}
+
 // MediaRoots is the live Set's media roots; none and incomplete before
 // the first Set, whose sources are not known yet. A read the Set's
 // replacement overtook is read again from the replacement: closing the

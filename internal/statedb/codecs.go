@@ -2,8 +2,8 @@ package statedb
 
 import (
 	"encoding/json"
-	"errors"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -191,7 +191,7 @@ var noResultKeys = keyCodec[noResultKey]{
 // language.Tag's strict UnmarshalText serves wire and config only.
 type rowTag struct{ t language.Tag }
 
-var errRowTag = errors.New("statedb: stored tag names no language")
+var errRowTag = errtext.New("statedb: stored tag names no language")
 
 func (r rowTag) MarshalJSON() ([]byte, error) { return json.Marshal(r.t.String()) }
 

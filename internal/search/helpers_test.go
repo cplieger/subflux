@@ -42,6 +42,8 @@ type noRoots struct{}
 
 func (noRoots) MediaRoots(context.Context) ([]string, bool) { return nil, true }
 
+func (noRoots) RootOrigins(string) []string { return nil }
+
 // newDeps is every collaborator New requires, over a fresh store.
 func newDeps(t *testing.T) search.Deps {
 	t.Helper()

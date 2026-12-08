@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -88,7 +87,7 @@ const (
 
 // statusFailure is a non-zero status's failure (testdata/status.md).
 func statusFailure(s apiStatus) *provider.Failure {
-	msg := "Assrt status " + strconv.Itoa(s.Status)
+	msg := errtext.Say("Assrt status %d", s.Status)
 	switch s.Status {
 	case statusNoUser, statusInvalidToken:
 		return provider.Fail(provider.Auth, msg)
@@ -172,13 +171,13 @@ func decode(resp *http.Response, v any) error {
 	}
 	var s apiStatus
 	if err := json.Unmarshal(b, &s); err != nil {
-		return provider.Fail(provider.Permanent, "decode Assrt answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode Assrt answer: %w", err))
 	}
 	if s.Status != 0 {
 		return statusFailure(s)
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode Assrt answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode Assrt answer: %w", err))
 	}
 	return nil
 }

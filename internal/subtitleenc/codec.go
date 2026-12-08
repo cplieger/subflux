@@ -2,10 +2,10 @@ package subtitleenc
 
 import (
 	"bytes"
-	"fmt"
 	"slices"
 	"unicode/utf8"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/japanese"
@@ -91,11 +91,11 @@ func (e Encoding) codec() (codec, bool) {
 // text (read), with an error.
 func (e Encoding) Decode(b []byte) ([]byte, error) {
 	if _, ok := e.codec(); !ok {
-		return nil, fmt.Errorf("%w: %s", errUndecodable, e)
+		return nil, errtext.Errorf("%w: %s", errUndecodable, errtext.Own(e.String()))
 	}
 	text, ok := e.read(e.trimBOM(b))
 	if !ok {
-		return nil, fmt.Errorf("%w: %s does not write these bytes back", errUndecodable, e)
+		return nil, errtext.Errorf("%w: %s does not write these bytes back", errUndecodable, errtext.Own(e.String()))
 	}
 	return text, nil
 }

@@ -507,9 +507,9 @@ func TestMovieSubtitlesFetch(t *testing.T) {
 	// names itself, plain HTTP by the redirect policy first.
 	const elsewhere = "elsewhere.example"
 	for name, c := range map[string]struct{ location, msg string }{
-		"a redirect to another host":   {"https://" + elsewhere + inceptionZip, "not one of the provider's hosts"},
-		"a protocol-relative redirect": {"//" + elsewhere + inceptionZip, "not one of the provider's hosts"},
-		"a redirect to plain HTTP":     {"http://" + host + inceptionZip, "redirect blocked (SSRF): URL scheme must be https, got \"http\""},
+		"a redirect to another host":   {"https://" + elsewhere + inceptionZip, "the request's host is not one of the provider's hosts"},
+		"a protocol-relative redirect": {"//" + elsewhere + inceptionZip, "the request's host is not one of the provider's hosts"},
+		"a redirect to plain HTTP":     {"http://" + host + inceptionZip, "the address is refused (not http or https)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -525,7 +525,7 @@ func TestMovieSubtitlesFetch(t *testing.T) {
 				s.routes["/download-89836.html"] = route{location: c.location, status: http.StatusFound}
 				ctx = providertest.Serve(t, ctx, s, host)
 				_, err := adapter(t).Fetch(ctx, provider.NewRef("89836"))
-				if f := failure(t, err); f.Msg != c.msg {
+				if f := failure(t, err); f.Msg.String() != c.msg {
 					t.Errorf("%v, want %q", f, c.msg)
 				}
 				mu.Lock()

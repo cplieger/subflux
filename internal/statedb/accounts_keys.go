@@ -2,13 +2,13 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // key merges id's key row with its use stamp.
@@ -65,7 +65,7 @@ func (r authReader) keysOf(userID int64) ([]access.Key, error) {
 			return nil, err
 		}
 		if !ok {
-			return nil, fmt.Errorf("%w: key_user names key %d, which is not stored", ErrCorrupt, id)
+			return nil, errtext.Errorf("%w: key_user names key %d, which is not stored", ErrCorrupt, id)
 		}
 		out = append(out, *k)
 	}

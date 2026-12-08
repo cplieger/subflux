@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -181,10 +182,9 @@ const maxSkipCause = 120
 // query lacks what it searches by. Cause is one English line naming what it
 // lacks. The wrapper passes it through when no request was sent and makes it
 // Permanent otherwise.
-type Skipped struct{ Cause string } //nolint:errname // a search not sent, not a fault
+type Skipped struct{ Cause errtext.Said } //nolint:errname // a search not sent, not a fault
 
-func (s *Skipped) Error() string { return "skipped: " + s.Cause }
+func (s *Skipped) Error() string { return s.Said().String() }
 
-// OwnSentence marks Skipped's text as subflux's own: Cause is a line the
-// adapter writes, redacted by the wrapper.
-func (*Skipped) OwnSentence() {}
+// Said is Cause after "skipped: ".
+func (s *Skipped) Said() errtext.Said { return errtext.Say("skipped: %s", s.Cause) }

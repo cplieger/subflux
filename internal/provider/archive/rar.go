@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/nwaples/rardecode/v2"
 )
 
@@ -26,10 +27,10 @@ func rarMembers(data []byte) ([]member, error) {
 			return ms, nil
 		}
 		if err != nil {
-			return nil, refuse(err, "rar header %d", len(ms)+1)
+			return nil, refuse(err, errtext.Say("rar header %d", len(ms)+1))
 		}
 		if len(ms) == maxEntries {
-			return nil, refuse(nil, "rar holds more than %d headers", maxEntries)
+			return nil, refuse(nil, errtext.Say("rar holds more than %d headers", maxEntries))
 		}
 		k := len(ms)
 		ms = append(ms, member{
@@ -49,7 +50,7 @@ func openRAR(data []byte) (*rardecode.Reader, error) {
 	case errors.Is(err, rardecode.ErrNoSig):
 		return nil, errNoContainer
 	case err != nil:
-		return nil, refuse(err, "rar")
+		return nil, refuse(err, errtext.Say("rar"))
 	}
 	return r, nil
 }
@@ -60,11 +61,10 @@ func readRARMember(data []byte, k int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var hdr *rardecode.FileHeader
 	for i := range k + 1 {
-		if hdr, err = r.Next(); err != nil {
-			return nil, refuse(err, "rar header %d", i+1)
+		if _, err = r.Next(); err != nil {
+			return nil, refuse(err, errtext.Say("rar header %d", i+1))
 		}
 	}
-	return readMember(hdr.Name, r)
+	return readMember(r)
 }

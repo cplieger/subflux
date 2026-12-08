@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
-// RootID is how a log line names the root at path.
+// RootID is how a log line or alert names the root at path.
 var RootID = rootID
 
 const (

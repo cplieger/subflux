@@ -145,12 +145,12 @@ func (a *adapter) lookup(q *provider.Query) (body map[string]any, cacheKey strin
 		body["tvdb"] = map[string]any{"id": q.External.TVDB, "season": q.Numbering.Season}
 		return body, keyenc.Join("tvdb", strconv.FormatUint(q.External.TVDB, 10), strconv.Itoa(q.Numbering.Season)), nil
 	case q.Kind == media.Episode:
-		return nil, "", &provider.Skipped{Cause: "no TVDB id"}
+		return nil, "", &provider.Skipped{Cause: errtext.Say("no TVDB id")}
 	case q.External.IMDb != 0:
 		body["imdb"] = map[string]any{"id": q.External.IMDb}
 		return body, keyenc.Join("imdb", strconv.FormatUint(q.External.IMDb, 10)), nil
 	}
-	return nil, "", &provider.Skipped{Cause: "no IMDb id"}
+	return nil, "", &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 }
 
 // torrentIDs are the lookup's torrents, the first maxTorrents of them.
@@ -324,7 +324,7 @@ func (a *adapter) Test(ctx context.Context) error {
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	id := ref.Token()
 	if n, err := strconv.ParseUint(id, 10, 31); err != nil || n == 0 || strconv.FormatUint(n, 10) != id {
-		return nil, provider.Fail(provider.Permanent, "the token is not a subtitle id")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the token is not a subtitle id"))
 	}
 	if b, ok := a.downloads.get(id); ok {
 		return b, nil
@@ -372,7 +372,7 @@ func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) == 0 {
-		return nil, provider.Fail(provider.Permanent, "HDBits answered an empty download")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("HDBits answered an empty download"))
 	}
 	a.downloads.put(id, b, func() {
 		slog.Warn("hdbits: a download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
@@ -404,9 +404,9 @@ func verdict(status int) error {
 	case statusSuccess:
 		return nil
 	case statusAuthDataMissing, statusAuthFailed:
-		return provider.Fail(provider.Auth, "HDBits refused the username and passkey (status "+strconv.Itoa(status)+")")
+		return provider.Fail(provider.Auth, errtext.Say("HDBits refused the username and passkey (status %d)", status))
 	}
-	return provider.Fail(provider.Permanent, "HDBits answered status "+strconv.Itoa(status))
+	return provider.Fail(provider.Permanent, errtext.Say("HDBits answered status %d", status))
 }
 
 // post sends one API call; HDBits answers 200 with its verdict in status,
@@ -434,13 +434,13 @@ func (a *adapter) post(ctx context.Context, endpoint string, body map[string]any
 		Status *int `json:"status"`
 	}
 	if err := json.Unmarshal(answer, &status); err != nil || status.Status == nil {
-		return provider.Fail(provider.Permanent, "HDBits answered no status")
+		return provider.Fail(provider.Permanent, errtext.Say("HDBits answered no status"))
 	}
 	if err := verdict(*status.Status); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(answer, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode HDBits answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode HDBits answer: %w", err))
 	}
 	return nil
 }

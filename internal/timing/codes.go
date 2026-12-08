@@ -1,17 +1,16 @@
 package timing
 
 import (
-	"errors"
-
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 var (
 	// ErrTimingInvalid is a Timing outside Validate's rules, or timing bytes
 	// DecodeTiming cannot read.
-	ErrTimingInvalid = errors.New("invalid timing")
+	ErrTimingInvalid = errtext.New("invalid timing")
 	// ErrFormatUnsupported is a subtitle document no parser here reads.
-	ErrFormatUnsupported = errors.New("unsupported subtitle format")
+	ErrFormatUnsupported = errtext.New("unsupported subtitle format")
 )
 
 // Owner maps every sentinel timing's exported calls return to the code the

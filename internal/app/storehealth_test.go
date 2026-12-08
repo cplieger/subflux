@@ -2,9 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -58,7 +59,7 @@ func TestStoreAlertClears(t *testing.T) {
 		if hasAlert(st, status.AlertStore) {
 			t.Error("store raised while every write committed")
 		}
-		h.set(statedb.WriteHealth{Failures: 3, Last: errors.New("no space left on device"), LastFailed: start.Add(time.Second), LastOK: start})
+		h.set(statedb.WriteHealth{Failures: 3, Last: fmt.Errorf("bbolt MARKER: %w", syscall.ENOSPC), LastFailed: start.Add(time.Second), LastOK: start})
 		time.Sleep(storeHealthTick / 2)
 		synctest.Wait()
 		if hasAlert(st, status.AlertStore) {
@@ -73,7 +74,7 @@ func TestStoreAlertClears(t *testing.T) {
 		if snap, _ := st.Snapshot(); !slices.ContainsFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.AlertStore && a.Text == wantText }) {
 			t.Errorf("store alert %+v; want its text %q", snap.Alerts, wantText)
 		}
-		tick(statedb.WriteHealth{Failures: 1, Last: errors.New("no space left on device"), LastFailed: start.Add(time.Second), LastOK: start.Add(2 * time.Second)})
+		tick(statedb.WriteHealth{Failures: 1, Last: fmt.Errorf("bbolt MARKER: %w", syscall.ENOSPC), LastFailed: start.Add(time.Second), LastOK: start.Add(2 * time.Second)})
 		if hasAlert(st, status.AlertStore) || len(alertLines(m)) != 0 {
 			t.Errorf("a commit after the failure: store %v, alerts_active %q; want cleared and the series deleted", hasAlert(st, status.AlertStore), alertLines(m))
 		}

@@ -10,8 +10,9 @@
 package subtitleenc
 
 import (
-	"errors"
 	"strconv"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Encoding values are stored in timing's baseline codec: append only, and a
@@ -70,4 +71,4 @@ func (e Encoding) String() string {
 }
 
 // errUndecodable reports Unknown, or bytes the encoding cannot read or write.
-var errUndecodable = errors.New("subtitleenc: bytes not decodable in this encoding")
+var errUndecodable = errtext.New("subtitleenc: bytes not decodable in this encoding")

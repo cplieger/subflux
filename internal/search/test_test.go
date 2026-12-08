@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
@@ -77,10 +78,10 @@ func TestTestAnswers(t *testing.T) {
 		want    want
 	}{
 		{name: "passes", want: want{ok: true, message: "connected"}},
-		{name: "rejected", testErr: &provider.Failure{Kind: provider.Auth, Msg: "401"}, want: want{message: "the credentials were rejected"}},
-		{name: "unreachable", testErr: &provider.Failure{Kind: provider.Transient, Msg: "dial refused"}, want: want{message: "could not reach the service: dial refused"}},
+		{name: "rejected", testErr: &provider.Failure{Kind: provider.Auth, Msg: errtext.Say("401")}, want: want{message: "the credentials were rejected"}},
+		{name: "unreachable", testErr: &provider.Failure{Kind: provider.Transient, Msg: errtext.Say("dial refused")}, want: want{message: "could not reach the service: dial refused"}},
 		{
-			name: "rate paused", testErr: &provider.Failure{Kind: provider.RateLimited, Msg: "slow", RetryAfter: time.Hour},
+			name: "rate paused", testErr: &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour},
 			arrange: func(t *testing.T, _ *rig, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) {
 				if _, _, err := search.Test(t.Context(), f, e, cfg); err != nil {
 					t.Fatal(err)

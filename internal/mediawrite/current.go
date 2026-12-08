@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -48,7 +48,7 @@ func (w *Writer) Current(ctx context.Context, ref FileRef, expect Expectation) (
 		var cues timing.Cues
 		cues, err = timing.ParseCues(t.bytes)
 		if err != nil {
-			return Timed{}, fmt.Errorf("mediawrite: read %q: %w", ref.name, err)
+			return Timed{}, errtext.Errorf("mediawrite: read the subtitle: %w", err)
 		}
 		return Timed{Timing: timing.Identity{}, Cues: cues, Tag: t.parsed.Tag, Flags: t.parsed.Flags}, nil
 	}
@@ -87,7 +87,7 @@ type target struct {
 // ErrPathPending.
 func (w *Writer) acquire(ctx context.Context, ref FileRef) (*target, error) {
 	if ref.inst == 0 || ValidName(ref.name) != nil {
-		return nil, fmt.Errorf("%w: %q of instance %d", ErrInvalidRef, ref.name, ref.inst)
+		return nil, errtext.Errorf("%w: the subtitle of instance %d", ErrInvalidRef, ref.inst)
 	}
 	in, err := w.instance(ctx, ref.inst)
 	if err != nil {
@@ -117,7 +117,7 @@ func (w *Writer) acquire(ctx context.Context, ref FileRef) (*target, error) {
 
 func (t *target) check() error {
 	if t.l.pending[t.name] {
-		return fmt.Errorf("%w: %q of instance %d", ErrPathPending, t.name, t.l.inst)
+		return errtext.Errorf("%w: the subtitle of instance %d", ErrPathPending, t.l.inst)
 	}
 	if t.rec = t.l.records[t.name]; t.rec != nil {
 		return nil
@@ -125,7 +125,7 @@ func (t *target) check() error {
 	mine, _ := claim(t.l.stems, t.l.stem, t.name)
 	n, ok := subtitlefile.Parse(t.l.stem, t.name)
 	if !mine || !ok {
-		return fmt.Errorf("%w: %q is no subtitle of instance %d's video", ErrInvalidRef, t.name, t.l.inst)
+		return errtext.Errorf("%w: the file is no subtitle of instance %d's video", ErrInvalidRef, t.l.inst)
 	}
 	t.parsed = n
 	return nil
@@ -145,7 +145,7 @@ func (t *target) release() {
 // one mtime tick costs one ErrExpectation.
 func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) error {
 	if expect == (Expectation{}) {
-		return fmt.Errorf("%w: %q was listed without its hash", ErrExpectation, t.name)
+		return errtext.Errorf("%w: the subtitle was listed without its hash", ErrExpectation)
 	}
 	if err := w.read(t); err != nil {
 		return err
@@ -155,15 +155,15 @@ func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) err
 			if err := w.dropRecords(ctx, t.l.inst, []*statedb.FileRecord{t.rec}); err != nil {
 				return err
 			}
-			return fmt.Errorf("%w: %q changed outside subflux", ErrExpectation, t.name)
+			return errtext.Errorf("%w: the subtitle changed outside subflux", ErrExpectation)
 		}
 		if expect != (Expectation{Generation: t.rec.Generation, SHA256: t.sum}) {
-			return fmt.Errorf("%w: %q is at generation %d", ErrExpectation, t.name, t.rec.Generation)
+			return errtext.Errorf("%w: the subtitle is at generation %d", ErrExpectation, t.rec.Generation)
 		}
 		return nil
 	}
 	if !t.present || expect != (Expectation{SHA256: t.sum}) {
-		return fmt.Errorf("%w: %q changed since it was listed", ErrExpectation, t.name)
+		return errtext.Errorf("%w: the subtitle changed since it was listed", ErrExpectation)
 	}
 	return nil
 }
@@ -177,13 +177,13 @@ func (w *Writer) read(t *target) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("mediawrite: open %q of instance %d: %w", t.name, t.l.inst, err)
+		return errtext.Errorf("mediawrite: open the subtitle of instance %d: %w", t.l.inst, err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxSubtitleBytes+1))
 	switch {
 	case err != nil:
-		return fmt.Errorf("mediawrite: read %q of instance %d: %w", t.name, t.l.inst, err)
+		return errtext.Errorf("mediawrite: read the subtitle of instance %d: %w", t.l.inst, err)
 	case len(b) > maxSubtitleBytes:
 		return nil
 	}
@@ -199,9 +199,9 @@ func (w *Writer) baseline(ctx context.Context, t *target) (timing.Cues, error) {
 	cues, found, err := w.store.Baseline(ctx, t.l.inst, t.name)
 	switch {
 	case err != nil:
-		return timing.Cues{}, fmt.Errorf("mediawrite: read the baseline of %q: %w", t.name, err)
+		return timing.Cues{}, errtext.Errorf("mediawrite: read the baseline of the subtitle: %w", err)
 	case !found:
-		return timing.Cues{}, fmt.Errorf("mediawrite: %q of instance %d has a record but no baseline", t.name, t.l.inst)
+		return timing.Cues{}, errtext.Errorf("mediawrite: the subtitle of instance %d has a record but no baseline", t.l.inst)
 	}
 	return cues, nil
 }

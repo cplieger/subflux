@@ -31,52 +31,101 @@ const (
 	maxCode = 64
 )
 
-// Sentence is an error type whose Error text is subflux's own sentence,
-// which Line renders as is: the type builds it from its own fields and the
-// Line of any error it wraps.
+// Sentence is an error whose text is its Said, which Line renders as is.
 type Sentence interface {
 	error
-	OwnSentence()
+	Said() Said
 }
 
-// own is an error whose text is a sentence subflux wrote.
-type own struct {
-	msg  string
+// Said is a sentence only New, Errorf and Say build.
+type Said struct{ s string }
+
+// String is the sentence.
+func (s Said) String() string { return s.s }
+
+// Value is an Errorf or Say operand the caller marked as its own words.
+type Value struct{ s string }
+
+// Own marks s as subflux's own words (a configured id, an operation or
+// field name, a code word) and checks nothing: the caller owns that s holds
+// no text a server, a library or a file supplied, since the call-site test
+// does not read Own's argument.
+func Own(s string) Value { return Value{s: s} }
+
+// Numeric marks s, an id a server chose, as shown only when it is 1 to 20
+// ASCII digits; any other s shows as "?", since a server can echo anything,
+// a credential included, in an id.
+func Numeric(s string) Value {
+	if s == "" || len(s) > 20 || strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' }) {
+		return Value{s: "?"}
+	}
+	return Value{s: s}
+}
+
+// String is the value.
+func (v Value) String() string { return v.s }
+
+// sentence is the error New and Errorf build.
+type sentence struct {
+	said Said
 	errs []error
 }
 
-func (e *own) Error() string   { return e.msg }
-func (e *own) Unwrap() []error { return e.errs }
-func (*own) OwnSentence()      {}
+func (e *sentence) Error() string   { return e.said.s }
+func (e *sentence) Unwrap() []error { return e.errs }
+func (e *sentence) Said() Said      { return e.said }
 
-// New is a Sentence error whose text is text, which the caller writes in
-// its own words.
-func New(text string) error { return &own{msg: text} }
+// New is a Sentence error whose text is text, a constant.
+func New(text string) error { return &sentence{said: Said{s: text}} }
 
-// Errorf is fmt.Errorf's Sentence: every error argument renders as its Line
-// and is wrapped, %w included, so the text holds no error text a library or
-// a server wrote; every other argument is the caller's to keep to its own
-// words.
+// Errorf is fmt.Errorf's Sentence over a constant format: every error
+// operand renders as its Uncut text, uncapped, and is wrapped, %w included.
+// Every other operand is a constant, a number or bool (of a subflux type when
+// named), a Value or a Said; testrig's TestSentenceOperands holds every call
+// site to that. An error operand formats as a string, so %T of one prints
+// string.
 func Errorf(format string, args ...any) error {
+	said, errs := say(format, args)
+	return &sentence{said: said, errs: errs}
+}
+
+// Say is Errorf's sentence alone, for a type that is a Sentence by its own
+// fields and unwraps them itself.
+func Say(format string, args ...any) Said {
+	said, _ := say(format, args)
+	return said
+}
+
+func say(format string, args []any) (Said, []error) {
 	var errs []error
 	shown := make([]any, len(args))
 	for i, a := range args {
 		if err, ok := a.(error); ok {
 			errs = append(errs, err)
-			shown[i] = Line(err)
+			shown[i] = Uncut(err)
 			continue
 		}
 		shown[i] = a
 	}
-	return &own{msg: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...), errs: errs}
+	return Said{s: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...)}, errs
 }
 
-// Line is err as one line of at most 256 bytes: the Error text of the first
-// Sentence in its chain, else words for the first typed fact it holds (a
-// plexapi answer, a context end, an ssrf refusal, an os operation and errno,
-// a JSON decode, a redirect's unparsable Location, an httpclient transport
-// cause), else err's Go type. It is "" for a nil err. An adapter whose library is confined to it renders that
-// library's errors as a Sentence.
+// Redact is s with every non-empty secret replaced, then cleaned to one
+// line and cut to at most limit bytes with cut appended: redacting before
+// the cut leaves no prefix of a secret the cut split.
+func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
+	t, _ := textsafe.RedactSingleLineCapped(s.s, limit, cut, secrets...)
+	return Said{s: t}
+}
+
+// Line is err as one line of at most 256 bytes: for a join that is no
+// Sentence, its parts' lines separated by "; "; else the Said of the first
+// Sentence in its chain, else the words Name gave a sentinel it matches,
+// else words for the first typed fact it holds (a plexapi answer, a context
+// end, an ssrf refusal, an os operation and errno, a JSON decode, a
+// redirect's unparsable Location, an end of input, an httpclient transport
+// cause, an errno, an io/fs sentinel), else err's Go type. It is "" for a nil
+// err.
 func Line(err error) string {
 	if err == nil {
 		return ""
@@ -85,44 +134,130 @@ func Line(err error) string {
 	return line
 }
 
+// Uncut is Line's text before its cleaning and cap, for a caller that
+// redacts a secret first: a cap can cut a secret its redaction then misses.
+func Uncut(err error) string {
+	if err == nil {
+		return ""
+	}
+	return facts(err)
+}
+
 func facts(err error) string {
+	if line, ok := joinFacts(err); ok {
+		return line
+	}
 	if s, ok := errors.AsType[Sentence](err); ok {
-		return s.Error()
+		return s.Said().String()
 	}
-	if line, ok := plexFacts(err); ok {
-		return line
-	}
-	switch {
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline exceeded"
-	}
-	if e, ok := errors.AsType[*ssrf.Error](err); ok {
-		return "the address is refused (" + ssrfWords(e.Kind) + ")"
-	}
-	if line, ok := osFacts(err); ok {
-		return line
-	}
-	if line, ok := decodeFacts(err); ok {
-		return line
-	}
-	if badLocation(err) {
-		return "the redirect's Location header does not parse"
-	}
-	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
-		return transportWords(c)
-	}
-	if e, ok := errors.AsType[syscall.Errno](err); ok {
-		return e.Error()
-	}
-	switch {
-	case errors.Is(err, io.ErrUnexpectedEOF):
-		return "unexpected end of input"
-	case errors.Is(err, io.EOF):
-		return "end of input"
+	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, contextFacts, ssrfFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+		if line, ok := find(err); ok {
+			return line
+		}
 	}
 	return fmt.Sprintf("%T", err)
+}
+
+// joinFacts is the lines of a join's parts, for a join that is no Sentence.
+func joinFacts(err error) (string, bool) {
+	j, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return "", false
+	}
+	if _, own := err.(Sentence); own {
+		return "", false
+	}
+	parts := make([]string, 0, len(j.Unwrap()))
+	for _, e := range j.Unwrap() {
+		if e != nil {
+			parts = append(parts, facts(e))
+		}
+	}
+	return strings.Join(parts, "; "), true
+}
+
+func namedFacts(err error) (string, bool) {
+	for _, n := range named {
+		if !errors.Is(err, n.sentinel) {
+			continue
+		}
+		if e, ok := errors.AsType[syscall.Errno](err); ok {
+			return n.words + ": " + e.Error(), true
+		}
+		return n.words, true
+	}
+	return "", false
+}
+
+func contextFacts(err error) (string, bool) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled", true
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline exceeded", true
+	}
+	return "", false
+}
+
+func ssrfFacts(err error) (string, bool) {
+	if e, ok := errors.AsType[*ssrf.Error](err); ok {
+		return "the address is refused (" + ssrfWords(e.Kind) + ")", true
+	}
+	return "", false
+}
+
+func transportFacts(err error) (string, bool) {
+	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
+		return transportWords(c), true
+	}
+	return "", false
+}
+
+// endFacts is an end of input: before transportFacts, whose CauseOf reads a
+// cut read as a reset connection, though a file read cuts too.
+func endFacts(err error) (string, bool) {
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "unexpected end of input", true
+	case errors.Is(err, io.EOF):
+		return "end of input", true
+	}
+	return "", false
+}
+
+// errnoFacts is a bare errno.
+func errnoFacts(err error) (string, bool) {
+	if e, ok := errors.AsType[syscall.Errno](err); ok {
+		return e.Error(), true
+	}
+	return "", false
+}
+
+// fsFacts is an io/fs sentinel a library wrapped in its own text, such as
+// a refused existing path.
+func fsFacts(err error) (string, bool) {
+	for _, sentinel := range []error{fs.ErrExist, fs.ErrNotExist, fs.ErrPermission, fs.ErrClosed, fs.ErrInvalid} {
+		if errors.Is(err, sentinel) {
+			return sentinel.Error(), true
+		}
+	}
+	return "", false
+}
+
+// named is every sentinel Name gave words, in the order it was given.
+var named []namedSentinel
+
+type namedSentinel struct {
+	sentinel error
+	words    string
+}
+
+// Name makes Line render words, then the errno its chain holds if any, for
+// an error matching sentinel: the way a package that alone may import a
+// library gives that library's sentinels subflux's words. Call it only
+// during package initialization; Line reads the names unlocked.
+func Name(words string, sentinel error) {
+	named = append(named, namedSentinel{sentinel: sentinel, words: words})
 }
 
 func plexFacts(err error) (string, bool) {
@@ -161,11 +296,13 @@ func decodeFacts(err error) (string, bool) {
 	return "", false
 }
 
-// badLocation reports net/http's error for a redirect whose Location does
-// not parse, whose text quotes that Location.
-func badLocation(err error) bool {
-	e, ok := errors.AsType[*url.Error](err)
-	return ok && e.Err != nil && strings.HasPrefix(e.Err.Error(), "failed to parse Location header")
+// locationFacts is net/http's error for a redirect whose Location does not
+// parse, whose text quotes that Location.
+func locationFacts(err error) (string, bool) {
+	if e, ok := errors.AsType[*url.Error](err); ok && e.Err != nil && strings.HasPrefix(e.Err.Error(), "failed to parse Location header") {
+		return "the redirect's Location header does not parse", true
+	}
+	return "", false
 }
 
 func errnoWords(err error) string {

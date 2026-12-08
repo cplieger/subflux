@@ -1,6 +1,7 @@
 package arr_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,7 +23,8 @@ func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
 		"a status":                   {fmt.Errorf("MARKER: %w", status), "HTTP 500"},
 		"a status in a join":         {errors.Join(marker, status), "HTTP 500"},
 		"a cap":                      {&arrapi.ResponseTooLargeError{Path: "/MARKER", Limit: 1024}, "the answer is over its 1024-byte limit"},
-		"a decode":                   {&arrapi.DecodeError{Err: marker, Path: "/api/v3/series"}, "arrapi: decode /api/v3/series: the answer does not decode"},
+		"a decode":                   {&arrapi.DecodeError{Err: &json.SyntaxError{Offset: 7}, Path: "/api/v3/MARKER"}, "the answer does not decode: invalid JSON at byte 7"},
+		"a decode with no cause":     {&arrapi.DecodeError{Path: "/api/v3/MARKER"}, "the answer does not decode"},
 		"a wrong app":                {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Version: "MARKER", Want: "Radarr"}, "the URL answers as another application, not Radarr"},
 		"a wrong app, odd want":      {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Want: "MARKER"}, "the URL answers as another application"},
 		"a check":                    {&arrapi.CheckError{Reason: arrapi.CheckKey, Err: &arrapi.StatusError{Code: 401, Message: "MARKER"}}, "the API key is refused: HTTP 401"},

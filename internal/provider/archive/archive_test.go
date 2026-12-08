@@ -195,7 +195,10 @@ func TestDeclaredSize(t *testing.T) {
 // compressed stream, is permanent, one line and not ErrNotArchive.
 func TestRefusalsPermanent(t *testing.T) {
 	t.Parallel()
-	unreadable := makeZip(t, zipEntry{name: "a.srt", content: []byte(srt), method: zipLZMA})
+	// The member refusals' names hold marker, which no refusal may repeat:
+	// an archive's names are the uploader's.
+	const marker = "MARKERa1b2c3d4"
+	unreadable := makeZip(t, zipEntry{name: marker + ".srt", content: []byte(srt), method: zipLZMA})
 	extract := []struct {
 		name string
 		data []byte
@@ -203,8 +206,8 @@ func TestRefusalsPermanent(t *testing.T) {
 	}{
 		{"unreadable_method", unreadable, zip.ErrAlgorithm},
 		{"unreadable_method_name_with_newline", makeZip(t, zipEntry{name: "a\nb.srt", content: []byte(srt), method: zipLZMA}), zip.ErrAlgorithm},
-		{"empty_member", makeZip(t, zipEntry{name: "a.srt", content: nil, method: 0}), nil},
-		{"member_longer_than_declared", zipDeclaring(t, "a.srt", 10, 10, bytes.Repeat([]byte("a"), maxMember+1)), nil},
+		{"empty_member", makeZip(t, zipEntry{name: marker + ".srt", content: nil, method: 0}), nil},
+		{"member_longer_than_declared", zipDeclaring(t, marker+".srt", 10, 10, bytes.Repeat([]byte("a"), maxMember+1)), nil},
 		{"zip_magic_no_end_record", []byte("PK\x03\x04 truncated"), nil},
 		{"rar_magic_unreadable", []byte("Rar!\x1a\x07\x01\x00garbage"), nil},
 		{"rar_header_cut", readFixture(t, "test.rar")[:120], nil},
@@ -219,6 +222,9 @@ func TestRefusalsPermanent(t *testing.T) {
 			assertRefusal(t, err)
 			if tt.is != nil && !errors.Is(err, tt.is) {
 				t.Errorf("err %v does not reach %v", err, tt.is)
+			}
+			if strings.Contains(err.Error(), marker) {
+				t.Errorf("err %q names the member", err)
 			}
 		})
 	}

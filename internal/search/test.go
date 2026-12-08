@@ -3,10 +3,10 @@ package search
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
 )
@@ -17,7 +17,7 @@ import (
 func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // hugeParam: an Entry is the registry's value
 	a, err := provider.Build(e, cfg, f.Robots())
 	if err != nil {
-		return false, "", fmt.Errorf("search: build %s: %w", e.ID, err)
+		return false, "", errtext.Errorf("search: build %s: %w", errtext.Own(string(e.ID)), err)
 	}
 	defer func() {
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
@@ -43,7 +43,7 @@ func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg pr
 	case errors.As(err, &fail) && fail.Kind == provider.Auth:
 		return false, "the credentials were rejected", nil
 	case errors.As(err, &fail):
-		return false, "could not reach the service: " + fail.Msg, nil
+		return false, "could not reach the service: " + fail.Msg.String(), nil
 	}
-	return false, "", fmt.Errorf("search: test %s: %w", e.ID, err)
+	return false, "", errtext.Errorf("search: test %s: %w", errtext.Own(string(e.ID)), err)
 }

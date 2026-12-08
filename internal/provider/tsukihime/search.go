@@ -31,7 +31,7 @@ const maxRequests = 8
 const subtitleTrack = 1
 
 // errSpent ends a Search whose request cap is reached, with what it read.
-var errSpent = errors.New("request cap reached")
+var errSpent = errtext.New("request cap reached")
 
 // row is one torrent of an episode's or a film's list.
 type row struct {
@@ -78,15 +78,15 @@ type search struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if !animemap.Keyed(&q) {
-		return nil, &provider.Skipped{Cause: "no TVDB episode or TMDB movie id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB episode or TMDB movie id")}
 	}
 	x := a.m.Index(ctx, a.c)
 	if x == nil {
-		return nil, &provider.Skipped{Cause: "the anime map is not loaded"}
+		return nil, &provider.Skipped{Cause: errtext.Say("the anime map is not loaded")}
 	}
 	ls := regular(animemap.Landings(x, &q))
 	if len(ls) == 0 {
-		return nil, &provider.Skipped{Cause: "no regular AniDB episode lands here"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no regular AniDB episode lands here")}
 	}
 	s := &search{a: a, x: x, q: &q, animes: map[int]int{}, read: map[int]bool{}, seen: map[int64]bool{}, left: maxRequests}
 	for i := range ls {
@@ -129,7 +129,7 @@ func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 		return err
 	}
 	if ts.Error {
-		return provider.Fail(provider.Permanent, "TsukiHime answered its torrent list with an error")
+		return provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered its torrent list with an error"))
 	}
 	for _, t := range capOrder(ts.Results, s.q.Langs) {
 		if s.read[t.ID] {
@@ -164,7 +164,7 @@ func (s *search) anime(ctx context.Context, aid int) (int, error) {
 	case err != nil:
 		return 0, err
 	case a.ID <= 0:
-		return 0, provider.Fail(provider.Permanent, "TsukiHime answered an anime with no id")
+		return 0, provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered an anime with no id"))
 	}
 	s.animes[aid] = a.ID
 	return a.ID, nil
@@ -251,7 +251,7 @@ func (s *search) get(ctx context.Context, path string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode TsukiHime answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode TsukiHime answer: %w", err))
 	}
 	return nil
 }

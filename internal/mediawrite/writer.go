@@ -9,6 +9,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -35,9 +36,12 @@ const (
 // Roots lists the configured media roots, absolute paths as subflux sees
 // them. complete is false when a root may be missing because the list
 // behind it is not known yet, so an intent under no listed root may still
-// be under a configured one.
+// be under a configured one. RootOrigins names, in the owner's own
+// configuration words, what makes path a root: an alert or log line names
+// the root by them, never by its path.
 type Roots interface {
 	MediaRoots(ctx context.Context) (roots []string, complete bool)
+	RootOrigins(path string) []string
 }
 
 // Alerts is declared here, its caller; status.Store implements it.
@@ -192,12 +196,16 @@ func (w *Writer) leaveRoot(path string) {
 // intent, since the missing roots may be configured ones.
 func (w *Writer) probePass(ctx context.Context) {
 	paths, complete := w.roots.MediaRoots(ctx)
+	origins := make(map[string][]string, len(paths))
+	for _, p := range paths {
+		origins[filepath.Clean(p)] = w.roots.RootOrigins(p)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !complete {
 		paths = slices.AppendSeq(paths, maps.Keys(w.paths))
 	}
-	w.applyRootsLocked(paths)
+	w.applyRootsLocked(paths, origins)
 	if complete {
 		w.startOrphansLocked(ctx)
 	}

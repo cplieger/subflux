@@ -41,10 +41,10 @@ func TestMissingRootDoesNotShiftOthers(t *testing.T) {
 	if got := readAll(t, f); got != "video in b" {
 		t.Errorf("OpenVideo read %q, want the video in b", got)
 	}
-	if text, ok := alerts.text(status.MediaRootAlert(a)); !ok || !strings.Contains(text, a) {
+	if text, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(a))); !ok || !strings.Contains(text, mediawrite.RootID(a)) {
 		t.Errorf("alert for missing a = %q, %v; want active, naming %s", text, ok, a)
 	}
-	if _, ok := alerts.text(status.MediaRootAlert(b)); ok {
+	if _, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(b))); ok {
 		t.Error("b, which is mounted, raised an alert")
 	}
 }
@@ -95,7 +95,7 @@ func TestWriteErrnoSchedulesProbe(t *testing.T) {
 	if _, err := w.Deliver(t.Context(), delivery(t, inst, "hello")); !errors.Is(err, mediawrite.ErrRootUnavailable) {
 		t.Errorf("EROFS with a failing write probe = %v, want ErrRootUnavailable", err)
 	}
-	if _, ok := alerts.text(status.MediaRootAlert(b)); !ok {
+	if _, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(b))); !ok {
 		t.Error("a read-only root raised no alert")
 	}
 	if _, err := w.OpenVideo(t.Context(), inst); !errors.Is(err, mediawrite.ErrRootUnavailable) {
@@ -202,7 +202,7 @@ func TestHungProbeOneOutstanding(t *testing.T) {
 		if mediawrite.Available(w, a) {
 			t.Fatal("a root whose probe never answered is available")
 		}
-		if _, ok := alerts.text(status.MediaRootAlert(a)); !ok {
+		if _, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(a))); !ok {
 			t.Error("the overdue root raised no alert")
 		}
 		for range 5 {
@@ -224,7 +224,7 @@ func TestHungProbeOneOutstanding(t *testing.T) {
 		if !mediawrite.Available(w, a) {
 			t.Error("the root did not return once its probe answered")
 		}
-		if _, ok := alerts.text(status.MediaRootAlert(a)); ok {
+		if _, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(a))); ok {
 			t.Error("the alert outlived the root's return")
 		}
 	})
@@ -430,16 +430,16 @@ func TestLongRootPathsDistinctAlerts(t *testing.T) {
 	alerts := &fakeAlerts{}
 	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(a, b), Alerts: alerts}, nil)
 	run(t, w)
-	srcA, srcB := status.MediaRootAlert(a), status.MediaRootAlert(b)
+	srcA, srcB := status.MediaRootAlert(mediawrite.RootID(a)), status.MediaRootAlert(mediawrite.RootID(b))
 	if srcA == srcB {
 		t.Fatal("the two roots share an alert source")
 	}
 	for _, tc := range []struct {
-		src  status.AlertSource
-		path string
-	}{{srcA, a}, {srcB, b}} {
-		if text, ok := alerts.text(tc.src); !ok || !strings.Contains(text, tc.path) {
-			t.Errorf("alert %s = %q, %v; want active, naming its path", tc.src, text, ok)
+		src status.AlertSource
+		id  string
+	}{{srcA, mediawrite.RootID(a)}, {srcB, mediawrite.RootID(b)}} {
+		if text, ok := alerts.text(tc.src); !ok || !strings.Contains(text, tc.id) {
+			t.Errorf("alert %s = %q, %v; want active, naming its id", tc.src, text, ok)
 		}
 	}
 	if n := alerts.activeCount(); n != 2 {
@@ -532,12 +532,14 @@ func TestRunJoinsHungProbe(t *testing.T) {
 }
 
 // TestWriteProbeLogsNameTheRoot pins that the write probe logs through a
-// logger naming its root by RootID, never by path.
+// logger naming its root by RootID and origin, never by path.
 func TestWriteProbeLogsNameTheRoot(t *testing.T) {
 	b := filepath.Join(t.TempDir(), "MARKER")
 	writeFile(t, filepath.Join(b, "Show", "S01E01.mkv"), "video")
 	log, rec := capture.New()
-	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(b), Logger: log}, func(f *mediawrite.Faults) {
+	roots := rootsOf(b)
+	roots.setOrigins(b, "sonarr path mapping 1")
+	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: roots, Logger: log}, func(f *mediawrite.Faults) {
 		write := f.ProbeWrite
 		f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
 			log.Warn("probe ran")
@@ -547,6 +549,9 @@ func TestWriteProbeLogsNameTheRoot(t *testing.T) {
 	run(t, w)
 	if !rec.HasAttr("probe ran", "root", mediawrite.RootID(b)) {
 		t.Errorf("logs %q, want the probe's lines naming root %s", logText(rec), mediawrite.RootID(b))
+	}
+	if !rec.HasAttr("probe ran", "origin", "sonarr path mapping 1") {
+		t.Errorf("logs %q, want the probe's lines naming the root's origin", logText(rec))
 	}
 	if strings.Contains(logText(rec), "MARKER") {
 		t.Errorf("logs %q hold the root's path", logText(rec))

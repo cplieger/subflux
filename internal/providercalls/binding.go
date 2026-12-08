@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -79,7 +80,7 @@ func (f *Funnel) runOp(ctx context.Context, id provider.ProviderID, op Op, fn fu
 	if fail := (*provider.Failure)(nil); errors.As(err, &fail) && fail.Kind == provider.Transient {
 		return err
 	}
-	return &provider.Failure{Kind: provider.Transient, Cause: httpclient.CauseTimeout, Msg: op.String() + " passed its " + op.deadline().String() + " deadline"}
+	return &provider.Failure{Kind: provider.Transient, Cause: httpclient.CauseTimeout, Msg: errtext.Say("%s passed its %s deadline", errtext.Own(op.String()), errtext.Own(op.deadline().String()))}
 }
 
 // admit is the admit rows, the first-call row included.

@@ -2,7 +2,6 @@ package mediawrite
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"golang.org/x/sys/unix"
 )
@@ -85,7 +85,7 @@ func endOf(store *statedb.Store) func(ctx context.Context, op statedb.Op, inst s
 		case statedb.Delete:
 			return store.EndDelete(ctx, inst, name, landed)
 		}
-		return fmt.Errorf("mediawrite: settle %q of instance %d: unknown op %d", name, inst, op)
+		return errtext.Errorf("mediawrite: settle the subtitle of instance %d: unknown op %d", inst, op)
 	}
 }
 
@@ -97,10 +97,10 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return err
 	}
 	if !res.Writable() {
-		return fmt.Errorf("write probe: %s: %w", res.Phase, res.Err)
+		return errtext.Errorf("write probe: %s: %w", errtext.Own(res.Phase.String()), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", err)
+		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", errtext.Line(err))
 	}
 	return nil
 }

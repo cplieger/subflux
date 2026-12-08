@@ -116,7 +116,7 @@ While such a folder stays unwritable, later imports from the same Sonarr or Rada
 
 ## Missing and unmounted media
 
-A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert naming the path and checks again every 5 minutes. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
+A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id and the source setting it comes from, such as `Media root 3f2a9c1b (sonarr path mapping 2) is unavailable`, not by its path. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
 
 Give each mounted share its own media root, as its own root folder in Sonarr or Radarr or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
 

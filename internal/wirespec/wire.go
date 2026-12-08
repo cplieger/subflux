@@ -5,11 +5,11 @@ package wirespec
 import (
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -38,11 +38,11 @@ func hexText(b []byte) []byte { return hex.AppendEncode(nil, b) }
 // alone admits uppercase, which would give one value two spellings.
 func unhexText(dst []byte, typ string, b []byte) error {
 	if len(b) != 2*len(dst) {
-		return fmt.Errorf("wirespec: %s of %d characters, want %d", typ, len(b), 2*len(dst))
+		return errtext.Errorf("wirespec: %s of %d characters, want %d", errtext.Own(typ), len(b), 2*len(dst))
 	}
 	for _, c := range b {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return fmt.Errorf("wirespec: %s %q is not lowercase hex", typ, b)
+			return errtext.Errorf("wirespec: %s of %d characters is not lowercase hex", errtext.Own(typ), len(b))
 		}
 	}
 	_, err := hex.Decode(dst, b)
@@ -682,4 +682,9 @@ type FieldError struct {
 	Path, Message string
 }
 
-func (e *FieldError) Error() string { return e.Path + " " + e.Message }
+func (e *FieldError) Error() string { return e.Said().String() }
+
+// Said is the path and the message, both a request rule's own words.
+func (e *FieldError) Said() errtext.Said {
+	return errtext.Say("%s %s", errtext.Own(e.Path), errtext.Own(e.Message))
+}

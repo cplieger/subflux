@@ -2,9 +2,9 @@ package statedb
 
 import (
 	"context"
-	"errors"
 
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // AuthMethodState is table 2B's one row: the sign-in configuration the
@@ -42,8 +42,8 @@ type SetDigest struct {
 type MethodGuard func(ctx context.Context, tx account.Tx, before AuthMethodState, stored bool, next AuthMethodState) error
 
 var (
-	errForeignTx = errors.New("statedb: MethodStateOf needs this package's account transaction or store")
-	errNoGuard   = errors.New("statedb: an auth method state needs its guard")
+	errForeignTx = errtext.New("statedb: MethodStateOf needs this package's account transaction or store")
+	errNoGuard   = errtext.New("statedb: an auth method state needs its guard")
 )
 
 func methodRowOf(m *AuthMethodState) methodStateRow {

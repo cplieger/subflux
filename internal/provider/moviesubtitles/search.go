@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
@@ -46,10 +47,10 @@ const resultsMarker = `<p class="description">Search results</p>`
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if len(q.Titles) == 0 || strings.TrimSpace(q.Titles[0]) == "" {
-		return nil, &provider.Skipped{Cause: "no title"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no title")}
 	}
 	if q.Year == 0 {
-		return nil, &provider.Skipped{Cause: "no year"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no year")}
 	}
 	h, title, err := a.find(ctx, &q)
 	if err != nil || title == "" {
@@ -70,7 +71,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	// Every block is stamped with the hit's identity, so the page must be
 	// the hit's film.
 	if c := canonicalRe.FindStringSubmatch(page); len(c) < 2 || c[1] != h.id {
-		return nil, provider.Fail(provider.Permanent, "the film page is not the searched film's")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the film page is not the searched film's"))
 	}
 	cands := parseBlocks(page, q.Langs, q.Titles)
 	for i := range cands {
@@ -98,7 +99,7 @@ func (a *adapter) find(ctx context.Context, q *provider.Query) (hit, string, err
 		}
 		page := string(b)
 		if !strings.Contains(page, resultsMarker) {
-			return hit{}, "", provider.Fail(provider.Permanent, "the search answer is not a results page")
+			return hit{}, "", provider.Fail(provider.Permanent, errtext.Say("the search answer is not a results page"))
 		}
 		h, title, n := pickHit(parseHits(page), q.Titles, q.Year)
 		if n > 0 {

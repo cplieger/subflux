@@ -4,13 +4,12 @@
 package settings
 
 import (
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -35,12 +34,12 @@ const (
 
 var modeNames = []string{"unconfigured", "failed", "active"}
 
-var errUnknownMode = errors.New("settings: unknown mode")
+var errUnknownMode = errtext.New("settings: unknown mode")
 
 // MarshalText answers the mode's snake_case name and refuses the zero Mode.
 func (m Mode) MarshalText() ([]byte, error) {
 	if m < Unconfigured || m > ModeActive {
-		return nil, fmt.Errorf("%w: %d", errUnknownMode, m)
+		return nil, errtext.Errorf("%w: %d", errUnknownMode, m)
 	}
 	return []byte(modeNames[m-1]), nil
 }
@@ -53,7 +52,7 @@ func (m *Mode) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %q", errUnknownMode, b)
+	return errtext.Errorf("%w: %d bytes", errUnknownMode, len(b))
 }
 
 // Registries is what the binary hands the section parsers: the adapter

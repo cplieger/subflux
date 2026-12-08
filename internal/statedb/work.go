@@ -3,11 +3,11 @@ package statedb
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"math"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Work is one queued instance at the generation NextWork read it.
@@ -26,7 +26,7 @@ const maxWorkLimit = 1000
 // run that read the older one leaves it queued. Unknown instances are skipped.
 func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCause) error {
 	if cause < Scan || cause > Item {
-		return fmt.Errorf("statedb: work cause %d is not scan, import or item", cause)
+		return errtext.Errorf("statedb: work cause %d is not scan, import or item", cause)
 	}
 	return s.write(ctx, "enqueue work", s.db.Update, func(tx *bolttable.Tx) error { return s.enqueue(tx, ids, cause) })
 }
@@ -73,7 +73,7 @@ func (s *Store) enqueueOne(tx *bolttable.Tx, id InstanceID, cause WorkCause) (bo
 // and each cause oldest first. limit outside 1 to 1,000 is an error.
 func (s *Store) NextWork(ctx context.Context, limit int) ([]Work, error) {
 	if limit < 1 || limit > maxWorkLimit {
-		return nil, fmt.Errorf("statedb: NextWork limit %d is outside 1 to %d", limit, maxWorkLimit)
+		return nil, errtext.Errorf("statedb: NextWork limit %d is outside 1 to %d", limit, maxWorkLimit)
 	}
 	now := s.now().UnixNano()
 	var out []Work
@@ -189,7 +189,7 @@ func appendWorkProjection(dst []byte, v *workRow) []byte {
 
 func parseWorkProjection(b []byte) (workProjection, error) {
 	if len(b) != workProjectionLen {
-		return workProjection{}, fmt.Errorf("%w: work projection of %d bytes", ErrCorrupt, len(b))
+		return workProjection{}, errtext.Errorf("%w: work projection of %d bytes", ErrCorrupt, len(b))
 	}
 	return workProjection{
 		cause:     WorkCause(b[0]),

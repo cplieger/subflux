@@ -47,8 +47,8 @@ func TestSourceErrorText(t *testing.T) {
 }
 
 func TestAiredOrderErrorText(t *testing.T) {
-	err := &AiredOrderError{Title: "Show", Err: fmt.Errorf("MARKER: %w", ErrAiredOrderUnavailable)}
-	if got, want := err.Error(), "the aired order of Show cannot be read: aired order unavailable"; got != want {
+	err := &AiredOrderError{Root: "7", Err: fmt.Errorf("MARKER: %w", ErrAiredOrderUnavailable)}
+	if got, want := err.Error(), "the aired order of root 7 cannot be read: aired order unavailable"; got != want {
 		t.Errorf("Error() = %q; want %q", got, want)
 	}
 }

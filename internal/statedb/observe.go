@@ -3,13 +3,13 @@ package statedb
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -66,11 +66,11 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 		it := &items[i]
 		switch {
 		case it.Native == "":
-			return fmt.Errorf("statedb: root %q reports an item with no native id", root.Native.ID)
+			return errtext.Errorf("statedb: root %s reports an item with no native id", root.Native.ID.Shown())
 		case seen[it.Native]:
-			return fmt.Errorf("statedb: root %q reports item %q twice", root.Native.ID, it.Native)
+			return errtext.Errorf("statedb: root %s reports item %s twice", root.Native.ID.Shown(), it.Native.Shown())
 		case it.VideoPath != "" && (!filepath.IsAbs(it.VideoPath) || filepath.Clean(it.VideoPath) != it.VideoPath):
-			return fmt.Errorf("statedb: item %q has video path %q, which is not absolute and clean", it.Native, it.VideoPath)
+			return errtext.Errorf("statedb: item %s has a video path that is not absolute and clean", it.Native.Shown())
 		}
 		seen[it.Native] = true
 	}
@@ -79,7 +79,7 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 
 func checkNativeRef(r mediasource.NativeRef) error {
 	if r.ID == "" || (r.Kind != media.Episode && r.Kind != media.Movie) {
-		return fmt.Errorf("statedb: root ref %q of kind %d names no series or movie", r.ID, r.Kind)
+		return errtext.Errorf("statedb: root ref %s of kind %d names no series or movie", r.ID.Shown(), r.Kind)
 	}
 	return nil
 }

@@ -84,7 +84,7 @@ func quirk(resp *http.Response, _ []byte) error {
 		return nil
 	}
 	return &provider.Failure{
-		Kind: provider.RateLimited, Msg: "Addic7ed is throttling Gestdown",
+		Kind: provider.RateLimited, Msg: errtext.Say("Addic7ed is throttling Gestdown"),
 		RetryAfter: max(httpclient.ParseRetryAfterResponse(resp), 0),
 	}
 }
@@ -104,7 +104,7 @@ func (a *adapter) Close(ctx context.Context) error {
 // failed language returns what the earlier ones found with its failure.
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if q.External.TVDB == 0 {
-		return nil, &provider.Skipped{Cause: "no TVDB id"}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB id")}
 	}
 	shows, err := a.shows.GetOrFetch(ctx, keyenc.Join("show", strconv.FormatUint(q.External.TVDB, 10)), func(ctx context.Context) ([]string, error) {
 		return a.findShows(ctx, q.External.TVDB)
@@ -176,7 +176,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, limit int64, v any) err
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode "+resp.Request.URL.Path+" answer: "+errtext.Line(err))
+		return provider.Fail(provider.Permanent, errtext.Say("decode Gestdown answer: %w", err))
 	}
 	return nil
 }

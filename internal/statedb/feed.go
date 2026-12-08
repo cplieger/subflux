@@ -2,10 +2,10 @@ package statedb
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -141,11 +141,11 @@ func addOnce[T any](seen map[string]struct{}, list []T, key string, v T) []T {
 
 func parseRootSubject(sub bolttable.Subject) (byte, media.RootKey, error) {
 	if len(sub) < 2 || sub[0] != bolttable.SyntheticPrefix || (sub[1] != subjectRoot && sub[1] != subjectWritten) {
-		return 0, media.RootKey{}, fmt.Errorf("%w: change subject %x", ErrCorrupt, []byte(sub))
+		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes", ErrCorrupt, len(sub))
 	}
 	root, err := media.RootKeyFromBytes(sub[2:])
 	if err != nil {
-		return 0, media.RootKey{}, fmt.Errorf("%w: change subject %x: %w", ErrCorrupt, []byte(sub), err)
+		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes: %w", ErrCorrupt, len(sub), err)
 	}
 	return sub[1], root, nil
 }
@@ -245,7 +245,7 @@ func (s *Store) mapSubject(tx *bolttable.Tx, out *subjects, sub bolttable.Subjec
 		tx.Mark(MarkAccounts)
 		return nil
 	}
-	return fmt.Errorf("statedb: table %#x has no change mapping", sub[0])
+	return errtext.Errorf("statedb: table %#x has no change mapping", sub[0])
 }
 
 func addKeyRoot[K any](out *subjects, c keyCodec[K], b []byte, key func(K) media.Key) error {

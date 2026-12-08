@@ -2,6 +2,7 @@ package mediasource
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -50,56 +51,51 @@ type SourceError struct {
 	Cause  Cause
 }
 
-// Error is "source <id> <op>: <cause>: <errtext.Line of Err>", leaving out
-// an unset Source, Op or Err.
-func (e *SourceError) Error() string {
-	var b strings.Builder
-	b.WriteString("source")
-	if e.Source != "" {
-		b.WriteString(" " + string(e.Source))
-	}
-	if e.Op != "" {
-		b.WriteString(" " + e.Op)
-	}
-	b.WriteString(": " + e.Cause.String())
-	if e.Err != nil {
-		b.WriteString(": " + errtext.Line(e.Err))
-	}
-	return b.String()
-}
+func (e *SourceError) Error() string { return e.Said().String() }
 
-// OwnSentence marks SourceError's text as subflux's own.
-func (*SourceError) OwnSentence() {}
+// Said is "source <id> <op>: <cause>: <Err's line>", leaving out an unset
+// Source, Op or Err; Source is a configured id and Op a method name.
+func (e *SourceError) Said() errtext.Said {
+	lead := strings.Join(slices.DeleteFunc([]string{"source", string(e.Source), e.Op}, func(s string) bool { return s == "" }), " ")
+	if e.Err == nil {
+		return errtext.Say("%s: %s", errtext.Own(lead), errtext.Own(e.Cause.String()))
+	}
+	return errtext.Say("%s: %s: %w", errtext.Own(lead), errtext.Own(e.Cause.String()), e.Err)
+}
 
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.
 func (e *SourceError) Unwrap() error { return e.Err }
 
 // AliasedPathError is a reported path that lies under a mapping's To while
-// matching no From, so serving it would alias a mapped path. Its text names
-// neither path.
-type AliasedPathError struct{ Path, To string }
-
-func (e *AliasedPathError) Error() string {
-	return "lies under a path mapping's to, which no from matches, so it would alias a mapped path"
+// matching no From, so serving it would alias a mapped path; Mapping is that
+// mapping's position in its entry's path_mappings. Its text names neither
+// path.
+type AliasedPathError struct {
+	Path, To string
+	Mapping  int
 }
 
-// OwnSentence marks AliasedPathError's text as subflux's own.
-func (*AliasedPathError) OwnSentence() {}
+func (e *AliasedPathError) Error() string { return e.Said().String() }
 
-// AiredOrderError is a series root whose aired order cannot be read; Err is
-// the join's error, which wraps ErrAiredOrderUnavailable and whose Line is
-// the reason.
+// Said names the mapping by its position.
+func (e *AliasedPathError) Said() errtext.Said {
+	return errtext.Say("lies under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path", e.Mapping)
+}
+
+// AiredOrderError is series root Root whose aired order cannot be read; Err
+// is the join's error, which wraps ErrAiredOrderUnavailable and whose Line
+// is the reason.
 type AiredOrderError struct {
-	Err   error
-	Title string
+	Err  error
+	Root NativeID
 }
 
-func (e *AiredOrderError) Error() string {
-	return "the aired order of " + e.Title + " cannot be read: " + errtext.Line(e.Err)
-}
+func (e *AiredOrderError) Error() string { return e.Said().String() }
 
-// OwnSentence marks AiredOrderError's text as subflux's own.
-func (*AiredOrderError) OwnSentence() {}
+// Said names the root by its id, never its title, the server's text.
+func (e *AiredOrderError) Said() errtext.Said {
+	return errtext.Say("the aired order of root %s cannot be read: %w", e.Root.Shown(), e.Err)
+}
 
 // Unwrap returns Err, so errors.Is sees ErrAiredOrderUnavailable.
 func (e *AiredOrderError) Unwrap() error { return e.Err }
@@ -111,9 +107,9 @@ var ErrRescanOutcomeUnknown = errtext.New("rescan outcome unknown")
 // UnservedSettingError is a saved setting the source's capabilities no
 // longer serve, so the Set does not read the source rather than read it
 // against the user's setting. Text is the source:<id> alert's line.
-type UnservedSettingError struct{ Text string }
+type UnservedSettingError struct{ Text errtext.Said }
 
-func (e *UnservedSettingError) Error() string { return e.Text }
+func (e *UnservedSettingError) Error() string { return e.Text.String() }
 
-// OwnSentence marks UnservedSettingError's text as subflux's own.
-func (*UnservedSettingError) OwnSentence() {}
+// Said is Text.
+func (e *UnservedSettingError) Said() errtext.Said { return e.Text }

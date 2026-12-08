@@ -1,14 +1,13 @@
 package statedb
 
 import (
-	"errors"
-	"fmt"
 	"net/netip"
 	"slices"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // The auth namespace's keys and rows (design sections 4 and 9). No row
@@ -21,7 +20,7 @@ import (
 // integer a JSON number carries exactly to a browser.
 const maxID = 1<<53 - 1
 
-var errRowID = errors.New("statedb: stored id out of range")
+var errRowID = errtext.New("statedb: stored id out of range")
 
 // idKeys keys users, keys and key attributions by their int64 ID, big-endian
 // so byte order is ID order. AppendKey takes any int64, so a lookup of an ID
@@ -190,7 +189,7 @@ type failureRow struct {
 	Unreported bool      `json:"unreported"`
 }
 
-var errRowCount = errors.New("statedb: stored failure count is negative")
+var errRowCount = errtext.New("statedb: stored failure count is negative")
 
 func (r *failureRow) check() error {
 	if r.Count < 0 {
@@ -290,7 +289,7 @@ type setDigestRow struct {
 	SHA256 sum32 `json:"sha256"`
 }
 
-var errRowSetCount = errors.New("statedb: stored set count is negative")
+var errRowSetCount = errtext.New("statedb: stored set count is negative")
 
 func (r *methodStateRow) check() error {
 	if r.SignIn.OIDCAllowedGroups.Count < 0 || r.SignIn.PasskeyOrigins.Count < 0 {
@@ -348,7 +347,7 @@ type eventActorRow struct {
 	KeyID     int64  `json:"key_id"`
 }
 
-var errRowLogClass = errors.New("statedb: stored log class is not one of account.LogClasses")
+var errRowLogClass = errtext.New("statedb: stored log class is not one of account.LogClasses")
 
 func (r *logRow) check() error {
 	if !slices.Contains(account.LogClasses(), account.LogClass(r.Class)) {
@@ -420,7 +419,7 @@ func (*logClassRow) check() error { return nil }
 
 func positive(what string, id int64) error {
 	if id < 1 {
-		return fmt.Errorf("%w: %s %d", errRowID, what, id)
+		return errtext.Errorf("%w: %s %d", errRowID, errtext.Own(what), id)
 	}
 	return nil
 }
@@ -436,7 +435,7 @@ func positiveAll(what string, ids []int64) error {
 
 func nonNegative(what string, id int64) error {
 	if id < 0 {
-		return fmt.Errorf("%w: %s %d", errRowID, what, id)
+		return errtext.Errorf("%w: %s %d", errRowID, errtext.Own(what), id)
 	}
 	return nil
 }

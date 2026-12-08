@@ -1,10 +1,10 @@
 package mediawrite
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/subtitleext"
 )
@@ -31,7 +31,7 @@ func RefOf(rec statedb.FileRecord) FileRef { //nolint:gocritic // hugeParam: a r
 // input: ErrInvalidRef for the zero instance or a name ValidName refuses.
 func DecodeRef(inst statedb.InstanceID, name string) (FileRef, error) {
 	if inst == 0 {
-		return FileRef{}, fmt.Errorf("%w: no instance", ErrInvalidRef)
+		return FileRef{}, errtext.Errorf("%w: no instance", ErrInvalidRef)
 	}
 	if err := ValidName(name); err != nil {
 		return FileRef{}, err
@@ -43,7 +43,7 @@ func DecodeRef(inst statedb.InstanceID, name string) (FileRef, error) {
 // element with an extension subtitleext.OnDisk accepts, else ErrInvalidRef.
 func ValidName(name string) error {
 	if !filepath.IsLocal(name) || strings.ContainsAny(name, `/\`+"\x00") || name == "." || !subtitleext.OnDisk(name) {
-		return fmt.Errorf("%w: %q is not one subtitle file name", ErrInvalidRef, name)
+		return errtext.Errorf("%w: the name is not one subtitle file name", ErrInvalidRef)
 	}
 	return nil
 }

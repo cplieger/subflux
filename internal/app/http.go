@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -122,7 +123,7 @@ func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops) compon
 				return nil
 			}
 			if err := srv.Shutdown(ctx); err != nil {
-				return fmt.Errorf("shutdown: %w", err)
+				return errtext.Errorf("shutdown: %w", err)
 			}
 			return nil
 		},

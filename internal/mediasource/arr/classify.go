@@ -8,7 +8,6 @@ import (
 
 	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/go/httpclient"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -88,24 +87,20 @@ func statusCause(code int) mediasource.Cause {
 }
 
 // redirectError renders a refused redirect as the fix the user makes: the
-// hop cap as a loop, any other refusal as the origin to set url to, named
-// only when it is a bare http or https origin.
+// hop cap as a loop, any other refusal as another address to set url to.
 type redirectError struct {
 	refused *httpclient.RedirectRefusedError
 	err     error
 }
 
-func (e redirectError) Error() string {
-	if e.refused.Reason == httpclient.RedirectTooMany {
-		return "redirects too many times; check url for a redirect loop"
-	}
-	if u, ok := plainHTTP(e.refused.Origin); ok && u.User == nil && u.Path == "" && !strings.ContainsFunc(e.refused.Origin, textsafe.IsUnsafeSingleLine) {
-		return "redirects to " + e.refused.Origin + "; set url to that address"
-	}
-	return "redirects to another address; set url to the address it redirects to"
-}
+func (e redirectError) Error() string { return e.Said().String() }
 
-// OwnSentence marks redirectError's text as subflux's own.
-func (redirectError) OwnSentence() {}
+// Said never names the address: the server or a proxy chose it.
+func (e redirectError) Said() errtext.Said {
+	if e.refused.Reason == httpclient.RedirectTooMany {
+		return errtext.Say("redirects too many times; check url for a redirect loop")
+	}
+	return errtext.Say("redirects to another address; set url to the address it redirects to")
+}
 
 func (e redirectError) Unwrap() error { return e.err }

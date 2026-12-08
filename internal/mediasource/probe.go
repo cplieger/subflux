@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -290,21 +291,21 @@ func probeClass(err error) *SourceError {
 func (a *answer) probe(p *Probe) *SourceError {
 	c := &p.Capabilities
 	if len(c.Kinds) == 0 {
-		return a.refuse("the source serves no kind")
+		return a.refuse(errtext.Errorf("the source serves no kind"))
 	}
 	for k, kc := range c.Kinds {
 		if k != media.Episode && k != media.Movie {
-			return a.refuse("the source serves kind %d", k)
+			return a.refuse(errtext.Errorf("the source serves kind %d", k))
 		}
 		if kc.Listing > ListConsistent {
-			return a.refuse("kind %d declares listing %d", k, kc.Listing)
+			return a.refuse(errtext.Errorf("kind %d declares listing %d", k, kc.Listing))
 		}
 		if kc.Orders && k != media.Episode {
-			return a.refuse("kind %d declares orders, which only episodes have", k)
+			return a.refuse(errtext.Errorf("kind %d declares orders, which only episodes have", k))
 		}
 	}
 	if len(p.Instance) > maxInstanceBytes || line(p.Instance, maxInstanceBytes) != p.Instance {
-		return a.refuse("the instance is not one line of at most %d bytes", maxInstanceBytes)
+		return a.refuse(errtext.Errorf("the instance is not one line of at most %d bytes", maxInstanceBytes))
 	}
 	p.Version = line(p.Version, maxTitleBytes)
 	*c = c.clone()

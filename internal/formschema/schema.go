@@ -5,9 +5,9 @@
 package formschema
 
 import (
-	"errors"
-	"fmt"
 	"strings"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Kind is how a field's scalar text is read.
@@ -26,12 +26,12 @@ const (
 
 var kindNames = []string{"string", "secret", "bool", "int", "duration_ms", "enum", "string_list"}
 
-var errUnknownKind = errors.New("formschema: unknown field kind")
+var errUnknownKind = errtext.New("formschema: unknown field kind")
 
 // MarshalText answers the kind's snake_case name and refuses the zero Kind.
 func (k Kind) MarshalText() ([]byte, error) {
 	if k < String || k > StringList {
-		return nil, fmt.Errorf("%w: %d", errUnknownKind, k)
+		return nil, errtext.Errorf("%w: %d", errUnknownKind, k)
 	}
 	return []byte(kindNames[k-1]), nil
 }
@@ -44,7 +44,7 @@ func (k *Kind) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %q", errUnknownKind, b)
+	return errtext.Errorf("%w: %d bytes", errUnknownKind, len(b))
 }
 
 // Schema is a section's flat fields, in form order.

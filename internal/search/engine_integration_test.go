@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
@@ -87,7 +88,7 @@ func (a siteAdapter) Search(ctx context.Context, q provider.Query) ([]provider.C
 	}
 	var subs []siteSub
 	if err := json.Unmarshal(b, &subs); err != nil {
-		return nil, provider.Fail(provider.Permanent, "the site's answer is not JSON")
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the site's answer is not JSON"))
 	}
 	var out []provider.Candidate
 	for _, sub := range subs {

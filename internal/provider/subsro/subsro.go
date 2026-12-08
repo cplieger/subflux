@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -52,7 +53,7 @@ func quirk(resp *http.Response, _ []byte) error {
 	if resp.StatusCode != http.StatusTooManyRequests || httpclient.ParseRetryAfterResponse(resp) > 0 {
 		return nil
 	}
-	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: quotaPause, Msg: "Subs.ro's daily quota is spent"}
+	return &provider.Failure{Kind: provider.RateLimited, RetryAfter: quotaPause, Msg: errtext.Say("Subs.ro's daily quota is spent")}
 }
 
 type adapter struct {
