@@ -228,11 +228,17 @@ func (a *answer) itemID(r NativeRef, it *Item, seen map[itemRef]struct{}) *Sourc
 	return nil
 }
 
-// identified checks a root's identity claim: a valid id for its Scheme, and
-// for a series its scheme's key order unless the source declares orders; or
-// Scheme None with the adapter's reason, whose Order is never read.
+// identified checks a root's identity claim: every id it carries valid, a
+// valid id for its Scheme, and for a series its scheme's key order unless
+// the source declares orders; or Scheme None with the adapter's reason,
+// whose Order is never read.
 func (a *answer) identified(root *Root) *SourceError {
 	r := root.Native
+	for _, s := range []media.Scheme{media.TVDB, media.TMDB, media.IMDb} {
+		if id, _ := root.External.Of(s); id != 0 && !media.ValidExternalID(id) {
+			return a.refuse("root %s: %s id %d is not 1 to 2^53-1", r.ID, schemeName(s), id)
+		}
+	}
 	switch root.Scheme {
 	case media.None:
 		if root.Unidentified != ReasonNoID && root.Unidentified != ReasonSchemeUnknown {
@@ -257,10 +263,10 @@ func (a *answer) identified(root *Root) *SourceError {
 
 // placed checks an item's place: an episode's season and episode of 0 to
 // 65535 in its root's scheme, any scheme under None, or none at all when
-// Unplaced; a movie's none.
+// Unplaced; a movie's none. A scheme episode id is a keyed episode's alone.
 func (a *answer) placed(root *Root, it *Item) *SourceError {
 	r := root.Native
-	if it.SchemeEpisodeID != 0 && (r.Kind != media.Episode || !media.ValidExternalID(it.SchemeEpisodeID)) {
+	if it.SchemeEpisodeID != 0 && (r.Kind != media.Episode || root.Scheme == media.None || !media.ValidExternalID(it.SchemeEpisodeID)) {
 		return a.refuse("root %s: item %s: scheme episode id %d is not a valid episode id", r.ID, it.Native, it.SchemeEpisodeID)
 	}
 	n := it.SeriesNumbering

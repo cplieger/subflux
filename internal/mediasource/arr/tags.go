@@ -12,9 +12,10 @@ import (
 // Native is an arr integer id's NativeID, its canonical decimal.
 func Native(id int) mediasource.NativeID { return mediasource.NativeID(strconv.Itoa(id)) }
 
-// External is an arr's TVDB or TMDB id as an external id, 0 (unknown) below 1.
+// External is an arr's TVDB or TMDB id as an external id, 0 (unknown) when
+// media.ValidExternalID refuses it.
 func External(id int) uint64 {
-	if id < 1 {
+	if id < 1 || !media.ValidExternalID(uint64(id)) {
 		return 0
 	}
 	return uint64(id)

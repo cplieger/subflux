@@ -121,6 +121,15 @@ func TestSetRefusesContradictoryIdentity(t *testing.T) {
 		"the same file twice":            {root: tvdb, items: []mediasource.Item{{Native: "1", Variant: "9"}, {Native: "1", Variant: "9"}}},
 		"a variant breaking the id rule": {root: tvdb, items: []mediasource.Item{{Native: "1", Variant: "a/b"}}},
 		"a scheme episode id too large":  {root: tvdb, items: []mediasource.Item{{Native: "1", SchemeEpisodeID: 1 << 53}}},
+		"a second id too large":          {root: mediasource.Root{Scheme: media.TVDB, External: media.ExternalIDs{TVDB: 7, TMDB: 1 << 53}, Order: mediasource.Order{KeyOrder: true}}},
+		"no_id with an id too large":     {root: mediasource.Root{Unidentified: mediasource.ReasonNoID, External: media.ExternalIDs{IMDb: 1 << 53}}},
+		"scheme_unknown with an id too large": {
+			root: mediasource.Root{Unidentified: mediasource.ReasonSchemeUnknown, External: media.ExternalIDs{TVDB: 7, TMDB: 1 << 53}},
+		},
+		"a scheme episode id under None": {
+			root:  mediasource.Root{Unidentified: mediasource.ReasonSchemeUnknown, External: media.ExternalIDs{TVDB: 7, TMDB: 8}},
+			items: []mediasource.Item{{Native: "1", SchemeEpisodeID: 5}},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for i := range tc.items {

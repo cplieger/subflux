@@ -7,16 +7,18 @@ import (
 
 	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 )
 
-// IMDb reads "tt" followed by decimal digits; anything else is 0, unknown.
+// IMDb reads "tt" followed by decimal digits; anything else, or a number
+// media.ValidExternalID refuses, is 0, unknown.
 func IMDb(id string) uint64 {
 	digits, ok := strings.CutPrefix(id, "tt")
 	if !ok || digits == "" || strings.TrimLeft(digits, "0123456789") != "" {
 		return 0
 	}
 	n, err := strconv.ParseUint(digits, 10, 64)
-	if err != nil {
+	if err != nil || !media.ValidExternalID(n) {
 		return 0
 	}
 	return n

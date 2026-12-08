@@ -10,7 +10,7 @@ import (
 )
 
 func TestIMDb(t *testing.T) {
-	cases := map[string]uint64{"tt0123456": 123456, "tt": 0, "nm1": 0, "": 0, "tt12a": 0, "tt-1": 0, "tt99999999999999999999": 0}
+	cases := map[string]uint64{"tt0123456": 123456, "tt": 0, "nm1": 0, "": 0, "tt12a": 0, "tt-1": 0, "tt99999999999999999999": 0, "tt9007199254740991": 1<<53 - 1, "tt9007199254740992": 0}
 	for in, want := range cases {
 		if got := arr.IMDb(in); got != want {
 			t.Errorf("IMDb(%q) = %d, want %d", in, got, want)
