@@ -108,21 +108,21 @@ func (a *answer) ref(r NativeRef) *SourceError {
 	return nil
 }
 
-// items checks and bounds one root's items, answering the first per-root
-// violation, and marks each item carrying an excluded tag; it returns new
-// slices, never the adapter's.
-func (a *answer) items(r NativeRef, in []Item, excluded map[TagRef]struct{}) ([]Item, *SourceError) {
+// items checks root's identity and order, then checks and bounds its items,
+// answering the first per-root violation, and marks each item carrying an
+// excluded tag; it returns new slices, never the adapter's.
+func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]Item, *SourceError) {
+	r := root.Native
+	if se := a.identified(root); se != nil {
+		return nil, se
+	}
 	out := make([]Item, 0, len(in))
-	ids := make(map[NativeID]struct{}, len(in))
+	ids := make(map[itemRef]struct{}, len(in))
 	for i := range in {
 		it := in[i]
-		if !validNativeID(it.Native) {
-			return nil, a.refuse("root %s: item %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, quote(string(it.Native)), maxNativeID)
+		if se := a.itemID(r, &it, ids); se != nil {
+			return nil, se
 		}
-		if _, dup := ids[it.Native]; dup {
-			return nil, a.refuse("root %s: item %s is listed twice", r.ID, it.Native)
-		}
-		ids[it.Native] = struct{}{}
 		if it.VideoPath != "" {
 			local, err := a.src.m.Map(it.VideoPath)
 			if err != nil {
@@ -130,8 +130,8 @@ func (a *answer) items(r NativeRef, in []Item, excluded map[TagRef]struct{}) ([]
 			}
 			it.VideoPath = local
 		}
-		if !validSeriesNumbering(r.Kind, it.SeriesNumbering) {
-			return nil, a.refuse("root %s: item %s: numbering is not a TVDB season and episode of 0 to 65535", r.ID, it.Native)
+		if se := a.placed(root, &it); se != nil {
+			return nil, se
 		}
 		if !validAirDate(it.AirDate) {
 			return nil, a.refuse("root %s: item %s: air date %q is not YYYY-MM-DD", r.ID, it.Native, quote(it.AirDate))
@@ -164,8 +164,9 @@ func (a *answer) root(r Root) Root { //nolint:gocritic // hugeParam: the bounded
 		r.AltTitles[i] = line(t, maxTitleBytes)
 	}
 	r.Link = link(r.Link)
-	r.Order.Type = line(r.Order.Type, maxOrderBytes)
-	r.Order.Name = line(r.Order.Name, maxOrderBytes)
+	r.Order.ID = line(r.Order.ID, maxOrderBytes)
+	r.Order.Label = line(r.Order.Label, maxOrderBytes)
+	r.Order.Catalogue = line(r.Order.Catalogue, maxOrderBytes)
 	return r
 }
 
@@ -207,13 +208,89 @@ func (a *answer) warnCut(field string) {
 	a.log.Warn("source answer cut to its bounds", "source", a.src.id, "op", a.op, "field", field)
 }
 
-// validSeriesNumbering: an episode's place is a TVDB season and episode; a
-// movie's is zero.
-func validSeriesNumbering(k media.Kind, n media.Numbering) bool {
-	if k != media.Episode {
-		return n == media.Numbering{}
+type itemRef struct{ native, variant NativeID }
+
+// itemID checks an item's id and variant by the id rule, and that no other
+// item of the root has both.
+func (a *answer) itemID(r NativeRef, it *Item, seen map[itemRef]struct{}) *SourceError {
+	if !validNativeID(it.Native) {
+		return a.refuse("root %s: item %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, quote(string(it.Native)), maxNativeID)
 	}
-	return n.Scheme == media.TVDB && media.ValidEpisodeNumber(n.Season) && media.ValidEpisodeNumber(n.Episode)
+	if it.Variant != "" && !validNativeID(it.Variant) {
+		return a.refuse("root %s: item %s: variant %q is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, it.Native, quote(string(it.Variant)), maxNativeID)
+	}
+	ref := itemRef{it.Native, it.Variant}
+	if _, dup := seen[ref]; dup {
+		return a.refuse("root %s: item %s is listed twice", r.ID, it.Native)
+	}
+	seen[ref] = struct{}{}
+	return nil
+}
+
+// identified checks a root's identity claim: every id it carries valid, a
+// valid id for its Scheme, and for a series its scheme's key order unless
+// the source declares orders; or Scheme None with the adapter's reason,
+// whose Order is never read.
+func (a *answer) identified(root *Root) *SourceError {
+	r := root.Native
+	for _, s := range []media.Scheme{media.TVDB, media.TMDB, media.IMDb} {
+		if id, _ := root.External.Of(s); id != 0 && !media.ValidExternalID(id) {
+			return a.refuse("root %s: %s id %d is not 1 to 2^53-1", r.ID, schemeName(s), id)
+		}
+	}
+	switch root.Scheme {
+	case media.None:
+		if root.Unidentified != ReasonNoID && root.Unidentified != ReasonSchemeUnknown {
+			return a.refuse("root %s: no scheme and no reason it has none", r.ID)
+		}
+		return nil
+	case media.TVDB, media.TMDB, media.IMDb:
+	default:
+		return a.refuse("root %s: scheme %d is not one subflux knows", r.ID, root.Scheme)
+	}
+	if root.Unidentified != ReasonNone {
+		return a.refuse("root %s: scheme %s with a reason it has none", r.ID, schemeName(root.Scheme))
+	}
+	if _, ok := root.External.Of(root.Scheme); !ok {
+		return a.refuse("root %s: no valid %s id for its scheme", r.ID, schemeName(root.Scheme))
+	}
+	if r.Kind == media.Episode && !root.Order.KeyOrder && !a.caps.Kinds[media.Episode].Orders {
+		if a.set != nil && !a.afterProbe {
+			a.set.capsMismatch(a.src, a.gen)
+		}
+		return a.refuse("root %s: listed in order %q, but the source declares no orders", r.ID, quote(root.Order.ID))
+	}
+	return nil
+}
+
+// placed checks an item's place: an episode's season and episode of 0 to
+// 65535 in its root's scheme, any scheme under None, or none at all when
+// Unplaced; a movie's none. A scheme episode id is a keyed episode's alone.
+func (a *answer) placed(root *Root, it *Item) *SourceError {
+	r := root.Native
+	if it.SchemeEpisodeID != 0 && (r.Kind != media.Episode || root.Scheme == media.None || !media.ValidExternalID(it.SchemeEpisodeID)) {
+		return a.refuse("root %s: item %s: scheme episode id %d is not a valid episode id", r.ID, it.Native, it.SchemeEpisodeID)
+	}
+	n := it.SeriesNumbering
+	switch {
+	case r.Kind != media.Episode:
+		if n != (media.Numbering{}) || it.Unplaced {
+			return a.refuse("root %s: item %s: a movie with a season or episode", r.ID, it.Native)
+		}
+	case it.Unplaced:
+		if n != (media.Numbering{}) {
+			return a.refuse("root %s: item %s: unplaced with a season or episode", r.ID, it.Native)
+		}
+	case (root.Scheme != media.None && n.Scheme != root.Scheme) || n.Scheme > media.IMDb ||
+		!media.ValidEpisodeNumber(n.Season) || !media.ValidEpisodeNumber(n.Episode):
+		return a.refuse("root %s: item %s: numbering is not a season and episode of 0 to 65535 in its root's scheme", r.ID, it.Native)
+	}
+	return nil
+}
+
+func schemeName(s media.Scheme) string {
+	b, _ := s.MarshalText()
+	return string(b)
 }
 
 func line(s string, n int) string {

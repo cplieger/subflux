@@ -1,6 +1,6 @@
 // Package media is subflux's identity: the key an episode or movie is stored,
 // matched and served by. A key derives from an external id (TVDB, TMDB or
-// IMDb) and an episode's aired numbering, never from a source's own ids, so
+// IMDb) and an episode's numbering, never from a source's own ids, so
 // two sources naming one item agree on its key.
 package media
 
@@ -37,8 +37,8 @@ type ExternalIDs struct{ TVDB, TMDB, IMDb uint64 }
 func ValidExternalID(id uint64) bool { return id >= 1 && id < 1<<53 }
 
 // Numbering is an episode's season and episode and the Scheme whose id keys
-// it; each number passes ValidEpisodeNumber. A key's numbering is TVDB's aired
-// order. A movie's is zero and ignored.
+// it; each number passes ValidEpisodeNumber. A key's numbering is its root
+// scheme's key order. A movie's is zero.
 type Numbering struct {
 	Scheme          Scheme
 	Season, Episode int

@@ -48,7 +48,7 @@ func (j *fakeJoin) seen() []mediasource.JoinQuery {
 
 var errListedOtherwise = fmt.Errorf("%w: 2 episodes are listed otherwise than SkyHook lists them", mediasource.ErrAiredOrderUnavailable)
 
-var dvd = mediasource.Order{Type: "dvd", Name: "DVD Order"}
+var dvd = mediasource.Order{ID: "dvd", Label: "DVD Order"}
 
 // fakeSet is a Set of one Fake source per id, every one over f.
 func fakeSet(t *testing.T, f *sourcetest.Fake, j mediasource.OrderJoin, ids ...media.SourceID) *mediasource.Set {
@@ -67,9 +67,13 @@ func fakeSet(t *testing.T, f *sourcetest.Fake, j mediasource.OrderJoin, ids ...m
 	return set
 }
 
-// show is an episode root in order, with its TVDB id on root and items.
+// show is an episode root in order, with its TVDB id on root and items,
+// unidentified with no id when tvdb is 0.
 func show(id string, tvdb uint64, order mediasource.Order, items ...mediasource.Item) sourcetest.LibRoot {
-	r := mediasource.Root{Native: series(id), Title: "Show " + id, External: media.ExternalIDs{TVDB: tvdb}, Order: order}
+	r := mediasource.Root{Native: series(id), Title: "Show " + id, External: media.ExternalIDs{TVDB: tvdb}, Order: order, Scheme: media.TVDB}
+	if tvdb == 0 {
+		r.Scheme, r.Unidentified = media.None, mediasource.ReasonNoID
+	}
 	for i := range items {
 		items[i].External = r.External
 	}
@@ -106,9 +110,9 @@ func TestSetKeysAired(t *testing.T) {
 	l.Put(show("ff", 78874, dvd, serenity))
 	aired := listedEpisode("2", 2, 3, "2012-04-15", "Blackwater")
 	aired.Absolute = 19
-	l.Put(show("got", 121361, mediasource.Order{Type: "official", Aired: true}, aired))
+	l.Put(show("got", 121361, mediasource.Order{ID: "official", KeyOrder: true}, aired))
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
-		if q.Order.Aired {
+		if q.Order.KeyOrder {
 			return sourcetest.OwnPlaces{}.Join(t.Context(), q)
 		}
 		return []mediasource.Joined{{Season: 1, Episode: 11, Absolute: 1, OK: true}}, nil, nil
@@ -185,7 +189,7 @@ func TestSetCarriesJoinEvidence(t *testing.T) {
 	l.Put(show("ff", 78874, dvd, episode("1", 1, 1)))
 	l.Put(show("untagged", 0, dvd, episode("1", 1, 1)))
 	stale := evidence(t, 1, time.Now())
-	movie := sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "m", Kind: media.Movie}, Evidence: &stale}, Items: []mediasource.Item{{Native: "m"}}}
+	movie := sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "m", Kind: media.Movie}, Evidence: &stale, Unidentified: mediasource.ReasonNoID}, Items: []mediasource.Item{{Native: "m"}}}
 	l.Put(movie)
 	want := evidence(t, 78874, time.Now())
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {

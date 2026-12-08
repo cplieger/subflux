@@ -9039,7 +9039,7 @@
  {
   "seriesId": 2189,
   "tvdbId": 5276091,
-  "episodeFileId": 454652,
+  "episodeFileId": 456313,
   "seasonNumber": 13,
   "episodeNumber": 1,
   "title": "Ougi Formula - Parts 1 & 2",
@@ -9049,10 +9049,10 @@
   "episodeFile": {
    "seriesId": 2189,
    "seasonNumber": 13,
-   "relativePath": "Season 13/Monogatari (2009) - S13E01 - pt2 [Bluray-1080p][Opus 2.0][JA][x265 10bit]-smol.mkv",
-   "path": "/media/anime/Monogatari (2009) {imdb-tt1480925}/Season 13/Monogatari (2009) - S13E01 - pt2 [Bluray-1080p][Opus 2.0][JA][x265 10bit]-smol.mkv",
-   "size": 2209216267,
-   "dateAdded": "2026-11-06T15:48:47Z",
+   "relativePath": "Season 13/Monogatari (2009) - S13E01 - pt1 [Bluray-1080p][Opus 2.0][JA][x265 10bit]-smol.mkv",
+   "path": "/media/anime/Monogatari (2009) {imdb-tt1480925}/Season 13/Monogatari (2009) - S13E01 - pt1 [Bluray-1080p][Opus 2.0][JA][x265 10bit]-smol.mkv",
+   "size": 2496072913,
+   "dateAdded": "2026-12-07T20:51:51Z",
    "releaseGroup": "smol",
    "languages": [
     {
@@ -9092,18 +9092,18 @@
    "releaseType": "singleEpisode",
    "mediaInfo": {
     "videoBitDepth": 10,
-    "videoBitrate": 11741051,
+    "videoBitrate": 11821807,
     "videoCodec": "x265",
     "videoFps": 23.976,
     "videoDynamicRange": "",
     "videoDynamicRangeType": "",
     "resolution": "1920x1080",
-    "runTime": "24:13",
+    "runTime": "27:12",
     "scanType": "Progressive",
     "audioStreams": [
      {
       "codec": "Opus",
-      "bitrate": 192490,
+      "bitrate": 192370,
       "channels": 2,
       "channelPositions": "stereo",
       "title": "Japanese 2.0",
@@ -9111,7 +9111,7 @@
      },
      {
       "codec": "Opus",
-      "bitrate": 184122,
+      "bitrate": 183048,
       "channels": 2,
       "channelPositions": "stereo",
       "title": "Japanese 2.0 (Commentary)",
@@ -9143,7 +9143,7 @@
     ]
    },
    "qualityCutoffNotMet": false,
-   "id": 454652
+   "id": 456313
   },
   "hasFile": true,
   "monitored": true,
@@ -12356,6 +12356,8 @@
   "seasonNumber": 16,
   "episodeNumber": 4,
   "title": "WAZAMONOGATARI: Karen Ogre",
+  "airDate": "2026-12-31",
+  "airDateUtc": "2026-12-31T12:30:00Z",
   "runtime": 0,
   "hasFile": false,
   "monitored": true,

@@ -1,10 +1,12 @@
 // Package radarr is the media source over Radarr (API v3), through arrapi
-// v3. A movie is a root of kind Movie holding one item, its file's path and
-// scene name when it has one; both natives are the decimal movie id.
+// v3. A movie is a root of kind Movie holding one item, its file's path,
+// scene name and decimal file id (its Variant) when it has one; both
+// natives are the decimal movie id.
 package radarr
 
 import (
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/arrapi/v3"
@@ -23,6 +25,7 @@ type Adapter struct {
 	log     *slog.Logger
 	v       arr.Values
 	version arr.Version
+	noID    atomic.Int64 // movies with no TMDB id in the last completed walk
 }
 
 var _ mediasource.Adapter = (*Adapter)(nil)
@@ -41,7 +44,10 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	log := slog.Default()
 	if deps.Logger != nil {
 		log = deps.Logger
-		opts = append(opts, arrradarr.WithLogger(deps.Logger))
+	}
+	log = log.With("source", cfg.ID)
+	if deps.Logger != nil {
+		opts = append(opts, arrradarr.WithLogger(log))
 	}
 	c, err := arrradarr.New(v.URL, arrapi.APIKey(v.APIKey), opts...)
 	if err != nil {

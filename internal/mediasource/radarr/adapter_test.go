@@ -286,3 +286,80 @@ func TestRoot404False(t *testing.T) {
 		}
 	})
 }
+
+func TestMovieKeyedByTMDB(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := arrtest.Load(t, dir)
+		rewrite(t, srv, "/api/v3/movie", "movie.json", func(m map[string]any) {
+			switch m["id"] {
+			case float64(totoro):
+				m["tmdbId"] = 0
+			case float64(fastForever):
+				delete(m, "tmdbId")
+				delete(m, "imdbId")
+			}
+		})
+		a, l := adapter(t, srv, "")
+		got, _, err := walkItems(t, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, want := range map[int]struct {
+			scheme media.Scheme
+			reason mediasource.Reason
+			ids    media.ExternalIDs
+		}{
+			totoro:      {media.None, mediasource.ReasonNoID, media.ExternalIDs{IMDb: 96283}},
+			fastForever: {media.None, mediasource.ReasonNoID, media.ExternalIDs{}},
+			scrapper:    {media.TMDB, 0, media.ExternalIDs{TMDB: 935906, IMDb: 8649252}},
+		} {
+			r := got[id].root
+			if r.Scheme != want.scheme || r.Unidentified != want.reason || r.External != want.ids {
+				t.Errorf("movie %d: Scheme %v, Unidentified %v, External %+v; want %v, %v, %+v", id, r.Scheme, r.Unidentified, r.External, want.scheme, want.reason, want.ids)
+			}
+		}
+		if n := strings.Count(l.String(), "no TMDB id"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=\"movies with no TMDB id are left unidentified\" source=radarr count=2") {
+			t.Errorf("a walk with two movies of no TMDB id logged %q, want one WARN naming the source and counting 2", l.String())
+		}
+		if _, _, err := walkItems(t, a); err != nil || strings.Count(l.String(), "no TMDB id") != 1 {
+			t.Errorf("a second walk with the same count logged %q (%v), want no new line", l.String(), err)
+		}
+		if _, _, _, err := a.Root(t.Context(), ref(scrapper)); err != nil || strings.Count(l.String(), "no TMDB id") != 1 {
+			t.Errorf("a one-movie read logged %q (%v), want no count line", l.String(), err)
+		}
+	})
+}
+
+func TestNoTMDBCountClears(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := arrtest.Load(t, dir)
+		rewrite(t, srv, "/api/v3/movie", "movie.json", func(m map[string]any) { m["tmdbId"] = 0 })
+		a, l := adapter(t, srv, "")
+		if _, _, err := walkItems(t, a); err != nil || !strings.Contains(l.String(), "count=3") {
+			t.Fatalf("walk logged %q (%v), want count 3", l.String(), err)
+		}
+		srv.Handle("/api/v3/movie", srv.Answer)
+		if _, _, err := walkItems(t, a); err != nil || !strings.Contains(l.String(), "count=0") {
+			t.Errorf("a walk after every movie regained its TMDB id logged %q (%v), want count 0", l.String(), err)
+		}
+	})
+}
+
+func TestVariantIsFileID(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _ := adapter(t, arrtest.Load(t, dir), "")
+		got, _, err := walkItems(t, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, want := range map[int]mediasource.NativeID{totoro: "30311", fastForever: "", scrapper: "30993"} {
+			if v := got[id].items[0].Variant; v != want {
+				t.Errorf("movie %d Variant = %q, want %q", id, v, want)
+			}
+			_, items, ok, err := a.Root(t.Context(), ref(id))
+			if err != nil || !ok || items[0].Variant != want {
+				t.Errorf("Root(%d) Variant = %+v %v %v, want %q", id, items, ok, err, want)
+			}
+		}
+	})
+}

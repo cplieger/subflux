@@ -127,6 +127,39 @@ func TestReprobeTriggers(t *testing.T) {
 			}
 		})
 	})
+	t.Run("a series in another order from a source probed with none", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var probes atomic.Int64
+			noOrders := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: allKind, media.Movie: allKind}}
+			s := &script{answer: func(context.Context) (mediasource.Probe, error) {
+				if probes.Add(1) == 1 {
+					return mediasource.Probe{Capabilities: noOrders}, nil
+				}
+				return mediasource.Probe{Capabilities: allCaps}, nil
+			}}
+			var l lib
+			for _, id := range []string{"A", "B"} {
+				l = append(l, struct {
+					root  mediasource.Root
+					items []mediasource.Item
+				}{mediasource.Root{Native: series(id), Scheme: media.TVDB, External: media.ExternalIDs{TVDB: 7}, Order: dvd}, []mediasource.Item{episode(id, 1, 1)}})
+			}
+			s.items = l.walk
+			set, _ := oneSet(t, s, mediasource.Config{})
+			var w walkLog
+			if err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports()); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if n := probes.Load(); joined(w.unread) != "A,B" || n != 2 {
+				t.Fatalf("unread %s after %d probes, want A,B refused and one re-probe", joined(w.unread), n)
+			}
+			var again walkLog
+			if err := set.Items(t.Context(), "src", allKinds, again.yield, again.reports()); err != nil || joined(again.yielded) != "A,B" {
+				t.Errorf("walk after the re-probe yielded %s (%v), want A,B", joined(again.yielded), err)
+			}
+		})
+	})
 	t.Run("a probe older than an hour", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			var probes atomic.Int64
@@ -431,7 +464,7 @@ func TestEveryAnswerCountsTowardRecovery(t *testing.T) {
 				if err := unread.Root(series("1"), &mediasource.SourceError{Cause: mediasource.Unauthorized}); err != nil {
 					return err
 				}
-				return yield(mediasource.Root{Native: series("2"), Title: "T 2"}, nil)
+				return yield(mediasource.Root{Native: series("2"), Title: "T 2", Unidentified: mediasource.ReasonNoID}, nil)
 			}
 			set, _ := oneSet(t, s, mediasource.Config{})
 			synctest.Wait()

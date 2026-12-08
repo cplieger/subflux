@@ -170,7 +170,7 @@ func observe(t *testing.T, s *statedb.Store, video string) statedb.InstanceID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := mediasource.Root{Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 121361}}
+	root := mediasource.Root{Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 121361}, Scheme: media.TVDB}
 	item := mediasource.Item{
 		Native: "e1", Title: "Episode", VideoPath: video, SceneName: filepath.Base(video),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},

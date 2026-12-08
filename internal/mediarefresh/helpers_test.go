@@ -432,7 +432,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 		r.t.Fatal(err)
 	}
 	for _, sh := range shows {
-		root := mediasource.Root{Native: sh.ref(), Title: "Show " + sh.native, External: media.ExternalIDs{TVDB: uint64(sh.tvdb)}}
+		root := mediasource.Root{Native: sh.ref(), Title: "Show " + sh.native, External: media.ExternalIDs{TVDB: uint64(sh.tvdb)}, Scheme: media.TVDB}
 		items := make([]mediasource.Item, 0, len(sh.episodes))
 		for _, n := range sh.episodes {
 			v := path(sh, n)

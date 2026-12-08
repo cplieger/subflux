@@ -299,7 +299,7 @@ func (w *walk) root(ctx context.Context, r Root, items []Item) error { //nolint:
 	if se := w.identity(r.Native); se != nil {
 		return w.stop(se)
 	}
-	out, se := w.a.items(r.Native, items, w.excluded)
+	out, se := w.a.items(&r, items, w.excluded)
 	if se != nil {
 		return w.skip(r.Native, se)
 	}
@@ -442,7 +442,7 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 	if r.Native != ref {
 		return Root{}, nil, false, a.refuse("root %s: answered root %q", ref.ID, quote(string(r.Native.ID)))
 	}
-	out, se := a.items(ref, items, excluded)
+	out, se := a.items(&r, items, excluded)
 	if se != nil {
 		return Root{}, nil, false, se
 	}

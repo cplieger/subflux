@@ -39,7 +39,7 @@ func TestNoResultsCascadeWithItem(t *testing.T) {
 	e1, e2, e3 := epKey(t, showTVDB, 1, 1), epKey(t, showTVDB, 1, 2), epKey(t, showTVDB, 2, 1)
 	all := []mediasource.Item{episode("e1", 1, 1, "/tv/Show/S01E01.mkv"), episode("e2", 1, 2, "/tv/Show/S01E02.mkv"), episode("e3", 2, 1, "/tv/Show/S02E01.mkv")}
 	passOver(t, s, "sonarr", report{show, all})
-	film := mediasource.Root{Native: mediasource.NativeRef{ID: "m1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}}
+	film := mediasource.Root{Native: mediasource.NativeRef{ID: "m1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}
 	passOver(t, s, "radarr", report{film, []mediasource.Item{{Native: "m1", VideoPath: "/movies/Film.mkv"}}})
 	movie, unrecorded := movieKey(t, 603), epKey(t, showTVDB, 1, 9)
 	next := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)

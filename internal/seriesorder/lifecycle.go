@@ -217,7 +217,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 		kept = cands[:len(cands)-1]
 	}
 	if chosen < 0 {
-		if !l.q.Order.Aired {
+		if !l.q.Order.KeyOrder {
 			s.prune(id, kept)
 			return nil, nil, s.unavailable(l, cands, fetchErr)
 		}
@@ -240,7 +240,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
 		s.log.Warn("some episodes have no aired place in SkyHook's lists and stay unidentified",
-			"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.Type, "episodes", unplaced)
+			"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.ID, "episodes", unplaced)
 	}
 	return joined, ev, nil
 }
@@ -268,7 +268,7 @@ func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fe
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
 			s.log.Warn("a series is listed otherwise than SkyHook lists it, so its aired order cannot be read",
-				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.Type, "episodes", n)
+				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.TVDB, "order", l.q.Order.ID, "episodes", n)
 		}
 	})
 	return &unavailableError{reason: reason}

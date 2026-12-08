@@ -236,7 +236,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 	ref := mediasource.NativeRef{ID: mediasource.NativeID(fmt.Sprint(n)), Kind: media.Episode}
 	ids := media.ExternalIDs{TVDB: uint64(70000 + n)}
 	return sourcetest.LibRoot{
-		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Order: mediasource.Order{Type: "dvd", Name: "DVD Order"}},
+		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Scheme: media.TVDB, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"}},
 		Items: []mediasource.Item{{
 			Native: mediasource.NativeID(fmt.Sprint(1000 + n)), External: ids, VideoPath: fmt.Sprintf("/tv/%d/S01E01.mkv", n),
 			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
@@ -247,7 +247,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{}}
-		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)
@@ -285,7 +285,7 @@ func TestBatchAiredOrderUnavailableNotCounted(t *testing.T) {
 func TestSlowJoinDoesNotHoldBatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{slow: map[mediasource.NativeID]bool{"1": true}}
-		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true}}, Folders: true}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
 		r := newRig(t, caps, daily, joinedBy(j))
 		r.start(t)
 		advance(30 * time.Second)

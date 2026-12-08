@@ -82,6 +82,8 @@ type probeState struct {
 	mu         sync.Mutex
 	outage     bool
 	firstDone  bool
+	// mismatchGen is the last Generation a capability mismatch re-probed.
+	mismatchGen uint64
 }
 
 func (p *probeState) snapshot() Snapshot {
@@ -368,6 +370,19 @@ func (s *Set) noteAnswer(src *source, err error) {
 	}
 	src.probe.mu.Unlock()
 	if recovered || isSE && se.Cause == Unsupported {
+		s.reprobe(src, false)
+	}
+}
+
+// capsMismatch starts one re-probe per snapshot generation for an answer
+// the snapshot's capabilities refuse, such as a series in another order
+// from a source declaring none: the app may have changed since the probe.
+func (s *Set) capsMismatch(src *source, gen uint64) {
+	src.probe.mu.Lock()
+	fresh := src.probe.mismatchGen != gen
+	src.probe.mismatchGen = gen
+	src.probe.mu.Unlock()
+	if fresh {
 		s.reprobe(src, false)
 	}
 }

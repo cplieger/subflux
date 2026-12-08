@@ -106,16 +106,17 @@ func (s *script) Poster(ctx context.Context, ref mediasource.NativeRef) (io.Read
 	return s.poster(ctx, ref)
 }
 
-// allCaps lists both kinds and every capability.
+// allCaps lists both kinds and every capability, Orders for episodes.
 var allCaps = mediasource.Capabilities{
-	Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: allKind, media.Movie: allKind},
+	Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: allEpisode, media.Movie: allKind},
 	Tags:  true, Folders: true,
 }
 
 var (
-	allKind  = mediasource.KindCapabilities{Changes: true, Rescan: true, Posters: true, Listing: mediasource.ListConsistent}
-	allKinds = []media.Kind{media.Episode, media.Movie}
-	episodes = []media.Kind{media.Episode}
+	allKind    = mediasource.KindCapabilities{Changes: true, Rescan: true, Posters: true, Listing: mediasource.ListConsistent}
+	allEpisode = mediasource.KindCapabilities{Changes: true, Rescan: true, Posters: true, Orders: true, Listing: mediasource.ListConsistent}
+	allKinds   = []media.Kind{media.Episode, media.Movie}
+	episodes   = []media.Kind{media.Episode}
 )
 
 func scriptKind(typ string, s *script) mediasource.AdapterKind {
@@ -168,7 +169,7 @@ func (l *lib) add(ref mediasource.NativeRef, items ...mediasource.Item) {
 	*l = append(*l, struct {
 		root  mediasource.Root
 		items []mediasource.Item
-	}{mediasource.Root{Native: ref, Title: "T " + string(ref.ID)}, items})
+	}{mediasource.Root{Native: ref, Title: "T " + string(ref.ID), Unidentified: mediasource.ReasonNoID}, items})
 }
 
 // walkLog records what Items yielded and reported unread.

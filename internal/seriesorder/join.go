@@ -8,10 +8,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// placeholderTitle is Sonarr's title for one SkyHook leaves null
-// (NzbDrone.Core/Tv/RefreshEpisodeService.cs:86), agreeing with an absent one.
-const placeholderTitle = "TBA"
-
 type place struct{ season, episode int }
 
 // listing is a JoinQuery prepared for agrees' checks.
@@ -33,9 +29,9 @@ func listHash(q *mediasource.JoinQuery) [32]byte {
 	str := func(s string) { b = binary.AppendUvarint(b, uint64(len(s))); b = append(b, s...) }
 	num := func(n int) { b = binary.AppendVarint(b, int64(n)) }
 	b = binary.AppendUvarint(b, q.TVDB)
-	str(q.Order.Type)
-	str(q.Order.Name)
-	if q.Order.Aired {
+	str(q.Order.ID)
+	str(q.Order.Label)
+	if q.Order.KeyOrder {
 		b = append(b, 1)
 	} else {
 		b = append(b, 0)
@@ -76,7 +72,7 @@ func (l *listing) index(r *mediasource.SeriesEvidence) readingIndex {
 			ix.noDates = ix.noDates && x.AirDate == ""
 		}
 	}
-	if l.q.Order.Aired {
+	if l.q.Order.KeyOrder {
 		ix.known = true
 		for i, e := range c.Episodes {
 			p := place{e.Season, e.Episode}
@@ -84,7 +80,7 @@ func (l *listing) index(r *mediasource.SeriesEvidence) readingIndex {
 		}
 		return ix
 	}
-	o := slices.IndexFunc(c.Orders, func(o mediasource.CatalogueOrder) bool { return o.Type == l.q.Order.Type })
+	o := slices.IndexFunc(c.Orders, func(o mediasource.CatalogueOrder) bool { return o.Type == l.q.Order.ID })
 	if o < 0 {
 		return ix
 	}
@@ -105,7 +101,7 @@ func (l *listing) index(r *mediasource.SeriesEvidence) readingIndex {
 func (ix *readingIndex) dateOK(listed, held string) bool { return ix.noDates || listed == held }
 
 // titleOK is check 3: the title set holds the listed title, or none while
-// the source lists Sonarr's placeholder.
+// the source lists no title.
 func (ix *readingIndex) titleOK(id uint64, listed string) bool {
 	ts := ix.titles.Titles
 	i, found := slices.BinarySearchFunc(ts, id, func(t mediasource.EpisodeTitle, id uint64) int {
@@ -120,18 +116,18 @@ func (ix *readingIndex) titleOK(id uint64, listed string) bool {
 	if found {
 		return ts[i].Title == listed
 	}
-	return listed == placeholderTitle
+	return listed == ""
 }
 
 // agrees is the three agreement checks for one listed episode.
 func (ix *readingIndex) agrees(l *listing, e *mediasource.Listed) bool {
-	if !ix.known || (!l.q.Order.Aired && ix.titles == nil) {
+	if !ix.known || (!l.q.Order.KeyOrder && ix.titles == nil) {
 		return false
 	}
 	p := place{e.Season, e.Episode}
 	for _, i := range ix.aired[p] {
 		ep := &ix.r.Catalogue.Episodes[i]
-		if ix.dateOK(e.AirDate, ep.AirDate) && (l.q.Order.Aired || ix.titleOK(ep.ID, e.Title)) {
+		if ix.dateOK(e.AirDate, ep.AirDate) && (l.q.Order.KeyOrder || ix.titleOK(ep.ID, e.Title)) {
 			return true
 		}
 	}
@@ -159,7 +155,7 @@ func (l *listing) disagreeing(r *mediasource.SeriesEvidence) int {
 // OK false when two do or only an Extra entry does.
 func (l *listing) joined(r *mediasource.SeriesEvidence) (out []mediasource.Joined, unplaced int) {
 	out = make([]mediasource.Joined, len(l.q.Episodes))
-	if l.q.Order.Aired {
+	if l.q.Order.KeyOrder {
 		for i, e := range l.q.Episodes {
 			out[i] = mediasource.Joined{Season: e.Season, Episode: e.Episode, Absolute: e.Absolute, OK: true}
 		}

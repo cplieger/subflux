@@ -35,9 +35,57 @@ func (h *fakeHarness) Kind() mediasource.AdapterKind {
 	}}
 }
 
+// Serve also lists, for each kind served, a root under each id scheme and
+// ones with ids but no scheme, which the contract walks with the rest.
 func (h *fakeHarness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Config {
 	h.lib = lib
+	for _, r := range schemeRoots(h) {
+		lib.Put(r)
+	}
 	return mediasource.Config{Values: fakeValues(t, "")}
+}
+
+// schemeRoots are a TVDB-only, a TMDB-only, an IMDb-only, a both-ids and an
+// unidentified both-ids series, and a TMDB-only and an IMDb-only movie, of
+// the kinds h serves, numbered from 8001.
+func schemeRoots(h *fakeHarness) []sourcetest.LibRoot {
+	both := media.ExternalIDs{TVDB: 81189, TMDB: 1396}
+	shapes := []struct {
+		ids    media.ExternalIDs
+		kind   media.Kind
+		scheme media.Scheme
+		reason mediasource.Reason
+	}{
+		{media.ExternalIDs{TVDB: 81189}, media.Episode, media.TVDB, mediasource.ReasonNone},
+		{media.ExternalIDs{TMDB: 1396}, media.Episode, media.TMDB, mediasource.ReasonNone},
+		{media.ExternalIDs{IMDb: 903747}, media.Episode, media.IMDb, mediasource.ReasonNone},
+		{both, media.Episode, media.TMDB, mediasource.ReasonNone},
+		{both, media.Episode, media.None, mediasource.ReasonSchemeUnknown},
+		{media.ExternalIDs{TMDB: 603}, media.Movie, media.TMDB, mediasource.ReasonNone},
+		{media.ExternalIDs{IMDb: 133093}, media.Movie, media.IMDb, mediasource.ReasonNone},
+	}
+	var out []sourcetest.LibRoot
+	for i, sh := range shapes {
+		if !h.caps.Serves(sh.kind) {
+			continue
+		}
+		id := h.id(8001 + 2*i)
+		r := sourcetest.LibRoot{Root: mediasource.Root{
+			Native: mediasource.NativeRef{ID: id, Kind: sh.kind}, Title: fmt.Sprintf("Scheme %d", i),
+			External: sh.ids, Scheme: sh.scheme, Unidentified: sh.reason,
+		}}
+		item := mediasource.Item{Native: h.id(8002 + 2*i), VideoPath: fmt.Sprintf("/library/scheme-%d.mkv", i)}
+		if sh.kind == media.Episode {
+			r.Root.Order = mediasource.Order{ID: "official", KeyOrder: true}
+			item.SeriesNumbering = media.Numbering{Scheme: sh.scheme, Season: 1, Episode: 1}
+			if sh.scheme == media.None {
+				item.SeriesNumbering.Scheme = media.TVDB
+			}
+		}
+		r.Items = []mediasource.Item{item}
+		out = append(out, r)
+	}
+	return out
 }
 
 func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {
@@ -161,7 +209,7 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 	lib := &sourcetest.Library{}
 	for _, id := range []string{"1", "2", "3"} {
 		ref := mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Movie}
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: ref}, Items: []mediasource.Item{{Native: ref.ID}}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: ref, Unidentified: mediasource.ReasonNoID}, Items: []mediasource.Item{{Native: ref.ID}}})
 	}
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
 	bad := mediasource.NativeRef{ID: "2", Kind: media.Movie}
@@ -234,7 +282,7 @@ func fakeValues(t testing.TB, token string) formschema.Values {
 func TestPageFailingMidKind(t *testing.T) {
 	lib := &sourcetest.Library{}
 	for _, id := range []mediasource.NativeID{"1", "2", "3"} {
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: id, Kind: media.Movie}}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: id, Kind: media.Movie}, Unidentified: mediasource.ReasonNoID}})
 	}
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: movieOnly})
 	f.Page(1, func() { f.FailKind(media.Movie, &mediasource.SourceError{Cause: mediasource.Unreachable}) })
@@ -258,7 +306,7 @@ func TestSameIDInTwoInstances(t *testing.T) {
 	both := mediasource.KindCapabilities{Listing: mediasource.ListConsistent}
 	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: both, media.Movie: both}}
 	put := func(lib *sourcetest.Library, k media.Kind, title string) {
-		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "42", Kind: k}, Title: title}})
+		lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "42", Kind: k}, Title: title, Unidentified: mediasource.ReasonNoID}})
 	}
 	a, b := &sourcetest.Library{}, &sourcetest.Library{}
 	put(a, media.Episode, "A series")
@@ -300,8 +348,8 @@ func TestChangesCoverDeclaredKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	show := mediasource.NativeRef{ID: "1", Kind: media.Episode}
-	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "2", Kind: media.Movie}, Title: "Film"}})
-	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: show, Title: "Show"}})
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "2", Kind: media.Movie}, Title: "Film", Unidentified: mediasource.ReasonNoID}})
+	lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: show, Title: "Show", Unidentified: mediasource.ReasonNoID}})
 	changes, _, err := f.Changes(t.Context(), head)
 	if err != nil || len(changes) != 1 || changes[0].Root != show {
 		t.Errorf("Changes = %+v (%v), want the show alone", changes, err)

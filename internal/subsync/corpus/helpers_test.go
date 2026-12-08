@@ -202,7 +202,7 @@ func observe(t *testing.T, s *statedb.Store, root string, videos []string) []sta
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Episode}, Title: "Corpus", External: media.ExternalIDs{TVDB: 1}}
+	show := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Episode}, Title: "Corpus", External: media.ExternalIDs{TVDB: 1}, Scheme: media.TVDB}
 	items := make([]mediasource.Item, len(videos))
 	for i, v := range videos {
 		items[i] = mediasource.Item{

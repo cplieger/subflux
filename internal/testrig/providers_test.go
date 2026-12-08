@@ -99,7 +99,8 @@ func (g *recordedGestdown) requests() []string {
 // breakingBad is Breaking Bad's root (TVDB 81189) in the aired order.
 var breakingBad = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "81189", Kind: media.Episode}, Title: "Breaking Bad",
-	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{Type: "official", Name: "Aired", Aired: true},
+	External: media.ExternalIDs{TVDB: 81189}, Year: 2008, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
+	Scheme: media.TVDB,
 }
 
 // bbEpisode is Breaking Bad's episode S<season>E<n>, its video a CtrlHD

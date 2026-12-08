@@ -19,7 +19,8 @@ import (
 // firefly is a DVD-order series root of the rig.
 var firefly = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "78874", Kind: media.Episode}, Title: "Firefly",
-	External: media.ExternalIDs{TVDB: 78874}, Year: 2002, Order: mediasource.Order{Type: "dvd", Name: "DVD Order"},
+	External: media.ExternalIDs{TVDB: 78874}, Year: 2002, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"},
+	Scheme: media.TVDB,
 }
 
 // fireflyEp is one of Firefly's first three episodes: its aired number, its
@@ -113,7 +114,7 @@ func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
 			got := fireflyItem(fireflyEps[2], name)
 			got.Numbering, got.SeriesNumbering = media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}
 			root := firefly
-			root.Order = mediasource.Order{Type: "official", Name: "Aired", Aired: true}
+			root.Order = mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true}
 			return r.seed(root, textTrack, got)[0]
 		}},
 	}

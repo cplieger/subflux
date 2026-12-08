@@ -1,7 +1,9 @@
 package statedb
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -45,6 +47,7 @@ func series(id string, tvdb uint64) mediasource.Root {
 		Native:   mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode},
 		Title:    "Series " + id,
 		External: media.ExternalIDs{TVDB: tvdb},
+		Scheme:   media.TVDB,
 	}
 }
 
@@ -209,8 +212,8 @@ func TestObserveRefusals(t *testing.T) {
 		{name: "relative path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "tv/e1.mkv")}},
 		{name: "unclean path", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/../e1.mkv")}},
 		{name: "trailing slash", src: "sonarr", root: r, items: []mediasource.Item{episode("1", 1, 1, "/tv/e1/")}},
-		{name: "root of no kind", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{ID: "1"}}, items: nil},
-		{name: "root with no id", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{Kind: media.Episode}}, items: nil},
+		{name: "root of no kind", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{ID: "1"}, Unidentified: mediasource.ReasonNoID}, items: nil},
+		{name: "root with no id", src: "sonarr", root: mediasource.Root{Native: mediasource.NativeRef{Kind: media.Episode}, Unidentified: mediasource.ReasonNoID}, items: nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,19 +342,25 @@ func TestItemOwnerlessOrAbsentFalse(t *testing.T) {
 	}
 }
 
-func TestMovieKeyFallsBackToRootIDs(t *testing.T) {
+func TestMovieKeysByItsRootScheme(t *testing.T) {
 	s, _ := newLibrary(t, "radarr")
-	root := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}}
+	byTMDB := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603, IMDb: 133093}, Scheme: media.TMDB}
+	byIMDb := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Movie}, Title: "Other", External: media.ExternalIDs{TMDB: 605, IMDb: 234215}, Scheme: media.IMDb}
 	own := mediasource.Item{Native: "m1", VideoPath: "/movies/a.mkv", External: media.ExternalIDs{TMDB: 604}}
-	inherited := mediasource.Item{Native: "m2", VideoPath: "/movies/b.mkv", External: media.ExternalIDs{IMDb: 133093}}
-	passOver(t, s, "radarr", report{root, []mediasource.Item{own, inherited}})
+	other := mediasource.Item{Native: "m2", VideoPath: "/movies/b.mkv"}
+	passOver(t, s, "radarr", report{byTMDB, []mediasource.Item{own}}, report{byIMDb, []mediasource.Item{other}})
 	for _, tc := range []struct {
 		key  string
 		item mediasource.NativeID
-	}{{"tmdb-604", "m1"}, {"tmdb-603", "m2"}} {
+	}{{"tmdb-603", "m1"}, {"tt0234215", "m2"}} {
 		rec, found := getRow(t, s, s.t.items, mustKey(t, tc.key))
 		if !found || rec.Item != tc.item {
 			t.Errorf("%s: record %+v found %v, want item %s", tc.key, rec, found, tc.item)
+		}
+	}
+	for _, key := range []string{"tmdb-604", "tmdb-605", "tt0133093"} {
+		if rec, found := getRow(t, s, s.t.items, mustKey(t, key)); found {
+			t.Errorf("%s: record %+v, want none: a movie keys by its root's scheme alone", key, rec)
 		}
 	}
 }
@@ -379,5 +388,63 @@ func TestNoVideoReportKeepsOwnerlessInstance(t *testing.T) {
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, path)}})
 	if got, inst, _ := holderOf(t, s, k); InstanceID(got.Inst) != held || inst.Owner != "sonarr" {
 		t.Errorf("the video report left the record on instance %d owned by %q, want %d claimed by sonarr", got.Inst, inst.Owner, held)
+	}
+}
+
+// TestEveryKindAndSchemeStored observes one root of each kind under each
+// scheme, all with the ids 109907 (TMDB's film Hate Story and series First
+// Ladies), and reads each back after a reopen.
+func TestEveryKindAndSchemeStored(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	s, _ := libraryStore(t, path, "sonarr", "radarr")
+	ids := media.ExternalIDs{TVDB: 109907, TMDB: 109907, IMDb: 109907}
+	want := map[string]string{} // key's JSON to the title and path observed under it
+	var shows, films []report
+	for _, kind := range []media.Kind{media.Episode, media.Movie} {
+		for _, scheme := range []media.Scheme{media.TVDB, media.TMDB, media.IMDb} {
+			name := fmt.Sprintf("%d-%d", kind, scheme)
+			root := mediasource.Root{Native: mediasource.NativeRef{ID: mediasource.NativeID(name), Kind: kind}, Title: "Root " + name, External: ids, Scheme: scheme}
+			it := mediasource.Item{Native: mediasource.NativeID(name), VideoPath: "/media/" + name + ".mkv"}
+			if kind == media.Episode {
+				it.Numbering = media.Numbering{Scheme: scheme, Season: 1, Episode: 2}
+				shows = append(shows, report{root, []mediasource.Item{it}})
+			} else {
+				films = append(films, report{root, []mediasource.Item{it}})
+			}
+			k, ok := media.Choose(kind, ids, media.Numbering{Scheme: scheme, Season: it.Numbering.Season, Episode: it.Numbering.Episode})
+			if !ok {
+				t.Fatalf("Choose(%s) found no key", name)
+			}
+			b, err := json.Marshal(k)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want[string(b)] = name
+		}
+	}
+	passOver(t, s, "sonarr", shows...)
+	passOver(t, s, "radarr", films...)
+	s = reopen(t, s, path)
+	for _, key := range []string{
+		`"tvdb-109907-s01e02"`, `"tmdbtv-109907-s01e02"`, `"imdbtv-tt0109907-s01e02"`,
+		`"tvdbmovie-109907"`, `"tmdb-109907"`, `"tt0109907"`,
+	} {
+		name, ok := want[key]
+		if !ok {
+			t.Errorf("no root keyed %s; keys %v", key, want)
+			continue
+		}
+		var k media.Key
+		if err := json.Unmarshal([]byte(key), &k); err != nil {
+			t.Fatal(err)
+		}
+		row, found, err := s.Root(t.Context(), k.Root())
+		if err != nil || !found || row.Root.Title != "Root "+name {
+			t.Errorf("Root(%s) = %q, %v, %v; want %q", k.Root(), row.Root.Title, found, err, "Root "+name)
+		}
+		it, _, found, err := s.Item(t.Context(), k)
+		if err != nil || !found || it.VideoPath != "/media/"+name+".mkv" {
+			t.Errorf("Item(%s) = %q, %v, %v; want /media/%s.mkv", k, it.VideoPath, found, err, name)
+		}
 	}
 }

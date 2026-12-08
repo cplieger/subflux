@@ -302,12 +302,6 @@
       "reason": "Retained until AP-1b (internal/statedb#ItemRow.*): its first reader lands there."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow",
-      "path": "internal/statedb/reads.go",
-      "reason": "Retained until AP-1b (internal/statedb#UnidentifiedRow): its first caller outside the package lands there."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow.Source",
       "path": "internal/statedb/reads.go",
@@ -330,12 +324,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#Store.Root",
       "path": "internal/statedb/reads.go",
       "reason": "Retained until AP-1b (internal/statedb#Store.Root): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#Store.Unidentified",
-      "path": "internal/statedb/reads.go",
-      "reason": "Retained until AP-1b (internal/statedb#Store.Unidentified): its first caller outside the package lands there."
     },
     {
       "code": "DS1501",

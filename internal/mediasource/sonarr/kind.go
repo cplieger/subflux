@@ -1,8 +1,7 @@
 // Package sonarr is the media source over Sonarr v4 (API v3) and v5 (API
 // v5), through arrapi v3. A series is a root of kind Episode; every episode
 // Sonarr lists is an item placed in the series' own order, with its file's
-// path and scene name when it has one; the Set keys it in TVDB's aired
-// order.
+// path and scene name when it has one, numbered in the series' scheme.
 package sonarr
 
 import (
@@ -43,7 +42,10 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	log := slog.Default()
 	if deps.Logger != nil {
 		log = deps.Logger
-		opts = append(opts, arrsonarr.WithLogger(deps.Logger))
+	}
+	log = log.With("source", cfg.ID)
+	if deps.Logger != nil {
+		opts = append(opts, arrsonarr.WithLogger(log))
 	}
 	c, err := arrsonarr.New(v.URL, arrapi.APIKey(v.APIKey), opts...)
 	if err != nil {

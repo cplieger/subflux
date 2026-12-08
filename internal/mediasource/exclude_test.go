@@ -145,7 +145,7 @@ func TestRootReusesTagsWithinFiveMinutes(t *testing.T) {
 			tagReads++
 			return nil, nil
 		}, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
-			return mediasource.Root{Native: series("1")}, nil, true, nil
+			return mediasource.Root{Native: series("1"), Unidentified: mediasource.ReasonNoID}, nil, true, nil
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{ExcludeTags: []string{"no-subflux"}})
 		root := func() {

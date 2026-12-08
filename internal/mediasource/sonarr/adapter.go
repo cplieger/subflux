@@ -56,7 +56,8 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 		eps, err := p.EpisodesWithFiles(ctx, s.ID)
 		switch {
 		case err == nil:
-			if yerr := yield(a.root(s), items(s, eps)); yerr != nil {
+			r := a.root(s)
+			if yerr := yield(r, items(&r, s, eps)); yerr != nil {
 				return yerr
 			}
 		case ctx.Err() != nil || errors.As(err, new(*arrapi.ServerChangedError)):
@@ -92,7 +93,9 @@ func (a *Adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasou
 	if err != nil {
 		return mediasource.Root{}, nil, false, arr.Classify(err)
 	}
-	return a.root(&s), items(&s, eps), true, nil
+	r := a.root(&s)
+	its := items(&r, &s, eps)
+	return r, its, true, nil
 }
 
 // Changes answers the series whose files changed since c (arr.Changes).
@@ -166,7 +169,9 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	return a.poster.Fetch(ctx, u, a.v.APIKey)
 }
 
-// root maps a series.
+// root maps a series: TVDB for a series with a TVDB id. One with a TMDB id
+// and no TVDB id is scheme_unknown, since Sonarr does not yet say which id
+// it manages a series by, and one with neither is no_id.
 func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 	alts := make([]string, 0, len(s.AlternateTitles)+2)
 	for _, tr := range s.Translations {
@@ -176,21 +181,42 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 		}
 	}
 	alts = append(append(alts, s.OriginalTitle), s.AlternateTitles...)
-	return mediasource.Root{
+	r := mediasource.Root{
 		Native:    mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
 		Title:     s.Title,
 		AltTitles: arr.AltTitles(s.Title, alts),
 		Link:      s.WebURL(a.v.LinkBase()),
 		Language:  arr.OriginalLang(s.Language),
-		Order:     mediasource.Order{Type: s.Order.Type, Name: s.Order.Name, Aired: s.Order.Official},
+		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name},
 		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},
 		Year:      max(s.Year, 0),
 	}
+	switch {
+	case r.External.TVDB != 0:
+		r.Scheme = media.TVDB
+	case r.External.TMDB != 0:
+		r.Unidentified = mediasource.ReasonSchemeUnknown
+	default:
+		r.Unidentified = mediasource.ReasonNoID
+	}
+	if r.Scheme == media.TVDB {
+		// Sonarr's season type is TVDB's season-type code, so it names the
+		// catalogue's order too.
+		r.Order.KeyOrder = s.Order.Official
+		if !s.Order.Official {
+			r.Order.Catalogue = s.Order.Type
+		}
+	}
+	return r
 }
 
+// placeholderTitle is Sonarr's title for an episode whose metadata has none
+// (NzbDrone.Core/Tv/RefreshEpisodeService.cs:86).
+const placeholderTitle = "TBA"
+
 // items maps every episode Sonarr lists, file or not, at its place in the
-// series' own order; the Set fills Numbering.
-func items(s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
+// series' own order, numbered in r's scheme; the Set fills Numbering.
+func items(r *mediasource.Root, s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
 	tags := make([]mediasource.TagRef, len(s.Tags))
 	for i, t := range s.Tags {
 		tags[i] = mediasource.TagRef(arr.Native(t))
@@ -202,11 +228,18 @@ func items(s *arrsonarr.Series, eps []arrsonarr.Episode) []mediasource.Item {
 		it := mediasource.Item{
 			Native:          arr.Native(e.ID),
 			Title:           e.Title,
+			TitleUnknown:    e.Title == placeholderTitle,
 			AirDate:         e.AirDate,
-			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: e.Season, Episode: e.Number},
+			SeriesNumbering: media.Numbering{Scheme: r.Scheme, Season: e.Season, Episode: e.Number},
 			Absolute:        e.Absolute,
 			OriginalLang:    orig,
 			Tags:            tags,
+		}
+		if r.Scheme == media.TVDB {
+			it.SchemeEpisodeID = arr.External(e.TVDBID)
+		}
+		if e.FileID > 0 {
+			it.Variant = arr.Native(e.FileID)
 		}
 		if e.File != nil {
 			it.VideoPath, it.SceneName = e.File.Path, e.File.SceneName

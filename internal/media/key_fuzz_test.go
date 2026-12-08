@@ -3,7 +3,7 @@ package media
 import "testing"
 
 var keySeeds = []string{
-	"tmdb-1399", "tt0111161", "tt12345678", "tvdb-121-s01e02", "tmdbtv-1399-s00e00", "imdbtv-tt0944947-s65535e65535",
+	"tmdb-1399", "tt0111161", "tt12345678", "tvdbmovie-121", "tvdb-121-s01e02", "tmdbtv-1399-s00e00", "imdbtv-tt0944947-s65535e65535",
 	"tvdb-121", "tmdbtv-1399", "imdbtv-tt0944947", "tvdb-0121-s01e01", "tvdb-121-s001e01", "tt00111161",
 	"tmdb-9007199254740991", "tmdb-9007199254740992", "", "tvdb-121-s01e01-s01e01",
 }

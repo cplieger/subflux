@@ -14,7 +14,7 @@
  "originalLanguage": "jpn",
  "language": "eng",
  "firstAired": "2009-07-03",
- "lastAired": "2024-12-29",
+ "lastAired": "2026-12-31",
  "malIds": [
   5081,
   11597,
@@ -53,7 +53,7 @@
   21745,
   173533
  ],
- "lastUpdated": "2026-10-20T19:24:04Z",
+ "lastUpdated": "2026-12-06T16:01:41Z",
  "status": "Continuing",
  "runtime": 25,
  "timeOfDay": {
@@ -73,7 +73,7 @@
  ],
  "contentRating": "TV-14",
  "rating": {
-  "count": 8426,
+  "count": 8483,
   "value": "8.0"
  },
  "alternativeTitles": [
@@ -211,6 +211,10 @@
   {
    "language": "vie",
    "title": "Những Câu Chuyện Huyền Bí"
+  },
+  {
+   "language": "por",
+   "title": "Monogatari"
   }
  ],
  "seasonTypes": [
@@ -1586,7 +1590,9 @@
    "tvdbId": 11283266,
    "seasonNumber": 16,
    "episodeNumber": 4,
-   "title": "WAZAMONOGATARI: Karen Ogre"
+   "title": "WAZAMONOGATARI: Karen Ogre",
+   "airDate": "2026-12-31",
+   "airDateUtc": "2026-12-31T12:30:00Z"
   },
   {
    "tvdbShowId": 102261,

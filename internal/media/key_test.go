@@ -17,7 +17,7 @@ func mustChoose(t *testing.T, kind Kind, ids ExternalIDs, n Numbering) Key {
 
 func TestKeyTexts(t *testing.T) {
 	t.Run("movie and series of one TMDB id are distinct", func(t *testing.T) {
-		movie := mustChoose(t, Movie, ExternalIDs{TMDB: 1399}, Numbering{})
+		movie := mustChoose(t, Movie, ExternalIDs{TMDB: 1399}, Numbering{Scheme: TMDB})
 		episode := mustChoose(t, Episode, ExternalIDs{TMDB: 1399}, Numbering{Scheme: TMDB, Season: 1, Episode: 2})
 		if movie.String() != "tmdb-1399" || episode.Root().String() != "tmdbtv-1399" || episode.String() != "tmdbtv-1399-s01e02" {
 			t.Errorf("texts = %q, %q, %q; want tmdb-1399, tmdbtv-1399, tmdbtv-1399-s01e02", movie, episode.Root(), episode)
@@ -27,7 +27,7 @@ func TestKeyTexts(t *testing.T) {
 		}
 	})
 	t.Run("an IMDb id has one text", func(t *testing.T) {
-		k := mustChoose(t, Movie, ExternalIDs{IMDb: 111161}, Numbering{})
+		k := mustChoose(t, Movie, ExternalIDs{IMDb: 111161}, Numbering{Scheme: IMDb})
 		if k.String() != "tt0111161" {
 			t.Errorf("String = %q; want tt0111161", k)
 		}
@@ -59,19 +59,18 @@ func TestKeyTexts(t *testing.T) {
 			}
 		}
 	})
-	t.Run("an id of 2^53 is unknown, so the movie keys by IMDb", func(t *testing.T) {
-		k := mustChoose(t, Movie, ExternalIDs{TMDB: 1 << 53, IMDb: 111161}, Numbering{})
-		if k.String() != "tt0111161" {
-			t.Errorf("String = %q; want tt0111161", k)
+	t.Run("an id of 2^53 is unknown, so the movie is unidentified", func(t *testing.T) {
+		if k, ok := Choose(Movie, ExternalIDs{TMDB: 1 << 53, IMDb: 111161}, Numbering{Scheme: TMDB}); ok {
+			t.Errorf("Choose(2^53) = %q; want unidentified", k)
 		}
-		if k, ok := Choose(Movie, ExternalIDs{TMDB: 1<<53 - 1}, Numbering{}); !ok || k.String() != "tmdb-9007199254740991" {
+		if k, ok := Choose(Movie, ExternalIDs{TMDB: 1<<53 - 1}, Numbering{Scheme: TMDB}); !ok || k.String() != "tmdb-9007199254740991" {
 			t.Errorf("Choose(2^53-1) = %q, %v; want tmdb-9007199254740991", k, ok)
 		}
 	})
 	t.Run("ParseKey refuses", func(t *testing.T) {
 		for _, s := range []string{
 			"tvdb-121-s001e01", "tvdb-121-s1e01", "tvdb-121-s01e001", "tvdb-0121-s01e01", "tvdb-121",
-			"tmdb-0", "tmdb-9007199254740992", "tmdb-12-s01e01", "tmdb-", "TMDB-12", "tmdb-+12", "tmdb-12 ",
+			"tmdb-0", "tmdb-9007199254740992", "tmdb-12-s01e01", "tmdb-", "tvdbmovie-12-s01e01", "tvdbmovie-012", "TMDB-12", "tmdb-+12", "tmdb-12 ",
 			"tvdb-121-s01e65536", "tvdb-121-s01e01x", "", "tt0111161" + strings.Repeat("0", 56),
 		} {
 			if k, err := ParseKey(s); err == nil {
@@ -140,7 +139,7 @@ func TestBytesExactPrefix(t *testing.T) {
 }
 
 func TestKeyFromBytes(t *testing.T) {
-	for _, s := range []string{"tmdb-603", "tt0111161", "tvdb-12-s00e00", "tmdbtv-1399-s01e02", "imdbtv-tt0944947-s65535e65535"} {
+	for _, s := range []string{"tmdb-603", "tt0111161", "tvdbmovie-603", "tvdb-12-s00e00", "tmdbtv-1399-s01e02", "imdbtv-tt0944947-s65535e65535"} {
 		t.Run(s, func(t *testing.T) {
 			k, err := ParseKey(s)
 			if err != nil {
@@ -162,7 +161,7 @@ func TestKeyFromBytes(t *testing.T) {
 		"a root's ten bytes":    movie.Root().Bytes(),
 		"one byte more":         append(movie.Bytes(), 0),
 		"kind zero":             {0, byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
-		"a movie under TVDB":    {byte(Movie), byte(TVDB), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
+		"a movie under None":    {byte(Movie), byte(None), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
 		"an episode under None": {byte(Episode), byte(None), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1},
 		"id zero":               {byte(Movie), byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		"id 2^53":               {byte(Movie), byte(TMDB), 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},

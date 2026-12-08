@@ -61,6 +61,7 @@ func newRig(t *testing.T) *rig {
 	root := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show",
 		External: media.ExternalIDs{TVDB: 121361},
+		Scheme:   media.TVDB,
 	}
 	item := mediasource.Item{
 		Native: "e1", Title: "Episode", VideoPath: path, SceneName: filepath.Base(path),

@@ -215,6 +215,7 @@ var showRoot = mediasource.Root{
 	Native:   mediasource.NativeRef{ID: "73", Kind: media.Episode},
 	Title:    "Show",
 	External: media.ExternalIDs{TVDB: showTVDB},
+	Scheme:   media.TVDB,
 }
 
 func episodes(videos []string) []mediasource.Item {

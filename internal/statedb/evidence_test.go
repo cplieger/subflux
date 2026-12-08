@@ -49,7 +49,7 @@ func firefly(t *testing.T, id string, ev *mediasource.RootEvidence) mediasource.
 	t.Helper()
 	r := series(id, fireflyTVDB)
 	r.Title, r.Evidence = "Firefly", ev
-	r.Order = mediasource.Order{Type: "dvd", Name: "DVD"}
+	r.Order = mediasource.Order{ID: "dvd", Label: "DVD"}
 	r.Language = mustTag(t, "en")
 	return r
 }
@@ -273,7 +273,7 @@ func TestRootOrderRoundTrip(t *testing.T) {
 		t.Errorf("the aired numbering %+v reads back as the series' own", row.Item.Numbering)
 	}
 	aired := firefly(t, "ff", nil)
-	aired.Order, aired.Language = mediasource.Order{Type: "official", Name: "Aired", Aired: true}, language.Tag{}
+	aired.Order, aired.Language = mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true}, language.Tag{}
 	observe(t, s, "sonarr", wholePass(t, s, "sonarr"), aired, eps...)
 	if root, _, _ := s.Root(t.Context(), k.Root()); root.Root.Order != aired.Order || root.Root.Language != (language.Tag{}) {
 		t.Errorf("a reobserved root reads back order %+v language %q; want %+v and none", root.Root.Order, root.Root.Language, aired.Order)

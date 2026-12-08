@@ -19,7 +19,8 @@ type JoinQuery struct {
 	TVDB     uint64
 }
 
-// Listed is an episode as its source lists it, in its series' order.
+// Listed is an episode as its source lists it, in its series' order; Title
+// is "" when the source knows none (Item.TitleUnknown).
 type Listed struct {
 	AirDate, Title            string
 	Season, Episode, Absolute int

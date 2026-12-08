@@ -67,7 +67,7 @@ func recorded(t testing.TB, tvdb int, own string) Series {
 	if err := (mediasource.RootEvidence{Bound: ev}).Validate(); err != nil {
 		t.Fatal(err)
 	}
-	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{Type: own, Name: own, Aired: own == "official"}}
+	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{ID: own, Label: own, KeyOrder: own == "official"}}
 	ownAt := func(i int) (mediasource.Place, bool) {
 		e := c.Episodes[i]
 		if own == "official" {
@@ -118,7 +118,7 @@ func synthetic(t testing.TB, own string, eps []mediasource.Item, orders map[stri
 	if err := (mediasource.RootEvidence{Bound: ev}).Validate(); err != nil {
 		t.Fatal(err)
 	}
-	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{Type: own, Aired: own == "official"}}
+	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{ID: own, KeyOrder: own == "official"}}
 	for i, e := range eps {
 		if own != "official" {
 			p := orders[own][i]

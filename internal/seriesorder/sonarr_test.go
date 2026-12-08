@@ -41,7 +41,7 @@ func TestNonAiredSeriesKeyedAired(t *testing.T) {
 	if err != nil || len(items) == 0 {
 		t.Fatalf("Items = %v with %d Firefly items", err, len(items))
 	}
-	if want := (mediasource.Order{Type: "dvd", Name: "DVD Order"}); root.Order != want {
+	if want := (mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}); root.Order != want {
 		t.Errorf("Order = %+v, want %+v", root.Order, want)
 	}
 	var aired int

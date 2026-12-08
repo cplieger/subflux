@@ -443,7 +443,7 @@
   "tags": [],
   "added": "2026-10-16T09:40:22Z",
   "ratings": {
-   "votes": 305001,
+   "votes": 305683,
    "value": 8.9
   },
   "statistics": {
@@ -510,6 +510,7 @@
   "sortTitle": "monogatari",
   "status": "continuing",
   "ended": false,
+  "nextAiring": "2026-12-31T12:30:00Z",
   "previousAiring": "2024-12-29T12:30:00Z",
   "network": "Tokyo MX",
   "airTime": "21:30",
@@ -570,7 +571,7 @@
        "resolution": 1080
       }
      ],
-     "percentOfEpisodes": 93.75
+     "percentOfEpisodes": 93.7500
     }
    },
    {
@@ -683,7 +684,7 @@
        "resolution": 1080
       }
      ],
-     "percentOfEpisodes": 83.33333333333333
+     "percentOfEpisodes": 83.33333333333333333333333333
     }
    },
    {
@@ -907,7 +908,7 @@
        "resolution": 1080
       }
      ],
-     "percentOfEpisodes": 90.47619047619048
+     "percentOfEpisodes": 90.47619047619047619047619048
     }
    },
    {
@@ -971,6 +972,7 @@
     "monitored": true,
     "title": "Wazamonogatari",
     "statistics": {
+     "nextAiring": "2026-12-31T12:30:00Z",
      "previousAiring": "2024-11-17T12:30:00Z",
      "episodeFileCount": 3,
      "episodeCount": 3,
@@ -1224,6 +1226,13 @@
      "name": "Vietnamese"
     },
     "title": "Những Câu Chuyện Huyền Bí"
+   },
+   {
+    "language": {
+     "id": 18,
+     "name": "Portuguese"
+    },
+    "title": "Monogatari"
    }
   ],
   "year": 2009,
@@ -1263,7 +1272,7 @@
    173533
   ],
   "firstAired": "2009-07-03T00:00:00Z",
-  "lastAired": "2024-12-29T00:00:00Z",
+  "lastAired": "2026-12-31T00:00:00Z",
   "seriesType": "anime",
   "originalTitle": "物語シリーズ",
   "cleanTitle": "monogatari",
@@ -1286,7 +1295,7 @@
   "tags": [],
   "added": "2026-10-16T10:07:39Z",
   "ratings": {
-   "votes": 8426,
+   "votes": 8483,
    "value": 8.0
   },
   "statistics": {
@@ -1311,7 +1320,7 @@
      "resolution": 1080
     }
    ],
-   "percentOfEpisodes": 95.16129032258064
+   "percentOfEpisodes": 95.16129032258064516129032258
   },
   "id": 2189
  }

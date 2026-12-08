@@ -49,7 +49,7 @@ func TestPublishCapturesFeedPosition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}}
+		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
 		if err := r.db.ObserveItems(ctx, "a", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestPublishCapturesFeedPosition(t *testing.T) {
 // Deliver records one.
 func deliverFilm(t *testing.T, db *statedb.Store) {
 	t.Helper()
-	k, ok := media.Choose(media.Movie, media.ExternalIDs{TMDB: 1}, media.Numbering{})
+	k, ok := media.Choose(media.Movie, media.ExternalIDs{TMDB: 1}, media.Numbering{Scheme: media.TMDB})
 	if !ok {
 		t.Fatal("no key for film TMDB 1")
 	}
@@ -145,7 +145,7 @@ func TestPublishJoinsBumpedSinkFirst(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}}
+		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
 		if err := r.db.ObserveItems(ctx, "a", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
 		}

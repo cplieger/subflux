@@ -2,7 +2,6 @@ package statedb
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -85,17 +84,13 @@ func checkNativeRef(r mediasource.NativeRef) error {
 	return nil
 }
 
-// itemKey keys an item: an episode by its series' ids and its aired
-// numbering, a movie by its own ids, each falling back to its root's.
+// itemKey keys an item by its root's scheme: an episode with its key
+// numbering, a movie with none.
 func itemKey(root *mediasource.Root, it *mediasource.Item) (media.Key, bool) {
 	if root.Native.Kind == media.Episode {
 		return media.Choose(media.Episode, root.External, it.Numbering)
 	}
-	ids := it.External
-	ids.TVDB = cmp.Or(ids.TVDB, root.External.TVDB)
-	ids.TMDB = cmp.Or(ids.TMDB, root.External.TMDB)
-	ids.IMDb = cmp.Or(ids.IMDb, root.External.IMDb)
-	return media.Choose(media.Movie, ids, media.Numbering{})
+	return media.Choose(media.Movie, root.External, media.Numbering{Scheme: root.Scheme})
 }
 
 // observation is one observing or finishing write: the source, its open

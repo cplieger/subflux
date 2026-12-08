@@ -48,13 +48,14 @@ const contractID media.SourceID = "contract"
 var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 
 // Contract runs the suite through a Set over h's kind: the schema, New
-// making no request, Orders as h states it, Root agreeing with Items, an
-// unknown root answering false, the yield's error coming back unchanged,
-// UnreadRootContinuesWalk, Changes from the head naming each mutated root
-// once with its cursor's bytes round-tripping, every capable method
-// answering, a refused credential answering Unauthorized, Unsupported for
-// each false capability, every reference method on a fresh Set before any
-// Items (FreshAdapter), and a rotated credential reading as the old fails.
+// making no request, Orders as h states it and honoured, Root agreeing
+// with Items, an unknown root answering false, the yield's error coming
+// back unchanged, UnreadRootContinuesWalk, Changes from the head naming
+// each mutated root once with its cursor's bytes round-tripping, every
+// capable method answering, a refused credential answering Unauthorized,
+// Unsupported for each false capability, every reference method on a fresh
+// Set before any Items (FreshAdapter), and a rotated credential reading as
+// the old fails.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
@@ -151,7 +152,7 @@ func fill(lib *Library, h Harness, kinds []media.Kind) {
 	for _, k := range kinds {
 		for range 3 {
 			ref := mediasource.NativeRef{ID: next(), Kind: k}
-			r := LibRoot{Root: mediasource.Root{Native: ref, Title: "Title " + string(ref.ID)}}
+			r := LibRoot{Root: mediasource.Root{Native: ref, Title: "Title " + string(ref.ID), Unidentified: mediasource.ReasonNoID}}
 			if k == media.Movie {
 				r.Items = []mediasource.Item{{Native: ref.ID, VideoPath: "/library/" + string(ref.ID) + ".mkv"}}
 			} else {
@@ -203,11 +204,17 @@ func (c *contract) walk(t *testing.T) walked {
 	return w
 }
 
+// orders checks the declared Orders, and that the Set refuses no root the
+// source yields; the Set holds a keyed root to its scheme's key order and
+// numbering.
 func (c *contract) orders(t *testing.T) {
 	for _, k := range c.caps.Served() {
 		if got, want := c.caps.Kinds[k].Orders, c.h.Orders(k); got != want {
 			t.Errorf("kind %d: the probe declares Orders %v, want %v", k, got, want)
 		}
+	}
+	if w := c.walk(t); len(w.unread) != 0 {
+		t.Errorf("the Set refused %v", w.unread)
 	}
 }
 
@@ -333,7 +340,7 @@ func (c *contract) oneIDBothKinds(t *testing.T) {
 	put := make([]mediasource.NativeRef, 0, len(c.caps.Served()))
 	for _, k := range c.caps.Served() {
 		ref := mediasource.NativeRef{ID: id, Kind: k}
-		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k)}})
+		c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Kind %d", k), Unidentified: mediasource.ReasonNoID}})
 		put = append(put, ref)
 	}
 	defer func() {

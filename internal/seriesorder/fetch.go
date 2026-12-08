@@ -29,7 +29,7 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 		return mediasource.SeriesEvidence{}, err
 	}
 	c := mediasource.Catalogue{TVDB: q.TVDB, Episodes: airedEpisodes(official.Episodes)}
-	for _, o := range orderTypes(official.Orders, q.Order.Type) {
+	for _, o := range orderTypes(official.Orders, q.Order.ID) {
 		show, err := s.show(ctx, tvdb, english, o.Type)
 		if err != nil {
 			return mediasource.SeriesEvidence{}, err
