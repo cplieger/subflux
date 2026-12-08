@@ -3,7 +3,6 @@ package mediasource
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -140,16 +140,16 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*S
 	for _, cfg := range cfgs {
 		i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 		if i < 0 {
-			return nil, fmt.Errorf("mediasource: source %s: unknown type %q", cfg.ID, cfg.Type)
+			return nil, errtext.Errorf("mediasource: source %s: its type is not a known source type", cfg.ID)
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
-			return nil, fmt.Errorf("mediasource: source %s is configured twice", cfg.ID)
+			return nil, errtext.Errorf("mediasource: source %s is configured twice", cfg.ID)
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		cfg.ExcludeTags = slices.Clone(cfg.ExcludeTags)
 		ad, err := kinds[i].New(cfg, deps)
 		if err != nil {
-			return nil, fmt.Errorf("mediasource: source %s: %w", cfg.ID, err)
+			return nil, errtext.Errorf("mediasource: source %s: %w", cfg.ID, err)
 		}
 		src := &source{
 			id: cfg.ID, cfg: cfg, schema: kinds[i].Schema, display: kinds[i].Display, adapter: ad,
@@ -208,7 +208,7 @@ func kindNeeds(k media.Kind, has func(KindCapabilities) bool) func(*Capabilities
 	}
 }
 
-var errNoAnswer = fmt.Errorf("did not answer in time: %w", context.DeadlineExceeded)
+var errNoAnswer = errtext.Errorf("did not answer in time: %w", context.DeadlineExceeded)
 
 // fail maps an adapter call's error: the caller's cancellation unwrapped, a
 // passed deadline Unreachable unless the source answered, anything else
@@ -260,7 +260,7 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 	}
 	for _, k := range kinds {
 		if !a.caps.Serves(k) {
-			return &SourceError{Source: id, Op: "Items", Cause: Unsupported, Err: fmt.Errorf("kind %d is not one this source serves", k)}
+			return &SourceError{Source: id, Op: "Items", Cause: Unsupported, Err: errtext.Errorf("kind %d is not one this source serves", k)}
 		}
 	}
 	excluded, err := s.exclusions(ctx, a, true)
@@ -447,7 +447,7 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 		return Root{}, nil, false, nil
 	}
 	if r.Native != ref {
-		return Root{}, nil, false, a.refuse("root %s: answered root %q", ref.ID, quote(string(r.Native.ID)))
+		return Root{}, nil, false, a.refuse("root %s: answered another root", ref.ID)
 	}
 	out, se := a.items(&r, items, excluded)
 	if se != nil {
@@ -489,7 +489,7 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 	w := &walk{a: a, unread: Unread{Root: unread}, kinds: kinds, seen: map[NativeRef]struct{}{}, total: unreadSoFar}
 	for _, ref := range refs {
 		if !slices.Contains(kinds, ref.Kind) {
-			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: fmt.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID, ref.Kind)}
+			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: errtext.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID, ref.Kind)}
 		}
 		if err := s.confirmOne(ctx, w, ref, excluded, yield); err != nil {
 			return err

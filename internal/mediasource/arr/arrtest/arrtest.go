@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
@@ -31,6 +32,12 @@ const (
 	Key        = "test-key-arr"
 	RotatedKey = "test-key-arr-rotated"
 )
+
+// Status is the source failure arr.Classify makes of an arr server answering
+// code with message, its JSON body holding message too.
+func Status(code int, message string) *mediasource.SourceError {
+	return arr.Classify(&arrapi.StatusError{Code: code, Path: "/api/v3/system/status", Message: message, Body: `{"message":"` + message + `"}`})
+}
 
 // Config is an entry for app at url sending Key, decoded by arr.Schema as
 // ParseConfigs would; publicURL "" leaves public_url unset.

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -209,7 +210,7 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 			var err error
 			_, gen, err = s.folders(readCtx, src.id, again)
 			if _, known := src.roots.load(); err != nil && first && !known && !lostFolders(src) && !s.isClosed() {
-				s.log.Warn("source folders unread; its roots are unknown until a probe reads them", "source", src.id, "err", err)
+				s.log.Warn("source folders unread; its roots are unknown until a probe reads them", "source", src.id, "err", errtext.Line(err))
 			}
 		}()
 		if src.roots.takeTrail() && gen < src.probe.snapshot().Generation {
@@ -377,7 +378,7 @@ func (s *Set) LocalPath(src media.SourceID, remote string) (string, error) {
 	a := &answer{src: known, log: s.log, op: "LocalPath"}
 	local, err := known.m.Map(remote)
 	if err != nil {
-		return "", a.refuse("folder %q %w", quote(remote), err)
+		return "", a.refuse("a folder %w", err)
 	}
 	return local, nil
 }

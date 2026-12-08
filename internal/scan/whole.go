@@ -69,7 +69,7 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 	default:
 		l.failed(&w, end)
 		pj.end(status.Failed, errtext.Of(w.err))
-		l.s.log.Warn("scan: whole pass failed", "source", l.src, "error", w.err, "retry_in", l.backoff)
+		l.s.log.Warn("scan: whole pass failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.backoff)
 		return w.err
 	}
 }
@@ -246,7 +246,7 @@ func (l *loop) abandon(ctx context.Context, pass statedb.PassID, cu statedb.Curs
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
 	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, statedb.PassEnd{Cursor: cu}); err != nil {
-		l.s.log.Warn("scan: cannot close a failed pass", "source", l.src, "pass", uint64(pass), "error", err)
+		l.s.log.Warn("scan: cannot close a failed pass", "source", l.src, "pass", uint64(pass), "error", errtext.Line(err))
 	}
 }
 

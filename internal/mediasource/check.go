@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
@@ -78,11 +79,11 @@ func changedConnection(kinds []AdapterKind, prev []Config, c *Config) bool {
 func pingMessage(err error) string {
 	var se *SourceError
 	if !errors.As(err, &se) {
-		return line("the connection check failed: "+err.Error(), maxTitleBytes)
+		return line("the connection check failed: "+errtext.Line(err), maxTitleBytes)
 	}
 	msg := "the connection check failed (" + se.Cause.String() + ")"
 	if se.Err != nil {
-		msg += ": " + se.Err.Error()
+		msg += ": " + errtext.Line(se.Err)
 	}
 	return line(msg, maxTitleBytes)
 }
@@ -94,11 +95,11 @@ func pingMessage(err error) string {
 func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return Probe{}, fmt.Errorf("mediasource: source %s: unknown type %q", cfg.ID, cfg.Type)
+		return Probe{}, errtext.Errorf("mediasource: source %s: its type is not a known source type", cfg.ID)
 	}
 	ad, err := kinds[k].New(cfg, deps)
 	if err != nil {
-		return Probe{}, fmt.Errorf("mediasource: source %s: %w", cfg.ID, err)
+		return Probe{}, errtext.Errorf("mediasource: source %s: %w", cfg.ID, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()

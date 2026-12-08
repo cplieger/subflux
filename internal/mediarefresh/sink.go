@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -266,9 +267,9 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 		return false
 	case err == nil:
 	case errors.Is(err, mediasource.ErrRescanOutcomeUnknown):
-		s.log.Warn("mediarefresh: the source may have run the rescan, so it is not sent again", "root", ref.ID, "error", err)
+		s.log.Warn("mediarefresh: the source may have run the rescan, so it is not sent again", "root", ref.ID, "error", errtext.Line(err))
 	case !transient(err):
-		s.log.Warn("mediarefresh: the rescan failed", "root", ref.ID, "error", err)
+		s.log.Warn("mediarefresh: the rescan failed", "root", ref.ID, "error", errtext.Line(err))
 	default:
 		skip, ok := s.unanswered(ctx, src, ref, err)
 		if !ok || !skip {
@@ -295,7 +296,7 @@ func (s *sink) unanswered(ctx context.Context, src sources, ref mediasource.Nati
 	}
 	s.attempts++
 	if s.attempts == maxAttempts {
-		s.log.Warn("mediarefresh: the rescan failed on every attempt while the source answered; the root is skipped", "root", ref.ID, "attempts", s.attempts, "error", err)
+		s.log.Warn("mediarefresh: the rescan failed on every attempt while the source answered; the root is skipped", "root", ref.ID, "attempts", s.attempts, "error", errtext.Line(err))
 		return true, true
 	}
 	return false, s.backOff(ctx, "the rescan of root "+string(ref.ID)+" failed while the source answered", err)
@@ -308,7 +309,7 @@ func (s *sink) backOff(ctx context.Context, what string, err error) bool {
 		return false
 	}
 	d := s.retry.next()
-	s.log.Warn("mediarefresh: "+what+"; retrying", "in", d, "error", err)
+	s.log.Warn("mediarefresh: "+what+"; retrying", "in", d, "error", errtext.Line(err))
 	return sleep(ctx, d)
 }
 

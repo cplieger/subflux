@@ -1,10 +1,10 @@
 package mediasource
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -50,8 +50,8 @@ type SourceError struct {
 	Cause  Cause
 }
 
-// Error is "source <id> <op>: <cause>: <err>", leaving out an unset Source,
-// Op or Err.
+// Error is "source <id> <op>: <cause>: <errtext.Line of Err>", leaving out
+// an unset Source, Op or Err.
 func (e *SourceError) Error() string {
 	var b strings.Builder
 	b.WriteString("source")
@@ -63,25 +63,31 @@ func (e *SourceError) Error() string {
 	}
 	b.WriteString(": " + e.Cause.String())
 	if e.Err != nil {
-		b.WriteString(": " + e.Err.Error())
+		b.WriteString(": " + errtext.Line(e.Err))
 	}
 	return b.String()
 }
+
+// OwnSentence marks SourceError's text as subflux's own.
+func (*SourceError) OwnSentence() {}
 
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.
 func (e *SourceError) Unwrap() error { return e.Err }
 
 // AliasedPathError is a reported path that lies under a mapping's To while
-// matching no From, so serving it would alias a mapped path. Its text
-// follows the path it names.
+// matching no From, so serving it would alias a mapped path. Its text names
+// neither path.
 type AliasedPathError struct{ Path, To string }
 
 func (e *AliasedPathError) Error() string {
-	return "lies under " + e.To + ", a mapping's to, while matching no from, so it would alias a mapped path"
+	return "lies under a path mapping's to, which no from matches, so it would alias a mapped path"
 }
 
+// OwnSentence marks AliasedPathError's text as subflux's own.
+func (*AliasedPathError) OwnSentence() {}
+
 // AiredOrderError is a series root whose aired order cannot be read; Err is
-// the join's error, which wraps ErrAiredOrderUnavailable and whose text is
+// the join's error, which wraps ErrAiredOrderUnavailable and whose Line is
 // the reason.
 type AiredOrderError struct {
 	Err   error
@@ -89,15 +95,18 @@ type AiredOrderError struct {
 }
 
 func (e *AiredOrderError) Error() string {
-	return "the aired order of " + e.Title + " cannot be read: " + e.Err.Error()
+	return "the aired order of " + e.Title + " cannot be read: " + errtext.Line(e.Err)
 }
+
+// OwnSentence marks AiredOrderError's text as subflux's own.
+func (*AiredOrderError) OwnSentence() {}
 
 // Unwrap returns Err, so errors.Is sees ErrAiredOrderUnavailable.
 func (e *AiredOrderError) Unwrap() error { return e.Err }
 
 // ErrRescanOutcomeUnknown wraps a Rescan the source may have run; the caller
 // never sends it again.
-var ErrRescanOutcomeUnknown = errors.New("rescan outcome unknown")
+var ErrRescanOutcomeUnknown = errtext.New("rescan outcome unknown")
 
 // UnservedSettingError is a saved setting the source's capabilities no
 // longer serve, so the Set does not read the source rather than read it
@@ -105,3 +114,6 @@ var ErrRescanOutcomeUnknown = errors.New("rescan outcome unknown")
 type UnservedSettingError struct{ Text string }
 
 func (e *UnservedSettingError) Error() string { return e.Text }
+
+// OwnSentence marks UnservedSettingError's text as subflux's own.
+func (*UnservedSettingError) OwnSentence() {}

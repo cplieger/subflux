@@ -3,9 +3,11 @@ package mediasource
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 func TestSourceErrorUnwraps(t *testing.T) {
@@ -28,10 +30,12 @@ func TestSourceErrorText(t *testing.T) {
 		err  *SourceError
 		want string
 	}{
-		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errors.New("HTTP 404")}, "source sonarr-4k Root: not_found: HTTP 404"},
+		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k Root: not_found: HTTP 404"},
 		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "source Ping: unauthorized"},
 		"cause alone":  {&SourceError{Cause: Expired}, "source: expired"},
-		"no cause set": {&SourceError{Source: "radarr", Err: errors.New("boom")}, "source radarr: cause(0): boom"},
+		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr: cause(0): canceled"},
+		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr Items: unreachable: *errors.errorString"},
+		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr: protocol: *errors.errorString"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -39,6 +43,13 @@ func TestSourceErrorText(t *testing.T) {
 				t.Errorf("Error() = %q; want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestAiredOrderErrorText(t *testing.T) {
+	err := &AiredOrderError{Title: "Show", Err: fmt.Errorf("MARKER: %w", ErrAiredOrderUnavailable)}
+	if got, want := err.Error(), "the aired order of Show cannot be read: aired order unavailable"; got != want {
+		t.Errorf("Error() = %q; want %q", got, want)
 	}
 }
 

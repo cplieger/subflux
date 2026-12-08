@@ -2,8 +2,10 @@ package scan
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -66,13 +68,13 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 // the failing request, or a refusal's own line.
 func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 	if ae, ok := errors.AsType[*mediasource.AliasedPathError](se); ok {
-		return string(src) + " reports " + ae.Path + " under " + ae.To + ", which a mapping already serves: map that folder too or remove the overlap"
+		return string(src) + " reports " + aliasedName(ae) + " under a path mapping's to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
 	}
 	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
 		return ue.Text
 	}
 	if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); ok {
-		return string(src) + " lists " + ae.Title + " in another episode order, and its aired order cannot be read now: " + ae.Err.Error()
+		return string(src) + " lists " + ae.Title + " in another episode order, and its aired order cannot be read now: " + errtext.Line(ae.Err)
 	}
 	var words string
 	switch se.Cause {
@@ -90,9 +92,19 @@ func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 		line += "; failing request: " + se.Op
 	}
 	if se.Err != nil {
-		line += ": " + se.Err.Error()
+		line += ": " + errtext.Line(se.Err)
 	}
 	return line
+}
+
+// aliasedName is the aliased path relative to the mapping's to it lies
+// under, so the alert names no server path.
+func aliasedName(ae *mediasource.AliasedPathError) string {
+	rel, err := filepath.Rel(ae.To, ae.Path)
+	if err != nil {
+		return "a path"
+	}
+	return rel
 }
 
 // reconcileOverlap sets source_overlap:<id> after a FinishPass that

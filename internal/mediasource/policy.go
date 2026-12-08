@@ -2,7 +2,6 @@ package mediasource
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -44,9 +44,6 @@ const (
 
 const cutMarker = "…"
 
-// quoteMax bounds an untrusted id or path an error names.
-const quoteMax = 128
-
 // answer checks one Set call's adapter answer before any consumer sees it,
 // logging at most one WARN for the call's cut counts. afterProbe marks a
 // folder refresh a good probe started, whose answers the re-probe rules
@@ -79,7 +76,7 @@ func (a *answer) note(err error) {
 }
 
 func (a *answer) refuse(format string, args ...any) *SourceError {
-	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: fmt.Errorf(format, args...)}
+	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: errtext.Errorf(format, args...)}
 }
 
 // guard runs call, one adapter call, under panicguard.
@@ -106,7 +103,7 @@ func (a *answer) adapterError(err error) *SourceError {
 // and a valid id.
 func (a *answer) ref(r NativeRef) *SourceError {
 	if !validNativeID(r.ID) {
-		return a.refuse("root %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", quote(string(r.ID)), maxNativeID)
+		return a.refuse("a root's id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", maxNativeID)
 	}
 	if !a.caps.Serves(r.Kind) {
 		return a.refuse("root %s: kind %d is not one this source lists", r.ID, r.Kind)
@@ -132,7 +129,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 		if it.VideoPath != "" {
 			local, err := a.src.m.Map(it.VideoPath)
 			if err != nil {
-				return nil, a.refuse("root %s: item %s: video path %q %w", r.ID, it.Native, quote(it.VideoPath), err)
+				return nil, a.refuse("root %s: item %s: video path %w", r.ID, it.Native, err)
 			}
 			it.VideoPath = local
 		}
@@ -140,7 +137,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 			return nil, se
 		}
 		if !validAirDate(it.AirDate) {
-			return nil, a.refuse("root %s: item %s: air date %q is not YYYY-MM-DD", r.ID, it.Native, quote(it.AirDate))
+			return nil, a.refuse("root %s: item %s: air date is not YYYY-MM-DD", r.ID, it.Native)
 		}
 		it.Title = line(it.Title, maxTitleBytes)
 		it.SceneName = line(it.SceneName, maxTitleBytes)
@@ -220,10 +217,10 @@ type itemRef struct{ native, variant NativeID }
 // item of the root has both.
 func (a *answer) itemID(r NativeRef, it *Item, seen map[itemRef]struct{}) *SourceError {
 	if !validNativeID(it.Native) {
-		return a.refuse("root %s: item %q: id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, quote(string(it.Native)), maxNativeID)
+		return a.refuse("root %s: an item's id is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, maxNativeID)
 	}
 	if it.Variant != "" && !validNativeID(it.Variant) {
-		return a.refuse("root %s: item %s: variant %q is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, it.Native, quote(string(it.Variant)), maxNativeID)
+		return a.refuse("root %s: item %s: its variant is not 1 to %d characters of A-Z, a-z, 0-9, '.', '_', ':' and '-'", r.ID, it.Native, maxNativeID)
 	}
 	ref := itemRef{it.Native, it.Variant}
 	if _, dup := seen[ref]; dup {
@@ -264,7 +261,7 @@ func (a *answer) identified(root *Root) *SourceError {
 		if a.set != nil && !a.afterProbe {
 			a.set.capsMismatch(a.src, a.gen)
 		}
-		return a.refuse("root %s: listed in order %q, but the source declares no orders", r.ID, quote(root.Order.ID))
+		return a.refuse("root %s: listed in an order, but the source declares no orders", r.ID)
 	}
 	return nil
 }
@@ -316,5 +313,3 @@ func link(s string) string {
 	}
 	return s
 }
-
-func quote(s string) string { return textsafe.CapBytes(s, quoteMax) }

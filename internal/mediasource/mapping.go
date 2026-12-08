@@ -2,10 +2,11 @@ package mediasource
 
 import (
 	"cmp"
-	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // Mapper maps a path from the From side of its mappings to the To side.
@@ -19,7 +20,7 @@ func NewMapper(ms []PathMapping) Mapper {
 	return Mapper{maps: sorted}
 }
 
-var errPathRule = errors.New("is not an absolute, clean, single-line UTF-8 path of at most 4096 bytes")
+var errPathRule = errtext.New("is not an absolute, clean, single-line UTF-8 path of at most 4096 bytes")
 
 // Map maps a reported path under the longest From containing it by
 // component; an unmatched path passes through unless a To contains it, which

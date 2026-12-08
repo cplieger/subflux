@@ -294,13 +294,16 @@ func (s *Service) prune(id rootID, keep []mediasource.SeriesEvidence) {
 }
 
 // unavailableError wraps mediasource.ErrAiredOrderUnavailable; its text is
-// the reason alone, which the Set prefixes with the series' title.
+// the reason alone, an errtext.Sentence the Set prefixes with the series'
+// title.
 type unavailableError struct {
 	cause  error
 	reason string
 }
 
 func (e *unavailableError) Error() string { return e.reason }
+
+func (*unavailableError) OwnSentence() {}
 
 func (e *unavailableError) Unwrap() []error {
 	if e.cause == nil {

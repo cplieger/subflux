@@ -230,6 +230,7 @@ type joinError struct{ reason string }
 
 func (e *joinError) Error() string { return e.reason }
 func (*joinError) Unwrap() error   { return mediasource.ErrAiredOrderUnavailable }
+func (*joinError) OwnSentence()    {}
 
 // dvdShow is series n in DVD order with one episode.
 func dvdShow(n int) sourcetest.LibRoot {

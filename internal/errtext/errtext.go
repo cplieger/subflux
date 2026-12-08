@@ -15,8 +15,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/ssrf"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/plexapi/v3"
 )
@@ -38,11 +38,44 @@ type Sentence interface {
 	OwnSentence()
 }
 
+// own is an error whose text is a sentence subflux wrote.
+type own struct {
+	msg  string
+	errs []error
+}
+
+func (e *own) Error() string   { return e.msg }
+func (e *own) Unwrap() []error { return e.errs }
+func (*own) OwnSentence()      {}
+
+// New is a Sentence error whose text is text, which the caller writes in
+// its own words.
+func New(text string) error { return &own{msg: text} }
+
+// Errorf is fmt.Errorf's Sentence: every error argument renders as its Line
+// and is wrapped, %w included, so the text holds no error text a library or
+// a server wrote; every other argument is the caller's to keep to its own
+// words.
+func Errorf(format string, args ...any) error {
+	var errs []error
+	shown := make([]any, len(args))
+	for i, a := range args {
+		if err, ok := a.(error); ok {
+			errs = append(errs, err)
+			shown[i] = Line(err)
+			continue
+		}
+		shown[i] = a
+	}
+	return &own{msg: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...), errs: errs}
+}
+
 // Line is err as one line of at most 256 bytes: the Error text of the first
-// Sentence in its chain, else words for the first typed fact it holds (an
-// arrapi or plexapi answer, a context end, an os operation and errno, a JSON
-// decode, an httpclient transport cause), else err's Go type. It is "" for a
-// nil err.
+// Sentence in its chain, else words for the first typed fact it holds (a
+// plexapi answer, a context end, an ssrf refusal, an os operation and errno,
+// a JSON decode, an httpclient transport cause), else err's Go type. It is
+// "" for a nil err. An adapter whose library is confined to it renders that
+// library's errors as a Sentence.
 func Line(err error) string {
 	if err == nil {
 		return ""
@@ -55,9 +88,6 @@ func facts(err error) string {
 	if s, ok := errors.AsType[Sentence](err); ok {
 		return s.Error()
 	}
-	if line, ok := arrFacts(err); ok {
-		return line
-	}
 	if line, ok := plexFacts(err); ok {
 		return line
 	}
@@ -66,6 +96,9 @@ func facts(err error) string {
 		return "canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline exceeded"
+	}
+	if e, ok := errors.AsType[*ssrf.Error](err); ok {
+		return "the address is refused (" + ssrfWords(e.Kind) + ")"
 	}
 	if line, ok := osFacts(err); ok {
 		return line
@@ -88,47 +121,12 @@ func facts(err error) string {
 	return fmt.Sprintf("%T", err)
 }
 
-func arrFacts(err error) (string, bool) {
-	if e, ok := errors.AsType[*arrapi.CheckError](err); ok {
-		return withCause(checkWords(e.Reason), e.Err), true
-	}
-	if e, ok := errors.AsType[*arrapi.GrabError](err); ok {
-		var inner error // a nil *StatusError boxed as an error is not nil
-		if e.Err != nil {
-			inner = e.Err
-		}
-		return withCause("grab refused ("+grabWords(e.Reason)+")", inner), true
-	}
-	if _, ok := errors.AsType[*arrapi.ServerChangedError](err); ok {
-		return "the server behind the URL changed", true
-	}
-	if e, ok := errors.AsType[*arrapi.UnsupportedAPIError](err); ok {
-		return unsupportedWords(e.Reason), true
-	}
-	if e, ok := errors.AsType[*arrapi.StatusError](err); ok {
-		return "HTTP " + strconv.Itoa(e.Code), true
-	}
-	if e, ok := errors.AsType[*arrapi.ResponseTooLargeError](err); ok {
-		return tooLarge(e.Limit), true
-	}
-	if e, ok := errors.AsType[*arrapi.DecodeError](err); ok {
-		return e.Error(), true
-	}
-	switch {
-	case errors.Is(err, arrapi.ErrCommandOutcomeUnknown):
-		return "the command's outcome is unknown", true
-	case errors.Is(err, arrapi.ErrCommandNotSent):
-		return "the command was not sent", true
-	}
-	return "", false
-}
-
 func plexFacts(err error) (string, bool) {
 	if e, ok := errors.AsType[*plexapi.StatusError](err); ok {
 		return "HTTP " + strconv.Itoa(e.Code), true
 	}
 	if e, ok := errors.AsType[*plexapi.ResponseTooLargeError](err); ok {
-		return tooLarge(e.Limit), true
+		return TooLarge(e.Limit), true
 	}
 	if errors.Is(err, plexapi.ErrNotFound) {
 		return "not found", true
@@ -159,23 +157,11 @@ func decodeFacts(err error) (string, bool) {
 	return "", false
 }
 
-// withCause is lead, then the Line of cause when there is one.
-func withCause(lead string, cause error) string {
-	if cause == nil {
-		return lead
-	}
-	return lead + ": " + facts(cause)
-}
-
 func errnoWords(err error) string {
 	if e, ok := errors.AsType[syscall.Errno](err); ok {
 		return e.Error()
 	}
 	return fmt.Sprintf("%T", err)
-}
-
-func tooLarge(limit int64) string {
-	return "the answer is over its " + strconv.FormatInt(limit, 10) + "-byte limit"
 }
 
 func transportWords(c httpclient.Cause) string {
@@ -196,54 +182,29 @@ func transportWords(c httpclient.Cause) string {
 	return "transport failed (" + c.String() + ")"
 }
 
-func checkWords(r arrapi.CheckReason) string {
-	switch r {
-	case arrapi.CheckKey:
-		return "the API key is refused"
-	case arrapi.CheckBasePath:
-		return "nothing answers at the URL's path"
-	case arrapi.CheckURL:
-		return "the URL is wrong or unreachable"
-	case arrapi.CheckWrongApp:
-		return "the URL answers as another application"
-	case arrapi.CheckUnsupported:
-		return "the application cannot be read"
-	case arrapi.CheckNotArrAPI:
-		return "the URL does not answer as the Sonarr or Radarr API"
-	case arrapi.CheckServer:
-		return "the server failed"
-	}
-	return "the connection check failed"
+// TooLarge is the words for an answer over its limit of limit bytes.
+func TooLarge(limit int64) string {
+	return "the answer is over its " + strconv.FormatInt(limit, 10) + "-byte limit"
 }
 
-func grabWords(r arrapi.GrabReason) string {
-	switch r {
-	case arrapi.GrabNotCached:
-		return "not in the search cache"
-	case arrapi.GrabUnmapped:
-		return "not mapped"
-	case arrapi.GrabUnavailable:
-		return "unavailable from the indexer"
+func ssrfWords(k ssrf.ErrorKind) string {
+	switch k {
+	case ssrf.KindInvalidURL, ssrf.KindInvalidHost:
+		return "not a valid URL"
+	case ssrf.KindBadScheme:
+		return "not http or https"
+	case ssrf.KindEmptyHost:
+		return "no host"
+	case ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindNonPublicIP, ssrf.KindPolicyDenied:
+		return "not a public host"
+	case ssrf.KindDNSFailed:
+		return "the host name did not resolve"
+	case ssrf.KindBadPort:
+		return "a port outside the allowed ones"
+	case ssrf.KindTooManyRedirects:
+		return "too many redirects"
 	}
 	return "refused"
-}
-
-func unsupportedWords(r arrapi.UnsupportedReason) string {
-	switch r {
-	case arrapi.ReasonV5Unreachable:
-		return "the announced API path does not answer: let it through the reverse proxy"
-	case arrapi.ReasonUnsupportedVersion:
-		return "the server's version is not supported"
-	case arrapi.ReasonUnknownGeneration:
-		return "the server announces an API generation that cannot be read"
-	case arrapi.ReasonWrongApp:
-		return "the URL answers as another application"
-	case arrapi.ReasonNotAPI:
-		return "the URL answers with a web page or other content: check its base path"
-	case arrapi.ReasonNoVersionHeader:
-		return "the answer carries no X-Application-Version: let the header through the reverse proxy"
-	}
-	return "the API cannot be read"
 }
 
 // Text is a line built only here: a Code word, the Line of an error (Of), or

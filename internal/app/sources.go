@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
@@ -162,7 +163,7 @@ func (l *liveSources) position(ctx context.Context) mediarefresh.Position {
 		}
 	}
 	if ctx.Err() == nil {
-		l.log.Warn("media sources: cannot read the change feed position; new sources' rescans start from the next write", "err", err)
+		l.log.Warn("media sources: cannot read the change feed position; new sources' rescans start from the next write", "err", errtext.Line(err))
 	}
 	return mediarefresh.Position{}
 }
@@ -303,7 +304,7 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 	}
 	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, m.orders)
 	if err != nil {
-		m.log.Error("media sources: the rebuilt set was refused; the previous one stays live", "err", err)
+		m.log.Error("media sources: the rebuilt set was refused; the previous one stays live", "err", errtext.Line(err))
 		return false
 	}
 	prev := m.live.load()
@@ -376,10 +377,10 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 		case ctx.Err() != nil:
 			return false, ctx.Err()
 		case !errors.Is(err, statedb.ErrCommit):
-			m.log.Error("media sources: cannot judge the source's scope; it restarts under a new one", "source", cfg.ID, "err", err)
+			m.log.Error("media sources: cannot judge the source's scope; it restarts under a new one", "source", cfg.ID, "err", errtext.Line(err))
 			return true, nil
 		}
-		m.log.Error("media sources: cannot record the source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", err)
+		m.log.Error("media sources: cannot record the source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err))
 		if !sleepCtx(ctx, wait) {
 			return false, ctx.Err()
 		}

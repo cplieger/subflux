@@ -14,7 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cplieger/arrapi/v3"
+	"github.com/cplieger/go/ssrf"
 	"github.com/cplieger/plexapi/v3"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -40,7 +40,6 @@ func decodeErr(t *testing.T, body string, into any) error {
 
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
-	status := &arrapi.StatusError{Code: 500, Message: "MARKER", Body: `{"message":"MARKER"}`, Path: "/api/v3/MARKER"}
 	cases := map[string]struct {
 		err  error
 		want string
@@ -48,18 +47,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"nil":                        {nil, ""},
 		"an untyped error":           {marker, "*errors.errorString"},
 		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*fmt.wrapError"},
-		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: status}), "own scan: HTTP 500"},
-		"an arr status":              {fmt.Errorf("MARKER: %w", status), "HTTP 500"},
-		"an arr status in a join":    {errors.Join(marker, status), "HTTP 500"},
-		"an arr cap":                 {&arrapi.ResponseTooLargeError{Path: "/MARKER", Limit: 1024}, "the answer is over its 1024-byte limit"},
-		"an arr decode":              {&arrapi.DecodeError{Err: marker, Path: "/api/v3/series"}, "arrapi: decode /api/v3/series: the answer does not decode"},
-		"an arr unsupported version": {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Version: "MARKER"}, "the URL answers as another application"},
-		"an arr check":               {&arrapi.CheckError{Reason: arrapi.CheckKey, Err: &arrapi.StatusError{Code: 401, Message: "MARKER"}}, "the API key is refused: HTTP 401"},
-		"an arr check without cause": {&arrapi.CheckError{Reason: arrapi.CheckServer}, "the server failed"},
-		"an arr grab":                {&arrapi.GrabError{Reason: arrapi.GrabUnmapped, Err: &arrapi.StatusError{Code: 404, Body: "MARKER"}}, "grab refused (not mapped): HTTP 404"},
-		"an arr grab without status": {&arrapi.GrabError{Reason: arrapi.GrabNotCached}, "grab refused (not in the search cache)"},
-		"an arr server change":       {&arrapi.ServerChangedError{Origin: "https://MARKER", From: "MARKER", To: "MARKER2"}, "the server behind the URL changed"},
-		"an arr command verdict":     {fmt.Errorf("MARKER: %w", arrapi.ErrCommandOutcomeUnknown), "the command's outcome is unknown"},
+		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
 		"a plex status":              {&plexapi.StatusError{Code: 503, Status: "503 MARKER", Method: "GET", Path: "/MARKER"}, "HTTP 503"},
 		"a plex cap":                 {&plexapi.ResponseTooLargeError{Path: "/MARKER", Limit: 2048}, "the answer is over its 2048-byte limit"},
 		"a plex not found":           {fmt.Errorf("MARKER: %w", plexapi.ErrNotFound), "not found"},
@@ -72,6 +60,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a bare errno":               {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
 		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
+		"an ssrf refusal":            {&ssrf.Error{Kind: ssrf.KindNonPublicIP, Host: "MARKER.lan", Msg: "MARKER"}, "the address is refused (not a public host)"},
 		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "the connection was reset"},
@@ -83,6 +72,24 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 				t.Errorf("Line = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestOwnSentences(t *testing.T) {
+	opened := &fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}
+	sentinel := errtext.New("the folder is not served")
+	err := errtext.Errorf("root %s: %w, then %v", "r1", opened, sentinel)
+	if got, want := errtext.Line(err), "root r1: open: no such file or directory, then the folder is not served"; got != want {
+		t.Errorf("Line(Errorf) = %q, want %q", got, want)
+	}
+	if got := err.Error(); strings.Contains(got, "MARKER") {
+		t.Errorf("Errorf's text %q holds the path", got)
+	}
+	if !errors.Is(err, sentinel) || !errors.As(err, new(*fs.PathError)) {
+		t.Errorf("Errorf wraps neither %v nor the path error", sentinel)
+	}
+	if got := errtext.Line(fmt.Errorf("MARKER: %w", sentinel)); got != "the folder is not served" {
+		t.Errorf("Line(New wrapped) = %q, want the sentence", got)
 	}
 }
 

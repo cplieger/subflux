@@ -121,8 +121,8 @@ func TestRootAgreesWithItems(t *testing.T) {
 func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, err := first(adapter(t, arrtest.Load(t, "../sonarr/testdata/v5-api-v5"), "")).Probe(t.Context())
-		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "Radarr") || !strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Probe of a Sonarr = %v, want protocol naming Sonarr and Radarr", err)
+		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "not Radarr") || strings.Contains(err.Error(), "Sonarr") {
+			t.Errorf("Probe of a Sonarr = %v, want protocol naming Radarr and not the server's own app name", err)
 		}
 	})
 }

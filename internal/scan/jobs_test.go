@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -321,7 +320,8 @@ func TestPassProgress(t *testing.T) {
 func TestAdapterPanicFailsTheScanJob(t *testing.T) {
 	const marker = "MARKERa1b2c3d4"
 	synctest.Test(t, func(t *testing.T) {
-		r := booted(t, movieCaps, daily, 1)
+		var l logs
+		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
 		r.ad.setItems(func(context.Context, yieldFunc, mediasource.Unread) error {
 			panic(errors.New("GET http://sonarr:8989/api?apikey=" + marker))
 		})
@@ -337,25 +337,17 @@ func TestAdapterPanicFailsTheScanJob(t *testing.T) {
 		if strings.Contains(fmt.Sprint(got.Cause), marker) {
 			t.Errorf("job cause %q holds the panic value", got.Cause)
 		}
-		if !r.logs.Contains("the adapter panicked") {
-			t.Errorf("logs %q, want the panic logged", r.logs.Messages())
-		}
-		for _, rec := range r.logs.Records() {
-			rec.Attrs(func(a slog.Attr) bool {
-				if strings.Contains(a.Value.String(), marker) {
-					t.Errorf("%s: %s=%s holds the panic value", rec.Message, a.Key, a.Value)
-				}
-				return true
-			})
-		}
 		r.ad.setItems(nil)
+		if out := l.String(); !strings.Contains(out, "the adapter panicked") || strings.Contains(out, marker) {
+			t.Errorf("logs %q, want the panic logged without its value", out)
+		}
 	})
 }
 
 func TestFailedPassCauseHoldsNoServerText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
-		server := &arrapi.StatusError{Code: 500, Path: "/api/v3/movie", Message: "MARKER"}
+		server := arrtest.Status(500, "MARKER").Err
 		r.ad.Fail("Items", &mediasource.SourceError{Source: src, Op: "Items", Cause: mediasource.Unreachable, Err: server})
 		whole, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
 		if err != nil {

@@ -304,7 +304,7 @@ func (a *answer) probe(p *Probe) *SourceError {
 		}
 	}
 	if len(p.Instance) > maxInstanceBytes || line(p.Instance, maxInstanceBytes) != p.Instance {
-		return a.refuse("instance %q is not one line of at most %d bytes", quote(p.Instance), maxInstanceBytes)
+		return a.refuse("the instance is not one line of at most %d bytes", maxInstanceBytes)
 	}
 	p.Version = line(p.Version, maxTitleBytes)
 	*c = c.clone()

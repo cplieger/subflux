@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -196,15 +197,15 @@ func TestAlertWords(t *testing.T) {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: 401"},
-		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: 401"},
-		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: 401"},
-		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: 401"},
+		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: HTTP 401"},
+		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: HTTP 401"},
+		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: HTTP 401"},
+		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: HTTP 401"},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := booted(t, movieCaps, daily, 1)
-				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: errors.New("401")})
+				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: arrtest.Status(401, "Unauthorized").Err})
 				advance(daily.Change)
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != tc.words {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, tc.words)
@@ -218,7 +219,7 @@ func TestAlertWords(t *testing.T) {
 			r := booted(t, movieCaps, daily, 0, mapped)
 			r.put(1, 1)
 			advance(daily.Change)
-			want := "src reports /movies/1.mkv under /movies, which a mapping already serves: map that folder too or remove the overlap"
+			want := "src reports 1.mkv under a path mapping's to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
 			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 				t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 			}
@@ -346,6 +347,26 @@ func TestFailedFirstProbeRaisesAlert(t *testing.T) {
 		}
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("alert %+v after the source answered, want cleared", a)
+		}
+	})
+}
+
+func TestSourceAlertHoldsNoServerText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var l logs
+		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
+		r.ad.Fail("Items", &mediasource.SourceError{Op: "Items", Cause: mediasource.Unreachable, Err: arrtest.Status(500, "MARKER").Err})
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src}); err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		a, ok := r.alert(sourceAlert)
+		if want := "src cannot be reached; failing request: Items: HTTP 500"; !ok || a.Text != want {
+			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		}
+		r.stop()
+		if got := l.String(); strings.Contains(got, "MARKER") || !strings.Contains(got, "HTTP 500") {
+			t.Errorf("logs %q, want the failed pass naming HTTP 500 and no server text", got)
 		}
 	})
 }

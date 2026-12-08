@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 )
 
@@ -32,7 +33,11 @@ func (p *pinger) kind(typ string, schema formschema.Schema) mediasource.AdapterK
 			p.mu.Unlock()
 			switch url {
 			case "refused":
-				return &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errors.New("401 Unauthorized")}
+				return arrtest.Status(401, "Unauthorized")
+			case "server":
+				return arrtest.Status(500, "MARKER")
+			case "plain":
+				return errors.New("MARKER")
 			case "radarr":
 				return errors.New("arrapi: the URL answers as Radarr, not Sonarr")
 			}
@@ -109,8 +114,19 @@ func TestCheckSaved(t *testing.T) {
 		if len(errs) != 1 || errs[0].Path != "sources[3]" {
 			t.Fatalf("CheckSaved = %v, want one error at sources[3]", errs)
 		}
-		if want := "the connection check failed (unauthorized): 401 Unauthorized"; errs[0].Message != want {
+		if want := "the connection check failed (unauthorized): HTTP 401"; errs[0].Message != want {
 			t.Errorf("message %q, want %q", errs[0].Message, want)
+		}
+	})
+	t.Run("a server's or library's text stays out of the field message", func(t *testing.T) {
+		for url, want := range map[string]string{
+			"server": "the connection check failed (unreachable): HTTP 500",
+			"plain":  "the connection check failed (protocol): *errors.errorString",
+		} {
+			errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, nil, []mediasource.Config{entryOf(t, "bad", "sonarr", url, "k", "")})
+			if len(errs) != 1 || errs[0].Message != want {
+				t.Errorf("CheckSaved(url %s) = %v, want one message %q", url, errs, want)
+			}
 		}
 	})
 	t.Run("no prev pings every entry", func(t *testing.T) {

@@ -48,7 +48,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	defer cancel()
 	j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 	if err != nil {
-		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", err)
+		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err))
 		return errNoVerdict
 	}
 	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots()}
@@ -92,7 +92,7 @@ func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Tim
 			l.invalidate()
 			l.s.log.Info("scan: the source no longer serves its cursor; a whole pass replaces it", "source", l.src)
 			if derr := l.s.store.DropCursor(ctx, l.src); derr != nil && ctx.Err() == nil {
-				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", derr)
+				l.s.log.Warn("scan: cannot delete the expired cursor; the next walk replaces it", "source", l.src, "error", errtext.Line(derr))
 			}
 		}
 		return nil, c, next, err
@@ -175,7 +175,7 @@ func (b *batchRun) end(o status.Outcome, roots []mediasource.NativeRef) {
 	var cause status.Cause
 	if o == status.Failed && b.err != nil {
 		cause = errtext.Of(b.err)
-		b.l.s.log.Warn("scan: change batch failed; it replays at the next tick", "source", b.l.src, "error", b.err)
+		b.l.s.log.Warn("scan: change batch failed; it replays at the next tick", "source", b.l.src, "error", errtext.Line(b.err))
 	}
 	for _, ref := range roots {
 		for _, id := range b.l.q.release(b.reqs[ref]) {

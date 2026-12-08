@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"time"
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -26,8 +26,8 @@ const posterBudget = 30 * time.Second
 const maxPosterHops = 5
 
 var (
-	errPosterTooLarge = fmt.Errorf("poster exceeds %d bytes", maxPosterBytes)
-	errPosterHops     = fmt.Errorf("poster redirects more than %d times", maxPosterHops)
+	errPosterTooLarge = errtext.Errorf("poster exceeds %d bytes", maxPosterBytes)
+	errPosterHops     = errtext.Errorf("poster redirects more than %d times", maxPosterHops)
 )
 
 // Poster fetches a cover across two trust zones. The credentialed leg
@@ -70,7 +70,7 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return nil, "", false, sourceError(mediasource.Protocol, errors.New("poster URL is not a valid URL"))
+		return nil, "", false, sourceError(mediasource.Protocol, errtext.New("poster URL is not a valid URL"))
 	}
 	req.Header.Set("X-Api-Key", apiKey)
 	resp, err := arr.Do(req) // #nosec G704 -- url is the configured arr origin's; CheckRedirect stops before any other origin
@@ -98,13 +98,13 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hops int) (*http.Response, error) {
 	loc, err := redirect.Location()
 	if err != nil {
-		return nil, sourceError(mediasource.Protocol, errors.New("poster redirect has no valid Location"))
+		return nil, sourceError(mediasource.Protocol, errtext.New("poster redirect has no valid Location"))
 	}
 	if hops > maxPosterHops {
 		return nil, sourceError(mediasource.Protocol, errPosterHops)
 	}
 	if err = ssrf.ValidateURL(loc.String()); err != nil {
-		return nil, sourceError(mediasource.Protocol, fmt.Errorf("poster redirect refused: %w", err))
+		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", err))
 	}
 	public := *p.public
 	safe := ssrf.SafeRedirectPolicy(nil)
@@ -116,7 +116,7 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loc.String(), http.NoBody)
 	if err != nil {
-		return nil, sourceError(mediasource.Protocol, errors.New("poster redirect has no valid Location"))
+		return nil, sourceError(mediasource.Protocol, errtext.New("poster redirect has no valid Location"))
 	}
 	resp, err := public.Do(req) // #nosec G704 -- loc passed ssrf.ValidateURL and the public leg dials through ssrf.SafeTransport
 	var serr *ssrf.Error
@@ -124,7 +124,7 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 	case errors.Is(err, errPosterHops):
 		return nil, sourceError(mediasource.Protocol, errPosterHops)
 	case errors.As(err, &serr):
-		return nil, sourceError(mediasource.Protocol, fmt.Errorf("poster redirect refused: %w", serr))
+		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", serr))
 	case err != nil:
 		return nil, Classify(httpclient.LogSafeError(err))
 	}
@@ -137,12 +137,12 @@ func readPoster(resp *http.Response) (body io.ReadCloser, contentType string, fo
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, "", false, nil
 	case resp.StatusCode != http.StatusOK:
-		return nil, "", false, sourceError(statusCause(resp.StatusCode), fmt.Errorf("poster: HTTP %d", resp.StatusCode))
+		return nil, "", false, sourceError(statusCause(resp.StatusCode), errtext.Errorf("poster: HTTP %d", resp.StatusCode))
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPosterBytes+1))
 	switch {
 	case err != nil:
-		return nil, "", false, sourceError(mediasource.Unreachable, fmt.Errorf("poster read: %w", httpclient.LogSafeError(err)))
+		return nil, "", false, sourceError(mediasource.Unreachable, errtext.Errorf("poster read: %w", httpclient.LogSafeError(err)))
 	case len(b) > maxPosterBytes:
 		return nil, "", false, sourceError(mediasource.Protocol, errPosterTooLarge)
 	}

@@ -1,8 +1,7 @@
 package mediasource
 
 import (
-	"errors"
-
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -35,4 +34,4 @@ type Joined struct {
 // ErrAiredOrderUnavailable wraps a join for a series in another order whose
 // list agrees with no SkyHook reading; the Set reports its root unread, so
 // nothing under it is retired or written.
-var ErrAiredOrderUnavailable = errors.New("aired order unavailable")
+var ErrAiredOrderUnavailable = errtext.New("aired order unavailable")
