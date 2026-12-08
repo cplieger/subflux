@@ -164,7 +164,6 @@ func (a *answer) root(r Root) Root { //nolint:gocritic // hugeParam: the bounded
 		r.AltTitles[i] = line(t, maxTitleBytes)
 	}
 	r.Link = link(r.Link)
-	r.Unverified = line(r.Unverified, maxOrderBytes)
 	r.Order.ID = line(r.Order.ID, maxOrderBytes)
 	r.Order.Label = line(r.Order.Label, maxOrderBytes)
 	r.Order.Catalogue = line(r.Order.Catalogue, maxOrderBytes)

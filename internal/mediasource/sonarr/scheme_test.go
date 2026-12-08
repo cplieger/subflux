@@ -12,9 +12,8 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 )
 
-// aboveCeiling is a Sonarr v5 build newer than the v5 recording's, the
-// newest the adapter is verified on.
-const aboveCeiling = "5.0.1.3001"
+// newerBuild is a Sonarr v5 build newer than the v5 recording's.
+const newerBuild = "5.0.1.3001"
 
 // idSets edit one series' list entry to each set of ids it can carry.
 var idSets = map[string]func(map[string]any){
@@ -47,26 +46,22 @@ type identity struct {
 	reason mediasource.Reason
 }
 
-// TestSchemeByReadVersion is the 7.1 table: the scheme of a series by its
-// ids and by the build of the read that supplied it, which is newer than
-// the probe's in the "upgraded" rows.
-func TestSchemeByReadVersion(t *testing.T) {
+// TestSchemeByIDs: on every build, a series with a TVDB id is TVDB and
+// keys by it, one with a TMDB id and no TVDB id is scheme_unknown, since
+// Sonarr does not yet say which id it manages a series by, and one with
+// neither is no_id. The "upgraded" rows read from a newer build than the
+// probe's.
+func TestSchemeByIDs(t *testing.T) {
 	tvdb, noID, unknown := identity{media.TVDB, 0}, identity{media.None, mediasource.ReasonNoID}, identity{media.None, mediasource.ReasonSchemeUnknown}
-	verified := map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": noID, "both": tvdb}
+	want := map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": unknown, "both": tvdb}
 	for _, c := range []struct {
 		name, dir, api, upgrade string
 		id                      int
-		want                    map[string]identity
-		unverified              bool
 	}{
-		{name: "v4", dir: v4Dir, api: "v3", id: fireflyV4, want: verified},
-		{name: "v4 upgraded", dir: v4Dir, api: "v3", id: fireflyV4, upgrade: "4.9.9.9999", want: verified},
-		{name: "v5 at the ceiling", dir: v5Dir, api: "v5", id: firefly, want: verified},
-		{name: "v5 downgraded below the ceiling", dir: v5Dir, api: "v5", id: firefly, upgrade: "5.0.0.2701", want: verified},
-		{
-			name: "v5 upgraded above the ceiling", dir: v5Dir, api: "v5", id: firefly, upgrade: aboveCeiling, unverified: true,
-			want: map[string]identity{"none": noID, "imdb only": noID, "tvdb only": tvdb, "tmdb only": unknown, "both": unknown},
-		},
+		{name: "v4", dir: v4Dir, api: "v3", id: fireflyV4},
+		{name: "v4 upgraded", dir: v4Dir, api: "v3", id: fireflyV4, upgrade: "4.9.9.9999"},
+		{name: "v5", dir: v5Dir, api: "v5", id: firefly},
+		{name: "v5 upgraded", dir: v5Dir, api: "v5", id: firefly, upgrade: newerBuild},
 	} {
 		for ids, edit := range idSets {
 			t.Run(c.name+", "+ids, func(t *testing.T) {
@@ -78,89 +73,84 @@ func TestSchemeByReadVersion(t *testing.T) {
 						}
 					})
 					a, _ := adapter(t, srv, "")
-					p, err := a.Probe(t.Context())
-					if err != nil {
+					if _, err := a.Probe(t.Context()); err != nil {
 						t.Fatal(err)
 					}
-					read := p.Version
 					if c.upgrade != "" {
 						upgrade(t, srv, c.api, c.upgrade)
-						read = c.upgrade
 					}
 					w := walkItems(t, a)
 					if w.err != nil {
 						t.Fatal(w.err)
 					}
 					r := w.root(t, c.id)
-					if got := (identity{r.Scheme, r.Unidentified}); got != c.want[ids] {
-						t.Errorf("%s, %s: Scheme %v, Unidentified %v; want %v, %v", c.name, ids, got.scheme, got.reason, c.want[ids].scheme, c.want[ids].reason)
+					if got := (identity{r.Scheme, r.Unidentified}); got != want[ids] {
+						t.Errorf("%s, %s: Scheme %v, Unidentified %v; want %v, %v", c.name, ids, got.scheme, got.reason, want[ids].scheme, want[ids].reason)
 					}
 					if r.External != fireflyIDs[ids] {
 						t.Errorf("%s, %s: External %+v, want %+v", c.name, ids, r.External, fireflyIDs[ids])
 					}
-					if want := map[bool]string{true: read}[c.unverified]; r.Unverified != want {
-						t.Errorf("%s, %s: Unverified %q, want %q (probe %s, read %s)", c.name, ids, r.Unverified, want, p.Version, read)
-					}
-					for _, it := range w.items[c.id] {
-						if it.SeriesNumbering.Scheme != r.Scheme {
-							t.Fatalf("%s, %s: item %s numbered in %v, its root's scheme is %v", c.name, ids, it.Native, it.SeriesNumbering.Scheme, r.Scheme)
-						}
-					}
+					keyed(t, c.name+", "+ids, &r, w.items[c.id])
 				})
 			})
 		}
 	}
 }
 
-// TestRootReadAboveCeiling is Root on a server upgraded after the probe:
-// the version named is the read's.
-func TestRootReadAboveCeiling(t *testing.T) {
+// keyed checks that every item is numbered in its root's scheme and that a
+// TVDB root's numbered items key by its TVDB id.
+func keyed(t *testing.T, name string, r *mediasource.Root, items []mediasource.Item) {
+	t.Helper()
+	var n int
+	for _, it := range items {
+		if it.SeriesNumbering.Scheme != r.Scheme {
+			t.Fatalf("%s: item %s numbered in %v, its root's scheme is %v", name, it.Native, it.SeriesNumbering.Scheme, r.Scheme)
+		}
+		if r.Scheme != media.TVDB || it.SeriesNumbering.Episode == 0 {
+			continue
+		}
+		k, ok := media.Choose(media.Episode, r.External, it.SeriesNumbering)
+		if !ok || !strings.HasPrefix(k.String(), "tvdb-"+itoa(int(r.External.TVDB))+"-") {
+			t.Errorf("%s: item %s keys as %v, %v; want a tvdb-%d key", name, it.Native, k, ok, r.External.TVDB)
+		}
+		n++
+	}
+	if r.Scheme == media.TVDB && n == 0 {
+		t.Errorf("%s: no numbered item to key", name)
+	}
+}
+
+// TestRootReadOnNewerBuild is Root on a server upgraded after the probe to
+// a newer v5 build: a series with both ids is still TVDB and keys by it.
+func TestRootReadOnNewerBuild(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
 		a, _ := adapter(t, srv, "")
 		if _, err := a.Probe(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		upgrade(t, srv, "v5", aboveCeiling)
-		r, _, ok, err := a.Root(t.Context(), ref(firefly))
+		upgrade(t, srv, "v5", newerBuild)
+		r, its, ok, err := a.Root(t.Context(), ref(firefly))
 		if err != nil || !ok {
 			t.Fatalf("Root = %v, %v", ok, err)
 		}
-		if r.Scheme != media.None || r.Unidentified != mediasource.ReasonSchemeUnknown || r.Unverified != aboveCeiling {
-			t.Errorf("Root of both ids above the ceiling = %v, %v, %q; want None, scheme_unknown, %q", r.Scheme, r.Unidentified, r.Unverified, aboveCeiling)
+		if r.Scheme != media.TVDB || r.Unidentified != 0 {
+			t.Errorf("Root of both ids on %s = %v, %v; want TVDB", newerBuild, r.Scheme, r.Unidentified)
 		}
+		keyed(t, "Root on "+newerBuild, &r, its)
 	})
 }
 
-// TestUnverifiedBuildLogged walks at the ceiling, above it twice and at it
-// again: one Warn when the build turns unverified, naming it and the series
-// left scheme_unknown, and one Info when it is verified again.
-func TestUnverifiedBuildLogged(t *testing.T) {
+// TestLogNamesSource: the adapter's own lines carry its source id.
+func TestLogNamesSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
-		recorded := srv.Version()
 		a, l := adapter(t, srv, "")
-		walk := func() string {
-			t.Helper()
-			before := len(l.String())
-			if w := walkItems(t, a); w.err != nil {
-				t.Fatal(w.err)
-			}
-			return l.String()[before:]
+		if _, err := a.Probe(t.Context()); err != nil {
+			t.Fatal(err)
 		}
-		if got := walk(); strings.Contains(got, "Sonarr build") {
-			t.Errorf("a walk at the ceiling logged %q, want no build line", got)
-		}
-		upgrade(t, srv, "v5", aboveCeiling)
-		if got := walk(); !oneLine(got, "level=WARN", "Sonarr build", "source=sonarr", "version="+aboveCeiling, "verified=5.0.0.3041", "scheme_unknown=3") {
-			t.Errorf("the first walk above the ceiling logged %q, want one WARN naming the source, %s, the verified build and scheme_unknown=3", got, aboveCeiling)
-		}
-		if got := walk(); strings.Contains(got, "Sonarr build") {
-			t.Errorf("a second walk on the same unverified build logged %q, want nothing", got)
-		}
-		upgrade(t, srv, "v5", recorded)
-		if got := walk(); !oneLine(got, "level=INFO", "verified again", "source=sonarr", "version="+recorded) {
-			t.Errorf("a walk back at the ceiling logged %q, want one INFO naming the source and %s", got, recorded)
+		if got := l.String(); !oneLine(got, "level=INFO", "source server version", "source=sonarr", "version="+srv.Version()) {
+			t.Errorf("the probe logged %q, want one INFO naming the source and its version", got)
 		}
 	})
 }

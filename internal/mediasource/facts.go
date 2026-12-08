@@ -34,9 +34,6 @@ type Root struct {
 	// Link is the root's page in the source's web UI, under public_url, else
 	// url: an absolute http or https URL, or "".
 	Link string
-	// Unverified is the app version of the read that supplied this root when
-	// that version is newer than the adapter has verified, else "".
-	Unverified string
 	// Language is the series' metadata language, zero when the source reports
 	// none; the aired join asks SkyHook in it.
 	Language language.Tag
