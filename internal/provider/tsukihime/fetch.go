@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 )
@@ -34,7 +35,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	out, err := archive.Decompress(b)
 	if err != nil {
-		return nil, provider.Fail(provider.Permanent, "TsukiHime attachment: "+err.Error())
+		return nil, provider.Fail(provider.Permanent, "TsukiHime attachment: "+errtext.Line(err))
 	}
 	if len(out) == 0 {
 		return nil, provider.Fail(provider.Permanent, "TsukiHime answered an empty attachment")

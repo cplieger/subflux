@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 	"syscall"
@@ -65,6 +66,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "the connection was reset"},
 		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
+		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

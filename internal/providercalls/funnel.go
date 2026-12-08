@@ -3,11 +3,11 @@ package providercalls
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -56,12 +56,12 @@ const (
 var (
 	// ErrReleased refuses a call on a binding whose engine was replaced, so
 	// it would run under settings no longer live.
-	ErrReleased = errors.New("providercalls: the binding's settings were replaced")
+	ErrReleased = errtext.New("providercalls: the binding's settings were replaced")
 	// ErrCredentialDisabled refuses a call under a credential the provider
 	// refused three times; a passing Probe of it lifts the refusal.
-	ErrCredentialDisabled = errors.New("providercalls: the credential is disabled")
+	ErrCredentialDisabled = errtext.New("providercalls: the credential is disabled")
 
-	errBadCall = errors.New("providercalls: Call takes Search or Fetch, Automatic or Interactive")
+	errBadCall = errtext.New("providercalls: Call takes Search or Fetch, Automatic or Interactive")
 )
 
 // BackoffError refuses a call, sending nothing, until the provider's pause,

@@ -184,3 +184,7 @@ const maxSkipCause = 120
 type Skipped struct{ Cause string } //nolint:errname // a search not sent, not a fault
 
 func (s *Skipped) Error() string { return "skipped: " + s.Cause }
+
+// OwnSentence marks Skipped's text as subflux's own: Cause is a line the
+// adapter writes, redacted by the wrapper.
+func (*Skipped) OwnSentence() {}

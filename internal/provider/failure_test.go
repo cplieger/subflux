@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
@@ -98,8 +99,8 @@ func TestFailureTable(t *testing.T) {
 			w.WriteHeader(http.StatusFound)
 		})
 		f := failure(t, answerOnce(t, t.Context(), h, nil))
-		if f.Msg != "failed to parse Location header" || strings.Contains(f.Error(), token) {
-			t.Errorf("%+v, want net/http's fixed text alone", f)
+		if f.Msg != "the redirect's Location header does not parse" || strings.Contains(f.Error(), token) {
+			t.Errorf("%+v, want the fixed sentence alone", f)
 		}
 	})
 	t.Run("a transport error is Transient with its cause", func(t *testing.T) {
@@ -145,8 +146,8 @@ func TestQuirkFirst(t *testing.T) {
 			t.Errorf("%+v, want the table's Permanent", f)
 		}
 	})
-	t.Run("a quirk's plain error is Permanent", func(t *testing.T) {
-		f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errors.New("odd answer") }))
+	t.Run("a quirk's sentence is Permanent", func(t *testing.T) {
+		f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errtext.New("odd answer") }))
 		if f.Kind != provider.Permanent || f.Msg != "odd answer" || f.Status != http.StatusLocked {
 			t.Errorf("%+v, want Permanent odd answer", f)
 		}
@@ -198,5 +199,15 @@ func TestFailureKindNames(t *testing.T) {
 	}
 	if got := provider.Fail(provider.Permanent, "x").Error(); got != "permanent: x" {
 		t.Errorf("Fail Error() = %q", got)
+	}
+}
+
+// TestQuirkAndTransportTextIsErrtext: a quirk's plain error and a transport
+// error reach Msg only as their errtext line.
+func TestQuirkAndTransportTextIsErrtext(t *testing.T) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusLocked) })
+	f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errors.New("MARKER") }))
+	if f.Kind != provider.Permanent || strings.Contains(f.Msg, "MARKER") {
+		t.Errorf("%+v, want Permanent naming no quirk text", f)
 	}
 }

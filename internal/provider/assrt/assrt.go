@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"golang.org/x/time/rate"
@@ -71,11 +72,10 @@ func (a *adapter) Test(ctx context.Context) error {
 	return err
 }
 
-// apiStatus is the status every Assrt answer carries, 0 for success, with
-// its errmsg otherwise.
+// apiStatus is the status every Assrt answer carries, 0 for success; its
+// errmsg, Assrt's own wording, is not read.
 type apiStatus struct {
-	Errmsg string `json:"errmsg"`
-	Status int    `json:"status"`
+	Status int `json:"status"`
 }
 
 // The statuses testdata/status.md records.
@@ -88,7 +88,7 @@ const (
 
 // statusFailure is a non-zero status's failure (testdata/status.md).
 func statusFailure(s apiStatus) *provider.Failure {
-	msg := "Assrt status " + strconv.Itoa(s.Status) + ": " + s.Errmsg
+	msg := "Assrt status " + strconv.Itoa(s.Status)
 	switch s.Status {
 	case statusNoUser, statusInvalidToken:
 		return provider.Fail(provider.Auth, msg)
@@ -172,13 +172,13 @@ func decode(resp *http.Response, v any) error {
 	}
 	var s apiStatus
 	if err := json.Unmarshal(b, &s); err != nil {
-		return provider.Fail(provider.Permanent, "decode Assrt answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode Assrt answer: "+errtext.Line(err))
 	}
 	if s.Status != 0 {
 		return statusFailure(s)
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode Assrt answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode Assrt answer: "+errtext.Line(err))
 	}
 	return nil
 }

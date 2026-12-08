@@ -4,12 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync/atomic"
 
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/panicguard"
 )
@@ -29,17 +29,17 @@ const redactMark = "[redacted]"
 // when e.New's does.
 func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
-		return nil, fmt.Errorf("provider: config for %q given to entry %q", cfg.ID, e.ID)
+		return nil, errtext.Errorf("provider: config for %s given to entry %s", cfg.ID, e.ID)
 	}
 	if e.UserAgent != "" && !e.Exception {
-		return nil, fmt.Errorf("provider: %s sets a User-Agent but is no Exception", e.ID)
+		return nil, errtext.Errorf("provider: %s sets a User-Agent but is no Exception", e.ID)
 	}
 	var secrets []string
 	credentialed := false
 	for i := range e.Schema.Fields {
 		f := &e.Schema.Fields[i]
 		if _, ok := cfg.Values[f.Key]; !ok {
-			return nil, fmt.Errorf("provider: %s config has no value for %q", e.ID, f.Key)
+			return nil, errtext.Errorf("provider: %s config has no value for %s", e.ID, f.Key)
 		}
 		if f.Kind == formschema.Secret {
 			credentialed = true
@@ -49,12 +49,12 @@ func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocr
 		}
 	}
 	if len(cfg.Values) != len(e.Schema.Fields) {
-		return nil, fmt.Errorf("provider: %s config has %d values for %d fields", e.ID, len(cfg.Values), len(e.Schema.Fields))
+		return nil, errtext.Errorf("provider: %s config has %d values for %d fields", e.ID, len(cfg.Values), len(e.Schema.Fields))
 	}
 	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg)))), cfg.Values)
 	if err != nil {
-		msg, _ := textsafe.RedactSingleLineCapped(err.Error(), maxMsg, redactMark, secrets...)
-		return nil, fmt.Errorf("provider: %s: %s", e.ID, msg)
+		msg, _ := textsafe.RedactSingleLineCapped(errtext.Line(err), maxMsg, redactMark, secrets...)
+		return nil, errtext.New("provider: " + string(e.ID) + ": " + msg)
 	}
 	w := &wrapped{inner: a, id: e.ID, secrets: secrets}
 	if t, ok := a.(Tester); ok {

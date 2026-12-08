@@ -3,7 +3,6 @@ package search_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -76,7 +76,7 @@ func TestCandidatesReportsProviderAnswers(t *testing.T) {
 			return ctx.Err()
 		}
 		r.provider("timesout", "en").onSearch = func(context.Context) error {
-			return fmt.Errorf("site timed out: %w", context.DeadlineExceeded)
+			return errtext.Errorf("site timed out: %w", context.DeadlineExceeded)
 		}
 		fp := keyenc.Join("old-key")
 		if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "disabled", Fingerprint: fp, Reason: "refused"}); err != nil {

@@ -105,7 +105,9 @@ func (s *Service) Diverged() bool { return s.diverged.Load() }
 // not be nil. The expanded copy lives only for that call: Merge returns no
 // document, writes nothing and logs nothing. A field error names an
 // unchanged path with no saved value, a refused shape or an unresolved
-// variable, never a value; parse's own errors are returned as it gave them.
+// variable, never a value. parse's own errors are returned as it gave them:
+// the sources, media servers and providers ParseConfigs name a path, and an
+// adapter's New error only by its errtext line, never a value.
 func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *yaml.Node) []formschema.FieldError) []formschema.FieldError {
 	if entry == nil {
 		return []formschema.FieldError{{Path: section, Message: msgEnterEntry}}

@@ -2,10 +2,10 @@ package plex
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // merge reads, per section, the items Plex updated at or after the
@@ -31,7 +31,7 @@ func (a *adapter) merge(ctx context.Context) error {
 		top := hw[s.key]
 		for it, err := range a.c.UpdatedSince(ctx, s.key, s.metadataType, hw[s.key], pageSize, nil) {
 			if err != nil {
-				return fmt.Errorf("plex: reading section %s's items updated since %d: %w", s.key, hw[s.key], err)
+				return errtext.Errorf("plex: reading section %s's items updated since %d: %w", s.key, hw[s.key], err)
 			}
 			items = append(items, it)
 			top = max(top, it.UpdatedAt)

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/animap/mapread"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -44,6 +46,38 @@ func permanent(err error) bool {
 		}
 	}
 	return false
+}
+
+// causeLine is err in subflux's words: the status a *StatusError holds and
+// never its URL, which for a release asset carries a signed query; the
+// refusal mapread's sentinel names; else err's errtext line.
+func causeLine(err error) string {
+	if ve, ok := errors.AsType[*mapread.VersionError](err); ok {
+		return "the map is document version " + strconv.Itoa(ve.Found) + ", which this reader does not read"
+	}
+	status := ""
+	if se, ok := errors.AsType[*mapread.StatusError](err); ok {
+		status = "HTTP " + strconv.Itoa(se.Code)
+	}
+	switch {
+	case errors.Is(err, mapread.ErrRedirect) && status != "":
+		return "a redirect was refused (" + status + ")"
+	case errors.Is(err, mapread.ErrRedirect):
+		return "a redirect was refused"
+	case status != "":
+		return status
+	case errors.Is(err, mapread.ErrChecksum):
+		return "the map does not match its checksum"
+	case errors.Is(err, mapread.ErrTooLarge):
+		return "the map is over a decode limit"
+	case errors.Is(err, mapread.ErrNotDocument):
+		return "the answer is not an anime map"
+	case errors.Is(err, mapread.ErrInvalid):
+		return "the map is invalid"
+	case errors.Is(err, mapread.ErrRelease):
+		return "the release answer is not one subflux reads"
+	}
+	return errtext.Line(err)
 }
 
 // outcome is one attempt's result: the latest tag, the index of a new one,
@@ -142,9 +176,9 @@ func (m *Map) logFailure(o *outcome) {
 	if permanent(o.err) {
 		class = "permanent"
 	}
-	attrs := []any{"class", class, "tag", o.tag, "err", o.err}
+	attrs := []any{"class", class, "tag", o.tag, "err", causeLine(o.err)}
 	if se, ok := errors.AsType[*mapread.StatusError](o.err); ok {
-		attrs = append(attrs, "url", se.URL, "status", se.Code)
+		attrs = append(attrs, "status", se.Code)
 	}
 	if ve, ok := errors.AsType[*mapread.VersionError](o.err); ok {
 		attrs = append(attrs, "version", ve.Found)

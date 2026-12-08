@@ -6,11 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // FailureKind is what the funnel routes a failure on.
@@ -69,6 +68,11 @@ func (f *Failure) Error() string {
 	return string(b)
 }
 
+// OwnSentence marks Failure's text as subflux's own: Msg is a line an
+// adapter writes in its own words or an errtext line, and the wrapper
+// redacts it.
+func (*Failure) OwnSentence() {}
+
 // Spent reports whether f is an Exception entry's request cap refusing a
 // request, which says nothing of the subtitle asked for.
 func (f *Failure) Spent() bool { return f.spent }
@@ -118,9 +122,10 @@ func classifyAnswer(resp *http.Response, body []byte, quirk func(*http.Response,
 }
 
 // quirkFailure is a quirk's verdict as a *Failure on host, any other error
-// Permanent, with the answer's status when the quirk set none.
+// Permanent with its errtext line as Msg, with the answer's status when the
+// quirk set none.
 func quirkFailure(err error, host string, status int) *Failure {
-	out := Failure{Kind: Permanent, Msg: err.Error()}
+	out := Failure{Kind: Permanent, Msg: errtext.Line(err)}
 	if f := (*Failure)(nil); errors.As(err, &f) {
 		out = *f
 	}
@@ -129,34 +134,16 @@ func quirkFailure(err error, host string, status int) *Failure {
 	return &out
 }
 
-// transportFailure classifies an error below HTTP: Transient with its cause,
-// carrying the context error when the call's context ended it.
+// transportFailure classifies an error below HTTP: Transient with its cause
+// and its errtext line as Msg, which names no URL a *url.Error printed (a
+// download link's path or query can hold a one-time token no redaction
+// knows), carrying the context error when the call's context ended it.
 func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if f := (*Failure)(nil); errors.As(err, &f) {
 		return f
 	}
-	return &Failure{Kind: Transient, Cause: httpclient.CauseOf(err), Host: host, Msg: urlFree(err), ctxErr: ctxErr(ctx, err)}
+	return &Failure{Kind: Transient, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Line(err), ctxErr: ctxErr(ctx, err)}
 }
-
-// urlFree is err's text without the URL a *url.Error prints: a download
-// link's path or query can hold a one-time token no redaction knows. net/http
-// quotes an unparsable Location in its error, so that error is its prefix.
-func urlFree(err error) string {
-	for {
-		ue, ok := errors.AsType[*url.Error](err)
-		if !ok {
-			msg := err.Error()
-			if strings.HasPrefix(msg, badLocation) {
-				return badLocation
-			}
-			return msg
-		}
-		err = ue.Err
-	}
-}
-
-// badLocation opens net/http's error for a redirect's unparsable Location.
-const badLocation = "failed to parse Location header"
 
 func ctxErr(ctx context.Context, err error) error {
 	switch {

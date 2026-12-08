@@ -125,7 +125,7 @@ func (c condition) text(name string) (string, bool) {
 	case !c.active:
 		return "", false
 	case c.since.IsZero():
-		return name + "'s anime map could not be downloaded: " + c.cause.Error(), true
+		return name + "'s anime map could not be downloaded: " + causeLine(c.cause), true
 	}
-	return name + "'s anime map has not refreshed since " + c.since.UTC().Format(time.RFC3339) + ": " + c.cause.Error(), true
+	return name + "'s anime map has not refreshed since " + c.since.UTC().Format(time.RFC3339) + ": " + causeLine(c.cause), true
 }

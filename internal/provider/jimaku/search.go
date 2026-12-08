@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -34,10 +35,10 @@ type file struct {
 	Name string `json:"name"`
 }
 
-// apiError is Jimaku's error body, {"error": "unauthorized", "code": 7}.
+// apiError is Jimaku's error body, {"error": "unauthorized", "code": 7}, of
+// which subflux reads the code: the error text is Jimaku's own wording.
 type apiError struct {
-	Error string `json:"error"`
-	Code  int    `json:"code"`
+	Code int `json:"code"`
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
@@ -102,15 +103,15 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 	if bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 		var e apiError
 		if err := json.Unmarshal(b, &e); err != nil {
-			return provider.Fail(provider.Permanent, "decode Jimaku error: "+err.Error())
+			return provider.Fail(provider.Permanent, "decode Jimaku error: "+errtext.Line(err))
 		}
 		if e.Code == codeUnauthorized {
-			return provider.Fail(provider.Auth, "Jimaku refused the key: "+e.Error)
+			return provider.Fail(provider.Auth, "Jimaku refused the key")
 		}
-		return provider.Fail(provider.Permanent, "Jimaku error "+strconv.Itoa(e.Code)+": "+e.Error)
+		return provider.Fail(provider.Permanent, "Jimaku error "+strconv.Itoa(e.Code))
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode Jimaku answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode Jimaku answer: "+errtext.Line(err))
 	}
 	return nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -175,7 +176,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, limit int64, v any) err
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, fmt.Sprintf("decode %s answer: %v", resp.Request.URL.Path, err))
+		return provider.Fail(provider.Permanent, "decode "+resp.Request.URL.Path+" answer: "+errtext.Line(err))
 	}
 	return nil
 }

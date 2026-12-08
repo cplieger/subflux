@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -73,8 +74,8 @@ func Errorf(format string, args ...any) error {
 // Line is err as one line of at most 256 bytes: the Error text of the first
 // Sentence in its chain, else words for the first typed fact it holds (a
 // plexapi answer, a context end, an ssrf refusal, an os operation and errno,
-// a JSON decode, an httpclient transport cause), else err's Go type. It is
-// "" for a nil err. An adapter whose library is confined to it renders that
+// a JSON decode, a redirect's unparsable Location, an httpclient transport
+// cause), else err's Go type. It is "" for a nil err. An adapter whose library is confined to it renders that
 // library's errors as a Sentence.
 func Line(err error) string {
 	if err == nil {
@@ -105,6 +106,9 @@ func facts(err error) string {
 	}
 	if line, ok := decodeFacts(err); ok {
 		return line
+	}
+	if badLocation(err) {
+		return "the redirect's Location header does not parse"
 	}
 	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
 		return transportWords(c)
@@ -155,6 +159,13 @@ func decodeFacts(err error) (string, bool) {
 		return "JSON does not decode into " + e.Type.String(), true
 	}
 	return "", false
+}
+
+// badLocation reports net/http's error for a redirect whose Location does
+// not parse, whose text quotes that Location.
+func badLocation(err error) bool {
+	e, ok := errors.AsType[*url.Error](err)
+	return ok && e.Err != nil && strings.HasPrefix(e.Err.Error(), "failed to parse Location header")
 }
 
 func errnoWords(err error) string {

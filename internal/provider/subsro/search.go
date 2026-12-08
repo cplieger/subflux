@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
@@ -41,7 +42,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, "decode Subs.ro answer: "+err.Error())
+		return nil, provider.Fail(provider.Permanent, "decode Subs.ro answer: "+errtext.Line(err))
 	}
 	return candidates(r.Items, q.Langs, q.Titles), nil
 }

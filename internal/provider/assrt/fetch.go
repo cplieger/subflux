@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 )
@@ -60,7 +61,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	case errors.Is(err, archive.ErrNotArchive) && sub.Filename == name:
 		return data, nil
 	case err != nil:
-		return nil, provider.Fail(provider.Permanent, "Assrt archive: "+err.Error())
+		return nil, provider.Fail(provider.Permanent, "Assrt archive: "+errtext.Line(err))
 	}
 	return member, nil
 }

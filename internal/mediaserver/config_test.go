@@ -1,6 +1,7 @@
 package mediaserver_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -148,5 +149,18 @@ func TestParseConfigsAbsent(t *testing.T) {
 	}
 	if _, errs := mediaserver.ParseConfigs(parseYAML(t, "{plex: 1}"), kinds()); len(errs) != 1 || errs[0].Path != "media_servers" {
 		t.Errorf("a mapping section: %v, want one error at media_servers", errs)
+	}
+}
+
+// TestParseConfigsAdapterRefusalHoldsNoLibraryText: a kind's New error
+// reaches the field message only as its errtext line, so a library's text
+// quoting the url never does.
+func TestParseConfigsAdapterRefusalHoldsNoLibraryText(t *testing.T) {
+	kind := mediaserver.AdapterKind{Type: "fake", Schema: fakeSchema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) {
+		return nil, fmt.Errorf("library: %s", "https://u:MARKER@h")
+	}}
+	_, errs := mediaserver.ParseConfigs(parseYAML(t, "- {id: p, type: fake, url: 'http://a'}"), []mediaserver.AdapterKind{kind})
+	if msg, ok := errorAt(errs, "media_servers[0]"); !ok || strings.Contains(msg, "MARKER") {
+		t.Errorf("error at media_servers[0] = %q (%v), want one naming no library text; all: %v", msg, ok, errs)
 	}
 }

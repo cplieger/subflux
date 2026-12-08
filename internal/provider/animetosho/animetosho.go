@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/cplieger/animap/mapread"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/provider"
@@ -261,7 +262,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode AnimeTosho answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode AnimeTosho answer: "+errtext.Line(err))
 	}
 	return nil
 }

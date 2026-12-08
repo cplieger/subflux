@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/animap/mapread"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -250,7 +251,7 @@ func (s *search) get(ctx context.Context, path string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode TsukiHime answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode TsukiHime answer: "+errtext.Line(err))
 	}
 	return nil
 }

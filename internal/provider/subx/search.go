@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -108,7 +109,7 @@ func (a *adapter) search(ctx context.Context, v url.Values) ([]item, error) {
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, "decode SubX answer: "+err.Error())
+		return nil, provider.Fail(provider.Permanent, "decode SubX answer: "+errtext.Line(err))
 	}
 	return r.Items, nil
 }

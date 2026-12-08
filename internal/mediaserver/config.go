@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"go.yaml.in/yaml/v4"
@@ -143,7 +144,7 @@ func newRefusals(kind *AdapterKind, cfg Config) []formschema.FieldError {
 		return r.Fields
 	}
 	if err != nil {
-		return []formschema.FieldError{{Message: err.Error()}}
+		return []formschema.FieldError{{Message: errtext.Line(err)}}
 	}
 	return nil
 }

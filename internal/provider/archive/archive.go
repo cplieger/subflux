@@ -13,12 +13,12 @@ import (
 	"fmt"
 
 	"github.com/cplieger/go/httpclient"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // ErrNotArchive reports bytes that are neither zip nor rar: they are the
 // subtitle candidate as they are.
-var ErrNotArchive = errors.New("not a readable zip or rar archive")
+var ErrNotArchive = errtext.New("not a readable zip or rar archive")
 
 const (
 	// maxMember bounds one extracted member and Decompress's output.
@@ -27,8 +27,7 @@ const (
 	// read; real subtitle packs hold a few dozen.
 	maxEntries = 4096
 
-	maxNameBytes  = 128
-	maxCauseBytes = 512
+	maxNameBytes = 128
 )
 
 // Extract returns the member choose picks, calling it once with every gated
@@ -100,7 +99,8 @@ func open(data []byte) ([]member, error) {
 var errNoContainer = errors.New("no container")
 
 // refusal is every refusal of bytes that opened. Its text lands in a slog
-// attribute, so it is one line rather than an errors.Join.
+// attribute, so it is one line rather than an errors.Join, and names its
+// cause by its errtext line, never a decoder's own text.
 type refusal struct {
 	err error
 	msg string
@@ -110,8 +110,11 @@ func (r *refusal) Error() string {
 	if r.err == nil {
 		return r.msg
 	}
-	return r.msg + ": " + textsafe.SanitizeSingleLineBounded(r.err.Error(), maxCauseBytes)
+	return r.msg + ": " + errtext.Line(r.err)
 }
+
+// OwnSentence marks refusal's text as subflux's own.
+func (*refusal) OwnSentence() {}
 
 func (r *refusal) Unwrap() error { return r.err }
 

@@ -3,13 +3,13 @@ package plex
 import (
 	"context"
 	"crypto/sha256"
-	"fmt"
 	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/panicguard"
 )
 
@@ -79,16 +79,18 @@ type transientError string
 
 func (e transientError) Error() string   { return string(e) }
 func (transientError) IsTransient() bool { return true }
+func (transientError) OwnSentence()      {}
 
 // unbuiltError is a lookup with no index because the latest build failed;
 // transient, since the next build may succeed.
 type unbuiltError struct{ err error }
 
 func (e unbuiltError) Error() string {
-	return "plex: the path index could not be built: " + e.err.Error()
+	return "plex: the path index could not be built: " + errtext.Line(e.err)
 }
 func (e unbuiltError) Unwrap() error   { return e.err }
 func (unbuiltError) IsTransient() bool { return true }
+func (unbuiltError) OwnSentence()      {}
 
 // holders calls f with each located item Plex confirms holds a part over
 // serverPath, in index order, until f answers stop. Every answer Plex gives
@@ -146,7 +148,7 @@ func (a *adapter) confirm(ctx context.Context, key, serverPath string) (*plexapi
 		a.idx.correct(key, nil, time.Now())
 		return nil, nil
 	case err != nil:
-		return nil, fmt.Errorf("reading item %s: %w", key, err)
+		return nil, errtext.Errorf("reading item %s: %w", key, err)
 	}
 	a.idx.correct(key, it, time.Now())
 	return partAt(it, serverPath), nil
@@ -282,7 +284,7 @@ func (a *adapter) build(done chan struct{}) {
 	err := panicguard.Run(a.log, "plex: building the path index panicked", func() (err error) { fresh, err = a.walk(ctx); return err })
 	a.idx.finish(started, fresh, err)
 	if err != nil && a.life.Err() == nil {
-		a.log.Warn("plex: building the path index failed; the old index keeps serving", "error", err)
+		a.log.Warn("plex: building the path index failed; the old index keeps serving", "error", errtext.Line(err))
 	}
 	close(done)
 }
@@ -304,7 +306,7 @@ type entry struct {
 func (a *adapter) walk(ctx context.Context) (*built, error) {
 	all, err := a.c.Sections(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("reading the library sections: %w", err)
+		return nil, errtext.Errorf("reading the library sections: %w", err)
 	}
 	b := &built{byPath: map[pathKey][]string{}, byKey: map[string]entry{}}
 	for _, s := range all {
@@ -316,7 +318,7 @@ func (a *adapter) walk(ctx context.Context) (*built, error) {
 		b.sections = append(b.sections, sec)
 		for it, err := range a.c.WalkSectionItems(ctx, sec.key, typ, plexapi.Page{Size: pageSize}, nil) {
 			if err != nil {
-				return nil, fmt.Errorf("reading section %s: %w", s.Key, err)
+				return nil, errtext.Errorf("reading section %s: %w", s.Key, err)
 			}
 			b.put(&it)
 		}

@@ -5,13 +5,13 @@ package plex
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
 	"sync"
 
 	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -89,6 +89,7 @@ type shutDownError struct{}
 
 func (shutDownError) Error() string     { return "plex: the adapter was shut down" }
 func (shutDownError) IsTransient() bool { return true }
+func (shutDownError) OwnSentence()      {}
 
 // run calls f on ctx joined to the adapter's lifetime: refused once Shutdown
 // began, cancelled by it and waited for, so no request outlives Shutdown.
@@ -137,7 +138,7 @@ func (a *adapter) Refresh(ctx context.Context, serverPath string) error {
 	_, err := run(ctx, a, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, a.holders(ctx, serverPath, func(key string, _ *plexapi.Part) (bool, error) {
 			if err := a.c.RefreshMetadata(ctx, plexapi.RatingKey(key)); err != nil {
-				return false, fmt.Errorf("refreshing item %s: %w", key, err)
+				return false, errtext.Errorf("refreshing item %s: %w", key, err)
 			}
 			return false, nil
 		})

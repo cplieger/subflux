@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -387,25 +388,25 @@ func downloadVerdict(b []byte) error {
 		return nil
 	}
 	var v struct {
-		Status  *int   `json:"status"`
-		Message string `json:"message"`
+		Status *int `json:"status"`
 	}
 	if json.Unmarshal(b, &v) != nil || v.Status == nil {
 		return nil
 	}
-	return verdict(*v.Status, v.Message)
+	return verdict(*v.Status)
 }
 
 // verdict is one API status: nil for success, Auth for a refused account,
-// Permanent otherwise.
-func verdict(status int, message string) error {
+// Permanent otherwise. It names the status and not the answer's message,
+// HDBits' own wording.
+func verdict(status int) error {
 	switch status {
 	case statusSuccess:
 		return nil
 	case statusAuthDataMissing, statusAuthFailed:
-		return provider.Fail(provider.Auth, "HDBits refused the username and passkey (status "+strconv.Itoa(status)+": "+message+")")
+		return provider.Fail(provider.Auth, "HDBits refused the username and passkey (status "+strconv.Itoa(status)+")")
 	}
-	return provider.Fail(provider.Permanent, "HDBits answered status "+strconv.Itoa(status)+": "+message)
+	return provider.Fail(provider.Permanent, "HDBits answered status "+strconv.Itoa(status))
 }
 
 // post sends one API call; HDBits answers 200 with its verdict in status,
@@ -430,17 +431,16 @@ func (a *adapter) post(ctx context.Context, endpoint string, body map[string]any
 		return err
 	}
 	var status struct {
-		Status  *int   `json:"status"`
-		Message string `json:"message"`
+		Status *int `json:"status"`
 	}
 	if err := json.Unmarshal(answer, &status); err != nil || status.Status == nil {
 		return provider.Fail(provider.Permanent, "HDBits answered no status")
 	}
-	if err := verdict(*status.Status, status.Message); err != nil {
+	if err := verdict(*status.Status); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(answer, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode HDBits answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode HDBits answer: "+errtext.Line(err))
 	}
 	return nil
 }

@@ -49,7 +49,7 @@ func TestReadAllNeverTruncates(t *testing.T) {
 		resp := response(failingReader{})
 		defer resp.Body.Close()
 		_, err := provider.ReadAll(resp, 100)
-		if f := failure(t, err); f.Kind != provider.Transient || !strings.Contains(f.Msg, "unexpected EOF") {
+		if f := failure(t, err); f.Kind != provider.Transient || f.Msg != "the connection was reset" {
 			t.Errorf("%+v, want Transient", f)
 		}
 		if errors.Is(err, io.ErrUnexpectedEOF) {

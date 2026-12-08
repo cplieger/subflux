@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -426,7 +427,7 @@ func (a *adapter) call(ctx context.Context, method, host, path string, params ur
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode OpenSubtitles answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode OpenSubtitles answer: "+errtext.Line(err))
 	}
 	return nil
 }

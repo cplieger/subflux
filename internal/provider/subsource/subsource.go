@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -185,7 +186,7 @@ func (a *adapter) getJSON(ctx context.Context, path string, params url.Values, l
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode SubSource answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode SubSource answer: "+errtext.Line(err))
 	}
 	return nil
 }
@@ -318,7 +319,8 @@ var (
 )
 
 // refusal is a 200 answer's success:false error: Auth for a refused key, nil
-// for no results, else Permanent.
+// for no results, else Permanent; msg is matched, never quoted, since it is
+// SubSource's own wording.
 func refusal(msg string) error {
 	lower := strings.ToLower(msg)
 	has := func(ps []string) bool {
@@ -331,11 +333,11 @@ func refusal(msg string) error {
 	}
 	switch {
 	case has(keyRefusals):
-		return provider.Fail(provider.Auth, "SubSource refused the API key: "+msg)
+		return provider.Fail(provider.Auth, "SubSource refused the API key")
 	case has(noResults):
 		return nil
 	}
-	return provider.Fail(provider.Permanent, "SubSource: "+msg)
+	return provider.Fail(provider.Permanent, "SubSource refused the request")
 }
 
 // candidates are one per release name of each file.

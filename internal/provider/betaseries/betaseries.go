@@ -6,13 +6,13 @@ package betaseries
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -68,9 +68,10 @@ func NewEntry() provider.Entry {
 	}
 }
 
+// apiError is one entry of BetaSeries' errors list, of which subflux reads
+// the code: its text is BetaSeries' own wording.
 type apiError struct {
-	Text string `json:"text"`
-	Code int    `json:"code"`
+	Code int `json:"code"`
 }
 
 // quirk reads the code of a 400's first error: an unknown series is no such
@@ -120,7 +121,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		return nil, err
 	}
 	if len(r.Errors) > 0 {
-		return nil, provider.Fail(provider.Permanent, fmt.Sprintf("BetaSeries error %d: %s", r.Errors[0].Code, r.Errors[0].Text))
+		return nil, provider.Fail(provider.Permanent, "BetaSeries error "+strconv.Itoa(r.Errors[0].Code))
 	}
 	if len(r.Episodes) == 0 {
 		return nil, nil
@@ -169,7 +170,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode BetaSeries answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode BetaSeries answer: "+errtext.Line(err))
 	}
 	return nil
 }

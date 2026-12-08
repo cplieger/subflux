@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -57,8 +58,9 @@ type Annotated struct {
 
 // ProviderAnswer is one enabled provider's outcome: Count when Answered (a
 // Failed one keeps the candidates it read before failing), Until when
-// Paused, Cause, one redacted line, when Failed or NotAsked; Credit is its
-// entry's on every answer.
+// Paused, Cause, one line, when Failed or NotAsked: a Failure's or a
+// Skipped's redacted by the provider wrapper, any other error's errtext
+// line; Credit is its entry's on every answer.
 type ProviderAnswer struct {
 	Until    time.Time
 	Credit   provider.Credit
@@ -274,7 +276,7 @@ func answerOf(ctx context.Context, budget time.Time, id provider.ProviderID, cou
 	case errors.As(err, &fail):
 		a.Answer, a.Cause = Failed, fail.Msg
 	default:
-		a.Answer, a.Cause = Failed, err.Error()
+		a.Answer, a.Cause = Failed, errtext.Line(err)
 	}
 	return a
 }

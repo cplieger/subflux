@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -103,8 +104,8 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		{"an adapter's Fail quoting its key", func(context.Context, provider.Client) error {
 			return provider.Fail(provider.Auth, "the API refused key "+key)
 		}, nil, false},
-		{"a plain adapter error quoting its key", func(context.Context, provider.Client) error {
-			return fmt.Errorf("decode answer for %s:\nline two", key)
+		{"an adapter's sentence quoting its key", func(context.Context, provider.Client) error {
+			return errtext.New(fmt.Sprintf("decode answer for %s:\nline two", key))
 		}, nil, false},
 		{"a transport error echoing a passkey URL", func(ctx context.Context, c provider.Client) error {
 			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/getdox.php?passkey="+key, http.NoBody)

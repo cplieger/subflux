@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -160,7 +161,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, "decode SubDL answer: "+err.Error())
+		return provider.Fail(provider.Permanent, "decode SubDL answer: "+errtext.Line(err))
 	}
 	return nil
 }
@@ -208,7 +209,8 @@ var (
 )
 
 // refusal is a 200 answer's status:false error: Auth for a refused key, nil
-// for unknown media, else Permanent.
+// for unknown media, else Permanent; msg is matched, never quoted, since it
+// is SubDL's own wording.
 func refusal(msg string) error {
 	lower := strings.ToLower(msg)
 	contains := func(ps []string) bool {
@@ -221,11 +223,11 @@ func refusal(msg string) error {
 	}
 	switch {
 	case contains(authRefusals):
-		return provider.Fail(provider.Auth, "SubDL refused the key: "+msg)
+		return provider.Fail(provider.Auth, "SubDL refused the key")
 	case contains(notFound), msg == "":
 		return nil
 	}
-	return provider.Fail(provider.Permanent, "SubDL: "+msg)
+	return provider.Fail(provider.Permanent, "SubDL refused the request")
 }
 
 type answer struct {
