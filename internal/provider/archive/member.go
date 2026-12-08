@@ -52,7 +52,8 @@ func gate(m member) bool {
 		return false
 	case m.packed == 0 && m.unpacked > 0:
 		return false
-	case m.packed > 0 && m.unpacked/m.packed > bombRatio:
+	// unpacked is at most maxMember here, so packed*bombRatio cannot wrap.
+	case m.packed > 0 && m.packed < m.unpacked && m.unpacked > m.packed*bombRatio:
 		return false
 	}
 	return true

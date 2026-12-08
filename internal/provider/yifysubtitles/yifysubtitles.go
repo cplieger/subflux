@@ -84,7 +84,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	return parseResults(page, q.Langs), nil
+	return parseResults(page, q.Langs, q.Titles), nil
 }
 
 // Fetch reads the subtitle's page for its download link, then GETs the file
@@ -147,7 +147,7 @@ var (
 
 // parseResults reads the movie page's table: one candidate per row in an
 // asked language, its Ref the subtitle page's path.
-func parseResults(page string, langs []language.Tag) []provider.Candidate {
+func parseResults(page string, langs []language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, row := range rowRe.FindAllStringSubmatch(page, -1) {
 		tds := tdRe.FindAllStringSubmatch(row[1], -1)
@@ -169,7 +169,7 @@ func parseResults(page string, langs []language.Tag) []provider.Candidate {
 			Ref:       provider.NewRef(link[1]),
 			Lang:      tag,
 			Release:   release,
-			Flags:     provider.Flags(language.Flags{HI: hiRe.MatchString(tds[3][1])}, release),
+			Flags:     provider.Flags(language.Flags{HI: hiRe.MatchString(tds[3][1])}, titles, release),
 			MatchedBy: rank.ID,
 		})
 	}

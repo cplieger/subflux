@@ -106,7 +106,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if !r.Status {
 		return nil, refusal(r.Error)
 	}
-	return candidates(r.Subtitles, q.Kind == media.Episode, by), nil
+	return candidates(r.Subtitles, q.Kind == media.Episode, by, q.Titles), nil
 }
 
 // Test asks SubDL's account endpoint, which proves the key without touching
@@ -251,7 +251,7 @@ type item struct {
 // each answered file in a mapped language with a download path on
 // dl.subdl.com, less packs for an episode: a pack answers full_season, or a
 // range of episodes.
-func candidates(items []item, episode bool, by rank.MatchedBy) []provider.Candidate {
+func candidates(items []item, episode bool, by rank.MatchedBy, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for i := range items {
 		it := &items[i]
@@ -275,7 +275,7 @@ func candidates(items []item, episode bool, by rank.MatchedBy) []provider.Candid
 				Ref:       provider.NewRef(path),
 				Lang:      tag,
 				Release:   release,
-				Flags:     provider.Flags(language.Flags{HI: it.HI}, it.Comment, it.Name, release),
+				Flags:     provider.Flags(language.Flags{HI: it.HI}, titles, it.Comment, it.Name, release),
 				MatchedBy: by,
 			})
 		}

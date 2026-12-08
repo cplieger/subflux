@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+
+	"github.com/cplieger/go/textsafe"
 )
 
 const (
@@ -58,7 +60,7 @@ func zipMember(f *zip.File) member {
 func readZipMember(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
-		return nil, refuse(err, "open member %s", f.Name)
+		return nil, refuse(err, "open member %s", textsafe.SanitizeSingleLineBounded(f.Name, maxNameBytes))
 	}
 	defer rc.Close()
 	return readMember(f.Name, rc)

@@ -19,7 +19,7 @@ func TestCandidates(t *testing.T) {
 		}},
 		{Number: 2, Subtitles: []subtitle{{SubtitleID: "f", DownloadURI: "/subtitles/download/f", Completed: true}}},
 	}
-	got := candidates(eps, 1, en)
+	got := candidates(eps, 1, en, nil)
 	want := []struct {
 		ref, release string
 		hi           bool
@@ -41,7 +41,7 @@ func FuzzCandidates(f *testing.F) {
 	f.Fuzz(func(t *testing.T, id, uri, version string, completed, hi bool, number int) {
 		en, _ := language.Parse("en")
 		eps := []seasonEpisode{{Number: number, Subtitles: []subtitle{{SubtitleID: id, DownloadURI: uri, Version: version, Completed: completed, HearingImpaired: hi}}}}
-		for _, c := range candidates(eps, number, en) {
+		for _, c := range candidates(eps, number, en, nil) {
 			if !completed || c.Ref.Token() != id || id == "" || uri != "/subtitles/download/"+id {
 				t.Fatalf("kept %+v from id %q uri %q completed %v", c, id, uri, completed)
 			}

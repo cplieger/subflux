@@ -131,7 +131,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	return a.subtitles(ctx, ids, q.Langs)
+	return a.subtitles(ctx, ids, q.Langs, q.Titles)
 }
 
 // lookup is the torrent search's body and its cache key: an episode by its
@@ -181,7 +181,7 @@ func (a *adapter) torrentIDs(ctx context.Context, lookup map[string]any, key str
 // subtitles reads every torrent's list. A refused account or a rate limit
 // ends the search, since every later list would answer the same; any other
 // failed list is returned, after the others are read, beside what they gave.
-func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag) ([]provider.Candidate, error) {
+func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag, titles []string) ([]provider.Candidate, error) {
 	var (
 		mu    sync.Mutex
 		out   []provider.Candidate
@@ -192,7 +192,7 @@ func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag)
 	pace := rate.NewLimiter(rate.Every(listInterval), 1)
 	for _, id := range ids {
 		g.Go(func() error {
-			got, err := a.list(gctx, pace, id, want)
+			got, err := a.list(gctx, pace, id, want, titles)
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -232,7 +232,7 @@ type subtitle struct {
 // lyrics and files of another kind left out. A file whose title is empty
 // takes its file name's stem as its release, since the recorded lists name
 // each file after its release (551609's title plus ".ass").
-func (a *adapter) list(ctx context.Context, pace *rate.Limiter, torrent int, want []language.Tag) ([]provider.Candidate, error) {
+func (a *adapter) list(ctx context.Context, pace *rate.Limiter, torrent int, want []language.Tag, titles []string) ([]provider.Candidate, error) {
 	subs, err := a.lists.GetOrFetch(ctx, strconv.Itoa(torrent), func(ctx context.Context) ([]subtitle, error) {
 		if err := pace.Wait(ctx); err != nil {
 			return nil, err
@@ -260,7 +260,7 @@ func (a *adapter) list(ctx context.Context, pace *rate.Limiter, torrent int, wan
 			Ref:       provider.NewRef(strconv.Itoa(int(s.ID))),
 			Lang:      tag,
 			Release:   release,
-			Flags:     provider.Flags(language.Flags{}, s.Title, s.Filename),
+			Flags:     provider.Flags(language.Flags{}, titles, s.Title, s.Filename),
 			MatchedBy: rank.ID,
 		})
 	}

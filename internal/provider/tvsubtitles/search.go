@@ -37,6 +37,9 @@ var (
 	episodeRe = regexp.MustCompile(`<td>(\d{1,4})x(\d{1,4})</td>\s*<td[^>]*><a href="episode-(\d{1,9})\.html"><b>([^<]*)</b></a>`)
 	blockRe   = regexp.MustCompile(`(?s)<a href="/subtitle-(\d{1,9})\.html"><div [^>]*class="subtitlen"[^>]*>(.*?)</div></a>`)
 	h5Re      = regexp.MustCompile(`(?s)<h5[^>]*>\s*<img src="images/flags/([a-z]{2})\.gif"[^>]*>([^<]*)</h5>`)
+	regionRe  = regexp.MustCompile(`(?i)\s+\((?:US|UK)\)\s*$`)
+	// placeholder is a source's stand-in for an untitled episode's title.
+	placeholder = regexp.MustCompile(`(?i)^(?:episode|part)\s*#?\d{1,4}(?:\.\d{1,4})?$`)
 )
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
@@ -47,9 +50,6 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		return nil, &provider.Skipped{Cause: "no title"}
 	}
 	index, err := a.index.GetOrFetch(ctx, "index", a.readIndex)
-	if notFound(err) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -75,10 +75,10 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	cands := parseBlocks(string(b), q.Langs)
+	cands := parseBlocks(string(b), q.Langs, q.Titles)
 	for i := range cands {
 		c := &cands[i]
-		c.Title = s.title
+		c.Title, c.Year = q.Titles[0], s.year
 		if placed {
 			c.Covers, c.Placed = []media.Numbering{q.Numbering}, true
 		} else {
@@ -103,14 +103,15 @@ func (a *adapter) readIndex(ctx context.Context) ([]show, error) {
 }
 
 // pickRow is the season page's row for the episode at n titled title: the
-// one row whose title is title's, placed there whatever its number, since
-// the site keeps its own order where a show's orders differ; else n's own
-// row, which only places the episode if the two orders agree there.
+// one row of n's season whose title is title's, placed there whatever its
+// number, since the site keeps its own order where a show's orders differ;
+// else n's own row, which only places the episode if the two orders agree
+// there. A placeholder title ("Episode 3") is a number, so it places nothing.
 func pickRow(rows []episodeRow, n media.Numbering, title string) (row episodeRow, placed, ok bool) {
 	var titled []episodeRow
-	if title != "" {
+	if title != "" && !placeholder.MatchString(strings.TrimSpace(title)) {
 		for _, r := range rows {
-			if episodematch.SameTitle(r.title, title) {
+			if r.season == n.Season && episodematch.SameTitle(r.title, title) {
 				titled = append(titled, r)
 			}
 		}
@@ -126,12 +127,13 @@ func pickRow(rows []episodeRow, n media.Numbering, title string) (row episodeRow
 	return episodeRow{}, false, false
 }
 
-// parseIndex reads the show index's rows.
+// parseIndex reads the show index's rows; a title over provider.MaxText
+// bytes is no show's, and folding it would cost every search.
 func parseIndex(page string) []show {
 	var out []show
 	for _, row := range rowRe.FindAllStringSubmatch(page, -1) {
 		m := showRe.FindStringSubmatch(row[1])
-		if m == nil {
+		if len(m) < 3 || len(m[2]) > provider.MaxText {
 			continue
 		}
 		s := show{id: m[1], title: strings.TrimSpace(html.UnescapeString(m[2]))}
@@ -143,23 +145,57 @@ func parseIndex(page string) []show {
 	return out
 }
 
-// pickShow is the one index row whose title folds to title's fold, else of
-// several the one whose first year is year.
+// pickShow is the index row for title and year: of the rows whose title
+// folds to title's, else of the rows equal to it less a trailing (US) or
+// (UK) tag (Bazarr+'s second pass), the one byYear keeps. A tagged title
+// skips that pass when it names a row itself, and never reads a tagged row
+// in it, so Shameless (US) is never Shameless (UK).
 func pickShow(index []show, title string, year int) (show, bool) {
 	want := fold(title)
+	if want == "" {
+		return show{}, false
+	}
+	s, ok, named := byYear(index, year, func(s show) bool { return fold(s.title) == want })
+	bare, tagged := cutRegion(title)
+	if ok || named && tagged {
+		return s, ok
+	}
+	want = fold(bare)
+	s, ok, _ = byYear(index, year, func(s show) bool {
+		b, t := cutRegion(s.title)
+		return (!tagged || !t) && fold(b) == want
+	})
+	return s, ok
+}
+
+// byYear is the one index row match keeps once a row whose first year is
+// more than one off year, both known, is dropped as another show's, as
+// search drops such a candidate, and of several the one whose first year is
+// year; named reports that match kept any row.
+func byYear(index []show, year int, match func(show) bool) (s show, ok, named bool) {
 	var found []show
 	for _, s := range index {
-		if want != "" && fold(s.title) == want {
+		if match(s) {
 			found = append(found, s)
 		}
 	}
+	named = len(found) > 0
+	found = slices.DeleteFunc(found, func(s show) bool { return year != 0 && s.year != 0 && (s.year-year > 1 || year-s.year > 1) })
 	if len(found) > 1 {
 		found = slices.DeleteFunc(found, func(s show) bool { return year == 0 || s.year != year })
 	}
 	if len(found) != 1 {
-		return show{}, false
+		return show{}, false, named
 	}
-	return found[0], true
+	return found[0], true, named
+}
+
+// cutRegion is title less a trailing " (US)" or " (UK)", and whether it had one.
+func cutRegion(title string) (string, bool) {
+	if loc := regionRe.FindStringIndex(title); loc != nil {
+		return title[:loc[0]], true
+	}
+	return title, false
 }
 
 // fold is a title as the index is matched: Unicode case folded, its
@@ -179,11 +215,15 @@ func fold(s string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// parseSeason reads a season page's episode rows.
+// parseSeason reads a season page's episode rows, as parseIndex bounds
+// their titles.
 func parseSeason(page string) []episodeRow {
 	ms := episodeRe.FindAllStringSubmatch(page, -1)
 	out := make([]episodeRow, 0, len(ms))
 	for _, m := range ms {
+		if len(m[4]) > provider.MaxText {
+			continue
+		}
 		season, _ := strconv.Atoi(m[1])
 		episode, _ := strconv.Atoi(m[2])
 		out = append(out, episodeRow{id: m[3], title: strings.TrimSpace(html.UnescapeString(m[4])), season: season, episode: episode})
@@ -193,7 +233,7 @@ func parseSeason(page string) []episodeRow {
 
 // parseBlocks reads an episode page's subtitle blocks: one candidate per
 // block whose flag maps to an asked tag.
-func parseBlocks(page string, langs []language.Tag) []provider.Candidate {
+func parseBlocks(page string, langs []language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, m := range blockRe.FindAllStringSubmatch(page, -1) {
 		h := h5Re.FindStringSubmatch(m[2])
@@ -209,7 +249,7 @@ func parseBlocks(page string, langs []language.Tag) []provider.Candidate {
 			Ref:       provider.NewRef(m[1]),
 			Lang:      tag,
 			Release:   release,
-			Flags:     provider.Flags(language.Flags{}, release),
+			Flags:     provider.Flags(language.Flags{}, titles, release),
 			MatchedBy: rank.Title,
 		})
 	}

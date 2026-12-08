@@ -160,7 +160,7 @@ func candidates(items []item, q *provider.Query) []provider.Candidate {
 			Lang:      tag,
 			Release:   release,
 			Year:      it.Year,
-			Flags:     provider.Flags(language.Flags{}, release, it.Description),
+			Flags:     provider.Flags(language.Flags{}, q.Titles, release, it.Description),
 			MatchedBy: rank.Title,
 			Title:     title,
 		}

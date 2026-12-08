@@ -193,7 +193,7 @@ func numberings(q *provider.Query) []numbering {
 // nothing or q has no id OpenSubtitles searches by.
 func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Query, wires []string, n numbering) ([]provider.Candidate, error) {
 	if params, ok := a.idParams(q, wires, n); ok {
-		got, err := a.pages(ctx, s, params, q.Langs, rank.ID)
+		got, err := a.pages(ctx, s, params, q.Langs, q.Titles, rank.ID)
 		if err != nil || len(got) > 0 {
 			return got, err
 		}
@@ -203,7 +203,7 @@ func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Qu
 	}
 	params := a.commonParams(q, wires, n)
 	params.Set("query", q.Titles[0])
-	return a.pages(ctx, s, params, q.Langs, rank.Title)
+	return a.pages(ctx, s, params, q.Langs, q.Titles, rank.Title)
 }
 
 // commonParams are the parameters every search sends. The two translation
@@ -278,7 +278,7 @@ type attributes struct {
 
 // pages reads up to maxPages of a search, returning the pages read with a
 // later page's failure.
-func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, by rank.MatchedBy) ([]provider.Candidate, error) {
+func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, titles []string, by rank.MatchedBy) ([]provider.Candidate, error) {
 	var out []provider.Candidate
 	for page := 1; page <= maxPages; page++ {
 		if page > 1 {
@@ -289,7 +289,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 			return out, err
 		}
 		for i := range r.Data {
-			if c, ok := a.candidate(&r.Data[i].Attributes, want, by); ok {
+			if c, ok := a.candidate(&r.Data[i].Attributes, want, titles, by); ok {
 				out = append(out, c)
 			}
 		}
@@ -304,7 +304,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 // not asked or it is a translation the user did not opt into, which is then
 // marked MachineTranslated. A title match carries the feature's title and
 // year, an episode's being its series'.
-func (a *adapter) candidate(at *attributes, want []language.Tag, by rank.MatchedBy) (provider.Candidate, bool) {
+func (a *adapter) candidate(at *attributes, want []language.Tag, titles []string, by rank.MatchedBy) (provider.Candidate, bool) {
 	if len(at.Files) == 0 || at.Files[0].FileID <= 0 ||
 		(at.AITranslated && !a.includeAI) || (at.MachineTranslated && !a.includeMT) {
 		return provider.Candidate{}, false
@@ -317,7 +317,7 @@ func (a *adapter) candidate(at *attributes, want []language.Tag, by rank.Matched
 		Ref:               provider.NewRef(strconv.Itoa(at.Files[0].FileID)),
 		Lang:              tag,
 		Release:           at.Release,
-		Flags:             provider.Flags(language.Flags{HI: at.HearingImpaired, Forced: at.ForeignPartsOnly}, at.Release, at.Files[0].FileName),
+		Flags:             provider.Flags(language.Flags{HI: at.HearingImpaired, Forced: at.ForeignPartsOnly}, titles, at.Release, at.Files[0].FileName),
 		MatchedBy:         by,
 		MachineTranslated: at.AITranslated || at.MachineTranslated,
 		FPS:               at.FPS,

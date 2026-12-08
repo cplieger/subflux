@@ -223,7 +223,7 @@ func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider
 	return provider.Candidate{
 		Ref:       provider.NewRef(strconv.FormatInt(at.ID, 10)),
 		Lang:      tag,
-		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, at.Info.Name),
+		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
 		Release:   f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
 		MatchedBy: rank.ID,
 		Covers:    animemap.Covers(s.x, l.Ref, s.q),

@@ -252,6 +252,50 @@ func TestTVsubtitlesSearch(t *testing.T) {
 			}
 		})
 	})
+	t.Run("an index that is not found", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded()
+			s.routes["/tvshows.html"] = route{file: "robots-404.html", status: http.StatusNotFound}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			a := adapter(t)
+			for i := range 2 {
+				_, err := a.Search(ctx, breakingBad("en"))
+				if f := failure(t, err); f.Kind != provider.NotFound {
+					t.Errorf("search %d: %v, want NotFound", i+1, f)
+				}
+			}
+			if got, want := s.asked(), []string{"/tvshows.html", "/tvshows.html"}; !slices.Equal(got, want) {
+				t.Errorf("asked %q, want the index each time, never kept", got)
+			}
+		})
+	})
+	t.Run("a server error", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded()
+			s.routes["/tvshows.html"] = route{file: "tvshows.html", status: http.StatusInternalServerError}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			_, err := adapter(t).Search(ctx, breakingBad("en"))
+			if f := failure(t, err); f.Kind != provider.Transient || f.Whole {
+				t.Errorf("500: %v (whole %t), want Transient on the one op", f, f.Whole)
+			}
+		})
+	})
+	t.Run("a region-tagged row", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded()
+			s.routes["/tvshow-1275-1.html"] = route{file: "tvshow-133-1.html"}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			got, err := adapter(t).Search(ctx, episode("Mr Selfridge", 2013, 1, 1, "", "en"))
+			if err != nil || len(got) == 0 {
+				t.Fatalf("search: %d candidates, %v", len(got), err)
+			}
+			for _, c := range got {
+				if c.Title != "Mr Selfridge" || c.Year != 2013 {
+					t.Errorf("%s: Title %q, Year %d; want the queried title and the row's first year", c.Ref.Token(), c.Title, c.Year)
+				}
+			}
+		})
+	})
 	t.Run("an episode page with no block", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
@@ -274,8 +318,8 @@ func TestTVsubtitlesSearch(t *testing.T) {
 			var refs []string
 			for _, c := range got {
 				refs = append(refs, c.Ref.Token())
-				if c.Lang != tags("en")[0] || c.MatchedBy != rank.Title || c.Title != "Breaking Bad" {
-					t.Errorf("%s: %v, MatchedBy %v, Title %q; want en by title under Breaking Bad", c.Ref.Token(), c.Lang, c.MatchedBy, c.Title)
+				if c.Lang != tags("en")[0] || c.MatchedBy != rank.Title || c.Title != "Breaking Bad" || c.Year != 2008 {
+					t.Errorf("%s: %v, MatchedBy %v, Title %q, Year %d; want en by title under Breaking Bad, 2008", c.Ref.Token(), c.Lang, c.MatchedBy, c.Title, c.Year)
 				}
 			}
 			if want := []string{"12100", "10476", "293386"}; !slices.Equal(refs, want) {
@@ -451,7 +495,7 @@ func TestTVsubtitlesFetch(t *testing.T) {
 					t.Fatalf("the recorded page holds no %s", c.old)
 				}
 				s := recorded()
-				s.routes["/download-12100.html"] = route{body: strings.Replace(page, c.old, c.new, 1)}
+				s.routes["/download-12100.html"] = route{body: strings.ReplaceAll(page, c.old, c.new)}
 				ctx := providertest.Serve(t, t.Context(), s, host)
 				_, err := adapter(t).Fetch(ctx, provider.NewRef("12100"))
 				if f := failure(t, err); f.Kind != provider.Permanent {
@@ -486,7 +530,7 @@ func TestTVsubtitlesFetch(t *testing.T) {
 }
 
 // TestProviderMaps: the map holds the site's 24 flag codes (5.3), and every
-// block of the recorded episode pages carries a mapped one.
+// block of episode-8080.html carries a mapped one.
 func TestProviderMaps(t *testing.T) {
 	m := tvsubtitles.NewEntry().Languages
 	want := map[string]string{

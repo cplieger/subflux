@@ -55,7 +55,7 @@ func TestCandidates(t *testing.T) {
 		{Language: "EN", URL: "/subtitle/7-7.zip", EpisodeFrom: 1, EpisodeEnd: 10},
 		{Language: "EN", URL: "/subtitle/8-8.zip", FullSeason: true},
 	}
-	got := candidates(items, true, rank.ID)
+	got := candidates(items, true, rank.ID, nil)
 	if len(got) != 4 {
 		t.Fatalf("%d candidates, want 4: %+v", len(got), got)
 	}
@@ -70,7 +70,7 @@ func TestCandidates(t *testing.T) {
 	if got[3].Ref.Token() != "/subtitle/6-6.zip" || got[3].Lang.String() != "pt-BR" || !got[3].Flags.HI {
 		t.Errorf("fourth %+v", got[3])
 	}
-	if movie := candidates(items, false, rank.ID); len(movie) != 6 {
+	if movie := candidates(items, false, rank.ID, nil); len(movie) != 6 {
 		t.Errorf("a movie keeps %d, want 6 with the packs", len(movie))
 	}
 }

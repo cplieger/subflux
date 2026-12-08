@@ -13,10 +13,15 @@ import (
 // "Hi10p" name nothing. The Title-case word "Hi" is the greeting ("Hi-Score",
 // "Oh.Hi.Mark") and names nothing, though a denial with it ("Non-Hi") still
 // denies, while "HI" and "hi" name HI.
-func ReadFlags(texts ...string) Flags {
+func ReadFlags(texts ...string) Flags { return ReadFlagsBeside(nil, texts...) }
+
+// ReadFlagsBeside is ReadFlags once each text's first run of each title's
+// words is dropped, so a release of the series "Rescue: HI-Surf" names no
+// flag by its title.
+func ReadFlagsBeside(titles []string, texts ...string) Flags {
 	var hi, forced mention
 	for _, t := range texts {
-		h, f := readFlagText(t)
+		h, f := readFlagText(t, titles)
 		hi, forced = max(hi, h), max(forced, f)
 	}
 	return Flags{HI: hi == named, Forced: forced == named}
@@ -84,8 +89,17 @@ var closedDenials = func() map[string]flagKind {
 	return m
 }()
 
-func readFlagText(text string) (hi, forced mention) {
+func readFlagText(text string, titles []string) (hi, forced mention) {
 	words, greeting := flagWords(text)
+	for _, title := range titles {
+		tw, _ := flagWords(title)
+		for i := 0; len(tw) > 0 && i+len(tw) <= len(words); i++ {
+			if slices.Equal(words[i:i+len(tw)], tw) {
+				words, greeting = slices.Delete(words, i, i+len(tw)), slices.Delete(greeting, i, i+len(tw))
+				break
+			}
+		}
+	}
 	var says [2]mention
 	for i, w := range words {
 		if kind, ok := closedDenials[w]; ok {

@@ -43,9 +43,10 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	return b, nil
 }
 
-// filePath joins the download page's var s1 to var sN pieces in N order
-// into a path relative to the site's root, ok only under files/ with no
-// parent step, so a page cannot name another host or directory.
+// filePath joins the download page's var s1 to var sN pieces, each number
+// once, into a path relative to the site's root, ok only under files/ with
+// no ".." and no empty or "." segment, so a page cannot name another host
+// or directory.
 func filePath(page string) (string, bool) {
 	type piece struct {
 		text string
@@ -59,9 +60,13 @@ func filePath(page string) (string, bool) {
 	}
 	slices.SortStableFunc(ps, func(a, b piece) int { return a.n - b.n })
 	var b strings.Builder
-	for _, p := range ps {
+	for i, p := range ps {
+		if p.n != i+1 {
+			return "", false
+		}
 		b.WriteString(p.text)
 	}
 	p := b.String()
-	return p, strings.HasPrefix(p, "files/") && len(p) > len("files/") && !strings.Contains(p, "..")
+	rest, ok := strings.CutPrefix(p, "files/")
+	return p, ok && !strings.Contains(p, "..") && !slices.ContainsFunc(strings.Split(rest, "/"), func(seg string) bool { return seg == "" || seg == "." })
 }

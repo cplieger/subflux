@@ -101,7 +101,7 @@ func TestCandidates(t *testing.T) {
 		{name: "no id left out", items: []item{{SubtitleID: 0, ReleaseInfo: []string{"rel"}}, {SubtitleID: -3}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := candidates(tc.items, en)
+			got := candidates(tc.items, en, nil)
 			if len(got) != len(tc.want) {
 				t.Fatalf("%d candidates, want %d: %+v", len(got), len(tc.want), got)
 			}
@@ -162,7 +162,7 @@ func FuzzCandidates(f *testing.F) {
 	f.Add("forced", "name", 7, false, true)
 	en := tagOf(f, "en")
 	f.Fuzz(func(t *testing.T, commentary, rel string, id int, hi, foreignParts bool) {
-		got := candidates([]item{{Commentary: commentary, ReleaseInfo: []string{rel}, SubtitleID: id, HearingImpaired: hi, ForeignParts: foreignParts}}, en)
+		got := candidates([]item{{Commentary: commentary, ReleaseInfo: []string{rel}, SubtitleID: id, HearingImpaired: hi, ForeignParts: foreignParts}}, en, nil)
 		if (len(got) == 1) != (id > 0) {
 			t.Fatalf("id %d gave %d candidates, want one exactly when the id is positive", id, len(got))
 		}

@@ -208,7 +208,7 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference bool) episodematch.Choice {
 	members := make([]episodematch.Member, len(names))
 	for i, n := range names {
-		members[i] = episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, n)}
+		members[i] = episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, t.r.subject.titles, n)}
 	}
 	return episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
@@ -218,7 +218,7 @@ func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference
 
 // memberFlags are member i's flags: the candidate's, and what its name says.
 func (t *trial) memberFlags(c *provider.Candidate, i int) language.Flags {
-	return provider.Flags(c.Flags, t.names[i])
+	return provider.Flags(c.Flags, t.r.subject.titles, t.names[i])
 }
 
 // boundedBase is name's last path element, at most release.MaxNameLen

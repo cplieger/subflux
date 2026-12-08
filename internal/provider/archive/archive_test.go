@@ -163,6 +163,7 @@ func TestGate(t *testing.T) {
 		{"zero_packed_positive_unpacked", member{name: "bomb.srt", unpacked: 1000}, false},
 		{"ratio_above_50", member{name: "bomb.srt", packed: 1, unpacked: 51}, false},
 		{"ratio_50", member{name: "ok.srt", packed: 1, unpacked: 50}, true},
+		{"ratio_just_above_50", member{name: "bomb.srt", packed: 2, unpacked: 101}, false},
 		{"both_zero", member{name: "empty.srt"}, true},
 		{"unknown_size", member{name: "sub.srt", packed: 100, sizeUnknown: true}, false},
 		{"negative_size", member{name: "sub.srt", packed: 100, unpacked: -1}, false},
@@ -201,6 +202,7 @@ func TestRefusalsPermanent(t *testing.T) {
 		is   error
 	}{
 		{"unreadable_method", unreadable, zip.ErrAlgorithm},
+		{"unreadable_method_name_with_newline", makeZip(t, zipEntry{name: "a\nb.srt", content: []byte(srt), method: zipLZMA}), zip.ErrAlgorithm},
 		{"empty_member", makeZip(t, zipEntry{name: "a.srt", content: nil, method: 0}), nil},
 		{"member_longer_than_declared", zipDeclaring(t, "a.srt", 10, 10, bytes.Repeat([]byte("a"), maxMember+1)), nil},
 		{"zip_magic_no_end_record", []byte("PK\x03\x04 truncated"), nil},

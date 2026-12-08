@@ -30,7 +30,7 @@ The known-positive chain (Breaking Bad's index row, its season 1 page, episode 1
 - A season row pairs `<td>NxNN</td>` with `<a href="episode-<id>.html"><b>title</b></a>`. Firefly's 1x12 to 1x15 follow neither TVDB order: 1x12 `Trash`, 1x13 `The Message`, 1x14 `Heart of Gold`, 1x15 `The Message`. A season the site lacks answers 200 with no rows, and its last row links `episode-84-1.html`, "All episodes", with no `NxNN`.
 - An episode page's block is `<a href="/subtitle-<id>.html"><div title="Download <Language> subtitles" class="subtitlen">` holding an `<h5>` that starts with the flag image `images/flags/<code>.gif` and reads `<show> <NxNN> (<rip>.<release>)`, or `<show> <NxNN>` with no release. An episode the site lacks answers 200 with no blocks.
 - A download page answers 200 HTML whose script joins `var sN` pieces into a `files/` path relative to the site's root; an unknown id answers 302 to its subtitle page with no body. Both recorded downloads are ZIPs of one subtitle file.
-- No 403, 429, 503 or other 5xx was answered. The tests that need one answer it with the status alone and the recorded headers of `tvshows.headers` (`Server: Apache/2.4.6 (CentOS)`, `Content-Type: text/html; charset=utf-8`); those answers are written, not recorded.
+- No 403, 429, 503 or other 5xx was answered. The tests that need one answer it with the status alone and a recorded body; those answers are written, not recorded.
 
 ## Flag codes
 

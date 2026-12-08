@@ -125,7 +125,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if len(r.Episodes) == 0 {
 		return nil, nil
 	}
-	return candidates(r.Episodes[0].Subtitles, q.Langs), nil
+	return candidates(r.Episodes[0].Subtitles, q.Langs, q.Titles), nil
 }
 
 // Test asks the API's status endpoint with the key.
@@ -184,7 +184,7 @@ type entry struct {
 
 // candidates are the entries in an asked language whose link is the /srt
 // link Fetch rebuilds from the id.
-func candidates(entries []entry, langs []language.Tag) []provider.Candidate {
+func candidates(entries []entry, langs []language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, e := range entries {
 		tag, ok := languages.Tag(strings.ToUpper(e.Language))
@@ -199,7 +199,7 @@ func candidates(entries []entry, langs []language.Tag) []provider.Candidate {
 			Ref:       provider.NewRef(id),
 			Lang:      tag,
 			Release:   e.File,
-			Flags:     provider.Flags(language.Flags{}, e.File),
+			Flags:     provider.Flags(language.Flags{}, titles, e.File),
 			MatchedBy: rank.ID,
 		})
 	}
