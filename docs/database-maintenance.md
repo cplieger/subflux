@@ -22,7 +22,7 @@ A reset of the accounts part removes users, sessions, passkeys, single sign-on l
 1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
 2. Fix what the new release refuses in `config.yaml`, as its release notes list.
 3. Start the new release, which logs the reset and keeps the old file as a `.old` copy.
-4. Create the owner with `docker exec -it subflux subflux create-user <name> --role admin`. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux subflux enable-password-login` first.
+4. Create the owner with `docker exec -it subflux /subflux create-user <name> --role admin`. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first.
 5. Recreate the other users with `create-user`, then mint new API keys with `create-key` and replace the old ones in every client.
 
 The users table keeps counting across the reset, so no recreated account takes a former user's ID or the job records kept under it. To roll back, stop subflux and start the old release with the two copied files. Opening the `.old` copy with the new release resets it again.
@@ -47,7 +47,7 @@ The database reuses its free space but does not shrink its file on its own while
 
 ## Inspecting the database
 
-`subflux store` asks the running subflux for the database's counts and sizes, through the admin socket inside the container. Run it with `docker exec subflux subflux store`. It needs the container running, since only the running process can open the file.
+`subflux store` asks the running subflux for the database's counts and sizes, through the admin socket inside the container. Run it with `docker exec subflux /subflux store`. It needs the container running, since only the running process can open the file.
 
 - `subflux store` reads the counts and sizes and changes nothing.
 - `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings in force: with no `config.yaml`, or one that does not load, it fails with `statedb: no activation in force`.
