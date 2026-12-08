@@ -10,7 +10,7 @@ A full scan that is cut short by a restart resumes where it stopped. Items scann
 
 ## Search and fit
 
-subflux searches fourteen subtitle sites through one interface: OpenSubtitles, Gestdown, SubSource, SubDL, BetaSeries, AnimeTosho, YIFY Subtitles, HDBits, TsukiHime, Jimaku, Subs.ro, Assrt, SubX and TVsubtitles.net. It also reads the subtitle tracks already inside each video file with ffprobe. That is local inspection, not a site.
+subflux searches fifteen subtitle sites through one interface: OpenSubtitles, Gestdown, SubSource, SubDL, BetaSeries, AnimeTosho, YIFY Subtitles, HDBits, TsukiHime, Jimaku, Subs.ro, Assrt, SubX, TVsubtitles.net and MovieSubtitles.org. It also reads the subtitle tracks already inside each video file with ffprobe. That is local inspection, not a site.
 
 Each result first goes through an identity check. Nothing the site says may contradict the item: the IMDb, TVDB or TMDB ID it matched, the season and episode, the episode title and the year. Titles are compared with case, accents and other combining marks, and apostrophes ignored, so `Amelie` matches `Amélie` and `Bobs Burgers` matches `Bob's Burgers`. A result the site found for the show or movie but cannot place on the episode is offered in manual search only.
 
@@ -53,7 +53,7 @@ Coverage counts the text and picture-based subtitle tracks already inside the vi
 
 When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait, up to 2,190 hours, about 3 months. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too. A site that finds something ends the wait.
 
-A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles, SubX and TVsubtitles.net, the three sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses that site's searches, downloads and connection test for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that answers with a server error or cannot be reached holds that host for an hour: searches, downloads and the connection test send it nothing, under any API key, and saving settings keeps the hold unless the save removes the site. A restart clears it. A 429 answer to `robots.txt` pauses the whole site like any other 429.
+A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org, the four sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses that site's searches, downloads and connection test for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that answers with a server error or cannot be reached holds that host for an hour: searches, downloads and the connection test send it nothing, under any API key, and saving settings keeps the hold unless the save removes the site. A restart clears it. A 429 answer to `robots.txt` pauses the whole site like any other 429.
 
 ## Manual downloads and locks
 
@@ -97,7 +97,7 @@ A disabled site raises an alert on the web page that stays until it is cleared, 
 - Save the site with different credentials.
 - Press the site's **Test** button in the settings dialog. A pass with the recorded credentials turns the site back on. A pass with edited credentials asks you to save them.
 
-Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes. YIFY Subtitles, SubX and TVsubtitles.net pause whole, as [Backing off](#backing-off) says.
+Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org pause whole, as [Backing off](#backing-off) says.
 
 Saving settings restarts search with them. A search in progress stops and runs again under the new settings. A manual download in progress ends as interrupted, so start it again.
 

@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/gestdown"
 	"github.com/cplieger/subflux/internal/provider/hdbits"
 	"github.com/cplieger/subflux/internal/provider/jimaku"
+	"github.com/cplieger/subflux/internal/provider/moviesubtitles"
 	"github.com/cplieger/subflux/internal/provider/opensubtitles"
 	"github.com/cplieger/subflux/internal/provider/subdl"
 	"github.com/cplieger/subflux/internal/provider/subsource"
@@ -42,6 +43,7 @@ func New() *Table {
 		gestdown.NewEntry(),
 		hdbits.NewEntry(),
 		jimaku.NewEntry(),
+		moviesubtitles.NewEntry(),
 		opensubtitles.NewEntry(),
 		subdl.NewEntry(),
 		subsource.NewEntry(),

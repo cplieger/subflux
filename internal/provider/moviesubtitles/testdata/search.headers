@@ -1,0 +1,14 @@
+HTTP 200
+# request: POST /search.php q='Inception 2010' as application/x-www-form-urlencoded UTF-8
+Server: nginx/1.30.8
+Date: Tue, 08 Dec 2026 07:25:43 GMT
+Content-Type: text/html; charset=UTF-8
+Transfer-Encoding: chunked
+Connection: close
+X-Powered-By: PHP/8.5.12
+X-MS-Data-Cache: hits=1; misses=0
+Cache-Control: private, no-cache
+X-MS-Cache: BYPASS
+Set-Cookie: visited=1; expires=Tue, 08 Dec 2026 19:25:43 GMT; Max-Age=43200; path=/; SameSite=Lax
+Vary: Accept-Encoding
+Strict-Transport-Security: max-age=31536000

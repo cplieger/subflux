@@ -27,20 +27,21 @@ const foreign = "foreign.example.test"
 // wantHosts is each provider's allowed hosts, the download-link hosts the
 // 2026-11-06 capture recorded included.
 var wantHosts = map[provider.ProviderID][]string{
-	"animetosho":    {"feed.animetosho.net", "storage.animetosho.net", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
-	"assrt":         {"api.assrt.net", "file0.assrt.net"},
-	"betaseries":    {"api.betaseries.com", "www.betaseries.com", "subtitles.betaseries.com"},
-	"gestdown":      {"api.gestdown.info"},
-	"hdbits":        {"hdbits.org"},
-	"jimaku":        {"jimaku.cc"},
-	"opensubtitles": {"api.opensubtitles.com", "vip-api.opensubtitles.com", "www.opensubtitles.com"},
-	"subdl":         {"api.subdl.com", "dl.subdl.com"},
-	"subsource":     {"api.subsource.net"},
-	"subsro":        {"api.subs.ro"},
-	"subx":          {"subx-api.duckdns.org"},
-	"tsukihime":     {"api.tsukihime.org", "storage.tsukihime.org", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
-	"tvsubtitles":   {"www.tvsubtitles.net"},
-	"yifysubtitles": {"yifysubtitles.ch"},
+	"animetosho":     {"feed.animetosho.net", "storage.animetosho.net", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
+	"assrt":          {"api.assrt.net", "file0.assrt.net"},
+	"betaseries":     {"api.betaseries.com", "www.betaseries.com", "subtitles.betaseries.com"},
+	"gestdown":       {"api.gestdown.info"},
+	"hdbits":         {"hdbits.org"},
+	"jimaku":         {"jimaku.cc"},
+	"moviesubtitles": {"www.moviesubtitles.org"},
+	"opensubtitles":  {"api.opensubtitles.com", "vip-api.opensubtitles.com", "www.opensubtitles.com"},
+	"subdl":          {"api.subdl.com", "dl.subdl.com"},
+	"subsource":      {"api.subsource.net"},
+	"subsro":         {"api.subs.ro"},
+	"subx":           {"subx-api.duckdns.org"},
+	"tsukihime":      {"api.tsukihime.org", "storage.tsukihime.org", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
+	"tvsubtitles":    {"www.tvsubtitles.net"},
+	"yifysubtitles":  {"yifysubtitles.ch"},
 }
 
 func TestEntries(t *testing.T) {
@@ -460,8 +461,8 @@ func TestDownloadGETRetried(t *testing.T) {
 	}
 }
 
-// TestExceptionEntries: subx, tvsubtitles and yifysubtitles are the named
-// exceptions (5.8).
+// TestExceptionEntries: moviesubtitles, subx, tvsubtitles and yifysubtitles
+// are the named exceptions (5.8).
 func TestExceptionEntries(t *testing.T) {
 	var got []provider.ProviderID
 	for _, e := range providers.New().Entries {
@@ -469,7 +470,7 @@ func TestExceptionEntries(t *testing.T) {
 			got = append(got, e.ID)
 		}
 	}
-	if want := []provider.ProviderID{"subx", "tvsubtitles", "yifysubtitles"}; !slices.Equal(got, want) {
+	if want := []provider.ProviderID{"moviesubtitles", "subx", "tvsubtitles", "yifysubtitles"}; !slices.Equal(got, want) {
 		t.Errorf("Exception entries %v, want %v", got, want)
 	}
 }
