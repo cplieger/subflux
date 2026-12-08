@@ -153,6 +153,7 @@ func TestStartCapacityConcurrent(t *testing.T) {
 func TestStartRefusesUnknownSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, movieCaps, daily)
+		synctest.Wait() // the first probe settles, so Start knows what the source serves
 		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: "gone"}); causeOf(err) != mediasource.UnknownSource {
 			t.Errorf("Start for an unknown source = %v, want UnknownSource", err)
 		}
