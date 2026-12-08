@@ -336,6 +336,22 @@ func TestQueryCarriesVideoString(t *testing.T) {
 	}
 }
 
+// TestQueryCarriesEpisodeTitle: an episode's query carries its first item's
+// title as the source lists it, a film's none.
+func TestQueryCarriesEpisodeTitle(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		r.pick(r.seed(show, nil, episode(3))[0], statedb.Scan)
+		if got := p.lastQuery().EpisodeTitle; got != "Episode 03" {
+			t.Errorf("episode: EpisodeTitle %q, want %q", got, "Episode 03")
+		}
+		r.pick(r.seed(film, nil, movie())[0], statedb.Scan)
+		if got := p.lastQuery().EpisodeTitle; got != "" {
+			t.Errorf("film: EpisodeTitle %q, want none", got)
+		}
+	})
+}
+
 func TestOneSweepPerInstance(t *testing.T) {
 	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
 		a := r.provider("a", "en", "fr")

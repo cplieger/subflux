@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/subsro"
 	"github.com/cplieger/subflux/internal/provider/subx"
 	"github.com/cplieger/subflux/internal/provider/tsukihime"
+	"github.com/cplieger/subflux/internal/provider/tvsubtitles"
 	"github.com/cplieger/subflux/internal/provider/yifysubtitles"
 )
 
@@ -47,6 +48,7 @@ func New() *Table {
 		subsro.NewEntry(),
 		subx.NewEntry(),
 		tsukihime.NewEntry(m),
+		tvsubtitles.NewEntry(),
 		yifysubtitles.NewEntry(),
 	}}
 }

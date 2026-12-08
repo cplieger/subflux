@@ -24,7 +24,7 @@ subflux gets subtitles in your languages onto your whole library:
 
 subflux is built for people who run Sonarr, Radarr or both on a Docker host and want subtitles without picking them by hand. It picks languages from each file's audio track and can fetch forced and hearing-impaired versions. A 52,000-episode library runs in 1 GB of memory.
 
-You need a Sonarr or Radarr instance with its API key, and your media mounted writable at the paths they use. subflux searches thirteen subtitle sites:
+You need a Sonarr or Radarr instance with its API key, and your media mounted writable at the paths they use. subflux searches fourteen subtitle sites:
 
 | Site | What it finds | What it needs |
 | --- | --- | --- |
@@ -41,8 +41,9 @@ You need a Sonarr or Radarr instance with its API key, and your media mounted wr
 | Subs.ro | Romanian subtitles, and some in eight other languages | An API key |
 | Assrt | Chinese and English subtitles | An API token |
 | SubX | Spanish subtitles from the Subdivx catalogue | An API key |
+| TVsubtitles.net | TV subtitles | No account |
 
-Every site but two is read through its official API or published feed. The exceptions are YIFY Subtitles, which has no API, and SubX, which re-serves Subdivx, a site with no API. subflux reads both sparingly: it honours each host's `robots.txt`, sends at most four requests per search or download, waits at least 10 seconds between automatic ones and pauses the whole site, searches, downloads and the connection test, for at least an hour after the site answers any of them with 403, 429 or 503.
+Every site but three is read through its official API or published feed. The exceptions are YIFY Subtitles and TVsubtitles.net, which have no API, and SubX, which re-serves Subdivx, a site with no API. subflux reads all three sparingly: it honours each host's `robots.txt`, sends at most four requests per search or download, waits at least 10 seconds between automatic ones and pauses the whole site, searches, downloads and the connection test, for at least an hour after the site answers any of them with 403, 429 or 503.
 
 Anime episode mapping comes from [animap](https://github.com/cplieger/animap), where you can report wrong or missing anime subtitles caused by a mapping.
 

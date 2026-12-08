@@ -39,6 +39,7 @@ var wantHosts = map[provider.ProviderID][]string{
 	"subsro":        {"api.subs.ro"},
 	"subx":          {"subx-api.duckdns.org"},
 	"tsukihime":     {"api.tsukihime.org", "storage.tsukihime.org", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
+	"tvsubtitles":   {"www.tvsubtitles.net"},
 	"yifysubtitles": {"yifysubtitles.ch"},
 }
 
@@ -459,7 +460,8 @@ func TestDownloadGETRetried(t *testing.T) {
 	}
 }
 
-// TestExceptionEntries: subx and yifysubtitles are the named exceptions (5.8).
+// TestExceptionEntries: subx, tvsubtitles and yifysubtitles are the named
+// exceptions (5.8).
 func TestExceptionEntries(t *testing.T) {
 	var got []provider.ProviderID
 	for _, e := range providers.New().Entries {
@@ -467,7 +469,7 @@ func TestExceptionEntries(t *testing.T) {
 			got = append(got, e.ID)
 		}
 	}
-	if want := []provider.ProviderID{"subx", "yifysubtitles"}; !slices.Equal(got, want) {
+	if want := []provider.ProviderID{"subx", "tvsubtitles", "yifysubtitles"}; !slices.Equal(got, want) {
 		t.Errorf("Exception entries %v, want %v", got, want)
 	}
 }
@@ -539,7 +541,7 @@ func TestClosedCachesAskNothing(t *testing.T) {
 			silenced = append(silenced, e.ID)
 		}
 	}
-	if want := []provider.ProviderID{"gestdown", "hdbits", "subsource"}; !slices.Equal(silenced, want) {
+	if want := []provider.ProviderID{"gestdown", "hdbits", "subsource", "tvsubtitles"}; !slices.Equal(silenced, want) {
 		t.Errorf("adapters a Close silenced %v, want the cache keepers %v", silenced, want)
 	}
 }
