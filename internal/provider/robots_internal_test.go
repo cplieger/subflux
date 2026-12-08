@@ -94,6 +94,12 @@ func TestParseRobots(t *testing.T) {
 			refused: []string{"/robots.txt.bak"},
 		},
 		{
+			name:    "a leading UTF-8 BOM (RFC 9309 2.2)",
+			body:    "\uFEFFUser-agent: *\nDisallow: /x\n",
+			allowed: []string{"/"},
+			refused: []string{"/x"},
+		},
+		{
 			name:    "no group allows everything",
 			body:    "# nothing\n",
 			allowed: []string{"/", "/x"},

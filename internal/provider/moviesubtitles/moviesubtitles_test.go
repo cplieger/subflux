@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"mime"
+	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -15,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
+	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 	"github.com/cplieger/subflux/internal/provider/moviesubtitles"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/rank"
@@ -89,8 +93,8 @@ func TestMovieSubtitlesIsException(t *testing.T) {
 			t.Run(c.name+" "+http.StatusText(status), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					s := recorded()
-					s.searches["Inception 2010"] = route{file: "search-inception-2010.html", status: status}
-					s.routes["/download-89836.html"] = route{file: "movie-99999999.html", status: status}
+					s.searches["Inception 2010"] = route{file: "search-inception-2010.html", headers: "search.headers", status: status}
+					s.routes["/download-89836.html"] = route{file: "movie-99999999.html", headers: "movie-99999999.headers", status: status}
 					ctx := providertest.Serve(t, t.Context(), s, host)
 					f := failure(t, c.call(ctx, adapter(t)))
 					if f.Kind != provider.RateLimited || f.RetryAfter < time.Hour || !f.Whole {
@@ -184,15 +188,16 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 		year  int
 	}{
 		{"the year search finds the film", inception("en"), []string{"q=Inception 2010", "/movie-5012.html"}, "Inception", 2010},
-		{"a folded title", film("Amélie", 2001, "en"), []string{"q=Amélie 2001", "/movie-4927.html"}, "Amelie", 2001},
-		{"a later query title", provider.Query{Kind: media.Movie, Titles: []string{"Die fabelhafte Welt der Amélie", "Amélie"}, Year: 2001, Langs: tags("en")}, []string{"q=Die fabelhafte Welt der Amélie 2001", "/movie-4927.html"}, "Amelie", 2001},
+		{"a folded title", film("Amélie", 2001, "en"), []string{"q=Amélie 2001", "/movie-4927.html"}, "Amélie", 2001},
+		{"a later query title", provider.Query{Kind: media.Movie, Titles: []string{"Die fabelhafte Welt der Amélie", "Amélie"}, Year: 2001, Langs: tags("en")}, []string{"q=Die fabelhafte Welt der Amélie 2001", "/movie-4927.html"}, "Amélie", 2001},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := recorded()
-				// The recorded answer naming Amelie (2001), served for a first
-				// title the site would also have matched by its words.
-				s.searches["Die fabelhafte Welt der Amélie 2001"] = route{file: "search-amelie-2001.html"}
+				// A test construction: the recorded answer naming Amelie (2001),
+				// served for a first title the site would also have matched by
+				// its words.
+				s.searches["Die fabelhafte Welt der Amélie 2001"] = route{file: "search-amelie-2001.html", headers: "search.headers"}
 				ctx := providertest.Serve(t, t.Context(), s, host)
 				got, err := adapter(t).Search(ctx, c.q)
 				if err != nil || len(got) == 0 {
@@ -212,8 +217,10 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 	t.Run("the title search follows a year search with no match", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
-			// The recorded answer to a search whose hits all name other films.
-			s.searches["Amélie 2001"] = route{file: "search-nohit.html"}
+			// A test construction: the site finds Amelie (2001) on the first
+			// search, so the recorded answer whose hits all name other films
+			// stands in for it.
+			s.searches["Amélie 2001"] = route{file: "search-nohit.html", headers: "search.headers"}
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			got, err := adapter(t).Search(ctx, film("Amélie", 2001, "en"))
 			if err != nil || len(got) != 4 {
@@ -230,8 +237,9 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 	t.Run("an other title", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
-			// The recorded answer naming Amelie (2001) by both titles.
-			s.searches["Le fabuleux destin d'Amélie Poulain 2001"] = route{file: "search-amelie-2001.html"}
+			// A test construction: the recorded answer naming Amelie (2001) by
+			// both titles.
+			s.searches["Le fabuleux destin d'Amélie Poulain 2001"] = route{file: "search-amelie-2001.html", headers: "search.headers"}
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			got, err := adapter(t).Search(ctx, film("Le fabuleux destin d'Amélie Poulain", 2001, "en"))
 			if err != nil || len(got) == 0 {
@@ -257,10 +265,14 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := recorded()
-				s.searches["2010 2010"] = route{file: "search-inception-2010.html"}
-				s.searches["2010"] = route{file: "search-inception-2010.html"}
-				s.searches["Qwzxv Nonexistent Film"] = route{file: "search-nohit.html"}
-				s.searches["Qwzxvbnm 2001"] = route{file: "search-none.html"}
+				// Test constructions: recorded answers served for queries the
+				// capture did not send.
+				for q, file := range map[string]string{
+					"2010 2010": "search-inception-2010.html", "2010": "search-inception-2010.html",
+					"Qwzxv Nonexistent Film": "search-nohit.html", "Qwzxvbnm 2001": "search-none.html",
+				} {
+					s.searches[q] = route{file: file, headers: "search.headers"}
+				}
 				ctx := providertest.Serve(t, t.Context(), s, host)
 				got, err := adapter(t).Search(ctx, c.q)
 				if err != nil || len(got) != 0 {
@@ -272,27 +284,39 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 			})
 		})
 	}
-	t.Run("a trailing article", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			s := recorded()
-			// The recorded answer listing "Happy Film, The (2016)", movie 19248,
-			// whose page is not recorded.
-			s.searches["The Happy Film 2016"] = route{file: "search-nohit.html"}
-			ctx := providertest.Serve(t, t.Context(), s, host)
-			if _, err := adapter(t).Search(ctx, film("The Happy Film", 2016, "en")); err != nil {
-				t.Fatalf("search: %v", err)
-			}
-			if got, want := s.asked(), []string{"q=The Happy Film 2016", "/movie-19248.html"}; !slices.Equal(got, want) {
-				t.Errorf("asked %q, want %q", got, want)
-			}
+	// Test constructions: the recorded answer listing "Happy Film, The
+	// (2016)", movie 19248, and "Jag är nyfiken - en film i blått (I Am
+	// Curious (Blue)) (1968)", movie 10551, neither page recorded.
+	for _, c := range []struct {
+		name string
+		q    provider.Query
+		page string
+	}{
+		{"a trailing article", film("The Happy Film", 2016, "en"), "/movie-19248.html"},
+		{"an other title in parentheses", film("I Am Curious (Blue)", 1968, "en"), "/movie-10551.html"},
+		{"a title before an other title in parentheses", film("Jag är nyfiken - en film i blått", 1968, "en"), "/movie-10551.html"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := recorded()
+				text := c.q.Titles[0] + " " + strconv.Itoa(c.q.Year)
+				s.searches[text] = route{file: "search-nohit.html", headers: "search.headers"}
+				ctx := providertest.Serve(t, t.Context(), s, host)
+				if _, err := adapter(t).Search(ctx, c.q); err != nil {
+					t.Fatalf("search: %v", err)
+				}
+				if got, want := s.asked(), []string{"q=" + text, c.page}; !slices.Equal(got, want) {
+					t.Errorf("asked %q, want %q", got, want)
+				}
+			})
 		})
-	})
+	}
 	t.Run("two hits of the title and year", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
 			// The recorded answer lists One Piece Film Z (2012) twice, as
 			// movies 15787 and 10323.
-			s.searches["One Piece Film Z 2012"] = route{file: "search-nohit.html"}
+			s.searches["One Piece Film Z 2012"] = route{file: "search-nohit.html", headers: "search.headers"}
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			got, err := adapter(t).Search(ctx, film("One Piece Film Z", 2012, "en"))
 			if err != nil || len(got) != 0 {
@@ -306,8 +330,8 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 	t.Run("a search page that is not found", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
-			s.searches["Inception 2010"] = route{file: "movie-99999999.html", status: http.StatusNotFound}
-			s.searches["Inception"] = route{file: "movie-99999999.html", status: http.StatusNotFound}
+			s.searches["Inception 2010"] = s.routes["/movie-99999999.html"]
+			s.searches["Inception"] = s.routes["/movie-99999999.html"]
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			got, err := adapter(t).Search(ctx, inception("en"))
 			if err != nil || len(got) != 0 {
@@ -326,10 +350,46 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 			}
 		})
 	})
+	challenge := route{body: "<!DOCTYPE html><html><title>Just a moment...</title></html>"}
+	for name, c := range map[string]struct {
+		search, film route
+		asked        []string
+	}{
+		"a search answer that is no results page": {
+			search: route{body: challenge.body, headers: "search.headers"},
+			asked:  []string{"q=Inception 2010"},
+		},
+		"a film page of another film": {
+			search: route{file: "search-inception-2010.html", headers: "search.headers"}, film: route{file: "movie-4927.html"},
+			asked: []string{"q=Inception 2010", "/movie-5012.html"},
+		},
+		"a film page that is no film page": {
+			search: route{file: "search-inception-2010.html", headers: "search.headers"}, film: challenge,
+			asked: []string{"q=Inception 2010", "/movie-5012.html"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := recorded()
+				s.searches["Inception 2010"] = c.search
+				if c.film != (route{}) {
+					s.routes["/movie-5012.html"] = c.film
+				}
+				ctx := providertest.Serve(t, t.Context(), s, host)
+				got, err := adapter(t).Search(ctx, inception("en"))
+				if f := failure(t, err); f.Kind != provider.Permanent || len(got) != 0 {
+					t.Errorf("%d candidates, %v; want Permanent and none", len(got), f)
+				}
+				if !slices.Equal(s.asked(), c.asked) {
+					t.Errorf("asked %q, want %q", s.asked(), c.asked)
+				}
+			})
+		})
+	}
 	t.Run("a server error", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
-			s.searches["Inception 2010"] = route{file: "search-inception-2010.html", status: http.StatusInternalServerError}
+			s.searches["Inception 2010"] = route{file: "search-inception-2010.html", headers: "search.headers", status: http.StatusInternalServerError}
 			ctx := providertest.Serve(t, t.Context(), s, host)
 			_, err := adapter(t).Search(ctx, inception("en"))
 			if f := failure(t, err); f.Kind != provider.Transient || f.Whole {
@@ -385,9 +445,9 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 			page := bytes.Replace(recording("movie-5012.html"), []byte(`title="Download english subtitles"`), []byte(`title="Download klingon subtitles"`), 1)
 			s.routes["/movie-5012.html"] = route{body: string(page)}
 			ctx := providertest.Serve(t, t.Context(), s, host)
-			got, err := adapter(t).Search(ctx, inception("en"))
-			if err != nil || len(got) != len(inceptionEnglish)-1 || got[0].Ref.Token() != "59143" {
-				t.Errorf("search: %d candidates, %v; want every English block but 89836", len(got), err)
+			got, err := adapter(t).Search(ctx, inception(allTags...))
+			if err != nil || len(got) != 50 || slices.ContainsFunc(got, func(c provider.Candidate) bool { return c.Ref.Token() == "89836" }) {
+				t.Errorf("search: %d candidates, %v; want the 51 blocks of one part but 89836", len(got), err)
 			}
 		})
 	})
@@ -412,53 +472,75 @@ func TestMovieSubtitlesFetch(t *testing.T) {
 			}
 		})
 	})
-	t.Run("recorded", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			s := recorded()
-			ctx := providertest.Serve(t, t.Context(), s, host)
-			b, err := adapter(t).Fetch(ctx, provider.NewRef("89836"))
-			if err != nil {
-				t.Fatalf("fetch: %v", err)
-			}
-			if !bytes.Equal(b, recording("download-89836.zip")) {
-				t.Errorf("fetch: %d bytes, want the recorded ZIP", len(b))
-			}
-			reqs := s.seen()
-			if r := reqs[len(reqs)-1]; r.uri != inceptionZip || r.host != host {
-				t.Errorf("fetch asked %s on %s, want %s on %s", r.uri, r.host, inceptionZip, host)
-			}
-			var listed []string
-			sub, err := archive.Extract(b, func(names []string) (int, error) { listed = names; return 0, nil })
-			if err != nil || len(sub) == 0 || !slices.Equal(listed, []string{"Inception (2010).en.srt"}) {
-				t.Errorf("the ZIP offers %q (%d bytes, %v), want its one member", listed, len(sub), err)
-			}
+	for _, c := range []struct {
+		ref, file, zip string
+		members        []string
+	}{
+		{"89836", inceptionZip, "download-89836.zip", []string{"Inception (2010).en.srt"}},
+		// A block of 2 parts, which search drops: one member per disc.
+		{"61073", twoPartZip, "download-61073.zip", []string{"Inception.DVDRip.ARROW.part1.en.srt", "Inception.DVDRip.ARROW.part2.en.srt"}},
+	} {
+		t.Run("recorded "+c.ref, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := recorded()
+				ctx := providertest.Serve(t, t.Context(), s, host)
+				b, err := adapter(t).Fetch(ctx, provider.NewRef(c.ref))
+				if err != nil {
+					t.Fatalf("fetch: %v", err)
+				}
+				if !bytes.Equal(b, recording(c.zip)) {
+					t.Errorf("fetch: %d bytes, want the recorded ZIP", len(b))
+				}
+				reqs := s.seen()
+				if r := reqs[len(reqs)-1]; r.uri != c.file || r.host != host {
+					t.Errorf("fetch asked %s on %s, want %s on %s", r.uri, r.host, c.file, host)
+				}
+				var listed []string
+				sub, err := archive.Extract(b, func(names []string) (int, error) { listed = names; return 0, nil })
+				if err != nil || len(sub) == 0 || !slices.Equal(listed, c.members) {
+					t.Errorf("the ZIP offers %q (%d bytes, %v), want %q", listed, len(sub), err, c.members)
+				}
+			})
 		})
-	})
-	t.Run("a redirect to another host", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			const elsewhere = "elsewhere.example"
-			var mu sync.Mutex
-			away := 0
-			ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	}
+	// Each is refused before a dial: another host by the host pin, which
+	// names itself, plain HTTP by the redirect policy first.
+	const elsewhere = "elsewhere.example"
+	for name, c := range map[string]struct{ location, msg string }{
+		"a redirect to another host":   {"https://" + elsewhere + inceptionZip, "not one of the provider's hosts"},
+		"a protocol-relative redirect": {"//" + elsewhere + inceptionZip, "not one of the provider's hosts"},
+		"a redirect to plain HTTP":     {"http://" + host + inceptionZip, "redirect blocked (SSRF): URL scheme must be https, got \"http\""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				var dialed []string
+				ctx := dialhook.With(t.Context(), func(_ context.Context, _, addr string) (net.Conn, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					dialed = append(dialed, addr)
+					return nil, errors.New("no such server")
+				})
+				s := recorded()
+				s.routes["/download-89836.html"] = route{location: c.location, status: http.StatusFound}
+				ctx = providertest.Serve(t, ctx, s, host)
+				_, err := adapter(t).Fetch(ctx, provider.NewRef("89836"))
+				if f := failure(t, err); f.Msg != c.msg {
+					t.Errorf("%v, want %q", f, c.msg)
+				}
 				mu.Lock()
-				away++
-				mu.Unlock()
-			}), elsewhere)
-			s := recorded()
-			s.routes["/download-89836.html"] = route{location: "https://" + elsewhere + inceptionZip, status: http.StatusFound}
-			ctx = providertest.Serve(t, ctx, s, host)
-			_, err := adapter(t).Fetch(ctx, provider.NewRef("89836"))
-			failure(t, err)
-			mu.Lock()
-			defer mu.Unlock()
-			if away != 0 {
-				t.Errorf("%s got %d requests, want none", elsewhere, away)
-			}
+				defer mu.Unlock()
+				if len(dialed) != 0 {
+					t.Errorf("dialed %q, want nothing", dialed)
+				}
+			})
 		})
-	})
+	}
 	for name, rt := range map[string]route{
 		"HTML where the file is expected": {file: "movie-5012.html"},
 		"an empty body":                   {},
+		"a plain-text error":              {body: "File not found.\n"},
+		"a bare subtitle":                 {body: "1\n00:00:01,000 --> 00:00:02,000\nHello\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -500,17 +582,32 @@ func TestProviderMaps(t *testing.T) {
 	if n := len(m.Tags()); n != len(want) {
 		t.Errorf("%d tags, want %d", n, len(want))
 	}
-	synctest.Test(t, func(t *testing.T) {
-		ctx := providertest.Serve(t, t.Context(), recorded(), host)
-		got, err := adapter(t).Search(ctx, film("Inception", 2010, slices.Collect(func(yield func(string) bool) {
-			for _, tag := range want {
-				if !yield(tag) {
-					return
-				}
+	// Counted by hand from each page's blocks of one part.
+	for _, c := range []struct {
+		q    provider.Query
+		want map[string]int
+	}{
+		{inception(allTags...), map[string]int{
+			"en": 18, "es": 1, "fr": 6, "de": 1, "pt-BR": 2, "ru": 3, "it": 1, "el": 12, "ar": 4, "hu": 1, "pl": 1, "tr": 1,
+		}},
+		{film("Amélie", 2001, allTags...), map[string]int{"en": 4, "pt-BR": 1, "ru": 1}},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx := providertest.Serve(t, t.Context(), recorded(), host)
+			got, err := adapter(t).Search(ctx, c.q)
+			if err != nil {
+				t.Fatalf("search %s: %v", c.q.Titles[0], err)
 			}
-		})...))
-		if err != nil || len(got) != 51 {
-			t.Errorf("every language of movie-5012.html: %d candidates, %v; want its 51 blocks of one part", len(got), err)
-		}
-	})
+			n := map[string]int{}
+			for _, g := range got {
+				n[g.Lang.String()]++
+			}
+			if !maps.Equal(n, c.want) {
+				t.Errorf("%s: blocks by tag %v, want %v", c.q.Titles[0], n, c.want)
+			}
+		})
+	}
 }
+
+// allTags are the tags of the site's 13 labels.
+var allTags = []string{"ar", "en", "fr", "de", "el", "hu", "it", "pl", "pt-BR", "ru", "es", "tr", "uk"}

@@ -199,8 +199,11 @@ func cutRegion(title string) (string, bool) {
 }
 
 // fold is a title as the index is matched: Unicode case folded, its
-// diacritics and apostrophes dropped and any other run of punctuation or
-// space one space, so "Belphégor" is "belphegor".
+// diacritics and apostrophes dropped, each symbol a word of its own and any
+// other run of punctuation or space one space, so "Belphégor" is
+// "belphegor" and "+1" is never "1". A candidate is stamped with the query
+// title, so fold must not equate titles the engine's identity check tells
+// apart.
 func fold(s string) string {
 	var b strings.Builder
 	for _, r := range cases.Fold().String(norm.NFKD.String(strings.ToValidUTF8(s, "\uFFFD"))) {
@@ -208,6 +211,10 @@ func fold(s string) string {
 		case unicode.Is(unicode.Mn, r), r == '\'', r == '\u2019', r == '\u02bc':
 		case unicode.IsLetter(r), unicode.IsNumber(r):
 			b.WriteRune(r)
+		case unicode.IsSymbol(r):
+			b.WriteByte(' ')
+			b.WriteRune(r)
+			b.WriteByte(' ')
 		default:
 			b.WriteByte(' ')
 		}

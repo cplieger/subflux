@@ -25,12 +25,21 @@ The known-positive chain (`q=Inception 2010`, `movie-5012.html`, download 89836'
 
 ## What the capture showed
 
-- The site matches a search by its words, not the phrase: `q=Inception 2010` also answers `2010 (1984)`, and `q=Qwzxv Nonexistent Film 2001` answers 28 films holding `Film` or `2001`. A hit is `<a href="/movie-<id>.html">Title (year)</a>`, or `Title (other title) (year)` when the film has a second title. The site moves a leading article to the end: `Happy Film, The (2016)`, `Film with Me in It, A (2008)`, `Signora senza camelie, La (1953)`.
+- The site matches a search by its words, not the phrase: `q=Inception 2010` also answers `2010 (1984)`, and `q=Qwzxv Nonexistent Film 2001` answers 28 films holding `Film` or `2001`. A hit is `<a href="/movie-<id>.html">Title (year)</a>`, or `Title (other title) (year)` when the film has a second title, which can hold parentheses itself (`Jag är nyfiken - en film i blått (I Am Curious (Blue)) (1968)`). Every search answer, hits or none, carries `<p class="description">Search results</p>`. The site moves a leading article to the end: `Happy Film, The (2016)`, `Film with Me in It, A (2008)`, `Signora senza camelie, La (1953)`.
 - `q=Amélie 2001` finds Amelie (2001) on the first search, its title spelled `Amelie` and its other title `Le fabuleux destin d'Amélie Poulain`.
+- A film page names itself in `<link rel="canonical" href="https://www.moviesubtitles.org/movie-<id>.html">`.
 - A film page's block is `<a href="/subtitle-<id>.html" title="Download <label> subtitles">` holding a `<b>` that reads `<title> <year> <label> subtitles (<rip>.<release>)`, or `()` when the uploader named none, followed by `Rip`, `release` and `parts` cells. The page's site-wide statistics list 13 labels with their flag images; its blocks show 12.
 - A download page answers 302 to `/files/<name>.zip` on the same host, with no body. A 2-part block's ZIP holds one file per disc.
 - A film id or subtitle id the site lacks answers 404.
-- No 403, 429, 503 or other 5xx was answered. The tests that need one answer it with the status alone and a recorded body; those answers are written, not recorded.
+- No 403, 429, 503 or other 5xx was answered. The tests that need one write its status over a recorded body and that path's recorded `.headers`; those answers are written, not recorded.
+
+## How the tests serve these
+
+The fake site serves each answer with its recorded `.headers` file: the status of its first line and its headers, all but the framing ones the test server writes itself. The search answers carry `search.headers`, the one recorded for `q=Inception 2010`. The tests also make answers the capture did not hold, each marked a test construction where it is served:
+
+- a recorded search answer served for a query the capture did not send, among them the title-only fallback: the site found Amelie (2001) on the first search, so `search-nohit.html` stands in for a year search with no match;
+- a recorded film page served at another film's route;
+- written redirects (a hop chain, another host, plain HTTP), a challenge page, a plain-text or bare-subtitle download, and blocks with an edited `parts` cell or `<b>` text.
 
 ## Labels
 
@@ -56,3 +65,5 @@ A block's language is its link's `title="Download <label> subtitles"` label. Blo
 
 - A 403, 429, 503 and other 5xx from the site: none was answered, so their tests use written answers (above).
 - A `ukrainian` block: none of the recorded films carries one.
+- A naturally successful title-only fallback (a year search with no match, then the title search finding the film).
+- A title with a moved article other than `The`, `A` and `La`. The adapter also moves `An`, `Az`, `Le`, `Les`, `L'`, `Un`, `Une`, `El`, `Los`, `Las`, `Una`, `Il`, `Lo`, `I`, `Gli`, `Uno`, `Der`, `Die`, `Das`, `Ein`, `Eine`, `O`, `Os`, `As`, `Um` and `Uma`, the articles of the languages the site's labels name, on the recorded convention; none is recorded.

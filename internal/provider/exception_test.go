@@ -144,6 +144,20 @@ func TestExceptionRules(t *testing.T) {
 			})
 		}
 	})
+	t.Run("a disallowed redirect hop's path stays out of the failure", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const token = "tok-7f3a9c"
+			s := &site{robots: robotsFile("User-agent: *\nDisallow: /private\n"), answer: redirectTo("/private/" + token)}
+			ctx := providertest.Serve(t, t.Context(), s, host)
+			_, err := exceptionAdapter(t, "/a").Search(ctx, provider.Query{})
+			if f := failure(t, err); f.Kind != provider.Permanent || strings.Contains(f.Error(), token) {
+				t.Errorf("%v, want Permanent without the hop's path", f)
+			}
+			if got, want := s.paths(), []string{"/robots.txt", "/a"}; !slices.Equal(got, want) {
+				t.Errorf("requests %v, want %v", got, want)
+			}
+		})
+	})
 	t.Run("subflux's own group overrides every agent's", func(t *testing.T) {
 		s := &site{robots: robotsFile("User-agent: *\nDisallow: /\n\nUser-agent: subflux\nAllow: /private\n")}
 		ctx := providertest.Serve(t, t.Context(), s, host)

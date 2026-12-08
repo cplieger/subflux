@@ -6,9 +6,9 @@ import (
 )
 
 // languages are the site's block labels, lower case, from the Bazarr+
-// catalog's table (THIRD_PARTY_NOTICES.md) in the site's own spelling of
-// Brazilian Portuguese; testdata/README.md marks each label block-attested
-// or page-listed.
+// catalog's table (THIRD_PARTY_NOTICES.md) but for its portuguese/pt row,
+// which is the recorded blocks' Brazilian Portuguese label and pt-BR;
+// testdata/README.md marks each label block-attested or page-listed.
 var languages = language.MustProviderMap(provider.WirePairs(
 	"arabic", "ar", "english", "en", "french", "fr", "german", "de",
 	"greek", "el", "hungarian", "hu", "italian", "it", "polish", "pl",

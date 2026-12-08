@@ -1,12 +1,15 @@
 package moviesubtitles_test
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -52,11 +55,12 @@ func film(title string, year int, langs ...string) provider.Query {
 // inception is the recorded known-positive search.
 func inception(langs ...string) provider.Query { return film("Inception", 2010, langs...) }
 
-// route is one answer: a testdata file, else body, its status (0 for 200)
-// and its Location.
+// route is one answer: a testdata file, else body, the recorded headers
+// file whose status and headers it carries, and a written status (0 for the
+// headers', else 200) and Location over them.
 type route struct {
-	file, body, location string
-	status               int
+	file, body, headers, location string
+	status                        int
 }
 
 // request is what the site saw of one request: a search's q and raw body.
@@ -93,6 +97,9 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b := []byte(rt.body)
 	if rt.file != "" {
 		b = recording(rt.file)
+	}
+	if rt.headers != "" {
+		rt.status = cmp.Or(rt.status, replay(w.Header(), rt.headers))
 	}
 	if rt.location != "" {
 		w.Header().Set("Location", rt.location)
@@ -134,6 +141,28 @@ func (s *site) asked() []string {
 	return out
 }
 
+// replay sets the headers a testdata .headers file recorded, all but the
+// framing ones the test server writes itself, and returns its status, the
+// "HTTP <status>" first line; a "#" line is a note.
+func replay(h http.Header, name string) int {
+	lines := strings.Split(strings.TrimSpace(string(recording(name))), "\n")
+	status, err := strconv.Atoi(strings.TrimPrefix(lines[0], "HTTP "))
+	if err != nil {
+		panic(name + ": " + lines[0])
+	}
+	for _, l := range lines[1:] {
+		k, v, ok := strings.Cut(l, ": ")
+		switch {
+		case strings.HasPrefix(l, "#"):
+		case !ok:
+			panic(name + ": " + l)
+		case k != "Date" && k != "Content-Length" && k != "Transfer-Encoding" && k != "Connection":
+			h.Add(k, v)
+		}
+	}
+	return status
+}
+
 func recording(name string) []byte {
 	b, err := os.ReadFile("testdata/" + name)
 	if err != nil {
@@ -142,7 +171,7 @@ func recording(name string) []byte {
 	return b
 }
 
-// The recorded downloads' file paths.
+// The recorded downloads' file paths, the Locations of their .headers.
 const (
 	inceptionZip = "/files/Inception_2010.en.zip"
 	twoPartZip   = "/files/Inception_2010.DVDRip.ARROW.en.zip"
@@ -150,24 +179,25 @@ const (
 
 // recorded serves the capture's answers (testdata/README.md).
 func recorded() *site {
+	search := func(file string) route { return route{file: file, headers: "search.headers"} }
 	return &site{
 		routes: map[string]route{
 			"/robots.txt":             {file: "robots.txt"},
 			"/movie-5012.html":        {file: "movie-5012.html"},
 			"/movie-4927.html":        {file: "movie-4927.html"},
-			"/movie-99999999.html":    {file: "movie-99999999.html", status: http.StatusNotFound},
-			"/download-89836.html":    {location: inceptionZip, status: http.StatusFound},
+			"/movie-99999999.html":    {file: "movie-99999999.html", headers: "movie-99999999.headers"},
+			"/download-89836.html":    {headers: "download-89836.headers"},
 			inceptionZip:              {file: "download-89836.zip"},
-			"/download-61073.html":    {location: twoPartZip, status: http.StatusFound},
+			"/download-61073.html":    {headers: "download-61073.headers"},
 			twoPartZip:                {file: "download-61073.zip"},
-			"/download-99999999.html": {status: http.StatusNotFound},
+			"/download-99999999.html": {headers: "download-99999999.headers"},
 		},
 		searches: map[string]route{
-			"Inception 2010":              {file: "search-inception-2010.html"},
-			"Amélie 2001":                 {file: "search-amelie-2001.html"},
-			"Amélie":                      {file: "search-amelie.html"},
-			"Qwzxv Nonexistent Film 2001": {file: "search-nohit.html"},
-			"Qwzxvbnm":                    {file: "search-none.html"},
+			"Inception 2010":              search("search-inception-2010.html"),
+			"Amélie 2001":                 search("search-amelie-2001.html"),
+			"Amélie":                      search("search-amelie.html"),
+			"Qwzxv Nonexistent Film 2001": search("search-nohit.html"),
+			"Qwzxvbnm":                    search("search-none.html"),
 		},
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpclient"
@@ -138,16 +139,24 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 }
 
 // urlFree is err's text without the URL a *url.Error prints: a download
-// link's path or query can hold a one-time token no redaction knows.
+// link's path or query can hold a one-time token no redaction knows. net/http
+// quotes an unparsable Location in its error, so that error is its prefix.
 func urlFree(err error) string {
 	for {
 		ue, ok := errors.AsType[*url.Error](err)
 		if !ok {
-			return err.Error()
+			msg := err.Error()
+			if strings.HasPrefix(msg, badLocation) {
+				return badLocation
+			}
+			return msg
 		}
 		err = ue.Err
 	}
 }
+
+// badLocation opens net/http's error for a redirect's unparsable Location.
+const badLocation = "failed to parse Location header"
 
 func ctxErr(ctx context.Context, err error) error {
 	switch {

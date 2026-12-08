@@ -80,7 +80,7 @@ func TestParseSeason(t *testing.T) {
 }
 
 func TestPickShow(t *testing.T) {
-	index := []show{{"1", "Belphégor", 1965}, {"2", "Beauty and the Beast", 1987}, {"3", "Beauty and the Beast", 2012}, {"4", "Grey’s Anatomy", 2005}}
+	index := []show{{"1", "Belphégor", 1965}, {"2", "Beauty and the Beast", 1987}, {"3", "Beauty and the Beast", 2012}, {"4", "Grey’s Anatomy", 2005}, {"5", "+1", 2013}}
 	for _, c := range []struct {
 		title string
 		year  int
@@ -94,6 +94,8 @@ func TestPickShow(t *testing.T) {
 		{"Beauty and the Beast", 0, ""},
 		{"Grey's Anatomy", 0, "4"},
 		{"Greys Anatomy", 0, "4"},
+		{"+1", 2013, "5"},
+		{"1", 2013, ""},
 		{"", 0, ""},
 		{"!!", 0, ""},
 	} {

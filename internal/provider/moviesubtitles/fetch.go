@@ -5,15 +5,17 @@ import (
 	"context"
 	"net/http"
 	"regexp"
-	"strings"
 
 	"github.com/cplieger/subflux/internal/provider"
 )
 
-var subtitleID = regexp.MustCompile(`^\d{1,9}$`)
+var (
+	subtitleID = regexp.MustCompile(`^\d{1,9}$`)
+	zipMagic   = []byte("PK\x03\x04")
+)
 
 // Fetch GETs the subtitle's download page, whose 302 names the file under
-// /files/ on the site.
+// /files/ on the site; every recorded file is a ZIP, so other bytes fail.
 func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	tok := ref.Token()
 	if !subtitleID.MatchString(tok) {
@@ -27,11 +29,8 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(bytes.TrimSpace(b)) == 0 {
-		return nil, provider.Fail(provider.Permanent, "the download is empty")
-	}
-	if strings.HasPrefix(http.DetectContentType(b), "text/html") {
-		return nil, provider.Fail(provider.Permanent, "the download is an HTML page, not a file")
+	if !bytes.HasPrefix(b, zipMagic) {
+		return nil, provider.Fail(provider.Permanent, "the download is not a ZIP")
 	}
 	return b, nil
 }

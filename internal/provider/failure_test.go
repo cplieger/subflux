@@ -91,6 +91,17 @@ func TestFailureTable(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an unparsable Location stays out of the failure", func(t *testing.T) {
+		const token = "tok-7f3a9c"
+		h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "%zz/files/x.zip?token="+token)
+			w.WriteHeader(http.StatusFound)
+		})
+		f := failure(t, answerOnce(t, t.Context(), h, nil))
+		if f.Msg != "failed to parse Location header" || strings.Contains(f.Error(), token) {
+			t.Errorf("%+v, want net/http's fixed text alone", f)
+		}
+	})
 	t.Run("a transport error is Transient with its cause", func(t *testing.T) {
 		s := &scripted{}
 		providertest.Build(t, entry(s, []string{host}), "")
