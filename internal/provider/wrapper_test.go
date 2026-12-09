@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -172,6 +173,15 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Transient {
 			t.Errorf("%+v, want Transient", f)
+		}
+	})
+	t.Run("an ssrf refusal is Permanent", func(t *testing.T) {
+		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
+			return nil, fmt.Errorf("fetch: %w", ssrf.NewError(ssrf.KindBadScheme, "URL scheme must be https", nil))
+		}}
+		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		if f := failure(t, err); f.Kind != provider.Permanent {
+			t.Errorf("%+v, want Permanent", f)
 		}
 	})
 	t.Run("a cancelled call keeps its context error", func(t *testing.T) {

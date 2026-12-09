@@ -150,7 +150,6 @@ func (w *wrapped) fail(ctx context.Context, err error, sent *atomic.Int64) error
 		out = *f
 	} else {
 		out = *transportFailure(ctx, "", err)
-		out.Kind = Transient
 	}
 	out.Msg = w.redact(out.Msg)
 	return &out

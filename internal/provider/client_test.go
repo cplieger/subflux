@@ -68,8 +68,8 @@ func TestDialHookKeepsHostPin(t *testing.T) {
 	})
 }
 
-// TestRefusedRedirect counts requests at the server, not dials: the transport
-// sends a retry on the kept-alive connection.
+// TestRefusedRedirect counts requests at the server, not Serve's dials: the
+// transport sends a retry on the kept-alive connection.
 func TestRefusedRedirect(t *testing.T) {
 	const path, token = "/files/x.zip", "tok-7f3a9c"
 	for name, to := range map[string]string{
@@ -80,7 +80,8 @@ func TestRefusedRedirect(t *testing.T) {
 			logs := captureLog(t)
 			synctest.Test(t, func(t *testing.T) {
 				var sent atomic.Int64
-				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ctx, dials := recordingHook(t.Context())
+				ctx = providertest.Serve(t, ctx, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					sent.Add(1)
 					redirectTo(to)(w, r)
 				}), host)
@@ -90,6 +91,9 @@ func TestRefusedRedirect(t *testing.T) {
 				}
 				if n := sent.Load(); n != 1 {
 					t.Errorf("%d requests, want 1: the refusal is not retried", n)
+				}
+				if n := dials.Load(); n != 0 {
+					t.Errorf("the refused target dialed %d times, want 0", n)
 				}
 				if s := logs.String(); strings.Contains(s, path) || strings.Contains(s, token) {
 					t.Errorf("the log holds the redirect's path or query: %s", s)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -130,15 +131,20 @@ func quirkFailure(err error, host string, status int) *Failure {
 	return &out
 }
 
-// transportFailure classifies an error below HTTP: Transient with its cause
-// and its errtext line as Msg, which names no URL a *url.Error printed (a
-// download link's path or query can hold a one-time token no redaction
-// knows), carrying the context error when the call's context ended it.
+// transportFailure classifies an error below HTTP: Permanent for an ssrf
+// refusal, which a retry meets again, else Transient; with its cause and its
+// errtext line as Msg, which names no URL a *url.Error printed (a download
+// link's path or query can hold a one-time token no redaction knows),
+// carrying the context error when the call's context ended it.
 func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if f := (*Failure)(nil); errors.As(err, &f) {
 		return f
 	}
-	return &Failure{Kind: Transient, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx, err)}
+	kind := Transient
+	if errors.As(err, new(*ssrf.Error)) {
+		kind = Permanent
+	}
+	return &Failure{Kind: kind, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx, err)}
 }
 
 // statusText is net/http's fixed text for code.
