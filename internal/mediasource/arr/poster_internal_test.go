@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -141,6 +143,7 @@ func TestPosterRefusesKeyReflectedIntoPublicAddress(t *testing.T) {
 		{name: "percent-encoded in the query", to: "https://cdn.example/img?sig=%74est-key-arr&x=%zz"},
 		{name: "in the userinfo", to: "https://" + key + "@cdn.example/img"},
 		{name: "in the fragment", to: "https://cdn.example/img#" + key},
+		{name: "in the hostname", to: "https://" + key + ".cdn.example/img"},
 		{name: "on a later public hop", to: "https://cdn.example/bounce", next: "https://cdn.example/img?sig=" + key, public: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,6 +176,27 @@ func TestPosterRefusesKeyReflectedIntoPublicAddress(t *testing.T) {
 				t.Errorf("the log holds the key: %s", logs.String())
 			}
 		})
+	}
+}
+
+// lookupFailed fails every request as ssrf's transport does when the
+// resolver is down.
+type lookupFailed struct{}
+
+func (lookupFailed) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
+}
+
+func TestPosterPublicLegLookupUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://cdn.example/img.png", http.StatusFound)
+	}))
+	defer srv.Close()
+	p := NewPoster(nil)
+	p.public.Transport = lookupFailed{}
+	_, _, _, err := p.Fetch(t.Context(), srv.URL+"/cover", "test-key-arr")
+	if se, ok := err.(*mediasource.SourceError); !ok || se.Cause != mediasource.Unreachable { //nolint:errorlint // Fetch answers a *SourceError itself
+		t.Errorf("Fetch = %v, want unreachable", err)
 	}
 }
 
