@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -464,6 +465,65 @@ func TestListRefusesSymlinkedName(t *testing.T) {
 	}
 	if len(inv.Files) != 0 || len(inv.Unparsed) != 0 || reads.Load() != 0 {
 		t.Errorf("a symlinked subtitle listed as %q / %q with %d reads, want it never read or listed", names(inv), inv.Unparsed, reads.Load())
+	}
+}
+
+// A key held when its series loses its id keeps its file: List keeps a
+// record whose file is gone, and Retime and Delete refuse with
+// ErrInvalidRef, answering not_found, writing nothing.
+func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
+	t.Parallel()
+	b := filepath.Join(t.TempDir(), "b")
+	dir := filepath.Join(b, "Show")
+	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv")}
+	for _, v := range videos {
+		writeFile(t, v, "video")
+	}
+	store := openStore(t)
+	insts, keys := seedKeys(t, store, videos...)
+	kept := landRecord(t, store, insts[0], keys[0], filepath.Join(dir, "E01.en.srt"), srtOf("ours"))
+	gone := landRecord(t, store, insts[1], keys[1], filepath.Join(dir, "E02.en.srt"), srtOf("ours"))
+	if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idless := showRoot
+	idless.External = media.ExternalIDs{}
+	if err := store.ObserveItems(t.Context(), "sonarr", p, idless, episodes(videos)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+		t.Fatal(err)
+	}
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+	run(t, w)
+
+	if _, err := w.List(t.Context(), insts[1], mediawrite.ListOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
+		t.Errorf("records %q under a held key, want the gone file's kept", got)
+	}
+	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect := mediawrite.Expectation{Generation: kept.Generation, SHA256: kept.Identity.SHA256}
+	_, rerr := w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
+	derr := w.Delete(t.Context(), ref, expect)
+	for name, err := range map[string]error{"Retime": rerr, "Delete": derr} {
+		if !errors.Is(err, mediawrite.ErrInvalidRef) || codeOf(err) != "not_found" {
+			t.Errorf("%s = %v, code %q; want ErrInvalidRef, not_found", name, err, codeOf(err))
+		}
+	}
+	if pending, err := store.PendingWrites(t.Context()); err != nil || len(pending) != 0 {
+		t.Errorf("pending writes %v, %v; want none", pending, err)
+	}
+	if got := readFile(t, filepath.Join(dir, kept.Name)); got != srtOf("ours") {
+		t.Errorf("the kept file holds %q", got)
 	}
 }
 

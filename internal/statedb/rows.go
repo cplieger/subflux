@@ -589,7 +589,7 @@ func (r *embeddedRow) check() error {
 	return nil
 }
 
-// 0x12 downloads: one attempt, never rewritten.
+// 0x12 downloads: one attempt; only a key move rewrites its Items.
 type downloadRow struct {
 	At         time.Time     `json:"at"`
 	Target     rowTag        `json:"target"`
@@ -766,9 +766,9 @@ func (r *evidenceRow) check() error {
 	return r.evidence().Validate()
 }
 
-// 0x1A holds: a key whose native item lost or changed its identifying id
-// (design 4.3), held inert until the item reclaims it, the file test moves
-// it or its root retires. VideoPath and Variant are the file it was held
+// 0x1A holds: a key whose native item lost or changed its identifying id,
+// held inert until the item reclaims it, the file test moves it or its
+// root retires. VideoPath and Variant are the file it was held
 // with; Inst is that file's instance, kept with its managed files, 0 when
 // another key took it or there was none.
 type holdRow struct {

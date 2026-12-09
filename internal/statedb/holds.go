@@ -8,8 +8,8 @@ import (
 
 // hold holds every key of lost whose release left a hold to take and no
 // live no-video sighting to hand it on, and answers the others. A held key
-// keeps its coverage, locks and history and its file's instance (design
-// 4.3); its record names no sighting, so no read, plan or write reaches it.
+// keeps its coverage, locks and history and its file's instance; its
+// record names no sighting, so no read, plan or write reaches it.
 func (o *observation) hold(lost []media.Key) ([]media.Key, error) {
 	var holdable []media.Key
 	for _, k := range lost {

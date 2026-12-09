@@ -138,8 +138,9 @@ type Item struct {
 	// Absolute is the key order's absolute number, 0 when none: the
 	// source's own under the key order, the catalogue's under any other.
 	Absolute int
-	// Unidentified is set by the Set alone: why it gave the item zero
-	// Numbering.
+	// Unidentified is why the item has no key: the Set's reason for zero
+	// Numbering, or on an item read back the store's (ReasonConflict,
+	// ReasonDuplicate).
 	Unidentified Reason
 	// TitleUnknown marks a title the app uses as a placeholder (Sonarr's
 	// "TBA"), which the join reads as missing.

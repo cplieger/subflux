@@ -68,10 +68,15 @@ var errPinned = errtext.New("statedb: instance has a pending write")
 // answers. An intent already admitted still settles.
 var ErrRootPreserved = errtext.New("statedb: the instance's root is preserved")
 
+// ErrKeyHeld is a Begin* refusal for the instance a held key keeps: the
+// library serves none of its items until the source reports the file
+// again. An intent already admitted still settles.
+var ErrKeyHeld = errtext.New("statedb: the instance's key is held")
+
 // BeginDeliver stages d under its record's name: nothing live changes until
 // EndDeliver. It refuses, writing nothing, a name with a pending intent, an
-// unknown instance, one under a preserved root (ErrRootPreserved), a Timing
-// Validate refuses, the zero baseline, no attempt, an attempt for another
+// unknown instance, one a held key keeps (ErrKeyHeld), one under a
+// preserved root (ErrRootPreserved), a Timing Validate refuses, the zero baseline, no attempt, an attempt for another
 // instance, and a delivered attempt naming an item the instance does not
 // hold or one no read serves (current).
 func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
@@ -129,10 +134,10 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 
 // BeginRetime stages rec, the retimed record of a managed file, or with
 // adopt the baseline of an unmanaged file rec adopts. It refuses, writing
-// nothing, a name with a pending intent, an unknown instance, one under a
-// preserved root (ErrRootPreserved), a Timing Validate refuses, a retime of
-// a name with no record, and an adoption of one that has a record or of the
-// zero baseline.
+// nothing, a name with a pending intent, an unknown instance, one a held
+// key keeps (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a
+// Timing Validate refuses, a retime of a name with no record, and an
+// adoption of one that has a record or of the zero baseline.
 func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
 	if adopt != nil && adopt.Format() == 0 {
 		return errNoBaseline
@@ -162,8 +167,8 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 
 // BeginDelete stages the removal of name, which must hold removed when the
 // removal lands. It refuses, writing nothing, a name with a pending
-// intent, an unknown instance and one under a preserved root
-// (ErrRootPreserved).
+// intent, an unknown instance, one a held key keeps (ErrKeyHeld) and one
+// under a preserved root (ErrRootPreserved).
 func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, removed [32]byte) error {
 	row := intentRow{Op: uint8(Delete), SHA256: removed}
 	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, &row, nil)
@@ -191,7 +196,8 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 }
 
 // admitted is fk's instance when a new intent may name fk: the instance
-// is known, fk has no pending intent and no root of its items is preserved.
+// is known, no hold keeps it, fk has no pending intent and no root of its
+// items is preserved.
 func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRow, error) {
 	inst, known, err := s.t.instances.Get(r, fk.Inst)
 	if err != nil {
@@ -199,6 +205,15 @@ func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRo
 	}
 	if !known {
 		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), fk.Inst)
+	}
+	if len(inst.Items) == 0 {
+		held, herr := s.instanceHeld(r, fk.Inst)
+		if herr != nil {
+			return instanceRow{}, herr
+		}
+		if held {
+			return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), fk.Inst, ErrKeyHeld)
+		}
 	}
 	_, pending, err := s.t.intents.Get(r, fk)
 	if err != nil {

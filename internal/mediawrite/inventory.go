@@ -391,11 +391,11 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 // dropRecords drops each record of drop, whose path leases the caller
 // holds: BeginDelete and EndDelete landed, the file having been removed or
 // changed outside subflux. Under a preserved root every record is kept
-// until a join answers.
+// until a join answers, and under a held key until it is reclaimed.
 func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
 		err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256)
-		if errors.Is(err, ErrOrderUnavailable) {
+		if errors.Is(err, ErrOrderUnavailable) || errors.Is(err, statedb.ErrKeyHeld) {
 			return nil
 		}
 		if err != nil {

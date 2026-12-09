@@ -19,13 +19,13 @@ import (
 const expireAfter = 30 * 24 * time.Hour
 
 // ObserveItems records what src's open pass saw of root in one write: the
-// root record, its evidence (the stored row archived when nil), then each
-// item's sighting, claim and stamp; a preserved root keeps what is stored
-// under it. It refuses with ErrSourceInactive or ErrPassUnknown, and with a
-// plain error for a root ref of no kind or id, evidence failing Validate or
-// naming another TVDB series, an empty or duplicate item id, or a video path
-// neither empty nor absolute and clean, writing nothing. A change batch also
-// queues Import work for every instance an observed item is attached to.
+// root record, its evidence (the stored row archived when nil), each item's
+// sighting, claim and stamp, and Import work for each attached instance of a
+// change batch; a preserved root keeps what is stored under it. It refuses,
+// writing nothing, with ErrSourceInactive, ErrPassUnknown or a plain error:
+// a root ref of no kind or id, evidence failing Validate or reading another
+// series than the root's scheme and id, an empty item id, one file listed
+// twice, a video path neither empty nor absolute and clean.
 func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassID, root mediasource.Root, items []mediasource.Item) error { //nolint:gocritic // hugeParam: the source facts are the caller's values
 	if err := checkReport(&root, items); err != nil {
 		return err

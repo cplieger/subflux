@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -120,8 +121,14 @@ func TestHeldKeyIsInert(t *testing.T) {
 	if ts, err := s.RootTargets(t.Context(), k1.Root()); err != nil || len(ts) != 0 {
 		t.Errorf("RootTargets = %+v (%v), want none", ts, err)
 	}
-	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "S01E01.fr.srt", 2, k1)); err == nil {
-		t.Error("BeginDeliver staged a write to a held key")
+	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "S01E01.fr.srt", 2, k1)); !errors.Is(err, ErrKeyHeld) {
+		t.Errorf("BeginDeliver to a held key = %v, want ErrKeyHeld", err)
+	}
+	if err := s.BeginRetime(t.Context(), recordAt(inst, managedName, enTag, 2), nil); !errors.Is(err, ErrKeyHeld) {
+		t.Errorf("BeginRetime of a held key's file = %v, want ErrKeyHeld", err)
+	}
+	if err := s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}); !errors.Is(err, ErrKeyHeld) {
+		t.Errorf("BeginDelete of a held key's file = %v, want ErrKeyHeld", err)
 	}
 	if err := s.PutNoResults(t.Context(), []NoResult{{Key: k1, Tag: enTag, Provider: "opensubtitles", Count: 1, Next: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)}}); err != nil {
 		t.Fatal(err)

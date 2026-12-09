@@ -18,8 +18,7 @@ func claimOf(src media.SourceID, kind media.Kind, row *rootRow) (claimKey, bool)
 }
 
 // moveClaim moves rr's claim from its stored row to row, which the caller
-// then stores, and answers whether row's claimant set is in conflict
-// (design 4.3).
+// then stores, and answers whether row's claimant set is in conflict.
 func (o *observation) moveClaim(rr rootRef, row *rootRow) (bool, error) {
 	old, had, err := o.s.t.roots.Get(o.r, rr)
 	if err != nil {
@@ -201,7 +200,7 @@ func duplicates(root *mediasource.Root, items []mediasource.Item) []bool {
 }
 
 // precedes orders the items of one key: a file before none, then the
-// lowest Variant, then the lowest native id, in byte order (U11 (b)).
+// lowest Variant, then the lowest native id, in byte order.
 func precedes(a, b *mediasource.Item) bool {
 	if (a.VideoPath == "") != (b.VideoPath == "") {
 		return a.VideoPath != ""
