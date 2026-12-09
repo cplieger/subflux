@@ -416,7 +416,7 @@ func (o *observation) withPreserved(kept map[mediasource.NativeRef]bool) (map[me
 		out[r] = true
 	}
 	err := o.s.t.roots.Scan(o.r, bolttable.Range{Prefix: appendText(nil, string(o.src))}, func(rr rootRef, row *rootRow) (bool, error) {
-		if row.Preserved {
+		if row.Preserved != 0 {
 			out[rr.Root] = true
 		}
 		return true, nil

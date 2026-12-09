@@ -10,8 +10,10 @@ import (
 )
 
 // preservedOf is r as the Set yields it when its catalogue cannot answer.
+// preservedOf is r as the Set yields it when its catalogue refused the
+// token.
 func preservedOf(r mediasource.Root) mediasource.Root {
-	r.Outcome = mediasource.Outcome{Preserved: true}
+	r.Outcome = mediasource.Outcome{Preserved: true, Cause: &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: mediasource.ErrOrderUnavailable}}
 	return r
 }
 
@@ -71,11 +73,11 @@ func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
 	if _, found := rootStored(t, s, "src", &fresh); found {
 		t.Error("a first-seen preserved root was written")
 	}
-	if row, _ := rootStored(t, s, "src", &a); !row.Preserved {
+	if row, _ := rootStored(t, s, "src", &a); row.Preserved == 0 {
 		t.Error("the stored root is not marked preserved")
 	}
-	if _, root, found, err := s.Item(t.Context(), k); err != nil || !found || !root.Outcome.Preserved {
-		t.Errorf("Item(%s) = %v %v, outcome %+v; want its root preserved", k, found, err, root.Outcome)
+	if _, root, found, err := s.Item(t.Context(), k); err != nil || !found || !root.Outcome.Preserved || root.Outcome.Cause == nil || root.Outcome.Cause.Cause != mediasource.Unauthorized || !errors.Is(root.Outcome.Cause, mediasource.ErrOrderUnavailable) {
+		t.Errorf("Item(%s) = %v %v, outcome %+v; want its root preserved for a refused token", k, found, err, root.Outcome)
 	}
 	brec, _, _ := holderOf(t, s, epKey(t, 200, 1, 1))
 	if queued := insts(nextWork(t, s, maxWorkLimit)); !slices.Equal(queued, []InstanceID{InstanceID(brec.Inst)}) {
@@ -85,7 +87,7 @@ func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
 
 	t.Run("an answered join clears the mark", func(t *testing.T) {
 		passOver(t, s, "src", report{a, []mediasource.Item{e1}}, report{b, []mediasource.Item{f1}})
-		if row, _ := rootStored(t, s, "src", &a); row.Preserved {
+		if row, _ := rootStored(t, s, "src", &a); row.Preserved != 0 {
 			t.Error("an answered join left the mark")
 		}
 	})
@@ -94,7 +96,7 @@ func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
 		unknown := unplaced(e1)
 		unknown.Unidentified = mediasource.ReasonOrderUnknown
 		passOver(t, s, "src", report{a, []mediasource.Item{unknown}}, report{b, []mediasource.Item{f1}})
-		if row, _ := rootStored(t, s, "src", &a); row.Preserved {
+		if row, _ := rootStored(t, s, "src", &a); row.Preserved != 0 {
 			t.Error("an order_unknown read left the mark")
 		}
 	})

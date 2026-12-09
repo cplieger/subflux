@@ -137,9 +137,7 @@ type numberingRow struct {
 	Scheme  uint8 `json:"scheme"`
 }
 
-func (n numberingRow) check() error {
-	return enumIn("scheme", n.Scheme, uint8(media.None), uint8(media.IMDb))
-}
+func (n numberingRow) check() error { return checkScheme(n.Scheme) }
 
 type nativeRefRow struct {
 	ID   mediasource.NativeID `json:"id"`
@@ -206,42 +204,67 @@ type rootRow struct {
 	External  externalRow `json:"external"`
 	Year      int         `json:"year"`
 	Scope     uint64      `json:"scope"`
-	// Preserved marks a root last observed preserved: nothing under it is
-	// planned until an observation reads it.
-	Preserved bool `json:"preserved"`
+	Scheme    uint8       `json:"scheme"`
+	// Unidentified is the adapter's reason for Scheme None.
+	Unidentified uint8 `json:"unidentified"`
+	// Preserved is the cause class of the root's last observation when it
+	// was preserved, 0 when it was read: nothing under it is planned until
+	// an observation reads it.
+	Preserved uint8 `json:"preserved"`
 }
 
 type orderRow struct {
-	Type      string `json:"type"`
-	Name      string `json:"name"`
+	ID        string `json:"id"`
+	Label     string `json:"label"`
 	Catalogue string `json:"catalogue"`
-	Aired     bool   `json:"aired"`
+	KeyOrder  bool   `json:"key_order"`
 }
 
-func (*rootRow) check() error { return nil }
+func (r *rootRow) check() error {
+	if err := checkScheme(r.Scheme); err != nil {
+		return err
+	}
+	if err := checkReason(r.Unidentified); err != nil {
+		return err
+	}
+	return enumIn("preserved cause", r.Preserved, 0, uint8(mediasource.Expired))
+}
+
+func checkScheme(v uint8) error { return enumIn("scheme", v, uint8(media.None), uint8(media.IMDb)) }
+
+func checkReason(v uint8) error {
+	return enumIn("reason", v, uint8(mediasource.ReasonNone), uint8(mediasource.ReasonDuplicate))
+}
 
 // 0x05 sightings: the claimed key (nil while unidentified), the mapped
-// video path, the item's facts less Native, which the key holds, and the
-// source scope it was observed under (table 0x19).
+// video path, the item's facts less Native and Variant, which the key
+// holds, and the source scope it was observed under (table 0x19). Reason
+// is the item's own, Conflict the claimant set's, which comes first.
 type sightingRow struct {
-	Key          *rowKey              `json:"key,omitempty"`
-	OriginalLang rowTag               `json:"original_lang"`
-	VideoPath    string               `json:"video_path"`
-	SceneName    string               `json:"scene_name"`
-	Title        string               `json:"title"`
-	AirDate      string               `json:"air_date"`
-	AudioLangs   []rowTag             `json:"audio_langs,omitempty"`
-	Tags         []mediasource.TagRef `json:"tags,omitempty"`
-	External     externalRow          `json:"external"`
-	Numbering    numberingRow         `json:"numbering"`
-	Series       numberingRow         `json:"series_numbering"`
-	Absolute     int                  `json:"absolute"`
-	Scope        uint64               `json:"scope"`
-	Excluded     bool                 `json:"excluded"`
+	Key             *rowKey              `json:"key,omitempty"`
+	OriginalLang    rowTag               `json:"original_lang"`
+	VideoPath       string               `json:"video_path"`
+	ReleaseName     string               `json:"release_name"`
+	Title           string               `json:"title"`
+	AirDate         string               `json:"air_date"`
+	AudioLangs      []rowTag             `json:"audio_langs,omitempty"`
+	Tags            []mediasource.TagRef `json:"tags,omitempty"`
+	External        externalRow          `json:"external"`
+	Numbering       numberingRow         `json:"numbering"`
+	Series          numberingRow         `json:"series_numbering"`
+	SchemeEpisodeID uint64               `json:"scheme_episode_id"`
+	Absolute        int                  `json:"absolute"`
+	Scope           uint64               `json:"scope"`
+	Reason          uint8                `json:"reason"`
+	Conflict        bool                 `json:"conflict"`
+	Excluded        bool                 `json:"excluded"`
 }
 
 func (r *sightingRow) check() error {
 	if err := r.Numbering.check(); err != nil {
+		return err
+	}
+	if err := checkReason(r.Reason); err != nil {
 		return err
 	}
 	return r.Series.check()
@@ -264,23 +287,28 @@ type overlapRow struct {
 func (*overlapRow) check() error { return nil }
 
 // 0x08 items: the sighting providing the key's facts, and its instance, 0
-// for none.
+// for none. A held record names no sighting: Source, Root and Item are its
+// hold's (table 0x1A).
 type itemRow struct {
-	Source media.SourceID       `json:"source"`
-	Item   mediasource.NativeID `json:"item"`
-	Root   nativeRefRow         `json:"root"`
-	Inst   uint64               `json:"inst"`
+	Source  media.SourceID       `json:"source"`
+	Item    mediasource.NativeID `json:"item"`
+	Variant mediasource.NativeID `json:"variant"`
+	Root    nativeRefRow         `json:"root"`
+	Inst    uint64               `json:"inst"`
+	Held    bool                 `json:"held"`
 }
 
 func (r *itemRow) check() error { return r.Root.check() }
 
-// 0x09 instances. Owner "" is ownerless, with Orphaned set.
+// 0x09 instances. Owner "" is ownerless, with Orphaned set. Variant is
+// the source's own id for the file, "" when it gives none.
 type instanceRow struct {
-	Orphaned  time.Time      `json:"orphaned"`
-	Owner     media.SourceID `json:"owner,omitzero"`
-	VideoPath string         `json:"video_path"`
-	SceneName string         `json:"scene_name"`
-	Items     []rowKey       `json:"items"`
+	Orphaned    time.Time            `json:"orphaned"`
+	Owner       media.SourceID       `json:"owner,omitzero"`
+	VideoPath   string               `json:"video_path"`
+	ReleaseName string               `json:"release_name"`
+	Variant     mediasource.NativeID `json:"variant"`
+	Items       []rowKey             `json:"items"`
 }
 
 func (*instanceRow) check() error { return nil }
@@ -684,12 +712,13 @@ type catalogueRow struct {
 	Fetched  time.Time         `json:"fetched"`
 	Orders   []orderPlacesRow  `json:"orders"`
 	Episodes []airedEpisodeRow `json:"episodes"`
-	TVDB     uint64            `json:"tvdb"`
+	ID       uint64            `json:"id"`
+	Scheme   uint8             `json:"scheme"`
 }
 
 type orderPlacesRow struct {
-	Type   string          `json:"type"`
-	Name   string          `json:"name"`
+	ID     string          `json:"id"`
+	Label  string          `json:"label"`
 	Places []placeRow      `json:"places"`
 	Extra  []extraPlaceRow `json:"extra"`
 }
@@ -725,4 +754,44 @@ type episodeTitleRow struct {
 	ID    uint64 `json:"id"`
 }
 
-func (r *evidenceRow) check() error { return r.evidence().Validate() }
+func (r *evidenceRow) check() error {
+	if err := checkScheme(r.Bound.Catalogue.Scheme); err != nil {
+		return err
+	}
+	if r.Held != nil {
+		if err := checkScheme(r.Held.Catalogue.Scheme); err != nil {
+			return err
+		}
+	}
+	return r.evidence().Validate()
+}
+
+// 0x1A holds: a key whose native item lost or changed its identifying id
+// (design 4.3), held inert until the item reclaims it, the file test moves
+// it or its root retires. VideoPath and Variant are the file it was held
+// with; Inst is that file's instance, kept with its managed files, 0 when
+// another key took it or there was none.
+type holdRow struct {
+	Source    media.SourceID       `json:"source"`
+	Item      mediasource.NativeID `json:"item"`
+	Variant   mediasource.NativeID `json:"variant"`
+	VideoPath string               `json:"video_path"`
+	Root      nativeRefRow         `json:"root"`
+	Scope     uint64               `json:"scope"`
+	Inst      uint64               `json:"inst"`
+}
+
+func (r *holdRow) check() error { return r.Root.check() }
+
+// 0x1B claimants: the native roots of one source, scope and kind claiming
+// one identifying id, by native id; two or more are a conflict.
+type claimantsRow struct {
+	Roots []claimantRow `json:"roots"`
+}
+
+type claimantRow struct {
+	Root  mediasource.NativeID `json:"root"`
+	Title string               `json:"title"`
+}
+
+func (*claimantsRow) check() error { return nil }

@@ -227,7 +227,7 @@ func (s *Store) checkPlaced(r *bolttable.ReadTx, inst *instanceRow) error {
 		if err != nil {
 			return err
 		}
-		if stored && root.Preserved {
+		if stored && root.Preserved != 0 {
 			return ErrRootPreserved
 		}
 	}

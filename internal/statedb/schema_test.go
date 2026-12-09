@@ -20,7 +20,7 @@ import (
 // silentTables are the tables a write to leaves Rev unchanged.
 var silentTables = []string{
 	"activation", "passes", "cursors", "stamps", "overlaps", "baselines",
-	"ordinals", "intents", "work", "jobs", "credentials", "no_results", "root_evidence", "counts", "scopes",
+	"ordinals", "intents", "work", "jobs", "credentials", "no_results", "root_evidence", "counts", "scopes", "holds", "claimants",
 	"session_activity", "passkey_use", "key_use", "tokens", "failures", "secrets", "auth_method_state",
 	"security_log", "log_classes",
 }
@@ -187,7 +187,7 @@ func TestRowDecodeRefuses(t *testing.T) {
 		{name: "an op outside its set", decode: decodeAs(intentCodec), in: `{"sha256":"` + strings.Repeat("00", 32) + `","op":4}`, enum: true},
 		{name: "a zero work cause", decode: decodeAs(workCodec), in: `{"not_before":"0001-01-01T00:00:00Z","first_deferral":"0001-01-01T00:00:00Z","gen":1,"seq":1,"cause":0}`, enum: true},
 		{name: "a root kind outside its set", decode: decodeAs(itemCodec), in: `{"source":"s","item":"1","root":{"id":"1","kind":3},"inst":0}`, enum: true},
-		{name: "a scheme outside its set", decode: decodeAs(sightingCodec), in: `{"original_lang":"","video_path":"","scene_name":"","title":"","external":{"tvdb":0,"tmdb":0,"imdb":0},"numbering":{"season":0,"episode":0,"scheme":9},"absolute":0,"excluded":false}`, enum: true},
+		{name: "a scheme outside its set", decode: decodeAs(sightingCodec), in: `{"original_lang":"","video_path":"","release_name":"","title":"","external":{"tvdb":0,"tmdb":0,"imdb":0},"numbering":{"season":0,"episode":0,"scheme":9},"absolute":0,"excluded":false}`, enum: true},
 		{name: "a matched by outside its set", decode: decodeAs(downloadCodec), in: downloadWith(`"matched_by":4,"fit":1`), enum: true},
 		{name: "a zero no-result count", decode: decodeAs(noResultCodec), in: `{"next":"0001-01-01T00:00:00Z","count":0}`},
 		{name: "a fit outside its set", decode: decodeAs(downloadCodec), in: downloadWith(`"matched_by":1,"fit":6`), enum: true},
@@ -195,8 +195,14 @@ func TestRowDecodeRefuses(t *testing.T) {
 		{name: "a timing skip reason outside its set", decode: decodeAs(fileCodec), in: `{"provenance":{"timing":{"skip":5},"matched_by":1,"fit":1},"tag":"en","timing":"AA==","identity":{"size":0,"mtime_ns":0,"sha256":"` + strings.Repeat("00", 32) + `"},"ordinal":1,"generation":1,"flags":0,"locked":false}`, enum: true},
 		{name: "a timing method outside its set", decode: decodeAs(downloadCodec), in: downloadWith(`"timing":{"method":3},"matched_by":1,"fit":1`), enum: true},
 		{name: "a timing verdict outside its set", decode: decodeAs(downloadCodec), in: downloadWith(`"timing":{"verdict":4},"matched_by":1,"fit":1`), enum: true},
+		{name: "a sighting reason outside its set", decode: decodeAs(sightingCodec), in: `{"reason":9}`, enum: true},
+		{name: "a root scheme outside its set", decode: decodeAs(rootCodec), in: `{"scheme":4}`, enum: true},
+		{name: "a root reason outside its set", decode: decodeAs(rootCodec), in: `{"unidentified":9}`, enum: true},
+		{name: "a preserved cause outside its set", decode: decodeAs(rootCodec), in: `{"preserved":8}`, enum: true},
+		{name: "an evidence scheme outside its set", decode: decodeAs(evidenceCodec), in: `{"bound":{"catalogue":{"scheme":4}}}`, enum: true},
+		{name: "a hold of no root kind", decode: decodeAs(holdCodec), in: `{"root":{"id":"1","kind":0}}`, enum: true},
 		{name: "a series numbering scheme outside its set", decode: decodeAs(sightingCodec), in: `{"series_numbering":{"season":1,"episode":1,"scheme":9}}`, enum: true},
-		{name: "evidence its Validate refuses", decode: decodeAs(evidenceCodec), in: `{"bound":{"titles":null,"catalogue":{"fetched":"2026-11-05T12:00:00Z","orders":null,"episodes":null,"tvdb":0}}}`},
+		{name: "evidence its Validate refuses", decode: decodeAs(evidenceCodec), in: `{"bound":{"titles":null,"catalogue":{"fetched":"2026-11-05T12:00:00Z","orders":null,"episodes":null,"id":0,"scheme":1}}}`},
 		{name: "a key with no user", decode: decodeAs(apiKeyCodec), in: `{"user_id":0}`},
 		{name: "a key lineage holding 0", decode: decodeAs(apiKeyCodec), in: `{"user_id":1,"lineage_ids":[1,0]}`},
 		{name: "an attribution with no user", decode: decodeAs(attributionCodec), in: `{"user_id":0}`},

@@ -274,7 +274,7 @@ func (s *Store) itemRow(r *bolttable.ReadTx, k media.Key, rec *itemRow) (ItemRow
 	if err != nil {
 		return ItemRow{}, err
 	}
-	return ItemRow{Key: k, Item: sg.item(ref.Item), Inst: InstanceID(rec.Inst), Coverage: cov, HasHistory: has}, nil
+	return ItemRow{Key: k, Item: sg.item(ref), Inst: InstanceID(rec.Inst), Coverage: cov, HasHistory: has}, nil
 }
 
 // namedSighting is the sighting k's item record names, which a live record
@@ -310,7 +310,7 @@ func (s *Store) Item(ctx context.Context, k media.Key) (mediasource.Item, medias
 		if err == nil && !stored {
 			err = errtext.Errorf("statedb: item %s names %s's root %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)), ref.Root.ID.Shown())
 		}
-		it, root = sg.item(ref.Item), rr.root(ref.Root)
+		it, root = sg.item(ref), rr.root(ref.Root)
 		found = err == nil
 		return err
 	})
@@ -368,7 +368,7 @@ func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedR
 	if err == nil && !found {
 		err = errtext.Errorf("statedb: %s's sighting %s names root %s, which is gone", errtext.Own(string(ref.Source)), ref.Item.Shown(), ref.Root.ID.Shown())
 	}
-	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref.Item)}, true, err
+	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref)}, true, err
 }
 
 // Instance returns any stored instance, ownerless ones included; false for
@@ -386,7 +386,7 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (Instance, bool, er
 	for _, x := range row.Items {
 		items = append(items, x.k)
 	}
-	return Instance{ID: id, Source: row.Owner, VideoPath: row.VideoPath, SceneName: row.SceneName, Items: items}, true, nil
+	return Instance{ID: id, Source: row.Owner, VideoPath: row.VideoPath, SceneName: row.ReleaseName, Items: items}, true, nil
 }
 
 // Files returns the instance's managed file records by name; none for an
@@ -475,17 +475,33 @@ func addTarget(ts []RootTarget, t RootTarget, path string) []RootTarget {
 // rootRowOf is r less its Evidence, which table 0x17 holds.
 func rootRowOf(r *mediasource.Root) rootRow {
 	return rootRow{
-		Language: rowTag{t: r.Language}, Order: orderRow{Type: r.Order.ID, Name: r.Order.Label, Catalogue: r.Order.Catalogue, Aired: r.Order.KeyOrder},
+		Language: rowTag{t: r.Language}, Order: orderRow{ID: r.Order.ID, Label: r.Order.Label, Catalogue: r.Order.Catalogue, KeyOrder: r.Order.KeyOrder},
 		Title: r.Title, Link: r.Link, AltTitles: r.AltTitles, External: externalRowOf(r.External), Year: r.Year,
+		Scheme: uint8(r.Scheme), Unidentified: uint8(r.Unidentified),
 	}
 }
 
 func (r *rootRow) root(native mediasource.NativeRef) mediasource.Root {
-	return mediasource.Root{
-		Native: native, Language: r.Language.t, Order: mediasource.Order{ID: r.Order.Type, Label: r.Order.Name, Catalogue: r.Order.Catalogue, KeyOrder: r.Order.Aired},
+	root := mediasource.Root{
+		Native: native, Language: r.Language.t, Order: mediasource.Order{ID: r.Order.ID, Label: r.Order.Label, Catalogue: r.Order.Catalogue, KeyOrder: r.Order.KeyOrder},
 		Title: r.Title, Link: r.Link, AltTitles: r.AltTitles, External: r.External.ids(), Year: r.Year,
-		Outcome: mediasource.Outcome{Preserved: r.Preserved},
+		Scheme: media.Scheme(r.Scheme), Unidentified: mediasource.Reason(r.Unidentified),
 	}
+	if r.Preserved != 0 {
+		root.Outcome = mediasource.Outcome{Preserved: true, Cause: &mediasource.SourceError{
+			Cause: mediasource.Cause(r.Preserved), Err: &mediasource.OrderUnavailableError{Root: native.ID, Err: mediasource.ErrOrderUnavailable},
+		}}
+	}
+	return root
+}
+
+// preservedCause is the class rootRow.Preserved stores for a preserved
+// root's cause, Unreachable when it names none.
+func preservedCause(c *mediasource.SourceError) uint8 {
+	if c == nil || c.Cause == 0 {
+		return uint8(mediasource.Unreachable)
+	}
+	return uint8(c.Cause)
 }
 
 // sightingRowOf is it's facts with no key; the caller sets the claimed key.
@@ -495,24 +511,28 @@ func sightingRowOf(it *mediasource.Item) sightingRow {
 		audio = append(audio, rowTag{t: t})
 	}
 	return sightingRow{
-		OriginalLang: rowTag{t: it.OriginalLang}, VideoPath: it.VideoPath, SceneName: it.SceneName, Title: it.Title,
+		OriginalLang: rowTag{t: it.OriginalLang}, VideoPath: it.VideoPath, ReleaseName: it.SceneName, Title: it.Title,
 		AudioLangs: audio, Tags: it.Tags, External: externalRowOf(it.External),
 		Numbering: numberingRowOf(it.Numbering), Series: numberingRowOf(it.SeriesNumbering), AirDate: it.AirDate,
-		Absolute: it.Absolute, Excluded: it.Excluded,
+		SchemeEpisodeID: it.SchemeEpisodeID, Absolute: it.Absolute, Reason: uint8(it.Unidentified), Excluded: it.Excluded,
 	}
 }
 
-func (r *sightingRow) item(native mediasource.NativeID) mediasource.Item {
+func (r *sightingRow) item(ref itemRef) mediasource.Item {
 	audio := make([]language.Tag, 0, len(r.AudioLangs))
 	for _, t := range r.AudioLangs {
 		audio = append(audio, t.t)
 	}
-	return mediasource.Item{
-		Native: native, OriginalLang: r.OriginalLang.t, VideoPath: r.VideoPath, SceneName: r.SceneName, Title: r.Title,
+	it := mediasource.Item{
+		Native: ref.Item, Variant: ref.Variant, OriginalLang: r.OriginalLang.t, VideoPath: r.VideoPath, SceneName: r.ReleaseName, Title: r.Title,
 		AudioLangs: audio, Tags: r.Tags, External: r.External.ids(),
 		Numbering: r.Numbering.numbering(), SeriesNumbering: r.Series.numbering(), AirDate: r.AirDate,
-		Absolute: r.Absolute, Excluded: r.Excluded,
+		SchemeEpisodeID: r.SchemeEpisodeID, Absolute: r.Absolute, Unidentified: mediasource.Reason(r.Reason), Excluded: r.Excluded,
 	}
+	if r.Conflict {
+		it.Unidentified = mediasource.ReasonConflict
+	}
+	return it
 }
 
 func numberingRowOf(n media.Numbering) numberingRow {

@@ -693,3 +693,33 @@ func TestBaseFileResetsAuth(t *testing.T) {
 		t.Errorf("core item = %+v after core's reset, want none", got)
 	}
 }
+
+// TestPreviousFormatResetsCore opens a store the release before the
+// stored scheme and identity rules wrote (testdata/base-c458ae2f.md):
+// core's rows changed shape under bumped codecs, so core resets with the
+// whole file kept as a .old copy, auth keeps its account, and no read
+// fails to decode.
+func TestPreviousFormatResetsCore(t *testing.T) {
+	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
+	s := mustOpen(t, path, productionConfig())
+	r := s.db.OpenReport()
+	if len(r.Reset) != 1 || r.Reset[0].Name != "core" {
+		t.Errorf("reset %v, want core alone", r.Reset)
+	}
+	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
+		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
+	}
+	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
+		t.Errorf("kept copy differs from the fixture (%v)", err)
+	}
+	if u, found, err := s.Accounts().UserByUsername(t.Context(), "owner"); err != nil || !found || u.Role != access.RoleAdmin {
+		t.Errorf("UserByUsername(owner) = %+v, %v, %v; want the kept admin", u, found, err)
+	}
+	if n := coreRows(t, s); n != 0 {
+		t.Errorf("core holds %d rows after its reset, want none", n)
+	}
+	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})
+	if rows, _, err := s.Roots(t.Context(), "", 10); err != nil || len(rows) != 0 {
+		t.Errorf("Roots = %v, %v; want none and no decode failure", rows, err)
+	}
+}

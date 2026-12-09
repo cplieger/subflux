@@ -87,8 +87,8 @@ func checkEvidenceHasRoot(t *testing.T, s *Store, step string) {
 		switch {
 		case !found:
 			t.Errorf("%s: %s's root %s has an evidence row and no root record", step, rr.Source, rr.Root.ID)
-		case !ev.Archived && root.External.TVDB != ev.Bound.Catalogue.TVDB:
-			t.Errorf("%s: %s's root %s names TVDB %d, its evidence %d", step, rr.Source, rr.Root.ID, root.External.TVDB, ev.Bound.Catalogue.TVDB)
+		case !ev.Archived && !root.names(&ev.Bound.Catalogue):
+			t.Errorf("%s: %s's root %s names scheme %d TVDB %d, its evidence %d in scheme %d", step, rr.Source, rr.Root.ID, root.Scheme, root.External.TVDB, ev.Bound.Catalogue.ID, ev.Bound.Catalogue.Scheme)
 		}
 	}
 }
@@ -236,8 +236,8 @@ func TestEvidenceKeptArchivedOnOrderMove(t *testing.T) {
 	switch {
 	case !ok:
 		t.Fatal("the move deleted the stored evidence, want it kept archived")
-	case !row.Archived || row.Scope != scope || row.Bound.Catalogue.TVDB != fireflyTVDB:
-		t.Errorf("kept row archived %v, scope %d, TVDB %d; want archived under scope %d and TVDB %d", row.Archived, row.Scope, row.Bound.Catalogue.TVDB, scope, fireflyTVDB)
+	case !row.Archived || row.Scope != scope || row.Bound.Catalogue.Scheme != uint8(media.TVDB) || row.Bound.Catalogue.ID != fireflyTVDB:
+		t.Errorf("kept row archived %v, scope %d, scheme %d id %d; want archived under scope %d and TVDB %d", row.Archived, row.Scope, row.Bound.Catalogue.Scheme, row.Bound.Catalogue.ID, scope, fireflyTVDB)
 	}
 }
 

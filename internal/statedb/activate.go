@@ -291,7 +291,7 @@ func (s *Store) noVideoSightings(r *bolttable.ReadTx, keys []media.Key) (map[med
 			return true, nil
 		}
 		if _, taken := heirs[v.Key.k]; !taken {
-			heirs[v.Key.k] = itemRow{Source: ref.Source, Item: ref.Item, Root: nativeRefRow{ID: ref.Root.ID, Kind: uint8(ref.Root.Kind)}}
+			heirs[v.Key.k] = recordOf(ref, 0)
 		}
 		return true, nil
 	})

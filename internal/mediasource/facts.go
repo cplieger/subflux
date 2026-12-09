@@ -64,8 +64,9 @@ type Root struct {
 // what it holds under the root, unchanged, until a join answers.
 type Outcome struct {
 	// Cause is the source error a preserved root the Set yields reports,
-	// Unreachable wrapping an OrderUnavailableError; nil on a root read back
-	// from the store.
+	// Unreachable wrapping an OrderUnavailableError; on a root read back
+	// from the store, the stored class over ErrOrderUnavailable, with no
+	// source, operation or reason line.
 	Cause     *SourceError
 	Preserved bool
 }
@@ -101,6 +102,12 @@ const (
 	// ReasonNotInCatalogue means the catalogue knows the order but cannot place
 	// this episode.
 	ReasonNotInCatalogue
+	// ReasonConflict means another root of the source claims the same
+	// identifying id; the store alone sets it, before every other reason.
+	ReasonConflict
+	// ReasonDuplicate means the source lists another file for the item and
+	// the store keeps one per key; the store alone sets it.
+	ReasonDuplicate
 )
 
 // Item is one episode or movie of a Root, whose kind it shares.

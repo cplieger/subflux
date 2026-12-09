@@ -65,18 +65,19 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 	if err := checkEvidence(root); err != nil {
 		return err
 	}
-	seen := make(map[mediasource.NativeID]bool, len(items))
+	type file struct{ item, variant mediasource.NativeID }
+	seen := make(map[file]bool, len(items))
 	for i := range items {
 		it := &items[i]
 		switch {
 		case it.Native == "":
 			return errtext.Errorf("statedb: root %s reports an item with no native id", root.Native.ID.Shown())
-		case seen[it.Native]:
+		case seen[file{it.Native, it.Variant}]:
 			return errtext.Errorf("statedb: root %s reports item %s twice", root.Native.ID.Shown(), it.Native.Shown())
 		case it.VideoPath != "" && (!filepath.IsAbs(it.VideoPath) || filepath.Clean(it.VideoPath) != it.VideoPath):
 			return errtext.Errorf("statedb: item %s has a video path that is not absolute and clean", it.Native.Shown())
 		}
-		seen[it.Native] = true
+		seen[file{it.Native, it.Variant}] = true
 	}
 	return nil
 }
@@ -157,7 +158,7 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 		}
 	}
 	for i := range items {
-		if err := o.observeItem(itemRef{rootRef: rr, Item: items[i].Native}, root, &items[i]); err != nil {
+		if err := o.observeItem(itemRef{rootRef: rr, Item: items[i].Native, Variant: items[i].Variant}, root, &items[i]); err != nil {
 			return err
 		}
 	}
@@ -175,7 +176,7 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 	if err != nil || !stored || row.Scope != o.scope {
 		return err
 	}
-	row.Preserved = true
+	row.Preserved = preservedCause(root.Outcome.Cause)
 	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
 		return err
 	}
@@ -526,7 +527,7 @@ func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k me
 		}
 		inst.Items, inst.Orphaned = nil, time.Time{}
 	}
-	inst.Owner, inst.SceneName = o.src, o.scene[p]
+	inst.Owner, inst.ReleaseName = o.src, o.scene[p]
 	if !slices.ContainsFunc(inst.Items, func(x rowKey) bool { return x.k == k }) {
 		inst.Items = append(inst.Items, rowKey{k: k})
 	}
@@ -647,11 +648,11 @@ func (r *sightingRow) reportsNoVideo(k media.Key) bool {
 }
 
 func (r *itemRow) ref() itemRef {
-	return itemRef{Source: r.Source, Root: r.Root.ref(), Item: r.Item}
+	return itemRef{Source: r.Source, Root: r.Root.ref(), Item: r.Item, Variant: r.Variant}
 }
 
 func (r *itemRow) names(ref itemRef) bool { return r.ref() == ref }
 
 func recordOf(ref itemRef, id InstanceID) itemRow {
-	return itemRow{Source: ref.Source, Item: ref.Item, Root: nativeRefRow{ID: ref.Root.ID, Kind: uint8(ref.Root.Kind)}, Inst: uint64(id)}
+	return itemRow{Source: ref.Source, Item: ref.Item, Variant: ref.Variant, Root: nativeRefRow{ID: ref.Root.ID, Kind: uint8(ref.Root.Kind)}, Inst: uint64(id)}
 }

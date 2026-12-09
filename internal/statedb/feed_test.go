@@ -314,7 +314,7 @@ func TestRootSubjectsAreSynthetic(t *testing.T) {
 			return s.t.locks.Put(tx, lockKey{Key: ep, Tag: en, Variant: language.Standard}, &lockRow{At: fixtureAt})
 		}},
 		{name: "instances", write: func(tx *bolttable.Tx) error {
-			return s.t.instances.Put(tx, 7, &instanceRow{Owner: "sonarr", VideoPath: "/tv/7.mkv", SceneName: "renamed", Items: []rowKey{{k: ep}}})
+			return s.t.instances.Put(tx, 7, &instanceRow{Owner: "sonarr", VideoPath: "/tv/7.mkv", ReleaseName: "renamed", Items: []rowKey{{k: ep}}})
 		}},
 		{name: "files", written: true, write: func(tx *bolttable.Tx) error {
 			return s.t.files.Put(tx, fileKey{Inst: 7, Name: "a.en.srt"}, &fileRow{Tag: rowTag{t: en}, Timing: []byte{0}})
