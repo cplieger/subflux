@@ -383,7 +383,7 @@ func (r *rig) reloadAt(at mediarefresh.Position, restart []media.SourceID, ids .
 	for i, id := range ids {
 		cfgs[i] = mediasource.Config{ID: id, Type: "fake"}
 	}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, cfgs, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, cfgs, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -24,11 +24,11 @@ type retry struct {
 }
 
 // runRow runs w under its instance's gate and settles its row: a success,
-// or a run its SearchNow jobs all cancelled, acknowledges it; a root
-// unavailable, pending path or changed file defers it (deferRow); an ended
-// ctx leaves it for the next engine; any other failure leaves it waiting
-// (failed). An Item row's run settles the SearchNow jobs registered before
-// it started, but a deferred or drained run keeps them for the next.
+// or a run its SearchNow jobs all cancelled, acknowledges it; an error
+// deferrable holds defers it (deferRow); an ended ctx leaves it for the
+// next engine; any other failure leaves it waiting (failed). An Item row's
+// run settles the SearchNow jobs registered before it started, but a
+// deferred or drained run keeps them for the next.
 func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 	rctx, cancel := e.takeWaiters(ctx, w)
 	defer cancel()

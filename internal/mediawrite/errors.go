@@ -1,6 +1,9 @@
 package mediawrite
 
-import "github.com/cplieger/subflux/internal/errtext"
+import (
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/statedb"
+)
 
 var (
 	// ErrInvalidRef is a reference the writer cannot act on: an unknown
@@ -21,4 +24,7 @@ var (
 	// ErrRootUnavailable is a video whose root is configured but unmounted,
 	// empty, read-only, hung or not yet recovered.
 	ErrRootUnavailable = errtext.New("mediawrite: media root unavailable")
+	// ErrOrderUnavailable is a write to an instance under a preserved root,
+	// refused before its intent; nothing changed.
+	ErrOrderUnavailable = statedb.ErrRootPreserved
 )

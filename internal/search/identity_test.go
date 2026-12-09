@@ -13,13 +13,14 @@ import (
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
 // firefly is a DVD-order series root of the rig.
 var firefly = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "78874", Kind: media.Episode}, Title: "Firefly",
-	External: media.ExternalIDs{TVDB: 78874}, Year: 2002, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"},
+	External: media.ExternalIDs{TVDB: 78874}, Year: 2002, Order: mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
 	Scheme: media.TVDB,
 }
 
@@ -162,6 +163,41 @@ func TestEvidenceFromItemRoot(t *testing.T) {
 	})
 }
 
+// A reading of another series than the item's key names, as a series id
+// corrected between the item's read and the reading's, or a series moved
+// to TMDB order leaves the TVDB one, is no reading: Gamma, which A's
+// reading would refuse, is matched by its number alone.
+func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
+	moved := show
+	moved.Scheme, moved.External = media.TMDB, media.ExternalIDs{TVDB: show.External.TVDB, TMDB: 4242}
+	moved.Order = mediasource.Order{ID: "official", KeyOrder: true}
+	for name, c := range map[string]struct {
+		root   mediasource.Root
+		scheme media.Scheme
+		id     uint64
+	}{
+		"a corrected series id": {show, media.TVDB, 999},
+		"a move to TMDB order":  {moved, media.TVDB, show.External.TVDB},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				e1, e2 := episode(1), episode(2)
+				ev := airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}})
+				ev.Catalogue.Scheme, ev.Catalogue.ID = c.scheme, c.id
+				r.readings[evidenceKey{src: "sonarr", root: c.root.Native}] = &ev
+				r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
+				if c.root.Scheme == media.TMDB {
+					e2.Numbering.Scheme, e2.SeriesNumbering.Scheme = media.TMDB, media.TMDB
+				}
+				inst := r.seed(c.root, nil, e2)[0]
+				if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); len(got.Ranked) != 1 {
+					t.Errorf("picked %+v, want Gamma matched without the other series' reading", got)
+				}
+			})
+		})
+	}
+}
+
 func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		e1, e2 := episode(1), episode(2)
@@ -198,3 +234,30 @@ func withTitle(it mediasource.Item, title string) mediasource.Item {
 }
 
 var _ search.Evidence = rigEvidence{}
+
+// An instance whose items name two series, as a source correcting a
+// series id between two reads leaves it, is searched and written for
+// neither until a scan places it again.
+func TestInstanceOfTwoSeriesUnplaced(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p, inst, e, h := r.manual()
+		other := show
+		other.Native.ID, other.External = "b73", media.ExternalIDs{TVDB: 555}
+		if got := r.seed(other, nil, episode(1)); len(got) != 1 || got[0] != inst {
+			t.Fatalf("the other series' episode is instance %v, want %d", got, inst)
+		}
+		asked := p.calls()
+		if _, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); !errors.Is(err, search.ErrOrderUnavailable) {
+			t.Errorf("Candidates = %v, want ErrOrderUnavailable", err)
+		}
+		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
+			t.Errorf("Download ended %+v, want Failed with order_unavailable", j)
+		}
+		if got := r.pick(inst, statedb.Scan); got != nil {
+			t.Errorf("planned %+v", got)
+		}
+		if n := p.calls() - asked; n != 0 {
+			t.Errorf("searched %d times", n)
+		}
+	})
+}

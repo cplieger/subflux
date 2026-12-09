@@ -37,7 +37,7 @@ func recorded(t testing.TB, tvdb int, own string) Series {
 	if err := json.Unmarshal(raw, &l); err != nil {
 		t.Fatal(err)
 	}
-	c := mediasource.Catalogue{TVDB: l.TVDB}
+	c := mediasource.Catalogue{Scheme: media.TVDB, ID: l.TVDB}
 	titles := mediasource.TitleSet{Language: "eng", Found: true}
 	index := map[uint64]int{}
 	for i, e := range l.Episodes {
@@ -50,7 +50,7 @@ func recorded(t testing.TB, tvdb int, own string) Series {
 	}
 	slices.SortFunc(titles.Titles, func(a, b mediasource.EpisodeTitle) int { return cmp.Compare(a.ID, b.ID) })
 	for _, typ := range slices.Sorted(maps.Keys(l.Orders)) {
-		o := mediasource.CatalogueOrder{Type: typ, Name: typ, Places: make([]mediasource.Place, len(c.Episodes))}
+		o := mediasource.CatalogueOrder{ID: typ, Label: typ, Places: make([]mediasource.Place, len(c.Episodes))}
 		for _, x := range l.Orders[typ] {
 			if i, ok := index[x[0]]; ok {
 				o.Places[i] = mediasource.Place{Season: int(x[1]), Episode: int(x[2]), Listed: true}
@@ -67,13 +67,13 @@ func recorded(t testing.TB, tvdb int, own string) Series {
 	if err := (mediasource.RootEvidence{Bound: ev}).Validate(); err != nil {
 		t.Fatal(err)
 	}
-	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{ID: own, Label: own, KeyOrder: own == "official"}}
+	s := Series{Reading: &ev, Languages: []string{"eng"}, Order: mediasource.Order{ID: own, Label: own, KeyOrder: own == "official", Catalogue: catalogueOf(own)}}
 	ownAt := func(i int) (mediasource.Place, bool) {
 		e := c.Episodes[i]
 		if own == "official" {
 			return mediasource.Place{Season: e.Season, Episode: e.Episode, Listed: true}, true
 		}
-		o := c.Orders[slices.IndexFunc(c.Orders, func(o mediasource.CatalogueOrder) bool { return o.Type == own })]
+		o := c.Orders[slices.IndexFunc(c.Orders, func(o mediasource.CatalogueOrder) bool { return o.ID == own })]
 		return o.Places[i], o.Places[i].Listed
 	}
 	for i, e := range c.Episodes {
@@ -100,7 +100,7 @@ func item(season, episode int, title string) mediasource.Item {
 // by type, one place per episode; own names the series' own order.
 func synthetic(t testing.TB, own string, eps []mediasource.Item, orders map[string][][2]int) Series {
 	t.Helper()
-	c := mediasource.Catalogue{TVDB: 1}
+	c := mediasource.Catalogue{Scheme: media.TVDB, ID: 1}
 	titles := mediasource.TitleSet{Language: "eng", Found: true}
 	for i, e := range eps {
 		id := uint64(1000 + i)
@@ -108,7 +108,7 @@ func synthetic(t testing.TB, own string, eps []mediasource.Item, orders map[stri
 		titles.Titles = append(titles.Titles, mediasource.EpisodeTitle{ID: id, Title: e.Title})
 	}
 	for _, typ := range slices.Sorted(maps.Keys(orders)) {
-		o := mediasource.CatalogueOrder{Type: typ, Name: typ}
+		o := mediasource.CatalogueOrder{ID: typ, Label: typ}
 		for _, p := range orders[typ] {
 			o.Places = append(o.Places, mediasource.Place{Season: p[0], Episode: p[1], Listed: true})
 		}
@@ -150,4 +150,13 @@ func members(names ...string) []Member {
 		out[i] = Member{Name: n, Flags: language.Flags{HI: strings.Contains(n, ".sdh."), Forced: strings.Contains(n, ".forced.")}}
 	}
 	return out
+}
+
+// catalogueOf is the Order.Catalogue a source names order by: "" for the
+// key order.
+func catalogueOf(order string) string {
+	if order == "official" {
+		return ""
+	}
+	return order
 }

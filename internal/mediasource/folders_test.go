@@ -54,7 +54,7 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 			{ID: "src", Type: "unmapped"},
 			{ID: "m", Type: "mapped", PathMappings: []mediasource.PathMapping{{From: "/x", To: "/media"}}},
 		}
-		set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+		set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.TVDBPlaces())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 		}
 		log, rec := capture.New()
 		kinds := []mediasource.AdapterKind{scriptKind("script", s)}
-		next, err := mediasource.NewSet(kinds, []mediasource.Config{{ID: "src", Type: "script"}}, mediasource.Deps{Logger: log}, sourcetest.OwnPlaces{})
+		next, err := mediasource.NewSet(kinds, []mediasource.Config{{ID: "src", Type: "script"}}, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestFoldersRefuseStateDir(t *testing.T) {
 	s := &script{caps: allCaps, folders: folders("/", "/config", "/config/media", "/tv")}
 	log, rec := capture.New()
 	set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{{ID: "src", Type: "script"}},
-		mediasource.Deps{Logger: log, StateDir: "/config"}, sourcetest.OwnPlaces{})
+		mediasource.Deps{Logger: log, StateDir: "/config"}, sourcetest.TVDBPlaces())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestRootOrigins(t *testing.T) {
 		{ID: "src", Type: "unmapped"},
 		{ID: "m", Type: "mapped", PathMappings: []mediasource.PathMapping{{From: "/x", To: "/movies"}, {From: "/y", To: "/media"}}},
 	}
-	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, sourcetest.TVDBPlaces())
 	if err != nil {
 		t.Fatal(err)
 	}

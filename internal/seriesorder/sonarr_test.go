@@ -21,7 +21,7 @@ func TestNonAiredSeriesKeyedAired(t *testing.T) {
 	srv := arrtest.Load(t, "../mediasource/sonarr/testdata/v5-api-v5")
 	cfg := arrtest.Config(t, "Sonarr", "http://sonarr.test", "")
 	cfg.ID = source
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.DiscardHandler)}, r.svc)
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.DiscardHandler)}, []mediasource.OrderCatalogue{r.svc})
 	if err != nil {
 		t.Fatal(err)
 	}

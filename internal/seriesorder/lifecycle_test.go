@@ -224,7 +224,7 @@ func TestUnchangedListFetchedOnce(t *testing.T) {
 		step := func(name string, wantFetches int, wantErr bool) {
 			t.Helper()
 			_, _, err := r.join(t, q)
-			if got := errors.Is(err, mediasource.ErrAiredOrderUnavailable); got != wantErr {
+			if got := errors.Is(err, mediasource.ErrOrderUnavailable); got != wantErr {
 				t.Errorf("%s: error %v, want unavailable %v", name, err, wantErr)
 			}
 			if n := fetches(r.sky.take()); n != wantFetches {
@@ -256,7 +256,7 @@ func TestUnchangedListFetchedOnce(t *testing.T) {
 		step("the same list after its source's bump", 1, true)
 
 		fresh := newService(r.sky, r.store, nil)
-		if _, _, err := fresh.Join(t.Context(), *q); !errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
+		if _, _, err := fresh.Join(t.Context(), *q); !errors.Is(err, mediasource.ErrOrderUnavailable) {
 			t.Errorf("a new Service: error %v", err)
 		}
 		if n := fetches(r.sky.take()); n != 1 {
@@ -316,17 +316,18 @@ func TestTwoSourcesJoinFromOwnEvidence(t *testing.T) {
 	})
 }
 
-// TestFetchFailsOnMissingOrder: an order SkyHook lists but answers 404 for
-// fails the fetch, as a 404 for the series does, naming no order: Sonarr
-// and SkyHook chose it.
-func TestFetchFailsOnMissingOrder(t *testing.T) {
+// TestFetchLeavesOutMissingOrder: an order SkyHook lists but answers 404
+// for is left out of the reading, so the fetch still answers.
+func TestFetchLeavesOutMissingOrder(t *testing.T) {
 	r := newRig()
 	r.sky.record(t, firefly)
 	off := r.sky.get(firefly, english, airedOrder)
 	off.Orders = append(off.Orders, skyhook.Order{Type: "alternate", Name: "Story Order"})
 	r.sky.set(firefly, english, airedOrder, off)
-	err := r.unread(t, dvdQuery(t, r.sky, "sonarr", firefly))
-	if !strings.Contains(err.Error(), "SkyHook lists no such series in that order and language") || strings.Contains(err.Error(), "alternate") {
-		t.Errorf("error %q, want the missing series named without its order", err)
+	_, ev := r.mustJoin(t, dvdQuery(t, r.sky, "sonarr", firefly))
+	for _, o := range ev.Bound.Catalogue.Orders {
+		if o.ID == "alternate" {
+			t.Errorf("reading lists order alternate, which SkyHook answered 404 for")
+		}
 	}
 }

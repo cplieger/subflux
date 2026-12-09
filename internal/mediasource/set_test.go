@@ -262,9 +262,9 @@ func TestAnswerTable(t *testing.T) {
 		tvdb     uint64
 		absolute int
 	}{
-		"another order with no series id":   {order: mediasource.Order{ID: "dvd"}},
+		"another order with no series id":   {order: mediasource.Order{ID: "dvd", Catalogue: "dvd"}},
 		"the aired order with no series id": {order: mediasource.Order{ID: "official", KeyOrder: true}},
-		"another order joined":              {order: mediasource.Order{ID: "dvd"}, tvdb: 7, want: ok.SeriesNumbering, absolute: 5},
+		"another order joined":              {order: mediasource.Order{ID: "dvd", Catalogue: "dvd"}, tvdb: 7, want: ok.SeriesNumbering, absolute: 5},
 	} {
 		t.Run("set by the Set: Numbering and Absolute, "+name, func(t *testing.T) {
 			it := ok
@@ -551,11 +551,11 @@ func TestNewSetRefusesFailingNew(t *testing.T) {
 		"duplicate id": {{ID: "a", Type: "script"}, {ID: "a", Type: "script"}},
 	}
 	for name, cfgs := range cases {
-		if set, err := mediasource.NewSet([]mediasource.AdapterKind{failing, good}, cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{}); err == nil || set != nil {
+		if set, err := mediasource.NewSet([]mediasource.AdapterKind{failing, good}, cfgs, mediasource.Deps{}, sourcetest.TVDBPlaces()); err == nil || set != nil {
 			t.Errorf("NewSet with %s = %v, %v; want an error", name, set, err)
 		}
 	}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{good}, []mediasource.Config{{ID: "b", Type: "script"}, {ID: "a", Type: "script"}}, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{good}, []mediasource.Config{{ID: "b", Type: "script"}, {ID: "a", Type: "script"}}, mediasource.Deps{}, sourcetest.TVDBPlaces())
 	if err != nil || joined(sourceIDs(set.Sources())) != "b,a" {
 		t.Errorf("NewSet = %v, sources %v; want b,a in entry order", err, set.Sources())
 	}

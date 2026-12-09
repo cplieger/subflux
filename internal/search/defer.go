@@ -19,10 +19,11 @@ const (
 )
 
 // deferrable reports whether err defers the run: its root unavailable, or
-// a write meeting a pending path or a changed file.
+// a write meeting a pending path, a changed file or a root preserved since
+// the run was planned.
 func deferrable(err error) bool {
 	return errors.Is(err, mediawrite.ErrRootUnavailable) || errors.Is(err, mediawrite.ErrPathPending) ||
-		errors.Is(err, mediawrite.ErrExpectation)
+		errors.Is(err, mediawrite.ErrExpectation) || errors.Is(err, mediawrite.ErrOrderUnavailable)
 }
 
 // deferRow makes w's row due rescheduleAfter from now, the store keeping

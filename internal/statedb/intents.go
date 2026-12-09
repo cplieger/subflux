@@ -63,11 +63,17 @@ var errNoBaseline = errtext.New("statedb: the baseline holds no parsed cues")
 // errPinned refuses a change to an instance a pending write pins.
 var errPinned = errtext.New("statedb: instance has a pending write")
 
+// ErrRootPreserved is a Begin* refusal for an instance whose root is
+// preserved: its stored file may no longer be its key's until a join
+// answers. An intent already admitted still settles.
+var ErrRootPreserved = errtext.New("statedb: the instance's root is preserved")
+
 // BeginDeliver stages d under its record's name: nothing live changes until
 // EndDeliver. It refuses, writing nothing, a name with a pending intent, an
-// unknown instance, a Timing Validate refuses, the zero baseline, no
-// attempt, an attempt for another instance, and a delivered attempt naming
-// an item the instance does not hold or one no read serves (current).
+// unknown instance, one under a preserved root (ErrRootPreserved), a Timing
+// Validate refuses, the zero baseline, no attempt, an attempt for another
+// instance, and a delivered attempt naming an item the instance does not
+// hold or one no read serves (current).
 func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
 	if d.Baseline.Format() == 0 {
 		return errNoBaseline
@@ -123,9 +129,10 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 
 // BeginRetime stages rec, the retimed record of a managed file, or with
 // adopt the baseline of an unmanaged file rec adopts. It refuses, writing
-// nothing, a name with a pending intent, an unknown instance, a Timing
-// Validate refuses, a retime of a name with no record, and an adoption of
-// one that has a record or of the zero baseline.
+// nothing, a name with a pending intent, an unknown instance, one under a
+// preserved root (ErrRootPreserved), a Timing Validate refuses, a retime of
+// a name with no record, and an adoption of one that has a record or of the
+// zero baseline.
 func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
 	if adopt != nil && adopt.Format() == 0 {
 		return errNoBaseline
@@ -154,8 +161,9 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 }
 
 // BeginDelete stages the removal of name, which must hold removed when the
-// removal lands. It refuses, writing nothing, a name with a pending intent
-// and an unknown instance.
+// removal lands. It refuses, writing nothing, a name with a pending
+// intent, an unknown instance and one under a preserved root
+// (ErrRootPreserved).
 func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, removed [32]byte) error {
 	row := intentRow{Op: uint8(Delete), SHA256: removed}
 	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, &row, nil)
@@ -169,19 +177,9 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 	}
 	return s.write(ctx, op, s.db.Update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
-		inst, known, err := s.t.instances.Get(r, fk.Inst)
+		inst, err := s.admitted(r, op, fk)
 		if err != nil {
 			return err
-		}
-		if !known {
-			return errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), fk.Inst)
-		}
-		_, pending, err := s.t.intents.Get(r, fk)
-		if err != nil {
-			return err
-		}
-		if pending {
-			return errtext.Errorf("statedb: %s: the subtitle of instance %d already has a pending write", errtext.Own(op), fk.Inst)
 		}
 		if check != nil {
 			if err := check(r, &inst); err != nil {
@@ -190,6 +188,50 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 		}
 		return s.t.intents.Put(tx, fk, row)
 	})
+}
+
+// admitted is fk's instance when a new intent may name fk: the instance
+// is known, fk has no pending intent and no root of its items is preserved.
+func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRow, error) {
+	inst, known, err := s.t.instances.Get(r, fk.Inst)
+	if err != nil {
+		return instanceRow{}, err
+	}
+	if !known {
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), fk.Inst)
+	}
+	_, pending, err := s.t.intents.Get(r, fk)
+	if err != nil {
+		return instanceRow{}, err
+	}
+	if pending {
+		return instanceRow{}, errtext.Errorf("statedb: %s: the subtitle of instance %d already has a pending write", errtext.Own(op), fk.Inst)
+	}
+	if err := s.checkPlaced(r, &inst); err != nil {
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), fk.Inst, err)
+	}
+	return inst, nil
+}
+
+// checkPlaced refuses inst when one of its items' roots is preserved.
+func (s *Store) checkPlaced(r *bolttable.ReadTx, inst *instanceRow) error {
+	for _, k := range inst.Items {
+		rec, found, err := s.t.items.Get(r, k.k)
+		if err != nil {
+			return err
+		}
+		if !found {
+			continue
+		}
+		root, stored, err := s.t.roots.Get(r, rootRef{Source: rec.Source, Root: rec.Root.ref()})
+		if err != nil {
+			return err
+		}
+		if stored && root.Preserved {
+			return ErrRootPreserved
+		}
+	}
+	return nil
 }
 
 // EndDeliver settles name's pending delivery in one write. Landed, it

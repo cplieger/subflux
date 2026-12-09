@@ -103,6 +103,8 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 		return status.Interrupted, causeSettingsChanged
 	case item < 0:
 		return status.Failed, causeWriteFailed
+	case r.unplaced():
+		return status.Failed, causeOrderUnavailable
 	}
 	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true}
 	j := &judged{offer: &offer{cand: &provider.Candidate{Lang: f.Target, Release: f.Name, Flags: f.Variant.Flags()}}}

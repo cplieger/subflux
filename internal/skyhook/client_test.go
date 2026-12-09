@@ -285,7 +285,7 @@ func TestShowOtherStatusNotRetried(t *testing.T) {
 
 // showOfSize is a valid answer of exactly n bytes: one episode, padded.
 func showOfSize(n int) []byte {
-	b := []byte(`{"seasonTypes":[{"type":"official","name":"Aired Order"}],"episodes":[{"tvdbId":1,"seasonNumber":1,"episodeNumber":1,"title":"Pilot"}]}`)
+	b := []byte(`{"tvdbId":78874,"seasonTypes":[{"type":"official","name":"Aired Order"}],"episodes":[{"tvdbId":1,"seasonNumber":1,"episodeNumber":1,"title":"Pilot"}]}`)
 	return append(b, bytes.Repeat([]byte(" "), n-len(b))...)
 }
 
@@ -308,9 +308,12 @@ func TestShowOverCapRefused(t *testing.T) {
 	})
 }
 
+// envelope is the start of an answer for 78874 listing its aired order.
+const envelope = `{"tvdbId":78874,"seasonTypes":[{"type":"official","name":"Aired Order"}],`
+
 // withEpisode is an answer listing a valid episode, then ep.
 func withEpisode(ep string) string {
-	return `{"episodes":[{"tvdbId":3,"seasonNumber":1,"episodeNumber":1},` + ep + `]}`
+	return envelope + `"episodes":[{"tvdbId":3,"seasonNumber":1,"episodeNumber":1},` + ep + `]}`
 }
 
 func TestShowOutOfRangeRefused(t *testing.T) {
@@ -329,7 +332,15 @@ func TestShowOutOfRangeRefused(t *testing.T) {
 		"a season number past int64":    withEpisode(`{"tvdbId":7,"seasonNumber":1e30,"episodeNumber":1}`),
 		"a string title":                withEpisode(`{"tvdbId":7,"seasonNumber":1,"episodeNumber":1,"title":5}`),
 		"a fractional episode number":   withEpisode(`{"tvdbId":7,"seasonNumber":1,"episodeNumber":1.5}`),
-		"seasonTypes of the wrong kind": `{"seasonTypes":{"type":"dvd"},"episodes":[]}`,
+		"seasonTypes of the wrong kind": `{"tvdbId":78874,"seasonTypes":{"type":"dvd"},"episodes":[]}`,
+		"null":                          `null`,
+		"an empty object":               `{}`,
+		"an error object":               `{"message":"NotFound","description":"no such series"}`,
+		"no seasonTypes":                `{"tvdbId":78874,"episodes":[{"tvdbId":3,"seasonNumber":1,"episodeNumber":1}]}`,
+		"null seasonTypes":              `{"tvdbId":78874,"seasonTypes":null,"episodes":[]}`,
+		"another series":                `{"tvdbId":121361,"seasonTypes":[{"type":"official"}],"episodes":[]}`,
+		"no series id":                  `{"seasonTypes":[{"type":"official"}],"episodes":[]}`,
+		"17 orders":                     `{"tvdbId":78874,"seasonTypes":[` + strings.Repeat(`{"type":"dvd"},`, 16) + `{"type":"dvd"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSkyHook{answers: []answer{ok([]byte(body))}}
@@ -344,8 +355,18 @@ func TestShowOutOfRangeRefused(t *testing.T) {
 	}
 }
 
+// SkyHook omits episodes for an order holding none, as it answered for
+// Firefly's regional order on 2026-12-08.
+func TestShowOrderWithoutEpisodes(t *testing.T) {
+	f := &fakeSkyHook{answers: []answer{ok([]byte(`{"tvdbId":78874,"seasonTypes":[{"type":"official","name":"Aired Order"},{"type":"dvd","name":"DVD Order"}]}`))}}
+	s, found, err := fakeClient(f).Show(t.Context(), 78874, "eng", "regional")
+	if !found || err != nil || len(s.Episodes) != 0 || len(s.Orders) != 2 {
+		t.Errorf("Show = %+v, %v, %v; want two orders and no episode", s, found, err)
+	}
+}
+
 func TestShowNullTitleEmpty(t *testing.T) {
-	f := &fakeSkyHook{answers: []answer{ok([]byte(`{"episodes":[
+	f := &fakeSkyHook{answers: []answer{ok([]byte(envelope + `"episodes":[
 		{"tvdbId":11,"seasonNumber":2,"episodeNumber":3,"absoluteEpisodeNumber":null,"airDate":null,"title":null},
 		{"tvdbId":12,"seasonNumber":0,"episodeNumber":0}
 	]}`))}}
@@ -363,10 +384,10 @@ func TestShowErrorText(t *testing.T) {
 	for name, a := range map[string]answer{
 		"a status with a body": {code: http.StatusInternalServerError, body: []byte("leak-me\nsecond line")},
 		"a refused status":     {code: http.StatusTeapot, body: []byte("leak-me")},
-		"a type mismatch":      ok([]byte(`{"episodes":[{"tvdbId":"leak-me"}]}`)),
-		"a negative id":        ok([]byte(`{"episodes":[{"tvdbId":-98765}]}`)),
-		"malformed JSON":       ok([]byte(`{"episodes":[leak-me]}`)),
-		"an out-of-range id":   ok([]byte(`{"episodes":[{"tvdbId":0,"title":"leak-me"}]}`)),
+		"a type mismatch":      ok([]byte(envelope + `"episodes":[{"tvdbId":"leak-me"}]}`)),
+		"a negative id":        ok([]byte(envelope + `"episodes":[{"tvdbId":-98765}]}`)),
+		"malformed JSON":       ok([]byte(envelope + `"episodes":[leak-me]}`)),
+		"an out-of-range id":   ok([]byte(envelope + `"episodes":[{"tvdbId":0,"title":"leak-me"}]}`)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

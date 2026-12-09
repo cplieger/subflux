@@ -9,28 +9,25 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// officialOrder is SkyHook's and Sonarr's code for TVDB's aired order, which
-// Catalogue.Episodes holds; absoluteOrder is a numbering, not another order.
-const (
-	officialOrder = "official"
-	absoluteOrder = "absolute"
-)
-
-// Catalogue is one SkyHook reading of a TVDB series' episode orders. Places
+// Catalogue is one catalogue reading of a series' episode orders. Places
 // and air dates are the same in every language, so it holds no title.
 type Catalogue struct {
-	// Fetched is when SkyHook answered this reading's order requests.
+	// Fetched is when the catalogue answered this reading's order requests.
 	Fetched time.Time
-	// Orders lists every order but the aired one and "absolute".
+	// Orders lists every order but the key order.
 	Orders []CatalogueOrder
-	// Episodes are the aired order, SkyHook's "official" answer.
+	// Episodes are the scheme's key order.
 	Episodes []CatalogueEpisode
-	TVDB     uint64
+	// Scheme and ID name the series in the catalogue.
+	Scheme media.Scheme
+	ID     uint64
 }
 
 // CatalogueOrder is one order's places for the catalogue's episodes.
 type CatalogueOrder struct {
-	Type, Name string
+	// ID is the catalogue's name for the order, which Order.Catalogue
+	// selects; Label is its display label.
+	ID, Label string
 	// Places is parallel to Catalogue.Episodes.
 	Places []Place
 	// Extra are the order's places Places cannot hold, an episode the aired
@@ -46,21 +43,23 @@ type Place struct {
 	Listed          bool
 }
 
-// ExtraPlace is an order's place for an episode the aired list lacks; such an
+// ExtraPlace is an order's place for an episode the key order lacks; such an
 // episode can agree with a source's list but has no aired key.
 type ExtraPlace struct {
-	// AirDate is YYYY-MM-DD, or "" when SkyHook lists none.
+	// AirDate is YYYY-MM-DD, or "" when the catalogue lists none.
 	AirDate         string
 	Season, Episode int
 }
 
-// CatalogueEpisode is one episode of the aired order.
+// CatalogueEpisode is one episode of the key order.
 type CatalogueEpisode struct {
-	// AirDate is YYYY-MM-DD, or "" when SkyHook lists none.
+	// AirDate is YYYY-MM-DD, or "" when the catalogue lists none.
 	AirDate string
-	// ID is the TVDB episode id, SkyHook's tvdbId, distinct in a catalogue.
+	// ID is the episode's id in the catalogue's scheme, distinct in a
+	// catalogue.
 	ID uint64
-	// Season, Episode and Absolute are aired; Absolute is 0 when none.
+	// Season, Episode and Absolute are the key order's; Absolute is 0 when
+	// none.
 	Season, Episode, Absolute int
 }
 
@@ -71,7 +70,7 @@ type TitleSet struct {
 	Language string
 	// Titles ascend by ID.
 	Titles []EpisodeTitle
-	// Found is false when SkyHook answered 404 for Language.
+	// Found is false when the catalogue answered 404 for Language.
 	Found bool
 }
 
@@ -82,14 +81,15 @@ type EpisodeTitle struct {
 }
 
 // SeriesEvidence is one reading, never a mix: its catalogue and its title
-// sets, ascending by Language, each holding the catalogue's aired episodes.
+// sets, ascending by Language, each holding the catalogue's key-order
+// episodes.
 type SeriesEvidence struct {
 	Titles    []TitleSet
 	Catalogue Catalogue
 }
 
 // RootEvidence is one root's evidence: Bound, the chosen reading (under any
-// order but the aired one, the reading its stored keys came from), and Held,
+// order but the key order, the reading its stored keys came from), and Held,
 // a later reading its source's list has not agreed with, nil when none.
 type RootEvidence struct {
 	Held  *SeriesEvidence
@@ -97,7 +97,7 @@ type RootEvidence struct {
 }
 
 // moved counts the regular episodes (season above 0 in both orders) that
-// Orders[order] lists at another place than aired.
+// Orders[order] lists at another place than the key order.
 func (c *Catalogue) moved(order int) int {
 	n := 0
 	for i, p := range c.Orders[order].Places {
@@ -123,7 +123,7 @@ func (c Catalogue) Reordered() bool { //nolint:gocritic // hugeParam: Catalogue 
 
 // Validate refuses an invalid reading, title sets repeated or out of order by
 // Language, a title for an id its catalogue lacks, and a Held for another
-// TVDB id or fetched no later than Bound.
+// series or fetched no later than Bound.
 func (r RootEvidence) Validate() error { //nolint:gocritic // hugeParam: RootEvidence is a value type, checked where it is decoded
 	if err := r.Bound.validate(); err != nil {
 		return refusal(errtext.Errorf("bound reading: %w", err))
@@ -135,8 +135,8 @@ func (r RootEvidence) Validate() error { //nolint:gocritic // hugeParam: RootEvi
 		return refusal(errtext.Errorf("held reading: %w", err))
 	}
 	switch bound, held := r.Bound.Catalogue, r.Held.Catalogue; {
-	case held.TVDB != bound.TVDB:
-		return refusal(errtext.Errorf("held reading is of series %d, bound of %d", held.TVDB, bound.TVDB))
+	case held.Scheme != bound.Scheme || held.ID != bound.ID:
+		return refusal(errtext.Errorf("held reading is of series %d in scheme %d, bound of %d in scheme %d", held.ID, held.Scheme, bound.ID, bound.Scheme))
 	case !held.Fetched.After(bound.Fetched):
 		return refusal(errtext.New("held reading was fetched no later than the bound one"))
 	}
@@ -151,8 +151,11 @@ func refusal(err error) error {
 }
 
 func (c *Catalogue) validate() error {
-	if !media.ValidExternalID(c.TVDB) {
-		return errtext.Errorf("series id %d is outside 1 to 2^53-1", c.TVDB)
+	if c.Scheme == media.None {
+		return errtext.New("series names no scheme")
+	}
+	if !media.ValidExternalID(c.ID) {
+		return errtext.Errorf("series id %d is outside 1 to 2^53-1", c.ID)
 	}
 	ids := make(map[uint64]bool, len(c.Episodes))
 	for i, e := range c.Episodes {
@@ -168,16 +171,16 @@ func (c *Catalogue) validate() error {
 		}
 		ids[e.ID] = true
 	}
-	types := make(map[string]bool, len(c.Orders))
+	orders := make(map[string]bool, len(c.Orders))
 	for i := range c.Orders {
 		o := &c.Orders[i]
 		switch {
-		case o.Type == "" || o.Type == officialOrder || o.Type == absoluteOrder:
-			return errtext.Errorf("order %d's type is not an order besides the aired one", i)
-		case types[o.Type]:
-			return errtext.Errorf("order %d's type is listed twice", i)
+		case o.ID == "":
+			return errtext.Errorf("order %d has no id", i)
+		case orders[o.ID]:
+			return errtext.Errorf("order %d's id is listed twice", i)
 		}
-		types[o.Type] = true
+		orders[o.ID] = true
 		if err := o.validate(len(c.Episodes)); err != nil {
 			return errtext.Errorf("order %d: %w", i, err)
 		}
@@ -212,7 +215,7 @@ func (t TitleSet) validate() error {
 		return errtext.New("its language is not three lowercase letters")
 	}
 	if !t.Found && len(t.Titles) > 0 {
-		return errtext.New("it holds titles SkyHook did not find")
+		return errtext.New("it holds titles the catalogue did not find")
 	}
 	for i, e := range t.Titles {
 		switch {

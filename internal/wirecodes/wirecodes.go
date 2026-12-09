@@ -55,6 +55,7 @@ var codes = []code{
 	refused("variant_unserved", http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."),
 	refused("candidate_unknown", http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."),
 	refused("search_capacity", http.StatusTooManyRequests, "Retry after the Retry-After delay; too many candidate searches are held."),
+	refused("order_unavailable", http.StatusServiceUnavailable, "Retry after the next scan, once the source's alert no longer names this series: the episode list that places it cannot be read now."),
 	// Sources and settings.
 	refused("source_unknown", http.StatusNotFound, "List sources at /api/sources."),
 	refused("source_ambiguous", http.StatusConflict, "Name one of the sources fields lists in the source query parameter."),

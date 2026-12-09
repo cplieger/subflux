@@ -28,6 +28,11 @@ var (
 	ErrInstanceUnknown = errtext.New("search: instance unknown")
 	// ErrTargetUnconfigured is a tag none of the instance's items targets.
 	ErrTargetUnconfigured = errtext.New("search: target not configured for this item")
+	// ErrOrderUnavailable is an instance whose episode order cannot be
+	// placed now: its root is preserved, or its items name two roots after
+	// an id correction a scan has not finished. Its stored file may no
+	// longer be its key's until a scan places it.
+	ErrOrderUnavailable = errtext.New("search: the episode order of this item cannot be placed now")
 )
 
 // Results is Candidates' answer: the candidates in rank order and one
@@ -110,8 +115,9 @@ func (a *Answer) UnmarshalText(b []byte) error {
 // enabled provider asked Interactive with the target's ManualQuery tags,
 // 8.3's language, identity and coverage checks, at most maxCandidates in
 // rank order, each under a fresh handle owner may download. Its refusals
-// are ErrInstanceUnknown, ErrTargetUnconfigured and ErrSearchCapacity, the
-// last also when the answer would pass the bound at insertion.
+// are ErrInstanceUnknown, ErrOrderUnavailable, ErrTargetUnconfigured and
+// ErrSearchCapacity, the last also when the answer would pass the bound at
+// insertion.
 func (e *Engine) Candidates(ctx context.Context, owner int64, inst statedb.InstanceID, target language.Tag) (Results, error) {
 	r, variants, err := e.manualRun(ctx, inst, target)
 	if err != nil {
@@ -163,6 +169,9 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	if len(r.items) == 0 {
 		return nil, nil, ErrInstanceUnknown
+	}
+	if r.unplaced() {
+		return nil, nil, ErrOrderUnavailable
 	}
 	for i := range r.items {
 		if r.items[i].history, err = e.readHistory(ctx, r.items[i].key, r.now, attemptMemory); err != nil {

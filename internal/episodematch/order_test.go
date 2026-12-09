@@ -14,7 +14,7 @@ import (
 func orderTypes(s *Series) []string {
 	out := []string{"official"}
 	for _, o := range s.Reading.Catalogue.Orders {
-		out = append(out, o.Type)
+		out = append(out, o.ID)
 	}
 	return out
 }

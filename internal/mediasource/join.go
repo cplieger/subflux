@@ -6,7 +6,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// JoinQuery is one series as a source lists it, for the Set's aired join.
+// JoinQuery is one series as a source lists it, for its catalogue's join.
 type JoinQuery struct {
 	// Episodes are in the series' order.
 	Episodes []Listed
@@ -15,7 +15,8 @@ type JoinQuery struct {
 	Root     NativeRef
 	Language language.Tag
 	Order    Order
-	TVDB     uint64
+	// ID is the root's id in the catalogue's scheme.
+	ID uint64
 }
 
 // Listed is an episode as its source lists it, in its series' order; Title
@@ -23,15 +24,25 @@ type JoinQuery struct {
 type Listed struct {
 	AirDate, Title            string
 	Season, Episode, Absolute int
+	// ID is the episode's own id in the catalogue's scheme
+	// (Item.SchemeEpisodeID), 0 when the source gives none; the join places
+	// the episode by it before its numbers.
+	ID uint64
 }
 
-// Joined is a listed episode's aired place; OK false leaves it unidentified.
+// Joined is a listed episode's place in the key order; OK false leaves it
+// unidentified.
 type Joined struct {
 	Season, Episode, Absolute int
 	OK                        bool
 }
 
-// ErrAiredOrderUnavailable wraps a join for a series in another order whose
-// list agrees with no SkyHook reading; the Set reports its root unread, so
-// nothing under it is retired or written.
-var ErrAiredOrderUnavailable = errtext.New("aired order unavailable")
+var (
+	// ErrOrderUnknown wraps a join whose catalogue holds no order named
+	// Order.Catalogue: a lasting fact, so the Set reads the root with its
+	// episodes order_unknown.
+	ErrOrderUnknown = errtext.New("order unknown to the catalogue")
+	// ErrOrderUnavailable wraps a join the catalogue cannot answer now: an
+	// outage, a refused token, or a list that agrees with no reading.
+	ErrOrderUnavailable = errtext.New("order unavailable")
+)

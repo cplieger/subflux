@@ -149,7 +149,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	log, r.logs = capture.New()
 	r.boot = func(a *settings.Active) (*mediaSources, error) {
 		live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
-		return newMediaSources(t.Context(), a, kinds, mediasource.Deps{Logger: log}, sourcetest.OwnPlaces{}, db, scan.Deps{Store: db, Status: jobs, Logger: log}, live)
+		return newMediaSources(t.Context(), a, kinds, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces(), db, scan.Deps{Store: db, Status: jobs, Logger: log}, live)
 	}
 	if r.m, err = r.boot(&r.a); err != nil {
 		t.Fatal(err)
@@ -544,14 +544,14 @@ func sourcesBoot(t *testing.T, text string) (*booted, func(context.Context) ([]m
 	b := boot(t, text, func(c *Config) {
 		c.Gather = func(g func(context.Context) ([]measure.Family, error)) { gather = g }
 		c.Scanner = func(*scan.Scanner) { built.Add(1) }
-		c.Orders = sourcetest.OwnPlaces{}
+		c.Orders = sourcetest.TVDBPlaces()
 	})
 	return b, gather, built
 }
 
 func TestRetainsSourceAlerts(t *testing.T) {
 	cfg := validLanguages + "sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n  - {id: films, type: radarr, url: 'http://radarr.invalid', api_key: k2}\n"
-	b := boot(t, cfg, func(c *Config) { c.Orders = sourcetest.OwnPlaces{} })
+	b := boot(t, cfg, func(c *Config) { c.Orders = sourcetest.TVDBPlaces() })
 	for _, src := range []status.AlertSource{status.SourceAlert("tv"), status.SourceAlert("films"), status.SourceOverlapAlert("films"), status.SourceAlert("gone"), status.SourceOverlapAlert("gone")} {
 		b.status.Reconcile(src, true, "test")
 	}

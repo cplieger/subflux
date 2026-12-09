@@ -49,6 +49,12 @@ var keyPrefixes = [...]struct {
 // Root is the movie itself, or the series an episode belongs to.
 func (k Key) Root() RootKey { return k.root }
 
+// Scheme is the scheme whose id names the root.
+func (r RootKey) Scheme() Scheme { return r.scheme }
+
+// ID is the root's id in its Scheme.
+func (r RootKey) ID() uint64 { return r.id }
+
 // Bytes is kind, scheme and the id as a big-endian uint64: ten bytes, so a
 // prefix scan over one root never reaches another (tmdb-12 against tmdb-120).
 func (r RootKey) Bytes() []byte {

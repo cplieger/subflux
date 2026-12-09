@@ -234,7 +234,7 @@ func TestAlertWords(t *testing.T) {
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
-				want := "src lists root 1 in another episode order, and its aired order cannot be read now: " + reason
+				want := "src lists root 1 in another episode order, and the episode list that places it cannot be read now: " + reason
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 				}

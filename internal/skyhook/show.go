@@ -8,12 +8,18 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// maxBody bounds one answer; a larger one is refused, never cut.
-const maxBody = 16 << 20
+const (
+	// maxBody bounds one answer; a larger one is refused, never cut.
+	maxBody = 16 << 20
+	// maxOrders bounds an answer's seasonTypes: TVDB has seven order types
+	// (thetvdb/v4-api docs/swagger.yml), and each one listed costs a fetch.
+	maxOrders = 16
+)
 
-// Show is the decoded subset of one answer.
+// Show is the decoded subset of one answer: an answer for the series asked,
+// listing its orders, with no episode when the order holds none.
 type Show struct {
-	Orders   []Order // the answer's seasonTypes
+	Orders   []Order // the answer's seasonTypes, at least one
 	Episodes []Episode
 }
 
@@ -39,18 +45,30 @@ type wireEpisode struct {
 	ID       uint64  `json:"tvdbId"`
 }
 
+// wireShow is an answer; SkyHook omits episodes for an order holding none.
 type wireShow struct {
 	SeasonTypes []struct {
 		Type string `json:"type"`
 		Name string `json:"name"`
 	} `json:"seasonTypes"`
 	Episodes []wireEpisode `json:"episodes"`
+	ID       uint64        `json:"tvdbId"`
 }
 
-func decode(body []byte) (Show, error) {
+// decode reads an answer for series tvdbID; one for another series, or
+// with no seasonTypes, as an error object or an empty body has, is refused.
+func decode(body []byte, tvdbID int) (Show, error) {
 	var w wireShow
 	if err := json.Unmarshal(body, &w); err != nil {
 		return Show{}, decodeError(err)
+	}
+	switch {
+	case w.ID != uint64(tvdbID): // #nosec G115 -- checkSegments holds tvdbID to 1 to 2^31-1
+		return Show{}, errtext.New("the answer is not for the series asked")
+	case len(w.SeasonTypes) == 0:
+		return Show{}, errtext.New("the answer lists no order")
+	case len(w.SeasonTypes) > maxOrders:
+		return Show{}, errtext.Errorf("the answer lists %d orders, over %d", len(w.SeasonTypes), maxOrders)
 	}
 	s := Show{Orders: make([]Order, len(w.SeasonTypes)), Episodes: make([]Episode, len(w.Episodes))}
 	for i, t := range w.SeasonTypes {

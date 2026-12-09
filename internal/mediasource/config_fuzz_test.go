@@ -46,7 +46,7 @@ func FuzzParseConfigs_paths(f *testing.F) {
 		if len(errs) > 0 {
 			return
 		}
-		set, err := mediasource.NewSet(arrKinds(&arrKind{}), cfgs, mediasource.Deps{}, sourcetest.OwnPlaces{})
+		set, err := mediasource.NewSet(arrKinds(&arrKind{}), cfgs, mediasource.Deps{}, sourcetest.TVDBPlaces())
 		if err != nil {
 			t.Fatal(err)
 		}

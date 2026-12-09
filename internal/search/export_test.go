@@ -49,7 +49,7 @@ type Ranked struct {
 func PickFor(ctx context.Context, e *Engine, w statedb.Work) ([]Picked, error) {
 	r, picks, err := e.toPick(ctx, w)
 	switch {
-	case errors.Is(err, errInstanceGone):
+	case errors.Is(err, errInstanceGone), errors.Is(err, errUnplaced):
 		return nil, nil
 	case err != nil || r == nil:
 		return nil, err

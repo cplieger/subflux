@@ -258,7 +258,7 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 		})
 		cfg := arrtest.Config(t, "Sonarr", "http://sonarr.test", "")
 		cfg.ID = srcA
-		set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.DiscardHandler)}, sourcetest.OwnPlaces{})
+		set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +322,7 @@ func TestRescanReplyPastDeadlineIsNotResent(t *testing.T) {
 		rt := &replyLost{next: srv.Client().Transport}
 		cfg := arrtest.Config(t, "Sonarr", "http://sonarr.test", "")
 		cfg.ID = srcA
-		set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: &http.Client{Transport: rt}, Logger: slog.New(slog.DiscardHandler)}, sourcetest.OwnPlaces{})
+		set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: &http.Client{Transport: rt}, Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 		if err != nil {
 			t.Fatal(err)
 		}

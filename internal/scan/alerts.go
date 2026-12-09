@@ -73,8 +73,8 @@ func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
 		return ue.Text.String()
 	}
-	if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); ok {
-		return errtext.Say("%s lists root %s in another episode order, and its aired order cannot be read now: %w", id, ae.Root.Shown(), ae.Err).String()
+	if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
+		return errtext.Say("%s lists root %s in another episode order, and the episode list that places it cannot be read now: %w", id, ae.Root.Shown(), ae.Err).String()
 	}
 	var words string
 	switch se.Cause {

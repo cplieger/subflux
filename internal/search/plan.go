@@ -47,6 +47,9 @@ type run struct {
 	query   provider.Query
 	fps     float64
 	cause   statedb.WorkCause
+	// mixed: the items name two roots, as a source correcting a series id
+	// between two reads leaves them.
+	mixed bool
 }
 
 // runItem is one item of the instance.
@@ -129,10 +132,15 @@ func (e *Engine) picks(r *run, offers []*offer) []pick {
 // holds, or one with no item left: the run acknowledges its row.
 var errInstanceGone = errtext.New("search: instance gone")
 
+// errUnplaced is plan's answer for an instance its items cannot place now
+// (run.unplaced): the run acknowledges its row.
+var errUnplaced = errtext.New("search: instance unplaced")
+
 // plan reads the work row's instance and plans its run: errInstanceGone
-// when the instance is gone or has no item, nil when it plans nothing for
-// this cause. A store error or an unavailable root is returned, the run
-// then deferring or waiting (8.1).
+// when the instance is gone or has no item, errUnplaced when its items
+// cannot place it now, nil when it plans nothing for this cause. A store
+// error or an unavailable root is returned, the run then deferring or
+// waiting (8.1).
 func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	inst, found, err := e.deps.Store.Instance(ctx, w.Inst)
 	if err != nil {
@@ -145,10 +153,10 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if rerr := r.readItems(ctx, e); rerr != nil {
 		return nil, rerr
 	}
-	if len(r.items) == 0 {
-		return nil, errInstanceGone
+	if perr := r.planned(); perr != nil {
+		return nil, perr
 	}
-	if heldBack(w.Cause, r.items, false) {
+	if r.heldBack(false) {
 		return nil, nil
 	}
 	video, err := e.deps.Writer.OpenVideo(ctx, inst.ID)
@@ -164,7 +172,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	if heldBack(w.Cause, r.items, inv.Unwritable) {
+	if r.heldBack(inv.Unwritable) {
 		return nil, nil
 	}
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
@@ -184,9 +192,10 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 }
 
 // readSeries reads, for an episode, what 8.11's steps check names against:
-// the bound reading of the instance's root under its owning source, the
-// root's order and its items as the source lists them. A reading's store
-// error fails the run.
+// the bound reading of the instance's root under its owning source, none
+// when it reads another series than the items' keys name, the root's order
+// and its items as the source lists them. A reading's store error fails
+// the run.
 func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	if r.root.Native.Kind != media.Episode {
 		return nil
@@ -195,11 +204,11 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	if err != nil {
 		return errtext.Errorf("search: read the series evidence of instance %d: %w", r.inst.ID, err)
 	}
+	root := r.items[0].key.Root()
 	ser := episodematch.Series{Order: r.root.Order}
-	if found {
+	if found && ev.Catalogue.Scheme == root.Scheme() && ev.Catalogue.ID == root.ID() {
 		ser.Reading = &ev
 	}
-	root := r.items[0].key.Root()
 	var cursor statedb.ListCursor
 	at := map[media.Key]int{}
 	for {
@@ -232,11 +241,27 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 // rootItemsPage is how many of a root's items one Items read takes.
 const rootItemsPage = 500
 
-// heldBack reports whether a run of cause plans nothing for the instance:
-// an automatic one while an item is excluded or the video's directory
-// refuses writes; a user's run ignores both.
-func heldBack(cause statedb.WorkCause, items []runItem, unwritable bool) bool {
-	return cause != statedb.Item && (unwritable || slices.ContainsFunc(items, func(it runItem) bool { return it.item.Excluded }))
+// planned is errInstanceGone for a run with no item left, errUnplaced for
+// one unplaced, else nil.
+func (r *run) planned() error {
+	switch {
+	case len(r.items) == 0:
+		return errInstanceGone
+	case r.unplaced():
+		return errUnplaced
+	}
+	return nil
+}
+
+// unplaced reports whether the stored file may no longer be its items'
+// keys': under a preserved root, or items naming two roots.
+func (r *run) unplaced() bool { return r.root.Outcome.Preserved || r.mixed }
+
+// heldBack reports whether an automatic run plans nothing for the
+// instance: while an item is excluded or the video's directory refuses
+// writes, which a user's run ignores.
+func (r *run) heldBack(unwritable bool) bool {
+	return r.cause != statedb.Item && (unwritable || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Excluded }))
 }
 
 // unopened is plan's answer to OpenVideo's error: an unavailable root is
@@ -296,18 +321,23 @@ func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 	return h
 }
 
-// readItems reads each item's facts; an item whose record went since the
-// instance was read is left out.
+// readItems reads each item's facts and the first one's root; an item
+// whose record went since the instance was read is left out.
 func (r *run) readItems(ctx context.Context, e *Engine) error {
 	for _, k := range r.inst.Items {
 		item, root, found, err := e.deps.Store.Item(ctx, k)
 		if err != nil {
 			return errtext.Errorf("search: read item %s: %w", errtext.Own(k.String()), err)
 		}
-		if found {
-			r.root = root
-			r.items = append(r.items, runItem{key: k, item: item})
+		if !found {
+			continue
 		}
+		if len(r.items) == 0 {
+			r.root = root
+		} else if root.Native != r.root.Native || root.External != r.root.External || k.Root() != r.items[0].key.Root() {
+			r.mixed = true
+		}
+		r.items = append(r.items, runItem{key: k, item: item})
 	}
 	return nil
 }

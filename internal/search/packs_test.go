@@ -195,7 +195,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 	sixDVD := series{
 		root: mediasource.Root{
 			Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Six",
-			External: media.ExternalIDs{TVDB: 74}, Year: 2020, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"},
+			External: media.ExternalIDs{TVDB: 74}, Year: 2020, Order: mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
 			Scheme: media.TVDB,
 		},
 		name: "Six", season: 1, titles: greek, own: []int{2, 3, 1, 4, 5, 6}, other: []int{2, 3, 1, 4, 5, 6},

@@ -39,6 +39,7 @@ var subfluxCodes = map[string]struct {
 	"variant_unserved":       {http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."},
 	"candidate_unknown":      {http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."},
 	"search_capacity":        {http.StatusTooManyRequests, "Retry after the Retry-After delay; too many candidate searches are held."},
+	"order_unavailable":      {http.StatusServiceUnavailable, "Retry after the next scan, once the source's alert no longer names this series: the episode list that places it cannot be read now."},
 	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources."},
 	"source_ambiguous":       {http.StatusConflict, "Name one of the sources fields lists in the source query parameter."},
 	"source_failed":          {http.StatusBadGateway, "Check the source's URL and API key; reason names the cause."},

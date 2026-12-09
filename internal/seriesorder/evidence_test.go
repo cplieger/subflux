@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -15,7 +16,7 @@ func reading(fetched time.Time, title string) mediasource.SeriesEvidence {
 		Catalogue: mediasource.Catalogue{
 			Fetched:  fetched,
 			Episodes: []mediasource.CatalogueEpisode{{AirDate: "2002-09-20", ID: 1, Season: 1, Episode: 1}},
-			TVDB:     4242,
+			Scheme:   media.TVDB, ID: 4242,
 		},
 		Titles: []mediasource.TitleSet{{Language: english, Found: true, Titles: []mediasource.EpisodeTitle{{Title: title, ID: 1}}}},
 	}

@@ -1,6 +1,7 @@
 package mediasource_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,13 +22,17 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// fakeJoin records each query and answers through answer, else each
-// listed episode at its own place.
+// fakeJoin is a catalogue of scheme of, TVDB when None, recording each
+// query and answering through answer, else each listed episode at its own
+// place.
 type fakeJoin struct {
 	answer  func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error)
 	queries []mediasource.JoinQuery
 	mu      sync.Mutex
+	of      media.Scheme
 }
+
+func (j *fakeJoin) Scheme() media.Scheme { return cmp.Or(j.of, media.TVDB) }
 
 func (j *fakeJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 	j.mu.Lock()
@@ -35,7 +40,7 @@ func (j *fakeJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediaso
 	answer := j.answer
 	j.mu.Unlock()
 	if answer == nil {
-		return sourcetest.OwnPlaces{}.Join(ctx, q)
+		return sourcetest.OwnPlaces{Of: j.Scheme()}.Join(ctx, q)
 	}
 	return answer(q)
 }
@@ -46,12 +51,13 @@ func (j *fakeJoin) seen() []mediasource.JoinQuery {
 	return slices.Clone(j.queries)
 }
 
-var errListedOtherwise = fmt.Errorf("%w: 2 episodes are listed otherwise than SkyHook lists them", mediasource.ErrAiredOrderUnavailable)
+var errListedOtherwise = fmt.Errorf("%w: 2 episodes are listed otherwise than SkyHook lists them", mediasource.ErrOrderUnavailable)
 
-var dvd = mediasource.Order{ID: "dvd", Label: "DVD Order"}
+var dvd = mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}
 
-// fakeSet is a Set of one Fake source per id, every one over f.
-func fakeSet(t *testing.T, f *sourcetest.Fake, j mediasource.OrderJoin, ids ...media.SourceID) *mediasource.Set {
+// fakeSet is a Set of one Fake source per id, every one over f, with j
+// its one catalogue, or none when j is nil.
+func fakeSet(t *testing.T, f *sourcetest.Fake, j *fakeJoin, ids ...media.SourceID) *mediasource.Set {
 	t.Helper()
 	if len(ids) == 0 {
 		ids = []media.SourceID{"src"}
@@ -60,7 +66,11 @@ func fakeSet(t *testing.T, f *sourcetest.Fake, j mediasource.OrderJoin, ids ...m
 	for i, id := range ids {
 		cfgs[i] = mediasource.Config{ID: id, Type: "fake", Index: i}
 	}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}, cfgs, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, j)
+	var cats []mediasource.OrderCatalogue
+	if j != nil {
+		cats = append(cats, j)
+	}
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}, cfgs, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, cats)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +123,7 @@ func TestSetKeysAired(t *testing.T) {
 	l.Put(show("got", 121361, mediasource.Order{ID: "official", KeyOrder: true}, aired))
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 		if q.Order.KeyOrder {
-			return sourcetest.OwnPlaces{}.Join(t.Context(), q)
+			return sourcetest.OwnPlaces{Of: media.TVDB}.Join(t.Context(), q)
 		}
 		return []mediasource.Joined{{Season: 1, Episode: 11, Absolute: 1, OK: true}}, nil, nil
 	}}
@@ -134,54 +144,39 @@ func TestSetKeysAired(t *testing.T) {
 	}
 }
 
-func TestSetJoinUnavailableUnread(t *testing.T) {
+func TestSetJoinUnavailablePreserved(t *testing.T) {
 	var l sourcetest.Library
 	for i := range 5 {
 		l.Put(show(fmt.Sprint("r", i), uint64(100+i), dvd, episode("1", 1, 1)))
 	}
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
-		if q.TVDB < 104 {
+		if q.ID < 104 {
 			return nil, nil, errListedOtherwise
 		}
-		return sourcetest.OwnPlaces{}.Join(t.Context(), q)
+		return sourcetest.OwnPlaces{Of: media.TVDB}.Join(t.Context(), q)
 	}}
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), j)
-	var w walkLog
-	var reports []*mediasource.SourceError
-	err := set.Items(t.Context(), "src", allKinds, w.yield, mediasource.Unread{Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
-		reports = append(reports, se)
-		return w.report(ref, se)
-	}})
-	if err != nil || joined(w.unread) != "r0,r1,r2,r3" || joined(w.yielded) != "r4" {
-		t.Fatalf("Items = %v, unread %s, yielded %s; want four unread and r4 yielded", err, joined(w.unread), joined(w.yielded))
+	_, roots, w, err := itemsOf(t, set, "src")
+	if err != nil || len(w.unread) != 0 || joined(w.yielded) != "r0,r1,r2,r3,r4" {
+		t.Fatalf("Items = %v, unread %s, yielded %s; want all five yielded", err, joined(w.unread), joined(w.yielded))
 	}
-	for _, se := range reports {
-		if se.Cause != mediasource.Unreachable || !errors.Is(se, mediasource.ErrAiredOrderUnavailable) || !strings.Contains(se.Error(), "the aired order of root ? cannot be read") || strings.Contains(se.Error(), "Show") {
-			t.Errorf("unread report %v, want Unreachable naming the root, not the series' title, and wrapping ErrAiredOrderUnavailable", se)
+	for i := range 4 {
+		r := roots[mediasource.NativeID(fmt.Sprint("r", i))]
+		wantPreserved(t, &r)
+		if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](r.Outcome.Cause); !ok || ae.Root != r.Native.ID || ae.Err.Error() != errListedOtherwise.Error() {
+			t.Errorf("cause %v, want an OrderUnavailableError with the root and the join's reason", r.Outcome.Cause)
 		}
-		if ae, ok := errors.AsType[*mediasource.AiredOrderError](se); !ok || !strings.HasPrefix(string(ae.Root), "r") || ae.Err.Error() != errListedOtherwise.Error() {
-			t.Errorf("unread report %v, want an AiredOrderError with the root and the join's reason", se)
+		if text := r.Outcome.Cause.Error(); !strings.Contains(text, "the episode order of root ? cannot be read now") || strings.Contains(text, "Show") {
+			t.Errorf("cause %q, want it naming the root by its shown id, never the series' title", text)
 		}
 	}
-	_, _, found, err := set.Root(t.Context(), "src", series("r0"))
-	if found || !errors.Is(err, mediasource.ErrAiredOrderUnavailable) || causeOf(t, err) != mediasource.Unreachable {
-		t.Errorf("Root = %v, %v; want no root and the unavailable error", found, err)
+	r4 := roots["r4"]
+	wantRead(t, &r4)
+	r, _, found, err := set.Root(t.Context(), "src", series("r0"))
+	if err != nil || !found {
+		t.Fatalf("Root = %v, %v; want the root, preserved", found, err)
 	}
-
-	t.Run("the unread root past the keep list's bound fails the call", func(t *testing.T) {
-		var many sourcetest.Library
-		for i := range 34 {
-			many.Put(show(fmt.Sprint("m", i), uint64(200+i), dvd, episode("1", 1, 1)))
-		}
-		set := fakeSet(t, sourcetest.NewFake(&many, allCaps), &fakeJoin{answer: func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
-			return nil, nil, errListedOtherwise
-		}})
-		var w walkLog
-		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
-		if !errors.Is(err, mediasource.ErrAiredOrderUnavailable) || len(w.unread) != 32 {
-			t.Errorf("Items = %v after %d unread, want the 33rd's error after 32", err, len(w.unread))
-		}
-	})
+	wantPreserved(t, &r)
 }
 
 func TestSetCarriesJoinEvidence(t *testing.T) {
@@ -193,7 +188,7 @@ func TestSetCarriesJoinEvidence(t *testing.T) {
 	l.Put(movie)
 	want := evidence(t, 78874, time.Now())
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
-		joined, _, err := sourcetest.OwnPlaces{}.Join(t.Context(), q)
+		joined, _, err := sourcetest.OwnPlaces{Of: media.TVDB}.Join(t.Context(), q)
 		return joined, &want, err
 	}}
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), j)
@@ -201,13 +196,13 @@ func TestSetCarriesJoinEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := roots["ff"].Evidence; got == nil || got.Bound.Catalogue.TVDB != 78874 {
+	if got := roots["ff"].Evidence; got == nil || got.Bound.Catalogue.ID != 78874 {
 		t.Errorf("the joined root carries %v, want the join's evidence", got)
 	}
 	if roots["untagged"].Evidence != nil || roots["m"].Evidence != nil {
 		t.Error("a root that joins nothing carries evidence")
 	}
-	if q := j.seen(); len(q) != 1 || q[0].TVDB != 78874 {
+	if q := j.seen(); len(q) != 1 || q[0].ID != 78874 {
 		t.Errorf("joined %d roots, want Firefly alone", len(q))
 	}
 }
@@ -248,7 +243,7 @@ func TestSetJoinQueryNamesSource(t *testing.T) {
 		t.Fatalf("queries %+v, want one per source", q)
 	}
 	want := []mediasource.Listed{{AirDate: "2002-12-20", Title: "Serenity", Season: 1, Episode: 1, Absolute: 7}, {AirDate: "2002-09-20", Title: "The Train Job", Season: 1, Episode: 2}}
-	if got := q[0]; got.Root != series("ff") || got.TVDB != 78874 || got.Order != dvd || got.Language != fr || !slices.Equal(got.Episodes, want) {
+	if got := q[0]; got.Root != series("ff") || got.ID != 78874 || got.Order != dvd || got.Language != fr || !slices.Equal(got.Episodes, want) {
 		t.Errorf("query %+v, want the root, its series, order, language and episodes in the source's order", got)
 	}
 }
@@ -296,25 +291,37 @@ func TestSetJoinCancelled(t *testing.T) {
 	}
 }
 
-func TestNewSetRefusesNilOrders(t *testing.T) {
+func TestNewSetRefusesBadCatalogues(t *testing.T) {
 	f := sourcetest.NewFake(&sourcetest.Library{}, allCaps)
 	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}
 	cfgs := []mediasource.Config{{ID: "src", Type: "fake"}}
-	for name, j := range map[string]mediasource.OrderJoin{"nil": nil, "typed nil": (*fakeJoin)(nil)} {
-		if set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, j); err == nil || set != nil {
-			t.Errorf("NewSet with a %s OrderJoin = %v, %v; want a refusal", name, set, err)
+	refused := map[string][]mediasource.OrderCatalogue{
+		"a nil catalogue":        {nil},
+		"a typed nil catalogue":  {(*fakeJoin)(nil)},
+		"two of one scheme":      {&fakeJoin{of: media.TMDB}, &fakeJoin{}, &fakeJoin{of: media.TMDB}},
+		"one of no scheme":       {sourcetest.OwnPlaces{}},
+		"one of an unknown kind": {sourcetest.OwnPlaces{Of: media.IMDb + 1}},
+	}
+	for name, cats := range refused {
+		if set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, cats); err == nil || set != nil {
+			t.Errorf("NewSet with %s = %v, %v; want a refusal", name, set, err)
 		}
 	}
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{}, nil)
+	if err != nil {
+		t.Fatalf("NewSet with no catalogue = %v; want a Set", err)
+	}
+	set.Close()
 }
 
-// TestMediaServerDepsHoldNoJoin: Deps, which every adapter's and media
-// server's New receives, carries no OrderJoin.
-func TestMediaServerDepsHoldNoJoin(t *testing.T) {
-	join := reflect.TypeFor[mediasource.OrderJoin]()
+// TestMediaServerDepsHoldNoCatalogue: Deps, which every adapter's and
+// media server's New receives, carries no OrderCatalogue.
+func TestMediaServerDepsHoldNoCatalogue(t *testing.T) {
+	join := reflect.TypeFor[mediasource.OrderCatalogue]()
 	deps := reflect.TypeFor[mediasource.Deps]()
 	for f := range deps.Fields() {
 		if f.Type.Implements(join) || f.Type == join {
-			t.Errorf("Deps.%s can carry an OrderJoin", f.Name)
+			t.Errorf("Deps.%s can carry an OrderCatalogue", f.Name)
 		}
 	}
 }
@@ -324,10 +331,10 @@ func evidence(t *testing.T, tvdb uint64, fetched time.Time) mediasource.RootEvid
 	t.Helper()
 	ev := mediasource.RootEvidence{Bound: mediasource.SeriesEvidence{
 		Catalogue: mediasource.Catalogue{
-			Fetched:  fetched.UTC().Round(0),
-			TVDB:     tvdb,
+			Fetched: fetched.UTC().Round(0),
+			Scheme:  media.TVDB, ID: tvdb,
 			Episodes: []mediasource.CatalogueEpisode{{AirDate: "2002-12-20", ID: 297989, Season: 1, Episode: 11, Absolute: 1}},
-			Orders:   []mediasource.CatalogueOrder{{Type: "dvd", Name: "DVD Order", Places: []mediasource.Place{{Season: 1, Episode: 1, Listed: true}}}},
+			Orders:   []mediasource.CatalogueOrder{{ID: "dvd", Label: "DVD Order", Places: []mediasource.Place{{Season: 1, Episode: 1, Listed: true}}}},
 		},
 		Titles: []mediasource.TitleSet{{Language: "eng", Found: true, Titles: []mediasource.EpisodeTitle{{Title: "Serenity", ID: 297989}}}},
 	}}
@@ -421,16 +428,16 @@ func TestSetStaleDisagreementRetiresNothing(t *testing.T) {
 		return nil, nil, errListedOtherwise
 	}
 	j.mu.Unlock()
-	if keep := wholePass(t, s, set, "src"); len(keep) != 1 || keep[0] != series("ff") {
-		t.Fatalf("the pass kept %v, want the unread root", keep)
+	if keep := wholePass(t, s, set, "src"); len(keep) != 0 {
+		t.Fatalf("the pass kept %v, want the root preserved, not unread", keep)
 	}
 	row, found, err = s.ItemRow(t.Context(), k)
 	if err != nil || !found || len(row.Coverage) == 0 || !slices.ContainsFunc(row.Coverage, func(c statedb.CoverageRow) bool { return c.Locked }) {
-		t.Errorf("after the unread pass ItemRow = %v %v, coverage %+v; want the record, its coverage and its lock", found, err, row.Coverage)
+		t.Errorf("after the preserved pass ItemRow = %v %v, coverage %+v; want the record, its coverage and its lock", found, err, row.Coverage)
 	}
-	_, _, found, err = set.Root(t.Context(), "src", series("ff"))
-	if found || !errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
-		t.Errorf("a batch's Root = %v, %v; want the unavailable error and no root", found, err)
+	r, _, found, err := set.Root(t.Context(), "src", series("ff"))
+	if err != nil || !found || !r.Outcome.Preserved {
+		t.Errorf("a batch's Root = %v, %v, outcome %+v; want the root, preserved", found, err, r.Outcome)
 	}
 }
 
@@ -444,7 +451,7 @@ func TestSetEvidenceWrittenWithKeys(t *testing.T) {
 	j := &fakeJoin{answer: func(q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if unavailable[q.TVDB] {
+		if unavailable[q.ID] {
 			return nil, nil, errListedOtherwise
 		}
 		ev := r1
@@ -473,10 +480,10 @@ func TestSetEvidenceWrittenWithKeys(t *testing.T) {
 	mu.Unlock()
 	wholePass(t, s, set, "src")
 	if got, found := stored("ff"); !found || !got.Bound.Catalogue.Fetched.Equal(r1.Bound.Catalogue.Fetched) {
-		t.Errorf("an unread pass left %+v %v, want R1", got, found)
+		t.Errorf("a preserved pass left %+v %v, want R1", got, found)
 	}
 	if _, found, err := s.ItemRow(t.Context(), episodeKey(t, 78874, 1, 11)); err != nil || !found {
-		t.Errorf("an unread pass dropped the stored key: %v %v", found, err)
+		t.Errorf("a preserved pass dropped the stored key: %v %v", found, err)
 	}
 	if _, found := stored("new"); found {
 		t.Error("a root whose first join failed has evidence")

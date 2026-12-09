@@ -1,7 +1,8 @@
-// Package seriesorder joins a source's episode list to TVDB's aired order
-// through SkyHook's lists of the same series, and keeps the lifecycle of each
-// root's SkyHook evidence, the readings its keys come from, which statedb
-// stores with the root record.
+// Package seriesorder is TVDB's order catalogue: it joins a source's
+// episode list to TVDB's aired order, the key order, through SkyHook's lists
+// of the same series, and keeps the lifecycle of each root's SkyHook
+// evidence, the readings its keys come from, which statedb stores with the
+// root record.
 package seriesorder
 
 import (
@@ -64,15 +65,19 @@ func newService(sky shows, store Store, log *slog.Logger) *Service {
 	return &Service{sky: sky, store: store, log: log, roots: map[rootID]*rootState{}}
 }
 
+// Scheme is TVDB, the scheme SkyHook's readings number.
+func (*Service) Scheme() media.Scheme { return media.TVDB }
+
 // Join answers one Joined per listed episode of q, in order, from the newest
-// reading q's list agrees with, and the evidence the root carries after it,
-// fetching first when dueFetch says to; it writes nothing. Under another
-// order than aired, a list that agrees with no reading is an error wrapping
-// mediasource.ErrAiredOrderUnavailable, with no evidence, as is ctx's
-// deadline passing in the root's read under any order. A store failure is
-// the store's error and a cancelled ctx its error; SkyHook is asked within
-// joinBudget, and a passed deadline, ctx's or the budget's, is a failed fetch.
-func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderJoin passes the query by value
+// reading q's list agrees with, and the root's evidence after it, fetching
+// first when dueFetch says to; it writes nothing. Under another order than
+// aired, a series SkyHook lacks with no kept reading agreeing, or a newest
+// reading without q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a
+// list agreeing with no reading wraps ErrOrderUnavailable, as does ctx's
+// deadline passing in the root's read; neither carries evidence. A store
+// failure or cancelled ctx is its own error; a deadline passing while
+// SkyHook is asked is a failed fetch.
+func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
 	l := newListing(&q)
 	kept, err := s.kept(ctx, &q)
 	switch {
@@ -102,13 +107,10 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 	if budgetPassed {
 		s.markHung(time.Now())
 	}
-	switch {
-	case err == nil, errors.Is(err, errHung):
-	case budgetPassed:
-		err = errtext.Errorf("%w: %w", errHung, err)
-	default:
-		err = errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer: %w; it is asked again at the next pass", err)
+	if errors.Is(err, errNoSeries) && !q.Order.KeyOrder && !l.agreesWithAny(kept) {
+		return nil, nil, s.noSeries(&l, kept, err)
 	}
+	err = fetchFailure(err, budgetPassed)
 	switch {
 	case !due:
 		return s.choose(&l, kept, false, nil)
@@ -117,13 +119,34 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 			if !st.fetchWarned {
 				st.fetchWarned = true
 				s.log.Warn("no new SkyHook reading for a series",
-					"source", q.Source, "root", q.Root.ID, "series", q.TVDB, "err", errtext.Line(err))
+					"source", q.Source, "root", q.Root.ID, "series", q.ID, "err", errtext.Line(err))
 			}
 		})
 		return s.choose(&l, kept, false, err)
 	}
 	s.with(idOf(&q), func(st *rootState) { st.fetchWarned = false })
 	return s.choose(&l, append(slices.Clone(kept), r), true, nil)
+}
+
+// fetchFailure is a failed fetch's error in the words its reason shows.
+func fetchFailure(err error, budgetPassed bool) error {
+	switch {
+	case err == nil, errors.Is(err, errHung), errors.Is(err, errNoSeries):
+		return err
+	case budgetPassed:
+		return errtext.Errorf("%w: %w", errHung, err)
+	}
+	return errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer: %w; it is asked again at the next pass", err)
+}
+
+// noSeries is the unknown error of a root in another order whose series
+// SkyHook answered 404 for and whose list agrees with no kept reading, held
+// as a list fact so the next pass asks again only when the list changes or
+// the age passes.
+func (s *Service) noSeries(l *listing, kept []mediasource.SeriesEvidence, err error) error {
+	s.with(idOf(l.q), func(st *rootState) { st.fact = &listFact{at: time.Now(), hash: l.hash, unknown: true} })
+	s.prune(idOf(l.q), kept)
+	return s.unknown(l, errtext.Say("%w", err))
 }
 
 // refresh is a new reading of q's series with its title languages after the
@@ -160,7 +183,7 @@ func (s *Service) markHung(now time.Time) {
 // series, left by a corrected series id, counts as none.
 func (s *Service) kept(ctx context.Context, q *mediasource.JoinQuery) ([]mediasource.SeriesEvidence, error) {
 	ev, found, err := s.store.RootEvidence(ctx, q.Source, q.Root)
-	if err != nil || !found || ev.Bound.Catalogue.TVDB != q.TVDB {
+	if err != nil || !found || ev.Bound.Catalogue.Scheme != media.TVDB || ev.Bound.Catalogue.ID != q.ID {
 		return nil, err
 	}
 	kept := []mediasource.SeriesEvidence{ev.Bound}

@@ -346,7 +346,7 @@ func TestSubscriberNeverBlocksTheSet(t *testing.T) {
 func TestLabelNamesIDAndDisplay(t *testing.T) {
 	k := scriptKind("script", &script{caps: allCaps})
 	k.Display = "Script"
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{k}, []mediasource.Config{{ID: "tv-4k", Type: "script"}}, mediasource.Deps{}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{k}, []mediasource.Config{{ID: "tv-4k", Type: "script"}}, mediasource.Deps{}, sourcetest.TVDBPlaces())
 	if err != nil {
 		t.Fatal(err)
 	}

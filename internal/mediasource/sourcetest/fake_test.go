@@ -314,7 +314,7 @@ func TestSameIDInTwoInstances(t *testing.T) {
 	put(b, media.Movie, "B film")
 	set, err := mediasource.NewSet(
 		[]mediasource.AdapterKind{sourcetest.FakeKind("fake-a", sourcetest.NewFake(a, caps)), sourcetest.FakeKind("fake-b", sourcetest.NewFake(b, caps))},
-		[]mediasource.Config{{ID: "a", Type: "fake-a"}, {ID: "b", Type: "fake-b"}}, mediasource.Deps{}, sourcetest.OwnPlaces{},
+		[]mediasource.Config{{ID: "a", Type: "fake-a"}, {ID: "b", Type: "fake-b"}}, mediasource.Deps{}, sourcetest.TVDBPlaces(),
 	)
 	if err != nil {
 		t.Fatal(err)

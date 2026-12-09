@@ -389,20 +389,39 @@ func (o *observation) expireOrphans() error {
 }
 
 // ownedOutside lists src's instances with an item recorded under a root of
-// a finished kind and none under a kept root.
+// a finished kind and none under a kept or preserved root.
 func (o *observation) ownedOutside(kept map[mediasource.NativeRef]bool, finished []media.Kind) ([]InstanceID, error) {
+	kept, err := o.withPreserved(kept)
+	if err != nil {
+		return nil, err
+	}
 	var ids []InstanceID
-	err := o.s.t.instances.Scan(o.r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
+	err = o.s.t.instances.Scan(o.r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
 		if v.Owner != o.src {
 			return true, nil
 		}
-		in, err := o.inFinished(v, kept, finished)
+		in, ierr := o.inFinished(v, kept, finished)
 		if in {
 			ids = append(ids, id)
 		}
-		return err == nil, err
+		return ierr == nil, ierr
 	})
 	return ids, err
+}
+
+// withPreserved is a copy of kept with every root of src marked preserved.
+func (o *observation) withPreserved(kept map[mediasource.NativeRef]bool) (map[mediasource.NativeRef]bool, error) {
+	out := make(map[mediasource.NativeRef]bool, len(kept))
+	for r := range kept {
+		out[r] = true
+	}
+	err := o.s.t.roots.Scan(o.r, bolttable.Range{Prefix: appendText(nil, string(o.src))}, func(rr rootRef, row *rootRow) (bool, error) {
+		if row.Preserved {
+			out[rr.Root] = true
+		}
+		return true, nil
+	})
+	return out, err
 }
 
 // inFinished reports whether v has an item under a root of a finished kind

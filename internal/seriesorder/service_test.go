@@ -96,6 +96,17 @@ func (f *fakeSky) get(tvdb int, lang, order string) skyhook.Show {
 	return cloneShow(f.answers[request{tvdb: tvdb, lang: lang, order: order}])
 }
 
+// drop forgets every answer of tvdb, so each of its requests answers 404.
+func (f *fakeSky) drop(tvdb int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for r := range f.answers {
+		if r.tvdb == tvdb {
+			delete(f.answers, r)
+		}
+	}
+}
+
 func (f *fakeSky) fail(tvdb int, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -305,12 +316,12 @@ func (r *rig) mustJoin(t *testing.T, q *mediasource.JoinQuery) ([]mediasource.Jo
 	return joined, ev
 }
 
-// unread is a join that must answer ErrAiredOrderUnavailable.
+// unread is a join that must answer ErrOrderUnavailable.
 func (r *rig) unread(t *testing.T, q *mediasource.JoinQuery) error {
 	t.Helper()
 	_, _, err := r.join(t, q)
-	if !errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
-		t.Fatalf("Join error %v, want one wrapping ErrAiredOrderUnavailable", err)
+	if !errors.Is(err, mediasource.ErrOrderUnavailable) {
+		t.Fatalf("Join error %v, want one wrapping ErrOrderUnavailable", err)
 	}
 	return err
 }
@@ -348,12 +359,12 @@ func query(src string, tvdb int, order mediasource.Order, lang language.Tag, eps
 		Root:     mediasource.NativeRef{ID: mediasource.NativeID(fmt.Sprint(tvdb)), Kind: media.Episode},
 		Language: lang,
 		Order:    order,
-		TVDB:     uint64(tvdb),
+		ID:       uint64(tvdb),
 	}
 }
 
 var (
-	dvdOrder    = mediasource.Order{ID: "dvd", Label: "DVD Order"}
+	dvdOrder    = mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}
 	airedSeries = mediasource.Order{ID: airedOrder, Label: "Aired Order", KeyOrder: true}
 )
 
@@ -429,7 +440,7 @@ func TestJoinStoreErrorIsTheStores(t *testing.T) {
 	q := dvdQuery(t, r.sky, "sonarr", firefly)
 	r.store.err = errors.New("statedb: root evidence: disk gone")
 	_, _, err := r.join(t, q)
-	if !errors.Is(err, r.store.err) || errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
+	if !errors.Is(err, r.store.err) || errors.Is(err, mediasource.ErrOrderUnavailable) {
 		t.Fatalf("Join error %v, want the store's", err)
 	}
 	if sent := r.sky.take(); len(sent) != 0 {
@@ -450,7 +461,7 @@ func TestJoinCancelledAnswersContextError(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		_, _, err := r.svc.Join(ctx, *q)
-		if !errors.Is(err, context.Canceled) || errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
+		if !errors.Is(err, context.Canceled) || errors.Is(err, mediasource.ErrOrderUnavailable) {
 			t.Fatalf("Join error %v, want context.Canceled", err)
 		}
 		if n := r.warns("did not answer"); n != 0 {
@@ -484,8 +495,8 @@ func TestJoinDeadlineInReadUnavailable(t *testing.T) {
 			ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 			defer cancel()
 			joined, ev, err := r.svc.Join(ctx, *q)
-			if !errors.Is(err, mediasource.ErrAiredOrderUnavailable) || joined != nil || ev != nil {
-				t.Fatalf("Join = %d episodes, evidence %v, error %v; want ErrAiredOrderUnavailable alone", len(joined), ev, err)
+			if !errors.Is(err, mediasource.ErrOrderUnavailable) || joined != nil || ev != nil {
+				t.Fatalf("Join = %d episodes, evidence %v, error %v; want ErrOrderUnavailable alone", len(joined), ev, err)
 			}
 			if !strings.Contains(err.Error(), "SkyHook (skyhook.sonarr.tv) was not asked") {
 				t.Errorf("error %q, want SkyHook named as not asked", err)
@@ -534,8 +545,8 @@ func TestEvidenceForAnotherSeriesCountsAsNone(t *testing.T) {
 	q := query("sonarr", firefly, airedSeries, language.Tag{}, []mediasource.Listed{{AirDate: "2002-09-20", Title: "Pilot", Season: 1, Episode: 1}})
 	r.store.observe(t, q, &mediasource.RootEvidence{Bound: reading(time.Now(), "Another series")})
 	_, ev := r.mustJoin(t, q)
-	if n := fetches(r.sky.take()); n != 1 || ev.Bound.Catalogue.TVDB != firefly || ev.Held != nil {
-		t.Errorf("%d fetches, evidence of %d; want one fetch and Firefly's reading alone", n, ev.Bound.Catalogue.TVDB)
+	if n := fetches(r.sky.take()); n != 1 || ev.Bound.Catalogue.ID != firefly || ev.Held != nil {
+		t.Errorf("%d fetches, evidence of %d; want one fetch and Firefly's reading alone", n, ev.Bound.Catalogue.ID)
 	}
 }
 

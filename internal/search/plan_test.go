@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -548,5 +549,62 @@ func TestUnopenedVideoLogsTheInstance(t *testing.T) {
 				return true
 			})
 		}
+	})
+}
+
+// preserve has the rig's Sonarr observe root preserved over items in one
+// whole pass, as a join its catalogue cannot answer now leaves it.
+func (r *rig) preserve(root mediasource.Root, items ...mediasource.Item) {
+	r.t.Helper()
+	ctx := r.t.Context()
+	pass, err := r.db.BeginPass(ctx, "sonarr", statedb.PassScope{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	root.Outcome = mediasource.Outcome{Preserved: true}
+	seen := make([]mediasource.Item, len(items))
+	for i := range items {
+		seen[i] = mediasource.Item{Native: items[i].Native}
+	}
+	if err := r.db.ObserveItems(ctx, "sonarr", pass, root, seen); err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := r.db.FinishPass(ctx, "sonarr", pass, true, statedb.PassEnd{}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestPreservedRootNotSearched(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p, inst, e, h := r.manual()
+		asked := p.calls()
+		r.preserve(show, ep1)
+		if _, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); !errors.Is(err, search.ErrOrderUnavailable) {
+			t.Errorf("Candidates under a preserved root = %v, want ErrOrderUnavailable", err)
+		}
+		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
+			t.Errorf("Download under a preserved root ended %+v, want Failed with order_unavailable", j)
+		}
+		k := keyOf(t, show, ep1)
+		if j := r.uploaded(e, inst, uploadOf(k, "a.srt", srtBytes)); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
+			t.Errorf("Upload under a preserved root ended %+v, want Failed with order_unavailable", j)
+		}
+		defer r.drain(e)()
+		if got := r.settled(r.searchNow(e, inst, nil).ID); got.Outcome != status.Failed || got.Cause.String() != "order_unavailable" {
+			t.Errorf("Search Now under a preserved root ended %+v, want Failed with order_unavailable", got)
+		}
+		// pick moves the clock an hour, past the handle's life: it runs last.
+		for _, cause := range []statedb.WorkCause{statedb.Scan, statedb.Import, statedb.Item} {
+			if got := r.pick(inst, cause); got != nil {
+				t.Errorf("cause %d planned %+v under a preserved root", cause, got)
+			}
+		}
+		if n := p.calls() - asked; n != 0 {
+			t.Errorf("an item under a preserved root was searched %d times", n)
+		}
+		if got := p.fetches(); len(got) != 0 {
+			t.Errorf("fetched %q under a preserved root", got)
+		}
+		r.wroteNothing(inst, k)
 	})
 }
