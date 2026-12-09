@@ -150,7 +150,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 	if memoed && (memo.set != nil || memo.until.IsZero() || time.Now().Before(memo.until)) {
 		return memo.set
 	}
-	show, found, err := s.sky.Show(ctx, int(q.ID), lang, airedOrder) // #nosec G115 -- a TVDB id is at most 2^53-1
+	show, found, err := s.sky.Show(ctx, showID(q.ID), lang, airedOrder)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil

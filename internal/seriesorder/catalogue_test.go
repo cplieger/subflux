@@ -148,3 +148,13 @@ func TestOrderTextNeverLogged(t *testing.T) {
 		t.Errorf("%d disagreement WARNs, want 1", n)
 	}
 }
+
+// An id above skyhook's 2^31-1 maps to 0, which Show refuses with nothing
+// sent, never to a truncated or negative id another series holds.
+func TestShowIDBounded(t *testing.T) {
+	for id, want := range map[uint64]int{1: 1, 1<<31 - 1: 1<<31 - 1, 1 << 31: 0, 1 << 32: 0, 1<<64 - 1: 0} {
+		if got := showID(id); got != want {
+			t.Errorf("showID(%d) = %d, want %d", id, got, want)
+		}
+	}
+}

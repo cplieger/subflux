@@ -3,6 +3,7 @@ package seriesorder
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -27,7 +28,7 @@ var errNoSeries = errtext.New("SkyHook (skyhook.sonarr.tv) lists no such series"
 // left out. Its other title languages are the caller's to complete. after
 // is the newest kept reading's Fetched, which the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
-	tvdb := int(q.ID) // #nosec G115 -- a TVDB id is at most 2^53-1; skyhook refuses any above 2^31-1
+	tvdb := showID(q.ID)
 	official, found, err := s.sky.Show(ctx, tvdb, english, airedOrder)
 	switch {
 	case err != nil:
@@ -56,6 +57,15 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 		return mediasource.SeriesEvidence{}, errtext.Errorf("skyhook: series %d: %w", tvdb, err)
 	}
 	return r, nil
+}
+
+// showID is id as skyhook.Show's tvdbID: 0, which Show refuses with nothing
+// sent, for an id above 2^31-1.
+func showID(id uint64) int {
+	if id > math.MaxInt32 {
+		return 0
+	}
+	return int(id)
 }
 
 func alternateOrder(t string) bool { return t != "" && t != airedOrder && t != absoluteOrder }
