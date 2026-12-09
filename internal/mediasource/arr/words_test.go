@@ -24,6 +24,7 @@ func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
 		"a status in a join":         {errors.Join(marker, status), "HTTP 500"},
 		"a cap":                      {&arrapi.ResponseTooLargeError{Path: "/MARKER", Limit: 1024}, "the answer is over its 1024-byte limit"},
 		"a decode":                   {&arrapi.DecodeError{Err: &json.SyntaxError{Offset: 7}, Path: "/api/v3/MARKER"}, "the answer does not decode: invalid JSON at byte 7"},
+		"a decode as arrapi says it": {&arrapi.DecodeError{Err: &json.SyntaxError{Offset: 0}, Path: "/api/v3/MARKER"}, "the answer does not decode: invalid JSON"},
 		"a decode with no cause":     {&arrapi.DecodeError{Path: "/api/v3/MARKER"}, "the answer does not decode"},
 		"a wrong app":                {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Version: "MARKER", Want: "Radarr"}, "the URL answers as another application, not Radarr"},
 		"a wrong app, odd want":      {&arrapi.UnsupportedAPIError{Reason: arrapi.ReasonWrongApp, App: "MARKER", Want: "MARKER"}, "the URL answers as another application"},
