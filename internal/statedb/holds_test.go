@@ -148,6 +148,9 @@ func TestHeldKeyIsInert(t *testing.T) {
 	if err := s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginDelete of a held key's file = %v, want ErrKeyHeld", err)
 	}
+	if err := s.MoveRecord(t.Context(), inst, managedName, "S01E01.en.moved.srt", Identity{}); !errors.Is(err, ErrKeyHeld) {
+		t.Errorf("MoveRecord of a held key's file = %v, want ErrKeyHeld", err)
+	}
 	if rows, err := s.NoResults(t.Context(), k1.Root(), 1); err != nil || len(rows) != 0 {
 		t.Errorf("NoResults served %d held rows (%v), which would stop the season's searches", len(rows), err)
 	}

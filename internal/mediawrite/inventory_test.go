@@ -471,13 +471,13 @@ func TestListRefusesSymlinkedName(t *testing.T) {
 }
 
 // A key held when its series loses its id keeps its file: List keeps a
-// record whose file is gone, and Retime and Delete refuse with
+// record whose file is gone or renamed, and Retime and Delete refuse with
 // ErrInvalidRef, answering not_found, writing nothing.
 func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	t.Parallel()
 	b := filepath.Join(t.TempDir(), "b")
 	dir := filepath.Join(b, "Show")
-	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv")}
+	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv"), filepath.Join(dir, "E03.mkv")}
 	for _, v := range videos {
 		writeFile(t, v, "video")
 	}
@@ -486,6 +486,10 @@ func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	kept := landRecord(t, store, insts[0], keys[0], filepath.Join(dir, "E01.en.srt"), srtOf("ours"))
 	gone := landRecord(t, store, insts[1], keys[1], filepath.Join(dir, "E02.en.srt"), srtOf("ours"))
 	if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
+		t.Fatal(err)
+	}
+	renamed := landRecord(t, store, insts[2], keys[2], filepath.Join(dir, "E03.en.srt"), srtOf("ours"))
+	if err := os.Rename(filepath.Join(dir, renamed.Name), filepath.Join(dir, "E03.zh.srt")); err != nil {
 		t.Fatal(err)
 	}
 	p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
@@ -508,6 +512,12 @@ func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	}
 	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
 		t.Errorf("records %q under a held key, want the gone file's kept", got)
+	}
+	if _, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{}); err != nil {
+		t.Errorf("List of a held key's renamed subtitle = %v, want nil", err)
+	}
+	if got := recordNames(t, store, insts[2]); !slices.Equal(got, []string{renamed.Name}) {
+		t.Errorf("records %q under a held key, want the renamed file's kept unmoved", got)
 	}
 	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
 	if err != nil {

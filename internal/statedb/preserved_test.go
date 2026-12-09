@@ -134,7 +134,7 @@ func TestPreservedBatchQueuesNothing(t *testing.T) {
 }
 
 // TestPreservedRootRefusesNewIntents: under a preserved root no Deliver,
-// Retime or Delete is admitted, writing nothing, while one admitted before
+// Retime, Delete or record move is admitted, writing nothing, while one admitted before
 // the mark still settles.
 func TestPreservedRootRefusesNewIntents(t *testing.T) {
 	s, _ := newLibrary(t, "sonarr")
@@ -148,6 +148,9 @@ func TestPreservedRootRefusesNewIntents(t *testing.T) {
 		"a delivery": func() error { return s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "a.en.srt", 3, k)) },
 		"a retime":   func() error { return s.BeginRetime(t.Context(), recordAt(inst, managedName, enTag, 3), nil) },
 		"a delete":   func() error { return s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}) },
+		"a record move": func() error {
+			return s.MoveRecord(t.Context(), inst, managedName, "S01E01.en.moved.srt", Identity{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before, pending := headRev(t, s), pendingCount(t, s)

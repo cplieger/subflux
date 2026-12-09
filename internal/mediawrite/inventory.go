@@ -499,7 +499,8 @@ func claim(stems []string, stem, name string) (mine, shared bool) {
 }
 
 // reconcile takes the path leases of both names of each move and of drop's
-// records, moves the records, then drops drop's.
+// records, moves the records, then drops drop's; a preserved root or held
+// key keeps every record unmoved.
 func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.InstanceID, moves []move, drop []*statedb.FileRecord) error {
 	if len(moves) == 0 && len(drop) == 0 {
 		return nil
@@ -518,7 +519,11 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 	}
 	defer unlock()
 	for _, m := range moves {
-		if err := w.store.MoveRecord(ctx, inst, m.from, m.to, m.at); err != nil {
+		err := w.store.MoveRecord(ctx, inst, m.from, m.to, m.at)
+		if kept(err) {
+			return nil
+		}
+		if err != nil {
 			return errtext.Errorf("mediawrite: follow the renamed subtitle of instance %d: %w", inst, err)
 		}
 		w.log.Info("mediawrite: a managed subtitle was renamed outside subflux; its record follows it", "instance", inst)
@@ -533,7 +538,7 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
 		err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256)
-		if errors.Is(err, ErrOrderUnavailable) || errors.Is(err, statedb.ErrKeyHeld) {
+		if kept(err) {
 			return nil
 		}
 		if err != nil {
@@ -545,6 +550,12 @@ func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop 
 		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", inst)
 	}
 	return nil
+}
+
+// kept is whether err refuses a record change because the instance's
+// records stay as they are: its root is preserved or its key held.
+func kept(err error) bool {
+	return errors.Is(err, ErrOrderUnavailable) || errors.Is(err, statedb.ErrKeyHeld)
 }
 
 // pendingNames are the names of inst a pending intent holds.
