@@ -50,7 +50,7 @@ func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocr
 	if len(cfg.Values) != len(e.Schema.Fields) {
 		return nil, errtext.Errorf("provider: %s config has %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
-	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg)))), cfg.Values)
+	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets), cfg.Values)
 	if err != nil {
 		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
 		return nil, errtext.Errorf("provider: %s: %s", errtext.Own(string(e.ID)), msg)

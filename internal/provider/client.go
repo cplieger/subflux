@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -64,11 +65,12 @@ type pinned struct {
 	id         ProviderID
 	ua         string
 	hosts      []string
+	secrets    []string
 	credential [32]byte
 	exception  bool
 }
 
-func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte) Client {
+func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string) Client {
 	t := ssrf.SafeTransport()
 	dial := t.DialContext
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -92,7 +94,7 @@ func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte)
 	}
 	return Client{
 		rt: &pinned{
-			base: t, hosts: slices.Clone(e.Hosts), ua: cmp.Or(e.UserAgent, userAgent()),
+			base: t, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, userAgent()),
 			exception: e.Exception, robots: robots, id: e.ID, credential: credential,
 		},
 		quirk:        e.Quirk,
@@ -108,6 +110,12 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 			_ = req.Body.Close()
 		}
 		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
+	}
+	if from := origin(req); from != host && p.carriesCredential(req) {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
 	}
 	ctx := req.Context()
 	req = req.Clone(ctx)
@@ -125,6 +133,30 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 		sent.Add(1)
 	}
 	return p.base.RoundTrip(req)
+}
+
+// origin is the host of the request that began req's redirect chain.
+func origin(req *http.Request) string {
+	for req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	return req.URL.Hostname()
+}
+
+// carriesCredential reports whether req sends a body, an Authorization or
+// Cookie header, or one of the entry's Secret values in any header.
+func (p *pinned) carriesCredential(req *http.Request) bool {
+	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
+		return true
+	}
+	for _, vs := range req.Header {
+		for _, v := range vs {
+			if slices.ContainsFunc(p.secrets, func(s string) bool { return strings.Contains(v, s) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // admitException is the host's robots.txt, then the call's request cap,

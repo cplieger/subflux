@@ -454,6 +454,33 @@ func TestLoginRefused(t *testing.T) {
 	})
 }
 
+// TestCredentialNotRedirected: a login the API host redirects to the link
+// host is refused there, so the link host gets neither the key nor the body.
+func TestCredentialNotRedirected(t *testing.T) {
+	for _, code := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				var leaked []string
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Host == apiHost {
+						http.Redirect(w, r, "https://"+linkHost+"/login", code)
+						return
+					}
+					b, _ := io.ReadAll(r.Body)
+					mu.Lock()
+					leaked = append(leaked, r.Header.Get("Api-Key")+" "+string(b))
+					mu.Unlock()
+				}), hosts...)
+				err := providertest.Build(t, opensubtitles.NewEntry(), values).(provider.Tester).Test(ctx)
+				if err == nil || len(leaked) != 0 {
+					t.Errorf("Test = %v and the link host got %q, want a failure and nothing sent there", err, leaked)
+				}
+			})
+		})
+	}
+}
+
 func isKind(err error, k provider.FailureKind) bool {
 	f, ok := errors.AsType[*provider.Failure](err)
 	return ok && f.Kind == k
