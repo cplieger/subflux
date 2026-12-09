@@ -337,8 +337,12 @@ func TestMediaRootsWithoutFolders(t *testing.T) {
 	if _, err := set.Probe(t.Context(), "unmapped"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/anime", "/films"}) {
+	got, unknown := set.MediaRoots(t.Context())
+	if !slices.Equal(got, []string{"/anime", "/films"}) {
 		t.Errorf("MediaRoots = %q, want [/anime /films]: an unmapped source listing no folders contributes none", got)
+	}
+	if len(unknown) != 0 {
+		t.Errorf("unknown %q, want none: a probe listing no folders answers that the source has none", unknown)
 	}
 }
 

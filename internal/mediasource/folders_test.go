@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
@@ -192,7 +193,7 @@ func (sw *switchable) setFolders(on bool) {
 }
 
 // MediaRoots lists in unknown each unmapped source whose folders it does
-// not know: mappings, a read answer and a source listing no folders are
+// not know; a mapped source and one whose read answered, even empty, are
 // known.
 func TestMediaRootsUnknown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -237,33 +238,52 @@ func TestMediaRootsUnknown(t *testing.T) {
 	})
 }
 
-// unknown is sorted and names only the sources whose read failed, beside
-// the roots the others answered.
+// unknown is sorted and names only the sources whose read failed or was
+// still running when the caller stopped waiting, beside the roots the
+// others answered. Each case runs many times: after the caller's deadline
+// a finished fill and the ended deadline are both ready, and a wrong pick
+// between them shows only on some runs.
 func TestMediaRootsUnknownAmongSources(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		hung := func(ctx context.Context) ([]string, error) {
+			<-ctx.Done()
+			return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+		}
 		kinds := []mediasource.AdapterKind{
 			scriptKind("down", &script{caps: allCaps, folders: failingFolders}),
+			scriptKind("hung", &script{caps: allCaps, folders: hung}),
 			scriptKind("ok", &script{caps: allCaps, folders: folders("/a/Movies")}),
 		}
 		for _, tc := range []struct {
 			name    string
 			cfgs    []mediasource.Config
+			wait    time.Duration // the caller's deadline; zero waits for every fill
 			roots   []string
 			unknown []media.SourceID
 		}{
-			{"two failing", []mediasource.Config{{ID: "b", Type: "down"}, {ID: "a", Type: "down"}}, nil, []media.SourceID{"a", "b"}},
-			{"one failing", []mediasource.Config{{ID: "ok", Type: "ok"}, {ID: "down", Type: "down"}}, []string{"/a/Movies"}, []media.SourceID{"down"}},
+			{"two failing", []mediasource.Config{{ID: "b", Type: "down"}, {ID: "a", Type: "down"}}, 0, nil, []media.SourceID{"a", "b"}},
+			{"one failing", []mediasource.Config{{ID: "ok", Type: "ok"}, {ID: "down", Type: "down"}}, 0, []string{"/a/Movies"}, []media.SourceID{"down"}},
+			{"hung before answered", []mediasource.Config{{ID: "a", Type: "hung"}, {ID: "b", Type: "ok"}}, time.Second, []string{"/a/Movies"}, []media.SourceID{"a"}},
+			{"two hung", []mediasource.Config{{ID: "b", Type: "hung"}, {ID: "a", Type: "hung"}}, time.Second, nil, []media.SourceID{"a", "b"}},
 		} {
-			log, _ := capture.New()
-			set, err := mediasource.NewSet(kinds, tc.cfgs, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
-			if err != nil {
-				t.Fatal(err)
+			for range 32 {
+				log, _ := capture.New()
+				set, err := mediasource.NewSet(kinds, tc.cfgs, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := t.Context(), context.CancelFunc(func() {})
+				if tc.wait > 0 {
+					ctx, cancel = context.WithTimeout(ctx, tc.wait)
+				}
+				roots, unknown := set.MediaRoots(ctx)
+				cancel()
+				set.Close()
+				if !slices.Equal(roots, tc.roots) || !slices.Equal(unknown, tc.unknown) {
+					t.Errorf("%s: roots %q, unknown %q, want %q and %q", tc.name, roots, unknown, tc.roots, tc.unknown)
+					break
+				}
 			}
-			roots, unknown := set.MediaRoots(t.Context())
-			if !slices.Equal(roots, tc.roots) || !slices.Equal(unknown, tc.unknown) {
-				t.Errorf("%s: roots %q, unknown %q, want %q and %q", tc.name, roots, unknown, tc.roots, tc.unknown)
-			}
-			set.Close()
 		}
 	})
 }

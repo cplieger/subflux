@@ -68,9 +68,10 @@ func (c *rootCache) load() ([]string, bool) {
 // no caller cancels, bounded by rootFoldersWait and ended by Close; each
 // caller waits for it at most until its own deadline. A closed Set starts
 // no fill; each later good probe declaring Folders refreshes the cache.
-// unknown lists, sorted, each unmapped source whose folders are unknown,
-// its fill failed, unfinished at ctx's end or never started, so a root
-// missing from roots may be theirs.
+// unknown lists, sorted, each unmapped source with no answer to give: its
+// fill failed, was unfinished at ctx's end or never started, so a root
+// missing from roots may be theirs. A mapped source, one whose probe lists
+// no Folders and one whose folders answered, even empty, are never in it.
 func (s *Set) MediaRoots(ctx context.Context) (roots []string, unknown []media.SourceID) {
 	var out []string
 	var waits []*source
@@ -123,12 +124,15 @@ func (s *Set) RootOrigins(path string) []string {
 }
 
 // waitRead waits for src's read to end, at most until ctx ends, and
-// answers what src then serves.
+// answers what src then serves; a read that ended is answered even when
+// ctx has ended too.
 func waitRead(ctx context.Context, src *source, fill chan struct{}) ([]string, bool) {
 	select {
 	case <-fill:
 	case <-ctx.Done():
-		return nil, false
+		if !closed(fill) {
+			return nil, false
+		}
 	}
 	return src.served()
 }
@@ -179,7 +183,8 @@ func (s *Set) rootsMoved(src *source, before []string, beforeOK bool) {
 }
 
 // lostFolders reports that src has no mappings and its last good probe
-// lists no folders, so its folders are unknown.
+// lists no folders, so MediaRoots answers no roots for it and does not
+// report it unknown.
 func lostFolders(src *source) bool {
 	snap := src.probe.snapshot()
 	return len(src.cfg.PathMappings) == 0 && snap.Probed && !snap.Probe.Capabilities.Folders
