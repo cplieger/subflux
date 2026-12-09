@@ -51,7 +51,7 @@ AnimeTosho finds an anime episode by its AniDB episode, read from [animap](https
 
 ## When an id changes or is shared
 
-subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When the id changes and the source still reports the same video files, they move to the new id. A replaced video file keeps the episode's locks and history but not the subtitles subflux wrote for the old file.
+subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When the id changes and the source still reports the same video files, they move to the new id. A replaced video file keeps the episode's locks and history but not the subtitles subflux wrote for the old file. When the source renames a video file and the subtitles beside it, subflux keeps managing the subtitles it wrote under their new names.
 
 When two series, or two movies, of one source give the same id, subflux writes nothing for any of them and lists their episodes as unidentified until only one of them keeps the id. When a source lists two files for one episode or movie, subflux uses the same one of them on every scan and lists the other as unidentified.
 

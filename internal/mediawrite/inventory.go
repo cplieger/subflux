@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -50,11 +51,12 @@ type Inventory struct {
 type ListOptions struct{ UnmanagedExpect bool }
 
 // List reads the instance's video directory once under the instance lease
-// and reconciles it: a managed name whose file is gone or changed loses its
-// record and baseline, a changed file becoming the user's; a name with a
-// pending write is skipped. A managed file confirms by size and mtime, else
-// by its hash; one that cannot be read keeps its record and is listed with
-// the record's expectation. A directory that cannot be read or no longer
+// and reconciles it: a managed name whose file is gone moves its record and
+// baseline to an unrecorded name of the video holding the same bytes, else
+// loses them, as does one whose file changed, which becomes the user's; a
+// name with a pending write is skipped. A managed file confirms by size and
+// mtime, else by its hash; one that cannot be read keeps its record and is
+// listed with the record's expectation. A directory that cannot be read or no longer
 // holds the video answers an error and changes nothing.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	in, err := w.instance(ctx, inst)
@@ -76,8 +78,9 @@ func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 		return Inventory{}, err
 	}
 	defer l.dir.Close()
+	moves := l.follow(w)
 	inv, drop := l.inventory(w, opts)
-	if err := w.reconcile(ctx, b, inst, drop); err != nil {
+	if err := w.reconcile(ctx, b, inst, moves, drop); err != nil {
 		return Inventory{}, err
 	}
 	if info, err := w.fs.DirStat(l.dir); err == nil {
@@ -137,6 +140,72 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 		l.records[recs[i].Name] = &recs[i]
 	}
 	return l, nil
+}
+
+// move is a record whose file the app renamed: the entry to holds its
+// bytes, with identity at.
+type move struct {
+	from, to string
+	at       statedb.Identity
+}
+
+// follow points each record whose name is gone from the directory at the
+// unrecorded entry the video owns with the record's size and hash, since
+// the app renames a subtitle in its own grammar, not subflux's. With a
+// write pending the store refuses a move, so such a record is kept as a
+// pending name is until a later listing.
+func (l *listing) follow(w *Writer) []move {
+	present := make(map[string]bool, len(l.entries))
+	for _, e := range l.entries {
+		present[e.Name()] = true
+	}
+	var gone []string
+	for name := range l.records {
+		if !present[name] && !l.pending[name] {
+			gone = append(gone, name)
+		}
+	}
+	slices.Sort(gone)
+	moves := make([]move, 0, len(gone))
+	for _, from := range gone {
+		rec := l.records[from]
+		to, at, ok := l.match(w, rec)
+		switch {
+		case !ok:
+			continue
+		case len(l.pending) > 0:
+			l.pending[from] = true
+			continue
+		}
+		moved := *rec
+		moved.Name, moved.Identity = to, at
+		delete(l.records, from)
+		l.records[to] = &moved
+		moves = append(moves, move{from: from, to: to, at: at})
+	}
+	return moves
+}
+
+// match is the first unrecorded regular subtitle entry the video owns
+// whose size and hash equal rec's, with its identity.
+func (l *listing) match(w *Writer, rec *statedb.FileRecord) (string, statedb.Identity, bool) {
+	for _, e := range l.entries {
+		name := e.Name()
+		if l.records[name] != nil || l.pending[name] || !e.Type().IsRegular() || !subtitleext.OnDisk(name) {
+			continue
+		}
+		if mine, _ := claim(l.stems, l.stem, name); !mine {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.Size() != rec.Identity.Size {
+			continue
+		}
+		if sum, err := l.hash(w, name, info); err == nil && sum == rec.Identity.SHA256 {
+			return name, statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sum}, true
+		}
+	}
+	return "", statedb.Identity{}, false
 }
 
 // inventory builds the instance's inventory and the records to drop.
@@ -370,13 +439,17 @@ func claim(stems []string, stem, name string) (mine, shared bool) {
 	return false, true
 }
 
-// reconcile takes the path leases of drop's records and drops them.
-func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
-	if len(drop) == 0 {
+// reconcile takes the path leases of both names of each move and of drop's
+// records, moves the records, then drops drop's.
+func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.InstanceID, moves []move, drop []*statedb.FileRecord) error {
+	if len(moves) == 0 && len(drop) == 0 {
 		return nil
 	}
 	dirRel := filepath.Dir(b.rel)
-	rels := make([]string, 0, len(drop))
+	rels := make([]string, 0, 2*len(moves)+len(drop))
+	for _, m := range moves {
+		rels = append(rels, filepath.Join(dirRel, m.from), filepath.Join(dirRel, m.to))
+	}
 	for _, rec := range drop {
 		rels = append(rels, filepath.Join(dirRel, rec.Name))
 	}
@@ -385,6 +458,12 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 		return err
 	}
 	defer unlock()
+	for _, m := range moves {
+		if err := w.store.MoveRecord(ctx, inst, m.from, m.to, m.at); err != nil {
+			return errtext.Errorf("mediawrite: follow the renamed subtitle of instance %d: %w", inst, err)
+		}
+		w.log.Info("mediawrite: a managed subtitle was renamed outside subflux; its record follows it", "instance", inst)
+	}
 	return w.dropRecords(ctx, inst, drop)
 }
 

@@ -220,10 +220,9 @@ func rekeyRows[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], prefix []by
 
 // renameFile moves the instance key's record names to p when the source
 // reports its file, by an equal Variant, at a new path no instance holds.
-// The managed files and baselines are renamed to the new video stem, as
-// the app renames the subtitles beside a video it renames; one the app
-// left under the old stem is then a record whose file is gone, which the
-// next inventory drops.
+// The managed files and baselines are renamed to the new video stem; the
+// next inventory moves a record the app renamed otherwise to the file
+// holding its bytes, and drops one the app left under the old stem.
 func (o *observation) renameFile(ref itemRef, key media.Key, p string) (bool, error) {
 	if ref.Variant == "" || p == "" {
 		return false, nil

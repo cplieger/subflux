@@ -585,3 +585,65 @@ func TestPreservedRootKeepsRecordsAndRefusesWrites(t *testing.T) {
 		t.Errorf("the kept file holds %q", got)
 	}
 }
+
+// When the app renames a video it rebuilds its subtitles' suffixes in its
+// own grammar: List moves each record and baseline to the file holding its
+// bytes, and drops the record of a file left under the old stem.
+func TestListFollowsRenamedSubtitles(t *testing.T) {
+	t.Parallel()
+	b := filepath.Join(t.TempDir(), "b")
+	dir := filepath.Join(b, "Show")
+	store := openStore(t)
+	pass := func(video string) {
+		t.Helper()
+		writeFile(t, video, "video")
+		item := episodes([]string{video})
+		item[0].Variant = "f1"
+		p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.ObserveItems(t.Context(), "sonarr", p, showRoot, item); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(filepath.Join(dir, "E01.mkv"))
+	row, found, err := store.ItemRow(t.Context(), episodeKey(t, 1))
+	if err != nil || !found || row.Inst == 0 {
+		t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
+	}
+	inst := row.Inst
+	landRecordAs(t, store, inst, episodeKey(t, 1), filepath.Join(dir, "E01.zh-CN.srt"), srtOf("region"), mustTag("zh-CN"))
+	landRecord(t, store, inst, episodeKey(t, 1), filepath.Join(dir, "E01.en.2.srt"), srtOf("second"))
+	landRecord(t, store, inst, episodeKey(t, 1), filepath.Join(dir, "E01.en.srt"), srtOf("left"))
+	for from, to := range map[string]string{"E01.mkv": "E02.mkv", "E01.zh-CN.srt": "E02.CN.zh.srt", "E01.en.2.srt": "E02.srt"} {
+		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(filepath.Join(dir, "E02.mkv"))
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+	run(t, w)
+
+	inv, err := w.List(t.Context(), inst, mediawrite.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"E02.CN.zh.srt", "E02.srt"}
+	if got := recordNames(t, store, inst); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("records %q, want %q", got, want)
+	}
+	for _, name := range want {
+		if _, found, err := store.Baseline(t.Context(), inst, name); err != nil || !found {
+			t.Errorf("Baseline(%s) = %v, %v; want it moved", name, found, err)
+		}
+	}
+	for _, f := range inv.Files {
+		if f.Name == "E02.CN.zh.srt" && (!f.Managed || f.Tag != mustTag("zh-CN")) {
+			t.Errorf("E02.CN.zh.srt listed managed %v as %v, want managed zh-CN", f.Managed, f.Tag)
+		}
+	}
+}

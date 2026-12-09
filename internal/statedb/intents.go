@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -172,6 +173,61 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, removed [32]byte) error {
 	row := intentRow{Op: uint8(Delete), SHA256: removed}
 	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, &row, nil)
+}
+
+// MoveRecord renames inst's record from and its baseline to the name to, in
+// one write, for the file the app moved there: at holds the moved file's
+// identity, whose size and hash must equal the record's. It refuses,
+// writing nothing, an unknown or pinned instance, a from with no record or
+// another identity, and a to that has a record.
+func (s *Store) MoveRecord(ctx context.Context, inst InstanceID, from, to string, at Identity) error {
+	src, dst := fileKey{Inst: inst, Name: from}, fileKey{Inst: inst, Name: to}
+	return s.write(ctx, "move record", s.db.Update, func(tx *bolttable.Tx) error {
+		row, err := s.movable(tx.Read(), src, dst, at)
+		if err != nil {
+			return err
+		}
+		base, based, err := s.t.baselines.Get(tx.Read(), src)
+		if err != nil {
+			return err
+		}
+		row.Identity.MtimeNs = at.MtimeNs
+		if _, err := s.t.files.Delete(tx, src); err != nil {
+			return err
+		}
+		if err := s.t.files.Put(tx, dst, &row); err != nil {
+			return err
+		}
+		if !based {
+			return nil
+		}
+		if _, err := s.t.baselines.Delete(tx, src); err != nil {
+			return err
+		}
+		return s.t.baselines.Put(tx, dst, &base)
+	})
+}
+
+// movable is src's record when MoveRecord may move it to dst.
+func (s *Store) movable(r *bolttable.ReadTx, src, dst fileKey, at Identity) (fileRow, error) {
+	if _, known, err := s.t.instances.Get(r, src.Inst); err != nil || !known {
+		return fileRow{}, cmp.Or(err, errtext.Errorf("statedb: move record: instance %d is unknown", src.Inst))
+	}
+	if err := s.checkUnpinned(r, src.Inst); err != nil {
+		return fileRow{}, err
+	}
+	row, found, err := s.t.files.Get(r, src)
+	switch {
+	case err != nil:
+		return fileRow{}, err
+	case !found || row.Identity.Size != at.Size || [32]byte(row.Identity.SHA256) != at.SHA256:
+		return fileRow{}, errtext.Errorf("statedb: move record: instance %d has no record of the moved file", src.Inst)
+	}
+	_, taken, err := s.t.files.Get(r, dst)
+	if err != nil || taken {
+		return fileRow{}, cmp.Or(err, errtext.Errorf("statedb: move record: instance %d already records the new name", src.Inst))
+	}
+	return row, nil
 }
 
 // begin stores row as fk's intent after check, which reads under the same
