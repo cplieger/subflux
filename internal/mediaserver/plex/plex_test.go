@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/plexapi/v3"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"

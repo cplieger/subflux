@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -18,7 +18,7 @@ func TestSourceErrorUnwraps(t *testing.T) {
 		}
 	})
 	t.Run("httpclient.IsTransient sees a wrapped 503", func(t *testing.T) {
-		err := error(&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: &httpclient.StatusError{Code: 503}})
+		err := error(&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: httpclient.NewStatusError(503, 0)})
 		if !httpclient.IsTransient(err) {
 			t.Errorf("httpclient.IsTransient(%v) = false", err)
 		}

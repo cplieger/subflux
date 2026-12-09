@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/arrapi/v3/sonarr"
+	"github.com/cplieger/arrapi/v4/sonarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
@@ -76,7 +77,7 @@ func redirectTo(location string) http.HandlerFunc {
 
 func sonarrClient(t *testing.T, base string) *sonarr.Client {
 	t.Helper()
-	c, err := sonarr.New(base, testKey,
+	c, err := sonarr.New(base, masked.NewSecret(testKey),
 		sonarr.WithHTTPClient(&http.Client{}),
 		sonarr.WithMaxAttempts(1),
 		sonarr.WithLogger(slog.New(slog.DiscardHandler)))

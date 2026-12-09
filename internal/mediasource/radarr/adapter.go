@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	arrradarr "github.com/cplieger/arrapi/v3/radarr"
+	arrradarr "github.com/cplieger/arrapi/v4/radarr"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"

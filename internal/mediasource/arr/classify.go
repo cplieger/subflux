@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/cplieger/arrapi/v3"
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/arrapi/v4"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -24,7 +24,7 @@ func Classify(err error) *mediasource.SourceError {
 	var (
 		changed     *arrapi.ServerChangedError
 		unsupported *arrapi.UnsupportedAPIError
-		refused     *httpclient.RedirectRefusedError
+		refused     *arrapi.RedirectRefusedError
 		tooLarge    *arrapi.ResponseTooLargeError
 		undecoded   *arrapi.DecodeError
 		status      *arrapi.StatusError
@@ -41,7 +41,7 @@ func Classify(err error) *mediasource.SourceError {
 	case errors.As(err, &unsupported):
 		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &refused):
-		return sourceError(mediasource.Protocol, redirectError{refused: refused, err: err})
+		return sourceError(mediasource.Protocol, redirectError{loop: refused.Reason == arrapi.RedirectTooMany, err: err})
 	case errors.As(err, &tooLarge), errors.As(err, &undecoded):
 		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &status):
@@ -89,15 +89,15 @@ func statusCause(code int) mediasource.Cause {
 // redirectError renders a refused redirect as the fix the user makes: the
 // hop cap as a loop, any other refusal as another address to set url to.
 type redirectError struct {
-	refused *httpclient.RedirectRefusedError
-	err     error
+	err  error
+	loop bool
 }
 
 func (e redirectError) Error() string { return e.Said().String() }
 
 // Said never names the address: the server or a proxy chose it.
 func (e redirectError) Said() errtext.Said {
-	if e.refused.Reason == httpclient.RedirectTooMany {
+	if e.loop {
 		return errtext.Say("redirects too many times; check url for a redirect loop")
 	}
 	return errtext.Say("redirects to another address; set url to the address it redirects to")

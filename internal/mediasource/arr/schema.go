@@ -1,6 +1,6 @@
 // Package arr is what the Sonarr and Radarr adapters share: their form,
 // error classifier, history cursor, tags, root folders and the poster's
-// two-zone fetch. arrapi v3's sonarr and radarr clients have no common type, so arr
+// two-zone fetch. arrapi v4's sonarr and radarr clients have no common type, so arr
 // takes their values and functions, never a client.
 package arr
 

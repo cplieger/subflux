@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/cplieger/arrapi/v3"
-	arrsonarr "github.com/cplieger/arrapi/v3/sonarr"
+	"github.com/cplieger/arrapi/v4"
+	arrsonarr "github.com/cplieger/arrapi/v4/sonarr"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"

@@ -261,7 +261,7 @@ func TestConfinementChecker(t *testing.T) {
 	t.Run("arrapi and schedule rows", func(t *testing.T) {
 		arr := arrapiRule(fixture)
 		for _, importer := range []string{fixture + "/internal/mediasource/arr", fixture + "/internal/mediasource/arr/arrtest", fixture + "/internal/mediasource/sonarr", fixture + "/internal/mediasource/radarr"} {
-			if got := arr.violation(importer, "github.com/cplieger/arrapi/v3"); got != "" {
+			if got := arr.violation(importer, "github.com/cplieger/arrapi/v4"); got != "" {
 				t.Errorf("an adapter may not import arrapi: %s", got)
 			}
 		}

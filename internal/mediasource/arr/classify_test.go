@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/arrapi/v3"
-	"github.com/cplieger/arrapi/v3/sonarr"
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/arrapi/v4"
+	"github.com/cplieger/arrapi/v4/sonarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 	"go.yaml.in/yaml/v4"
@@ -38,7 +38,7 @@ func TestClassify(t *testing.T) {
 		"too large":         {&arrapi.ResponseTooLargeError{Path: "/api/v5/series", Limit: 64 << 20}, mediasource.Protocol},
 		"refused dial":      {fmt.Errorf("arrapi: request /api: %w", errors.New("dial tcp: connection refused")), mediasource.Unreachable},
 		"passed deadline":   {fmt.Errorf("arrapi: request /api: %w", context.DeadlineExceeded), mediasource.Unreachable},
-		"a wrapped refusal": {fmt.Errorf("arrapi: request /api: %w", &httpclient.RedirectRefusedError{Origin: "http://other:8989", Reason: httpclient.RedirectOtherOrigin}), mediasource.Protocol},
+		"a wrapped refusal": {fmt.Errorf("arrapi: request /api: %w", &arrapi.RedirectRefusedError{Path: "/api", Origin: "http://other:8989", Reason: arrapi.RedirectOtherOrigin}), mediasource.Protocol},
 	}
 	for name, r := range rows {
 		if got := arr.Classify(r.err); got.Cause != r.want || !errors.Is(got, r.err) {
@@ -46,19 +46,47 @@ func TestClassify(t *testing.T) {
 		}
 	}
 	t.Run("the hop cap names the loop", func(t *testing.T) {
-		got := arr.Classify(&httpclient.RedirectRefusedError{Origin: "http://sonarr:8989", Reason: httpclient.RedirectTooMany})
+		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api/v5/series", Origin: "http://sonarr:8989", Followed: 5, Reason: arrapi.RedirectTooMany})
 		if got.Cause != mediasource.Protocol || !strings.Contains(got.Err.Error(), "redirect loop") {
 			t.Errorf("hop cap: %v %q, want protocol naming the loop", got.Cause, got.Err)
 		}
 	})
 	t.Run("an origin that is not a bare origin is not named", func(t *testing.T) {
 		for _, origin := range []string{"http://u:MARKER@h", "http://h/MARKER", "http://h?MARKER"} {
-			got := arr.Classify(&httpclient.RedirectRefusedError{Origin: origin, Reason: httpclient.RedirectOtherOrigin})
+			got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: origin, Reason: arrapi.RedirectOtherOrigin})
 			if text := got.Err.Error(); strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
 				t.Errorf("origin %q: %q, want the fix and no origin", origin, text)
 			}
 		}
 	})
+	t.Run("an upgrade to https names the fix, not the URL", func(t *testing.T) {
+		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: "https://MARKER", URL: "https://MARKER/sonarr", Reason: arrapi.RedirectHTTPSUpgrade})
+		if text := got.Err.Error(); got.Cause != mediasource.Protocol || strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
+			t.Errorf("https upgrade: %v %q, want protocol naming the fix and no URL", got.Cause, text)
+		}
+	})
+}
+
+func TestClassifyRefusedRedirect(t *testing.T) {
+	cases := map[string]struct {
+		location string
+		want     string
+	}{
+		"another origin": {"http://other.invalid:8989/api/v5/series?MARKER", "set url"},
+		"a loop":         {"/api/v5/series", "redirect loop"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			u := newUpstream(t)
+			u.on("/api/v5/series", redirectTo(tc.location))
+			_, err := sonarrClient(t, u.srv.URL).Series(t.Context())
+			got := classified(t, err)
+			text := got.Err.Error()
+			if got.Cause != mediasource.Protocol || !strings.Contains(text, tc.want) || strings.Contains(text, "other.invalid") || strings.Contains(text, "MARKER") {
+				t.Errorf("a redirect to %s: %v %q, want protocol naming %q and no address", tc.location, got.Cause, text, tc.want)
+			}
+		})
+	}
 }
 
 func TestClassifyServerChangedBeforeCode(t *testing.T) {
@@ -130,7 +158,7 @@ var arrEntry = mediasource.AdapterKind{Type: "sonarr", Schema: arr.Schema("Sonar
 	if err != nil {
 		return nil, err
 	}
-	if _, err := sonarr.New(v.URL, arrapi.APIKey(v.APIKey)); err != nil {
+	if _, err := sonarr.New(v.URL, masked.NewSecret(v.APIKey)); err != nil {
 		return nil, err
 	}
 	return nil, errors.New("not built in this test")

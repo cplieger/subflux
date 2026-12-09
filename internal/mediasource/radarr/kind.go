@@ -1,5 +1,5 @@
 // Package radarr is the media source over Radarr (API v3), through arrapi
-// v3. A movie is a root of kind Movie holding one item, its file's path,
+// v4. A movie is a root of kind Movie holding one item, its file's path,
 // scene name and decimal file id (its Variant) when it has one; both
 // natives are the decimal movie id.
 package radarr
@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/arrapi/v3"
-	arrradarr "github.com/cplieger/arrapi/v3/radarr"
+	arrradarr "github.com/cplieger/arrapi/v4/radarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
@@ -54,7 +54,7 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	if deps.Logger != nil {
 		opts = append(opts, arrradarr.WithLogger(log))
 	}
-	c, err := arrradarr.New(v.URL, arrapi.APIKey(v.APIKey), opts...)
+	c, err := arrradarr.New(v.URL, masked.NewSecret(v.APIKey), opts...)
 	if err != nil {
 		return nil, errClient
 	}

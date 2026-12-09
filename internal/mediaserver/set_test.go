@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
@@ -145,7 +145,7 @@ func TestCancelledRefreshRaisesNothing(t *testing.T) {
 func TestTransient503Permanent401(t *testing.T) {
 	for code, want := range map[int]bool{http.StatusServiceUnavailable: true, http.StatusUnauthorized: false} {
 		t.Run(http.StatusText(code), func(t *testing.T) {
-			f := &fake{refresh: func(context.Context, string) error { return &httpclient.StatusError{Code: code} }}
+			f := &fake{refresh: func(context.Context, string) error { return httpclient.NewStatusError(code, 0) }}
 			s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
 			got := s.Refresh(t.Context(), "/m/a.mkv", []string{"plex"})
 			if got[0].Err == nil || got[0].Transient != want {

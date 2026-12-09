@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
@@ -55,6 +55,15 @@ func TestPoster404False(t *testing.T) {
 	}
 	if _, _, _, err := p.Fetch(t.Context(), u.srv.URL+"/err.jpg", testKey); classifiedCause(err) != mediasource.Unreachable {
 		t.Errorf("a 503 poster = %v, want unreachable", err)
+	}
+}
+
+func TestPosterArrLegLoopNamed(t *testing.T) {
+	u := newUpstream(t)
+	u.on("/loop.jpg", redirectTo("/loop.jpg"))
+	_, _, ok, err := arr.NewPoster(nil).Fetch(t.Context(), u.srv.URL+"/loop.jpg", testKey)
+	if ok || classifiedCause(err) != mediasource.Protocol || !strings.Contains(err.Error(), "redirect loop") {
+		t.Errorf("a same-origin redirect loop = %v %v, want protocol naming the loop", ok, err)
 	}
 }
 
@@ -114,22 +123,52 @@ func classifiedCause(err error) mediasource.Cause {
 	return se.Cause
 }
 
-// keyEchoTransport fails every request with a refused redirect whose message
+// keyEchoTransport fails every request with cause, wrapped in a message that
 // carries the request's key, as a proxy or a custom transport might.
-type keyEchoTransport struct{}
+type keyEchoTransport struct{ cause error }
 
-func (keyEchoTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	return nil, fmt.Errorf("upstream echoed %s: %w", r.Header.Get("X-Api-Key"),
-		&httpclient.RedirectRefusedError{Reason: httpclient.RedirectTooMany})
+func (t keyEchoTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("upstream echoed %s: %w", r.Header.Get("X-Api-Key"), t.cause)
 }
 
 func TestPosterKeyInTransportErrorKeepsCause(t *testing.T) {
-	p := arr.NewPoster(&http.Client{Transport: keyEchoTransport{}})
-	_, _, _, err := p.Fetch(t.Context(), "http://arr.invalid/cover.jpg", testKey)
-	if got := classifiedCause(err); got != mediasource.Protocol {
-		t.Errorf("cause = %v, want protocol (a refused redirect): %v", got, err)
+	for _, tc := range []struct {
+		cause error
+		name  string
+		want  mediasource.Cause
+	}{
+		{name: "a refused redirect", cause: &httpclient.RedirectRefusedError{Reason: httpclient.RedirectTooMany}, want: mediasource.Protocol},
+		{name: "a cut answer", cause: io.ErrUnexpectedEOF, want: mediasource.Unreachable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := arr.NewPoster(&http.Client{Transport: keyEchoTransport{cause: tc.cause}})
+			_, _, _, err := p.Fetch(t.Context(), "http://arr.invalid/cover.jpg", testKey)
+			if got := classifiedCause(err); got != tc.want {
+				t.Errorf("cause = %v, want %v: %v", got, tc.want, err)
+			}
+			if err == nil {
+				t.Fatal("Fetch answered no error")
+			}
+			for _, e := range chain(err) {
+				if strings.Contains(e.Error(), testKey) || strings.Contains(fmt.Sprintf("%+v", e), testKey) {
+					t.Errorf("%T in the error chain holds the key: %+v", e, e)
+				}
+			}
+		})
 	}
-	if err == nil || strings.Contains(err.Error(), testKey) {
-		t.Errorf("error %v: want one with the key redacted", err)
+}
+
+func chain(err error) []error {
+	all := []error{err}
+	switch u := err.(type) { //nolint:errorlint // walks the chain itself
+	case interface{ Unwrap() error }:
+		if next := u.Unwrap(); next != nil {
+			all = append(all, chain(next)...)
+		}
+	case interface{ Unwrap() []error }:
+		for _, next := range u.Unwrap() {
+			all = append(all, chain(next)...)
+		}
 	}
+	return all
 }
