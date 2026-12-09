@@ -89,8 +89,8 @@ func statusCause(code int) mediasource.Cause {
 // redirectError renders a refused redirect as the fix the user makes: the
 // hop cap as a loop, any other refusal as another address to set url to.
 type redirectError struct {
-	loop bool
 	err  error
+	loop bool
 }
 
 func (e redirectError) Error() string { return e.Said().String() }
