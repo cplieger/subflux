@@ -34,6 +34,7 @@ const (
 var DownloadCauses = []string{
 	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed,
 	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeOrderUnavailable, causeWriteFailed,
+	causeInstanceUnknown,
 }
 
 // Download starts a Download job fetching h's candidate for variant. With
@@ -152,6 +153,8 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Failed, causeWriteFailed
 	case r.unplaced():
 		return status.Failed, causeOrderUnavailable
+	case !slices.Equal(r.inst.Items, c.items):
+		return status.Failed, causeInstanceUnknown
 	}
 	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}

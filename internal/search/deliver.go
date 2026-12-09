@@ -15,7 +15,7 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 	c := j.cand
 	d := mediawrite.Delivery{
 		Timing: a.Timing, Cues: a.Cues, Target: t.want.target, Variant: t.want.variant, Tag: c.Lang, Flags: a.flags,
-		Rejected: t.rows, Provenance: row.Provenance, Attempt: row.Attempt, Inst: row.Inst, Candidate: row.Candidate,
+		Rejected: t.rows, Items: row.Items, Provenance: row.Provenance, Attempt: row.Attempt, Inst: row.Inst, Candidate: row.Candidate,
 		Run: row.Run, Numbered: t.manual, Lock: t.manual,
 	}
 	if !t.manual {
