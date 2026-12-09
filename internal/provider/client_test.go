@@ -68,6 +68,37 @@ func TestDialHookKeepsHostPin(t *testing.T) {
 	})
 }
 
+// TestRefusedRedirect counts requests at the server, not dials: the transport
+// sends a retry on the kept-alive connection.
+func TestRefusedRedirect(t *testing.T) {
+	const path, token = "/files/x.zip", "tok-7f3a9c"
+	for name, to := range map[string]string{
+		"plain HTTP on the site's host": "http://" + host + path + "?token=" + token,
+		"a non-public address":          "https://127.0.0.1" + path + "?token=" + token,
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				var sent atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					sent.Add(1)
+					redirectTo(to)(w, r)
+				}), host)
+				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
+				if f := failure(t, err); f.Kind != provider.Permanent || f.Host != host {
+					t.Errorf("%+v, want Permanent on %s", f, host)
+				}
+				if n := sent.Load(); n != 1 {
+					t.Errorf("%d requests, want 1: the refusal is not retried", n)
+				}
+				if s := logs.String(); strings.Contains(s, path) || strings.Contains(s, token) {
+					t.Errorf("the log holds the redirect's path or query: %s", s)
+				}
+			})
+		})
+	}
+}
+
 func TestServeIsolatedUnderParallel(t *testing.T) {
 	for _, name := range []string{"a", "b"} {
 		t.Run(name, func(t *testing.T) {
