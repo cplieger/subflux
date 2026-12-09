@@ -15,7 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/plexapi/v3"
 	"github.com/cplieger/subflux/internal/errtext"
 )
