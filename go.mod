@@ -6,7 +6,7 @@ require (
 	github.com/cplieger/access v1.0.0-dev.24
 	github.com/cplieger/animap/mapread v0.3.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.1
-	github.com/cplieger/bolttable v1.3.0-dev.1
+	github.com/cplieger/bolttable v1.3.0-dev.2
 	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health/v2 v2.1.0-dev.1
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.2
@@ -29,7 +29,7 @@ require (
 	github.com/ulikunitz/xz v0.5.18
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
 	golang.org/x/time v0.16.0
