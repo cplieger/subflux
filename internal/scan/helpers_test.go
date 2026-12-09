@@ -294,9 +294,9 @@ func (r *rig) deps() scan.Deps {
 
 // newRig builds the rig over caps and sched; start runs it.
 // rigConfig is what a rig option changes: the source's entry and the Set's
-// aired join.
+// catalogues.
 type rigConfig struct {
-	orders mediasource.OrderJoin
+	orders []mediasource.OrderCatalogue
 	log    *slog.Logger
 	cfg    mediasource.Config
 }
@@ -335,8 +335,8 @@ func loggedTo(l *logs) option {
 	}
 }
 
-func joinedBy(j mediasource.OrderJoin) option {
-	return func(c *rigConfig) { c.orders = j }
+func joinedBy(j mediasource.OrderCatalogue) option {
+	return func(c *rigConfig) { c.orders = []mediasource.OrderCatalogue{j} }
 }
 
 func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Schedule, opts ...option) *rig {
@@ -344,7 +344,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
 	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
-	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.OwnPlaces{}, log: quiet()}
+	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.TVDBPlaces(), log: quiet()}
 	for _, o := range opts {
 		o(&rc)
 	}
@@ -417,7 +417,7 @@ func setOf(t *testing.T, srcs map[media.SourceID]*adapter) *mediasource.Set {
 		kinds = append(kinds, mediasource.AdapterKind{Type: typ, Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return ad, nil }})
 		cfgs = append(cfgs, mediasource.Config{ID: id, Type: typ, Index: i})
 	}
-	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{Logger: quiet()}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{Logger: quiet()}, sourcetest.TVDBPlaces())
 	if err != nil {
 		t.Fatal(err)
 	}

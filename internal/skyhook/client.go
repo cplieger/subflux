@@ -51,14 +51,14 @@ func New(base *http.Client, log *slog.Logger) *Client {
 	return &Client{http: c, log: log}
 }
 
-// Show reads GET /v2/tvdb/shows/{lang}/{tvdbID}/{order}, the request Sonarr 5
-// makes, in at most 3 attempts inside ctx's deadline. tvdbID is 1 to 2^31-1,
-// lang three ASCII lowercase letters and order 1 to 32 bytes of [a-z0-9]; any
-// other is an error with nothing sent. A 404 answers (Show{}, false, nil). A
-// 408, 429, 5xx or transport failure, after the last attempt, is an
-// httpclient.IsTransient error, and no other failure is. Every error, and each
-// attempt's DEBUG line, is one errtext line naming the series, never the
-// order, the language or the answer's body; the caller logs the failure.
+// Show reads GET /v2/tvdb/shows/{lang}/{tvdbID}/{order}, Sonarr 5's request,
+// in at most 3 attempts inside ctx's deadline. tvdbID is 1 to 2^31-1, lang
+// three lowercase ASCII letters, order 1 to 32 bytes of [a-z0-9], else an
+// error with nothing sent. A 404 answers (Show{}, false, nil). A 408, 429,
+// 5xx or transport failure, after the last attempt, is httpclient.IsTransient;
+// no other failure is, a 200 for another series or with no order included.
+// Every error and attempt's DEBUG line is one errtext line naming the series,
+// never the order, the language or the body; the caller logs the failure.
 func (c *Client) Show(ctx context.Context, tvdbID int, lang, order string) (Show, bool, error) {
 	if err := checkSegments(tvdbID, lang, order); err != nil {
 		return Show{}, false, err
@@ -79,7 +79,7 @@ func (c *Client) Show(ctx context.Context, tvdbID int, lang, order string) (Show
 	case err != nil:
 		return Show{}, false, showError(tvdbID, err)
 	}
-	s, err := decode(body)
+	s, err := decode(body, tvdbID)
 	if err != nil {
 		return Show{}, false, showError(tvdbID, err)
 	}

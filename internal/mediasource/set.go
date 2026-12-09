@@ -90,7 +90,7 @@ type Deps struct {
 // Set is the configured sources behind one check of every answer. It is
 // safe for concurrent use; its owner calls Close when it is done with it.
 type Set struct {
-	orders OrderJoin
+	orders map[media.Scheme]OrderCatalogue
 	// ctx ends the Set's own work, the probes and folder reads, at Close.
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -124,12 +124,14 @@ type source struct {
 }
 
 // NewSet builds each entry's adapter over deps, keying episodes through
-// orders, refusing an unknown type, a duplicate id, a failing New or a nil
-// orders: ParseConfigs ran each check, so any of them is a programming fault.
-// It starts each source's first probe in the background; Close ends them.
-func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, orders OrderJoin) (*Set, error) {
-	if orders == nil || reflect.ValueOf(orders).Kind() == reflect.Pointer && reflect.ValueOf(orders).IsNil() {
-		return nil, errtext.New("mediasource: NewSet needs an OrderJoin")
+// catalogues, at most one per scheme, refusing an unknown type, a duplicate
+// id, a failing New, a nil catalogue or two of one scheme: ParseConfigs ran
+// the entry checks, so any of them is a programming fault. It starts each
+// source's first probe in the background; Close ends them.
+func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCatalogue) (*Set, error) {
+	orders, err := byScheme(catalogues)
+	if err != nil {
+		return nil, err
 	}
 	log := deps.Logger
 	if log == nil {
@@ -244,15 +246,14 @@ func answered(err error) bool {
 	return errors.As(err, &se) && se != nil && se.Cause != 0 && !errors.Is(err, context.DeadlineExceeded)
 }
 
-// Items walks the source's roots of kinds, yielding each root after its
-// answer check, exclusion and aired keys. A root breaking a per-root bound,
-// or whose aired order cannot be read, goes to unread.Root with nothing
-// yielded, as do the adapter's own reports; a kind the adapter could not
-// finish goes to unread.Kind. An identity violation, a kind the source does
-// not serve or a join's store failure fails the call. The walk ends with
-// the error of the walkFailBudget-th consecutive unread root the source
-// failed, or of the unread root past maxUnreadRoots. The caller's yield or
-// unread error comes back unwrapped.
+// Items walks the source's roots of kinds, yielding each after its answer
+// check, exclusion and keys; a root whose catalogue cannot place its order
+// now is yielded preserved, outside both bounds below. A root breaking a
+// per-root bound goes to unread.Root unyielded, as do the adapter's reports,
+// and a kind the adapter could not finish to unread.Kind. An identity
+// violation, an unserved kind, a join's store failure, the walkFailBudget-th
+// consecutive unread root the source failed or the unread root past
+// maxUnreadRoots fails the call; a yield or unread error comes back unwrapped.
 func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, yield func(Root, []Item) error, unread Unread) error {
 	a, err := s.call(ctx, id, "Items", nil)
 	if err != nil {
@@ -278,11 +279,29 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 	return fail(ctx, a, err)
 }
 
+func byScheme(catalogues []OrderCatalogue) (map[media.Scheme]OrderCatalogue, error) {
+	orders := make(map[media.Scheme]OrderCatalogue, len(catalogues))
+	for _, c := range catalogues {
+		if c == nil || reflect.ValueOf(c).Kind() == reflect.Pointer && reflect.ValueOf(c).IsNil() {
+			return nil, errtext.New("mediasource: NewSet given a nil catalogue")
+		}
+		sc := c.Scheme()
+		switch _, dup := orders[sc]; {
+		case sc != media.TVDB && sc != media.TMDB && sc != media.IMDb:
+			return nil, errtext.Errorf("mediasource: NewSet given a catalogue of scheme %d", sc)
+		case dup:
+			return nil, errtext.Errorf("mediasource: NewSet given two catalogues of scheme %d", sc)
+		}
+		orders[sc] = c
+	}
+	return orders, nil
+}
+
 // walk is one Items call's state. end is the first error that ends it, the
 // caller's own or a refusal, and wins over whatever the adapter returns.
 type walk struct {
 	end      error
-	orders   OrderJoin
+	orders   map[media.Scheme]OrderCatalogue
 	a        *answer
 	yield    func(Root, []Item) error
 	unread   Unread
@@ -306,14 +325,12 @@ func (w *walk) root(ctx context.Context, r Root, items []Item) error { //nolint:
 		return w.skip(r.Native, se)
 	}
 	root := w.a.root(r)
-	se, err := w.a.key(ctx, w.orders, &root, titlesOf(items), out)
-	switch {
-	case err != nil:
+	if err := w.a.key(ctx, w.orders, &root, titlesOf(items), out); err != nil {
 		w.end = err
 		return err
-	case se != nil:
-		return w.skipJoin(r.Native, se)
 	}
+	// The source answered the root, preserved or not, which ends a run of
+	// its failures.
 	w.run = 0
 	if err := w.yield(root, out); err != nil {
 		w.end = err
@@ -388,29 +405,14 @@ func (w *walk) skip(ref NativeRef, se *SourceError) error {
 	return nil
 }
 
-// skipJoin reports a root whose aired order cannot be read: the source
-// answered it, so it neither counts toward nor breaks the run of
-// walkFailBudget, but it counts toward maxUnreadRoots.
-func (w *walk) skipJoin(ref NativeRef, se *SourceError) error {
-	w.total++
-	if w.total > maxUnreadRoots {
-		return w.stop(se)
-	}
-	if err := w.unread.Root(ref, se); err != nil {
-		w.end = err
-		return err
-	}
-	return nil
-}
-
 func (w *walk) stop(se *SourceError) error {
 	w.end = se
 	return se
 }
 
 // Root reads one root fresh, with its items, after the answer check and
-// aired keys; false with no error when the source has no such root. A root
-// whose aired order cannot be read answers that *SourceError.
+// keys; false with no error when the source has no such root. A root whose
+// catalogue cannot place its order now is answered preserved.
 func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root, []Item, bool, error) {
 	a, err := s.call(ctx, id, "Root", nil)
 	if err != nil {
@@ -454,12 +456,8 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 		return Root{}, nil, false, se
 	}
 	root := a.root(r)
-	se, err = a.key(ctx, s.orders, &root, titlesOf(items), out)
-	switch {
-	case err != nil:
+	if err := a.key(ctx, s.orders, &root, titlesOf(items), out); err != nil {
 		return Root{}, nil, false, err
-	case se != nil:
-		return Root{}, nil, false, se
 	}
 	return root, out, true, nil
 }

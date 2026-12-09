@@ -58,7 +58,9 @@ type rig struct {
 	starts     *search.Starts
 	// seeded are each series root's items as seed saw them, its default
 	// reading; readings replaces one, and evidenceErr fails every read.
-	seeded      map[mediasource.NativeRef][]mediasource.Item
+	seeded map[mediasource.NativeRef][]mediasource.Item
+	// series are each series root as seed saw it.
+	series      map[mediasource.NativeRef]mediasource.Root
 	readings    map[evidenceKey]*mediasource.SeriesEvidence
 	evidenceErr error
 	asked       []evidenceKey
@@ -86,6 +88,7 @@ func newRig(t *testing.T, policyYAML string) *rig {
 	r.roots = []string{r.dir}
 	r.starts = search.NewStarts()
 	r.seeded = map[mediasource.NativeRef][]mediasource.Item{}
+	r.series = map[mediasource.NativeRef]mediasource.Root{}
 	r.readings = map[evidenceKey]*mediasource.SeriesEvidence{}
 	r.dbPath = filepath.Join(t.TempDir(), "state.bolt")
 	r.logger, r.logs = capture.New()
@@ -175,7 +178,8 @@ type evidenceKey struct {
 }
 
 // rigEvidence answers the rig's reading of a root: the one the test set,
-// else a single-order reading of the items seed saw, titled in English.
+// else a single-order reading of the items seed saw, titled in English; a
+// reading naming no series reads the root's series, as the store's does.
 type rigEvidence struct{ r *rig }
 
 func (e rigEvidence) Evidence(_ context.Context, src media.SourceID, root mediasource.NativeRef) (mediasource.SeriesEvidence, bool, error) {
@@ -191,19 +195,30 @@ func (e rigEvidence) Evidence(_ context.Context, src media.SourceID, root medias
 		if ev == nil {
 			return mediasource.SeriesEvidence{}, false, nil
 		}
-		return *ev, true, nil
+		return r.ofSeries(root, *ev), true, nil
 	}
 	items, ok := r.seeded[root]
 	if !ok {
 		return mediasource.SeriesEvidence{}, false, nil
 	}
-	return airedReading(items, nil), true, nil
+	return r.ofSeries(root, airedReading(items, nil)), true, nil
+}
+
+// ofSeries is ev, naming root's series when it names none.
+func (r *rig) ofSeries(root mediasource.NativeRef, ev mediasource.SeriesEvidence) mediasource.SeriesEvidence {
+	if ev.Catalogue.ID == 0 {
+		s := r.series[root]
+		ev.Catalogue.Scheme = s.Scheme
+		ev.Catalogue.ID, _ = s.External.Of(s.Scheme)
+	}
+	return ev
 }
 
 // airedReading is a reading listing items in aired order, titled in
-// English, with orders' places for the same items by order type.
+// English, with orders' places for the same items by order type, naming no
+// series.
 func airedReading(items []mediasource.Item, orders map[string][]media.Numbering) mediasource.SeriesEvidence {
-	c := mediasource.Catalogue{TVDB: 1}
+	c := mediasource.Catalogue{}
 	titles := mediasource.TitleSet{Language: "eng", Found: true}
 	for i, it := range items {
 		id := uint64(1000 + i)
@@ -213,7 +228,7 @@ func airedReading(items []mediasource.Item, orders map[string][]media.Numbering)
 		}
 	}
 	for _, typ := range slices.Sorted(maps.Keys(orders)) {
-		o := mediasource.CatalogueOrder{Type: typ, Name: typ}
+		o := mediasource.CatalogueOrder{ID: typ, Label: typ}
 		for _, n := range orders[typ] {
 			o.Places = append(o.Places, mediasource.Place{Season: n.Season, Episode: n.Episode, Listed: true})
 		}
@@ -332,6 +347,7 @@ func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []state
 	if root.Native.Kind == media.Episode {
 		r.evidenceMu.Lock()
 		r.seeded[root.Native] = append(r.seeded[root.Native], items...)
+		r.series[root.Native] = root
 		r.evidenceMu.Unlock()
 	}
 	pass, err := r.db.BeginPass(ctx, src, statedb.PassScope{})

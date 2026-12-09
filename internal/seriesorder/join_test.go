@@ -377,8 +377,8 @@ func TestJoinHungSkyHookBounded(t *testing.T) {
 			defer cancel()
 			start := time.Now()
 			_, _, err := r.svc.Join(ctx, *q)
-			if took := time.Since(start); took != 10*time.Second || !errors.Is(err, mediasource.ErrAiredOrderUnavailable) {
-				t.Fatalf("Join answered %v after %v, want ErrAiredOrderUnavailable at the caller's 10 s", err, took)
+			if took := time.Since(start); took != 10*time.Second || !errors.Is(err, mediasource.ErrOrderUnavailable) {
+				t.Fatalf("Join answered %v after %v, want ErrOrderUnavailable at the caller's 10 s", err, took)
 			}
 			if strings.Contains(err.Error(), hungReason) {
 				t.Errorf("error %q blames the join's budget for the caller's deadline", err)
@@ -477,5 +477,135 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		q.Episodes = swapPlaces(q.Episodes, 3, 4)
 		r.sky.fail(firefly, errSkyHookDown)
 		r.unread(t, q)
+	})
+}
+
+// withIDs is eps carrying the episode ids of s, the answer they list.
+func withIDs(eps []mediasource.Listed, s skyhook.Show) []mediasource.Listed {
+	out := slices.Clone(eps)
+	for i := range out {
+		out[i].ID = s.Episodes[i].ID
+	}
+	return out
+}
+
+// A swap Sonarr refreshed while every listed episode keeps its id still
+// disagrees with the kept reading, whose places give each id the other's
+// place, so the join fetches and matching reads the new places; under the
+// key order too.
+func TestJoinSwapWithEpisodeIDsRefetches(t *testing.T) {
+	for _, order := range []string{"dvd", airedOrder} {
+		t.Run(order, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig()
+				r.sky.record(t, firefly)
+				show := r.sky.get(firefly, english, order)
+				q := query("sonarr", firefly, dvdOrder, language.Tag{}, withIDs(listed(show, false), show))
+				if order == airedOrder {
+					q = query("sonarr", firefly, airedSeries, language.Tag{}, withIDs(listed(show, true), show))
+				}
+				_, first := r.mustJoin(t, q)
+				r.sky.take()
+				time.Sleep(time.Minute)
+				swapped := swapShow(show, 3, 4)
+				r.sky.set(firefly, english, order, swapped)
+				q.Episodes = withIDs(swapPlaces(q.Episodes, 3, 4), swapped)
+				_, ev := r.mustJoin(t, q)
+				if n := fetches(r.sky.take()); n != 1 {
+					t.Errorf("%d fetches after the swap, want 1", n)
+				}
+				if ev == nil || !ev.Bound.Catalogue.Fetched.After(first.Bound.Catalogue.Fetched) {
+					t.Errorf("evidence %v, want the reading fetched after the swap Bound", ev != nil)
+				}
+			})
+		})
+	}
+}
+
+// An aired correction under another order (two episodes swap aired places
+// and air dates, their DVD places and ids unchanged) changes only the
+// listed air dates; the kept reading disagrees by date, so the join fetches
+// and answers the new aired places.
+func TestJoinAiredCorrectionUnderOtherOrderRefetches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		dvd := r.sky.get(firefly, english, "dvd")
+		q := query("sonarr", firefly, dvdOrder, language.Tag{}, withIDs(listed(dvd, false), dvd))
+		r.mustJoin(t, q)
+		r.sky.take()
+		time.Sleep(time.Minute)
+		aired := cloneShow(r.sky.get(firefly, english, airedOrder))
+		at := func(id uint64) *skyhook.Episode {
+			i := slices.IndexFunc(aired.Episodes, func(e skyhook.Episode) bool { return e.ID == id })
+			if i < 0 {
+				t.Fatalf("aired answer lacks episode %d", id)
+			}
+			return &aired.Episodes[i]
+		}
+		a, b := at(dvd.Episodes[3].ID), at(dvd.Episodes[4].ID)
+		a.Season, b.Season = b.Season, a.Season
+		a.Number, b.Number = b.Number, a.Number
+		a.AirDate, b.AirDate = b.AirDate, a.AirDate
+		r.sky.set(firefly, english, airedOrder, aired)
+		corrected := cloneShow(dvd)
+		corrected.Episodes[3].AirDate, corrected.Episodes[4].AirDate = a.AirDate, b.AirDate
+		r.sky.set(firefly, english, "dvd", corrected)
+		q.Episodes = withIDs(listed(corrected, false), corrected)
+		joined, _ := r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 {
+			t.Errorf("%d fetches after the aired correction, want 1", n)
+		}
+		for k, want := range map[int]*skyhook.Episode{3: a, 4: b} {
+			if j := joined[k]; !j.OK || j.Season != want.Season || j.Episode != want.Number {
+				t.Errorf("episode %d joined to %+v, want the corrected aired place S%dE%d", k, j, want.Season, want.Number)
+			}
+		}
+	})
+}
+
+// A listed episode whose id the reading holds at no place, or whose id
+// conflicts with the one the reading holds at its place, never agrees by
+// place, date and title.
+func TestConflictingEpisodeIDDisagrees(t *testing.T) {
+	r := newRig()
+	r.sky.record(t, firefly)
+	show := r.sky.get(firefly, english, "dvd")
+	q := query("sonarr", firefly, dvdOrder, language.Tag{}, withIDs(listed(show, false), show))
+	_, ev := r.mustJoin(t, q)
+	l := newListing(q)
+	if n := l.disagreeing(&ev.Bound); n != 0 {
+		t.Fatalf("%d episodes disagree with the reading they were read from", n)
+	}
+	q.Episodes[2].ID = 999999
+	l = newListing(q)
+	if n := l.disagreeing(&ev.Bound); n != 1 {
+		t.Errorf("%d episodes disagree with an episode id replaced at its place, want 1", n)
+	}
+	if joined, _ := l.joined(&ev.Bound); joined[2].OK {
+		t.Errorf("an episode with a conflicting id joined to %+v, want unplaced", joined[2])
+	}
+}
+
+// Under the key order an episode renumbered to a place the kept reading
+// leaves empty disagrees: the source's numbers are the key, so the reading
+// is fetched again.
+func TestJoinKeyOrderMoveToEmptyPlaceRefetches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		show := r.sky.get(firefly, english, airedOrder)
+		q := query("sonarr", firefly, airedSeries, language.Tag{}, withIDs(listed(show, true), show))
+		r.mustJoin(t, q)
+		r.sky.take()
+		time.Sleep(time.Minute)
+		moved := cloneShow(show)
+		moved.Episodes[3].Number = 99
+		r.sky.set(firefly, english, airedOrder, moved)
+		q.Episodes = withIDs(listed(moved, true), moved)
+		r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 {
+			t.Errorf("%d fetches after the renumber, want 1", n)
+		}
 	})
 }

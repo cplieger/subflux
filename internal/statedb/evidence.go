@@ -9,24 +9,25 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// RootEvidence returns the evidence src's last observation of root carried;
-// found is false when it carried none, the root has no record or its record
-// is of an older scope than src's.
+// RootEvidence returns the usable evidence src's last observation of root
+// carried; found is false when it carried none (any stored row is then
+// archived), the root has no record, or the evidence was read under
+// another scope or for another series than the root now names.
 func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root mediasource.NativeRef) (mediasource.RootEvidence, bool, error) {
 	var ev mediasource.RootEvidence
 	var found bool
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		rr := rootRef{Source: src, Root: root}
 		row, ok, err := s.t.rootEvidence.Get(r, rr)
-		if err != nil || !ok {
+		if err != nil || !ok || row.Archived {
 			return err
 		}
 		rec, ok, err := s.t.roots.Get(r, rr)
-		if err != nil || !ok {
+		if err != nil || !ok || rec.External.TVDB != row.Bound.Catalogue.TVDB {
 			return err
 		}
 		scope, err := s.scopeOf(r, src)
-		if err == nil && rec.Scope == scope {
+		if err == nil && row.Scope == scope {
 			ev, found = row.evidence(), true
 		}
 		return err
@@ -38,26 +39,37 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 }
 
 // checkEvidence refuses evidence reading another series than the root
-// names; the row codec refuses what Validate refuses.
+// names in its Scheme, and evidence of a scheme other than TVDB, which the
+// evidence row cannot record; the row codec refuses what Validate refuses.
 func checkEvidence(root *mediasource.Root) error {
 	ev := root.Evidence
 	if ev == nil {
 		return nil
 	}
-	if got := ev.Bound.Catalogue.TVDB; got != root.External.TVDB {
-		return errtext.Errorf("statedb: root %s names TVDB %d, its evidence %d", root.Native.ID.Shown(), root.External.TVDB, got)
+	c := &ev.Bound.Catalogue
+	if id, _ := root.External.Of(root.Scheme); c.Scheme != root.Scheme || c.ID != id {
+		return errtext.Errorf("statedb: root %s names %d in scheme %d, its evidence %d in scheme %d", root.Native.ID.Shown(), id, root.Scheme, c.ID, c.Scheme)
+	}
+	if c.Scheme != media.TVDB {
+		return errtext.Errorf("statedb: root %s: evidence of scheme %d cannot be stored", root.Native.ID.Shown(), c.Scheme)
 	}
 	return nil
 }
 
-// putEvidence stores the root's evidence, or deletes the stored row when
-// the observation carries none.
+// putEvidence stores the root's evidence under the current scope, or
+// archives the stored row when the observation carries none: evidence is
+// replaced only by a join that answers and deleted only with its root.
 func (o *observation) putEvidence(rr rootRef, ev *mediasource.RootEvidence) error {
-	if ev == nil {
-		_, err := o.s.t.rootEvidence.Delete(o.tx, rr)
+	if ev != nil {
+		row := evidenceRowOf(ev)
+		row.Scope = o.scope
+		return o.s.t.rootEvidence.Put(o.tx, rr, &row)
+	}
+	row, ok, err := o.s.t.rootEvidence.Get(o.r, rr)
+	if err != nil || !ok || row.Archived {
 		return err
 	}
-	row := evidenceRowOf(ev)
+	row.Archived = true
 	return o.s.t.rootEvidence.Put(o.tx, rr, &row)
 }
 
@@ -101,13 +113,13 @@ func readingRowOf(s *mediasource.SeriesEvidence) readingRow {
 			})}
 		}),
 		Catalogue: catalogueRow{
-			Fetched: c.Fetched.UTC().Round(0), TVDB: c.TVDB,
+			Fetched: c.Fetched.UTC().Round(0), TVDB: c.ID,
 			Episodes: mapped(c.Episodes, func(e *mediasource.CatalogueEpisode) airedEpisodeRow {
 				return airedEpisodeRow{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
 			Orders: mapped(c.Orders, func(o *mediasource.CatalogueOrder) orderPlacesRow {
 				return orderPlacesRow{
-					Type: o.Type, Name: o.Name,
+					Type: o.ID, Name: o.Label,
 					Places: mapped(o.Places, func(p *mediasource.Place) placeRow {
 						return placeRow{Season: p.Season, Episode: p.Episode, Listed: p.Listed}
 					}),
@@ -129,13 +141,13 @@ func (r *readingRow) reading() mediasource.SeriesEvidence {
 			})}
 		}),
 		Catalogue: mediasource.Catalogue{
-			Fetched: c.Fetched, TVDB: c.TVDB,
+			Fetched: c.Fetched, Scheme: media.TVDB, ID: c.TVDB,
 			Episodes: mapped(c.Episodes, func(e *airedEpisodeRow) mediasource.CatalogueEpisode {
 				return mediasource.CatalogueEpisode{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
 			Orders: mapped(c.Orders, func(o *orderPlacesRow) mediasource.CatalogueOrder {
 				return mediasource.CatalogueOrder{
-					Type: o.Type, Name: o.Name,
+					ID: o.Type, Label: o.Name,
 					Places: mapped(o.Places, func(p *placeRow) mediasource.Place {
 						return mediasource.Place{Season: p.Season, Episode: p.Episode, Listed: p.Listed}
 					}),

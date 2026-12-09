@@ -200,7 +200,7 @@ func TestStoredCursorBound(t *testing.T) {
 	})
 }
 
-// failJoin answers ErrAiredOrderUnavailable for the series in fail, and for
+// failJoin answers ErrOrderUnavailable for the series in fail, and for
 // those in slow once its ctx ends, as seriesorder answers a passed deadline;
 // every other series at its own places.
 type failJoin struct {
@@ -211,6 +211,8 @@ type failJoin struct {
 	reason string
 	mu     sync.Mutex
 }
+
+func (*failJoin) Scheme() media.Scheme { return media.TVDB }
 
 func (j *failJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 	j.mu.Lock()
@@ -223,14 +225,14 @@ func (j *failJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediaso
 	if failed {
 		return nil, nil, &joinError{reason: reason}
 	}
-	return sourcetest.OwnPlaces{}.Join(ctx, q)
+	return sourcetest.OwnPlaces{Of: media.TVDB}.Join(ctx, q)
 }
 
 // joinError is seriesorder's refusal shape: its text the reason alone.
 type joinError struct{ reason string }
 
 func (e *joinError) Error() string      { return e.reason }
-func (*joinError) Unwrap() error        { return mediasource.ErrAiredOrderUnavailable }
+func (*joinError) Unwrap() error        { return mediasource.ErrOrderUnavailable }
 func (e *joinError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.reason)) }
 
 // dvdShow is series n in DVD order with one episode.
@@ -238,7 +240,7 @@ func dvdShow(n int) sourcetest.LibRoot {
 	ref := mediasource.NativeRef{ID: mediasource.NativeID(fmt.Sprint(n)), Kind: media.Episode}
 	ids := media.ExternalIDs{TVDB: uint64(70000 + n)}
 	return sourcetest.LibRoot{
-		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Scheme: media.TVDB, Order: mediasource.Order{ID: "dvd", Label: "DVD Order"}},
+		Root: mediasource.Root{Native: ref, Title: fmt.Sprintf("Show %d", n), External: ids, Scheme: media.TVDB, Order: mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}},
 		Items: []mediasource.Item{{
 			Native: mediasource.NativeID(fmt.Sprint(1000 + n)), External: ids, VideoPath: fmt.Sprintf("/tv/%d/S01E01.mkv", n),
 			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
@@ -557,6 +559,96 @@ func TestNoChangeCheckWritesNothing(t *testing.T) {
 			if j.Kind == status.Import {
 				t.Errorf("a quiet check recorded Import job %s", j.ID)
 			}
+		}
+	})
+}
+
+// TestWholePassPreservedRootRetried: a whole pass yields a root whose join
+// cannot answer preserved; the source alert names it, and the retry reads
+// it once the join answers.
+func TestWholePassPreservedRootRetried(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
+		r := newRig(t, caps, daily, joinedBy(j))
+		r.lib.Put(dvdShow(1))
+		r.lib.Put(dvdShow(2))
+		r.start(t)
+		advance(30 * time.Second)
+		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
+			t.Errorf("listed %v, want the second show alone", got)
+		}
+		want := "src lists root 1 in another episode order, and the episode list that places it cannot be read now: 2 episodes are listed otherwise"
+		if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
+			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		}
+		j.mu.Lock()
+		clear(j.fail)
+		j.mu.Unlock()
+		r.ad.took("Root")
+		advance(time.Minute)
+		if roots := r.ad.took("Root"); len(roots) != 1 || roots[0].root.ID != "1" {
+			t.Errorf("a minute later the retry read %v, want the preserved show alone", roots)
+		}
+		if got := r.listed(t); !slices.Equal(got, []string{"Show 1", "Show 2"}) {
+			t.Errorf("listed %v, want both shows once the join answers", got)
+		}
+		if _, ok := r.alert(sourceAlert); ok {
+			t.Error("the alert stayed after the join answered")
+		}
+	})
+}
+
+// TestRetiredPreservedRootAlertEnds: a preserved root removed from the
+// source is retired by the next whole pass, which ends its alert at once,
+// before any retry of it.
+func TestRetiredPreservedRootAlertEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
+		r := newRig(t, caps, daily, joinedBy(j))
+		r.lib.Put(dvdShow(1))
+		r.lib.Put(dvdShow(2))
+		r.start(t)
+		advance(30 * time.Second)
+		if _, ok := r.alert(sourceAlert); !ok {
+			t.Fatal("no alert for the preserved show")
+		}
+		r.lib.Remove(dvdShow(1).Root.Native)
+		r.scanner.PassNow()
+		advance(time.Second)
+		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
+			t.Errorf("listed %v, want the second show alone", got)
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %q stayed after the whole pass retired its show", a.Text)
+		}
+	})
+}
+
+// TestBatchPreservedRootEndsAFailureRun: three root failures separated by
+// preserved roots, which the source answered, are not consecutive, so the
+// batch reads on to the healthy last root.
+func TestBatchPreservedRootEndsAFailureRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := &failJoin{fail: map[mediasource.NativeID]bool{"2": true, "4": true}}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
+		r := newRig(t, caps, daily, joinedBy(j))
+		r.start(t)
+		advance(30 * time.Second)
+		for n := 1; n <= 6; n++ {
+			r.lib.Put(dvdShow(n))
+		}
+		for _, n := range []int{1, 3, 5} {
+			r.ad.FailRoot(dvdShow(n).Root.Native, unreachable("half down"))
+		}
+		r.ad.took("Root")
+		advance(daily.Change)
+		if roots := r.ad.took("Root"); len(roots) != 6 {
+			t.Errorf("the batch read %d roots, want all six", len(roots))
+		}
+		if got := r.listed(t); !slices.Equal(got, []string{"Show 6"}) {
+			t.Errorf("listed %v, want the sixth show", got)
 		}
 	})
 }

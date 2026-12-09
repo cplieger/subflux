@@ -475,15 +475,16 @@ func addTarget(ts []RootTarget, t RootTarget, path string) []RootTarget {
 // rootRowOf is r less its Evidence, which table 0x17 holds.
 func rootRowOf(r *mediasource.Root) rootRow {
 	return rootRow{
-		Language: rowTag{t: r.Language}, Order: orderRow{Type: r.Order.ID, Name: r.Order.Label, Aired: r.Order.KeyOrder},
+		Language: rowTag{t: r.Language}, Order: orderRow{Type: r.Order.ID, Name: r.Order.Label, Catalogue: r.Order.Catalogue, Aired: r.Order.KeyOrder},
 		Title: r.Title, Link: r.Link, AltTitles: r.AltTitles, External: externalRowOf(r.External), Year: r.Year,
 	}
 }
 
 func (r *rootRow) root(native mediasource.NativeRef) mediasource.Root {
 	return mediasource.Root{
-		Native: native, Language: r.Language.t, Order: mediasource.Order{ID: r.Order.Type, Label: r.Order.Name, KeyOrder: r.Order.Aired},
+		Native: native, Language: r.Language.t, Order: mediasource.Order{ID: r.Order.Type, Label: r.Order.Name, Catalogue: r.Order.Catalogue, KeyOrder: r.Order.Aired},
 		Title: r.Title, Link: r.Link, AltTitles: r.AltTitles, External: r.External.ids(), Year: r.Year,
+		Outcome: mediasource.Outcome{Preserved: r.Preserved},
 	}
 }
 

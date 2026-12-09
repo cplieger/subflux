@@ -13,6 +13,7 @@ var Owner = &httpwire.Owner{
 		"ErrNotLockable":    ErrNotLockable,
 		"ErrLocked":         ErrLocked,
 		"ErrPassUnknown":    ErrPassUnknown,
+		"ErrRootPreserved":  ErrRootPreserved,
 		"ErrSourceInactive": ErrSourceInactive,
 	},
 	Outside: map[string]string{
@@ -20,6 +21,7 @@ var Owner = &httpwire.Owner{
 		"ErrCorrupt":        "a store that does not decode is subflux's own failure, never a client's code",
 		"ErrLocked":         "only Open returns it",
 		"ErrPassUnknown":    "only BeginPass, ObserveItems and FinishPass return it, and no endpoint calls them",
+		"ErrRootPreserved":  "only the Begin* writes return it, which mediawrite answers as its ErrOrderUnavailable",
 		"ErrSourceInactive": "only BeginPass, ObserveItems and FinishPass return it, and no endpoint calls them",
 	},
 	Codes: []httpwire.OwnerCode{

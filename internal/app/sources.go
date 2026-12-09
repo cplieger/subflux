@@ -216,8 +216,8 @@ type scopes interface {
 
 var _ scopes = (*statedb.Store)(nil)
 
-// forgetter is the order join's per-source memo, which a scope bump
-// clears; *seriesorder.Service implements it.
+// forgetter is a catalogue's per-source memo, which a scope bump clears;
+// *seriesorder.Service implements it.
 type forgetter interface{ Forget(media.SourceID) }
 
 var _ forgetter = (*seriesorder.Service)(nil)
@@ -225,7 +225,7 @@ var _ forgetter = (*seriesorder.Service)(nil)
 // mediaSources builds and rebuilds the Set it publishes to live, and runs
 // the Scanner over it.
 type mediaSources struct {
-	orders mediasource.OrderJoin
+	orders []mediasource.OrderCatalogue
 	scopes scopes
 	scan   *scan.Scanner
 	log    *slog.Logger
@@ -241,7 +241,7 @@ type mediaSources struct {
 // The Scanner is not running. Reconciling at boot sees an edit made while
 // subflux was stopped, or saved before a crash cut its reload short, and
 // such a source walks at its first good probe.
-func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, orders mediasource.OrderJoin, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
+func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, orders []mediasource.OrderCatalogue, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
 	set, err := mediasource.NewSet(kinds, a.Sources, deps, orders)
 	if err != nil {
 		return nil, err
@@ -282,9 +282,11 @@ func (m *mediaSources) confirmBumped(ctx context.Context, id media.SourceID) {
 }
 
 func (m *mediaSources) forget(ids []media.SourceID) {
-	if f, ok := m.orders.(forgetter); ok {
-		for _, id := range ids {
-			f.Forget(id)
+	for _, c := range m.orders {
+		if f, ok := c.(forgetter); ok {
+			for _, id := range ids {
+				f.Forget(id)
+			}
 		}
 	}
 }
@@ -500,17 +502,16 @@ type sourcesLoop struct {
 	prev        settings.Active
 }
 
-// airedOrders is the Set's aired order join: SkyHook's orders over deps'
-// client, with store serving the evidence and the policy in force.
-func airedOrders(deps mediasource.Deps, store *statedb.Store) *seriesorder.Service {
-	return seriesorder.New(skyhook.New(deps.HTTP, deps.Logger), store, deps.Logger)
+// catalogues are the Set's order catalogues: TVDB's over SkyHook with
+// deps' client, store serving the evidence and the policy in force.
+func catalogues(deps mediasource.Deps, store *statedb.Store) []mediasource.OrderCatalogue {
+	return []mediasource.OrderCatalogue{seriesorder.New(skyhook.New(deps.HTTP, deps.Logger), store, deps.Logger)}
 }
 
 // sourcesWiring is what the sources loop builds over and feeds. built, when
 // set, is handed each Scanner the loop builds; beforeApply, when set, runs
 // before each apply of a wake.
 type sourcesWiring struct {
-	orders      mediasource.OrderJoin
 	snapshot    func() settings.Snapshot
 	store       *statedb.Store
 	status      *status.Store
@@ -520,6 +521,7 @@ type sourcesWiring struct {
 	beforeApply func(context.Context)
 	retired     *retirements
 	deps        mediasource.Deps
+	orders      []mediasource.OrderCatalogue
 }
 
 // newSourcesLoop wires the loop's builds: the Set over w's deps and orders

@@ -4,12 +4,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/subflux/internal/media"
 )
 
 // catalogue lists n aired episodes of season 1 with ids 101 onward, and the
 // orders given.
 func catalogue(n int, orders ...CatalogueOrder) Catalogue {
-	c := Catalogue{TVDB: 78874, Fetched: time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC), Orders: orders}
+	c := Catalogue{Scheme: media.TVDB, ID: 78874, Fetched: time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC), Orders: orders}
 	for i := range n {
 		c.Episodes = append(c.Episodes, CatalogueEpisode{ID: uint64(101 + i), Season: 1, Episode: i + 1, Absolute: i + 1, AirDate: "2002-09-20"})
 	}
@@ -17,7 +19,7 @@ func catalogue(n int, orders ...CatalogueOrder) Catalogue {
 }
 
 func dvd(places []Place) CatalogueOrder {
-	return CatalogueOrder{Type: "dvd", Name: "DVD Order", Places: places}
+	return CatalogueOrder{ID: "dvd", Label: "DVD Order", Places: places}
 }
 
 // reversed places season 1's n episodes last to first, so every one moves
@@ -47,7 +49,7 @@ func TestReorderedFromMovedNotListing(t *testing.T) {
 		{"a DVD order moving none (Game of Thrones)", catalogue(10, dvd(listed(10))), false},
 		{"a DVD order moving 14 (Firefly)", catalogue(14, dvd(reversed(14))), true},
 		{"no order but the aired one", catalogue(14), false},
-		{"a second order moving 4", catalogue(4, dvd(listed(4)), CatalogueOrder{Type: "alternate", Places: reversed(4)}), true},
+		{"a second order moving 4", catalogue(4, dvd(listed(4)), CatalogueOrder{ID: "alternate", Places: reversed(4)}), true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -89,16 +91,15 @@ func TestPlaceParallelToEpisodes(t *testing.T) {
 		"an order with a place too many":    func(c *Catalogue) { c.Orders[0].Places = append(c.Orders[0].Places, Place{}) },
 		"episode id 0":                      func(c *Catalogue) { c.Episodes[0].ID = 0 },
 		"episode id 2^53":                   func(c *Catalogue) { c.Episodes[1].ID = 1 << 53 },
-		"series id 0":                       func(c *Catalogue) { c.TVDB = 0 },
+		"series id 0":                       func(c *Catalogue) { c.ID = 0 },
+		"no series scheme":                  func(c *Catalogue) { c.Scheme = media.None },
 		"aired season 65,536":               func(c *Catalogue) { c.Episodes[0].Season = 65536 },
 		"aired episode -1":                  func(c *Catalogue) { c.Episodes[0].Episode = -1 },
 		"an order's place at episode 65536": func(c *Catalogue) { c.Orders[0].Places[0].Episode = 65536 },
 		"an order's place at season -1":     func(c *Catalogue) { c.Orders[0].Places[2].Season = -1 },
 		"a repeated episode id":             func(c *Catalogue) { c.Episodes[2].ID = c.Episodes[0].ID },
-		"a repeated order type":             func(c *Catalogue) { c.Orders = append(c.Orders, dvd(listed(3))) },
-		"an official order":                 func(c *Catalogue) { c.Orders[0].Type = "official" },
-		"an absolute order":                 func(c *Catalogue) { c.Orders[0].Type = "absolute" },
-		"an empty order type":               func(c *Catalogue) { c.Orders[0].Type = "" },
+		"a repeated order id":               func(c *Catalogue) { c.Orders = append(c.Orders, dvd(listed(3))) },
+		"an empty order id":                 func(c *Catalogue) { c.Orders[0].ID = "" },
 		"an air date with a newline":        func(c *Catalogue) { c.Episodes[1].AirDate = "2002-09-20\n" },
 		"an air date not YYYY-MM-DD":        func(c *Catalogue) { c.Episodes[1].AirDate = "2002-9-20" },
 		"an air date of no day":             func(c *Catalogue) { c.Episodes[1].AirDate = "2002-02-30" },
@@ -223,12 +224,13 @@ func TestRootEvidenceValidated(t *testing.T) {
 		})
 	}
 	refused := map[string]RootEvidence{
-		"a title set with titles SkyHook did not find": {Bound: func() SeriesEvidence {
+		"a title set with titles the catalogue did not find": {Bound: func() SeriesEvidence {
 			r := reading(t0)
 			r.Titles[1].Titles = []EpisodeTitle{{ID: 101, Title: "Serenity"}}
 			return r
 		}()},
-		"a held reading of another series":            {Bound: reading(t0), Held: held(func(r *SeriesEvidence) { r.Catalogue.TVDB = 121 })},
+		"a held reading of another series":            {Bound: reading(t0), Held: held(func(r *SeriesEvidence) { r.Catalogue.ID = 121 })},
+		"a held reading of another scheme":            {Bound: reading(t0), Held: held(func(r *SeriesEvidence) { r.Catalogue.Scheme = media.TMDB })},
 		"a held reading fetched with the bound one":   {Bound: reading(t0), Held: held(func(r *SeriesEvidence) { r.Catalogue.Fetched = t0 })},
 		"a held reading fetched before the bound one": {Bound: reading(t1), Held: held(func(r *SeriesEvidence) { r.Catalogue.Fetched = t0 })},
 		"a repeated title language": {Bound: func() SeriesEvidence {

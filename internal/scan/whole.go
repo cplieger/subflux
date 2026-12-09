@@ -82,6 +82,8 @@ type walked struct {
 	// failed.
 	kindErr    *mediasource.SourceError
 	unfinished []media.Kind
+	// served are the kinds the walk listed.
+	served []media.Kind
 	// head is read from instance over kinds when tookHead.
 	head     mediasource.Cursor
 	instance string
@@ -89,9 +91,12 @@ type walked struct {
 	// read lists the retry set's roots the walk observed.
 	read []mediasource.NativeRef
 	// unread lists the roots the Set reported unread, which the pass keeps.
-	unread   []unreadRoot
-	roots    int
-	tookHead bool
+	unread []unreadRoot
+	// preserved lists the roots the Set yielded preserved, which the retry
+	// set reads again.
+	preserved []unreadRoot
+	roots     int
+	tookHead  bool
 }
 
 type unreadRoot struct {
@@ -119,7 +124,8 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		}
 		w.tookHead, w.instance, w.kinds = true, probe.Instance, caps.CursorKinds()
 	}
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: caps.Served()})
+	w.served = caps.Served()
+	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: w.served})
 	if err != nil {
 		w.err = err
 		return w
@@ -128,7 +134,10 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
 			return oerr
 		}
-		if _, ok := l.retry[r.Native]; ok {
+		switch _, retried := l.retry[r.Native]; {
+		case r.Outcome.Preserved:
+			w.preserved = append(w.preserved, unreadRoot{err: r.Outcome.Cause, ref: r.Native})
+		case retried:
 			w.read = append(w.read, r.Native)
 		}
 		w.roots++
@@ -263,9 +272,23 @@ func (l *loop) completed(w *walked, end time.Time) {
 	for _, ref := range w.read {
 		delete(l.retry, ref)
 	}
-	for _, u := range w.unread {
+	// A retry root of a kind the walk finished that it neither yielded nor
+	// reported unread was retired with the pass, so its alert ends with it.
+	for ref := range l.retry {
+		if slices.Contains(w.served, ref.Kind) && !slices.Contains(w.unfinished, ref.Kind) && !w.listed(ref) {
+			delete(l.retry, ref)
+		}
+	}
+	for _, u := range slices.Concat(w.unread, w.preserved) {
 		l.retryLater(u.ref, u.err, end)
 	}
+}
+
+// listed reports whether the walk reported ref unread or yielded it
+// preserved.
+func (w *walked) listed(ref mediasource.NativeRef) bool {
+	is := func(u unreadRoot) bool { return u.ref == ref }
+	return slices.ContainsFunc(w.unread, is) || slices.ContainsFunc(w.preserved, is)
 }
 
 // failed sets the retry whatever failed the pass; only a source's failure

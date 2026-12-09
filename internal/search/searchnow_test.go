@@ -150,6 +150,11 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				_, err := e.Candidates(ctx, owner+5, inst, mustTag("en"))
 				return err
 			}},
+			{name: "Candidates under a preserved root", run: func() error {
+				r.preserve(show, ep1)
+				_, err := e.Candidates(ctx, owner, inst, mustTag("en"))
+				return err
+			}},
 		}
 		covered := map[string]bool{}
 		for _, arm := range arms {
@@ -170,8 +175,8 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Errorf("no arm returns status's start code %s", code)
 			}
 		}
-		if len(search.Owner.Codes) != 5 {
-			t.Errorf("search.Owner.Codes holds %d entries, want search's five", len(search.Owner.Codes))
+		if len(search.Owner.Codes) != 6 {
+			t.Errorf("search.Owner.Codes holds %d entries, want search's six", len(search.Owner.Codes))
 		}
 	})
 }

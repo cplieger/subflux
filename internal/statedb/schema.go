@@ -98,7 +98,7 @@ var (
 	activationCodec  = rowCodec[activationRow, *activationRow]{version: 1}
 	passCodec        = rowCodec[passRow, *passRow]{version: 2}
 	cursorCodec      = rowCodec[cursorRow, *cursorRow]{version: 2}
-	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(2)}
+	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(3)}
 	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(2)}
 	stampCodec       = rowCodec[stampRow, *stampRow]{version: 1}
 	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 1}
@@ -117,7 +117,7 @@ var (
 	jobCodec         = rowCodec[jobRow, *jobRow]{version: 2}
 	credentialCodec  = rowCodec[credentialRow, *credentialRow]{version: 1}
 	noResultCodec    = rowCodec[noResultRow, *noResultRow]{version: 1}
-	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 1}
+	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 2}
 	countsCodec      = rowCodec[countsRow, *countsRow]{version: taggedVersion(1)}
 	scopeCodec       = rowCodec[scopeRow, *scopeRow]{version: 1}
 	downloadSeqCodec bolttable.Uint64Key

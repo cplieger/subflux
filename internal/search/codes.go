@@ -12,6 +12,7 @@ var Owner = &httpwire.Owner{
 		"ErrSearchCapacity":     ErrSearchCapacity,
 		"ErrInstanceUnknown":    ErrInstanceUnknown,
 		"ErrTargetUnconfigured": ErrTargetUnconfigured,
+		"ErrOrderUnavailable":   ErrOrderUnavailable,
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrVariantUnserved, Code: "variant_unserved"},
@@ -19,5 +20,6 @@ var Owner = &httpwire.Owner{
 		{Err: ErrSearchCapacity, Code: "search_capacity"},
 		{Err: ErrInstanceUnknown, Code: "instance_unknown"},
 		{Err: ErrTargetUnconfigured, Code: "target_unconfigured"},
+		{Err: ErrOrderUnavailable, Code: causeOrderUnavailable},
 	},
 }

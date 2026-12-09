@@ -150,7 +150,7 @@ func TestDisplayEditRewalks(t *testing.T) {
 	})
 }
 
-// forgetting is the aired join recording each Forget.
+// forgetting is a TVDB catalogue recording each Forget.
 type forgetting struct {
 	sourcetest.OwnPlaces
 	mu  sync.Mutex
@@ -168,8 +168,8 @@ func (f *forgetting) Forget(id media.SourceID) {
 func TestBumpForgetsOrderMemos(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
-		f := &forgetting{}
-		r.m.orders = f
+		f := &forgetting{Of: media.TVDB}
+		r.m.orders = []mediasource.OrderCatalogue{f}
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
 		r.m.confirmBumped(t.Context(), "a")
 		f.mu.Lock()

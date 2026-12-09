@@ -262,6 +262,9 @@ func TestDownloadCausesClosed(t *testing.T) {
 			p.serve("a", nil, zipOf(r.t, "Show.S01E01.WEB.srt", "Show.S01E01.HDTV.srt"))
 			r.script(refusedCut)
 		}},
+		{name: "root preserved", want: "order_unavailable", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
+			r.preserve(show, ep1)
+		}},
 		{name: "the store refusing the delivery", want: "write_failed", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
 			p.onFetch = func(context.Context) error { return r.db.Close() }
 		}},

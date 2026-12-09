@@ -31,9 +31,10 @@ type itemRun struct {
 
 // SearchNow starts an ItemScan job settled by the first Item run of inst
 // starting after it: Succeeded, Partial with the skips' reasons in Cause,
-// Failed on a run error or instance_unknown. With idem, under Starts' lock,
-// the job started under that key is returned whatever inst's state; else an
-// instance not held or itemless is ErrInstanceUnknown before any job.
+// Failed on a run error, instance_unknown or order_unavailable. With idem,
+// under Starts' lock, the job started under that key is returned whatever
+// inst's state; else an instance not held or itemless is
+// ErrInstanceUnknown before any job.
 // Cancelling settles it Cancelled and cancels a run no other job waits on;
 // on a drained engine the work is enqueued and the job settles Interrupted.
 func (e *Engine) SearchNow(ctx context.Context, owner int64, inst statedb.InstanceID, idem *status.JobKey) (status.Job, error) {
@@ -193,6 +194,8 @@ func (e *Engine) settleRun(ws []*waiter, rep runReport) {
 	switch {
 	case rep.gone:
 		e.settleWaiters(ws, status.Failed, errtext.Code(causeInstanceUnknown))
+	case rep.unplaced:
+		e.settleWaiters(ws, status.Failed, errtext.Code(causeOrderUnavailable))
 	case len(rep.skips) > 0:
 		reasons := slices.Compact(slices.Sorted(slices.Values(rep.skips)))
 		codes := make([]status.Cause, len(reasons))

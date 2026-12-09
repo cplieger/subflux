@@ -3,38 +3,48 @@ package seriesorder
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/skyhook"
 )
 
-// airedOrder is SkyHook's type for TVDB's aired order; absoluteOrder is a
-// numbering, never asked as another order.
+// airedOrder is SkyHook's type for TVDB's aired order, the key order;
+// absoluteOrder is a numbering. Neither is another order of a reading.
 const (
 	airedOrder    = "official"
 	absoluteOrder = "absolute"
 )
 
+// errNoSeries is a fetch SkyHook answered 404 for the series itself.
+var errNoSeries = errtext.New("SkyHook (skyhook.sonarr.tv) lists no such series")
+
 // fetch reads one new reading of q's series: the aired order, then every
-// other order SkyHook lists and the series' own, each in English. Its other
-// title languages are the caller's to complete. after is the newest kept
-// reading's Fetched, which the new one must follow.
+// other order SkyHook lists, each in English; an order answering 404 is
+// left out. Its other title languages are the caller's to complete. after
+// is the newest kept reading's Fetched, which the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
-	tvdb := int(q.TVDB) // #nosec G115 -- a TVDB id is at most 2^53-1; skyhook refuses any above 2^31-1
-	official, err := s.show(ctx, tvdb, english, airedOrder)
-	if err != nil {
+	tvdb := showID(q.ID)
+	official, found, err := s.sky.Show(ctx, tvdb, english, airedOrder)
+	switch {
+	case err != nil:
 		return mediasource.SeriesEvidence{}, err
+	case !found:
+		return mediasource.SeriesEvidence{}, errtext.Errorf("series %d: %w", tvdb, errNoSeries)
 	}
-	c := mediasource.Catalogue{TVDB: q.TVDB, Episodes: airedEpisodes(official.Episodes)}
-	for _, o := range orderTypes(official.Orders, q.Order.ID) {
-		show, err := s.show(ctx, tvdb, english, o.Type)
-		if err != nil {
+	c := mediasource.Catalogue{Scheme: media.TVDB, ID: q.ID, Episodes: airedEpisodes(official.Episodes)}
+	for _, o := range orderTypes(official.Orders) {
+		show, found, err := s.sky.Show(ctx, tvdb, english, o.Type)
+		switch {
+		case err != nil:
 			return mediasource.SeriesEvidence{}, err
+		case found:
+			c.Orders = append(c.Orders, joinOrder(o, c.Episodes, show.Episodes))
 		}
-		c.Orders = append(c.Orders, joinOrder(o, c.Episodes, show.Episodes))
 	}
 	// RootEvidence.Validate refuses a Held fetched no later than Bound, so a
 	// wall clock stepping back would leave the root's evidence unstorable.
@@ -49,32 +59,29 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	return r, nil
 }
 
-// show is one Show whose 404 fails the fetch.
-func (s *Service) show(ctx context.Context, tvdb int, lang, order string) (skyhook.Show, error) {
-	show, found, err := s.sky.Show(ctx, tvdb, lang, order)
-	switch {
-	case err != nil:
-		return skyhook.Show{}, err
-	case !found:
-		return skyhook.Show{}, errtext.Errorf("skyhook: series %d: SkyHook lists no such series in that order and language", tvdb)
+// showID is id as skyhook.Show's tvdbID: 0, which Show refuses with nothing
+// sent, for an id above 2^31-1.
+func showID(id uint64) int {
+	if id > math.MaxInt32 {
+		return 0
 	}
-	return show, nil
+	return int(id)
 }
 
-// orderTypes are the orders a fetch asks besides the aired one, in
-// SkyHook's order, then the series' own when SkyHook lists it not.
-func orderTypes(listed []skyhook.Order, own string) []skyhook.Order {
+func alternateOrder(t string) bool { return t != "" && t != airedOrder && t != absoluteOrder }
+
+// orderTypes are the orders a fetch asks besides the aired one, each once,
+// in SkyHook's order. An order SkyHook does not list is not asked, so the
+// reading lacks it and the join answers it unknown.
+func orderTypes(listed []skyhook.Order) []skyhook.Order {
 	var out []skyhook.Order
-	add := func(o skyhook.Order) {
-		if o.Type != "" && o.Type != airedOrder && o.Type != absoluteOrder &&
-			!slices.ContainsFunc(out, func(x skyhook.Order) bool { return x.Type == o.Type }) {
+	seen := make(map[string]bool, len(listed))
+	for _, o := range listed {
+		if alternateOrder(o.Type) && !seen[o.Type] {
+			seen[o.Type] = true
 			out = append(out, o)
 		}
 	}
-	for _, o := range listed {
-		add(o)
-	}
-	add(skyhook.Order{Type: own})
 	return out
 }
 
@@ -94,7 +101,7 @@ func joinOrder(o skyhook.Order, aired []mediasource.CatalogueEpisode, eps []skyh
 	for i, e := range aired {
 		at[e.ID] = i
 	}
-	out := mediasource.CatalogueOrder{Type: o.Type, Name: o.Name, Places: make([]mediasource.Place, len(aired))}
+	out := mediasource.CatalogueOrder{ID: o.Type, Label: o.Name, Places: make([]mediasource.Place, len(aired))}
 	for _, e := range eps {
 		if i, ok := at[e.ID]; ok && !out.Places[i].Listed {
 			out.Places[i] = mediasource.Place{Season: e.Season, Episode: e.Number, Listed: true}

@@ -75,8 +75,6 @@ type Config struct {
 	// Scanner, when set, receives the media sources' Scanner once the first
 	// Active settings build it (tests).
 	Scanner func(*scan.Scanner)
-	// Orders, when set, replaces the aired order join over SkyHook (tests).
-	Orders mediasource.OrderJoin
 	// Store, when set, receives the open state store (tests).
 	Store func(*statedb.Store)
 	// Writer, when set, receives the media writer once it is built (tests).
@@ -89,6 +87,8 @@ type Config struct {
 	// OPS_LISTEN_ADDR); blank opens no ops listener.
 	OpsAddr string
 	Paths   Paths
+	// Orders, when set, replaces the order catalogues (tests).
+	Orders []mediasource.OrderCatalogue
 }
 
 // The HTTP server's bounds; a streaming route clears its own write deadline
@@ -227,7 +227,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store, Logger: slog.Default()})
 	orders := cfg.Orders
 	if orders == nil {
-		orders = airedOrders(deps, store)
+		orders = catalogues(deps, store)
 	}
 	sources := newSourcesLoop(&sourcesWiring{
 		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, status: st, metrics: m,

@@ -18,14 +18,14 @@ import (
 // its path before it expires.
 const expireAfter = 30 * 24 * time.Hour
 
-// ObserveItems records what src's open pass saw of root, in one write: the
-// root record and its evidence (deleted when nil), then each item's
-// sighting, claim and stamp in order. It refuses with ErrSourceInactive or
-// ErrPassUnknown, and with a plain error for a root ref of no media kind or
-// no id, evidence failing Validate or naming another TVDB series, an empty
-// or duplicate item id, or a video path neither empty nor absolute and
-// clean, writing nothing. Under a change batch it also queues Import work
-// for every instance an observed item is attached to.
+// ObserveItems records what src's open pass saw of root in one write: the
+// root record, its evidence (the stored row archived when nil), then each
+// item's sighting, claim and stamp; a preserved root keeps what is stored
+// under it. It refuses with ErrSourceInactive or ErrPassUnknown, and with a
+// plain error for a root ref of no kind or id, evidence failing Validate or
+// naming another TVDB series, an empty or duplicate item id, or a video path
+// neither empty nor absolute and clean, writing nothing. A change batch also
+// queues Import work for every instance an observed item is attached to.
 func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassID, root mediasource.Root, items []mediasource.Item) error { //nolint:gocritic // hugeParam: the source facts are the caller's values
 	if err := checkReport(&root, items); err != nil {
 		return err
@@ -41,7 +41,11 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 		if err != nil {
 			return err
 		}
-		if err := o.observe(&root, items); err != nil {
+		observe := o.observe
+		if root.Outcome.Preserved {
+			observe = o.preserve
+		}
+		if err := observe(&root, items); err != nil {
 			return err
 		}
 		if err := o.settle(); err != nil {
@@ -158,6 +162,64 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 		}
 	}
 	return nil
+}
+
+// preserve stamps what the store holds under a preserved root as seen,
+// unchanged, and marks the root. A first-seen root or item is not written,
+// nor a changed file or number, since no key can be derived without a
+// join; only an item's exclusion, which needs no catalogue, follows the
+// report.
+func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item) error {
+	rr := rootRef{Source: o.src, Root: root.Native}
+	row, stored, err := o.s.t.roots.Get(o.r, rr)
+	if err != nil || !stored || row.Scope != o.scope {
+		return err
+	}
+	row.Preserved = true
+	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
+		return err
+	}
+	if err := o.stamp(itemRef{rootRef: rr}); err != nil {
+		return err
+	}
+	excluded := make(map[mediasource.NativeID]bool, len(items))
+	for i := range items {
+		excluded[items[i].Native] = items[i].Excluded
+	}
+	var under []itemRef
+	if err := o.s.t.sightings.Scan(o.r, bolttable.Range{Prefix: appendRootRef(nil, rr)}, func(ref itemRef, sg *sightingRow) (bool, error) {
+		if sg.Scope == o.scope {
+			under = append(under, ref)
+		}
+		return true, nil
+	}); err != nil {
+		return err
+	}
+	for _, ref := range under {
+		if err := o.keep(ref, excluded); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keep stamps a preserved root's stored sighting at ref, its exclusion
+// set as excluded lists it.
+func (o *observation) keep(ref itemRef, excluded map[mediasource.NativeID]bool) error {
+	sg, _, err := o.s.t.sightings.Get(o.r, ref)
+	if err != nil {
+		return err
+	}
+	if ex, listed := excluded[ref.Item]; listed && ex != sg.Excluded {
+		sg.Excluded = ex
+		if sg.Key != nil {
+			o.touched[sg.Key.k] = struct{}{}
+		}
+		if err := o.s.t.sightings.Put(o.tx, ref, &sg); err != nil {
+			return err
+		}
+	}
+	return o.stamp(ref)
 }
 
 func (o *observation) stamp(ref itemRef) error {

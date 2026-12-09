@@ -134,7 +134,7 @@ func oneSet(t *testing.T, s *script, cfg mediasource.Config) (*mediasource.Set, 
 	t.Helper()
 	log, rec := capture.New()
 	cfg.ID, cfg.Type = "src", "script"
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{cfg}, mediasource.Deps{Logger: log}, sourcetest.OwnPlaces{})
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{cfg}, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
 	if err != nil {
 		t.Fatal(err)
 	}

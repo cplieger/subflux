@@ -104,7 +104,7 @@ func newSeries(s *Series, item int) *series {
 		return fromItems(s)
 	}
 	orders := slices.Clip(c.Orders)
-	out.own = slices.IndexFunc(orders, func(o mediasource.CatalogueOrder) bool { return o.Type == s.Order.ID }) + 1
+	out.own = slices.IndexFunc(orders, func(o mediasource.CatalogueOrder) bool { return o.ID == s.Order.Catalogue }) + 1
 	switch {
 	case s.Order.KeyOrder:
 		out.own = 0
@@ -133,7 +133,7 @@ func newSeries(s *Series, item int) *series {
 // ownOrder is the series' own order built from its items' places, for an
 // order the reading does not list.
 func ownOrder(s *Series, items []int, episodes int) mediasource.CatalogueOrder {
-	o := mediasource.CatalogueOrder{Type: s.Order.ID, Name: s.Order.Label, Places: make([]mediasource.Place, episodes)}
+	o := mediasource.CatalogueOrder{ID: s.Order.Catalogue, Label: s.Order.Label, Places: make([]mediasource.Place, episodes)}
 	for i, e := range items {
 		if e >= 0 {
 			n := s.Items[i].SeriesNumbering

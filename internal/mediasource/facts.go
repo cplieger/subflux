@@ -30,16 +30,18 @@ type TagRef NativeID
 
 // Root is a series or a movie as its source reports it.
 type Root struct {
-	// Evidence is the root's SkyHook evidence from the aired join, nil when
+	// Evidence is the root's evidence from its scheme's catalogue, nil when
 	// none.
-	Evidence  *RootEvidence
+	Evidence *RootEvidence
+	// Outcome is the Set's own: how it read the root.
+	Outcome   Outcome
 	AltTitles []string
 	Title     string
 	// Link is the root's page in the source's web UI, under public_url, else
 	// url: an absolute http or https URL, or "".
 	Link string
 	// Language is the series' metadata language, zero when the source reports
-	// none; the aired join asks SkyHook in it.
+	// none; the catalogue's join asks in it.
 	Language language.Tag
 	Order    Order
 	Native   NativeRef
@@ -54,6 +56,18 @@ type Root struct {
 	// ReasonNoID or ReasonSchemeUnknown. The Set refuses Scheme None with
 	// Unidentified empty, and Unidentified set under another Scheme.
 	Unidentified Reason
+}
+
+// Outcome is how the Set read a root; the zero Outcome is a reading. A
+// preserved root's catalogue cannot place its order now, so its items
+// carry no Numbering and no reason and are no reading: the store keeps
+// what it holds under the root, unchanged, until a join answers.
+type Outcome struct {
+	// Cause is the source error a preserved root the Set yields reports,
+	// Unreachable wrapping an OrderUnavailableError; nil on a root read back
+	// from the store.
+	Cause     *SourceError
+	Preserved bool
 }
 
 // Order is the order a source lists a series' episodes in; a movie's is
@@ -114,8 +128,8 @@ type Item struct {
 	// SchemeEpisodeID is the episode's own id in Root.Scheme when the source
 	// gives it, else 0.
 	SchemeEpisodeID uint64
-	// Absolute is the aired absolute number, 0 when none: the source's own
-	// under the key order, the join's under any other.
+	// Absolute is the key order's absolute number, 0 when none: the
+	// source's own under the key order, the catalogue's under any other.
 	Absolute int
 	// Unidentified is set by the Set alone: why it gave the item zero
 	// Numbering.

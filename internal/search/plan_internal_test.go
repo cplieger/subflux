@@ -25,7 +25,8 @@ func TestUnwritableSkipsAutomatic(t *testing.T) {
 		{"a scan of a writable directory", items, statedb.Scan, false, false},
 	}
 	for _, c := range cases {
-		if got := heldBack(c.cause, c.items, c.unwritable); got != c.want {
+		r := &run{cause: c.cause, items: c.items}
+		if got := r.heldBack(c.unwritable); got != c.want {
 			t.Errorf("%s: held back %v, want %v", c.name, got, c.want)
 		}
 	}

@@ -206,12 +206,16 @@ type rootRow struct {
 	External  externalRow `json:"external"`
 	Year      int         `json:"year"`
 	Scope     uint64      `json:"scope"`
+	// Preserved marks a root last observed preserved: nothing under it is
+	// planned until an observation reads it.
+	Preserved bool `json:"preserved"`
 }
 
 type orderRow struct {
-	Type  string `json:"type"`
-	Name  string `json:"name"`
-	Aired bool   `json:"aired"`
+	Type      string `json:"type"`
+	Name      string `json:"name"`
+	Catalogue string `json:"catalogue"`
+	Aired     bool   `json:"aired"`
 }
 
 func (*rootRow) check() error { return nil }
@@ -660,10 +664,15 @@ func (r *noResultRow) check() error {
 }
 
 // 0x17 root_evidence: a root's mediasource.RootEvidence, which decode
-// checks with its Validate.
+// checks with its Validate, and the source scope it was read under. An
+// archived row is kept for a root whose last observation carried none: it
+// stays bound to the scope and catalogue id it was read for and is never
+// read as the root's evidence.
 type evidenceRow struct {
-	Held  *readingRow `json:"held,omitempty"`
-	Bound readingRow  `json:"bound"`
+	Held     *readingRow `json:"held,omitempty"`
+	Bound    readingRow  `json:"bound"`
+	Scope    uint64      `json:"scope"`
+	Archived bool        `json:"archived"`
 }
 
 type readingRow struct {

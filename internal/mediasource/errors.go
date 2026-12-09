@@ -82,23 +82,23 @@ func (e *AliasedPathError) Said() errtext.Said {
 	return errtext.Say("lies under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path", e.Mapping)
 }
 
-// AiredOrderError is series root Root whose aired order cannot be read; Err
-// is the join's error, which wraps ErrAiredOrderUnavailable and whose Line
-// is the reason.
-type AiredOrderError struct {
+// OrderUnavailableError is series root Root whose catalogue cannot place
+// its order now; Err is the join's error, which wraps ErrOrderUnavailable
+// and whose Line is the reason.
+type OrderUnavailableError struct {
 	Err  error
 	Root NativeID
 }
 
-func (e *AiredOrderError) Error() string { return e.Said().String() }
+func (e *OrderUnavailableError) Error() string { return e.Said().String() }
 
 // Said names the root by its id, never its title, the server's text.
-func (e *AiredOrderError) Said() errtext.Said {
-	return errtext.Say("the aired order of root %s cannot be read: %w", e.Root.Shown(), e.Err)
+func (e *OrderUnavailableError) Said() errtext.Said {
+	return errtext.Say("the episode order of root %s cannot be read now: %w", e.Root.Shown(), e.Err)
 }
 
-// Unwrap returns Err, so errors.Is sees ErrAiredOrderUnavailable.
-func (e *AiredOrderError) Unwrap() error { return e.Err }
+// Unwrap returns Err, so errors.Is sees ErrOrderUnavailable.
+func (e *OrderUnavailableError) Unwrap() error { return e.Err }
 
 // ErrRescanOutcomeUnknown wraps a Rescan the source may have run; the caller
 // never sends it again.

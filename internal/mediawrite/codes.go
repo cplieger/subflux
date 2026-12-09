@@ -8,12 +8,13 @@ import "github.com/cplieger/go/httpwire"
 var Owner = &httpwire.Owner{
 	Name: "mediawrite",
 	Sentinels: map[string]error{
-		"ErrInvalidRef":      ErrInvalidRef,
-		"ErrExpectation":     ErrExpectation,
-		"ErrPathPending":     ErrPathPending,
-		"ErrNameContended":   ErrNameContended,
-		"ErrOutsideRoot":     ErrOutsideRoot,
-		"ErrRootUnavailable": ErrRootUnavailable,
+		"ErrInvalidRef":       ErrInvalidRef,
+		"ErrExpectation":      ErrExpectation,
+		"ErrPathPending":      ErrPathPending,
+		"ErrNameContended":    ErrNameContended,
+		"ErrOutsideRoot":      ErrOutsideRoot,
+		"ErrRootUnavailable":  ErrRootUnavailable,
+		"ErrOrderUnavailable": ErrOrderUnavailable,
 	},
 	Outside: map[string]string{
 		"ErrNameContended": "only Deliver returns it, and only search calls Deliver",
@@ -24,5 +25,6 @@ var Owner = &httpwire.Owner{
 		{Err: ErrPathPending, Code: "write_pending"},
 		{Err: ErrOutsideRoot, Code: "outside_root"},
 		{Err: ErrRootUnavailable, Code: "media_root_unavailable"},
+		{Err: ErrOrderUnavailable, Code: "order_unavailable"},
 	},
 }

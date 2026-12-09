@@ -226,7 +226,7 @@ func (r *engineRig) Evidence(_ context.Context, _ media.SourceID, root mediasour
 	if root != breakingBad.Native {
 		return mediasource.SeriesEvidence{}, false, nil
 	}
-	c := mediasource.Catalogue{TVDB: 1}
+	c := mediasource.Catalogue{Scheme: media.TVDB, ID: 1}
 	titles := mediasource.TitleSet{Language: "eng", Found: true}
 	for i, it := range r.items {
 		id := uint64(1000 + i)

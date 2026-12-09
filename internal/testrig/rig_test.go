@@ -255,7 +255,7 @@ var sonarrRecording = filepath.Join(moduleRoot, "internal", "mediasource", "sona
 
 // sourceRig is a rig whose settings hold one Sonarr source, tv, at url, and
 // scan, a scan section; it hands back the Scanner and the status store. The
-// aired order join is sourcetest.OwnPlaces, so no rig reaches SkyHook.
+// catalogues are sourcetest.TVDBPlaces, so no rig reaches SkyHook.
 func sourceRig(t *testing.T, url, scanSection string) (*Rig, *scan.Scanner, *status.Store) {
 	t.Helper()
 	scanners, stores := make(chan *scan.Scanner, 1), make(chan *status.Store, 1)
@@ -264,7 +264,7 @@ func sourceRig(t *testing.T, url, scanSection string) (*Rig, *scan.Scanner, *sta
 		Mutate: func(c *app.Config) {
 			c.Scanner = func(s *scan.Scanner) { scanners <- s }
 			c.Status = func(s *status.Store) { stores <- s }
-			c.Orders = sourcetest.OwnPlaces{}
+			c.Orders = sourcetest.TVDBPlaces()
 		},
 	})
 	select {
@@ -481,7 +481,7 @@ func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.C
 			c.Status = func(s *status.Store) { statuses <- s }
 			c.Store = func(s *statedb.Store) { stores <- s }
 			c.Writer = func(w *mediawrite.Writer) { writers <- w }
-			c.Orders = sourcetest.OwnPlaces{}
+			c.Orders = sourcetest.TVDBPlaces()
 			if mutate != nil {
 				mutate(c)
 			}

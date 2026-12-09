@@ -46,9 +46,9 @@ func TestSourceErrorText(t *testing.T) {
 	}
 }
 
-func TestAiredOrderErrorText(t *testing.T) {
-	err := &AiredOrderError{Root: "7", Err: fmt.Errorf("MARKER: %w", ErrAiredOrderUnavailable)}
-	if got, want := err.Error(), "the aired order of root 7 cannot be read: aired order unavailable"; got != want {
+func TestOrderUnavailableErrorText(t *testing.T) {
+	err := &OrderUnavailableError{Root: "7", Err: fmt.Errorf("MARKER: %w", ErrOrderUnavailable)}
+	if got, want := err.Error(), "the episode order of root 7 cannot be read now: order unavailable"; got != want {
 		t.Errorf("Error() = %q; want %q", got, want)
 	}
 }

@@ -8,30 +8,81 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// OrderJoin is the aired join the Set keys every TVDB series through: one
-// Joined per listed episode, in order, with the evidence the yielded root
-// carries; or an error wrapping ErrAiredOrderUnavailable, a passed
-// deadline's included, or the store's error, which fails the call. It is a
-// NewSet argument, not a Deps field, so no adapter or media server gets it.
-type OrderJoin interface {
+// OrderCatalogue places one scheme's episodes in that scheme's key order.
+// Join answers one Joined per listed episode, in order, with the evidence
+// the yielded root carries; an error wrapping ErrOrderUnknown when the
+// catalogue holds no order named q.Order.Catalogue; an error wrapping
+// ErrOrderUnavailable, a passed deadline's included, when it cannot answer
+// now; or the store's error, which fails the call. It is a NewSet argument,
+// not a Deps field, so no adapter or media server gets it.
+type OrderCatalogue interface {
+	Scheme() media.Scheme
 	Join(ctx context.Context, q JoinQuery) ([]Joined, *RootEvidence, error)
 }
 
 // key gives a checked root's items their keys' numbering by its Scheme,
-// and the root its evidence from the aired join, which keys a TVDB series;
-// titles are the adapter's own, parallel to items. Each item the root
-// cannot key gets its reason. A root the join cannot key answers its unread
-// report; any other failure fails the call.
-func (a *answer) key(ctx context.Context, orders OrderJoin, r *Root, titles []string, items []Item) (*SourceError, error) {
-	r.Evidence = nil
+// and the root its evidence from its scheme's catalogue, if any; titles
+// are the adapter's own, parallel to items. Each item the root cannot key
+// gets its reason. A root in another order the catalogue cannot answer now
+// is preserved, and one in the key order keeps its numbers and carries no
+// evidence; any other failure fails the call.
+func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue, r *Root, titles []string, items []Item) error {
+	r.Evidence, r.Outcome = nil, Outcome{}
+	var cat OrderCatalogue
+	if r.Native.Kind == media.Episode && r.Scheme != media.None && (r.Order.KeyOrder || r.Order.Catalogue != "") {
+		cat = orders[r.Scheme]
+	}
+	q, listed := a.query(r, titles, items)
 	for i := range items {
 		keyByScheme(r, &items[i])
 	}
-	if r.Native.Kind != media.Episode || r.Scheme != media.TVDB {
-		return nil, nil
+	if cat == nil {
+		return nil
 	}
-	q := JoinQuery{Source: a.src.id, Root: r.Native, Language: r.Language, Order: r.Order, TVDB: r.External.TVDB}
-	var listed []int
+	joined, ev, err := cat.Join(ctx, q)
+	switch {
+	case errors.Is(err, ErrOrderUnknown), errors.Is(err, ErrOrderUnavailable) && r.Order.KeyOrder:
+		return nil
+	case errors.Is(err, ErrOrderUnavailable):
+		preserve(r, items, &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &OrderUnavailableError{Root: r.Native.ID, Err: err}})
+		return nil
+	case err != nil:
+		return errtext.Errorf("mediasource: source %s: catalogue join of root %s: %w", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), err)
+	case len(joined) != len(listed):
+		return errtext.Errorf("mediasource: source %s: catalogue join of root %s answered %d episodes for %d", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), len(joined), len(listed))
+	}
+	r.Evidence = ev
+	if r.Order.KeyOrder {
+		return nil
+	}
+	for k, j := range joined {
+		it := &items[listed[k]]
+		it.Absolute = 0
+		if j.OK {
+			it.Numbering = media.Numbering{Scheme: r.Scheme, Season: j.Season, Episode: j.Episode}
+			it.Absolute = j.Absolute
+			it.Unidentified = ReasonNone
+		} else {
+			it.Unidentified = ReasonNotInCatalogue
+		}
+	}
+	return nil
+}
+
+// preserve marks r preserved for cause, its items carrying no key and no
+// reason.
+func preserve(r *Root, items []Item, cause *SourceError) {
+	r.Outcome = Outcome{Preserved: true, Cause: cause}
+	for i := range items {
+		items[i].Numbering, items[i].Absolute, items[i].Unidentified = media.Numbering{}, 0, ReasonNone
+	}
+}
+
+// query is r's join query and the indexes of the items it lists, every
+// item but an unplaced one, read before keyByScheme clears what it reads.
+func (a *answer) query(r *Root, titles []string, items []Item) (q JoinQuery, listed []int) {
+	id, _ := r.External.Of(r.Scheme)
+	q = JoinQuery{Source: a.src.id, Root: r.Native, Language: r.Language, Order: r.Order, ID: id}
 	for i := range items {
 		it := &items[i]
 		if it.Unplaced {
@@ -42,34 +93,14 @@ func (a *answer) key(ctx context.Context, orders OrderJoin, r *Root, titles []st
 			title = ""
 		}
 		listed = append(listed, i)
-		q.Episodes = append(q.Episodes, Listed{AirDate: it.AirDate, Title: title, Season: it.SeriesNumbering.Season, Episode: it.SeriesNumbering.Episode, Absolute: it.Absolute})
+		q.Episodes = append(q.Episodes, Listed{AirDate: it.AirDate, Title: title, Season: it.SeriesNumbering.Season, Episode: it.SeriesNumbering.Episode, Absolute: it.Absolute, ID: it.SchemeEpisodeID})
 	}
-	joined, ev, err := orders.Join(ctx, q)
-	switch {
-	case errors.Is(err, ErrAiredOrderUnavailable):
-		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &AiredOrderError{Root: r.Native.ID, Err: err}}, nil
-	case err != nil:
-		return nil, errtext.Errorf("mediasource: source %s: aired join of root %s: %w", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), err)
-	case len(joined) != len(listed):
-		return nil, errtext.Errorf("mediasource: source %s: aired join of root %s answered %d episodes for %d", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), len(joined), len(listed))
-	}
-	for k, j := range joined {
-		it := &items[listed[k]]
-		it.Absolute = 0
-		if j.OK {
-			it.Numbering = media.Numbering{Scheme: media.TVDB, Season: j.Season, Episode: j.Episode}
-			it.Absolute = j.Absolute
-		} else {
-			it.Unidentified = ReasonNotInCatalogue
-		}
-	}
-	r.Evidence = ev
-	return nil, nil
+	return q, listed
 }
 
-// keyByScheme sets what an item's key needs without a join: its reason when
-// its root cannot key it, Numbering under a key order; a TVDB episode is
-// left to the join.
+// keyByScheme sets what an item's key needs without a catalogue: its
+// reason when its root cannot key it, Numbering under the key order. An
+// episode in another order is order_unknown until a catalogue places it.
 func keyByScheme(r *Root, it *Item) {
 	it.Numbering, it.Unidentified = media.Numbering{}, ReasonNone
 	switch {
@@ -78,8 +109,6 @@ func keyByScheme(r *Root, it *Item) {
 	case r.Native.Kind != media.Episode:
 	case it.Unplaced:
 		it.Unidentified = ReasonNoNumber
-	case r.Scheme == media.TVDB:
-		return
 	case r.Order.KeyOrder:
 		it.Numbering = it.SeriesNumbering
 		return

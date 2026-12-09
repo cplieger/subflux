@@ -20,14 +20,14 @@ var fireflyFetched = time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 func fireflyReading(fetched time.Time) mediasource.SeriesEvidence {
 	return mediasource.SeriesEvidence{
 		Catalogue: mediasource.Catalogue{
-			Fetched: fetched, TVDB: fireflyTVDB,
+			Fetched: fetched, Scheme: media.TVDB, ID: fireflyTVDB,
 			Episodes: []mediasource.CatalogueEpisode{
 				{ID: 297989, Season: 1, Episode: 1, Absolute: 1, AirDate: "2002-09-20"},
 				{ID: 297990, Season: 1, Episode: 2, Absolute: 2, AirDate: "2002-09-27"},
 				{ID: 297991, Season: 1, Episode: 3, Absolute: 3},
 			},
 			Orders: []mediasource.CatalogueOrder{{
-				Type: "dvd", Name: "DVD",
+				ID: "dvd", Label: "DVD",
 				Places: []mediasource.Place{{Season: 1, Episode: 2, Listed: true}, {Season: 1, Episode: 1, Listed: true}, {Season: 1, Episode: 3, Listed: true}},
 				Extra:  []mediasource.ExtraPlace{{Season: 1, Episode: 15, AirDate: "2003-06-23"}},
 			}},
@@ -49,7 +49,7 @@ func firefly(t *testing.T, id string, ev *mediasource.RootEvidence) mediasource.
 	t.Helper()
 	r := series(id, fireflyTVDB)
 	r.Title, r.Evidence = "Firefly", ev
-	r.Order = mediasource.Order{ID: "dvd", Label: "DVD"}
+	r.Order = mediasource.Order{ID: "dvd", Label: "DVD", Catalogue: "dvd"}
 	r.Language = mustTag(t, "en")
 	return r
 }
@@ -79,7 +79,7 @@ func evidenceRows(t *testing.T, s *Store) map[rootRef]evidenceRow {
 }
 
 // checkEvidenceHasRoot fails for a root_evidence row with no root record
-// at its source and root ref, or one naming another TVDB series.
+// at its source and root ref, or a usable one naming another TVDB series.
 func checkEvidenceHasRoot(t *testing.T, s *Store, step string) {
 	t.Helper()
 	for rr, ev := range evidenceRows(t, s) {
@@ -87,7 +87,7 @@ func checkEvidenceHasRoot(t *testing.T, s *Store, step string) {
 		switch {
 		case !found:
 			t.Errorf("%s: %s's root %s has an evidence row and no root record", step, rr.Source, rr.Root.ID)
-		case root.External.TVDB != ev.Bound.Catalogue.TVDB:
+		case !ev.Archived && root.External.TVDB != ev.Bound.Catalogue.TVDB:
 			t.Errorf("%s: %s's root %s names TVDB %d, its evidence %d", step, rr.Source, rr.Root.ID, root.External.TVDB, ev.Bound.Catalogue.TVDB)
 		}
 	}
@@ -178,7 +178,7 @@ func TestEvidenceWrittenWithKeys(t *testing.T) {
 		"evidence of another series": func() mediasource.Root {
 			r := firefly(t, "ff", fireflyEvidence())
 			r.External.TVDB = 100
-			r.Evidence.Bound.Catalogue.TVDB, r.Evidence.Held.Catalogue.TVDB = 200, 200
+			r.Evidence.Bound.Catalogue.ID, r.Evidence.Held.Catalogue.ID = 200, 200
 			return r
 		}(),
 	}
@@ -199,7 +199,45 @@ func TestEvidenceWrittenWithKeys(t *testing.T) {
 
 	observe(t, s, "sonarr", p, firefly(t, "ff", nil), eps...)
 	if _, found := storedEvidence(t, s, "sonarr", "ff"); found {
-		t.Error("an observation carrying no evidence kept the stored row")
+		t.Error("an observation carrying no evidence left the stored evidence usable")
+	}
+	if row, ok := evidenceRows(t, s)[rootRef{Source: "sonarr", Root: rr}]; !ok || !row.Archived {
+		t.Errorf("an observation carrying no evidence left row %v %+v, want the stored evidence archived", ok, row)
+	}
+	observe(t, s, "sonarr", p, ff, eps...)
+	if got, found := storedEvidence(t, s, "sonarr", "ff"); !found || !reflect.DeepEqual(got, *want) {
+		t.Errorf("an answered join after the archive left RootEvidence = %+v %v, want %+v", got, found, *want)
+	}
+}
+
+// A series moved from TVDB to TMDB order with no TMDB catalogue observes no
+// evidence: the TVDB reading is kept archived, bound to what it was read
+// for, and the usable read, which search reaches through seriesorder's
+// Evidence, returns none for the root.
+func TestEvidenceKeptArchivedOnOrderMove(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	p := wholePass(t, s, "sonarr")
+	observe(t, s, "sonarr", p, firefly(t, "ff", fireflyEvidence()), fireflyEpisodes()...)
+	scope := evidenceRows(t, s)[rootRef{Source: "sonarr", Root: mediasource.NativeRef{Kind: media.Episode, ID: "ff"}}].Scope
+
+	moved := firefly(t, "ff", nil)
+	moved.Scheme, moved.External.TMDB = media.TMDB, 1437
+	moved.Order = mediasource.Order{ID: "tmdb", Label: "TMDB", Catalogue: "official"}
+	eps := fireflyEpisodes()
+	for i := range eps {
+		eps[i].Numbering = media.Numbering{}
+	}
+	observe(t, s, "sonarr", p, moved, eps...)
+
+	if ev, found := storedEvidence(t, s, "sonarr", "ff"); found {
+		t.Errorf("RootEvidence after the move = %+v, want none", ev)
+	}
+	row, ok := evidenceRows(t, s)[rootRef{Source: "sonarr", Root: mediasource.NativeRef{Kind: media.Episode, ID: "ff"}}]
+	switch {
+	case !ok:
+		t.Fatal("the move deleted the stored evidence, want it kept archived")
+	case !row.Archived || row.Scope != scope || row.Bound.Catalogue.TVDB != fireflyTVDB:
+		t.Errorf("kept row archived %v, scope %d, TVDB %d; want archived under scope %d and TVDB %d", row.Archived, row.Scope, row.Bound.Catalogue.TVDB, scope, fireflyTVDB)
 	}
 }
 

@@ -118,9 +118,9 @@ type batchRun struct {
 // run runs one pass per root, each storing c when it completes, and answers
 // Succeeded when the batch did not fail. A root whose read fails while the
 // source answers a fresh probe joins the retry set; the batchFailBudget-th
-// in a row ends the batch, the rest joining it unread. A root unread for its
-// aired order joins it with no probe and counts toward none, since the
-// source answered. A failed probe, a storage error or cancellation fails the
+// in a row ends the batch, the rest joining it unread. A root preserved for
+// its order joins it with no probe and ends the row, since the source
+// answered. A failed probe, a storage error or cancellation fails the
 // batch, which replays from c.
 func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c statedb.CursorUpdate) status.Outcome {
 	l, fails := b.l, 0
@@ -135,7 +135,8 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 		case ctx.Err() != nil || !isSource:
 			b.err = err
 			return status.Failed
-		case errors.Is(err, mediasource.ErrAiredOrderUnavailable):
+		case errors.Is(err, mediasource.ErrOrderUnavailable):
+			fails = 0
 			l.retryLater(ref, se, time.Now())
 			b.endRoot(ref, status.Failed, errtext.Of(se))
 		default:
@@ -193,7 +194,8 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 }
 
 // rootPass reads ref fresh as a pass scoped to it: observed when found,
-// retired by the completion when not.
+// retired by the completion when not. A completed pass over a preserved
+// root answers its cause.
 func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c statedb.CursorUpdate) error {
 	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Roots: []mediasource.NativeRef{ref}})
 	if err != nil {
@@ -209,6 +211,9 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 		var owners []media.SourceID
 		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, statedb.PassEnd{Cursor: c}); err == nil {
 			l.reconcileOverlap(owners)
+			if root.Outcome.Preserved {
+				return root.Outcome.Cause
+			}
 			return nil
 		}
 	}

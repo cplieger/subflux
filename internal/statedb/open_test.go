@@ -657,13 +657,13 @@ func TestSecondCloseNil(t *testing.T) {
 // TestBaseFileResetsAuth opens a store the code before access
 // v1.0.0-dev.24 wrote (testdata/base-9f03f18c.md): the user, session and
 // log codecs changed, so auth is recreated empty and kept whole as a .old
-// copy, while core keeps its row.
+// copy; core resets too, since the roots codec changed after it.
 func TestBaseFileResetsAuth(t *testing.T) {
 	path, fixture := copyFixture(t, "base-9f03f18c.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.OpenReport()
-	if len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
-		t.Errorf("reset %v, want auth alone", r.Reset)
+	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
+		t.Errorf("reset %v, want auth and core", r.Reset)
 	}
 	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
 		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
@@ -689,8 +689,7 @@ func TestBaseFileResetsAuth(t *testing.T) {
 	if authTables == 0 {
 		t.Error("the store's stats list no auth table")
 	}
-	want := itemRow{Source: "radarr", Item: "1", Root: nativeRefRow{ID: "1", Kind: uint8(media.Movie)}}
-	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); !held || got != want {
-		t.Errorf("core item = %+v (held %v), want the fixture's %+v", got, held, want)
+	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); held {
+		t.Errorf("core item = %+v after core's reset, want none", got)
 	}
 }

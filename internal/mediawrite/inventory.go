@@ -390,10 +390,15 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 
 // dropRecords drops each record of drop, whose path leases the caller
 // holds: BeginDelete and EndDelete landed, the file having been removed or
-// changed outside subflux.
+// changed outside subflux. Under a preserved root every record is kept
+// until a join answers.
 func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
-		if err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256); err != nil {
+		err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256)
+		if errors.Is(err, ErrOrderUnavailable) {
+			return nil
+		}
+		if err != nil {
 			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", inst, err)
 		}
 		if err := w.fs.End(ctx, statedb.Delete, inst, rec.Name, true); err != nil {

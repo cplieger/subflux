@@ -25,6 +25,7 @@ const (
 	causeSettingsChanged      = "settings_changed"
 	causeMediaRootUnavailable = "media_root_unavailable"
 	causeOutsideRoot          = "outside_root"
+	causeOrderUnavailable     = "order_unavailable"
 	causeWriteFailed          = RefusalWriteFailed
 )
 
@@ -32,7 +33,7 @@ const (
 // spelling.
 var DownloadCauses = []string{
 	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed,
-	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeWriteFailed,
+	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeOrderUnavailable, causeWriteFailed,
 }
 
 // Download starts a Download job fetching h's candidate for variant. With
@@ -149,6 +150,8 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Interrupted, causeSettingsChanged
 	case !ok:
 		return status.Failed, causeWriteFailed
+	case r.unplaced():
+		return status.Failed, causeOrderUnavailable
 	}
 	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
@@ -212,6 +215,8 @@ func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 		return causeMediaRootUnavailable
 	case errors.Is(err, mediawrite.ErrOutsideRoot):
 		return causeOutsideRoot
+	case errors.Is(err, mediawrite.ErrOrderUnavailable):
+		return causeOrderUnavailable
 	}
 	e.log.Warn("search: a download was not written", "instance", inst, "err", errtext.Line(err))
 	return causeWriteFailed

@@ -69,10 +69,12 @@ const (
 )
 
 // runReport is what a row's run tells the drainer: whether its instance
-// was gone, and why each missing pair it delivered nothing for was skipped.
+// was gone or unplaced, and why each missing pair it delivered nothing for
+// was skipped.
 type runReport struct {
-	skips []string
-	gone  bool
+	skips    []string
+	gone     bool
+	unplaced bool
 }
 
 // work runs w up to the pick, then each wanted pair's attempts in the
@@ -84,6 +86,8 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 	switch {
 	case errors.Is(err, errInstanceGone):
 		return runReport{gone: true}, nil
+	case errors.Is(err, errUnplaced):
+		return runReport{unplaced: true}, nil
 	case err != nil || r == nil:
 		return runReport{}, err
 	}
