@@ -61,6 +61,28 @@ func TestClassify(t *testing.T) {
 	})
 }
 
+func TestClassifyRefusedRedirect(t *testing.T) {
+	cases := map[string]struct {
+		location string
+		want     string
+	}{
+		"another origin": {"http://other.invalid:8989/api/v5/series?MARKER", "set url"},
+		"a loop":         {"/api/v5/series", "redirect loop"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			u := newUpstream(t)
+			u.on("/api/v5/series", redirectTo(tc.location))
+			_, err := sonarrClient(t, u.srv.URL).Series(t.Context())
+			got := classified(t, err)
+			text := got.Err.Error()
+			if got.Cause != mediasource.Protocol || !strings.Contains(text, tc.want) || strings.Contains(text, "other.invalid") || strings.Contains(text, "MARKER") {
+				t.Errorf("a redirect to %s: %v %q, want protocol naming %q and no address", tc.location, got.Cause, text, tc.want)
+			}
+		})
+	}
+}
+
 func TestClassifyServerChangedBeforeCode(t *testing.T) {
 	cases := map[string]error{
 		"a 404":     &arrapi.ServerChangedError{Status: &arrapi.StatusError{Code: 404}, From: v5},

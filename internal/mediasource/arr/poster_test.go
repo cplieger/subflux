@@ -58,6 +58,15 @@ func TestPoster404False(t *testing.T) {
 	}
 }
 
+func TestPosterArrLegLoopNamed(t *testing.T) {
+	u := newUpstream(t)
+	u.on("/loop.jpg", redirectTo("/loop.jpg"))
+	_, _, ok, err := arr.NewPoster(nil).Fetch(t.Context(), u.srv.URL+"/loop.jpg", testKey)
+	if ok || classifiedCause(err) != mediasource.Protocol || !strings.Contains(err.Error(), "redirect loop") {
+		t.Errorf("a same-origin redirect loop = %v %v, want protocol naming the loop", ok, err)
+	}
+}
+
 func TestPosterPublicLegRefusesPrivate(t *testing.T) {
 	for _, loc := range []string{"https://10.0.0.1/p.jpg", "https://localhost/p.jpg", "http://cdn.example/p.jpg"} {
 		u := newUpstream(t)
