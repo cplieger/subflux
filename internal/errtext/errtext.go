@@ -200,10 +200,16 @@ func contextFacts(err error) (string, bool) {
 }
 
 func ssrfFacts(err error) (string, bool) {
-	if e, ok := errors.AsType[*ssrf.Error](err); ok {
-		return "the address is refused (" + ssrfWords(e.Kind) + ")", true
+	e, ok := errors.AsType[*ssrf.Error](err)
+	switch {
+	case !ok:
+		return "", false
+	case e.Kind == ssrf.KindDNSFailed:
+		return "the host name did not resolve", true
+	case e.Kind == ssrf.KindTooManyRedirects:
+		return "too many redirects", true
 	}
-	return "", false
+	return "the address is refused (" + ssrfWords(e.Kind) + ")", true
 }
 
 func transportFacts(err error) (string, bool) {
@@ -340,17 +346,13 @@ func ssrfWords(k ssrf.ErrorKind) string {
 	case ssrf.KindInvalidURL, ssrf.KindInvalidHost:
 		return "not a valid URL"
 	case ssrf.KindBadScheme:
-		return "not http or https"
+		return "a disallowed scheme"
 	case ssrf.KindEmptyHost:
 		return "no host"
 	case ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindNonPublicIP, ssrf.KindPolicyDenied:
 		return "not a public host"
-	case ssrf.KindDNSFailed:
-		return "the host name did not resolve"
 	case ssrf.KindBadPort:
 		return "a port outside the allowed ones"
-	case ssrf.KindTooManyRedirects:
-		return "too many redirects"
 	}
 	return "refused"
 }
