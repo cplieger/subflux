@@ -254,8 +254,8 @@ func TestMediaRootsFailedFillRootless(t *testing.T) {
 	s := &script{caps: allCaps, folders: failingFolders}
 	set, rec := oneSet(t, s, mediasource.Config{})
 	for range 2 {
-		if got, complete := set.MediaRoots(t.Context()); len(got) != 0 || complete {
-			t.Errorf("roots %q, complete %v after a failed fill, want none and incomplete", got, complete)
+		if got, unknown := set.MediaRoots(t.Context()); len(got) != 0 || !slices.Equal(unknown, []media.SourceID{"src"}) {
+			t.Errorf("roots %q, unknown %q after a failed fill, want none and [src]", got, unknown)
 		}
 	}
 	if n := s.calls.Load(); n != 1 {

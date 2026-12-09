@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 )
@@ -190,9 +191,10 @@ func (sw *switchable) setFolders(on bool) {
 	sw.off = !on
 }
 
-// MediaRoots is complete once every unmapped source's folders are known:
-// mappings, a read answer and a source listing no folders all are.
-func TestMediaRootsComplete(t *testing.T) {
+// MediaRoots lists in unknown each unmapped source whose folders it does
+// not know: mappings, a read answer and a source listing no folders are
+// known.
+func TestMediaRootsUnknown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
 		answer := failingFolders
@@ -202,8 +204,8 @@ func TestMediaRootsComplete(t *testing.T) {
 			return answer(ctx)
 		}}
 		set, _ := oneSet(t, s, mediasource.Config{})
-		if _, complete := set.MediaRoots(t.Context()); complete {
-			t.Error("complete after a failed fill, want incomplete")
+		if _, unknown := set.MediaRoots(t.Context()); !slices.Equal(unknown, []media.SourceID{"src"}) {
+			t.Errorf("unknown %q after a failed fill, want [src]", unknown)
 		}
 		mu.Lock()
 		answer = folders()
@@ -212,25 +214,56 @@ func TestMediaRootsComplete(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got, complete := set.MediaRoots(t.Context()); len(got) != 0 || !complete {
-			t.Errorf("roots %q, complete %v after a good empty answer, want none and complete", got, complete)
+		if got, unknown := set.MediaRoots(t.Context()); len(got) != 0 || len(unknown) != 0 {
+			t.Errorf("roots %q, unknown %q after a good empty answer, want none and none", got, unknown)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		cold, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
 		synctest.Wait()
-		if _, complete := cold.MediaRoots(ctx); complete {
-			t.Error("complete for a caller that stopped waiting, want incomplete")
+		if _, unknown := cold.MediaRoots(ctx); !slices.Equal(unknown, []media.SourceID{"src"}) {
+			t.Errorf("unknown %q for a caller that stopped waiting, want [src]", unknown)
 		}
 		closedSet, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
 		synctest.Wait()
 		closedSet.Close()
-		if _, complete := closedSet.MediaRoots(t.Context()); complete {
-			t.Error("complete for a closed Set that never read its folders, want incomplete")
+		if _, unknown := closedSet.MediaRoots(t.Context()); !slices.Equal(unknown, []media.SourceID{"src"}) {
+			t.Errorf("unknown %q for a closed Set that never read its folders, want [src]", unknown)
 		}
 		mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media"}}})
-		if _, complete := mapped.MediaRoots(t.Context()); !complete {
-			t.Error("a mapped source is incomplete, want complete")
+		if _, unknown := mapped.MediaRoots(t.Context()); len(unknown) != 0 {
+			t.Errorf("unknown %q for a mapped source, want none", unknown)
+		}
+	})
+}
+
+// unknown is sorted and names only the sources whose read failed, beside
+// the roots the others answered.
+func TestMediaRootsUnknownAmongSources(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		kinds := []mediasource.AdapterKind{
+			scriptKind("down", &script{caps: allCaps, folders: failingFolders}),
+			scriptKind("ok", &script{caps: allCaps, folders: folders("/a/Movies")}),
+		}
+		for _, tc := range []struct {
+			name    string
+			cfgs    []mediasource.Config
+			roots   []string
+			unknown []media.SourceID
+		}{
+			{"two failing", []mediasource.Config{{ID: "b", Type: "down"}, {ID: "a", Type: "down"}}, nil, []media.SourceID{"a", "b"}},
+			{"one failing", []mediasource.Config{{ID: "ok", Type: "ok"}, {ID: "down", Type: "down"}}, []string{"/a/Movies"}, []media.SourceID{"down"}},
+		} {
+			log, _ := capture.New()
+			set, err := mediasource.NewSet(kinds, tc.cfgs, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
+			if err != nil {
+				t.Fatal(err)
+			}
+			roots, unknown := set.MediaRoots(t.Context())
+			if !slices.Equal(roots, tc.roots) || !slices.Equal(unknown, tc.unknown) {
+				t.Errorf("%s: roots %q, unknown %q, want %q and %q", tc.name, roots, unknown, tc.roots, tc.unknown)
+			}
+			set.Close()
 		}
 	})
 }
@@ -441,13 +474,13 @@ func TestHeldReadAcrossLoss(t *testing.T) {
 		set, _ := oneSet(t, sw.script, mediasource.Config{})
 		synctest.Wait()
 		type answer struct {
-			roots    []string
-			complete bool
+			roots   []string
+			unknown []media.SourceID
 		}
 		got := make(chan answer)
 		go func() {
-			roots, complete := set.MediaRoots(t.Context())
-			got <- answer{roots, complete}
+			roots, unknown := set.MediaRoots(t.Context())
+			got <- answer{roots, unknown}
 		}()
 		synctest.Wait()
 		sw.setFolders(false)
@@ -455,8 +488,8 @@ func TestHeldReadAcrossLoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		close(release)
-		if r := <-got; len(r.roots) != 0 || !r.complete {
-			t.Errorf("held waiter got %q, complete %v after the probe lost Folders, want none and complete", r.roots, r.complete)
+		if r := <-got; len(r.roots) != 0 || len(r.unknown) != 0 {
+			t.Errorf("held waiter got %q, unknown %q after the probe lost Folders, want none and none", r.roots, r.unknown)
 		}
 		synctest.Wait()
 		sw.setFolders(true)
@@ -464,8 +497,8 @@ func TestHeldReadAcrossLoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if r, complete := set.MediaRoots(t.Context()); len(r) != 0 || complete {
-			t.Errorf("MediaRoots after regaining Folders with a failing refresh = %q, complete %v, want none and incomplete", r, complete)
+		if r, unknown := set.MediaRoots(t.Context()); len(r) != 0 || !slices.Equal(unknown, []media.SourceID{"src"}) {
+			t.Errorf("MediaRoots after regaining Folders with a failing refresh = %q, unknown %q, want none and [src]", r, unknown)
 		}
 	})
 }

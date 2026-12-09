@@ -200,9 +200,9 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 		if set == nil {
 			return nil, false
 		}
-		roots, complete := set.MediaRoots(ctx)
+		roots, unknown := set.MediaRoots(ctx)
 		if l.load() == set || ctx.Err() != nil {
-			return roots, complete
+			return roots, len(unknown) == 0
 		}
 	}
 }

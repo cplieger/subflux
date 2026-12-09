@@ -688,5 +688,29 @@ func TestSourcesLoopClosesSetAtExit(t *testing.T) {
 	})
 }
 
+// TestLiveSourcesCompleteFromUnknown: the writer's view of the live Set is
+// incomplete while a source's folders are unknown, complete once it answers.
+func TestLiveSourcesCompleteFromUnknown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newIdleSourcesRig(t, nil)
+		set := r.m.live.load()
+		t.Cleanup(set.Close)
+		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
+		if roots, complete := r.m.live.MediaRoots(t.Context()); len(roots) != 0 || complete {
+			t.Errorf("roots %v, complete %v while the folder reads fail, want none and incomplete", roots, complete)
+		}
+		r.fake.Fail("Folders", nil)
+		for _, id := range set.Sources() {
+			if _, err := set.Probe(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		if roots, complete := r.m.live.MediaRoots(t.Context()); !slices.Equal(roots, []string{"/media"}) || !complete {
+			t.Errorf("roots %v, complete %v once the sources answer, want [/media] and complete", roots, complete)
+		}
+	})
+}
+
 // rootsOnly is a MediaRoots answer's roots.
-func rootsOnly(roots []string, _ bool) []string { return roots }
+func rootsOnly[T any](roots []string, _ T) []string { return roots }

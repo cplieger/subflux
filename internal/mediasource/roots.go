@@ -68,14 +68,13 @@ func (c *rootCache) load() ([]string, bool) {
 // no caller cancels, bounded by rootFoldersWait and ended by Close; each
 // caller waits for it at most until its own deadline. A closed Set starts
 // no fill; each later good probe declaring Folders refreshes the cache.
-// complete is false while an unmapped source's folders are unknown, its
-// fill failed, unfinished or never started, so a root missing from roots
-// may be one of them.
-func (s *Set) MediaRoots(ctx context.Context) (roots []string, complete bool) {
+// unknown lists, sorted, each unmapped source whose folders are unknown,
+// its fill failed, unfinished at ctx's end or never started, so a root
+// missing from roots may be theirs.
+func (s *Set) MediaRoots(ctx context.Context) (roots []string, unknown []media.SourceID) {
 	var out []string
 	var waits []*source
 	var fills []chan struct{}
-	complete = true
 	for _, id := range s.ids {
 		src := s.byID[id]
 		if known, ok := src.known(); ok {
@@ -85,18 +84,18 @@ func (s *Set) MediaRoots(ctx context.Context) (roots []string, complete bool) {
 		if fill := s.startRead(src, false); fill != nil {
 			waits, fills = append(waits, src), append(fills, fill)
 		} else {
-			complete = false
+			unknown = append(unknown, id)
 		}
 	}
 	for i, src := range waits {
 		last, ok := waitRead(ctx, src, fills[i])
-		if ctx.Err() != nil {
-			return sortedSet(out), false
+		if !ok {
+			unknown = append(unknown, src.id)
 		}
 		out = append(out, last...)
-		complete = complete && ok
 	}
-	return sortedSet(out), complete
+	slices.Sort(unknown)
+	return sortedSet(out), unknown
 }
 
 // RootOrigins names, for the owner, what makes path a media root: each

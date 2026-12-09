@@ -218,4 +218,4 @@ func joined(ids []mediasource.NativeID) string {
 }
 
 // rootsOnly is a MediaRoots answer's roots.
-func rootsOnly(roots []string, _ bool) []string { return roots }
+func rootsOnly(roots []string, _ []media.SourceID) []string { return roots }
