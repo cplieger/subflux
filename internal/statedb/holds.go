@@ -7,7 +7,9 @@ import (
 )
 
 // hold holds every key of lost whose release left a hold to take and no
-// live no-video sighting to hand it on, and answers the others. A held key
+// live sighting to hand it on: a no-video one, left to handOn, or another
+// source's at a video, which takes it here (handTo); it answers the keys
+// for handOn. A held key
 // keeps its coverage, locks and history and its file's instance; its
 // record names no sighting, so no read, plan or write reaches it.
 func (o *observation) hold(lost []media.Key) ([]media.Key, error) {
@@ -24,30 +26,40 @@ func (o *observation) hold(lost []media.Key) ([]media.Key, error) {
 	if err != nil {
 		return nil, err
 	}
+	claims, err := o.otherClaims(holdable)
+	if err != nil {
+		return nil, err
+	}
 	rest := lost[:0:0]
 	for _, k := range lost {
 		h, ok := o.holdable[k]
-		if _, heir := heirs[k]; !ok || heir {
+		_, heir := heirs[k]
+		c, taken := claims[k]
+		switch {
+		case !ok || heir:
 			rest = append(rest, k)
-			continue
+		case taken:
+			err = o.handTo(k, &h, &c)
+		default:
+			err = o.putHold(k, &h)
+			delete(o.touched, k)
 		}
-		if err := o.putHold(k, &h); err != nil {
+		if err != nil {
 			return nil, err
 		}
-		delete(o.touched, k)
 	}
 	return rest, nil
 }
 
-// putHold stores h for k with k's held record. h keeps its instance only
-// while no other key is on it.
+// putHold stores h for k with k's held record. h keeps its instance, so
+// the instance and its managed files stay while any key or hold names it.
 func (o *observation) putHold(k media.Key, h *holdRow) error {
 	if h.Inst != 0 {
-		inst, found, err := o.s.t.instances.Get(o.r, InstanceID(h.Inst))
+		_, found, err := o.s.t.instances.Get(o.r, InstanceID(h.Inst))
 		if err != nil {
 			return err
 		}
-		if !found || len(inst.Items) > 0 {
+		if !found {
 			h.Inst = 0
 		}
 	}
@@ -55,6 +67,31 @@ func (o *observation) putHold(k media.Key, h *holdRow) error {
 		return err
 	}
 	return o.s.t.items.Put(o.tx, k, &itemRow{Source: h.Source, Item: h.Item, Variant: h.Variant, Root: h.Root, Held: true})
+}
+
+// handTo gives k's record to c, another source's live claim of k at a
+// video, instead of holding it: at the held file's path its instance, with
+// the managed files, goes to c's source when no key is left on it; else
+// c's next observation attaches the key. Title state stays with k.
+func (o *observation) handTo(k media.Key, h *holdRow, c *claim) error {
+	id := InstanceID(0)
+	if h.Inst != 0 && c.sg.VideoPath == h.VideoPath {
+		inst, found, err := o.s.t.instances.Get(o.r, InstanceID(h.Inst))
+		if err != nil {
+			return err
+		}
+		if found && len(inst.Items) == 0 {
+			id = InstanceID(h.Inst)
+			inst.Owner, inst.Items = c.ref.Source, []rowKey{{k: k}}
+			if err := o.s.t.instances.Put(o.tx, id, &inst); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := o.s.t.overlaps.Delete(o.tx, c.ref); err != nil {
+		return err
+	}
+	return o.s.t.items.Put(o.tx, k, new(recordOf(c.ref, id)))
 }
 
 // endHold drops k's hold once a claim has replaced its held record, the

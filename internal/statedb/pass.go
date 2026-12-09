@@ -276,13 +276,17 @@ func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, k
 	if err := o.retire(p, kept, finished); err != nil {
 		return err
 	}
-	if err := o.releaseOlderHolds(p, kept, finished); err != nil {
-		return err
-	}
 	if err := o.expireOrphans(); err != nil {
 		return err
 	}
 	if err := o.settle(); err != nil {
+		return err
+	}
+	// After settle, which may hold an older-scope key this walk retired.
+	if err := o.releaseOlderHolds(p, kept, finished); err != nil {
+		return err
+	}
+	if err := o.dropEmptied(); err != nil {
 		return err
 	}
 	if p.Roots != nil || len(finished) == 0 {
@@ -344,10 +348,11 @@ func (o *observation) retireOne(ref itemRef) error {
 		return err
 	}
 	if ref.Item == "" {
-		if err := o.dropHolds(appendRootRef(nil, ref.rootRef), func(*holdRow) bool { return true }); err != nil {
+		// Leaving first lets the member left unblocked reclaim a held key.
+		if err := o.leaveRoot(ref.rootRef); err != nil {
 			return err
 		}
-		if err := o.leaveRoot(ref.rootRef); err != nil {
+		if err := o.dropHolds(appendRootRef(nil, ref.rootRef), func(*holdRow) bool { return true }); err != nil {
 			return err
 		}
 		_, err := o.s.t.roots.Delete(o.tx, ref.rootRef)

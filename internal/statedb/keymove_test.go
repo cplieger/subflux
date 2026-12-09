@@ -259,3 +259,38 @@ func TestMovedMemberHistory(t *testing.T) {
 		t.Errorf("the root history has %d downloads, want 1", len(ds))
 	}
 }
+
+// TestMovedMemberHistoryAcrossRoots: a download keeps its old root's view
+// while one of its members is still under that root and leaves it once the
+// last member moves.
+func TestMovedMemberHistoryAcrossRoots(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	const path = "/tv/X/e1e2.mkv"
+	a, b := episode("e1", 1, 1, path), episode("e2", 1, 2, path)
+	passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{a, b}})
+	k1, k2 := epKey(t, 300, 1, 1), epKey(t, 300, 1, 2)
+	n1, n2 := epKey(t, 400, 1, 1), epKey(t, 400, 1, 2)
+	rec, _, _ := holderOf(t, s, k1)
+	update(t, s, putDownloadOf(s, 1, InstanceID(rec.Inst), k1, k2))
+	views := func(t *testing.T, want map[media.RootKey]int) {
+		t.Helper()
+		for root, n := range want {
+			if ds, _ := history(t, s, RootHistory(root), "", 50); len(ds) != n {
+				t.Errorf("%s's root history has %d downloads, want %d", root, len(ds), n)
+			}
+		}
+	}
+	p := wholePass(t, s, "sonarr")
+	observe(t, s, "sonarr", p, series("x", 400), a)
+	views(t, map[media.RootKey]int{k1.Root(): 1, n1.Root(): 1})
+	if historyOf(t, s, n1) != 1 || historyOf(t, s, k2) != 1 || historyOf(t, s, k1) != 0 {
+		t.Errorf("item views after one member moved: n1 %d, k2 %d, k1 %d; want 1, 1, 0", historyOf(t, s, n1), historyOf(t, s, k2), historyOf(t, s, k1))
+	}
+	observe(t, s, "sonarr", p, series("x", 400), a, b)
+	finish(t, s, "sonarr", p)
+	views(t, map[media.RootKey]int{k1.Root(): 0, n1.Root(): 1})
+	all, _ := history(t, s, HistoryScope{}, "", 50)
+	if len(all) != 1 || !slices.Equal(all[0].Items, []media.Key{n1, n2}) {
+		t.Errorf("the log = %+v, want one download naming n1 then n2", all)
+	}
+}

@@ -119,6 +119,8 @@ type observation struct {
 	// holdable holds the hold each released key takes if settle finds it
 	// lost: its native item is still reported, so its id may return.
 	holdable map[media.Key]holdRow
+	// followed is what plan carried for each reported item.
+	followed map[itemRef]followed
 	// scene is the scene name of the first item reported at each path.
 	scene map[string]string
 	src   media.SourceID
@@ -137,6 +139,7 @@ func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64
 		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
 		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, attached: map[InstanceID]struct{}{},
 		touched: map[media.Key]struct{}{}, scene: map[string]string{}, holdable: map[media.Key]holdRow{},
+		followed: map[itemRef]followed{},
 	}, nil
 }
 
@@ -172,6 +175,9 @@ func (o *observation) storeItems(rr rootRef, root *mediasource.Root, items []med
 		}
 	}
 	dup := duplicates(root, items)
+	if err := o.plan(rr, root, items, conflict, dup); err != nil {
+		return err
+	}
 	for i := range items {
 		ref := itemRef{rootRef: rr, Item: items[i].Native, Variant: items[i].Variant}
 		if err := o.observeItem(ref, root, &items[i], conflict, dup[i]); err != nil {
@@ -244,8 +250,8 @@ func (o *observation) stamp(ref itemRef) error {
 	return o.s.t.stamps.Put(o.tx, ref, &stampRow{Pass: o.pass})
 }
 
-// observeItem stores one item's sighting: state the file test carries
-// follows the item (follow), a claim that still differs from the stored
+// observeItem stores one item's sighting: what plan carried follows the
+// item (follow), a claim that still differs from the stored
 // one is released, then the first claim rule that matches decides the new
 // one. A sighting of an older scope proves nothing about this one, so
 // this is a first sighting (currentSighting). A conflict or a duplicate
@@ -265,9 +271,7 @@ func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *media
 	if identified {
 		next.Key = &rowKey{k: key}
 		o.touched[key] = struct{}{}
-		if err := o.follow(ref, &old, had, key, it.VideoPath); err != nil {
-			return err
-		}
+		o.follow(ref, &old, had, key, it.VideoPath)
 	}
 	if err := o.releaseChanged(ref, had, &old, &next); err != nil {
 		return err
@@ -540,12 +544,18 @@ func (o *observation) overlapOwner(inst *instanceRow, atPath bool, rec *itemRow,
 }
 
 // fileAt is instanceAt for the file ref reports at p: an instance of this
-// source at p holding another file by the file test is replaced first, and
-// answers none.
+// source at p holding another file by the file test, or one whose managed
+// files k does not carry, is replaced first, and answers none.
 func (o *observation) fileAt(ref itemRef, k media.Key, p string) (InstanceID, instanceRow, bool, error) {
 	at, inst, atPath, err := o.instanceAt(p)
-	if err != nil || !atPath || inst.Owner != o.src || sameFile(file{inst.Variant, p}, file{ref.Variant, p}) {
+	if err != nil || !atPath || inst.Owner != o.src {
 		return at, inst, atPath, err
+	}
+	if sameFile(file{inst.Variant, p}, file{ref.Variant, p}) {
+		carried, err := o.carries(at, &inst, ref, k)
+		if err != nil || carried {
+			return at, inst, atPath, err
+		}
 	}
 	return 0, instanceRow{}, false, o.replaceFile(at, &inst, k)
 }
@@ -589,17 +599,11 @@ func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k me
 		}
 		inst.Items, inst.Orphaned = nil, time.Time{}
 	}
-	return id, o.takeFile(id, inst, atPath, k, f)
+	return id, o.takeFile(id, inst, k, f)
 }
 
-// takeFile puts k on instance id at f for this source. An empty instance
-// at the path is one a hold kept, whose file k now takes.
-func (o *observation) takeFile(id InstanceID, inst *instanceRow, atPath bool, k media.Key, f file) error {
-	if atPath && len(inst.Items) == 0 {
-		if err := o.takeHeldFile(id); err != nil {
-			return err
-		}
-	}
+// takeFile puts k on instance id at f for this source.
+func (o *observation) takeFile(id InstanceID, inst *instanceRow, k media.Key, f file) error {
 	inst.Owner, inst.ReleaseName, inst.Variant = o.src, o.scene[f.path], f.variant
 	if !slices.ContainsFunc(inst.Items, func(x rowKey) bool { return x.k == k }) {
 		inst.Items = append(inst.Items, rowKey{k: k})

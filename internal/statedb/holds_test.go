@@ -208,7 +208,10 @@ func TestHoldEnds(t *testing.T) {
 		}
 	})
 	t.Run("source removed", func(t *testing.T) {
-		s, k1, k2, _ := heldSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
+		s, k1, k2, inst := heldSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
+		if filesOf(t, s, inst) != 1 {
+			t.Fatalf("the held instance has %d managed files before the removal, want 1", filesOf(t, s, inst))
+		}
 		activate(t, s, Activation{Languages: policyOf(t, "en")})
 		for _, k := range []media.Key{k1, k2} {
 			if _, found := holdOf(t, s, k); found {
@@ -217,6 +220,16 @@ func TestHoldEnds(t *testing.T) {
 			if _, _, found := holderOf(t, s, k); found || hasLock(t, s, k) {
 				t.Errorf("the source's removal kept %s's held record or lock", k)
 			}
+		}
+		if _, found := getRow(t, s, s.t.instances, inst); found {
+			t.Error("the source's removal kept the held-only instance")
+		}
+		prefix := appendUint64(nil, uint64(inst))
+		if n, b := countRows(t, s, s.t.files, prefix), countRows(t, s, s.t.baselines, prefix); n != 0 || b != 0 {
+			t.Errorf("the source's removal kept %d managed files and %d baselines of the held instance", n, b)
+		}
+		if historyOf(t, s, k1) != 1 {
+			t.Error("the source's removal deleted history")
 		}
 	})
 }
