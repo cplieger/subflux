@@ -89,18 +89,14 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 	return readPoster(public)
 }
 
-// arrLegError classifies the credentialed leg's err: its own hop cap a
-// loop, as arrapi's is, and anything else as Classify does.
+// arrLegError classifies the credentialed leg's err, apiKey redacted: its
+// own hop cap a loop, as arrapi's is, and anything else as Classify does.
 func arrLegError(err error, apiKey string) *mediasource.SourceError {
-	// A message holding the key comes back redacted with no chain, so the
-	// cause is classified from err itself.
 	redacted := httpclient.RedactTransportError(err, "poster", httpclient.Secret(apiKey))
 	if refused, ok := errors.AsType[*httpclient.RedirectRefusedError](err); ok && refused.Reason == httpclient.RedirectTooMany {
 		return sourceError(mediasource.Protocol, redirectError{loop: true, err: redacted})
 	}
-	safe := Classify(redacted)
-	safe.Cause = Classify(err).Cause
-	return safe
+	return Classify(redacted)
 }
 
 // refetchPublic refetches a credentialed leg's cross-origin redirect through the
