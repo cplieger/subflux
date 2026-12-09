@@ -522,6 +522,48 @@ func TestJoinSwapWithEpisodeIDsRefetches(t *testing.T) {
 	}
 }
 
+// An aired correction under another order (two episodes swap aired places
+// and air dates, their DVD places and ids unchanged) changes only the
+// listed air dates; the kept reading disagrees by date, so the join fetches
+// and answers the new aired places.
+func TestJoinAiredCorrectionUnderOtherOrderRefetches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		dvd := r.sky.get(firefly, english, "dvd")
+		q := query("sonarr", firefly, dvdOrder, language.Tag{}, withIDs(listed(dvd, false), dvd))
+		r.mustJoin(t, q)
+		r.sky.take()
+		time.Sleep(time.Minute)
+		aired := cloneShow(r.sky.get(firefly, english, airedOrder))
+		at := func(id uint64) *skyhook.Episode {
+			i := slices.IndexFunc(aired.Episodes, func(e skyhook.Episode) bool { return e.ID == id })
+			if i < 0 {
+				t.Fatalf("aired answer lacks episode %d", id)
+			}
+			return &aired.Episodes[i]
+		}
+		a, b := at(dvd.Episodes[3].ID), at(dvd.Episodes[4].ID)
+		a.Season, b.Season = b.Season, a.Season
+		a.Number, b.Number = b.Number, a.Number
+		a.AirDate, b.AirDate = b.AirDate, a.AirDate
+		r.sky.set(firefly, english, airedOrder, aired)
+		corrected := cloneShow(dvd)
+		corrected.Episodes[3].AirDate, corrected.Episodes[4].AirDate = a.AirDate, b.AirDate
+		r.sky.set(firefly, english, "dvd", corrected)
+		q.Episodes = withIDs(listed(corrected, false), corrected)
+		joined, _ := r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 {
+			t.Errorf("%d fetches after the aired correction, want 1", n)
+		}
+		for k, want := range map[int]*skyhook.Episode{3: a, 4: b} {
+			if j := joined[k]; !j.OK || j.Season != want.Season || j.Episode != want.Number {
+				t.Errorf("episode %d joined to %+v, want the corrected aired place S%dE%d", k, j, want.Season, want.Number)
+			}
+		}
+	})
+}
+
 // A listed episode whose id the reading holds at no place, or whose id
 // conflicts with the one the reading holds at its place, never agrees by
 // place, date and title.

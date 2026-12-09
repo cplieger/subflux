@@ -152,18 +152,22 @@ func (ix *readingIndex) titleOK(id uint64, listed string) bool {
 	return listed == ""
 }
 
-// agrees is the three agreement checks for one listed episode; one whose
-// id the reading holds at its place agrees by that id alone, as does one
-// under another order at a place the reading leaves empty. An entry there
-// with another id never agrees, so a swapped or renumbered list disagrees
-// and is fetched again.
+// agrees is the three agreement checks for one listed episode. One whose
+// id the reading holds at its place agrees when its air date matches; one
+// under another order at a place the reading leaves empty agrees by its id
+// and its air date, or by its id alone when it lists none. An aired entry
+// there with another positive id is no place, date and title match, though
+// an Extra at the place can still agree by air date.
 func (ix *readingIndex) agrees(l *listing, e *mediasource.Listed) bool {
 	if !ix.known {
 		return false
 	}
 	same, rest := ix.at(e)
-	if same >= 0 || (!l.q.Order.KeyOrder && ix.free(e)) {
-		return true
+	if same >= 0 {
+		return ix.dateOK(e.AirDate, ix.r.Catalogue.Episodes[same].AirDate)
+	}
+	if !l.q.Order.KeyOrder && ix.free(e) {
+		return e.AirDate == "" || ix.dateOK(e.AirDate, ix.r.Catalogue.Episodes[ix.byID[e.ID]].AirDate)
 	}
 	if !l.q.Order.KeyOrder && ix.titles == nil {
 		return false
