@@ -144,6 +144,10 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 	rr := rootRef{Source: o.src, Root: root.Native}
 	row := rootRowOf(root)
 	row.Scope = o.scope
+	conflict, err := o.moveClaim(rr, &row)
+	if err != nil {
+		return err
+	}
 	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
 		return err
 	}
@@ -153,6 +157,13 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 	if err := o.stamp(itemRef{rootRef: rr}); err != nil {
 		return err
 	}
+	return o.storeItems(rr, root, items, conflict, true)
+}
+
+// storeItems stores each item's sighting under rr, stamped when stamp is
+// set: none is keyed while the root's claim is in conflict, nor one
+// duplicates marks.
+func (o *observation) storeItems(rr rootRef, root *mediasource.Root, items []mediasource.Item, conflict, stamp bool) error {
 	for i := range items {
 		if p := items[i].VideoPath; p != "" {
 			if _, ok := o.scene[p]; !ok {
@@ -160,8 +171,16 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 			}
 		}
 	}
+	dup := duplicates(root, items)
 	for i := range items {
-		if err := o.observeItem(itemRef{rootRef: rr, Item: items[i].Native, Variant: items[i].Variant}, root, &items[i]); err != nil {
+		ref := itemRef{rootRef: rr, Item: items[i].Native, Variant: items[i].Variant}
+		if err := o.observeItem(ref, root, &items[i], conflict, dup[i]); err != nil {
+			return err
+		}
+		if !stamp {
+			continue
+		}
+		if err := o.stamp(ref); err != nil {
 			return err
 		}
 	}
@@ -179,6 +198,10 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 	if err != nil || !stored || row.Scope != o.scope {
 		return err
 	}
+	under, _, err := o.currentUnder(rr)
+	if err != nil {
+		return err
+	}
 	row.Preserved = preservedCause(root.Outcome.Cause)
 	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
 		return err
@@ -189,15 +212,6 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 	excluded := make(map[mediasource.NativeID]bool, len(items))
 	for i := range items {
 		excluded[items[i].Native] = items[i].Excluded
-	}
-	var under []itemRef
-	if err := o.s.t.sightings.Scan(o.r, bolttable.Range{Prefix: appendRootRef(nil, rr)}, func(ref itemRef, sg *sightingRow) (bool, error) {
-		if sg.Scope == o.scope {
-			under = append(under, ref)
-		}
-		return true, nil
-	}); err != nil {
-		return err
 	}
 	for _, ref := range under {
 		if err := o.keep(ref, excluded); err != nil {
@@ -234,15 +248,20 @@ func (o *observation) stamp(ref itemRef) error {
 // follows the item (follow), a claim that still differs from the stored
 // one is released, then the first claim rule that matches decides the new
 // one. A sighting of an older scope proves nothing about this one, so
-// this is a first sighting (currentSighting).
-func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *mediasource.Item) error {
+// this is a first sighting (currentSighting). A conflict or a duplicate
+// stores it keyless.
+func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *mediasource.Item, conflict, dup bool) error {
 	old, had, err := o.currentSighting(ref)
 	if err != nil {
 		return err
 	}
 	next := sightingRowOf(it)
-	next.Scope = o.scope
+	next.Scope, next.Conflict = o.scope, conflict
 	key, identified := itemKey(root, it)
+	if identified && dup {
+		next.Reason = uint8(mediasource.ReasonDuplicate)
+	}
+	identified = identified && !conflict && !dup
 	if identified {
 		next.Key = &rowKey{k: key}
 		o.touched[key] = struct{}{}
@@ -259,16 +278,13 @@ func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *media
 			return err
 		}
 		if !keyed {
-			next.Key = nil
+			next.Key, next.Reason = nil, uint8(mediasource.ReasonDuplicate)
 		}
 	}
 	if unidentifiedChanged(had, &old, &next) {
 		o.tx.Mark(MarkUnidentified)
 	}
-	if err := o.s.t.sightings.Put(o.tx, ref, &next); err != nil {
-		return err
-	}
-	return o.stamp(ref)
+	return o.s.t.sightings.Put(o.tx, ref, &next)
 }
 
 // releaseChanged releases old's claim when next, the sighting at ref

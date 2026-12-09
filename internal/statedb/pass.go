@@ -347,6 +347,9 @@ func (o *observation) retireOne(ref itemRef) error {
 		if err := o.dropHolds(appendRootRef(nil, ref.rootRef), func(*holdRow) bool { return true }); err != nil {
 			return err
 		}
+		if err := o.leaveRoot(ref.rootRef); err != nil {
+			return err
+		}
 		_, err := o.s.t.roots.Delete(o.tx, ref.rootRef)
 		return err
 	}

@@ -35,10 +35,19 @@ type ItemRow struct {
 }
 
 // UnidentifiedRow is a sighting no key could be chosen for, with its root.
+// Others are the other roots claiming its root's id, by native id, only
+// for ReasonConflict.
 type UnidentifiedRow struct {
 	Source media.SourceID
 	Root   mediasource.Root
+	Others []Claimant
 	Item   mediasource.Item
+}
+
+// Claimant is a root of one source claiming an identifying id.
+type Claimant struct {
+	Native mediasource.NativeID
+	Title  string
 }
 
 // Instance is one video file; an empty Source is ownerless.
@@ -371,7 +380,14 @@ func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedR
 	if err == nil && !found {
 		err = errtext.Errorf("statedb: %s's sighting %s names root %s, which is gone", errtext.Own(string(ref.Source)), ref.Item.Shown(), ref.Root.ID.Shown())
 	}
-	return UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref)}, true, err
+	if err != nil {
+		return UnidentifiedRow{}, false, err
+	}
+	row := UnidentifiedRow{Source: ref.Source, Root: rr.root(ref.Root), Item: sg.item(ref)}
+	if sg.Conflict {
+		row.Others, err = s.others(r, ref.rootRef, &rr)
+	}
+	return row, true, err
 }
 
 // Instance returns any stored instance, ownerless ones included; false for

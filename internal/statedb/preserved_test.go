@@ -9,7 +9,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// preservedOf is r as the Set yields it when its catalogue cannot answer.
 // preservedOf is r as the Set yields it when its catalogue refused the
 // token.
 func preservedOf(r mediasource.Root) mediasource.Root {
