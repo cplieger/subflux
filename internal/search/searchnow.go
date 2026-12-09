@@ -10,7 +10,8 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// causeInstanceUnknown ends a SearchNow job whose instance is gone.
+// causeInstanceUnknown ends a SearchNow job whose instance is gone, and a
+// Download whose instance now holds other keys than its search planned.
 const causeInstanceUnknown = "instance_unknown"
 
 // waiter is one SearchNow job waiting for its instance's next Item run.
