@@ -192,7 +192,26 @@ func Detached(ctx context.Context) context.Context {
 }
 
 func (c Client) httpClient(timeout time.Duration) *http.Client {
-	return &http.Client{Transport: c.rt, Timeout: timeout, CheckRedirect: ssrf.SafeRedirectPolicy(nil)}
+	return &http.Client{Transport: c.rt, Timeout: timeout, CheckRedirect: checkRedirect}
+}
+
+var safeRedirect = ssrf.SafeRedirectPolicy(nil)
+
+// checkRedirect is ssrf's redirect policy, its refusal classed here, before
+// any lookup: a loop or an invalid host is what the chain answered,
+// Transient but never sent again, and any other refusal is of the URL alone,
+// Permanent.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	err := safeRedirect(req, via)
+	e, ok := errors.AsType[*ssrf.Error](err)
+	if !ok {
+		return err
+	}
+	f := &Failure{Kind: Permanent, Host: via[0].URL.Hostname(), Msg: errtext.Say("%w", e)}
+	if e.Kind == ssrf.KindTooManyRedirects || e.Kind == ssrf.KindInvalidHost {
+		f.Kind, f.final = Transient, true
+	}
+	return f
 }
 
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

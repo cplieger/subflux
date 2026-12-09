@@ -21,7 +21,7 @@ const redactMark = "[redacted]"
 // Build checks cfg against e, makes e's Client over robots, which every
 // Client built for e's provider must share, calls e.New and wraps the
 // adapter. Every error the wrapped Search, Fetch or Test returns leaves it as
-// a *Failure (any error that is none Transient) whose Msg is one line of at
+// a *Failure (any other error classed by transportFailure) whose Msg is one line of at
 // most 256 bytes with cfg's Secret values redacted, but a *Skipped returned
 // before any request, which passes through; every Search answer is bounded
 // as MaxAnswer's block says. The wrapped adapter implements Tester exactly

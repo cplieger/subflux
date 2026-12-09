@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -24,7 +25,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return &buf
 }
@@ -182,6 +183,15 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Permanent {
 			t.Errorf("%+v, want Permanent", f)
+		}
+	})
+	t.Run("a failed lookup is Transient", func(t *testing.T) {
+		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
+			return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
+		}}
+		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		if f := failure(t, err); f.Kind != provider.Transient {
+			t.Errorf("%+v, want Transient", f)
 		}
 	})
 	t.Run("a cancelled call keeps its context error", func(t *testing.T) {

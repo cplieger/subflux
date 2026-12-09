@@ -51,6 +51,9 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	// an Exception entry's back-off sets it.
 	Whole bool
 	spent bool
+	// final makes a Transient failure one the Client does not resend: a
+	// redirect chain's refused answer, which a resend meets again at once.
+	final bool
 }
 
 func (f *Failure) Error() string { return f.Said().String() }
@@ -78,8 +81,8 @@ func (f *Failure) Spent() bool { return f.spent }
 func (f *Failure) Unwrap() error { return f.ctxErr }
 
 // IsTransient lets httpclient.Do, inside the Client, retry a GET or HEAD on a
-// Transient failure only.
-func (f *Failure) IsTransient() bool { return f.Kind == Transient }
+// Transient failure only, never on a refused redirect hop.
+func (f *Failure) IsTransient() bool { return f.Kind == Transient && !f.final }
 
 // Fail is how an adapter reports a fault a 200 body carries; the wrapper
 // redacts its Msg like every other failure's.
@@ -132,32 +135,42 @@ func quirkFailure(err error, host string, status int) *Failure {
 }
 
 // transportFailure classifies an error below HTTP: Permanent for an ssrf
-// refusal, which a retry meets again, else Transient; with its cause and its
-// errtext line as Msg, which names no URL a *url.Error printed (a download
-// link's path or query can hold a one-time token no redaction knows),
-// carrying the context error when the call's context ended it.
+// refusal of the URL itself, which a retry meets again, else Transient, a
+// failed or refused lookup included, since the next answer can differ; with
+// its cause and its errtext line as Msg, which names no URL a *url.Error
+// printed (a download link's path or query can hold a one-time token no
+// redaction knows), carrying the context error when the call's context ended
+// it.
 func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if f := (*Failure)(nil); errors.As(err, &f) {
 		return f
 	}
 	kind := Transient
-	if errors.As(err, new(*ssrf.Error)) {
+	if e, ok := errors.AsType[*ssrf.Error](err); ok && urlRefusal(e.Kind) {
 		kind = Permanent
 	}
-	return &Failure{Kind: kind, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx, err)}
+	return &Failure{Kind: kind, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx)}
+}
+
+// urlRefusal reports whether ssrf refuses with k for the URL alone, before
+// any lookup.
+func urlRefusal(k ssrf.ErrorKind) bool {
+	switch k {
+	case ssrf.KindInvalidURL, ssrf.KindBadScheme, ssrf.KindEmptyHost, ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindBadPort:
+		return true
+	}
+	return false
 }
 
 // statusText is net/http's fixed text for code.
 func statusText(code int) errtext.Said { return errtext.Say("%s", errtext.Own(http.StatusText(code))) }
 
-func ctxErr(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, context.Canceled):
-		return context.Canceled
-	case errors.Is(err, context.DeadlineExceeded):
-		return context.DeadlineExceeded
-	case ctx != nil && ctx.Err() != nil:
-		return ctx.Err()
+// ctxErr is ctx's error once it has ended. A deadline err carries while ctx
+// lives is a bound below the call, a resolver's or a dialer's, so the
+// failure stays retryable.
+func ctxErr(ctx context.Context) error {
+	if ctx == nil {
+		return nil
 	}
-	return nil
+	return ctx.Err()
 }
