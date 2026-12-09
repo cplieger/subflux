@@ -296,7 +296,7 @@ func (w *walked) listed(ref mediasource.NativeRef) bool {
 // walk's head meanwhile, provisional, since no complete walk backs it.
 func (l *loop) failed(w *walked, end time.Time) {
 	l.wholeRetry = true
-	l.backoff = min(max(2*l.backoff, retryMin), retryMax)
+	l.backoff = min(max(2*l.backoff, retryFloor), retryMax)
 	l.backoffUntil = end.Add(l.backoff)
 	if se, ok := errors.AsType[*mediasource.SourceError](w.err); ok {
 		l.wholeSourceErr = se

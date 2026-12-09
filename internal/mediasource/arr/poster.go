@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -143,6 +143,8 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 		return nil, sourceError(mediasource.Protocol, errPosterHops)
 	case errors.Is(err, errPosterKeyEcho):
 		return nil, sourceError(mediasource.Protocol, errPosterKeyEcho)
+	case errors.As(err, &serr) && serr.Kind == ssrf.KindDNSFailed:
+		return nil, sourceError(mediasource.Unreachable, errtext.Errorf("poster redirect: %w", serr))
 	case errors.As(err, &serr):
 		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", serr))
 	case err != nil:
@@ -152,7 +154,7 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 }
 
 // carriesKey reports whether u's userinfo, path, query or fragment holds key,
-// as sent or percent-decoded.
+// as sent or percent-decoded, or its host does in any case, as DNS reads it.
 func carriesKey(u *url.URL, key string) bool {
 	if key == "" {
 		return false
@@ -161,7 +163,8 @@ func carriesKey(u *url.URL, key string) bool {
 	if u.User != nil {
 		raw += "@" + u.User.String()
 	}
-	return strings.Contains(raw, key) || strings.Contains(percentDecode(raw), key)
+	return strings.Contains(raw, key) || strings.Contains(percentDecode(raw), key) ||
+		strings.Contains(strings.ToLower(u.Host), strings.ToLower(key))
 }
 
 // percentDecode decodes each well-formed %XX in s and keeps everything else,

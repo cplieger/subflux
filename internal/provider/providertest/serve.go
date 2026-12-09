@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 )
 
@@ -75,8 +76,9 @@ func Serve(t testing.TB, ctx context.Context, h http.Handler, hosts ...string) c
 	})
 }
 
-// Unresolvable returns ctx with every dial to hosts failing as a resolver
-// answering no such host does; other hosts go to ctx's earlier dial.
+// Unresolvable returns ctx with every dial to hosts failing as ssrf's dial
+// does for a resolver answering no such host; other hosts go to ctx's
+// earlier dial.
 func Unresolvable(ctx context.Context, hosts ...string) context.Context {
 	prev := dialhook.From(ctx)
 	return dialhook.With(ctx, func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -85,7 +87,7 @@ func Unresolvable(ctx context.Context, hosts ...string) context.Context {
 			return nil, err
 		}
 		if slices.Contains(hosts, host) {
-			return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
+			return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "no such host", Name: host, IsNotFound: true})
 		}
 		if prev != nil {
 			return prev(ctx, network, addr)

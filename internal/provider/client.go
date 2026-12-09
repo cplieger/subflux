@@ -8,12 +8,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
@@ -64,11 +66,12 @@ type pinned struct {
 	id         ProviderID
 	ua         string
 	hosts      []string
+	secrets    []string
 	credential [32]byte
 	exception  bool
 }
 
-func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte) Client {
+func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string) Client {
 	t := ssrf.SafeTransport()
 	dial := t.DialContext
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -92,7 +95,7 @@ func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte)
 	}
 	return Client{
 		rt: &pinned{
-			base: t, hosts: slices.Clone(e.Hosts), ua: cmp.Or(e.UserAgent, userAgent()),
+			base: t, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, userAgent()),
 			exception: e.Exception, robots: robots, id: e.ID, credential: credential,
 		},
 		quirk:        e.Quirk,
@@ -108,6 +111,12 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 			_ = req.Body.Close()
 		}
 		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
+	}
+	if from := origin(req); from != host && p.carriesCredential(req) {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
 	}
 	ctx := req.Context()
 	req = req.Clone(ctx)
@@ -125,6 +134,36 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 		sent.Add(1)
 	}
 	return p.base.RoundTrip(req)
+}
+
+// origin is the host of the request that began req's redirect chain.
+func origin(req *http.Request) string {
+	for req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	return req.URL.Hostname()
+}
+
+// carriesCredential reports whether req sends a body, an Authorization or
+// Cookie header, or one of the entry's Secret values in any header, raw or
+// query-escaped as a Referer carries a query's.
+func (p *pinned) carriesCredential(req *http.Request) bool {
+	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
+		return true
+	}
+	in := func(v string) func(string) bool {
+		return func(s string) bool {
+			return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
+		}
+	}
+	for _, vs := range req.Header {
+		for _, v := range vs {
+			if slices.ContainsFunc(p.secrets, in(v)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // admitException is the host's robots.txt, then the call's request cap,
@@ -192,7 +231,26 @@ func Detached(ctx context.Context) context.Context {
 }
 
 func (c Client) httpClient(timeout time.Duration) *http.Client {
-	return &http.Client{Transport: c.rt, Timeout: timeout, CheckRedirect: ssrf.SafeRedirectPolicy(nil)}
+	return &http.Client{Transport: c.rt, Timeout: timeout, CheckRedirect: checkRedirect}
+}
+
+var safeRedirect = ssrf.SafeRedirectPolicy(nil)
+
+// checkRedirect is ssrf's redirect policy, its refusal classed here, before
+// any lookup: a loop or an invalid host is what the chain answered,
+// Transient but never sent again, and any other refusal is of the URL alone,
+// Permanent.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	err := safeRedirect(req, via)
+	e, ok := errors.AsType[*ssrf.Error](err)
+	if !ok {
+		return err
+	}
+	f := &Failure{Kind: Permanent, Host: via[0].URL.Hostname(), Msg: errtext.Say("%w", e)}
+	if e.Kind == ssrf.KindTooManyRedirects || e.Kind == ssrf.KindInvalidHost {
+		f.Kind, f.final = Transient, true
+	}
+	return f
 }
 
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

@@ -391,6 +391,44 @@ func TestFetchOverCapRetried(t *testing.T) {
 	})
 }
 
+// TestFetchAnswerTurnsNextScan: a refusal of what a redirect chain or the
+// resolver answered is fetch_failed, and the next scan fetches again.
+func TestFetchAnswerTurnsNextScan(t *testing.T) {
+	const site = "api.example.test"
+	for name, first := range map[string]func(t *testing.T) context.Context{
+		"a redirect loop": func(t *testing.T) context.Context {
+			return providertest.Serve(t, t.Context(), redirectLoop{}, site)
+		},
+		"a failed lookup": func(t *testing.T) context.Context { return providertest.Unresolvable(t.Context(), site) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+				p.onFetch = func(ctx context.Context) error { return p.get(ctx, "https://"+site+"/sub") }
+				inst := r.seed(show, nil, ep1)[0]
+				r.script(alignedAs(t, timing.Verified))
+				if err := r.runCtx(first(t), inst, statedb.Scan); err != nil {
+					t.Fatal(err)
+				}
+				ok := providertest.Serve(t, t.Context(), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), site)
+				if err := r.runCtx(ok, inst, statedb.Scan); err != nil {
+					t.Fatal(err)
+				}
+				if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed", ""}) {
+					t.Errorf("rows %q, want fetch_failed, then the next scan's delivery", got)
+				}
+			})
+		})
+	}
+}
+
+// redirectLoop redirects every request to itself.
+type redirectLoop struct{}
+
+func (redirectLoop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, r.URL.Path, http.StatusFound)
+}
+
 func TestFetchFailureLogsNoLink(t *testing.T) {
 	const token = "dl-TOKEN-9876543210"
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {

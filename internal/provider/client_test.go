@@ -1,8 +1,10 @@
 package provider_test
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -10,8 +12,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
 
@@ -66,6 +70,132 @@ func TestDialHookKeepsHostPin(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestRefusedRedirect counts retries as requests at the server: the
+// transport sends a retry on the kept-alive connection.
+func TestRefusedRedirect(t *testing.T) {
+	const (
+		from          = "/from-9b1e/start?sig=orig-tok-55"
+		path, token   = "/files/x.zip", "tok-7f3a9c"
+		loopRequests  = 10
+		refusedTarget = path + "?token=" + token
+	)
+	for name, tc := range map[string]struct {
+		to       string
+		kind     provider.FailureKind
+		requests int64
+	}{
+		"plain HTTP on the site's host": {"http://" + host + refusedTarget, provider.Permanent, 1},
+		"a non-public address":          {"https://127.0.0.1" + refusedTarget, provider.Permanent, 1},
+		"an invalid host":               {"https://[2606:4700::1111%25eth0]" + refusedTarget, provider.Transient, 1},
+		"a redirect loop":               {from, provider.Transient, loopRequests},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				var sent atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					sent.Add(1)
+					redirectTo(tc.to)(w, r)
+				}), host)
+				_, err := get(t, ctx, clientFor(t, host), "https://"+host+from)
+				if f := failure(t, err); f.Kind != tc.kind || f.Host != host {
+					t.Errorf("%+v, want %v on %s", f, tc.kind, host)
+				}
+				if n := sent.Load(); n != tc.requests {
+					t.Errorf("%d requests, want %d: the refused chain is not sent again", n, tc.requests)
+				}
+				said := logs.String() + "\n" + err.Error() + "\n" + errtext.Line(err)
+				for _, mark := range []string{"9b1e", "orig-tok-55", path, token} {
+					if strings.Contains(said, mark) {
+						t.Errorf("the log or the failure holds %q: %s", mark, said)
+					}
+				}
+			})
+		})
+	}
+}
+
+// TestCredentialedRedirectRefused redirects a to its subdomain x, a hop
+// net/http keeps Authorization and Cookie on: each credential stays on a,
+// the refusal Transient and the chain sent once.
+func TestCredentialedRedirectRefused(t *testing.T) {
+	const a, x = "a.example.test", "x.a.example.test"
+	for name, tc := range map[string]struct {
+		method, header, value, body string
+		code                        int
+		secret                      bool
+	}{
+		"an Authorization header": {http.MethodGet, "Authorization", "Basic zzz", "", http.StatusFound, false},
+		"a Cookie header":         {http.MethodGet, "Cookie", "s=1", "", http.StatusFound, false},
+		"a body":                  {http.MethodPost, "", "", "p=1", http.StatusTemporaryRedirect, false},
+		"a Secret in a header":    {http.MethodGet, "X-Key", key, "", http.StatusFound, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var atA, atX atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Host == x {
+						atX.Add(1)
+						return
+					}
+					atA.Add(1)
+					http.Redirect(w, r, "https://"+x+"/file", tc.code)
+				}), a, x)
+				s := &scripted{}
+				if tc.secret {
+					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+key)
+				} else {
+					providertest.Build(t, entry(s, []string{a, x}), "")
+				}
+				req, err := http.NewRequestWithContext(ctx, tc.method, "https://"+a+"/start", strings.NewReader(tc.body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.header != "" {
+					req.Header.Set(tc.header, tc.value)
+				}
+				_, err = send(s.c, req)
+				if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
+					t.Errorf("%+v, want Transient on %s", f, a)
+				}
+				if n, m := atA.Load(), atX.Load(); n != 1 || m != 0 {
+					t.Errorf("%d requests at %s and %d at %s, want 1 and 0", n, a, m, x)
+				}
+			})
+		})
+	}
+}
+
+// TestResolvedRefusalRetried counts Serve's failed dials, since no request
+// reaches a server: a refusal of what the resolver answered can pass next
+// time.
+func TestResolvedRefusalRetried(t *testing.T) {
+	for name, refusal := range map[string]error{
+		"a private answer during a router outage": ssrf.NewError(ssrf.KindNonPublicIP, "SSRF dial: resolved IP is not public", nil),
+		"a SERVFAIL": ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed",
+			&net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}),
+		"a resolver deadline": ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed",
+			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var dials atomic.Int64
+				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
+					dials.Add(1)
+					return nil, refusal
+				})
+				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
+				if f := failure(t, err); f.Kind != provider.Transient || f.Host != host {
+					t.Errorf("%+v, want Transient on %s", f, host)
+				}
+				if n := dials.Load(); n != 3 {
+					t.Errorf("%d dials, want 3: the GET is retried", n)
+				}
+			})
+		})
+	}
 }
 
 func TestServeIsolatedUnderParallel(t *testing.T) {

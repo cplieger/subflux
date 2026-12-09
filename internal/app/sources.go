@@ -346,8 +346,8 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 // The reconcile retry: a store that cannot write holds the reload, the
 // edited sources unpublished, until it can or the process stops.
 const (
-	reconcileRetryMin = time.Second
-	reconcileRetryMax = 30 * time.Second
+	reconcileRetryFloor = time.Second
+	reconcileRetryMax   = 30 * time.Second
 )
 
 // reconcileEdited reconciles the scope of each source of cfgs that changed
@@ -379,7 +379,7 @@ func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.C
 // and its rows, which the next wake applies, and a damaged scope row is
 // not repaired by waiting.
 func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.Config) (bool, error) {
-	for wait := reconcileRetryMin; ; wait = min(2*wait, reconcileRetryMax) {
+	for wait := reconcileRetryFloor; ; wait = min(2*wait, reconcileRetryMax) {
 		b, err := m.reconcileScope(ctx, cfg)
 		switch {
 		case err == nil:

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 

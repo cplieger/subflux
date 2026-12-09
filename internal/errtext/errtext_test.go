@@ -15,7 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/plexapi/v3"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -54,6 +54,24 @@ func (namedErrno) Error() string        { return "MARKER" }
 func (e namedErrno) Unwrap() error      { return e.errno }
 func (namedErrno) Is(target error) bool { return target == errNamed }
 
+// ssrfRefusal is ssrf's own refusal of raw, whose Host, or else Value, holds
+// MARKER, so Line is seen leaving out what the library boxed.
+func ssrfRefusal(t *testing.T, raw string, inHost bool) error {
+	t.Helper()
+	e, ok := errors.AsType[*ssrf.Error](ssrf.ValidateURL(raw))
+	if !ok {
+		t.Fatalf("ValidateURL(%q) = %v, want a refusal", raw, e)
+	}
+	boxed := e.Value()
+	if inHost {
+		boxed = e.Host()
+	}
+	if !strings.Contains(strings.ToUpper(boxed), "MARKER") {
+		t.Fatalf("ValidateURL(%q): host %q, value %q, want MARKER in the one asked for", raw, e.Host(), e.Value())
+	}
+	return e
+}
+
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
 	cases := map[string]struct {
@@ -77,7 +95,11 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
 		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
-		"an ssrf refusal":            {&ssrf.Error{Kind: ssrf.KindNonPublicIP, Host: "MARKER.lan", Msg: "MARKER"}, "the address is refused (not a public host)"},
+		"an ssrf refusal":            {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindNonPublicIP, "MARKER", marker)), "the address is refused (not a public host)"},
+		"an ssrf refusal's host":     {ssrfRefusal(t, "https://MARKER/", true), "the address is refused (not a public host)"},
+		"an ssrf refusal's value":    {ssrfRefusal(t, "https://[fe80::1%25MARKER]/", false), "the address is refused (not a valid URL)"},
+		"an ssrf scheme refusal":     {ssrfRefusal(t, "MARKER://h.example/", false), "the address is refused (a disallowed scheme)"},
+		"an ssrf failed lookup":      {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindDNSFailed, "MARKER", &net.DNSError{Name: "MARKER.example", Err: "MARKER", IsTimeout: true, UnwrapErr: context.DeadlineExceeded})), "the host name did not resolve"},
 		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},

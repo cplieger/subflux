@@ -38,7 +38,7 @@ type Persister interface {
 // since they run under synctest.
 const (
 	terminalBudget = 5 * time.Second
-	retryMin       = time.Second
+	retryFloor     = time.Second
 	retryMax       = time.Minute
 	sweepEvery     = time.Hour
 	recordMaxAge   = 24 * time.Hour
@@ -80,7 +80,7 @@ func (s *Store) Run(ctx context.Context) error {
 	expire := time.NewTicker(liveMaxAge / 15)
 	defer expire.Stop()
 	s.sweepRecords()
-	backoff := retryMin
+	backoff := retryFloor
 	var retry *time.Timer
 	var retryC <-chan time.Time
 	defer func() {
@@ -101,7 +101,7 @@ func (s *Store) Run(ctx context.Context) error {
 		case <-retryC:
 			retryC = nil
 			if s.saveUnsaved() {
-				backoff = retryMin
+				backoff = retryFloor
 			} else {
 				backoff = min(2*backoff, retryMax)
 			}

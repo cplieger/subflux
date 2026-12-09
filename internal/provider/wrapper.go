@@ -21,7 +21,7 @@ const redactMark = "[redacted]"
 // Build checks cfg against e, makes e's Client over robots, which every
 // Client built for e's provider must share, calls e.New and wraps the
 // adapter. Every error the wrapped Search, Fetch or Test returns leaves it as
-// a *Failure (any error that is none Transient) whose Msg is one line of at
+// a *Failure (any other error classed by transportFailure) whose Msg is one line of at
 // most 256 bytes with cfg's Secret values redacted, but a *Skipped returned
 // before any request, which passes through; every Search answer is bounded
 // as MaxAnswer's block says. The wrapped adapter implements Tester exactly
@@ -50,7 +50,7 @@ func Build(e Entry, cfg Config, robots *Robots) (Adapter, error) { //nolint:gocr
 	if len(cfg.Values) != len(e.Schema.Fields) {
 		return nil, errtext.Errorf("provider: %s config has %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
-	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg)))), cfg.Values)
+	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets), cfg.Values)
 	if err != nil {
 		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
 		return nil, errtext.Errorf("provider: %s: %s", errtext.Own(string(e.ID)), msg)
@@ -150,7 +150,6 @@ func (w *wrapped) fail(ctx context.Context, err error, sent *atomic.Int64) error
 		out = *f
 	} else {
 		out = *transportFailure(ctx, "", err)
-		out.Kind = Transient
 	}
 	out.Msg = w.redact(out.Msg)
 	return &out

@@ -17,7 +17,7 @@ import (
 	"syscall"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/plexapi/v3"
 )
@@ -150,7 +150,7 @@ func facts(err error) string {
 	if s, ok := errors.AsType[Sentence](err); ok {
 		return s.Said().String()
 	}
-	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, contextFacts, ssrfFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
 			return line
 		}
@@ -200,10 +200,16 @@ func contextFacts(err error) (string, bool) {
 }
 
 func ssrfFacts(err error) (string, bool) {
-	if e, ok := errors.AsType[*ssrf.Error](err); ok {
-		return "the address is refused (" + ssrfWords(e.Kind) + ")", true
+	e, ok := errors.AsType[*ssrf.Error](err)
+	switch {
+	case !ok:
+		return "", false
+	case e.Kind == ssrf.KindDNSFailed:
+		return "the host name did not resolve", true
+	case e.Kind == ssrf.KindTooManyRedirects:
+		return "too many redirects", true
 	}
-	return "", false
+	return "the address is refused (" + ssrfWords(e.Kind) + ")", true
 }
 
 func transportFacts(err error) (string, bool) {
@@ -340,17 +346,13 @@ func ssrfWords(k ssrf.ErrorKind) string {
 	case ssrf.KindInvalidURL, ssrf.KindInvalidHost:
 		return "not a valid URL"
 	case ssrf.KindBadScheme:
-		return "not http or https"
+		return "a disallowed scheme"
 	case ssrf.KindEmptyHost:
 		return "no host"
 	case ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindNonPublicIP, ssrf.KindPolicyDenied:
 		return "not a public host"
-	case ssrf.KindDNSFailed:
-		return "the host name did not resolve"
 	case ssrf.KindBadPort:
 		return "a port outside the allowed ones"
-	case ssrf.KindTooManyRedirects:
-		return "too many redirects"
 	}
 	return "refused"
 }
