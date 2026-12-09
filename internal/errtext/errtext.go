@@ -17,7 +17,7 @@ import (
 	"syscall"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/plexapi/v3"
 )
