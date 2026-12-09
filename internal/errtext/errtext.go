@@ -150,7 +150,7 @@ func facts(err error) string {
 	if s, ok := errors.AsType[Sentence](err); ok {
 		return s.Said().String()
 	}
-	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, contextFacts, ssrfFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
 			return line
 		}
