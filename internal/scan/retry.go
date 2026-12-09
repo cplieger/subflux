@@ -22,7 +22,7 @@ type retryRoot struct {
 // wait when it was there, from one minute up to 30.
 func (l *loop) retryLater(ref mediasource.NativeRef, se *mediasource.SourceError, now time.Time) {
 	r := l.retry[ref]
-	r.backoff = min(max(2*r.backoff, retryMin), retryMax)
+	r.backoff = min(max(2*r.backoff, retryFloor), retryMax)
 	r.due, r.at, r.err = now.Add(r.backoff), now, se
 	l.retry[ref] = r
 }
@@ -31,7 +31,7 @@ func (l *loop) retryLater(ref mediasource.NativeRef, se *mediasource.SourceError
 // wait; a root already there keeps its own.
 func (l *loop) deferUnread(ref mediasource.NativeRef, se *mediasource.SourceError, now time.Time) {
 	if _, ok := l.retry[ref]; !ok {
-		l.retry[ref] = retryRoot{due: now.Add(retryMin), at: now, backoff: retryMin, err: se}
+		l.retry[ref] = retryRoot{due: now.Add(retryFloor), at: now, backoff: retryFloor, err: se}
 	}
 }
 

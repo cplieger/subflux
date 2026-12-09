@@ -21,10 +21,10 @@ const (
 	itemRunsInFlight = 4
 	// workBatch is how many rows one poll may start.
 	workBatch = 16
-	// storeRetryMin and storeRetryMax bound the wait of a row whose run
+	// storeRetryFloor and storeRetryMax bound the wait of a row whose run
 	// failed, and of a failed poll: the first, doubling to the second.
-	storeRetryMin = time.Second
-	storeRetryMax = time.Minute
+	storeRetryFloor = time.Second
+	storeRetryMax   = time.Minute
 	// pollEvery polls for deferred rows coming due.
 	pollEvery = time.Minute
 	// maxPoll is statedb.NextWork's largest limit.
@@ -197,7 +197,7 @@ func (e *Engine) soonest(now time.Time) (time.Duration, bool) {
 	return first.Sub(now), true
 }
 
-// backoff is a failure streak's wait: storeRetryMin, doubling to
+// backoff is a failure streak's wait: storeRetryFloor, doubling to
 // storeRetryMax.
 type backoff struct {
 	wait     time.Duration
@@ -208,7 +208,7 @@ type backoff struct {
 func (b *backoff) fail() int {
 	b.failures++
 	if b.wait == 0 {
-		b.wait = storeRetryMin
+		b.wait = storeRetryFloor
 	} else {
 		b.wait = min(2*b.wait, storeRetryMax)
 	}

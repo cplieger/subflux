@@ -71,7 +71,7 @@ type Deps struct {
 // scan section's.
 const (
 	startupDelay   = 30 * time.Second
-	retryMin       = time.Minute
+	retryFloor     = time.Minute
 	retryMax       = 30 * time.Minute
 	finishTimeout  = 5 * time.Second
 	changesTimeout = 30 * time.Second

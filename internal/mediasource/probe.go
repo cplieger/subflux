@@ -13,12 +13,12 @@ import (
 )
 
 // The probe schedule: one probe is bounded by probeBudget, a failed first
-// probe is retried from probeRetryMin, doubling up to probeMaxAge, and a
+// probe is retried from probeRetryFloor, doubling up to probeMaxAge, and a
 // good probe older than probeMaxAge is renewed by the next call.
 const (
-	probeBudget   = 10 * time.Second
-	probeRetryMin = 30 * time.Second
-	probeMaxAge   = time.Hour
+	probeBudget     = 10 * time.Second
+	probeRetryFloor = 30 * time.Second
+	probeMaxAge     = time.Hour
 )
 
 const opProbe = "Probe"
@@ -118,7 +118,7 @@ func (p *probeState) reserve(aged bool, now time.Time) (uint64, bool) {
 		return 0, false
 	}
 	if aged {
-		p.renewWait = min(max(2*p.renewWait, probeRetryMin), probeMaxAge)
+		p.renewWait = min(max(2*p.renewWait, probeRetryFloor), probeMaxAge)
 		p.renewAfter = now.Add(p.renewWait)
 	}
 	p.started++
@@ -313,11 +313,11 @@ func (a *answer) probe(p *Probe) *SourceError {
 }
 
 // firstProbe probes src until a good probe is published, the first retry
-// after probeRetryMin and each later one after twice the last wait, at most
+// after probeRetryFloor and each later one after twice the last wait, at most
 // probeMaxAge, since before a good probe no call can succeed to start one.
 // A good answer a later-started failed probe outdated does not end it.
 func (s *Set) firstProbe(src *source) {
-	wait := probeRetryMin
+	wait := probeRetryFloor
 	for {
 		_ = s.runProbe(s.ctx, src, src.probe.begin())
 		if s.ctx.Err() != nil || src.probe.snapshot().Probed {
