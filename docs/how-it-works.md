@@ -24,7 +24,9 @@ subflux then compares the result's release name with the video's and grades how 
 
 `search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
 
-The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for 30 days, or for the upgrade window when that is longer. A download that failed for a reason that can pass, such as a timeout, a server error or a host name that did not resolve, is tried again at the next search. A download the site answered as gone, or one the site redirected to an address subflux refuses, counts as tried.
+The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for 30 days, or for the upgrade window when that is longer.
+
+A failed download is tried again at the next search when the cause can pass: a timeout, a server error, a host name that did not resolve, a redirect loop or a redirect to a host name that is not valid. A download the site answered as gone, or redirected to plain HTTP or to a local or private address, counts as tried.
 
 An upgrade replaces a subtitle subflux downloaded automatically when a strictly better one appears:
 
