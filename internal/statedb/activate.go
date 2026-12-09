@@ -172,6 +172,9 @@ func (s *Store) deleteSourceRows(tx *bolttable.Tx, src media.SourceID) error {
 		func() error { return deleteRange(tx, s.t.sightings, prefix) },
 		func() error { return deleteRange(tx, s.t.stamps, prefix) },
 		func() error { return deleteRange(tx, s.t.overlaps, prefix) },
+		func() error {
+			return deleteWhere(tx, s.t.holds, bolttable.Range{}, func(h *holdRow) bool { return h.Source == src })
+		},
 		func() error { _, err := s.t.cursors.Delete(tx, src); return err },
 		func() error { _, err := s.t.scopes.Delete(tx, src); return err },
 		func() error { _, err := s.t.passes.Delete(tx, src); return err },

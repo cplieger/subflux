@@ -175,9 +175,12 @@ func (s *Store) listed(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, er
 }
 
 // current is whether the sighting rec names is of its source's current
-// scope. An older-scope one waits for the next walk to replace or retire
+// scope; a held record names none. An older-scope one waits for the next walk to replace or retire
 // it, and no read serves it meanwhile.
 func (s *Store) current(r *bolttable.ReadTx, k media.Key, rec *itemRow) (bool, error) {
+	if rec.Held {
+		return false, nil
+	}
 	sg, err := s.namedSighting(r, k, rec.ref())
 	if err != nil {
 		return false, err

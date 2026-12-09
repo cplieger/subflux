@@ -36,8 +36,8 @@ func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16
 }
 
 // PutNoResults writes rows in one write: a row with Count 0 deletes the
-// stored one, and a row for a key with no item record is skipped, since the
-// item record's deletion is what removes its rows. A negative Count is
+// stored one, and a row for a key with no item record or a held one is
+// skipped, since the item record's deletion is what removes its rows. A negative Count is
 // refused, writing nothing.
 func (s *Store) PutNoResults(ctx context.Context, rows []NoResult) error {
 	for i := range rows {
@@ -61,8 +61,8 @@ func (s *Store) putNoResult(tx *bolttable.Tx, nr *NoResult) error {
 		_, err := s.t.noResults.Delete(tx, k)
 		return err
 	}
-	_, recorded, err := s.t.items.Get(tx.Read(), nr.Key)
-	if err != nil || !recorded {
+	rec, recorded, err := s.t.items.Get(tx.Read(), nr.Key)
+	if err != nil || !recorded || rec.Held {
 		return err
 	}
 	return s.t.noResults.Put(tx, k, &noResultRow{Count: nr.Count, Next: nr.Next.UTC().Round(0)})

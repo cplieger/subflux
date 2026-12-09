@@ -225,8 +225,8 @@ func (s *Store) verifyDerived(ctx context.Context, repair bool, drift func(*bolt
 
 // coverageDrift lists, in key order, every key whose stored coverage row
 // differs from the recompute under a: an item record's wanted row, or none
-// for a key with no item record. Items of ownerless instances keep their
-// rows, and locks are never touched.
+// for a key with no item record. Items of ownerless instances and held
+// keys keep their rows, and locks are never touched.
 func (s *Store) coverageDrift(r *bolttable.ReadTx, a *activation) ([]rowFix[media.Key, coverageRow], error) {
 	stored := map[media.Key]coverageRow{}
 	if err := s.t.coverage.Scan(r, bolttable.Range{}, func(k media.Key, row *coverageRow) (bool, error) {
@@ -250,7 +250,7 @@ func (s *Store) coverageDrift(r *bolttable.ReadTx, a *activation) ([]rowFix[medi
 		}
 		have, held := stored[k]
 		delete(stored, k)
-		if j.ownerless {
+		if j.kept {
 			continue
 		}
 		want, wanted := j.row(&have)

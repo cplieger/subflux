@@ -239,6 +239,13 @@ func TestEvidenceKeptArchivedOnOrderMove(t *testing.T) {
 	case !row.Archived || row.Scope != scope || row.Bound.Catalogue.Scheme != uint8(media.TVDB) || row.Bound.Catalogue.ID != fireflyTVDB:
 		t.Errorf("kept row archived %v, scope %d, scheme %d id %d; want archived under scope %d and TVDB %d", row.Archived, row.Scope, row.Bound.Catalogue.Scheme, row.Bound.Catalogue.ID, scope, fireflyTVDB)
 	}
+	k := epKey(t, fireflyTVDB, 1, 1)
+	if h, found := holdOf(t, s, k); !found || h.Root.ID != "ff" {
+		t.Errorf("the unplaced episode's TVDB key: hold %+v found %v, want held under ff", h, found)
+	}
+	if _, found, err := s.ItemRow(t.Context(), k); err != nil || found {
+		t.Errorf("ItemRow served the held TVDB key: %v (%v)", found, err)
+	}
 }
 
 func TestEvidenceDeletedWithRoot(t *testing.T) {

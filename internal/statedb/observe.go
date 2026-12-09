@@ -116,6 +116,9 @@ type observation struct {
 	// touched holds every key observed or released; settle recomputes the
 	// coverage of each one still recorded.
 	touched map[media.Key]struct{}
+	// holdable holds the hold each released key takes if settle finds it
+	// lost: its native item is still reported, so its id may return.
+	holdable map[media.Key]holdRow
 	// scene is the scene name of the first item reported at each path.
 	scene map[string]string
 	src   media.SourceID
@@ -133,7 +136,7 @@ func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64
 	return &observation{
 		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
 		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, attached: map[InstanceID]struct{}{},
-		touched: map[media.Key]struct{}{}, scene: map[string]string{},
+		touched: map[media.Key]struct{}{}, scene: map[string]string{}, holdable: map[media.Key]holdRow{},
 	}, nil
 }
 
@@ -227,10 +230,11 @@ func (o *observation) stamp(ref itemRef) error {
 	return o.s.t.stamps.Put(o.tx, ref, &stampRow{Pass: o.pass})
 }
 
-// observeItem stores one item's sighting: a claim that differs from the
-// stored one is released first, then the first claim rule that matches
-// decides the new one. A sighting of an older scope proves nothing about
-// this one, so this is a first sighting (currentSighting).
+// observeItem stores one item's sighting: state the file test carries
+// follows the item (follow), a claim that still differs from the stored
+// one is released, then the first claim rule that matches decides the new
+// one. A sighting of an older scope proves nothing about this one, so
+// this is a first sighting (currentSighting).
 func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *mediasource.Item) error {
 	old, had, err := o.currentSighting(ref)
 	if err != nil {
@@ -242,11 +246,12 @@ func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *media
 	if identified {
 		next.Key = &rowKey{k: key}
 		o.touched[key] = struct{}{}
-	}
-	if had && (!sameKey(old.Key, next.Key) || old.VideoPath != next.VideoPath) {
-		if err := o.release(ref, &old); err != nil {
+		if err := o.follow(ref, &old, had, key, it.VideoPath); err != nil {
 			return err
 		}
+	}
+	if err := o.releaseChanged(ref, had, &old, &next); err != nil {
+		return err
 	}
 	if identified {
 		keyed, err := o.claim(ref, key, it.VideoPath)
@@ -266,6 +271,16 @@ func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *media
 	return o.stamp(ref)
 }
 
+// releaseChanged releases old's claim when next, the sighting at ref
+// replacing it, names another key or path. Under another key the old one
+// is holdable, since its item is still reported.
+func (o *observation) releaseChanged(ref itemRef, had bool, old, next *sightingRow) error {
+	if !had || sameKey(old.Key, next.Key) && old.VideoPath == next.VideoPath {
+		return nil
+	}
+	return o.release(ref, old, !sameKey(old.Key, next.Key))
+}
+
 // currentSighting is the sighting stored at ref under the current scope;
 // one of an older scope is retired first and answers none.
 func (o *observation) currentSighting(ref itemRef) (sightingRow, bool, error) {
@@ -273,16 +288,23 @@ func (o *observation) currentSighting(ref itemRef) (sightingRow, bool, error) {
 	if err != nil || !had || old.Scope == o.scope {
 		return old, had, err
 	}
-	return sightingRow{}, false, o.retireSighting(ref, &old)
+	return sightingRow{}, false, o.retireSighting(ref, &old, true)
 }
 
-// claim applies rules 2 to 5 to an identified sighting; keyed is false
-// when the sighting is stored with no key.
+// claim applies rules 2 to 5 to an identified sighting, then ends a hold
+// of k its claim replaced; keyed is false when the sighting is stored with
+// no key.
 func (o *observation) claim(ref itemRef, k media.Key, p string) (keyed bool, err error) {
 	if p == "" {
-		return true, o.noVideo(ref, k)
+		err = o.noVideo(ref, k)
+		keyed = true
+	} else {
+		keyed, err = o.attachOrOverlap(ref, k, p)
 	}
-	return o.attachOrOverlap(ref, k, p)
+	if err != nil {
+		return false, err
+	}
+	return keyed, o.endHold(k)
 }
 
 // unidentifiedChanged reports whether storing next over old makes an
@@ -309,8 +331,9 @@ func sameRow[V any](c bolttable.Codec[V], a, b *V) bool {
 
 // release drops the claim the stored sighting old holds: its overlap row,
 // and the key it attached or recorded with no video, which settle later
-// keeps, hands on or loses.
-func (o *observation) release(ref itemRef, old *sightingRow) error {
+// keeps, hands on, holds (when holdable, as the item is still reported) or
+// loses.
+func (o *observation) release(ref itemRef, old *sightingRow, holdable bool) error {
 	if _, err := o.s.t.overlaps.Delete(o.tx, ref); err != nil {
 		return err
 	}
@@ -319,8 +342,11 @@ func (o *observation) release(ref itemRef, old *sightingRow) error {
 	}
 	k := old.Key.k
 	rec, found, err := o.s.t.items.Get(o.r, k)
-	if err != nil || !found || !rec.names(ref) {
+	if err != nil || !found || rec.Held || !rec.names(ref) {
 		return err
+	}
+	if holdable {
+		o.holdable[k] = holdRow{Source: ref.Source, Item: ref.Item, Variant: ref.Variant, VideoPath: old.VideoPath, Root: rec.Root, Scope: old.Scope, Inst: rec.Inst}
 	}
 	if rec.Inst != 0 {
 		if err := o.detach(InstanceID(rec.Inst), k); err != nil {
@@ -362,21 +388,29 @@ func (o *observation) detach(id InstanceID, k media.Key) error {
 // its keys were under, so the cascaded file records reach Written.
 func (o *observation) dropEmptied() error {
 	for id, keys := range o.emptied {
-		inst, found, err := o.s.t.instances.Get(o.r, id)
-		if err != nil {
-			return err
-		}
-		if !found || len(inst.Items) > 0 {
-			continue
-		}
-		for _, k := range keys {
-			o.tx.Touch(rootSubject(subjectWritten, k.Root()))
-		}
-		if _, _, err := o.s.deleteInstance(o.tx, id); err != nil {
+		if err := o.dropIfEmpty(id, keys); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// dropIfEmpty deletes instance id, which held keys, unless it has an item
+// or a hold names it.
+func (o *observation) dropIfEmpty(id InstanceID, keys []media.Key) error {
+	inst, found, err := o.s.t.instances.Get(o.r, id)
+	if err != nil || !found || len(inst.Items) > 0 {
+		return err
+	}
+	held, err := o.s.instanceHeld(o.r, id)
+	if err != nil || held {
+		return err
+	}
+	for _, k := range keys {
+		o.tx.Touch(rootSubject(subjectWritten, k.Root()))
+	}
+	_, _, err = o.s.deleteInstance(o.tx, id)
+	return err
 }
 
 // noVideo is rule 2: the sighting provides k's item record unless the
@@ -392,7 +426,7 @@ func (o *observation) noVideo(ref itemRef, k media.Key) error {
 		// whose record names this sighting's ref included.
 		return nil
 	}
-	if found && !rec.names(ref) {
+	if found && !rec.Held && !rec.names(ref) {
 		if taken, err := o.heldElsewhere(&rec); err != nil || taken {
 			return err
 		}
@@ -415,7 +449,7 @@ func (o *observation) heldElsewhere(rec *itemRow) (bool, error) {
 // is false when the sighting is stored with no key: a second path for a key
 // this source already attached in the open pass.
 func (o *observation) attachOrOverlap(ref itemRef, k media.Key, p string) (keyed bool, err error) {
-	at, inst, atPath, err := o.instanceAt(p)
+	at, inst, atPath, err := o.fileAt(ref, k, p)
 	if err != nil {
 		return false, err
 	}
@@ -456,7 +490,7 @@ func (o *observation) dropOverlap(ref itemRef) error {
 // attachKey attaches k at p for the sighting at ref, releasing it from the
 // instance that held it elsewhere (supersession), and records the claim.
 func (o *observation) attachKey(ref itemRef, k media.Key, p string, at InstanceID, inst *instanceRow, atPath bool, rec *itemRow, held bool) error {
-	id, err := o.attach(at, inst, atPath, k, p)
+	id, err := o.attach(at, inst, atPath, k, file{ref.Variant, p})
 	if err != nil {
 		return err
 	}
@@ -489,6 +523,17 @@ func (o *observation) overlapOwner(inst *instanceRow, atPath bool, rec *itemRow,
 	return holder.Owner, true, nil
 }
 
+// fileAt is instanceAt for the file ref reports at p: an instance of this
+// source at p holding another file by the file test is replaced first, and
+// answers none.
+func (o *observation) fileAt(ref itemRef, k media.Key, p string) (InstanceID, instanceRow, bool, error) {
+	at, inst, atPath, err := o.instanceAt(p)
+	if err != nil || !atPath || inst.Owner != o.src || sameFile(file{inst.Variant, p}, file{ref.Variant, p}) {
+		return at, inst, atPath, err
+	}
+	return 0, instanceRow{}, false, o.replaceFile(at, &inst, k)
+}
+
 func (o *observation) instanceAt(p string) (InstanceID, instanceRow, bool, error) {
 	id, _, found, err := o.s.t.byPath.Lookup(o.r, appendText(nil, p))
 	if err != nil || !found {
@@ -502,7 +547,8 @@ func (o *observation) instanceAt(p string) (InstanceID, instanceRow, bool, error
 // claimed from no owner, or is created. A claimed ownerless instance keeps
 // only the keys this write attaches at p; one orphaned past expireAfter
 // expires first. A pinned instance is neither claimed nor given a key.
-func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k media.Key, p string) (InstanceID, error) {
+func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k media.Key, f file) (InstanceID, error) {
+	p := f.path
 	if atPath && (inst.Owner == "" || !slices.ContainsFunc(inst.Items, func(x rowKey) bool { return x.k == k })) {
 		if err := o.s.checkUnpinned(o.r, id); err != nil {
 			return 0, err
@@ -527,11 +573,22 @@ func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k me
 		}
 		inst.Items, inst.Orphaned = nil, time.Time{}
 	}
-	inst.Owner, inst.ReleaseName = o.src, o.scene[p]
+	return id, o.takeFile(id, inst, atPath, k, f)
+}
+
+// takeFile puts k on instance id at f for this source. An empty instance
+// at the path is one a hold kept, whose file k now takes.
+func (o *observation) takeFile(id InstanceID, inst *instanceRow, atPath bool, k media.Key, f file) error {
+	if atPath && len(inst.Items) == 0 {
+		if err := o.takeHeldFile(id); err != nil {
+			return err
+		}
+	}
+	inst.Owner, inst.ReleaseName, inst.Variant = o.src, o.scene[f.path], f.variant
 	if !slices.ContainsFunc(inst.Items, func(x rowKey) bool { return x.k == k }) {
 		inst.Items = append(inst.Items, rowKey{k: k})
 	}
-	return id, o.s.t.instances.Put(o.tx, id, inst)
+	return o.s.t.instances.Put(o.tx, id, inst)
 }
 
 // releaseAll detaches every key of an ownerless instance being claimed;
@@ -582,16 +639,20 @@ func (o *observation) overlap(ref itemRef, owner media.SourceID, byKey bool) err
 	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, ByKey: byKey})
 }
 
-// settle deletes the instances left empty, then applies the key-loss rule
-// (Store.handOn) to every released key on its final state. Last it
-// recomputes every other touched key's coverage, deleting only
+// settle holds every lost key its still-reported item released, deletes
+// the instances left empty and named by no hold, then applies the key-loss
+// rule (Store.handOn) to every other released key on its final state. Last
+// it recomputes every other touched key's coverage, deleting only
 // unconfigured pairs' locks.
 func (o *observation) settle() error {
-	if err := o.dropEmptied(); err != nil {
-		return err
-	}
 	lost, err := o.unheld()
 	if err != nil {
+		return err
+	}
+	if lost, err = o.hold(lost); err != nil {
+		return err
+	}
+	if err := o.dropEmptied(); err != nil {
 		return err
 	}
 	a := o.s.active.Load()

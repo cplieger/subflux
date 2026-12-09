@@ -99,12 +99,18 @@ func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
 		if row, _ := rootStored(t, s, "src", &a); row.Preserved != 0 {
 			t.Error("an order_unknown read left the mark")
 		}
+		if h, found := getRow(t, s, s.t.holds, k); !found || h.Item != "1" {
+			t.Errorf("the key an order_unknown read left: hold %+v found %v, want held for item 1", h, found)
+		}
 	})
 	t.Run("retirement drops the mark with the root", func(t *testing.T) {
 		passOver(t, s, "src", report{preservedOf(a), []mediasource.Item{unplaced(e1)}}, report{b, []mediasource.Item{f1}})
 		passOver(t, s, "src", report{b, []mediasource.Item{f1}})
 		if _, found := rootStored(t, s, "src", &a); found {
 			t.Error("a root gone from its source kept its record")
+		}
+		if _, found := getRow(t, s, s.t.holds, k); found {
+			t.Error("a root gone from its source kept its hold")
 		}
 	})
 }
