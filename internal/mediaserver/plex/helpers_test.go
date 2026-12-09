@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"go.yaml.in/yaml/v4"

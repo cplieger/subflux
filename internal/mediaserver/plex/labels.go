@@ -3,7 +3,7 @@ package plex
 import (
 	"context"
 
-	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 )

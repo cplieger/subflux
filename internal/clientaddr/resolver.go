@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 // Resolver is one trusted-proxy list; its zero value trusts no proxy.
