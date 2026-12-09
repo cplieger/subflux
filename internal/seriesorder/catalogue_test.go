@@ -129,10 +129,22 @@ func TestOrderTextNeverLogged(t *testing.T) {
 	q = office(r)
 	q.Order = mediasource.Order{ID: secret, Label: secret, Catalogue: "dvd"}
 	r.mustJoin(t, q)
-	if strings.Contains(err.Error(), secret) || strings.Contains(r.logs.String(), secret) {
-		t.Errorf("the order's text reached the error %q or the log %s", err, r.logs)
+	d := dvdQuery(t, r.sky, "radarr", firefly)
+	d.Order = mediasource.Order{ID: secret, Label: secret, Catalogue: "dvd"}
+	d.Episodes = append(d.Episodes, mediasource.Listed{AirDate: "2030-01-01", Title: "Unknown", Season: 9, Episode: 9})
+	disagree := r.unread(t, d)
+	for _, e := range []error{err, disagree} {
+		if strings.Contains(e.Error(), secret) {
+			t.Errorf("the order's text reached the error %q", e)
+		}
+	}
+	if strings.Contains(r.logs.String(), secret) {
+		t.Errorf("the order's text reached the log %s", r.logs)
 	}
 	if n := r.warns("stay unidentified"); n != 2 {
 		t.Errorf("%d WARNs, want the unknown order's and the unplaced episodes'", n)
+	}
+	if n := r.warns("listed otherwise"); n != 1 {
+		t.Errorf("%d disagreement WARNs, want 1", n)
 	}
 }

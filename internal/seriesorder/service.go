@@ -70,13 +70,12 @@ func (*Service) Scheme() media.Scheme { return media.TVDB }
 
 // Join answers one Joined per listed episode of q, in order, from the newest
 // reading q's list agrees with, and the root's evidence after it, fetching
-// first when dueFetch says to; it writes nothing. Under another order than
-// aired, a series SkyHook lacks with no kept reading agreeing, or a newest
-// reading without q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a
-// list agreeing with no reading wraps ErrOrderUnavailable, as does ctx's
-// deadline passing in the root's read; neither carries evidence. A store
-// failure or cancelled ctx is its own error; a deadline passing while
-// SkyHook is asked is a failed fetch.
+// first when dueFetch says to. Under another order than aired, a series
+// SkyHook lacks with no kept reading agreeing, or a newest reading without
+// q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a list agreeing with
+// no reading wraps ErrOrderUnavailable, as does ctx's deadline passing in the
+// root's read; neither carries evidence. A store failure or cancelled ctx is
+// its own error; a deadline passing while SkyHook is asked is a failed fetch.
 func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
 	l := newListing(&q)
 	kept, err := s.kept(ctx, &q)
