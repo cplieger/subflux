@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
 	"github.com/cplieger/access/webauthn"
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 

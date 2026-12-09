@@ -9,7 +9,7 @@ require (
 	github.com/cplieger/bolttable v1.3.0-dev.1
 	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health/v2 v2.1.0-dev.1
-	github.com/cplieger/go/httpclient v1.2.0
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.2
 	// Hold at v2.0.0-dev.16 or a later dev tag: v2.0.0 lacks cplieger/go#500 and 12ae14f, which dev.16 carries.
 	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16
 	github.com/cplieger/go/httpwire v1.0.0-dev.3
@@ -36,7 +36,7 @@ require (
 )
 
 require (
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.2 // indirect
+	github.com/cplieger/go/httpclient v1.2.0 // indirect
 	github.com/cplieger/go/masked v1.0.0 // indirect
 	github.com/cplieger/go/urlform v1.2.0 // indirect
 	github.com/cplieger/go/xmlx v1.1.0 // indirect

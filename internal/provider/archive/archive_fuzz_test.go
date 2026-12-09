@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 // FuzzExtract_bounded: any bytes and any choice give a member of at most
