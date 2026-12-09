@@ -1,11 +1,13 @@
 package mediawrite_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -632,18 +634,135 @@ func TestListFollowsRenamedSubtitles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"E02.CN.zh.srt", "E02.srt"}
-	if got := recordNames(t, store, inst); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
-		t.Errorf("records %q, want %q", got, want)
+	want := map[string]struct {
+		content string
+		tag     language.Tag
+	}{"E02.CN.zh.srt": {srtOf("region"), mustTag("zh-CN")}, "E02.srt": {srtOf("second"), enTag}}
+	if got := recordNames(t, store, inst); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(maps.Keys(want))) {
+		t.Errorf("records %q, want %q", got, slices.Sorted(maps.Keys(want)))
 	}
-	for _, name := range want {
-		if _, found, err := store.Baseline(t.Context(), inst, name); err != nil || !found {
-			t.Errorf("Baseline(%s) = %v, %v; want it moved", name, found, err)
+	for name, w := range want {
+		cues, found, err := store.Baseline(t.Context(), inst, name)
+		parsed, perr := timing.ParseCues([]byte(w.content))
+		if err != nil || perr != nil || !found || !bytes.Equal(timing.AppendCues(nil, cues), timing.AppendCues(nil, parsed)) {
+			t.Errorf("Baseline(%s) = found %v (%v), want the baseline of its own file moved", name, found, err)
 		}
+	}
+	if len(inv.Files) != len(want) {
+		t.Fatalf("List = %q, want %d files", names(inv), len(want))
 	}
 	for _, f := range inv.Files {
-		if f.Name == "E02.CN.zh.srt" && (!f.Managed || f.Tag != mustTag("zh-CN")) {
-			t.Errorf("E02.CN.zh.srt listed managed %v as %v, want managed zh-CN", f.Managed, f.Tag)
+		if w, ok := want[f.Name]; !ok || !f.Managed || f.Tag != w.tag {
+			t.Errorf("%s listed managed %v as %v, want managed %v", f.Name, f.Managed, f.Tag, w.tag)
 		}
+	}
+}
+
+// TestListFollowsOnlyACertainRename: a record follows its bytes only to
+// the one entry a rename left them in; a copy, two holders, a name now
+// holding other bytes, an unreadable holder and a pending write keep it.
+func TestListFollowsOnlyACertainRename(t *testing.T) {
+	t.Parallel()
+	type setup struct {
+		dir   string
+		rec   statedb.FileRecord
+		store *statedb.Store
+		inst  statedb.InstanceID
+	}
+	rename := func(t *testing.T, dir, from, to string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(dir, from), filepath.Join(dir, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		change   func(*testing.T, *setup)
+		inject   func(*mediawrite.Faults)
+		name     string
+		wantKept bool
+	}{
+		{name: "a copy with its own mtime", change: func(t *testing.T, s *setup) {
+			copied := filepath.Join(s.dir, "E01.en.keep.srt")
+			writeFile(t, copied, srtOf("ours"))
+			later := time.Unix(0, s.rec.Identity.MtimeNs).Add(time.Hour)
+			if err := os.Chtimes(copied, later, later); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(s.dir, s.rec.Name)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "two holders", wantKept: true, change: func(t *testing.T, s *setup) {
+			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
+			if err := os.Link(filepath.Join(s.dir, "E01.en.a.srt"), filepath.Join(s.dir, "E01.en.b.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "the old name holding other bytes", wantKept: true, change: func(t *testing.T, s *setup) {
+			rename(t, s.dir, s.rec.Name, "E01.en.old.srt")
+			writeFile(t, filepath.Join(s.dir, s.rec.Name), srtOf("another edition"))
+		}},
+		{name: "an unreadable holder", wantKept: true, change: func(t *testing.T, s *setup) {
+			rename(t, s.dir, s.rec.Name, "E01.zh.srt")
+		}, inject: func(f *mediawrite.Faults) {
+			f.OpenRead = func(_ *os.Root, name string) (*os.File, fs.FileInfo, error) {
+				return nil, nil, &fs.PathError{Op: "openat", Path: name, Err: syscall.EACCES}
+			}
+		}},
+		{name: "a pending write", wantKept: true, change: func(t *testing.T, s *setup) {
+			rename(t, s.dir, s.rec.Name, "E01.zh.srt")
+			if err := s.store.BeginDelete(t.Context(), s.inst, "E01.de.srt", [32]byte{1}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := filepath.Join(t.TempDir(), "b")
+			s := &setup{dir: filepath.Join(b, "Show"), store: openStore(t)}
+			video := filepath.Join(s.dir, "E01.mkv")
+			writeFile(t, video, "video")
+			insts, keys := seedKeys(t, s.store, video)
+			s.inst = insts[0]
+			s.rec = landRecord(t, s.store, s.inst, keys[0], filepath.Join(s.dir, "E01.en.srt"), srtOf("ours"))
+			w := newWriter(t, mediawrite.Deps{Store: s.store, Roots: rootsOf(b)}, tc.inject)
+			run(t, w)
+			before, err := w.List(t.Context(), s.inst, mediawrite.ListOptions{})
+			if err != nil || len(before.Files) != 1 {
+				t.Fatalf("List before = %q, %v", names(before), err)
+			}
+			tc.change(t, s)
+
+			inv, err := w.List(t.Context(), s.inst, mediawrite.ListOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string(nil)
+			if tc.wantKept {
+				want = []string{s.rec.Name}
+			}
+			if got := recordNames(t, s.store, s.inst); !slices.Equal(got, want) {
+				t.Errorf("records = %q, want %q", got, want)
+			}
+			if _, found, err := s.store.Baseline(t.Context(), s.inst, s.rec.Name); err != nil || found != tc.wantKept {
+				t.Errorf("baseline found %v (%v), want %v", found, err, tc.wantKept)
+			}
+			for _, f := range inv.Files {
+				if f.Managed || f.Name == s.rec.Name {
+					t.Errorf("%s listed managed %v, want no managed file listed", f.Name, f.Managed)
+				}
+			}
+			if !tc.wantKept {
+				return
+			}
+			err = w.Delete(t.Context(), before.Files[0].File, before.Files[0].Expect)
+			if err == nil || tc.inject == nil && !errors.Is(err, mediawrite.ErrExpectation) {
+				t.Errorf("Delete from the listing before = %v, want ErrExpectation", err)
+			}
+			if got := recordNames(t, s.store, s.inst); !slices.Equal(got, want) {
+				t.Errorf("records after the refused Delete = %q, want %q", got, want)
+			}
+		})
 	}
 }

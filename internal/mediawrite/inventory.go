@@ -51,13 +51,13 @@ type Inventory struct {
 type ListOptions struct{ UnmanagedExpect bool }
 
 // List reads the instance's video directory once under the instance lease
-// and reconciles it: a managed name whose file is gone moves its record and
-// baseline to an unrecorded name of the video holding the same bytes, else
-// loses them, as does one whose file changed, which becomes the user's; a
-// name with a pending write is skipped. A managed file confirms by size and
-// mtime, else by its hash; one that cannot be read keeps its record and is
-// listed with the record's expectation. A directory that cannot be read or no longer
-// holds the video answers an error and changes nothing.
+// and reconciles it: a managed name whose file is gone follows it to the
+// one name it was renamed to (follow), else loses its record and baseline,
+// as does one whose file changed, which becomes the user's, unless its
+// file may be elsewhere; a name with a pending write is skipped. A managed
+// file confirms by size and mtime, else by its hash; one that cannot be
+// read keeps its record and lists with the record's expectation. A
+// directory unreadable or no longer holding the video changes nothing.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	in, err := w.instance(ctx, inst)
 	if err != nil {
@@ -102,6 +102,8 @@ type listing struct {
 	entries []fs.DirEntry
 	stems   []string
 	inst    statedb.InstanceID
+	// writing is whether a write was pending on the instance when read.
+	writing bool
 }
 
 func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.InstanceID) (*listing, error) {
@@ -135,6 +137,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 		_ = dir.Close()
 		return nil, errtext.Errorf("mediawrite: read records of instance %d: %w", inst, err)
 	}
+	l.writing = len(l.pending) > 0
 	l.records = make(map[string]*statedb.FileRecord, len(recs))
 	for i := range recs {
 		l.records[recs[i].Name] = &recs[i]
@@ -150,10 +153,11 @@ type move struct {
 }
 
 // follow points each record whose name is gone from the directory at the
-// unrecorded entry the video owns with the record's size and hash, since
-// the app renames a subtitle in its own grammar, not subflux's. With a
-// write pending the store refuses a move, so such a record is kept as a
-// pending name is until a later listing.
+// one unrecorded entry the video owns that its app renamed it to, since an
+// app renames a subtitle in its own grammar, not subflux's. A record two
+// entries could be, or whose entry another such record could be, or one a
+// read or pending write leaves uncertain, is kept as a pending name is
+// until a later listing.
 func (l *listing) follow(w *Writer) []move {
 	present := make(map[string]bool, len(l.entries))
 	for _, e := range l.entries {
@@ -166,18 +170,27 @@ func (l *listing) follow(w *Writer) []move {
 		}
 	}
 	slices.Sort(gone)
+	found := make(map[string]holders, len(gone))
+	claims := map[string]int{}
+	for _, from := range gone {
+		h := l.holders(w, l.records[from])
+		found[from] = h
+		for _, e := range h.entries {
+			claims[e.name]++
+		}
+	}
 	moves := make([]move, 0, len(gone))
 	for _, from := range gone {
-		rec := l.records[from]
-		to, at, ok := l.match(w, rec)
+		h := found[from]
 		switch {
-		case !ok:
+		case len(h.entries) == 0 && !h.uncertain:
 			continue
-		case len(l.pending) > 0:
+		case h.uncertain || len(h.entries) > 1 || claims[h.entries[0].name] > 1:
 			l.pending[from] = true
 			continue
 		}
-		moved := *rec
+		to, at := h.entries[0].name, h.entries[0].at
+		moved := *l.records[from]
 		moved.Name, moved.Identity = to, at
 		delete(l.records, from)
 		l.records[to] = &moved
@@ -186,9 +199,24 @@ func (l *listing) follow(w *Writer) []move {
 	return moves
 }
 
-// match is the first unrecorded regular subtitle entry the video owns
-// whose size and hash equal rec's, with its identity.
-func (l *listing) match(w *Writer, rec *statedb.FileRecord) (string, statedb.Identity, bool) {
+// holders is what may hold a record's file under another name: entries
+// with its bytes, and whether a read or a pending write leaves another
+// entry uncertain.
+type holders struct {
+	entries   []holder
+	uncertain bool
+}
+
+type holder struct {
+	name string
+	at   statedb.Identity
+}
+
+// holders lists the unrecorded regular subtitle entries the video owns
+// with rec's size, mtime and hash: a rename keeps the mtime, so a copy
+// the owner made is no holder.
+func (l *listing) holders(w *Writer, rec *statedb.FileRecord) holders {
+	h := holders{uncertain: l.writing}
 	for _, e := range l.entries {
 		name := e.Name()
 		if l.records[name] != nil || l.pending[name] || !e.Type().IsRegular() || !subtitleext.OnDisk(name) {
@@ -198,14 +226,31 @@ func (l *listing) match(w *Writer, rec *statedb.FileRecord) (string, statedb.Ide
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || info.Size() != rec.Identity.Size {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			h.uncertain = true
+			continue
+		case info.Size() != rec.Identity.Size || info.ModTime().UnixNano() != rec.Identity.MtimeNs:
 			continue
 		}
-		if sum, err := l.hash(w, name, info); err == nil && sum == rec.Identity.SHA256 {
-			return name, statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sum}, true
+		sum, err := l.hash(w, name, info)
+		switch {
+		case err == nil && sum == rec.Identity.SHA256:
+			h.entries = append(h.entries, holder{name, statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sum}})
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			h.uncertain = true
 		}
 	}
-	return "", statedb.Identity{}, false
+	return h
+}
+
+// displaced is whether rec's file may be at another name, so its record
+// stays while the name holds other bytes.
+func (l *listing) displaced(w *Writer, rec *statedb.FileRecord) bool {
+	h := l.holders(w, rec)
+	return h.uncertain || len(h.entries) > 0
 }
 
 // inventory builds the instance's inventory and the records to drop.
@@ -285,20 +330,9 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 	var sum [32]byte
 	hashed := false
 	if rec != nil {
-		var state recordState
-		state, sum, hashed = l.recordState(w, name, info, rec)
-		switch state {
-		case recordHeld, recordUnread:
-			r.found = &Found{
-				Name: name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: name},
-				Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true,
-			}
+		var done bool
+		if sum, hashed, done = l.readManaged(w, &r, info, rec); done {
 			return r
-		case recordGone:
-			r.stale = rec
-			return r
-		case recordChanged:
-			r.stale = rec
 		}
 	}
 	n, parsed := subtitlefile.Parse(l.stem, name)
@@ -311,6 +345,31 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 		r.found = nil
 	}
 	return r
+}
+
+// readManaged classifies the entry at rec's name into r, done unless the
+// file is the user's now and is read on as unmanaged; a changed file whose
+// record may have moved elsewhere leaves its name pending.
+func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *statedb.FileRecord) (sum [32]byte, hashed, done bool) {
+	var state recordState
+	state, sum, hashed = l.recordState(w, rec.Name, info, rec)
+	switch state {
+	case recordHeld, recordUnread:
+		r.found = &Found{
+			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
+			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true,
+		}
+		return sum, hashed, true
+	case recordGone:
+		r.stale = rec
+		return sum, hashed, true
+	}
+	if l.displaced(w, rec) {
+		l.pending[rec.Name] = true
+		return sum, hashed, true
+	}
+	r.stale = rec
+	return sum, hashed, false
 }
 
 // recordState is what the file at a managed name says of its record.
