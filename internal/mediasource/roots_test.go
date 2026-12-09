@@ -300,13 +300,16 @@ func TestCloseJoinsFill(t *testing.T) {
 
 func TestClosedSetStartsNoFill(t *testing.T) {
 	s := &script{caps: allCaps, folders: folders("/tv")}
-	set, _ := oneSet(t, s, mediasource.Config{})
+	set, rec := oneSet(t, s, mediasource.Config{})
 	set.Close()
 	if got := rootsOnly(set.MediaRoots(t.Context())); len(got) != 0 {
 		t.Errorf("a closed Set with no roots read answered %q, want nothing", got)
 	}
 	if n := s.calls.Load(); n != 0 {
 		t.Errorf("%d Folders calls after Close, want none", n)
+	}
+	if n := rec.Count("folders unread"); n != 0 {
+		t.Errorf("logged %q after Close, want nothing: a closed Set starts no fill to fail", rec.Messages())
 	}
 	mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}})
 	mapped.Close()

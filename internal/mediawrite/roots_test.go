@@ -531,6 +531,47 @@ func TestRunJoinsHungProbe(t *testing.T) {
 	})
 }
 
+func TestRunEndLetsProbeFinishItsWrite(t *testing.T) {
+	t.Parallel()
+	a := filepath.Join(t.TempDir(), "a")
+	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	synctest.Test(t, func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		var cut atomic.Value
+		alerts := &fakeAlerts{}
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Alerts: alerts}, func(f *mediawrite.Faults) {
+			write := f.ProbeWrite
+			f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
+				close(entered)
+				<-release
+				cut.Store(ctx.Err() != nil)
+				return write(ctx, root, log)
+			}
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		returned := make(chan error, 1)
+		go func() { returned <- w.Run(ctx) }()
+		<-entered
+		cancel()
+		synctest.Wait()
+		if returnedYet(t, returned) {
+			t.Fatal("Run returned while its boot probe was still writing")
+		}
+		close(release)
+		synctest.Wait()
+		if !returnedYet(t, returned) {
+			t.Fatal("Run did not return once its probe's write did")
+		}
+		if c, _ := cut.Load().(bool); c {
+			t.Error("Run's end cancelled the context of a write the probe had begun")
+		}
+		if got, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(a))); ok {
+			t.Errorf("alert %q after Run's end, want the root available: the end cut the write", got)
+		}
+	})
+}
+
 // TestWriteProbeLogsNameTheRoot pins that the write probe logs through a
 // logger naming its root by RootID and origin, never by path.
 func TestWriteProbeLogsNameTheRoot(t *testing.T) {
