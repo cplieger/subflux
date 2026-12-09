@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cplieger/access v1.0.0-dev.24
 	github.com/cplieger/animap/mapread v0.3.3
-	github.com/cplieger/arrapi/v3 v3.2.0-dev.24
+	github.com/cplieger/arrapi/v4 v4.0.0-dev.1
 	github.com/cplieger/bolttable v1.3.0-dev.1
 	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health/v2 v2.1.0-dev.1
@@ -16,10 +16,11 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.1
 	github.com/cplieger/go/keyenc v1.3.0
 	github.com/cplieger/go/keylock v1.2.0-dev.1
+	github.com/cplieger/go/masked v1.1.0-dev.1
 	github.com/cplieger/go/measure/v2 v2.1.0
 	github.com/cplieger/go/slogx v1.2.0-dev.1
 	github.com/cplieger/go/ssrf v1.1.0
-	github.com/cplieger/go/textsafe v1.1.0
+	github.com/cplieger/go/textsafe v1.2.0-dev.1
 	github.com/cplieger/go/yamlenv v1.1.0
 	github.com/cplieger/langtag/v3 v3.3.0-dev.2
 	github.com/cplieger/plexapi/v3 v3.0.0
@@ -37,7 +38,6 @@ require (
 
 require (
 	github.com/cplieger/go/httpclient v1.2.0 // indirect
-	github.com/cplieger/go/masked v1.0.0 // indirect
 	github.com/cplieger/go/urlform v1.2.0 // indirect
 	github.com/cplieger/go/xmlx v1.1.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect

@@ -14,7 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/arrapi/v3/sonarr"
+	"github.com/cplieger/arrapi/v4/sonarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -475,7 +476,7 @@ func (e *endlessList) Read(p []byte) (int, error) {
 
 func memClient(t *testing.T, m *memSonarr) *sonarr.Client {
 	t.Helper()
-	c, err := sonarr.New("http://sonarr.test", testKey,
+	c, err := sonarr.New("http://sonarr.test", masked.NewSecret(testKey),
 		sonarr.WithHTTPClient(&http.Client{Transport: m}),
 		sonarr.WithLogger(slog.New(slog.DiscardHandler)))
 	if err != nil {

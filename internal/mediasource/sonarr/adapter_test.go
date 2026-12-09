@@ -13,8 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/arrapi/v3"
-	arrsonarr "github.com/cplieger/arrapi/v3/sonarr"
+	"github.com/cplieger/arrapi/v4"
+	arrsonarr "github.com/cplieger/arrapi/v4/sonarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -361,7 +362,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 					w.Header().Set("Content-Type", "image/jpeg")
 					_, _ = w.Write(jpeg)
 				})
-				client, err := arrsonarr.New(base, arrtest.Key, arrsonarr.WithHTTPClient(srv.Client()))
+				client, err := arrsonarr.New(base, masked.NewSecret(arrtest.Key), arrsonarr.WithHTTPClient(srv.Client()))
 				if err != nil {
 					t.Fatal(err)
 				}

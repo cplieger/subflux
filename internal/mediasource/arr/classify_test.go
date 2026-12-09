@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/arrapi/v3"
-	"github.com/cplieger/arrapi/v3/sonarr"
+	"github.com/cplieger/arrapi/v4"
+	"github.com/cplieger/arrapi/v4/sonarr"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 	"go.yaml.in/yaml/v4"
@@ -157,7 +158,7 @@ var arrEntry = mediasource.AdapterKind{Type: "sonarr", Schema: arr.Schema("Sonar
 	if err != nil {
 		return nil, err
 	}
-	if _, err := sonarr.New(v.URL, arrapi.APIKey(v.APIKey)); err != nil {
+	if _, err := sonarr.New(v.URL, masked.NewSecret(v.APIKey)); err != nil {
 		return nil, err
 	}
 	return nil, errors.New("not built in this test")

@@ -8,7 +8,7 @@ import (
 )
 
 // TestRedirectKeepsKeyOnOrigin pins the exact-origin guarantee subflux's
-// adapters get from arrapi v3's own redirect policy, for reads and detection
+// adapters get from arrapi v4's own redirect policy, for reads and detection
 // probes alike, and Classify's answer to each refusal, which names no
 // address.
 func TestRedirectKeepsKeyOnOrigin(t *testing.T) {
