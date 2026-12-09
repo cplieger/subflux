@@ -11,7 +11,6 @@ import (
 
 	"github.com/cplieger/arrapi/v3"
 	"github.com/cplieger/arrapi/v3/sonarr"
-	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 	"go.yaml.in/yaml/v4"
@@ -38,7 +37,7 @@ func TestClassify(t *testing.T) {
 		"too large":         {&arrapi.ResponseTooLargeError{Path: "/api/v5/series", Limit: 64 << 20}, mediasource.Protocol},
 		"refused dial":      {fmt.Errorf("arrapi: request /api: %w", errors.New("dial tcp: connection refused")), mediasource.Unreachable},
 		"passed deadline":   {fmt.Errorf("arrapi: request /api: %w", context.DeadlineExceeded), mediasource.Unreachable},
-		"a wrapped refusal": {fmt.Errorf("arrapi: request /api: %w", &httpclient.RedirectRefusedError{Origin: "http://other:8989", Reason: httpclient.RedirectOtherOrigin}), mediasource.Protocol},
+		"a wrapped refusal": {fmt.Errorf("arrapi: request /api: %w", &arrapi.RedirectRefusedError{Path: "/api", Origin: "http://other:8989", Reason: arrapi.RedirectOtherOrigin}), mediasource.Protocol},
 	}
 	for name, r := range rows {
 		if got := arr.Classify(r.err); got.Cause != r.want || !errors.Is(got, r.err) {
@@ -46,17 +45,23 @@ func TestClassify(t *testing.T) {
 		}
 	}
 	t.Run("the hop cap names the loop", func(t *testing.T) {
-		got := arr.Classify(&httpclient.RedirectRefusedError{Origin: "http://sonarr:8989", Reason: httpclient.RedirectTooMany})
+		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api/v5/series", Origin: "http://sonarr:8989", Followed: 5, Reason: arrapi.RedirectTooMany})
 		if got.Cause != mediasource.Protocol || !strings.Contains(got.Err.Error(), "redirect loop") {
 			t.Errorf("hop cap: %v %q, want protocol naming the loop", got.Cause, got.Err)
 		}
 	})
 	t.Run("an origin that is not a bare origin is not named", func(t *testing.T) {
 		for _, origin := range []string{"http://u:MARKER@h", "http://h/MARKER", "http://h?MARKER"} {
-			got := arr.Classify(&httpclient.RedirectRefusedError{Origin: origin, Reason: httpclient.RedirectOtherOrigin})
+			got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: origin, Reason: arrapi.RedirectOtherOrigin})
 			if text := got.Err.Error(); strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
 				t.Errorf("origin %q: %q, want the fix and no origin", origin, text)
 			}
+		}
+	})
+	t.Run("an upgrade to https names the fix, not the URL", func(t *testing.T) {
+		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: "https://MARKER", URL: "https://MARKER/sonarr", Reason: arrapi.RedirectHTTPSUpgrade})
+		if text := got.Err.Error(); got.Cause != mediasource.Protocol || strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
+			t.Errorf("https upgrade: %v %q, want protocol naming the fix and no URL", got.Cause, text)
 		}
 	})
 }

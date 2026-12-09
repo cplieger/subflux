@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -75,11 +75,7 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 	req.Header.Set("X-Api-Key", apiKey)
 	resp, err := arr.Do(req) // #nosec G704 -- url is the configured arr origin's; CheckRedirect stops before any other origin
 	if err != nil {
-		// A message holding the key comes back redacted with no chain, so the
-		// cause is classified from err itself.
-		safe := Classify(httpclient.RedactTransportError(err, "poster", httpclient.Secret(apiKey)))
-		safe.Cause = Classify(err).Cause
-		return nil, "", false, safe
+		return nil, "", false, arrLegError(err, apiKey)
 	}
 	defer drain(resp)
 	if !isRedirect(resp.StatusCode) {
@@ -91,6 +87,20 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 	}
 	defer drain(public)
 	return readPoster(public)
+}
+
+// arrLegError classifies the credentialed leg's err: its own hop cap a
+// loop, as arrapi's is, and anything else as Classify does.
+func arrLegError(err error, apiKey string) *mediasource.SourceError {
+	// A message holding the key comes back redacted with no chain, so the
+	// cause is classified from err itself.
+	redacted := httpclient.RedactTransportError(err, "poster", httpclient.Secret(apiKey))
+	if refused, ok := errors.AsType[*httpclient.RedirectRefusedError](err); ok && refused.Reason == httpclient.RedirectTooMany {
+		return sourceError(mediasource.Protocol, redirectError{loop: true, err: redacted})
+	}
+	safe := Classify(redacted)
+	safe.Cause = Classify(err).Cause
+	return safe
 }
 
 // refetchPublic refetches a credentialed leg's cross-origin redirect through the
