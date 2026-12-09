@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -144,14 +145,20 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header, or one of the entry's Secret values in any header.
+// Cookie header, or one of the entry's Secret values in any header, raw or
+// query-escaped as a Referer carries a query's.
 func (p *pinned) carriesCredential(req *http.Request) bool {
 	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
 		return true
 	}
+	in := func(v string) func(string) bool {
+		return func(s string) bool {
+			return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
+		}
+	}
 	for _, vs := range req.Header {
 		for _, v := range vs {
-			if slices.ContainsFunc(p.secrets, func(s string) bool { return strings.Contains(v, s) }) {
+			if slices.ContainsFunc(p.secrets, in(v)) {
 				return true
 			}
 		}
