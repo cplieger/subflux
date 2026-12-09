@@ -1,15 +1,18 @@
 package statedb
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/subtitlefile"
 )
 
-// file is what the file test (design 4.3) compares: the source's id for
-// the file, "" when it gives none, and the video path.
+// file is what the file test compares: the source's id for the file, ""
+// when it gives none, and the video path.
 type file struct {
 	variant mediasource.NativeID
 	path    string
@@ -117,10 +120,14 @@ func (o *observation) moveKey(from, to media.Key, rec *itemRow) error {
 	if _, err := o.s.t.holds.Delete(o.tx, from); err != nil {
 		return err
 	}
-	if _, err := o.s.t.items.Delete(o.tx, from); err != nil {
+	if err := o.s.t.items.Put(o.tx, to, rec); err != nil {
 		return err
 	}
-	if err := o.s.t.items.Put(o.tx, to, rec); err != nil {
+	// Before the record goes: deleting it cascades to its no-result rows.
+	if err := rekeyRows(o.tx, o.s.t.noResults, from.Bytes(), func(k noResultKey) noResultKey { k.Key = to; return k }); err != nil {
+		return err
+	}
+	if _, err := o.s.t.items.Delete(o.tx, from); err != nil {
 		return err
 	}
 	if err := o.rekeyInstance(InstanceID(rec.Inst), from, to); err != nil {
@@ -130,9 +137,6 @@ func (o *observation) moveKey(from, to media.Key, rec *itemRow) error {
 		return err
 	}
 	if err := rekeyRows(o.tx, o.s.t.locks, from.Bytes(), func(k lockKey) lockKey { k.Key = to; return k }); err != nil {
-		return err
-	}
-	if err := rekeyRows(o.tx, o.s.t.noResults, from.Bytes(), func(k noResultKey) noResultKey { k.Key = to; return k }); err != nil {
 		return err
 	}
 	if err := o.rekeyHistory(from, to); err != nil {
@@ -187,6 +191,8 @@ func (o *observation) rekeyHistory(from, to media.Key) error {
 }
 
 // rekeyRows moves every row of t under prefix to the key rekey gives it.
+// All go before any is put back, so a new key equal to another row's old
+// one is not deleted after its put.
 func rekeyRows[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], prefix []byte, rekey func(K) K) error {
 	type row struct {
 		k K
@@ -203,6 +209,8 @@ func rekeyRows[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], prefix []by
 		if _, err := t.Delete(tx, rows[i].k); err != nil {
 			return err
 		}
+	}
+	for i := range rows {
 		if err := t.Put(tx, rekey(rows[i].k), &rows[i].v); err != nil {
 			return err
 		}
@@ -212,6 +220,10 @@ func rekeyRows[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], prefix []by
 
 // renameFile moves the instance key's record names to p when the source
 // reports its file, by an equal Variant, at a new path no instance holds.
+// The managed files and baselines are renamed to the new video stem, as
+// the app renames the subtitles beside a video it renames; one the app
+// left under the old stem is then a record whose file is gone, which the
+// next inventory drops.
 func (o *observation) renameFile(ref itemRef, key media.Key, p string) (bool, error) {
 	if ref.Variant == "" || p == "" {
 		return false, nil
@@ -226,8 +238,30 @@ func (o *observation) renameFile(ref itemRef, key media.Key, p string) (bool, er
 	if err := o.s.checkUnpinned(o.r, id); err != nil {
 		return false, err
 	}
+	if err := o.restem(id, subtitlefile.Stem(filepath.Base(inst.VideoPath)), subtitlefile.Stem(filepath.Base(p))); err != nil {
+		return false, err
+	}
 	inst.VideoPath, inst.ReleaseName = p, o.scene[p]
 	return true, o.s.t.instances.Put(o.tx, id, &inst)
+}
+
+// restem renames instance id's managed files and baselines named for the
+// video stem from to the same names under to.
+func (o *observation) restem(id InstanceID, from, to string) error {
+	if from == to {
+		return nil
+	}
+	prefix := appendUint64(nil, uint64(id))
+	rename := func(k fileKey) fileKey {
+		if rest, ok := strings.CutPrefix(k.Name, from+"."); ok {
+			k.Name = to + "." + rest
+		}
+		return k
+	}
+	if err := rekeyRows(o.tx, o.s.t.files, prefix, rename); err != nil {
+		return err
+	}
+	return rekeyRows(o.tx, o.s.t.baselines, prefix, rename)
 }
 
 // fileOf is the instance of this source key's record names when that

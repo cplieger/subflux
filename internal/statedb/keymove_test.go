@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/language"
@@ -28,8 +29,8 @@ func at(it mediasource.Item, path string) mediasource.Item {
 }
 
 // managedEpisode stores series x (tvdb 300) listing e1 as sonarr reports
-// it, then delivers e1 a managed file, which records one download, and
-// locks its key.
+// it, then delivers e1 a managed file, which records one download, locks
+// its key and stores a search without result.
 func managedEpisode(t *testing.T, e1 mediasource.Item) (s *Store, k1 media.Key, inst InstanceID) {
 	t.Helper()
 	s, _ = newLibrary(t, "sonarr")
@@ -37,12 +38,17 @@ func managedEpisode(t *testing.T, e1 mediasource.Item) (s *Store, k1 media.Key, 
 	k1 = epKey(t, 300, 1, 1)
 	rec, _, _ := holderOf(t, s, k1)
 	inst = InstanceID(rec.Inst)
-	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k1))
+	deliver(t, s, pendingDeliver(t, inst, e1Subtitle, 1, k1))
 	update(t, s, putLock(s, k1, lockedAt))
+	if err := s.PutNoResults(t.Context(), []NoResult{{Key: k1, Tag: enTag, Provider: "opensubtitles", Count: 1, Next: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatal(err)
+	}
 	return s, k1, inst
 }
 
 var e1 = episode("e1", 1, 1, "/tv/X/e1.mkv")
+
+const e1Subtitle = "e1.en.srt"
 
 // wantState checks k's title state (lock, downloads) and the managed files
 // on the instance its record names.
@@ -115,6 +121,16 @@ func TestFileTestRename(t *testing.T) {
 		if row, _ := getRow(t, s, s.t.instances, inst); row.VideoPath != renamed {
 			t.Errorf("the instance is at %q, want %q", row.VideoPath, renamed)
 		}
+		for _, c := range []struct {
+			name string
+			want bool
+		}{{"renamed.en.srt", true}, {e1Subtitle, false}} {
+			_, file := getRow(t, s, s.t.files, fileKey{Inst: inst, Name: c.name})
+			_, baseline := getRow(t, s, s.t.baselines, fileKey{Inst: inst, Name: c.name})
+			if file != c.want || baseline != c.want {
+				t.Errorf("%s: record %v, baseline %v; want %v", c.name, file, baseline, c.want)
+			}
+		}
 	})
 	t.Run("same Variant while held", func(t *testing.T) {
 		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
@@ -143,8 +159,11 @@ func TestFileTestMovesKey(t *testing.T) {
 		if got := wantState(t, s, to, true, 1, 1); got != inst {
 			t.Errorf("%s is on instance %d, want the file's %d", to, got, inst)
 		}
-		if _, _, found := holderOf(t, s, from); found || hasLock(t, s, from) || historyOf(t, s, from) != 0 {
-			t.Errorf("%s kept a record, lock or download after the move", from)
+		if n := countRows(t, s, s.t.noResults, to.Bytes()); n != 1 {
+			t.Errorf("%s has %d no-result rows, want the moved one", to, n)
+		}
+		if _, _, found := holderOf(t, s, from); found || hasLock(t, s, from) || historyOf(t, s, from) != 0 || countRows(t, s, s.t.noResults, from.Bytes()) != 0 {
+			t.Errorf("%s kept a record, lock, download or no-result row after the move", from)
 		}
 		if _, found := holdOf(t, s, from); found {
 			t.Errorf("%s kept its hold after the move", from)
