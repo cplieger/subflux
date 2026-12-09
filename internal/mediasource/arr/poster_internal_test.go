@@ -1,9 +1,14 @@
 package arr
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,4 +94,97 @@ func TestPosterCDNRedirectRefetchedWithoutKey(t *testing.T) {
 			t.Errorf("Fetch over 6 hops = %v, want protocol", err)
 		}
 	})
+}
+
+// echoCDN is a public origin at https://cdn.example that records each
+// request's URL; /bounce redirects to next.
+type echoCDN struct {
+	next string
+	mu   sync.Mutex
+	urls []string
+}
+
+func (c *echoCDN) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.mu.Lock()
+	c.urls = append(c.urls, r.URL.String())
+	c.mu.Unlock()
+	rec := httptest.NewRecorder()
+	if r.URL.Path == "/bounce" {
+		rec.Header().Set("Location", c.next)
+		rec.WriteHeader(http.StatusFound)
+	} else {
+		rec.Header().Set("Content-Type", "image/png")
+		_, _ = io.WriteString(rec, "png")
+	}
+	resp := rec.Result()
+	resp.Request = r
+	return resp, nil
+}
+
+func TestPosterRefusesKeyReflectedIntoPublicAddress(t *testing.T) {
+	const key = "test-key-arr"
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", r.URL.Query().Get("to"))
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		name, to, next string
+		public         int
+	}{
+		{name: "in the path", to: "https://cdn.example/k/" + key + ".png"},
+		{name: "in the query", to: "https://cdn.example/img?sig=" + key},
+		{name: "percent-encoded in the query", to: "https://cdn.example/img?sig=%74est-key-arr&x=%zz"},
+		{name: "in the userinfo", to: "https://" + key + "@cdn.example/img"},
+		{name: "in the fragment", to: "https://cdn.example/img#" + key},
+		{name: "on a later public hop", to: "https://cdn.example/bounce", next: "https://cdn.example/img?sig=" + key, public: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs.Reset()
+			c := &echoCDN{next: tc.next}
+			p := NewPoster(nil)
+			p.public.Transport = c
+			body, _, _, err := p.Fetch(t.Context(), srv.URL+"/cover?to="+url.QueryEscape(tc.to), key)
+			if body != nil {
+				_ = body.Close()
+			}
+			se, ok := err.(*mediasource.SourceError) //nolint:errorlint // Fetch answers a *SourceError itself
+			if !ok || se.Cause != mediasource.Protocol {
+				t.Fatalf("Fetch = %v, want protocol", err)
+			}
+			if len(c.urls) != tc.public {
+				t.Errorf("public requests %q, want %d", c.urls, tc.public)
+			}
+			for _, u := range c.urls {
+				if strings.Contains(u, key) {
+					t.Errorf("a public request carried the key: %s", u)
+				}
+			}
+			for e := error(se); e != nil; e = errors.Unwrap(e) {
+				if strings.Contains(e.Error(), key) || strings.Contains(fmt.Sprintf("%+v", e), key) {
+					t.Errorf("%T in the error chain holds the key: %+v", e, e)
+				}
+			}
+			if strings.Contains(logs.String(), key) {
+				t.Errorf("the log holds the key: %s", logs.String())
+			}
+		})
+	}
+}
+
+func TestCarriesKeyKeepsUnrelatedSignedURL(t *testing.T) {
+	u, err := url.Parse("https://cdn.example/img.png?X-Amz-Signature=abc123&X-Amz-Credential=other%2Fkey")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carriesKey(u, "test-key-arr") {
+		t.Error("a signed URL without the key was refused")
+	}
+	if carriesKey(u, "") {
+		t.Error("an empty key matched")
+	}
 }

@@ -6,6 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -28,12 +31,14 @@ const maxPosterHops = 5
 var (
 	errPosterTooLarge = errtext.Errorf("poster exceeds %d bytes", maxPosterBytes)
 	errPosterHops     = errtext.Errorf("poster redirects more than %d times", maxPosterHops)
+	errPosterKeyEcho  = errtext.New("poster redirect refused: its address carries the API key")
 )
 
 // Poster fetches a cover across two trust zones. The credentialed leg
 // follows only same-origin redirects; its first cross-origin redirect is
 // refetched with no header through the public leg, which reaches only
-// public https addresses and never returns to the credentialed one.
+// public https addresses, never one whose address carries the key, and
+// never returns to the credentialed one.
 type Poster struct{ arr, public *http.Client }
 
 // NewPoster builds both legs: the credentialed one a copy of arr, nil
@@ -47,11 +52,11 @@ func NewPoster(arr *http.Client) *Poster {
 	return &Poster{arr: c, public: &http.Client{Transport: ssrf.SafeTransport(), Timeout: c.Timeout}}
 }
 
-// Fetch reads the whole cover at url, sending apiKey only to url's origin,
+// Fetch reads the whole cover at rawURL, sending apiKey only to its origin,
 // before returning it with its content type, both legs inside ctx's deadline
 // or, when it has none, 30 s. A 404 answers false; a body over
 // maxPosterBytes is Protocol.
-func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadCloser, contentType string, found bool, err error) {
+func (p *Poster) Fetch(ctx context.Context, rawURL, apiKey string) (body io.ReadCloser, contentType string, found bool, err error) {
 	ctx, cancel := httpclient.ContextWithDefaultTimeout(ctx, posterBudget)
 	defer cancel()
 	hops := 0
@@ -68,12 +73,12 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 		}
 		return verdict
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, http.NoBody)
 	if err != nil {
 		return nil, "", false, sourceError(mediasource.Protocol, errtext.New("poster URL is not a valid URL"))
 	}
 	req.Header.Set("X-Api-Key", apiKey)
-	resp, err := arr.Do(req) // #nosec G704 -- url is the configured arr origin's; CheckRedirect stops before any other origin
+	resp, err := arr.Do(req) // #nosec G704 -- rawURL is the configured arr origin's; CheckRedirect stops before any other origin
 	if err != nil {
 		return nil, "", false, arrLegError(err, apiKey)
 	}
@@ -82,7 +87,7 @@ func (p *Poster) Fetch(ctx context.Context, url, apiKey string) (body io.ReadClo
 		return readPoster(resp)
 	}
 	var public *http.Response
-	if public, err = p.refetchPublic(ctx, resp, hops+1); err != nil {
+	if public, err = p.refetchPublic(ctx, resp, hops+1, apiKey); err != nil {
 		return nil, "", false, err
 	}
 	defer drain(public)
@@ -100,14 +105,18 @@ func arrLegError(err error, apiKey string) *mediasource.SourceError {
 }
 
 // refetchPublic refetches a credentialed leg's cross-origin redirect through the
-// public leg, with no header, counting hops already followed.
-func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hops int) (*http.Response, error) {
+// public leg, with no header, counting hops already followed and refusing any
+// hop whose address carries apiKey.
+func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hops int, apiKey string) (*http.Response, error) {
 	loc, err := redirect.Location()
 	if err != nil {
 		return nil, sourceError(mediasource.Protocol, errtext.New("poster redirect has no valid Location"))
 	}
 	if hops > maxPosterHops {
 		return nil, sourceError(mediasource.Protocol, errPosterHops)
+	}
+	if carriesKey(loc, apiKey) {
+		return nil, sourceError(mediasource.Protocol, errPosterKeyEcho)
 	}
 	if err = ssrf.ValidateURL(loc.String()); err != nil {
 		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", err))
@@ -117,6 +126,9 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 	public.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if hops+len(via) > maxPosterHops {
 			return errPosterHops
+		}
+		if carriesKey(req.URL, apiKey) {
+			return errPosterKeyEcho
 		}
 		return safe(req, via)
 	}
@@ -129,12 +141,44 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 	switch {
 	case errors.Is(err, errPosterHops):
 		return nil, sourceError(mediasource.Protocol, errPosterHops)
+	case errors.Is(err, errPosterKeyEcho):
+		return nil, sourceError(mediasource.Protocol, errPosterKeyEcho)
 	case errors.As(err, &serr):
 		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", serr))
 	case err != nil:
 		return nil, Classify(httpclient.LogSafeError(err))
 	}
 	return resp, nil
+}
+
+// carriesKey reports whether u's userinfo, path, query or fragment holds key,
+// as sent or percent-decoded.
+func carriesKey(u *url.URL, key string) bool {
+	if key == "" {
+		return false
+	}
+	raw := u.EscapedPath() + "?" + u.RawQuery + "#" + u.EscapedFragment()
+	if u.User != nil {
+		raw += "@" + u.User.String()
+	}
+	return strings.Contains(raw, key) || strings.Contains(percentDecode(raw), key)
+}
+
+// percentDecode decodes each well-formed %XX in s and keeps everything else,
+// so one malformed escape cannot hide the rest.
+func percentDecode(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(v))
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // readPoster reads resp's whole cover; the caller drains and closes resp.
