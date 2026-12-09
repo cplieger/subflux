@@ -3,9 +3,11 @@ package statedb
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -28,9 +30,17 @@ func historyOf(t *testing.T, s *Store, k media.Key) int {
 	return len(ds)
 }
 
-// heldSeries is series x (tvdb 300) with two episodes, the first delivered
-// a managed file and both locked, then reported with no series id.
+// heldSeries is lockedSeries reported with no series id.
 func heldSeries(t *testing.T, path string) (s *Store, k1, k2 media.Key, inst InstanceID) {
+	t.Helper()
+	s, k1, k2, inst = lockedSeries(t, path)
+	passOver(t, s, "sonarr", report{series("x", 0), xEpisodes()})
+	return s, k1, k2, inst
+}
+
+// lockedSeries is series x (tvdb 300) with two episodes, the first
+// delivered a managed file and both locked.
+func lockedSeries(t *testing.T, path string) (s *Store, k1, k2 media.Key, inst InstanceID) {
 	t.Helper()
 	s, _ = libraryStore(t, path, "sonarr")
 	x := series("x", 300)
@@ -41,7 +51,6 @@ func heldSeries(t *testing.T, path string) (s *Store, k1, k2 media.Key, inst Ins
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k1))
 	update(t, s, putLock(s, k1, lockedAt))
 	update(t, s, putLock(s, k2, lockedAt))
-	passOver(t, s, "sonarr", report{series("x", 0), xEpisodes()})
 	return s, k1, k2, inst
 }
 
@@ -104,7 +113,16 @@ func TestHoldKeepsStateAcrossIDLoss(t *testing.T) {
 
 // TestHeldKeyIsInert: no read, plan, write or recompute reaches a held key.
 func TestHeldKeyIsInert(t *testing.T) {
-	s, k1, _, inst := heldSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
+	s, k1, _, inst := lockedSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
+	wait := NoResult{Key: k1, Tag: enTag, Provider: "opensubtitles", Count: 2, Next: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)}
+	if err := s.PutNoResults(t.Context(), []NoResult{wait}); err != nil {
+		t.Fatal(err)
+	}
+	rev := headRev(t, s)
+	passOver(t, s, "sonarr", report{series("x", 0), xEpisodes()})
+	if d := since(t, s, rev); !slices.Contains(d.Roots, k1.Root()) {
+		t.Errorf("the hold's feed delta %+v names no change of %s", d, k1.Root())
+	}
 	cov0, _ := getRow(t, s, s.t.coverage, k1)
 	if _, _, found, err := s.Item(t.Context(), k1); err != nil || found {
 		t.Errorf("Item served a held key: %v (%v)", found, err)
@@ -130,11 +148,32 @@ func TestHeldKeyIsInert(t *testing.T) {
 	if err := s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginDelete of a held key's file = %v, want ErrKeyHeld", err)
 	}
-	if err := s.PutNoResults(t.Context(), []NoResult{{Key: k1, Tag: enTag, Provider: "opensubtitles", Count: 1, Next: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)}}); err != nil {
+	if rows, err := s.NoResults(t.Context(), k1.Root(), 1); err != nil || len(rows) != 0 {
+		t.Errorf("NoResults served %d held rows (%v), which would stop the season's searches", len(rows), err)
+	}
+	for _, count := range []int{1, 0} {
+		w := wait
+		w.Count = count
+		if err := s.PutNoResults(t.Context(), []NoResult{w}); err != nil {
+			t.Fatal(err)
+		}
+		if row, found := getRow(t, s, s.t.noResults, noResultKey{Key: k1, Tag: enTag, Provider: "opensubtitles"}); !found || row.Count != 2 {
+			t.Errorf("PutNoResults count %d over a held key's wait: %+v found %v, want it kept at 2", count, row, found)
+		}
+	}
+	if err := s.EnqueueWork(t.Context(), []InstanceID{inst}, Item); err != nil {
 		t.Fatal(err)
 	}
-	if n := countRows(t, s, s.t.noResults, k1.Bytes()); n != 0 {
-		t.Errorf("a held key took %d no-result rows", n)
+	if in, found, err := s.Instance(t.Context(), inst); err != nil || !found || len(in.Items) != 0 {
+		t.Errorf("queued work's Instance = %+v, %v (%v), want no item to plan a search for", in, found, err)
+	}
+	for _, locked := range []bool{true, false} {
+		if err := s.SetLock(t.Context(), inst, enTag, language.Standard, locked); !errors.Is(err, ErrNotLockable) {
+			t.Errorf("SetLock(%v) on the held instance = %v, want ErrNotLockable", locked, err)
+		}
+	}
+	if !hasLock(t, s, k1) {
+		t.Error("a lock change on the held instance dropped the key's lock")
 	}
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: pol(t, "default:\n  - tag: en\n  - tag: fr\n")})
 	if cov, _ := getRow(t, s, s.t.coverage, k1); len(cov.Pairs) != len(cov0.Pairs) {
