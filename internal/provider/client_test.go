@@ -117,6 +117,57 @@ func TestRefusedRedirect(t *testing.T) {
 	}
 }
 
+// TestCredentialedRedirectRefused redirects a to its subdomain x, a hop
+// net/http keeps Authorization and Cookie on: each credential stays on a,
+// the refusal Transient and the chain sent once.
+func TestCredentialedRedirectRefused(t *testing.T) {
+	const a, x = "a.example.test", "x.a.example.test"
+	for name, tc := range map[string]struct {
+		method, header, value, body string
+		code                        int
+		secret                      bool
+	}{
+		"an Authorization header": {http.MethodGet, "Authorization", "Basic zzz", "", http.StatusFound, false},
+		"a Cookie header":         {http.MethodGet, "Cookie", "s=1", "", http.StatusFound, false},
+		"a body":                  {http.MethodPost, "", "", "p=1", http.StatusTemporaryRedirect, false},
+		"a Secret in a header":    {http.MethodGet, "X-Key", key, "", http.StatusFound, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var atA, atX atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Host == x {
+						atX.Add(1)
+						return
+					}
+					atA.Add(1)
+					http.Redirect(w, r, "https://"+x+"/file", tc.code)
+				}), a, x)
+				s := &scripted{}
+				if tc.secret {
+					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+key)
+				} else {
+					providertest.Build(t, entry(s, []string{a, x}), "")
+				}
+				req, err := http.NewRequestWithContext(ctx, tc.method, "https://"+a+"/start", strings.NewReader(tc.body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.header != "" {
+					req.Header.Set(tc.header, tc.value)
+				}
+				_, err = send(s.c, req)
+				if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
+					t.Errorf("%+v, want Transient on %s", f, a)
+				}
+				if n, m := atA.Load(), atX.Load(); n != 1 || m != 0 {
+					t.Errorf("%d requests at %s and %d at %s, want 1 and 0", n, a, m, x)
+				}
+			})
+		})
+	}
+}
+
 // TestResolvedRefusalRetried counts Serve's failed dials, since no request
 // reaches a server: a refusal of what the resolver answered can pass next
 // time.

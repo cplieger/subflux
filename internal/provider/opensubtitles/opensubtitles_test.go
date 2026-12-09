@@ -473,8 +473,8 @@ func TestCredentialNotRedirected(t *testing.T) {
 					mu.Unlock()
 				}), hosts...)
 				err := providertest.Build(t, opensubtitles.NewEntry(), values).(provider.Tester).Test(ctx)
-				if err == nil || len(leaked) != 0 {
-					t.Errorf("Test = %v and the link host got %q, want a failure and nothing sent there", err, leaked)
+				if !isKind(err, provider.Transient) || len(leaked) != 0 {
+					t.Errorf("Test = %v and the link host got %q, want Transient and nothing sent there", err, leaked)
 				}
 			})
 		})
