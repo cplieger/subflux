@@ -36,13 +36,13 @@ var errPathRule = errtext.New("is not an absolute, clean, single-line UTF-8 path
 // is an *AliasedPathError. A path breaking the path rule, given or mapped,
 // is refused.
 func (m Mapper) Map(reported string) (string, error) {
-	if !validPath(reported) {
+	if !ValidPath(reported) {
 		return "", errPathRule
 	}
 	for _, pm := range m.maps {
 		if rel, ok := under(pm.From, reported); ok {
 			local := filepath.Join(pm.To, rel)
-			if !validPath(local) {
+			if !ValidPath(local) {
 				return "", errPathRule
 			}
 			return local, nil
