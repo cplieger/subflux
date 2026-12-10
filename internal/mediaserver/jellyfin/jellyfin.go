@@ -1,7 +1,7 @@
-// Package jellyfin is Jellyfin 12.4 as a mediaserver adapter. Jellyfin
-// re-reads a video from its path alone, and finds a video's item by name
-// inside the library that owns the path, so the adapter keeps nothing
-// between calls.
+// Package jellyfin is Jellyfin 12.4 as a mediaserver adapter. The adapter
+// finds a video's item by name inside the library that owns the path, and
+// Jellyfin re-reads a video from its path or, for a version of another
+// file's item, from that item, so the adapter keeps nothing between calls.
 package jellyfin
 
 import (
@@ -95,10 +95,19 @@ func (a *adapter) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
 	return out, nil
 }
 
-// Refresh reports t.Path as modified, once whatever its owners: Jellyfin
-// re-reads the item at that path. Jellyfin answers 204 for any path, so a
-// video it holds no item for is a success too.
+// Refresh asks Jellyfin to re-read the video at t.Path. A version whose
+// file is a media source of an item whose Path is another file gets that
+// item's refresh, since a report of its path re-reads the whole library
+// folder or season. Any other video, a name miss or an unscanned file
+// included, is reported as modified once whatever its owners, which
+// Jellyfin answers 204 for any path.
 func (a *adapter) Refresh(ctx context.Context, t mediaserver.Target) error {
-	err := a.c.ReportMediaUpdated(ctx, []jellyapi.MediaUpdate{{Path: t.Path, Type: jellyapi.UpdateModified}})
-	return classify(err)
+	it, _, _, err := a.locate(ctx, t)
+	if err != nil {
+		return err
+	}
+	if it != nil && it.Path != t.Path {
+		return classify(a.c.RefreshItem(ctx, it.ID))
+	}
+	return classify(a.c.ReportMediaUpdated(ctx, []jellyapi.MediaUpdate{{Path: t.Path, Type: jellyapi.UpdateModified}}))
 }

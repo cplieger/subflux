@@ -1,0 +1,9 @@
+{
+ "request": "POST /Items/00000000000000000000000000000101/Refresh?metadataRefreshMode=Default&imageRefreshMode=None&replaceAllMetadata=false&replaceAllImages=false: a movie refresh with metadataRefreshMode=Default, with an administrator API key",
+ "jellyfin": "12.4.0",
+ "status": 204,
+ "headers": {
+  "Server": "Kestrel"
+ },
+ "body": ""
+}

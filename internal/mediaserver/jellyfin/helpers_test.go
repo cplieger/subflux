@@ -235,6 +235,11 @@ const (
 	updatedLine = "POST /Library/Media/Updated"
 )
 
+// refreshLine is the item refresh jellyapi sends for id.
+func refreshLine(id string) string {
+	return "POST /Items/" + id + "/Refresh?metadataRefreshMode=Default&imageRefreshMode=None&replaceAllMetadata=false&replaceAllImages=false"
+}
+
 // searchLine is the name search jellyapi sends for name in library lib.
 func searchLine(lib, name string, kind jellyapi.ItemKind) string {
 	return "GET /Items?Recursive=true&ParentId=" + lib + "&SearchTerm=" + strings.ReplaceAll(url.QueryEscape(name), "+", "%20") +
@@ -254,6 +259,9 @@ func byIDLine(ids ...string) string {
 // listing is a 200 listing answer to line holding rows, counted total.
 func listing(t testing.TB, line string, total int, rows ...map[string]any) answer {
 	t.Helper()
+	if rows == nil {
+		rows = []map[string]any{}
+	}
 	b, err := json.Marshal(map[string]any{"Items": rows, "TotalRecordCount": total, "StartIndex": 0})
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -295,7 +296,7 @@ func TestDeriveUncertainWrongTarget(t *testing.T) {
 			}
 			want := map[string][]string{
 				"plex":     {"folders", "search 3 type=1 " + other, "refresh 3"},
-				"jellyfin": {"folders", "updated " + other + " Modified"},
+				"jellyfin": {"folders", "search " + jfLib(3) + " Movie Film", "updated " + other + " Modified"},
 			}[k.name]
 			f.wantAsked(t, want...)
 		})
@@ -382,7 +383,7 @@ func TestOwnersIdenticalAndNested(t *testing.T) {
 					if err := r.set.Refresh(t.Context(), serverID, c.local); err != nil {
 						t.Errorf("%s: Refresh answered %v, want nil", c.local, err)
 					}
-					f.wantAsked(t, "folders", "updated "+c.target+" Modified")
+					f.wantAsked(t, "folders", "search "+c.libs[0]+" Movie Film", "search "+c.libs[1]+" Movie Film", "updated "+c.target+" Modified")
 					if got := r.labels(t, c.local); got.Err != "media server living-room: labels failed: found no item named Film at this path" {
 						t.Errorf("%s: Labels answered %+v, want the name miss", c.local, got)
 					}
@@ -796,9 +797,27 @@ func plexSearched(path string, sections ...string) []string {
 	return out
 }
 
-// jellyfinUpdated is a Jellyfin Refresh's one report, whatever its owners.
-func jellyfinUpdated(path string, _ ...string) []string {
-	return []string{"updated " + path + " Modified"}
+// jellyfinUpdated is a Jellyfin Refresh of path whose name search in each
+// owning library, libs being "<id>/<movie or show>", finds no item: the
+// searches, then the one report of the path.
+func jellyfinUpdated(file string, libs ...string) []string {
+	var out []string
+	for _, l := range libs {
+		id, typ, _ := strings.Cut(l, "/")
+		out = append(out, jellyfinSearch(id, typ, file))
+	}
+	return append(out, "updated "+file+" Modified")
+}
+
+// jellyfinSearch is the name search for file in the library id of typ
+// "movie" or "show" in the recorded layouts: a movie by its folder, the
+// year dropped; a show by the folder above its season.
+func jellyfinSearch(id, typ, file string) string {
+	if typ == "show" {
+		return "search " + id + " Series " + path.Base(path.Dir(path.Dir(file)))
+	}
+	name, _, _ := strings.Cut(path.Base(path.Dir(file)), " (")
+	return "search " + id + " Movie " + name
 }
 
 // recording is one recorded answer in plexapi's or jellyapi's shape: the

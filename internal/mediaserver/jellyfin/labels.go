@@ -41,61 +41,82 @@ func owners(t mediaserver.Target) []owner {
 }
 
 // Labels lists the external subtitle streams of the media source at t.Path,
-// at most 64. Jellyfin has no search by path, so each owning library is
+// at most 64, from the item locate finds; a video it finds no source for
+// answers locate's miss.
+func (a *adapter) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error) {
+	_, src, miss, err := a.locate(ctx, t)
+	switch {
+	case err != nil:
+		return nil, err
+	case src == nil:
+		return nil, miss
+	}
+	return sidecars(src.Streams), nil
+}
+
+// locate answers the item holding a media source at t.Path, and that
+// source. Jellyfin has no search by path, so each owning library is
 // searched by the names Jellyfin gives the video's movie, home video or
 // series, the hits in t.Path's directory are read with their sources, and
-// the source at t.Path answers. A short listing's rows are used, the short
-// answer being the line's error only when nothing is found; otherwise no
-// source at t.Path is CauseNotFound, never ErrNotHeld, since a name miss
-// doesn't prove the server lacks the video.
-func (a *adapter) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error) {
+// the first item with a source at t.Path answers. When none does, miss is
+// why: a short listing's error, since its rows may lack the item, or else
+// CauseNotFound, never ErrNotHeld, since a name miss doesn't prove the
+// server lacks the video. err is any other failure.
+func (a *adapter) locate(ctx context.Context, t mediaserver.Target) (it *jellyapi.Item, src *jellyapi.MediaSource, miss, err error) {
 	var short error
 	var asked string
 	for _, o := range owners(t) {
 		for _, s := range searches(o.folder, o.collection, t.Path) {
 			asked = s.name
-			src, cut, err := a.find(ctx, o.id, s, t.Path)
+			it, src, cut, err := a.find(ctx, o.id, s, t.Path)
 			if err != nil {
-				return nil, classify(err)
+				return nil, nil, nil, classify(err)
 			}
 			if src != nil {
-				return sidecars(src.Streams), nil
+				return it, src, nil, nil
 			}
 			short = cmp.Or(cut, short)
 		}
 	}
 	if short != nil {
-		return nil, classify(short)
+		return nil, nil, classify(short), nil
 	}
-	return nil, &mediaserver.ServerError{Cause: mediaserver.CauseNotFound, Name: asked, Answered: asked != ""}
+	return nil, nil, &mediaserver.ServerError{Cause: mediaserver.CauseNotFound, Name: asked, Answered: asked != ""}, nil
 }
 
 // find runs s in the library lib and reads the items it keeps with their
-// sources, answering the source at file. short is a listing's short answer
-// beside its rows; err is any other failure, the item read's short answer
-// included.
-func (a *adapter) find(ctx context.Context, lib string, s search, file string) (src *jellyapi.MediaSource, short, err error) {
+// sources, each id once and at most maxIDs a request, in the order the
+// listings gave them, answering the first item holding a source at file. short is a
+// listing's short answer beside its rows; err is any other failure, the
+// item read's short answer included.
+func (a *adapter) find(ctx context.Context, lib string, s search, file string) (it *jellyapi.Item, src *jellyapi.MediaSource, short, err error) {
 	kept, short, err := a.kept(ctx, lib, s, file)
-	if err != nil || len(kept) == 0 {
-		return nil, short, err
-	}
-	ids := make([]string, len(kept))
-	for i := range kept {
-		ids[i] = kept[i].ID
-	}
-	items, err := a.c.ItemsByID(ctx, ids...)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, short, err
 	}
-	return sourceAt(items, file), short, nil
+	var ids []string
+	for i := range kept {
+		if !slices.Contains(ids, kept[i].ID) {
+			ids = append(ids, kept[i].ID)
+		}
+	}
+	for batch := range slices.Chunk(ids, maxIDs) {
+		items, err := a.c.ItemsByID(ctx, batch...)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if it, src := sourceAt(items, file); src != nil {
+			return it, src, short, nil
+		}
+	}
+	return nil, nil, short, nil
 }
 
 // kept runs s in the library lib and answers the items that may hold file:
 // a video's hit at file, a movie's hits in file's directory (the versions of
 // one movie folder are one movie whose Path is one of them), and a series
-// hit's episodes in file's directory, listed under the series. Past maxIDs
-// only the item at file is kept. A short listing's rows are kept, and its
-// error is short.
+// hit's episodes in file's directory, listed under the series. A short
+// listing's rows are kept, and its error is short.
 func (a *adapter) kept(ctx context.Context, lib string, s search, file string) (kept []jellyapi.Item, short, err error) {
 	hits, err := a.c.ItemsByName(ctx, lib, s.name, s.kind)
 	if short, err = split(err); err != nil {
@@ -114,9 +135,6 @@ func (a *adapter) kept(ctx context.Context, lib string, s search, file string) (
 			}
 			kept, short = append(kept, eps...), cmp.Or(cut, short)
 		}
-	}
-	if len(kept) > maxIDs {
-		kept = slices.DeleteFunc(kept, func(it jellyapi.Item) bool { return it.Path != file })
 	}
 	return kept, short, nil
 }
@@ -150,16 +168,17 @@ func isShort(err error) bool {
 	return ok
 }
 
-// sourceAt answers the first item's media source at file, nil when none.
-func sourceAt(items []jellyapi.Item, file string) *jellyapi.MediaSource {
+// sourceAt answers the first item with a media source at file and that
+// source, nil when none.
+func sourceAt(items []jellyapi.Item, file string) (*jellyapi.Item, *jellyapi.MediaSource) {
 	for i := range items {
 		for j := range items[i].Sources {
 			if src := &items[i].Sources[j]; src.Path == file {
-				return src
+				return &items[i], src
 			}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // sidecars answers each external subtitle stream's label, at most

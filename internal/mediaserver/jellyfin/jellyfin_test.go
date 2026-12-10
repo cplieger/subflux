@@ -51,17 +51,48 @@ func noHit(t *testing.T, line string) answer {
 	return loadAnswer(t, "answers/items-by-name-no-hit").as(line)
 }
 
-// TestRefreshSendsVideoPath: a refresh reads the libraries, then reports
-// the video's own server path as modified, never its folder.
+// TestRefreshSendsVideoPath: a refresh of a video no item holds as another
+// file's version reads the libraries, searches for the video, then reports
+// its own server path as modified, never its folder.
 func TestRefreshSendsVideoPath(t *testing.T) {
 	f, s := recordedServer(t, "virtual-folders-probe")
-	f.serve(loadAnswer(t, "answers/media-updated-videofile"))
+	search := searchLine(moviesLib, "Probe Movie", jellyapi.KindMovie)
+	f.serve(noHit(t, search), loadAnswer(t, "answers/media-updated-videofile"))
 	if err := s.Refresh(t.Context(), serverID, localProbe); err != nil {
 		t.Fatalf("Refresh = %v", err)
 	}
-	wantLog(t, f, foldersLine, updatedLine)
+	wantLog(t, f, foldersLine, search, updatedLine)
 	want := `{"Updates":[{"Path":"/srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv","UpdateType":"Modified"}]}`
 	if got := f.sent(); !slices.Equal(got, []string{want}) {
+		t.Errorf("bodies sent %q, want %q", got, want)
+	}
+}
+
+// TestRefreshVersionItemScoped: a version whose file is a source of an
+// item whose Path is the other version gets that item's refresh, since a
+// report of its path re-reads the whole library folder; the version the
+// item's Path names is reported by path.
+func TestRefreshVersionItemScoped(t *testing.T) {
+	const (
+		item = "00000000000000000000000000000116"
+		hd   = "/media/movies/Film (2020)/Film (2020) - 1080p.mkv"
+		uhd  = "/media/movies/Film (2020)/Film (2020) - 2160p.mkv"
+	)
+	chain := loadChain(t, "chain-movie-versions")
+	f, s := recordedServer(t, "virtual-folders-probe")
+	f.serve(chain[0], chain[1], loadAnswer(t, "answers/refresh-item").as(refreshLine(item)))
+	if err := s.Refresh(t.Context(), serverID, hd); err != nil {
+		t.Errorf("Refresh(1080p) = %v", err)
+	}
+	wantLog(t, f, foldersLine, chain[0].line(), chain[1].line(), refreshLine(item))
+
+	f, s = recordedServer(t, "virtual-folders-probe")
+	f.serve(chain[0], chain[1], loadAnswer(t, "answers/media-updated-videofile"))
+	if err := s.Refresh(t.Context(), serverID, uhd); err != nil {
+		t.Errorf("Refresh(2160p) = %v", err)
+	}
+	wantLog(t, f, foldersLine, chain[0].line(), chain[1].line(), updatedLine)
+	if got, want := f.sent(), `{"Updates":[{"Path":"/srv/jfmedia/movies/Film (2020)/Film (2020) - 2160p.mkv","UpdateType":"Modified"}]}`; !slices.Equal(got, []string{want}) {
 		t.Errorf("bodies sent %q, want %q", got, want)
 	}
 }
@@ -130,14 +161,14 @@ func TestEmbyFoldersRefused(t *testing.T) {
 	t.Run("jellyfin control", func(t *testing.T) {
 		f, s := recordedServer(t, "virtual-folders-probe")
 		search := searchLine(moviesLib, "Probe Movie", jellyapi.KindMovie)
-		f.serve(loadAnswer(t, "answers/media-updated-videofile"), noHit(t, search))
+		f.serve(noHit(t, search), loadAnswer(t, "answers/media-updated-videofile"), noHit(t, search))
 		if err := s.Refresh(t.Context(), serverID, localProbe); err != nil {
 			t.Errorf("Refresh = %v", err)
 		}
 		if _, err := s.Labels(t.Context(), localProbe); err != nil {
 			t.Fatal(err)
 		}
-		wantLog(t, f, foldersLine, updatedLine, foldersLine, search)
+		wantLog(t, f, foldersLine, search, updatedLine, foldersLine, search)
 	})
 }
 
@@ -233,7 +264,7 @@ func TestErrorClasses(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, s := recordedServer(t, "virtual-folders-probe")
-			f.serve(failing(updatedLine, c.code))
+			f.serve(noHit(t, searchLine(moviesLib, "Probe Movie", jellyapi.KindMovie)), failing(updatedLine, c.code))
 			wantFailure(t, s.Refresh(t.Context(), serverID, localProbe), mediaserver.CauseStatus, c.code, true, c.transient)
 		})
 	}

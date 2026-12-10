@@ -34,45 +34,67 @@ func TestLabelsExternalStreamsOnly(t *testing.T) {
 }
 
 // TestItemsByIDBatchCap: a series whose season folder holds more than 200
-// episodes reads only the episode at the video's path, so the item read
-// stays inside Jellyfin's request line; at 200 every kept id is read.
+// episodes is read 200 ids a request, in listing order, until an item holds
+// a source at the video's path, so each read stays inside Jellyfin's
+// request line and a version whose item Path is another file is found past
+// the first batch; at 200 every kept id is one read.
 func TestItemsByIDBatchCap(t *testing.T) {
 	const show = "/srv/jfmedia/tv/Big Show"
 	file := func(n int) string { return fmt.Sprintf("%s/Season 01/Big Show - S01E%03d.mkv", show, n) }
+	ids := func(from, to int) []string {
+		var out []string
+		for n := from; n <= to; n++ {
+			out = append(out, id(n))
+		}
+		return out
+	}
+	// version is the 1080p file of the last episode, whose Path is its
+	// 2160p file.
+	version := show + "/Season 01/Big Show - S01E201 - 1080p.mkv"
 	for _, c := range []struct {
 		name     string
 		episodes int
-		asked    []string
+		target   string
+		holder   int
+		reads    [][]string
 	}{
-		{"over the cap", 201, []string{id(150)}},
-		{"at the cap", 200, nil},
+		{name: "over the cap, hit in the first batch", episodes: 201, target: file(150), holder: 150, reads: [][]string{ids(1, 200)}},
+		{name: "at the cap", episodes: 200, target: file(150), holder: 150, reads: [][]string{ids(1, 200)}},
+		{name: "an alternate version past the first batch", episodes: 201, target: version, holder: 201, reads: [][]string{ids(1, 200), ids(201, 201)}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			eps := make([]map[string]any, c.episodes)
-			all := make([]string, c.episodes)
 			for i := range eps {
-				eps[i] = row(id(i+1), fmt.Sprintf("Episode %d", i+1), jellyapi.KindEpisode, file(i+1))
-				all[i] = id(i + 1)
-			}
-			asked := c.asked
-			if asked == nil {
-				asked = all
+				p := file(i + 1)
+				if i+1 == c.holder && c.target == version {
+					p = show + "/Season 01/Big Show - S01E201 - 2160p.mkv"
+				}
+				eps[i] = row(id(i+1), fmt.Sprintf("Episode %d", i+1), jellyapi.KindEpisode, p)
 			}
 			f := newFake(t)
 			search := searchLine(tvLib, "Big Show", jellyapi.KindSeries)
-			read := byIDLine(asked...)
 			f.serve(
 				listing(t, search, 1, row(id(0), "Big Show", jellyapi.KindSeries, show)),
 				listing(t, underLine(id(0)), c.episodes, eps...),
-				listing(t, read, 1, sourced(id(150), "Episode 150", jellyapi.KindEpisode, file(150), sidecar(0, file(150)[:len(file(150))-4]+".en.srt", "eng"))),
 			)
-			target := owned(file(150), "/srv/jfmedia/tv", "tvshows/"+tvLib)
-			got, err := inProcess(t, f).Labels(t.Context(), target)
-			want := []mediaserver.Label{{File: "Big Show - S01E150.en.srt", LanguageTag: "eng", Display: "eng"}}
-			if err != nil || !slices.Equal(got, want) {
-				t.Errorf("Labels = %+v %v, want %+v", got, err, want)
+			want := []string{search, underLine(id(0))}
+			holder := sourced(id(c.holder), "Episode", jellyapi.KindEpisode, c.target, sidecar(0, strings.TrimSuffix(c.target, ".mkv")+".en.srt", "eng"))
+			holder["Path"] = eps[c.holder-1]["Path"]
+			for i, batch := range c.reads {
+				line := byIDLine(batch...)
+				if i < len(c.reads)-1 {
+					f.serve(listing(t, line, 0))
+				} else {
+					f.serve(listing(t, line, 1, holder))
+				}
+				want = append(want, line)
 			}
-			wantLog(t, f, search, underLine(id(0)), read)
+			got, err := inProcess(t, f).Labels(t.Context(), owned(c.target, "/srv/jfmedia/tv", "tvshows/"+tvLib))
+			label := []mediaserver.Label{{File: path.Base(strings.TrimSuffix(c.target, ".mkv")) + ".en.srt", LanguageTag: "eng", Display: "eng"}}
+			if err != nil || !slices.Equal(got, label) {
+				t.Errorf("Labels = %+v %v, want %+v", got, err, label)
+			}
+			wantLog(t, f, want...)
 		})
 	}
 }

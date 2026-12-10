@@ -3,6 +3,7 @@ package jellyfin
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/jellyapi"
@@ -23,7 +24,11 @@ func TestContractOverJellyfin(t *testing.T) {
 // roots of the same names under /mnt/media. Every answer is served on each
 // request for its line, and a request no recording answers fails the test,
 // so a miss's search asserts the SearchTerm it names.
-type harness struct{ f *fakeJellyfin }
+type harness struct {
+	f *fakeJellyfin
+	// files are the source files of each item a served item read lists.
+	files map[string][]string
+}
 
 const localMedia = "/mnt/media"
 
@@ -31,7 +36,7 @@ func (*harness) Kind() mediaserver.AdapterKind { return Kind }
 
 func (h *harness) Serve(t testing.TB, c servertest.Case) (mediaserver.Config, *servertest.Library) {
 	t.Helper()
-	h.f = newFake(t)
+	h.f, h.files = newFake(t), map[string][]string{}
 	const (
 		probe   = "/srv/jfmedia"
 		pilot   = "/tv/Probe Show/Season 01/Probe Show - S01E01.mkv"
@@ -67,6 +72,7 @@ func (h *harness) Serve(t testing.TB, c servertest.Case) (mediaserver.Config, *s
 		videos = []servertest.Video{held(probe, twoEps, english(twoEps))}
 	case servertest.Versions:
 		h.chain(t, "chain-movie-versions", 2)
+		h.f.serveEvery(loadAnswer(t, "answers/refresh-item").as(refreshLine("00000000000000000000000000000116")))
 		videos = []servertest.Video{held(probe, hd, english(hd)), held(probe, uhd, english(uhd))}
 	case servertest.Miss:
 		h.f.serveEvery(noHit.as(searchLine(xLib, "Nothing Here", jellyapi.KindMovie)))
@@ -108,22 +114,46 @@ func (h *harness) chain(t testing.TB, name string, steps int) {
 	}
 	for _, a := range chain[:steps] {
 		h.f.serveEvery(a)
+		var body struct {
+			Items []struct {
+				ID           string `json:"Id"`
+				MediaSources []struct{ Path string }
+			}
+		}
+		if strings.HasPrefix(a.line(), "GET /Items?Ids=") && json.Unmarshal([]byte(a.Body), &body) == nil {
+			for _, it := range body.Items {
+				for _, src := range it.MediaSources {
+					h.files[it.ID] = append(h.files[it.ID], src.Path)
+				}
+			}
+		}
 	}
 }
 
+// Refreshed lists each path report's paths and each item refresh's
+// item's source files.
 func (h *harness) Refreshed() [][]string {
 	var out [][]string
-	for _, b := range h.f.sent() {
-		var body struct{ Updates []struct{ Path string } }
-		if json.Unmarshal([]byte(b), &body) != nil {
-			out = append(out, nil)
-			continue
+	bodies := h.f.sent()
+	for _, line := range h.f.log() {
+		switch {
+		case line == updatedLine && len(bodies) > 0:
+			var body struct{ Updates []struct{ Path string } }
+			b := bodies[0]
+			bodies = bodies[1:]
+			if json.Unmarshal([]byte(b), &body) != nil {
+				out = append(out, nil)
+				continue
+			}
+			var paths []string
+			for _, u := range body.Updates {
+				paths = append(paths, u.Path)
+			}
+			out = append(out, paths)
+		case strings.HasPrefix(line, "POST /Items/"):
+			id, _, _ := strings.Cut(strings.TrimPrefix(line, "POST /Items/"), "/")
+			out = append(out, h.files[id])
 		}
-		var paths []string
-		for _, u := range body.Updates {
-			paths = append(paths, u.Path)
-		}
-		out = append(out, paths)
 	}
 	return out
 }

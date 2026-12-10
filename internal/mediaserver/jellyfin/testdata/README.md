@@ -12,6 +12,7 @@ Each file under `answers/` is one answer a server wrote, in jellyapi's recorded-
 | `answers/items-by-id-streams.json` | Jellyfin 12.4.0 | `GET /Items?Ids=…` of a movie with its sources and streams: an embedded English subtitle and an external French `.fr.srt`. It was asked without `IsMissing=false`, which jellyapi sends today |
 | `answers/emby-virtual-folders.json` | Emby 4.10.3.0 | Emby's library list under its `/emby` base path, whose `ItemId` values are small numbers that jellyapi refuses |
 | `answers/items-by-name-no-hit.json` | Jellyfin 12.4.0 | copied from jellyapi v1.0.0-dev.5's `testdata/answers/`: a Movie search for a name no item has, counted zero |
+| `answers/refresh-item.json` | Jellyfin 12.4.0 | copied from jellyapi v1.0.0-dev.5's `testdata/answers/`: `POST /Items/{id}/Refresh` of a movie with `metadataRefreshMode=Default`: 204 |
 | `answers/spelling-streams.json` | Jellyfin 12.4.0 | `GET /Items?Ids=…` of `Spelling Film (2020)` after a refresh, with one sidecar per segment of the Plex spelling table beside it: the 43 external streams as Jellyfin read them |
 
 Each file under `chains/` is one label lookup as a JSON array of such answers, in the order the lookup asked for them; each later request names exactly the ids an earlier answer gave. The tests replay a chain strictly in order, so a request that isn't the chain's next one fails.
