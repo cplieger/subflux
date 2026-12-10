@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -383,8 +382,7 @@ func (s *fakeStream) ended() (error, bool) {
 }
 
 // The Fake's stream sends only what happens after ready, of the kinds it
-// serves, and ends at its idle limit, at EndStream, at a failed connect
-// and with its context.
+// serves, and ends at EndStream, at a failed connect and with its context.
 func TestFakeStream(t *testing.T) {
 	caps := mediasource.Capabilities{Kinds: movieOnly, Events: true}
 	film := mediasource.NativeRef{ID: "1", Kind: media.Movie}
@@ -413,26 +411,6 @@ func TestFakeStream(t *testing.T) {
 			}
 			if h := <-s.hints; !h.Gap {
 				t.Errorf("second hint %+v, want the sent gap and nothing while silent", h)
-			}
-		})
-	})
-	t.Run("idle limit", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			lib := &sourcetest.Library{}
-			f := sourcetest.NewFake(lib, caps)
-			f.SetIdle(time.Minute)
-			s := openStream(t.Context(), f)
-			time.Sleep(30 * time.Second)
-			lib.Put(root(film))
-			time.Sleep(59 * time.Second)
-			synctest.Wait()
-			if _, ok := s.ended(); ok {
-				t.Fatal("the stream ended within the idle limit of its last event")
-			}
-			time.Sleep(time.Second)
-			synctest.Wait()
-			if err, ok := s.ended(); !ok || err != nil {
-				t.Errorf("after the idle limit the stream answered %v %v, want nil", ok, err)
 			}
 		})
 	})

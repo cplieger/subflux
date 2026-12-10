@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -27,7 +26,7 @@ type Fake struct {
 	failRoot map[mediasource.NativeRef]*mediasource.SourceError
 	failKind map[media.Kind]*mediasource.SourceError
 	between  func()
-	// connect, wake, sent, ends, idle and silent are the stream's; wake is
+	// connect, wake, sent, ends and silent are the stream's; wake is
 	// closed and dropped at each change to them.
 	connect  func(context.Context) error
 	wake     chan struct{}
@@ -35,7 +34,6 @@ type Fake struct {
 	sent     []mediasource.Hint
 	pageSize int
 	ends     uint64
-	idle     time.Duration
 	mu       sync.Mutex
 	silent   bool
 }
@@ -393,15 +391,6 @@ func (f *Fake) EndStream() {
 	f.wakeLocked()
 }
 
-// SetIdle makes a stream return nil once d passes with nothing sent; 0, the
-// default, never.
-func (f *Fake) SetIdle(d time.Duration) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.idle = d
-	f.wakeLocked()
-}
-
 func (f *Fake) wakeLocked() {
 	if f.wake != nil {
 		close(f.wake)
@@ -411,7 +400,7 @@ func (f *Fake) wakeLocked() {
 
 // Watch subscribes to the library, calls ready, then sends a hint naming
 // the root of each later event of a kind the probe serves, unless silent,
-// and each Send, until ctx ends, EndStream or the idle limit.
+// and each Send, until ctx ends or EndStream.
 func (f *Fake) Watch(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
 	if err := f.failed(ctx, "Watch"); err != nil {
 		return err
@@ -434,9 +423,8 @@ func (f *Fake) Watch(ctx context.Context, ready func(), emit func(mediasource.Hi
 
 // stream sends from the library's event next until the stream ends.
 func (f *Fake) stream(ctx context.Context, ends uint64, next int, emit func(mediasource.Hint)) error {
-	last := time.Now()
 	for {
-		out, wake, idle, ended := f.take(ends)
+		out, wake, ended := f.take(ends)
 		if ended {
 			return nil
 		}
@@ -446,28 +434,22 @@ func (f *Fake) stream(ctx context.Context, ends uint64, next int, emit func(medi
 		for _, h := range out {
 			emit(h)
 		}
-		if len(out) > 0 {
-			last = time.Now()
-		}
-		switch err := f.await(ctx, wake, changed, last, idle); {
-		case errors.Is(err, errIdle):
-			return nil
-		case err != nil:
+		if err := f.await(ctx, wake, changed); err != nil {
 			return err
 		}
 	}
 }
 
-// take answers and drops the sent hints, with the stream's wake channel,
-// its idle limit and whether EndStream was called since ends.
-func (f *Fake) take(ends uint64) (sent []mediasource.Hint, wake <-chan struct{}, idle time.Duration, ended bool) {
+// take answers and drops the sent hints, with the stream's wake channel and
+// whether EndStream was called since ends.
+func (f *Fake) take(ends uint64) (sent []mediasource.Hint, wake <-chan struct{}, ended bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.wake == nil {
 		f.wake = make(chan struct{})
 	}
 	sent, f.sent = f.sent, nil
-	return sent, f.wake, f.idle, f.ends != ends
+	return sent, f.wake, f.ends != ends
 }
 
 // hints names the roots of events of a kind the probe serves, none while
@@ -484,27 +466,16 @@ func (f *Fake) hints(events []Event) []mediasource.Hint {
 	return out
 }
 
-// await waits for a change to the stream or the library; errIdle once the
-// idle limit after last passes, which Watch answers as nil.
-func (*Fake) await(ctx context.Context, wake, changed <-chan struct{}, last time.Time, idle time.Duration) error {
-	var limit <-chan time.Time
-	if idle > 0 {
-		t := time.NewTimer(time.Until(last.Add(idle)))
-		defer t.Stop()
-		limit = t.C
-	}
+// await waits for a change to the stream or the library.
+func (*Fake) await(ctx context.Context, wake, changed <-chan struct{}) error {
 	select {
 	case <-ctx.Done():
 		return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
-	case <-limit:
-		return errIdle
 	case <-wake:
 	case <-changed:
 	}
 	return nil
 }
-
-var errIdle = errors.New("the stream sent nothing for its idle limit")
 
 // Tags answers the library's tags.
 func (f *Fake) Tags(ctx context.Context) (map[mediasource.TagRef]string, error) {
