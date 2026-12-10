@@ -29,7 +29,8 @@ type Target struct {
 	Owners []Folder
 }
 
-// Dir reads subflux's own directories for the second pairing round.
+// Dir reads subflux's own directories for the second pairing round. It
+// must be comparable: the reads in flight are keyed by it.
 type Dir interface {
 	ReadDir(name string) ([]fs.DirEntry, error)
 	Stat(name string) (fs.FileInfo, error)

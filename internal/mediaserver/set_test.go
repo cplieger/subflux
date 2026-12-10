@@ -304,7 +304,21 @@ func TestNewSetProgrammingFaults(t *testing.T) {
 			t.Error("NewSet succeeded without a directory reader")
 		}
 	})
+	t.Run("an uncomparable dir", func(t *testing.T) {
+		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, e.st, e.roots.read, sliceDir{}, nil); err == nil {
+			t.Error("NewSet succeeded over a directory reader that can't key the reads in flight")
+		}
+		if _, err := mediaserver.PingServer(t.Context(), k, mediasource.Deps{}, cfg("plex", "http://a"), e.roots.read, sliceDir{}); err == nil {
+			t.Error("PingServer succeeded over a directory reader that can't key the reads in flight")
+		}
+	})
 }
+
+// sliceDir is a directory reader whose type is not comparable.
+type sliceDir []string
+
+func (sliceDir) ReadDir(name string) ([]fs.DirEntry, error) { return mediaserver.OSDir.ReadDir(name) }
+func (sliceDir) Stat(name string) (fs.FileInfo, error)      { return mediaserver.OSDir.Stat(name) }
 
 func TestSetPing(t *testing.T) {
 	st := newStore(t)
@@ -588,19 +602,22 @@ func (d *blockingDir) ReadDir(string) ([]fs.DirEntry, error) {
 func (*blockingDir) Stat(string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat("/") }
 
 // TestBlockedDirReadBounded: a directory read that hangs ends Labels at its
-// own bound with the folder subflux can't read, a later call joins the read
-// still in flight, and Shutdown waits for it, ending at its own context
-// until the read returns.
+// own bound with the folder subflux can't read; every later call, a
+// replacement Set's and a connection test's included, joins the read still
+// in flight; and Shutdown returns without waiting for it.
 func TestBlockedDirReadBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := &blockingDir{release: make(chan struct{})}
+		defer close(d.release)
 		e := newEnv(t, "/m")
 		e.dir = d
 		f := &fake{}
 		f.setLibs("/srv/Movies")
-		s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+		adapters := map[string]*fake{"plex": f}
+		s := e.active(t, adapters, nil, cfg("plex", "http://a"))
 		const video = "/m/Movies/Film/Film.mkv"
-		for range 2 {
+		labels := func(s *mediaserver.Set) {
+			t.Helper()
 			start := time.Now()
 			got, err := s.Labels(t.Context(), video)
 			if err != nil || len(got) != 1 || got[0].Err != "media server plex: labels failed: subflux can't read its folder /m" {
@@ -610,17 +627,25 @@ func TestBlockedDirReadBounded(t *testing.T) {
 				t.Errorf("Labels took %v, want its 5 s bound", took)
 			}
 		}
+		labels(s)
+		labels(s)
+		next := e.active(t, adapters, s, cfg("plex", "http://a"))
+		labels(next)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		rep, err := mediaserver.PingServer(ctx, []mediaserver.AdapterKind{fakeKind(adapters)}, mediasource.Deps{}, cfg("plex", "http://a"), e.roots.read, d)
+		if err != nil || rep.Unreadable != "/m" {
+			t.Errorf("PingServer = %+v %v, want the unreadable folder reported", rep, err)
+		}
 		if n := d.reads.Load(); n != 1 {
 			t.Errorf("%d reads of /m, want the one still in flight joined", n)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		if err := s.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("Shutdown = %v while a read hangs, want its context's deadline", err)
-		}
-		close(d.release)
-		if err := s.Shutdown(context.Background()); err != nil {
-			t.Errorf("Shutdown = %v once the read returned", err)
+		for _, set := range []*mediaserver.Set{s, next} {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			if err := set.Shutdown(ctx); err != nil {
+				t.Errorf("Shutdown = %v while a read hangs, want it to return", err)
+			}
+			cancel()
 		}
 	})
 }

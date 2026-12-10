@@ -3,23 +3,26 @@ package mediaserver
 import (
 	"context"
 	"io/fs"
+	"reflect"
 	"sync"
 )
 
-// dirReads runs a Set's reads of subflux's own directories, each on a
-// goroutine counted in the Set's calls, so a read a hung mount blocks
-// holds Shutdown but no caller. A read of a name already in flight is
-// joined, never repeated, so a mount that stays hung costs one goroutine
-// per name, not one per call.
+// reads runs every Set's reads of subflux's own directories, each on its
+// own goroutine, so a read a hung mount blocks holds no caller and no
+// Shutdown. A read of a name already in flight on the same Dir is joined,
+// never repeated, by any Set or connection test, so a mount that stays hung
+// costs one goroutine per name for the whole process, which ends once the
+// mount answers.
+var reads = dirReads{inflight: map[dirOp]*dirRead{}}
+
 type dirReads struct {
-	dir      Dir
-	calls    *sync.WaitGroup
 	inflight map[dirOp]*dirRead
 	mu       sync.Mutex
 }
 
-// dirOp is one read: a Stat when stat is set, else a ReadDir.
+// dirOp is one read of dir: a Stat when stat is set, else a ReadDir.
 type dirOp struct {
+	dir  Dir
 	name string
 	stat bool
 }
@@ -32,12 +35,10 @@ type dirRead struct {
 	entries []fs.DirEntry
 }
 
-func newDirReads(dir Dir, calls *sync.WaitGroup) *dirReads {
-	return &dirReads{dir: dir, calls: calls, inflight: map[dirOp]*dirRead{}}
-}
+// comparableDir reports whether dir can key the reads in flight.
+func comparableDir(dir Dir) bool { return dir != nil && reflect.ValueOf(dir).Comparable() }
 
-// start answers op's read in flight, starting it when none is. The caller
-// is inside a counted call, so the count is above zero while it adds.
+// start answers op's read in flight, starting it when none is.
 func (d *dirReads) start(op dirOp) *dirRead {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -46,31 +47,29 @@ func (d *dirReads) start(op dirOp) *dirRead {
 	}
 	r := &dirRead{done: make(chan struct{})}
 	d.inflight[op] = r
-	d.calls.Go(func() {
+	go func() {
 		if op.stat {
-			r.info, r.err = d.dir.Stat(op.name)
+			r.info, r.err = op.dir.Stat(op.name)
 		} else {
-			r.entries, r.err = d.dir.ReadDir(op.name)
+			r.entries, r.err = op.dir.ReadDir(op.name)
 		}
 		d.mu.Lock()
 		delete(d.inflight, op)
 		d.mu.Unlock()
 		close(r.done)
-	})
+	}()
 	return r
 }
 
-// bounded is Dir over d for one call: each read answers ctx's error once
-// ctx ends first.
-func (d *dirReads) bounded(ctx context.Context) Dir { return boundedDir{ctx: ctx, d: d} }
-
+// boundedDir is dir for one call: each read answers ctx's error once ctx
+// ends first.
 type boundedDir struct {
 	ctx context.Context
-	d   *dirReads
+	dir Dir
 }
 
 func (b boundedDir) wait(op dirOp) (*dirRead, error) {
-	r := b.d.start(op)
+	r := reads.start(op)
 	select {
 	case <-r.done:
 		return r, nil
@@ -80,7 +79,7 @@ func (b boundedDir) wait(op dirOp) (*dirRead, error) {
 }
 
 func (b boundedDir) ReadDir(name string) ([]fs.DirEntry, error) {
-	r, err := b.wait(dirOp{name: name})
+	r, err := b.wait(dirOp{dir: b.dir, name: name})
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +87,7 @@ func (b boundedDir) ReadDir(name string) ([]fs.DirEntry, error) {
 }
 
 func (b boundedDir) Stat(name string) (fs.FileInfo, error) {
-	r, err := b.wait(dirOp{name: name, stat: true})
+	r, err := b.wait(dirOp{dir: b.dir, name: name, stat: true})
 	if err != nil {
 		return nil, err
 	}

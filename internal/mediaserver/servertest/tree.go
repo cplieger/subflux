@@ -19,7 +19,7 @@ func Tree(dirs ...string) mediaserver.Dir {
 			t[d] = true
 		}
 	}
-	return t
+	return &t
 }
 
 type tree map[string]bool

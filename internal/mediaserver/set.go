@@ -41,7 +41,7 @@ type RootsFunc func(ctx context.Context) (roots []string, unknown []media.Source
 type Set struct {
 	alerts *status.Store
 	roots  RootsFunc
-	reads  *dirReads
+	dir    Dir
 	log    *slog.Logger
 	byID   map[string]*server
 	// secrets are every entry's Secret values, redacted from any server
@@ -106,15 +106,14 @@ type evidence struct {
 // fails is kept unavailable until a rebuilt Set retries it. NewSet reports
 // no alert: a Set reports only once Activate made it the published one.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store, roots RootsFunc, dir Dir, prev *Set) (*Set, error) {
-	if alerts == nil || roots == nil || dir == nil {
-		return nil, errtext.New("mediaserver: NewSet needs a status store, a roots reader and a directory reader")
+	if alerts == nil || roots == nil || !comparableDir(dir) {
+		return nil, errtext.New("mediaserver: NewSet needs a status store, a roots reader and a comparable directory reader")
 	}
 	log := deps.Logger
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Set{alerts: alerts, roots: roots, log: log, byID: make(map[string]*server, len(cfgs)), prev: prev, done: make(chan struct{})}
-	s.reads = newDirReads(dir, &s.calls)
+	s := &Set{alerts: alerts, roots: roots, log: log, byID: make(map[string]*server, len(cfgs)), dir: dir, prev: prev, done: make(chan struct{})}
 	s.life, s.cancel = context.WithCancel(context.Background())
 	if prev != nil {
 		s.seq = prev.seq
@@ -315,7 +314,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 		return nil, err
 	}
 	roots, unknown := c.roots()
-	res := resolve(roots, unknown, reported, c.s.reads.bounded(c.run), c.srv.cfg.PathMappings)
+	res := resolve(roots, unknown, reported, boundedDir{ctx: c.run, dir: c.s.dir}, c.srv.cfg.PathMappings)
 	if res.dropped > 0 {
 		c.s.log.Warn("mediaserver: the server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
@@ -512,9 +511,9 @@ func (s *Set) labelsCall(ctx context.Context, id, videoPath string) ([]Label, er
 }
 
 // Shutdown refuses every later call with a transient "server set closed",
-// cancels every call in flight, and returns once they have all returned and
-// every read of subflux's directories they started has ended, or ctx's
-// error when ctx ends first, as it does while a hung mount holds a read.
+// cancels every call in flight, and returns once they have all returned,
+// or ctx's error when ctx ends first. A read of subflux's directories a
+// hung mount holds never delays it: no call waits past its own context.
 func (s *Set) Shutdown(ctx context.Context) error {
 	s.once.Do(func() {
 		s.mu.Lock()
@@ -619,8 +618,8 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	if serr != nil {
 		return MappingReport{}, serr
 	}
-	if roots == nil || dir == nil {
-		return MappingReport{}, errtext.New("mediaserver: PingServer needs a roots reader and a directory reader")
+	if roots == nil || !comparableDir(dir) {
+		return MappingReport{}, errtext.New("mediaserver: PingServer needs a roots reader and a comparable directory reader")
 	}
 	ctx, cancel := context.WithTimeout(ctx, pingServerTimeout)
 	defer cancel()
@@ -630,8 +629,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	}
 	// A Set of this one entry that never reports, so the test resolves the
 	// way every call does.
-	s := &Set{roots: roots, log: log, byID: map[string]*server{cfg.ID: {adapter: ad, cfg: cfg}}, ids: []string{cfg.ID}, seq: new(atomic.Uint64), checking: true}
-	s.reads = newDirReads(dir, &s.calls)
+	s := &Set{roots: roots, log: log, byID: map[string]*server{cfg.ID: {adapter: ad, cfg: cfg}}, ids: []string{cfg.ID}, dir: dir, seq: new(atomic.Uint64), checking: true}
 	s.life, s.cancel = context.WithCancel(context.Background())
 	defer s.cancel()
 	c, err := s.enter(ctx, cfg.ID, "folder read")
