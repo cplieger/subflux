@@ -579,7 +579,7 @@ func (w *world) passkeys(t *testing.T, u *access.User) int {
 // live temporary password carries the path.
 func TestMethodGuardKeepsTheOwnersBreakGlass(t *testing.T) {
 	const off = languages + "auth:\n  password_login: false\n" + "  passkey_origins: [https://" + rpA + "]\n"
-	const want = "would leave the owner without the break-glass sign-in, a password that signs in"
+	const want = "Turning this off would leave the owner without a password to sign in with if their other sign-in methods stop working. Keep password sign-in on."
 	for name, faulted := range map[string]bool{"at the pre-check": false, "inside the guard": true} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, languages+"auth:\n"+passkeysAt(rpA))

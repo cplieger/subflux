@@ -242,8 +242,8 @@ func dormant(mode account.SSOMode, u *access.User) bool {
 }
 
 // breakGlassMessage is the field error of a change that takes the owner's
-// break-glass path.
-const breakGlassMessage = "would leave the owner without the break-glass sign-in, a password that signs in"
+// break-glass path, the password that signs in when its other methods fail.
+const breakGlassMessage = "Turning this off would leave the owner without a password to sign in with if their other sign-in methods stop working. Keep password sign-in on."
 
 func strandedMessage(n int) string {
 	if n == 1 {
