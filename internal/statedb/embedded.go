@@ -47,7 +47,7 @@ func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) 
 func (s *Store) Embedded(ctx context.Context, inst InstanceID) (VideoProbe, bool, error) {
 	var row embeddedRow
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
 		row, found, err = s.t.embedded.Get(r, inst)
 		return err
 	})

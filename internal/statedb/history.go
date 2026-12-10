@@ -54,7 +54,7 @@ func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, l
 		return nil, "", err
 	}
 	p := newPage[Download](&l, limit)
-	err = s.view(ctx, func(r *bolttable.ReadTx) error {
+	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		if scope.kind == wholeLog {
 			return s.logPage(r, last, p)
 		}

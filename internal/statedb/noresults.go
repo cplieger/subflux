@@ -27,7 +27,7 @@ type NoResult struct {
 func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16) ([]NoResult, error) {
 	prefix := binary.BigEndian.AppendUint16(root.Bytes(), season)
 	var out []NoResult
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		held := map[media.Key]bool{}
 		return s.t.noResults.Scan(r, bolttable.Range{Prefix: prefix}, func(k noResultKey, v *noResultRow) (bool, error) {
 			h, seen := held[k.Key]

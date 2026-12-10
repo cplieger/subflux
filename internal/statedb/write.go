@@ -21,13 +21,13 @@ type callKey struct{}
 // zero-size: pointers to distinct zero-size values may compare equal.
 type callToken struct{ _ byte }
 
-// runner is bolttable's DB.Update or DB.Batch.
+// runner is storeDB's Update or Batch.
 type runner func(context.Context, func(*bolttable.Tx) error) error
 
 // write is the one path every store write takes: run is s.db.Update or
 // s.db.Batch, op names the operation in the commit-failure log.
 func (s *Store) write(ctx context.Context, op string, run runner, fn func(*bolttable.Tx) error) error {
-	err := storeError(run(context.WithValue(ctx, callKey{}, &callToken{}), fn))
+	err := run(context.WithValue(ctx, callKey{}, &callToken{}), fn)
 	s.health.Record(healthClass, err)
 	if errors.Is(err, bolttable.ErrCommit) {
 		slog.Error("statedb: write did not commit", "op", op, "cause", commitCause(err), "error", errtext.Line(err))

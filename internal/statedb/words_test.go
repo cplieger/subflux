@@ -1,11 +1,19 @@
 package statedb
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -40,4 +48,94 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 	})
+	t.Run("a unique index conflict", func(t *testing.T) {
+		_, a := newAccounts(t)
+		mustCreateUser(t, a, "ada")
+		err := a.CreateUser(t.Context(), &access.User{Username: "ada"})
+		if got := errtext.Line(err); !strings.HasSuffix(got, ": a unique index conflict") {
+			t.Errorf("Line = %q, want it to end in the conflict's words", got)
+		}
+	})
+	t.Run("a placement check", func(t *testing.T) {
+		path := tempPath(t)
+		s, _ := libraryStore(t, path, "sonarr")
+		k, inst := showEpisode(t, s, "sonarr", epPath)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, bytes.ReplaceAll(b, []byte(`"title":"Series 73"`), []byte(`"title":9Series 73"`)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s = mustOpen(t, path, productionConfig())
+		err = s.BeginDeliver(t.Context(), pendingDeliver(t, inst, managedName, 1, k))
+		if got := errtext.Line(err); !strings.HasSuffix(got, ": a stored row does not decode") {
+			t.Errorf("Line = %q, want it to end in the corrupt row's words", got)
+		}
+	})
+	t.Run("a held lock", func(t *testing.T) {
+		path := tempPath(t)
+		lock, err := bolttable.LockPath(path, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lock.Release() }()
+		cfg := productionConfig()
+		cfg.opts.LockWait = 0
+		_, err = open(path, &cfg)
+		if got := errtext.Line(err); !strings.HasSuffix(got, ": the store file is locked") {
+			t.Errorf("Line = %q, want it to end in the lock's words", got)
+		}
+	})
+}
+
+// TestNoBareStoreSentinelOperand holds statedb's own errtext.Errorf calls
+// to errCorrupt: a bare bolttable sentinel operand renders as its Go type,
+// since Errorf renders its operands when it builds the Sentence.
+func TestNoBareStoreSentinelOperand(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || !isSelector(call.Fun, "errtext", "Errorf") {
+				return true
+			}
+			for _, arg := range call.Args {
+				if id, ok := arg.(*ast.Ident); ok && (id.Name == "ErrCorrupt" || id.Name == "ErrCommit") || isSelector(arg, "bolttable", "") {
+					t.Errorf("%s: a bare store sentinel is an errtext.Errorf operand", fset.Position(arg.Pos()))
+				}
+			}
+			return true
+		})
+	}
+}
+
+// isSelector is whether e is pkg.name, or any pkg.Err name when name is "".
+func isSelector(e ast.Expr, pkg, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	if !ok || x.Name != pkg {
+		return false
+	}
+	if name == "" {
+		return strings.HasPrefix(sel.Sel.Name, "Err")
+	}
+	return sel.Sel.Name == name
 }

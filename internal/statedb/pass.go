@@ -481,7 +481,7 @@ func (s *Store) Unseen(ctx context.Context, src media.SourceID, pass PassID, kin
 		return nil, err
 	}
 	var out []mediasource.NativeRef
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		if _, err := s.openPass(r, src, pass); err != nil {
 			return err
 		}
@@ -523,7 +523,7 @@ func (s *Store) DropCursor(ctx context.Context, src media.SourceID) error {
 func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (StoredCursor, bool, error) {
 	var c StoredCursor
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.cursors.Get(r, src)
 		if err != nil || !ok {
 			return err

@@ -9,9 +9,10 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// storeError is err with storeWords, so errtext.Line names a bolttable fact
-// however subflux wraps it; every bolttable error passes through it before
-// statedb returns or renders it, since bolttable is importable here only.
+// storeError is err with storeWords. A bolttable error statedb returns or
+// renders without it shows as a Go type in errtext.Line: storeDB holds that
+// for every DB method, and TestStoreErrorsInOwnWords pins the table errors
+// conflictErr and placed render inside a transaction.
 func storeError(err error) error { return errtext.Wrap(err, storeWords) }
 
 // storeWords is the words for the first bolttable sentinel err matches,
@@ -30,7 +31,7 @@ func storeWords(err error) (errtext.Said, bool) {
 }
 
 // errCorrupt is ErrCorrupt with storeWords, the operand of statedb's own
-// corrupt-store errors.
+// corrupt-store errors; TestNoBareStoreSentinelOperand holds them to it.
 var errCorrupt = storeError(ErrCorrupt)
 
 var sentinelWords = []struct {
@@ -49,6 +50,36 @@ var sentinelWords = []struct {
 	{bolttable.ErrClosed, errtext.Say("the store is closed")},
 }
 
-func (s *Store) view(ctx context.Context, fn func(*bolttable.ReadTx) error) error {
-	return storeError(s.db.View(ctx, fn))
+// storeDB is the store's bolttable.DB with storeError over the error of
+// every method that returns one.
+type storeDB struct{ db *bolttable.DB }
+
+func (d storeDB) View(ctx context.Context, fn func(*bolttable.ReadTx) error) error {
+	return storeError(d.db.View(ctx, fn))
 }
+
+func (d storeDB) Update(ctx context.Context, fn func(*bolttable.Tx) error) error {
+	return storeError(d.db.Update(ctx, fn))
+}
+
+func (d storeDB) Batch(ctx context.Context, fn func(*bolttable.Tx) error) error {
+	return storeError(d.db.Batch(ctx, fn))
+}
+
+func (d storeDB) Backup(ctx context.Context, path string) error {
+	return storeError(d.db.Backup(ctx, path))
+}
+
+func (d storeDB) Stats(ctx context.Context) (bolttable.Stats, error) {
+	st, err := d.db.Stats(ctx)
+	return st, storeError(err)
+}
+
+func (d storeDB) Verify(ctx context.Context, repair bool) (bolttable.VerifyReport, error) {
+	rep, err := d.db.Verify(ctx, repair)
+	return rep, storeError(err)
+}
+
+func (d storeDB) Close() error { return storeError(d.db.Close()) }
+
+func (d storeDB) Epoch() [16]byte { return d.db.Epoch() }

@@ -66,7 +66,7 @@ func singleValue[T any](ctx context.Context, a *AccountStore, op string, fn func
 }
 
 func (a *AccountStore) reader(ctx context.Context, read func(authReader) error) error {
-	return a.s.view(ctx, func(r *bolttable.ReadTx) error { return read(authReader{a: a.s.a, r: r}) })
+	return a.s.db.View(ctx, func(r *bolttable.ReadTx) error { return read(authReader{a: a.s.a, r: r}) })
 }
 
 // viewFound answers one by-key read in its own View.

@@ -16,7 +16,7 @@ import (
 func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root mediasource.NativeRef) (mediasource.RootEvidence, bool, error) {
 	var ev mediasource.RootEvidence
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		rr := rootRef{Source: src, Root: root}
 		row, ok, err := s.t.rootEvidence.Get(r, rr)
 		if err != nil || !ok || row.Archived {

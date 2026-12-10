@@ -102,7 +102,7 @@ func (s *Store) Roots(ctx context.Context, c ListCursor, limit int) ([]RootRow, 
 		return nil, "", err
 	}
 	p := newPage[RootRow](&l, limit)
-	err = s.view(ctx, func(r *bolttable.ReadTx) error {
+	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		for from := pastRoot(last); ; from = pastRoot(p.last) {
 			k, rec, found, ferr := s.firstListed(r, bolttable.Range{From: from})
 			if ferr != nil || !found || p.full() {
@@ -136,7 +136,7 @@ func pastRoot(root []byte) []byte {
 func (s *Store) Root(ctx context.Context, root media.RootKey) (RootRow, bool, error) {
 	var row RootRow
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		_, rec, listed, err := s.firstListed(r, bolttable.Range{Prefix: root.Bytes()})
 		if err != nil || !listed {
 			return err
@@ -232,7 +232,7 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, lim
 		return nil, "", err
 	}
 	p := newPage[ItemRow](&l, limit)
-	err = s.view(ctx, func(r *bolttable.ReadTx) error {
+	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		return s.t.items.Scan(r, bolttable.Range{Prefix: l.prefix, From: resumeAt(last)}, func(k media.Key, v *itemRow) (bool, error) {
 			listed, lerr := s.listed(r, k, v)
 			if lerr != nil || !listed {
@@ -257,7 +257,7 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, lim
 func (s *Store) ItemRow(ctx context.Context, k media.Key) (ItemRow, bool, error) {
 	var row ItemRow
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		rec, stored, err := s.t.items.Get(r, k)
 		if err != nil || !stored {
 			return err
@@ -305,7 +305,7 @@ func (s *Store) Item(ctx context.Context, k media.Key) (mediasource.Item, medias
 	var it mediasource.Item
 	var root mediasource.Root
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		rec, stored, err := s.t.items.Get(r, k)
 		if err != nil || !stored {
 			return err
@@ -343,7 +343,7 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) ([]Un
 		return nil, "", err
 	}
 	p := newPage[UnidentifiedRow](&l, limit)
-	err = s.view(ctx, func(r *bolttable.ReadTx) error {
+	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		return s.t.unidentified.Scan(r, bolttable.Range{From: resumeAt(last)}, func(ikey []byte, ref itemRef, _ []byte) (bool, error) {
 			row, cur, rerr := s.unidentifiedRow(r, ref)
 			if rerr != nil || !cur {
@@ -395,7 +395,7 @@ func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedR
 func (s *Store) Instance(ctx context.Context, id InstanceID) (Instance, bool, error) {
 	var row instanceRow
 	var found bool
-	if err := s.view(ctx, func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
 		row, found, err = s.t.instances.Get(r, id)
 		return err
 	}); err != nil || !found {
@@ -412,7 +412,7 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (Instance, bool, er
 // unknown instance.
 func (s *Store) Files(ctx context.Context, id InstanceID) ([]FileRecord, error) {
 	var out []FileRecord
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		out = nil
 		return s.t.files.Scan(r, bolttable.Range{Prefix: appendUint64(nil, uint64(id))}, func(fk fileKey, v *fileRow) (bool, error) {
 			rec, err := v.record(fk)
@@ -432,7 +432,7 @@ func (s *Store) Files(ctx context.Context, id InstanceID) ([]FileRecord, error) 
 // ConfirmScope is no target: its rows may name another instance's roots.
 func (s *Store) RootTargets(ctx context.Context, root media.RootKey) ([]RootTarget, error) {
 	var out []RootTarget
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		out = nil
 		seen := map[InstanceID]bool{}
 		return s.t.items.Scan(r, bolttable.Range{Prefix: root.Bytes()}, func(k media.Key, v *itemRow) (bool, error) {

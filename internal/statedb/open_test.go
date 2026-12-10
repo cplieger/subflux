@@ -137,7 +137,7 @@ func TestTodaysFileResetsToCore(t *testing.T) {
 	compactable.opts.Compact = bolttable.CompactPolicy{MinFreeRatio: 1e-9, MinFreeBytes: 1}
 	path, fixture := copyFixture(t, "today-640a639.bolt")
 	s := mustOpen(t, path, compactable)
-	r := s.db.OpenReport()
+	r := s.db.db.OpenReport()
 
 	t.Run("kept_whole", func(t *testing.T) {
 		olds := oldCopies(t, filepath.Dir(path))
@@ -177,14 +177,14 @@ func TestTodaysFileResetsToCore(t *testing.T) {
 		zero := productionConfig()
 		zero.opts.Compact = bolttable.CompactPolicy{}
 		uncompacted := mustOpen(t, zeroPath, zero)
-		if uncompacted.db.OpenReport().Compacted {
+		if uncompacted.db.db.OpenReport().Compacted {
 			t.Fatal("a zero CompactPolicy compacted")
 		}
-		got, err := s.db.Space()
+		got, err := s.db.db.Space()
 		if err != nil {
 			t.Fatalf("Space: %v", err)
 		}
-		want, err := uncompacted.db.Space()
+		want, err := uncompacted.db.db.Space()
 		if err != nil {
 			t.Fatalf("Space: %v", err)
 		}
@@ -258,7 +258,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	r := s.db.OpenReport()
+	r := s.db.db.OpenReport()
 	var names []string
 	for _, n := range r.Reset {
 		names = append(names, n.Name)
@@ -284,7 +284,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 		t.Fatalf("second Open: %v", err)
 	}
 	defer func() { _ = again.Close() }()
-	if r := again.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" {
+	if r := again.db.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" {
 		t.Errorf("second Open reset %v kept %q, want nothing", r.Reset, r.Kept)
 	}
 	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 {
@@ -340,7 +340,7 @@ func TestOpenEmptyDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if r := s.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" || r.Compacted {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" || r.Compacted {
 		t.Errorf("new file report %+v, want zero", r)
 	}
 	if err := s.Close(); err != nil {
@@ -425,7 +425,7 @@ func TestCoreBumpKeepsOtherNamespace(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	secrets := seedBoth(t, path, production)
 	s := mustOpen(t, path, withTables(bumped(t, "core")))
-	if r := s.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "core" {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "core" {
 		t.Errorf("reset %v, want core alone", r.Reset)
 	}
 	core, auth := heldRows(t, s, secrets)
@@ -438,7 +438,7 @@ func TestAuthBumpKeepsCore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	secrets := seedBoth(t, path, production)
 	s := mustOpen(t, path, withTables(bumped(t, "auth")))
-	if r := s.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
 		t.Errorf("reset %v, want auth alone", r.Reset)
 	}
 	core, auth := heldRows(t, s, secrets)
@@ -464,7 +464,7 @@ func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := mustOpen(t, path, withTables(bumped(t, "auth")))
-	if r := s.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
 		t.Fatalf("reset %v, want auth alone", r.Reset)
 	}
 	reborn := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
@@ -506,14 +506,14 @@ func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
 	}
 	schema := bumped(t, "auth")
 	reset := mustOpen(t, path, withTables(schema))
-	if r := reset.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+	if r := reset.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
 		t.Fatalf("reset %v, want auth alone", r.Reset)
 	}
 	if err := reset.Close(); err != nil {
 		t.Fatal(err)
 	}
 	s := mustOpen(t, path, withTables(schema))
-	if r := s.db.OpenReport(); len(r.Reset) != 0 {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 0 {
 		t.Fatalf("the reopen reset %v, want nothing", r.Reset)
 	}
 	eve := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
@@ -564,7 +564,7 @@ func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
 		t.Fatalf("open under ST-2's schema: %v, want no *FormatError", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	if r := s.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" {
+	if r := s.db.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" {
 		t.Errorf("open reset %v and kept %q, want neither", r.Reset, r.Kept)
 	}
 	after, err := s.db.Stats(t.Context())
@@ -597,7 +597,7 @@ func TestOldCopiesABAB(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open %d: %v", i, err)
 		}
-		r := s.db.OpenReport()
+		r := s.db.db.OpenReport()
 		if err := s.Close(); err != nil {
 			t.Fatalf("Close %d: %v", i, err)
 		}
@@ -661,7 +661,7 @@ func TestSecondCloseNil(t *testing.T) {
 func TestBaseFileResetsAuth(t *testing.T) {
 	path, fixture := copyFixture(t, "base-9f03f18c.bolt")
 	s := mustOpen(t, path, productionConfig())
-	r := s.db.OpenReport()
+	r := s.db.db.OpenReport()
 	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
 		t.Errorf("reset %v, want auth and core", r.Reset)
 	}
@@ -702,7 +702,7 @@ func TestBaseFileResetsAuth(t *testing.T) {
 func TestPreviousFormatResetsCore(t *testing.T) {
 	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
 	s := mustOpen(t, path, productionConfig())
-	r := s.db.OpenReport()
+	r := s.db.db.OpenReport()
 	if len(r.Reset) != 1 || r.Reset[0].Name != "core" {
 		t.Errorf("reset %v, want core alone", r.Reset)
 	}

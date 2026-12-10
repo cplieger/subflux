@@ -135,7 +135,7 @@ func (s *Store) PutJob(ctx context.Context, j status.Job) error { //nolint:gocri
 func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, error) {
 	var j status.Job
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.jobs.Get(r, id)
 		if ok {
 			j, found = jobOf(id, &row), true
@@ -152,7 +152,7 @@ func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, 
 func (s *Store) JobByKey(ctx context.Context, owner int64, key string) (status.Job, bool, error) {
 	var j status.Job
 	var found bool
-	err := s.view(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
 		j, found, err = s.jobByKey(r, owner, key)
 		return err
 	})
@@ -186,7 +186,7 @@ var errTooManyJobs = errtext.New("statedb: the jobs table holds more records tha
 func (s *Store) UnfinishedJobs(ctx context.Context) ([]status.Job, error) {
 	most := status.DefaultLimits.Total + status.DefaultLimits.PerOwner
 	out := []status.Job{}
-	err := s.view(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
 		n := 0
 		return s.t.jobs.Scan(r, bolttable.Range{}, func(id status.JobID, v *jobRow) (bool, error) {
 			n++

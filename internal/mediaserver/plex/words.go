@@ -7,9 +7,9 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// plexError is err with plexWords; every plexapi error passes through it
-// before the adapter wraps, returns or renders it, since plexapi is
-// importable here only.
+// plexError is err with plexWords. A plexapi error the adapter returns or
+// renders without it shows as a Go type in errtext.Line; TestPlexCallsInOwnWords
+// and TestServerTextStaysOut pin every call.
 func plexError(err error) error { return errtext.Wrap(err, plexWords) }
 
 // plexWords is the words for the first plexapi fact in err's chain.

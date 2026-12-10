@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -21,8 +21,9 @@ import (
 )
 
 // TestServerTextStaysOut: a Plex answering 503 with its own reason phrase
-// fails the call, and the media_server alert, the Labels Err and the index
-// build's log name the status and not the phrase.
+// fails the call through newPlex's own client, retries and logger, and the
+// media_server alert, the Labels Err and every log record at debug level,
+// the index build's failure among them, name the status and not the phrase.
 func TestServerTextStaysOut(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -53,19 +54,14 @@ func TestServerTextStaysOut(t *testing.T) {
 	}()
 	url := "http://" + ln.Addr().String()
 	var logs bytes.Buffer
-	kind := mediaserver.AdapterKind{Type: "plex", Schema: schema, New: func(cfg mediaserver.Config, deps mediasource.Deps) (mediaserver.Adapter, error) {
-		a, err := newPlex(cfg, deps)
-		if err != nil {
-			return nil, err
-		}
-		a.c, err = plexapi.New(url, testToken, plexapi.WithMaxAttempts(1))
-		return a, err
-	}}
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	capture.SwapDefault(t, logger)
+	kind := mediaserver.AdapterKind{Type: "plex", Schema: schema, New: newAdapter}
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := mediasource.Deps{Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	deps := mediasource.Deps{Logger: logger}
 	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{plexConfig("plex", url, testToken)}, deps, st)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +79,9 @@ func TestServerTextStaysOut(t *testing.T) {
 	labels, err := s.Labels(t.Context(), showPath)
 	if err != nil || len(labels) != 1 || !strings.Contains(labels[0].Err, "503") || strings.Contains(labels[0].Err, "MARKER") {
 		t.Errorf("Labels = %+v, %v; want plex's Err naming 503 and no server text", labels, err)
+	}
+	if !strings.Contains(logs.String(), "building the path index failed") || !strings.Contains(logs.String(), "503") {
+		t.Errorf("logs %q lack the index build's failure naming 503", logs.String())
 	}
 	if strings.Contains(logs.String(), "MARKER") {
 		t.Errorf("logs %q hold the server's text", logs.String())

@@ -29,7 +29,7 @@ type CoverageRow struct {
 // for a key with no item record.
 func (s *Store) Coverage(ctx context.Context, k media.Key) ([]CoverageRow, error) {
 	var out []CoverageRow
-	err := s.view(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
 		out, err = s.coverageRows(r, k)
 		return err
 	})
