@@ -123,7 +123,11 @@ var providerHTTPRoots = []string{"internal/provider"}
 
 func TestImportConfinement(t *testing.T) {
 	pkgs := goList(t, absDir(t, moduleRoot), "./...")
-	for _, v := range importViolations(pkgs, modulePath, importRules) {
+	inSource, err := sourceViolations(absDir(t, moduleRoot), modulePath, importRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range union(importViolations(pkgs, modulePath, importRules), inSource) {
 		t.Error(v)
 	}
 }
@@ -207,6 +211,18 @@ func TestConfinementChecker(t *testing.T) {
 		rule.everyPackage = true
 		if got := importViolations(pkgs, "example.com/other", []importRule{rule}); len(got) != 1 {
 			t.Errorf("every-package rule: violations = %q, want the one planted import", got)
+		}
+	})
+	t.Run("a sibling _test directory and a tagged file", func(t *testing.T) {
+		rules := []importRule{{imported: fixture + "/h"}}
+		sibling := fixture + "/h_test imports " + fixture + "/h, allowed only in []"
+		if got := importViolations(pkgs, fixture, rules); !slices.Equal(got, []string{sibling}) {
+			t.Errorf("go list violations = %q, want %q", got, []string{sibling})
+		}
+		got, err := sourceViolations(absDir(t, "testdata/confinement"), fixture, rules)
+		slices.Sort(got)
+		if want := []string{fixture + "/f imports " + fixture + "/h, allowed only in []", sibling}; err != nil || !slices.Equal(got, want) {
+			t.Errorf("source violations = %q, %v; want %q", got, err, want)
 		}
 	})
 	t.Run("release row", func(t *testing.T) {
@@ -404,15 +420,59 @@ func (r importRule) violation(importer, imp string) string {
 	return fmt.Sprintf("%s imports %s, allowed only in %v", importer, imp, r.allowed)
 }
 
-// adapterViolations parses the imports of every .go file beneath root, the
-// module's directory, in the directories `./...` covers, whatever its build
-// tags, and reports each adapterImport refusal outside adapterHosts. It walks
-// the tree itself rather than read `go list`: go test caches a result on the
-// directories and files the test opens, so a new file reruns it, and go list
-// leaves out tagged files and a directory holding only those.
+// adapterViolations reports each adapterImport refusal outside adapterHosts
+// in every file walkImports reads.
 func adapterViolations(root, module string) ([]string, error) {
 	var out []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := walkImports(root, func(rel string, imports []string) {
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		if slices.ContainsFunc(adapterHosts, func(h string) bool { return dir == h || under(h, dir) }) {
+			return
+		}
+		for _, ip := range imports {
+			if v := adapterImport(module, rel, ip); v != "" {
+				out = append(out, v)
+			}
+		}
+	})
+	return out, err
+}
+
+// sourceViolations reports each import rules refuse in every file
+// walkImports reads, a production rule skipping _test.go files, so a file
+// go list leaves out, behind a build tag or for another platform, is checked.
+func sourceViolations(root, module string, rules []importRule) ([]string, error) {
+	var out []string
+	err := walkImports(root, func(rel string, imports []string) {
+		importer := module
+		if dir := filepath.ToSlash(filepath.Dir(rel)); dir != "." {
+			importer += "/" + dir
+		}
+		for _, r := range rules {
+			if r.production && strings.HasSuffix(rel, "_test.go") {
+				continue
+			}
+			for _, imp := range imports {
+				if imp == importer || !matchPath(r.imported, imp) {
+					continue
+				}
+				if v := r.violation(importer, imp); v != "" && !slices.Contains(out, v) {
+					out = append(out, v)
+				}
+			}
+		}
+	})
+	return out, err
+}
+
+// walkImports calls visit with the slash-separated path below root and the
+// imports of every .go file beneath root, the module's directory, in the
+// directories `./...` covers, whatever its build tags. It walks the tree
+// itself rather than read `go list`: go test caches a result on the
+// directories and files the test opens, so a new file reruns it, and go list
+// leaves out tagged files and a directory holding only those.
+func walkImports(root string, visit func(rel string, imports []string)) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -424,27 +484,34 @@ func adapterViolations(root, module string) ([]string, error) {
 		if d.IsDir() {
 			return skipDir(path, rel, d.Name())
 		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		if !strings.HasSuffix(d.Name(), ".go") || ignoredName(d.Name()) ||
-			slices.ContainsFunc(adapterHosts, func(h string) bool { return dir == h || under(h, dir) }) {
+		if !strings.HasSuffix(d.Name(), ".go") || ignoredName(d.Name()) {
 			return nil
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
 		if err != nil {
 			return err
 		}
+		imports := make([]string, 0, len(f.Imports))
 		for _, imp := range f.Imports {
 			ip, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
 				return err
 			}
-			if v := adapterImport(module, rel, ip); v != "" {
-				out = append(out, v)
-			}
+			imports = append(imports, ip)
 		}
+		visit(rel, imports)
 		return nil
 	})
-	return out, err
+}
+
+// union is a with each entry of b it lacks.
+func union(a, b []string) []string {
+	for _, v := range b {
+		if !slices.Contains(a, v) {
+			a = append(a, v)
+		}
+	}
+	return a
 }
 
 // skipDir returns fs.SkipDir for a directory `./...` leaves out: testdata,
@@ -554,10 +621,17 @@ func rawHTTPInFile(path, shown string) ([]string, error) {
 }
 
 // basePackage folds a test variant ("p [p.test]", "p_test [p.test]") and
-// the generated test main ("p.test") into p.
+// the generated test main ("p.test") into p. Only the variant suffix names a
+// test: a directory named p_test is a package of its own.
 func basePackage(importPath string) string {
-	path, _, _ := strings.Cut(importPath, " ")
-	return strings.TrimSuffix(strings.TrimSuffix(path, ".test"), "_test")
+	path, variant, ok := strings.Cut(importPath, " ")
+	if !ok {
+		return strings.TrimSuffix(path, ".test")
+	}
+	if tested := strings.TrimSuffix(strings.Trim(variant, "[]"), ".test"); path == tested+"_test" {
+		return tested
+	}
+	return path
 }
 
 func matchPath(pattern, path string) bool {
