@@ -455,6 +455,7 @@ func TestRefreshEveryHolderOrderFree(t *testing.T) {
 		recheck *answer
 	}{
 		{name: "503 and success", x: unavailable, y: refreshed},
+		{name: "400 and 503", x: refused, y: unavailable},
 		{name: "404 still listed and 503", x: stale, y: unavailable, recheck: new(loadAnswer(t, "search/two-episode-file"))},
 		{name: "503 and 404 with an unusable recheck", x: unavailable, y: stale, recheck: new(emptyObject(t, "two-episode-file"))},
 	} {
@@ -479,6 +480,12 @@ func TestRefreshEveryHolderOrderFree(t *testing.T) {
 // unavailable is a marked 503 to key's refresh.
 func unavailable(_ *testing.T, key string) answer {
 	return failing(putLine(key), http.StatusServiceUnavailable)
+}
+
+// refused is a marked 400 to key's refresh, a permanent failure that is no
+// 404, so no recheck follows.
+func refused(_ *testing.T, key string) answer {
+	return failing(putLine(key), http.StatusBadRequest)
 }
 
 // stale is Plex's marked 404 to key's refresh.

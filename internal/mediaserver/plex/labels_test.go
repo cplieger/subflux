@@ -65,6 +65,46 @@ func TestLabelsSidecarsOnly(t *testing.T) {
 	})
 }
 
+// TestLabelsVersionsInTwoMedia: two versions of one movie, each its own
+// Media entry with its own sidecar, as Plex lists a movie with two files;
+// each version's labels come from its own entry's part.
+func TestLabelsVersionsInTwoMedia(t *testing.T) {
+	const dir = "/data/plexmedia/movies/Part Film (2020)/"
+	split := loadAnswer(t, "metadata/multipart-2").edited(t, func(mc map[string]any) {
+		item := mc["Metadata"].([]any)[0].(map[string]any)
+		media := item["Media"].([]any)[0].(map[string]any)
+		parts := media["Part"].([]any)
+		for _, st := range parts[0].(map[string]any)["Stream"].([]any) {
+			if st := st.(map[string]any); st["key"] != nil {
+				st["languageTag"], st["displayTitle"] = "de", "Deutsch"
+			}
+		}
+		second := map[string]any{}
+		for k, v := range media {
+			second[k] = v
+		}
+		media["Part"], second["Part"] = parts[:1], parts[1:]
+		item["Media"] = []any{media, second}
+	})
+	for _, c := range []struct {
+		file string
+		want mediaserver.Label
+	}{
+		{"Part Film (2020) - pt1.mkv", mediaserver.Label{LanguageTag: "de", Display: "Deutsch"}},
+		{"Part Film (2020) - pt2.mkv", mediaserver.Label{LanguageTag: "en", Display: "English"}},
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			f := newFakePlex()
+			f.serve(loadAnswer(t, "search/multipart").as(searchFor("1", "1", dir+c.file)))
+			f.serve(split)
+			got, err := inProcess(t, f).Labels(t.Context(), mediaserver.Target{Path: dir + c.file, Owners: movieTarget.Owners})
+			if err != nil || !slices.Equal(got, []mediaserver.Label{c.want}) {
+				t.Errorf("Labels = %+v %v, want %+v", got, err, c.want)
+			}
+		})
+	}
+}
+
 // TestLabelsNotHeld: an empty search in every owning section is not held;
 // a 404 on the item's metadata, the item gone between the two reads, is an
 // error.
