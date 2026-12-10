@@ -25,6 +25,7 @@ type sources interface {
 	Subscribe() (<-chan media.SourceID, func())
 	Items(context.Context, media.SourceID, []media.Kind, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
 	Changes(context.Context, media.SourceID, mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error)
+	Watch(context.Context, media.SourceID, func(), func(mediasource.Hint)) error
 	Root(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error)
 	Confirm(context.Context, media.SourceID, []mediasource.NativeRef, int, func(mediasource.Root, []mediasource.Item) error, func(mediasource.NativeRef, *mediasource.SourceError) error) error
 	Probe(context.Context, media.SourceID) (mediasource.Snapshot, error)
@@ -158,19 +159,24 @@ func (s *Scanner) Run(ctx context.Context) error {
 			s.mu.Lock()
 			if l := s.loops[id]; l != nil {
 				signal(l.probed)
+				signal(l.watchProbed)
 			}
 			s.mu.Unlock()
 		}
 	}
 }
 
-// start runs l under its own context, so Reload can stop it alone.
+// start runs l and its stream under one context of their own, so Reload
+// can stop the source alone; done closes once both have returned.
 func (s *Scanner) start(ctx context.Context, l *loop) {
 	lctx, cancel := context.WithCancel(ctx)
 	l.cancel, l.done = cancel, make(chan struct{})
 	s.wg.Go(func() {
 		defer close(l.done)
+		var watching sync.WaitGroup
+		watching.Go(func() { l.watch(lctx) })
 		l.run(lctx)
+		watching.Wait()
 	})
 }
 

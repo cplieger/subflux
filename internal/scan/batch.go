@@ -21,21 +21,23 @@ const (
 	batchFailBudget = 3
 )
 
-// batch reads the changes since the loop's cursor and runs the changed
-// roots, less those waiting in the retry set, with the queued refetches and
-// the due retry roots, one pass per root, under one Import job. A check
-// finding nothing moves the in-memory cursor and writes nothing; a batch
-// that did not fail moves it to the check's next, whatever each root did.
-// If Begin fails, the batch waits for the next tick. It answers what failed
-// the tick.
-func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) error {
+// batch reads the changes since the loop's cursor on a tick and runs the
+// changed roots, less those waiting in the retry set, with the queued
+// refetches, the due retry roots and the hinted roots, one pass per root,
+// under one Import job. A check finding nothing moves the in-memory cursor
+// and writes nothing; a batch that did not fail moves it to the check's
+// next, whatever each root did. Outside a tick it polls nothing and stores
+// no cursor. If Begin fails, the batch waits for the next tick; hinted
+// roots a batch did not read mark a gap. It answers what failed the tick.
+func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, tick bool) error {
 	now := time.Now()
-	poll := l.haveCur && len(probe.Capabilities.CursorKinds()) > 0
+	poll := tick && l.haveCur && len(probe.Capabilities.CursorKinds()) > 0
 	roots, c, next, err := l.changed(ctx, set, poll, now)
 	if err != nil {
 		return err
 	}
-	for _, ref := range l.dueRetries(now) {
+	hinted := l.takeHinted(&probe.Capabilities, now)
+	for _, ref := range slices.Concat(l.dueRetries(now), hinted) {
 		roots = appendNew(roots, ref)
 	}
 	if len(roots) == 0 && !l.q.pendingRoots() {
@@ -49,6 +51,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 	if err != nil {
 		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err))
+		l.lostHints(hinted, now)
 		return errNoVerdict
 	}
 	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots()}
@@ -60,17 +63,12 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe) 
 	if poll && !l.provisional {
 		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
 	}
-	o := b.run(bctx, set, roots, cu)
-	verdict := b.err
+	o, verdict := b.outcome(ctx, bctx, b.run(bctx, set, roots, cu))
 	switch {
-	case o == status.Succeeded:
-		if poll {
-			l.cur = next
-		}
-	case ctx.Err() != nil:
-		o, verdict = status.Interrupted, errNoVerdict
-	case bctx.Err() != nil:
-		o, verdict = status.Cancelled, errNoVerdict
+	case o != status.Succeeded:
+		l.lostHints(hinted, time.Now())
+	case poll:
+		l.cur = next
 	}
 	b.end(o, roots)
 	return verdict
@@ -158,6 +156,20 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 		}
 	}
 	return status.Succeeded
+}
+
+// outcome is how the batch ended given run's o: its cancellation by ctx,
+// the loop's, or bctx, its job's, wins over a failure.
+func (b *batchRun) outcome(ctx, bctx context.Context, o status.Outcome) (status.Outcome, error) {
+	switch {
+	case o == status.Succeeded:
+		return o, nil
+	case ctx.Err() != nil:
+		return status.Interrupted, errNoVerdict
+	case bctx.Err() != nil:
+		return status.Cancelled, errNoVerdict
+	}
+	return o, b.err
 }
 
 // endRoot ends ref's refetch jobs the batch still carries and counts the

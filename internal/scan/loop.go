@@ -13,15 +13,19 @@ import (
 )
 
 // loop is one source's state, held by its goroutine alone except q, which
-// Start shares under q.mu, and poke and rearm, the signals that wake it.
+// Start shares under q.mu, hints, which its stream fills under hints.mu,
+// and the signals that wake it.
 type loop struct {
-	s *Scanner
-	q *admission
+	s     *Scanner
+	q     *admission
+	hints *hints
 	// poke asks for a due whole pass now (a request, PassNow); rearm
 	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
 	// backoff (Reload of a rekeyed edit); probed says the source's
 	// snapshot changed.
 	poke, rearm, rekey, probed chan struct{}
+	// watchProbed is probed's twin for the stream, which waits on it.
+	watchProbed chan struct{}
 	// cancel stops the loop and done is closed once it has returned; Run
 	// sets both when it starts it.
 	cancel context.CancelFunc
@@ -45,12 +49,18 @@ type loop struct {
 	// answered, at most one entry per root; it lives in memory, since a
 	// restart's boot whole pass covers it.
 	retry map[mediasource.NativeRef]retryRoot
+	// hinted are the pushed roots taken from hints and not yet read.
+	hinted []mediasource.NativeRef
 
 	// A whole pass is due, never before backoffUntil, at the scheduled time
 	// (firstWhole until wholeFrom is set, then wholeFrom + the whole
 	// interval), or once invalid, wholeRetry or a queued request is set.
 	started, firstWhole, wholeFrom time.Time
 	backoffUntil, lastTick         time.Time
+	// gapAt is the latest gap no walk of the walk-only kinds has started
+	// since, zero when none; gapWalked is when the last walk a gap made due
+	// started, which bounds them to one per whole interval.
+	gapAt, gapWalked time.Time
 
 	src media.SourceID
 
@@ -87,7 +97,11 @@ type loop struct {
 }
 
 func newLoop(s *Scanner, src media.SourceID, firstDelay time.Duration) *loop {
-	return &loop{s: s, q: newAdmission(), src: src, firstDelay: firstDelay, retry: map[mediasource.NativeRef]retryRoot{}, poke: make(chan struct{}, 1), rearm: make(chan struct{}, 1), rekey: make(chan struct{}, 1), probed: make(chan struct{}, 1)}
+	return &loop{
+		s: s, q: newAdmission(), hints: newHints(), src: src, firstDelay: firstDelay, retry: map[mediasource.NativeRef]retryRoot{},
+		poke: make(chan struct{}, 1), rearm: make(chan struct{}, 1), rekey: make(chan struct{}, 1), probed: make(chan struct{}, 1),
+		watchProbed: make(chan struct{}, 1),
+	}
 }
 
 // interruptQueued ends every unstarted request Interrupted, so none waits
@@ -107,8 +121,9 @@ func signal(c chan struct{}) {
 }
 
 // run ticks the source until ctx ends, then ends its unstarted requests
-// Interrupted unless Reload holds it. Each tick starts after the previous
-// one ended, so its passes never overlap.
+// Interrupted unless Reload holds it. Between ticks it reads the pushed
+// roots. Each tick or read starts after the previous one ended, so its
+// passes never overlap.
 func (l *loop) run(ctx context.Context) {
 	defer func() {
 		l.s.mu.Lock()
@@ -127,43 +142,55 @@ func (l *loop) run(ctx context.Context) {
 		_, sched := l.s.current()
 		now := time.Now()
 		at := l.nextWake(now, sched)
-		if !at.After(now) {
+		var err error
+		switch {
+		case !at.After(now):
 			l.poked = false
-			err := l.tick(ctx, now)
-			if ctx.Err() != nil {
+			err = l.tick(ctx, now)
+		case len(l.hinted) > 0:
+			err = l.drain(ctx)
+		default:
+			if !l.wait(ctx, at.Sub(now)) {
 				return
 			}
-			l.reconcileSource(err)
 			continue
 		}
-		t := time.NewTimer(at.Sub(now))
-		select {
-		case <-ctx.Done():
-			t.Stop()
+		if ctx.Err() != nil {
 			return
-		case <-t.C:
-		case <-l.poke:
-			t.Stop()
-			l.poked = true
-		case <-l.rearm:
-			t.Stop()
-		case <-l.rekey:
-			t.Stop()
-			l.backoff, l.backoffUntil = 0, time.Time{}
-		case <-l.probed:
-			t.Stop()
-			if l.unprobed {
-				l.lastTick = time.Time{}
-			}
 		}
+		l.reconcileSource(err)
 	}
 }
 
-// nextWake is the next change tick, or a due whole pass when sooner; at once
-// before the first tick and after a probe a tick waited for. A whole
-// pass due before the latest tick began, which that tick could not run,
-// waits for the next tick unless a poke asks for it, so a failing probe
-// never spins the loop.
+// wait sleeps d or until a signal wakes the loop, applying it; false once
+// ctx ends.
+func (l *loop) wait(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+	case <-l.poke:
+		l.poked = true
+	case <-l.rearm:
+	case <-l.rekey:
+		l.backoff, l.backoffUntil = 0, time.Time{}
+	case <-l.probed:
+		if l.unprobed {
+			l.lastTick = time.Time{}
+		}
+	case <-l.hints.wake:
+		l.takeHints(time.Now())
+	}
+	return true
+}
+
+// nextWake is the next change tick, or a due whole pass or gap walk when
+// sooner; at once before the first tick, after a probe a tick waited for
+// and at a reconciliation. A pass due before the latest tick began, which
+// that tick could not run, waits for the next tick unless a poke asks for
+// a whole one, so a failing probe never spins the loop.
 func (l *loop) nextWake(now time.Time, sched mediasource.Schedule) time.Time {
 	if l.lastTick.IsZero() {
 		return now
@@ -171,6 +198,9 @@ func (l *loop) nextWake(now time.Time, sched mediasource.Schedule) time.Time {
 	at := l.lastTick.Add(sched.Change)
 	if w := l.wholeDueAt(sched); w.Before(at) && (w.After(l.lastTick) || l.poked) {
 		at = w
+	}
+	if g, ok := l.gapDueAt(sched); ok && g.Before(at) && g.After(l.lastTick) {
+		at = g
 	}
 	return at
 }
@@ -195,11 +225,12 @@ func (l *loop) scheduledAt(sched mediasource.Schedule) time.Time {
 }
 
 // due is what makes a whole pass due now; the zero due is not due.
-type due struct{ schedule, invalid, retry, requested bool }
+// reconcile is a gap's walk, never made due by wholeDue.
+type due struct{ schedule, invalid, retry, requested, reconcile bool }
 
 // system reports whether the pass carries a SystemOwner job: anything but
 // queued requests made it due.
-func (d due) system() bool { return d.schedule || d.invalid || d.retry }
+func (d due) system() bool { return d.schedule || d.invalid || d.retry || d.reconcile }
 
 func (d due) any() bool { return d.system() || d.requested }
 
@@ -216,10 +247,10 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 }
 
 // tick probes the source, reads the stored cursor once, then runs a due
-// whole pass or else a change batch on the probed snapshot, and answers the
-// error it ended on. A failed probe or cursor read ends the tick, as does a
-// source with no good probe yet, on its first probe's failure once that
-// failure is published.
+// whole pass or else a change batch and a due gap walk on the probed
+// snapshot, and answers the error it ended on. A failed probe or cursor
+// read ends the tick, as does a source with no good probe yet, on its first
+// probe's failure once that failure is published.
 func (l *loop) tick(ctx context.Context, now time.Time) error {
 	l.lastTick = now
 	set, sched := l.s.current()
@@ -248,9 +279,56 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 		l.checkCoverage(kinds)
 	}
 	if d := l.wholeDue(time.Now(), sched); d.any() {
-		return l.whole(ctx, set, snap.Probe, d)
+		return l.whole(ctx, set, snap.Probe, d, nil)
 	}
-	return l.batch(ctx, set, snap.Probe)
+	if err := l.batch(ctx, set, snap.Probe, true); err != nil {
+		return err
+	}
+	if kinds, ok := l.gapWalk(time.Now(), sched, &snap.Probe.Capabilities); ok {
+		return l.whole(ctx, set, snap.Probe, due{reconcile: true}, kinds)
+	}
+	return nil
+}
+
+// gapDueAt is when a pending gap's walk is due: at the gap, or a whole
+// interval after the last such walk started, if later; false while no gap
+// is pending or a whole pass is, which starts after the gap and so covers
+// it.
+func (l *loop) gapDueAt(sched mediasource.Schedule) (time.Time, bool) {
+	if l.gapAt.IsZero() || l.wholeFrom.IsZero() || l.invalid || l.wholeRetry || l.q.pendingWhole() {
+		return time.Time{}, false
+	}
+	if l.gapWalked.IsZero() {
+		return l.gapAt, true
+	}
+	return later(l.gapAt, l.gapWalked.Add(sched.Whole)), true
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// gapWalk answers whether a gap's walk is due at now and the kinds it
+// walks: the served kinds without Changes, nil when that is every kind, a
+// whole pass. With no such kind the gap is dropped, the poll covering it.
+func (l *loop) gapWalk(now time.Time, sched mediasource.Schedule, caps *mediasource.Capabilities) ([]media.Kind, bool) {
+	at, ok := l.gapDueAt(sched)
+	if !ok || now.Before(at) {
+		return nil, false
+	}
+	served := caps.Served()
+	kinds := slices.DeleteFunc(slices.Clone(served), func(k media.Kind) bool { return caps.Kinds[k].Changes })
+	switch len(kinds) {
+	case 0:
+		l.gapAt = time.Time{}
+		return nil, false
+	case len(served):
+		return nil, true
+	}
+	return kinds, true
 }
 
 // confirmScope has the store judge the source's scope by instance once per

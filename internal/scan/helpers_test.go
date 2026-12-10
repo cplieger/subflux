@@ -38,11 +38,13 @@ var daily = mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour
 type yieldFunc = func(mediasource.Root, []mediasource.Item) error
 
 // call is one adapter call the rig saw: its op, when it started, and the
-// cursor bytes it read from (Changes) or the root it read (Root).
+// cursor bytes it read from (Changes), the root it read (Root) or the kinds
+// it walked (Items).
 type call struct {
 	at     time.Time
 	op     string
 	cursor []byte
+	kinds  []media.Kind
 	root   mediasource.NativeRef
 }
 
@@ -94,7 +96,7 @@ var bothKinds = []media.Kind{media.Episode, media.Movie}
 // Items hands the walk to the items hook, which sees no kinds, else to the
 // Fake.
 func (a *adapter) Items(ctx context.Context, kinds []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
-	a.record(call{op: "Items"})
+	a.record(call{op: "Items", kinds: slices.Clone(kinds)})
 	defer a.enter()()
 	a.mu.Lock()
 	f := a.items
@@ -121,6 +123,11 @@ func (a *adapter) Changes(ctx context.Context, cur mediasource.Cursor) ([]medias
 	b, _ := cur.MarshalBinary()
 	a.record(call{op: "Changes", cursor: b})
 	return a.Fake.Changes(ctx, cur)
+}
+
+func (a *adapter) Watch(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
+	a.record(call{op: "Watch"})
+	return a.Fake.Watch(ctx, ready, emit)
 }
 
 func (a *adapter) Probe(ctx context.Context) (mediasource.Probe, error) {

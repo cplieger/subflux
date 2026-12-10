@@ -1,0 +1,440 @@
+package scan_test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
+	"github.com/cplieger/subflux/internal/scan"
+)
+
+// The capabilities of a source that pushes its changes: films polled
+// (streamCaps), both kinds polled (bothStreamCaps), or series polled and
+// films walked only (mixedCaps).
+var (
+	streamCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Events: true, Folders: true}
+
+	bothStreamCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{
+		media.Episode: {Changes: true}, media.Movie: {Changes: true},
+	}, Events: true, Folders: true}
+
+	mixedCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{
+		media.Episode: {Changes: true}, media.Movie: {},
+	}, Events: true, Folders: true}
+)
+
+// mixedBooted is a rig over caps holding show 1 and movie 1 whose boot
+// whole pass has completed, its calls forgotten.
+func mixedBooted(t *testing.T, caps mediasource.Capabilities) *rig {
+	t.Helper()
+	r := newRig(t, caps, daily)
+	r.lib.Put(showRoot(1))
+	r.put(1, 1)
+	r.start(t)
+	advance(30 * time.Second)
+	r.scanWork(t)
+	r.db.tookFinishes()
+	for _, op := range []string{"Items", "Root", "Changes", "Probe", "Watch"} {
+		r.ad.took(op)
+	}
+	return r
+}
+
+func showRef(id string) mediasource.NativeRef {
+	return mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode}
+}
+
+func rootHint(ref mediasource.NativeRef) mediasource.Hint { return mediasource.Hint{Root: &ref} }
+
+// readRoots lists the roots calls read with Root, in call order.
+func readRoots(calls []call) []mediasource.NativeRef {
+	out := make([]mediasource.NativeRef, len(calls))
+	for i, c := range calls {
+		out[i] = c.root
+	}
+	return out
+}
+
+// holdRoot makes the loop's Root read of ref wait until the returned
+// function is called.
+func (a *adapter) holdRoot(ref mediasource.NativeRef) func() {
+	gate := make(chan struct{})
+	a.setOnRoot(func(r mediasource.NativeRef) {
+		if r == ref {
+			<-gate
+		}
+	})
+	return func() { close(gate) }
+}
+
+// A pushed change is read at once as its root alone, a deletion
+// retiring the root, with no poll and no cursor write.
+func TestStreamHintReadsRoot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, streamCaps, daily, 1)
+		held := r.stored(t)
+		r.put(2, 2)
+		synctest.Wait()
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(2)}) {
+			t.Errorf("a pushed put read %v at once, want movie 2", got)
+		}
+		if got := r.listed(t); !slices.Equal(got, []string{"Movie 1", "Movie 2"}) {
+			t.Errorf("listed %v, want both movies", got)
+		}
+		r.lib.Remove(movieRef(1))
+		synctest.Wait()
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(1)}) {
+			t.Errorf("a pushed deletion read %v at once, want movie 1", got)
+		}
+		if got := r.listed(t); !slices.Equal(got, []string{"Movie 2"}) {
+			t.Errorf("listed %v after the deletion, want movie 2 alone", got)
+		}
+		if ch := r.ad.took("Changes"); len(ch) != 0 {
+			t.Errorf("hints made %d polls, want none", len(ch))
+		}
+		if c := r.stored(t); !sameBytes(c, held) {
+			t.Errorf("stored cursor %x after hints, want the boot pass's %x", c, held)
+		}
+	})
+}
+
+// Hints naming one root while the loop is busy read it once, however many
+// there are; the same id under the other kind is another root.
+func TestStreamCoalescesDuplicates(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, bothStreamCaps, daily, 1)
+		release := r.ad.holdRoot(movieRef(9))
+		r.ad.Send(rootHint(movieRef(9)))
+		synctest.Wait()
+		r.ad.took("Root")
+		r.ad.took("Changes")
+		for range 1000 {
+			r.ad.Send(rootHint(movieRef(2)))
+		}
+		synctest.Wait()
+		r.ad.Send(rootHint(showRef("2")))
+		synctest.Wait()
+		release()
+		synctest.Wait()
+		got := readRoots(r.ad.took("Root"))
+		slices.SortFunc(got, func(a, b mediasource.NativeRef) int { return int(a.Kind) - int(b.Kind) })
+		if want := []mediasource.NativeRef{showRef("2"), movieRef(2)}; !slices.Equal(got, want) {
+			t.Errorf("read %v after the busy spell, want %v once each", got, want)
+		}
+		if n := len(r.ad.took("Changes")); n != 0 {
+			t.Errorf("%d polls, want none: repeats of one root are not an overflow", n)
+		}
+	})
+}
+
+// A stream that stays open and sends nothing leaves the change to the
+// next poll.
+func TestStreamSilentPollsStillRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, streamCaps, daily)
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		r.ad.SetSilent(true)
+		r.ad.took("Root")
+		r.put(2, 2)
+		synctest.Wait()
+		if got := r.ad.took("Root"); len(got) != 0 {
+			t.Errorf("a silent stream read %v, want nothing before the poll", readRoots(got))
+		}
+		advance(daily.Change)
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(2)}) {
+			t.Errorf("the poll read %v, want movie 2", got)
+		}
+		if n := len(r.ad.took("Watch")); n != 1 {
+			t.Errorf("%d connects, want the one stream held open from boot", n)
+		}
+	})
+}
+
+// A source removed while its stream reconnects connects no more, and the
+// Reload does not wait on a connect in flight.
+func TestStreamSourceRemovedDuringReconnect(t *testing.T) {
+	without := func(t *testing.T) *mediasource.Set {
+		return setOf(t, map[media.SourceID]*adapter{other: newAdapter(&sourcetest.Library{}, movieCaps)})
+	}
+	t.Run("in its backoff", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, streamCaps, daily)
+			r.ad.Fail("Watch", unreachable("the stream refused"))
+			r.start(t)
+			advance(30 * time.Second)
+			if n := len(r.ad.took("Watch")); n == 0 {
+				t.Fatal("no connect before the Reload")
+			}
+			r.scanner.Reload(without(t), nil, nil, nil)
+			advance(time.Hour)
+			if n := len(r.ad.took("Watch")); n != 0 {
+				t.Errorf("%d connects after the source was removed, want none", n)
+			}
+		})
+	})
+	t.Run("while connecting", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, streamCaps, daily)
+			cut := make(chan struct{})
+			r.ad.SetConnect(func(ctx context.Context) error {
+				<-ctx.Done()
+				close(cut)
+				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+			})
+			r.start(t)
+			r.scanner.Reload(without(t), nil, nil, nil)
+			synctest.Wait()
+			select {
+			case <-cut:
+			default:
+				t.Error("the Reload returned with the removed source's connect still open")
+			}
+		})
+	})
+}
+
+// A burst of hints one past the queue's bound reads none of them alone:
+// the loop polls the series at once and walks only the films.
+func TestStreamOverflowReconciles(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := mixedBooted(t, mixedCaps)
+		release := r.ad.holdRoot(showRef("9"))
+		r.ad.Send(rootHint(showRef("9")))
+		synctest.Wait()
+		r.ad.took("Root")
+		for n := range scan.MaxHints + 1 {
+			r.ad.Send(rootHint(showRef(fmt.Sprint(1000 + n))))
+		}
+		synctest.Wait()
+		release()
+		synctest.Wait()
+		if got := r.ad.took("Root"); len(got) != 0 {
+			t.Errorf("read %d hinted roots after the overflow, want none", len(got))
+		}
+		if n := len(r.ad.took("Changes")); n != 1 {
+			t.Errorf("%d polls after the overflow, want one at once", n)
+		}
+		walks := r.ad.took("Items")
+		if len(walks) != 1 || !slices.Equal(walks[0].kinds, []media.Kind{media.Movie}) {
+			t.Errorf("walks %+v after the overflow, want one of the films alone", walks)
+		}
+	})
+}
+
+// A gap polls the series at once and walks only the films, keeping the
+// series' cursor and rows.
+func TestStreamGapReconciles(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := mixedBooted(t, mixedCaps)
+		held := r.stored(t)
+		r.ad.Send(mediasource.Hint{Gap: true})
+		synctest.Wait()
+		if n := len(r.ad.took("Changes")); n != 1 {
+			t.Errorf("%d polls after a gap, want one at once", n)
+		}
+		walks := r.ad.took("Items")
+		if len(walks) != 1 || !slices.Equal(walks[0].kinds, []media.Kind{media.Movie}) {
+			t.Errorf("walks %+v after a gap, want one of the films alone", walks)
+		}
+		if c := r.stored(t); !sameBytes(c, held) {
+			t.Errorf("stored cursor %x after the films' walk, want the series' %x", c, held)
+		}
+		if got := r.listed(t); !slices.Equal(got, []string{"Movie 1", "Show 1"}) {
+			t.Errorf("listed %v after the films' walk, want the show kept", got)
+		}
+	})
+}
+
+// A change made while the stream connects, before ready, is read by the
+// catch-up poll at ready.
+func TestStreamChangeBeforeReadyCaughtUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, streamCaps, daily, 1)
+		advance(time.Minute)
+		connecting := make(chan struct{})
+		r.ad.SetConnect(func(ctx context.Context) error {
+			select {
+			case <-connecting:
+				return nil
+			case <-ctx.Done():
+				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+			}
+		})
+		r.ad.EndStream()
+		synctest.Wait()
+		r.ad.took("Changes")
+		r.put(5, 5)
+		synctest.Wait()
+		close(connecting)
+		synctest.Wait()
+		if n := len(r.ad.took("Changes")); n != 1 {
+			t.Errorf("%d polls at ready, want the catch-up", n)
+		}
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(5)}) {
+			t.Errorf("the catch-up read %v, want movie 5", got)
+		}
+	})
+}
+
+// A reconnected stream that sends nothing still runs the catch-up at
+// ready, without waiting for an event or the next poll.
+func TestStreamReadyRunsCatchUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, streamCaps, daily, 1)
+		advance(time.Minute + daily.Change/2)
+		r.ad.took("Changes")
+		r.ad.took("Watch")
+		r.ad.EndStream()
+		synctest.Wait()
+		if n := len(r.ad.took("Watch")); n != 1 {
+			t.Fatalf("%d connects after the stream ended, want one at once", n)
+		}
+		if n := len(r.ad.took("Changes")); n != 1 {
+			t.Errorf("%d polls at ready, want the catch-up", n)
+		}
+	})
+}
+
+// One source's slow read never holds another's pushed change.
+func TestStreamSlowSourceBesideHealthy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var slowLib, fastLib sourcetest.Library
+		slow, fast := newAdapter(&slowLib, streamCaps), newAdapter(&fastLib, streamCaps)
+		r := newRig(t, streamCaps, daily)
+		r.over(setOf(t, map[media.SourceID]*adapter{src: slow, other: fast}))
+		r.start(t)
+		advance(30 * time.Second)
+		release := slow.holdRoot(movieRef(7))
+		defer release()
+		slowLib.Put(movieRoot(7))
+		synctest.Wait()
+		fastLib.Put(movieRoot(8))
+		synctest.Wait()
+		if got := readRoots(fast.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(8)}) {
+			t.Errorf("the healthy source read %v while the other's read hung, want movie 8 at once", got)
+		}
+	})
+}
+
+// A connect that never reaches ready fails at the connect bound and
+// retries on a doubling wait, while polling goes on.
+func TestStreamConnectTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, streamCaps, daily)
+		r.put(1, 1)
+		r.ad.SetConnect(func(ctx context.Context) error {
+			<-ctx.Done()
+			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+		})
+		boot := time.Now()
+		r.start(t)
+		advance(4 * time.Minute)
+		want := []time.Duration{0, mediasource.StreamConnect + time.Minute, mediasource.StreamConnect + 2*time.Minute}
+		if got := gaps(boot, r.ad.took("Watch")); !slices.Equal(got, want) {
+			t.Errorf("connects came at gaps %v, want %v", got, want)
+		}
+		r.ad.took("Root")
+		r.put(2, 2)
+		advance(daily.Change)
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(2)}) {
+			t.Errorf("the poll read %v with the stream down, want movie 2", got)
+		}
+	})
+}
+
+// The stream opens when the probe gains Events and closes when it loses
+// them.
+func TestStreamFollowsEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		if n := len(r.ad.took("Watch")); n != 0 {
+			t.Fatalf("%d connects without Events, want none", n)
+		}
+		r.reprobe("", streamCaps)
+		if n := len(r.ad.took("Watch")); n != 1 {
+			t.Fatalf("%d connects once Events appeared, want one", n)
+		}
+		r.reprobe("", movieCaps)
+		r.ad.took("Root")
+		r.put(2, 2)
+		synctest.Wait()
+		if got := r.ad.took("Root"); len(got) != 0 {
+			t.Errorf("read %v once Events were gone, want the stream closed", readRoots(got))
+		}
+	})
+}
+
+// Gaps walk the films at most once per whole interval: the boot's catch-up
+// is the boot pass's, a gap within the interval of the last gap walk waits
+// for the scheduled pass, and one after it walks at once.
+func TestStreamGapWalkOncePerInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, mixedCaps, daily)
+		r.lib.Put(showRoot(1))
+		r.put(1, 1)
+		r.start(t)
+		advance(30 * time.Second)
+		if walks := r.ad.took("Items"); len(walks) != 1 || len(walks[0].kinds) != 2 {
+			t.Fatalf("walks %+v by the boot pass, want the boot pass alone", walks)
+		}
+		booted := time.Now()
+		r.ad.Send(mediasource.Hint{Gap: true})
+		synctest.Wait()
+		if walks := r.ad.took("Items"); len(walks) != 1 || !slices.Equal(walks[0].kinds, []media.Kind{media.Movie}) {
+			t.Fatalf("walks %+v after the first gap, want one of the films", walks)
+		}
+		advance(time.Hour)
+		r.ad.Send(mediasource.Hint{Gap: true})
+		advance(daily.Whole - time.Hour - time.Second)
+		if walks := r.ad.took("Items"); len(walks) != 0 {
+			t.Errorf("walks %+v within the interval of the last gap walk, want none", walks)
+		}
+		advance(time.Second)
+		walks := r.ad.took("Items")
+		if len(walks) != 1 || len(walks[0].kinds) != 2 || walks[0].at.Sub(booted) != daily.Whole {
+			t.Errorf("walks %+v at the interval, want the scheduled whole pass alone, covering the gap", walks)
+		}
+		advance(time.Hour)
+		r.ad.Send(mediasource.Hint{Gap: true})
+		synctest.Wait()
+		if walks := r.ad.took("Items"); len(walks) != 1 || !slices.Equal(walks[0].kinds, []media.Kind{media.Movie}) {
+			t.Errorf("walks %+v after a gap past the interval, want one of the films at once", walks)
+		}
+	})
+}
+
+// Roots pushed while a catch-up waits on a busy loop are still read one by
+// one: the catch-up's poll covers only the cursor-covered kinds.
+func TestStreamCatchUpKeepsQueuedRoots(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := mixedBooted(t, mixedCaps)
+		r.ad.Send(mediasource.Hint{Gap: true})
+		synctest.Wait()
+		r.ad.took("Items")
+		advance(time.Minute)
+		release := r.ad.holdRoot(showRef("9"))
+		r.ad.Send(rootHint(showRef("9")))
+		synctest.Wait()
+		r.ad.EndStream()
+		synctest.Wait()
+		r.put(3, 3)
+		synctest.Wait()
+		r.ad.took("Root")
+		release()
+		synctest.Wait()
+		if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{movieRef(3)}) {
+			t.Errorf("read %v after the busy spell, want the film pushed after the reconnect", got)
+		}
+		if walks := r.ad.took("Items"); len(walks) != 0 {
+			t.Errorf("walks %+v, want none within the interval of the gap walk", walks)
+		}
+	})
+}
