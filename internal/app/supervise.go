@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -23,13 +25,15 @@ type component struct {
 	name        string
 }
 
-// supervision is what supervise runs and drains. closeProviders and
-// closeStore may be nil.
+// supervision is what supervise runs and drains. closeProviders,
+// closeStore and secrets may be nil; secrets lists every configured secret,
+// redacted from what a sink's outstanding names.
 type supervision struct {
 	beginDrain       func()
 	shutdownSettings func(ctx context.Context) error
 	closeProviders   func(ctx context.Context) error
 	closeStore       func() error
+	secrets          func() []string
 	producers, sinks []component
 	drainBudget      time.Duration
 	httpGrace        time.Duration
@@ -74,7 +78,7 @@ func supervise(ctx context.Context, sv *supervision) error {
 	phase2, cancel2 := context.WithDeadline(context.Background(), deadline)
 	defer cancel2()
 	if !awaitAll(phase2, sinks) {
-		if held := stillRunning(sv.sinks, sinks); len(held) > 0 {
+		if held := stillRunning(sv.sinks, sinks, sv.secrets); len(held) > 0 {
 			drainErrs = append(drainErrs, errtext.Errorf("app: sinks overran the drain budget: %s", errtext.Own(strings.Join(held, "; "))))
 		}
 	}
@@ -154,8 +158,9 @@ func start(ctx context.Context, cs []component, exits chan<- exit) []<-chan stru
 }
 
 // stillRunning names each of cs whose done channel is open, with what its
-// outstanding lists.
-func stillRunning(cs []component, done []<-chan struct{}) []string {
+// outstanding lists with every secret redacted, since what a sink waits on
+// can be text a server supplied.
+func stillRunning(cs []component, done []<-chan struct{}, secrets func() []string) []string {
 	held := make([]string, 0, len(cs))
 	for i, c := range cs {
 		select {
@@ -166,12 +171,21 @@ func stillRunning(cs []component, done []<-chan struct{}) []string {
 		h := c.name
 		if c.outstanding != nil {
 			if on := c.outstanding(); len(on) > 0 {
-				h += " (on " + strings.Join(on, ", ") + ")"
+				h += " (on " + redact(strings.Join(on, ", "), secrets) + ")"
 			}
 		}
 		held = append(held, h)
 	}
 	return held
+}
+
+// redact is s with every secret replaced; Line caps the sentence s joins.
+func redact(s string, secrets func() []string) string {
+	if secrets == nil {
+		return s
+	}
+	t, _ := textsafe.RedactSingleLineCapped(s, math.MaxInt, "…", secrets()...)
+	return t
 }
 
 func awaitAll(ctx context.Context, done []<-chan struct{}) bool {

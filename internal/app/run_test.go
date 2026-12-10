@@ -38,6 +38,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -1194,5 +1195,28 @@ func TestBootRunsBackups(t *testing.T) {
 		return len(names) == 1
 	}) {
 		t.Error("an enabled backup section with no backup yet wrote none after boot")
+	}
+}
+
+// Every Secret value of every source and provider entry is a configured
+// secret, so a root path one source answers never shows another entry's
+// credential in the drain's overrun.
+func TestConfiguredSecrets(t *testing.T) {
+	snap := loaded(t, validLanguages+"sources:\n"+
+		"  - {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: tv-key}\n"+
+		"  - {id: films, type: radarr, url: 'http://radarr:7878', api_key: films-key}\n"+
+		"providers: {subdl: {settings: {api_key: subdl-key}}}\n")
+	if _, ok := snap.Active(); !ok {
+		failure, _ := snap.Failure()
+		t.Fatalf("the settings did not load: %v", failure)
+	}
+	secrets := configuredSecrets(snap, registries(providers.New(), filepath.Join(t.TempDir(), "subflux.bolt")))
+	if got := slices.Sorted(slices.Values(secrets)); !slices.Equal(got, []string{"films-key", "subdl-key", "tv-key"}) {
+		t.Errorf("configuredSecrets = %q, want every source's and provider's key", got)
+	}
+	writer := component{name: "media writer", outstanding: func() []string { return []string{"/media/films-key/shows", "/media/subdl-key"} }}
+	held := stillRunning([]component{writer}, []<-chan struct{}{make(chan struct{})}, func() []string { return secrets })
+	if len(held) != 1 || strings.Contains(held[0], "films-key") || strings.Contains(held[0], "subdl-key") {
+		t.Errorf("held = %q, want the writer's roots with every configured secret redacted", held)
 	}
 }

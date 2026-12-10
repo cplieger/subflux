@@ -539,6 +539,7 @@ func newSourcesLoop(w *sourcesWiring) *sourcesLoop {
 				return nil, err
 			}
 			if err := w.metrics.Register(ms.scan.Collectors()...); err != nil {
+				ms.live.load().Close()
 				return nil, err
 			}
 			if w.built != nil {

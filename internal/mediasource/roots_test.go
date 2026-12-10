@@ -237,8 +237,8 @@ func TestMediaRootsAfterFailedRefresh(t *testing.T) {
 			synctest.Wait()
 		}
 		refresh(failingFolders)
-		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
-			t.Errorf("roots after a failed refresh %q, want the last answer [/tv]", got)
+		if got, unknown := set.MediaRoots(t.Context()); !slices.Equal(got, []string{"/tv"}) || len(unknown) != 0 {
+			t.Errorf("roots %q, unknown %q after a failed refresh, want the last answer [/tv] and none", got, unknown)
 		}
 		refresh(folders("/tv2"))
 		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) {
@@ -251,27 +251,34 @@ func TestMediaRootsAfterFailedRefresh(t *testing.T) {
 }
 
 func TestMediaRootsFailedFillRootless(t *testing.T) {
-	s := &script{caps: allCaps, folders: failingFolders}
-	set, rec := oneSet(t, s, mediasource.Config{})
-	for range 2 {
-		if got, unknown := set.MediaRoots(t.Context()); len(got) != 0 || !slices.Equal(unknown, []media.SourceID{"src"}) {
-			t.Errorf("roots %q, unknown %q after a failed fill, want none and [src]", got, unknown)
+	synctest.Test(t, func(t *testing.T) {
+		s := &script{caps: allCaps, folders: failingFolders}
+		set, rec := oneSet(t, s, mediasource.Config{})
+		// The first probe answering after the fill would refresh it.
+		synctest.Wait()
+		for range 2 {
+			if got, unknown := set.MediaRoots(t.Context()); len(got) != 0 || !slices.Equal(unknown, []media.SourceID{"src"}) {
+				t.Errorf("roots %q, unknown %q after a failed fill, want none and [src]", got, unknown)
+			}
 		}
-	}
-	if n := s.calls.Load(); n != 1 {
-		t.Errorf("%d Folders calls, want the one fill per Set", n)
-	}
-	if rec.Count("folders unread") != 1 {
-		t.Errorf("WARNs %q, want one for the failed fill", rec.Messages())
-	}
+		if n := s.calls.Load(); n != 1 {
+			t.Errorf("%d Folders calls, want the one fill per Set", n)
+		}
+		if rec.Count("folders unread") != 1 {
+			t.Errorf("WARNs %q, want one for the failed fill", rec.Messages())
+		}
+	})
 }
 
 func TestCloseJoinsFill(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		cancelled, release := make(chan struct{}), make(chan struct{})
 		var exited atomic.Bool
 		s := &script{caps: allCaps, folders: func(ctx context.Context) ([]string, error) {
 			defer exited.Store(true)
 			<-ctx.Done()
+			close(cancelled)
+			<-release
 			return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 		}}
 		set, rec := oneSet(t, s, mediasource.Config{})
@@ -282,12 +289,25 @@ func TestCloseJoinsFill(t *testing.T) {
 			t.Fatal("the fill returned before Close; the test holds nothing")
 		}
 		start := time.Now()
-		set.Close()
-		if !exited.Load() {
-			t.Error("Close returned while the fill was still running")
-		}
+		closed := make(chan struct{})
+		go func() {
+			set.Close()
+			close(closed)
+		}()
+		<-cancelled
 		if waited := time.Since(start); waited != 0 {
-			t.Errorf("Close took %v, want it to end the fill at once rather than wait out its deadline", waited)
+			t.Errorf("the fill saw its end %v after Close began, want at once rather than at its deadline", waited)
+		}
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Error("Close returned while the fill was still running")
+		default:
+		}
+		close(release)
+		<-closed
+		if !exited.Load() {
+			t.Error("Close returned before the fill did")
 		}
 		if got := <-answered; len(got) != 0 {
 			t.Errorf("the caller waiting on the closed fill got %q, want nothing", got)
@@ -307,6 +327,9 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 	}
 	if n := s.calls.Load(); n != 0 {
 		t.Errorf("%d Folders calls after Close, want none", n)
+	}
+	if mediasource.ReadStarted(set, "src") {
+		t.Error("MediaRoots on a closed Set started a folder read")
 	}
 	if n := rec.Count("folders unread"); n != 0 {
 		t.Errorf("logged %q after Close, want nothing: a closed Set starts no fill to fail", rec.Messages())

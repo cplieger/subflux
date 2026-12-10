@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -689,27 +690,100 @@ func TestSourcesLoopClosesSetAtExit(t *testing.T) {
 }
 
 // TestLiveSourcesCompleteFromUnknown: the writer's view of the live Set is
-// incomplete while a source's folders are unknown, complete once it answers.
+// incomplete while any source's folders are unknown, whatever the others
+// answered, and complete once every source answers, even with no folders.
 func TestLiveSourcesCompleteFromUnknown(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newIdleSourcesRig(t, nil)
-		set := r.m.live.load()
-		t.Cleanup(set.Close)
-		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
-		if roots, complete := r.m.live.MediaRoots(t.Context()); len(roots) != 0 || complete {
-			t.Errorf("roots %v, complete %v while the folder reads fail, want none and incomplete", roots, complete)
-		}
-		r.fake.Fail("Folders", nil)
-		for _, id := range set.Sources() {
-			if _, err := set.Probe(t.Context(), id); err != nil {
-				t.Fatal(err)
+	t.Run("every source", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newIdleSourcesRig(t, nil)
+			set := r.m.live.load()
+			t.Cleanup(set.Close)
+			r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
+			if roots, complete := r.m.live.MediaRoots(t.Context()); len(roots) != 0 || complete {
+				t.Errorf("roots %v, complete %v while the folder reads fail, want none and incomplete", roots, complete)
 			}
-		}
-		synctest.Wait()
-		if roots, complete := r.m.live.MediaRoots(t.Context()); !slices.Equal(roots, []string{"/media"}) || !complete {
-			t.Errorf("roots %v, complete %v once the sources answer, want [/media] and complete", roots, complete)
-		}
+			r.fake.Fail("Folders", nil)
+			reprobe := func() {
+				t.Helper()
+				for _, id := range set.Sources() {
+					if _, err := set.Probe(t.Context(), id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				synctest.Wait()
+			}
+			r.lib.SetFolders(nil)
+			reprobe()
+			if roots, complete := r.m.live.MediaRoots(t.Context()); len(roots) != 0 || !complete {
+				t.Errorf("roots %v, complete %v once the sources answer no folders, want none and complete", roots, complete)
+			}
+			r.lib.SetFolders([]string{"/media"})
+			reprobe()
+			if roots, complete := r.m.live.MediaRoots(t.Context()); !slices.Equal(roots, []string{"/media"}) || !complete {
+				t.Errorf("roots %v, complete %v once the sources answer, want [/media] and complete", roots, complete)
+			}
+		})
 	})
+	t.Run("one of two answered", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			first := &firstFolders{}
+			r := newIdleSourcesRig(t, func(f *sourcetest.Fake) mediasource.Adapter { first.Fake = f; return first })
+			t.Cleanup(r.m.live.load().Close)
+			if roots, complete := r.m.live.MediaRoots(t.Context()); !slices.Equal(roots, []string{"/media"}) || complete {
+				t.Errorf("roots %v, complete %v with one source unread, want [/media] and incomplete", roots, complete)
+			}
+		})
+	})
+}
+
+// A build whose series the metrics registry refuses closes the Set it
+// published, so its probes do not outlive the failed build.
+func TestSourcesBuildClosesARefusedSet(t *testing.T) {
+	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	jobs, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, _ := capture.New()
+	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
+	l := newSourcesLoop(&sourcesWiring{store: db, status: jobs, metrics: obs.New(), live: live, deps: mediasource.Deps{Logger: log}, orders: sourcetest.TVDBPlaces()})
+	a := settings.Active{Scan: rigSchedule}
+	first, err := l.build(t.Context(), &a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(first.live.load().Close)
+	if _, err := l.build(t.Context(), &a); err == nil {
+		t.Fatal("a second build registering the same series succeeded")
+	}
+	changed, cancel := live.load().Subscribe()
+	defer cancel()
+	select {
+	case _, open := <-changed:
+		if open {
+			t.Error("the refused build's Set sent a change")
+		}
+	default:
+		t.Error("the refused build's Set is still open")
+	}
+}
+
+// firstFolders answers the library's folders to the first Folders call and
+// Unreachable to every later one.
+type firstFolders struct {
+	*sourcetest.Fake
+	calls atomic.Int32
+}
+
+func (f *firstFolders) Folders(ctx context.Context) ([]string, error) {
+	if f.calls.Add(1) > 1 {
+		return nil, &mediasource.SourceError{Cause: mediasource.Unreachable}
+	}
+	return f.Fake.Folders(ctx)
 }
 
 // rootsOnly is a MediaRoots answer's roots.

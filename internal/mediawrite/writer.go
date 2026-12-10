@@ -193,9 +193,14 @@ func (w *Writer) leaveRoot(path string) {
 // probePass applies the configured root set, settles the intents no
 // configured root holds any more, and starts a probe of every root that
 // has none outstanding. An incomplete set removes no root and settles no
-// intent, since the missing roots may be configured ones.
+// intent, since the missing roots may be configured ones. A pass whose
+// ctx ended while it read the set applies nothing, so a stop starts no
+// probe of a root it just learnt.
 func (w *Writer) probePass(ctx context.Context) {
 	paths, complete := w.roots.MediaRoots(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 	origins := make(map[string][]string, len(paths))
 	for _, p := range paths {
 		origins[filepath.Clean(p)] = w.roots.RootOrigins(p)

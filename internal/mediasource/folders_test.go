@@ -220,11 +220,16 @@ func TestMediaRootsUnknown(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		cold, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
+		hold := make(chan struct{})
+		cold, _ := oneSet(t, &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			<-hold
+			return []string{"/tv"}, nil
+		}}, mediasource.Config{})
 		synctest.Wait()
 		if _, unknown := cold.MediaRoots(ctx); !slices.Equal(unknown, []media.SourceID{"src"}) {
 			t.Errorf("unknown %q for a caller that stopped waiting, want [src]", unknown)
 		}
+		close(hold)
 		closedSet, _ := oneSet(t, &script{caps: allCaps, folders: folders("/tv")}, mediasource.Config{})
 		synctest.Wait()
 		closedSet.Close()
@@ -285,6 +290,116 @@ func TestMediaRootsUnknownAmongSources(t *testing.T) {
 				}
 			}
 		}
+	})
+}
+
+// MediaRoots answers every source as it stands once the waits end, so a
+// source that changed while the call waited for another is never paired
+// with its older answer.
+func TestMediaRootsOneInstant(t *testing.T) {
+	type answer struct {
+		roots   []string
+		unknown []media.SourceID
+	}
+	ask := func(ctx context.Context, set *mediasource.Set) <-chan answer {
+		got := make(chan answer, 1)
+		go func() {
+			roots, unknown := set.MediaRoots(ctx)
+			got <- answer{roots, unknown}
+		}()
+		return got
+	}
+	newSet := func(t *testing.T, kinds []mediasource.AdapterKind, cfgs ...mediasource.Config) *mediasource.Set {
+		t.Helper()
+		log, _ := capture.New()
+		set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{Logger: log}, sourcetest.TVDBPlaces())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(set.Close)
+		return set
+	}
+	held := func(release <-chan struct{}) *script {
+		return &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			<-release
+			return []string{"/b"}, nil
+		}}
+	}
+	t.Run("inherited roots grow during the wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var mu sync.Mutex
+			current := []string{"/a1"}
+			a := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				return slices.Clone(current), nil
+			}}
+			release := make(chan struct{})
+			kinds := []mediasource.AdapterKind{scriptKind("a", a), scriptKind("b", held(release))}
+			prev := newSet(t, kinds, mediasource.Config{ID: "a", Type: "a"})
+			if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/a1"}) {
+				t.Fatalf("first Set roots %q, want [/a1]", got)
+			}
+			next := newSet(t, kinds, mediasource.Config{ID: "a", Type: "a"}, mediasource.Config{ID: "b", Type: "b"})
+			synctest.Wait()
+			next.Inherit(prev, nil)
+			synctest.Wait()
+			got := ask(t.Context(), next)
+			synctest.Wait()
+			mu.Lock()
+			current = []string{"/a1", "/a2"}
+			mu.Unlock()
+			if _, err := next.Probe(t.Context(), "a"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			close(release)
+			if r := <-got; !slices.Equal(r.roots, []string{"/a1", "/a2", "/b"}) || len(r.unknown) != 0 {
+				t.Errorf("roots %q, unknown %q, want [/a1 /a2 /b] and none: a's refresh during the wait was lost", r.roots, r.unknown)
+			}
+		})
+	})
+	t.Run("folders regained during the wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			sw := newSwitchable(failingFolders)
+			sw.setFolders(false)
+			release := make(chan struct{})
+			set := newSet(t, []mediasource.AdapterKind{scriptKind("a", sw.script), scriptKind("b", held(release))},
+				mediasource.Config{ID: "a", Type: "a"}, mediasource.Config{ID: "b", Type: "b"})
+			synctest.Wait()
+			got := ask(t.Context(), set)
+			synctest.Wait()
+			sw.setFolders(true)
+			if _, err := set.Probe(t.Context(), "a"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			close(release)
+			if r := <-got; !slices.Equal(r.roots, []string{"/b"}) || !slices.Equal(r.unknown, []media.SourceID{"a"}) {
+				t.Errorf("roots %q, unknown %q, want [/b] and [a]: a regained Folders with no answer", r.roots, r.unknown)
+			}
+		})
+	})
+	t.Run("folders lost during the wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			sw := newSwitchable(func(ctx context.Context) ([]string, error) {
+				<-ctx.Done()
+				return nil, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+			})
+			set := newSet(t, []mediasource.AdapterKind{scriptKind("b", sw.script)}, mediasource.Config{ID: "b", Type: "b"})
+			synctest.Wait()
+			ctx, cancel := context.WithCancel(t.Context())
+			got := ask(ctx, set)
+			synctest.Wait()
+			sw.setFolders(false)
+			if _, err := set.Probe(t.Context(), "b"); err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			if r := <-got; len(r.roots) != 0 || len(r.unknown) != 0 {
+				t.Errorf("roots %q, unknown %q, want none and none: b lists no folders now", r.roots, r.unknown)
+			}
+		})
 	})
 }
 
