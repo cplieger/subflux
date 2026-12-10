@@ -94,12 +94,14 @@ func (*userRow) check() error { return nil }
 type sessionRow struct {
 	CreatedAt   time.Time `json:"created_at"`
 	AuthTime    time.Time `json:"auth_time"`
+	StepUpTime  time.Time `json:"step_up_time"`
 	TokenHash   string    `json:"token_hash"`
 	AuthMethod  string    `json:"auth_method"`
 	UserAgent   string    `json:"user_agent"`
 	Label       string    `json:"label"`
 	IdleCap     int64     `json:"idle_cap"`
 	AbsoluteCap int64     `json:"absolute_cap"`
+	MultiFactor bool      `json:"multi_factor"`
 }
 
 func (*sessionRow) check() error { return nil }
@@ -175,6 +177,7 @@ type tokenRow struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 	Purpose     string    `json:"purpose"`
 	Role        string    `json:"role"`
+	Username    string    `json:"username"`
 	IssuedByKey int64     `json:"issued_by_key"`
 }
 
@@ -241,20 +244,13 @@ func (*recoveryCodeRow) check() error { return nil }
 // 0x30 temporary_passwords: access.TemporaryPassword less UserID, which the
 // key holds.
 type temporaryPasswordRow struct {
-	CreatedAt    time.Time `json:"created_at"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	Hash         string    `json:"hash"`
-	IssuedByUser int64     `json:"issued_by_user"`
-	IssuedByKey  int64     `json:"issued_by_key"`
-	Dormant      bool      `json:"dormant"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Hash      string    `json:"hash"`
+	Dormant   bool      `json:"dormant"`
 }
 
-func (r *temporaryPasswordRow) check() error {
-	if err := nonNegative("issued by user", r.IssuedByUser); err != nil {
-		return err
-	}
-	return nonNegative("issued by key", r.IssuedByKey)
-}
+func (*temporaryPasswordRow) check() error { return nil }
 
 // 0x31 sso_mode: the stored account.SSOMode; its row existing is the mode
 // having been set.
@@ -334,7 +330,6 @@ type eventRow struct {
 	UserID          int64         `json:"user_id"`
 	KeyID           int64         `json:"key_id"`
 	PasskeyID       int64         `json:"passkey_id"`
-	IssuerUserID    int64         `json:"issuer_user_id"`
 	SSOMode         int64         `json:"sso_mode"`
 	PreviousSSOMode int64         `json:"previous_sso_mode"`
 	Trusted         bool          `json:"trusted"`
@@ -362,7 +357,6 @@ func (r *logRow) check() error {
 		{"event passkey id", r.Event.PasskeyID},
 		{"actor user id", r.Event.Actor.UserID},
 		{"actor key id", r.Event.Actor.KeyID},
-		{"event issuer user id", r.Event.IssuerUserID},
 	} {
 		if err := nonNegative(id.what, id.v); err != nil {
 			return err
@@ -379,7 +373,7 @@ func logRowOf(e *account.LogEntry) logRow {
 		Event: eventRow{
 			At: ev.At, Kind: string(ev.Kind), Method: string(ev.Method), Role: string(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  eventActorRow{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
-			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
+			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID,
 			SSOMode: int64(ev.SSOMode), PreviousSSOMode: int64(ev.PreviousSSOMode), Trusted: ev.Trusted,
 		},
 	}
@@ -402,7 +396,7 @@ func logEntryOf(seq uint64, r *logRow) account.LogEntry {
 		Event: account.Event{
 			At: ev.At, Kind: account.EventKind(ev.Kind), Method: access.Method(ev.Method), Role: access.Role(ev.Role), SessionIDs: ev.SessionIDs,
 			Actor:  account.EventActor{SessionID: ev.Actor.SessionID, OutOfBand: ev.Actor.OutOfBand, UserID: ev.Actor.UserID, KeyID: ev.Actor.KeyID},
-			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID, IssuerUserID: ev.IssuerUserID,
+			UserID: ev.UserID, KeyID: ev.KeyID, PasskeyID: ev.PasskeyID,
 			SSOMode: account.SSOMode(ev.SSOMode), PreviousSSOMode: account.SSOMode(ev.PreviousSSOMode), Seq: seq, Trusted: ev.Trusted,
 		},
 	}

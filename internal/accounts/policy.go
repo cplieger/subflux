@@ -13,10 +13,9 @@ import (
 // at most one pending bootstrap admin, one SetOwner can mark: a regular
 // account; an admin while the auth section failed to load, since SetOwner
 // judges the stored settings, not the fallback; an admin while password
-// sign-in is off, since SetOwner needs a local method and a new password
-// counts only while it is on; an admin beside one already created, so two
-// first admins never both take the flag. A failed SetOwner leaves that
-// admin stored with no owner until the next start marks it.
+// sign-in is off, since an owner's temporary password is replaced only by
+// a password, which signs in only while it is on; an admin beside one
+// already created, so two first admins never both take the flag.
 const (
 	reasonFirstAccountAdmin  = "first_account_admin"
 	reasonFirstOwnerSettings = "first_owner_needs_auth_settings"
@@ -24,13 +23,27 @@ const (
 	reasonFirstOwnerUnmarked = "first_owner_pending"
 )
 
-// The policy's refusals of a temporary password: a disabled account, which
-// no sign-in redeems it for; the admin CreateUser has not yet made the
-// owner, whose own password SetOwner and account.New need kept.
-const (
-	reasonTargetDisabled = "account_disabled"
-	reasonOwnerPending   = reasonFirstOwnerUnmarked
-)
+// reasonTargetDisabled refuses a temporary password to a disabled account,
+// which no sign-in redeems it for.
+const reasonTargetDisabled = "account_disabled"
+
+// PolicyWords is what the admin does about a refusal for one of the reasons
+// above; false for any other reason.
+func PolicyWords(reason string) (string, bool) {
+	switch reason {
+	case reasonFirstAccountAdmin:
+		return "the first account must be an admin, which becomes the owner", true
+	case reasonFirstOwnerSettings:
+		return "the auth section of config.yaml failed to load; repair it, then create the first admin", true
+	case reasonFirstOwnerPassword:
+		return "the first admin becomes the owner, whose temporary password only a password replaces; run `subflux enable-password-login` first", true
+	case reasonFirstOwnerUnmarked:
+		return "an admin created earlier is still to become the owner; restart subflux, which marks it, then retry", true
+	case reasonTargetDisabled:
+		return "the account is disabled, so no sign-in could spend a temporary password", true
+	}
+	return "", false
+}
 
 // policy is account.RolePolicy with KeysAdminOnly, which also applies the
 // refusals above, on the user set read inside the operation's Update. auth
@@ -59,31 +72,11 @@ func (p policy) refusal(ctx context.Context, d *account.Decision) string {
 	if seen, ok := ctx.Value(ownerSeenKey{}).(*atomic.Bool); ok && d.Op == account.OpCreateUser {
 		seen.Store(owned)
 	}
-	if owned {
-		if d.Op == account.OpSetTemporaryPassword && d.Target != nil && !d.Target.Enabled {
-			return reasonTargetDisabled
-		}
-		return ""
-	}
-	switch d.Op {
-	case account.OpSetTemporaryPassword:
-		return p.issueRefusal(d.Target)
-	case account.OpCreateUser:
-		if d.Via == account.ViaActor {
-			return p.createRefusal(d)
-		}
-	}
-	return ""
-}
-
-func (policy) issueRefusal(target *access.User) string {
 	switch {
-	case target == nil:
-		return ""
-	case !target.Enabled:
+	case d.Op == account.OpSetTemporaryPassword && d.Target != nil && !d.Target.Enabled:
 		return reasonTargetDisabled
-	case target.Role == access.RoleAdmin:
-		return reasonOwnerPending
+	case !owned && d.Op == account.OpCreateUser && d.Via == account.ViaActor:
+		return p.createRefusal(d)
 	}
 	return ""
 }

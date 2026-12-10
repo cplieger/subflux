@@ -468,22 +468,22 @@ const (
 // The auth value codecs' own versions; auth holds no tag or timing data.
 var (
 	userCodec        = rowCodec[userRow, *userRow]{version: 3}
-	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 3}
+	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 4}
 	activityCodec    = rowCodec[activityRow, *activityRow]{version: 1}
 	passkeyCodec     = rowCodec[passkeyRow, *passkeyRow]{version: 2}
 	passkeyUseCodec  = rowCodec[passkeyUseRow, *passkeyUseRow]{version: 1}
 	apiKeyCodec      = rowCodec[keyRow, *keyRow]{version: 2}
 	keyUseCodec      = rowCodec[keyUseRow, *keyUseRow]{version: 1}
-	tokenCodec       = rowCodec[tokenRow, *tokenRow]{version: 2}
+	tokenCodec       = rowCodec[tokenRow, *tokenRow]{version: 3}
 	failureCodec     = rowCodec[failureRow, *failureRow]{version: 1}
 	secretsCodec     = rowCodec[secretsRow, *secretsRow]{version: 1}
 	attributionCodec = rowCodec[attributionRow, *attributionRow]{version: 1}
 	methodStateCodec = rowCodec[methodStateRow, *methodStateRow]{version: 1}
-	logCodec         = rowCodec[logRow, *logRow]{version: 3}
+	logCodec         = rowCodec[logRow, *logRow]{version: 4}
 	logClassCodec    = rowCodec[logClassRow, *logClassRow]{version: 1}
 	totpCodec        = rowCodec[totpRow, *totpRow]{version: 1}
 	recoveryCodec    = rowCodec[recoveryCodeRow, *recoveryCodeRow]{version: 1}
-	temporaryCodec   = rowCodec[temporaryPasswordRow, *temporaryPasswordRow]{version: 1}
+	temporaryCodec   = rowCodec[temporaryPasswordRow, *temporaryPasswordRow]{version: 2}
 	ssoModeCodec     = rowCodec[ssoModeRow, *ssoModeRow]{version: 1}
 	logSeqKeys       bolttable.Uint64Key
 )

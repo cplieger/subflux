@@ -18,7 +18,7 @@ Until the first account exists, subflux logs this line at every start:
 accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
 ```
 
-Run `docker exec -it subflux /subflux create-user <name> --role admin`. The command reaches subflux through a socket only processes inside the container can open, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on: with `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
+Run `docker exec subflux /subflux create-user <name> --role admin`. It prints a temporary password, valid for 24 hours and one sign-in, after which the owner sets a password of their own; it is spent at a build that serves a sign-in page. The command reaches subflux through a socket that answers only processes inside the container running as subflux's own user, so run it without `--user`, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on, since a password is the owner's way back in when its other methods fail: with `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
 
 After an upgrade that resets the accounts, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-the-accounts-reset) explains.
 
@@ -43,7 +43,7 @@ server:
 
 `X-Forwarded-For` is read only when the direct peer is listed, from right to left, so a client cannot fake its address. An invalid entry is refused when the settings load. Leave `server.trusted_proxies` empty, the default, when nothing sits in front of subflux. The direct peer is then used and `X-Forwarded-For` is ignored.
 
-subflux takes no password or API key over plain HTTP and signs no one in over it, and port 8374 serves plain HTTP, so every sign-in goes through the proxy's HTTPS. Signing out is the one plain-HTTP request that reads the session cookie, and only to end that session. A request counts as HTTPS only when its direct peer is listed by its single address, such as `198.51.100.7` above, and sends exactly one `X-Forwarded-Proto: https`, which the proxy must set itself; Caddy does. A range entry still has its peers' `X-Forwarded-For` read, but their requests read as plain, so a sign-in through them is refused with 403 `auth_https_required`. Pin the proxy's address, for Docker a fixed `ipv4_address` on the network it shares with subflux, list exactly that address, and keep the hop from the proxy to subflux on the host or a private network.
+subflux takes no password or API key over plain HTTP and signs no one in over it, and port 8374 serves plain HTTP, so every sign-in goes through the proxy's HTTPS. It reads no session cookie over plain HTTP either, so signing out over it is refused with 403 `auth_https_required` too. A request counts as HTTPS only when its direct peer is listed by its single address, such as `198.51.100.7` above, and sends exactly one `X-Forwarded-Proto: https`, which the proxy must set itself; Caddy does. A range entry still has its peers' `X-Forwarded-For` read, but their requests read as plain, so a sign-in through them is refused with 403 `auth_https_required`. Pin the proxy's address, for Docker a fixed `ipv4_address` on the network it shares with subflux, list exactly that address, and keep the hop from the proxy to subflux on the host or a private network.
 
 List the proxy before you expose subflux. Through a proxy that is not listed, every request reads as plain HTTP, so no sign-in through it succeeds, and the security log and rate limit see the proxy's address instead of the client's.
 
@@ -78,10 +78,7 @@ Changing the list so the relying party ID moves makes the existing passkeys stop
 
 ## API keys and their permissions
 
-An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. Two permissions are never implied, by `admin` or by full access, and must be ticked one by one:
-
-- `manage_users` creates, invites, resets, disables and deletes regular accounts, and never touches an admin account. The accounts a key creates or takes over stay after the key is revoked, and Settings lists the users each key acted on, so treat it as the power to create and take over regular accounts.
-- `create_keys` creates further keys, each with a subset of its own scopes and an expiry no later than its own. Revoking or expiring a key revokes every key it created and every invite it issued, and a temporary password it issued stops working.
+An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. No key manages accounts or creates keys, full access included: creating, inviting, disabling and deleting users and creating keys take a person's recent sign-in; `create-user` and `create-key` on the [command line](configuration.md#command-line) also create users and keys, so a stolen key cannot make itself a lasting way in. A temporary password, a second-factor reset and a single sign-on relink come only from the command line.
 
 ## Running subflux on the internet
 
@@ -89,7 +86,7 @@ subflux is built for your own network. If you expose it to the internet anyway:
 
 - **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP, takes no credential over it, and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
 - **List the proxy in `server.trusted_proxies` by its single address before exposing it**, and set `server.allowed_hosts` to the public host name.
-- **Create the admin account before you expose it**, with `docker exec -it subflux /subflux create-user <name> --role admin`.
+- **Create the admin account before you expose it**, with `docker exec subflux /subflux create-user <name> --role admin`.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.

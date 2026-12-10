@@ -18,12 +18,9 @@ const (
 
 const routeLoginPassword = "authLoginPassword" //nolint:gosec // G101: a route name, not a credential
 
-// unmounted names the access routes subflux does not serve (v7 §13.3):
-// passkey setup, a link started from a signed-in session, and password
-// removal.
+// unmounted names the access routes subflux does not serve: a link started
+// from a signed-in session, and password removal.
 var unmounted = []string{
-	"authSetupPasskeyBegin",
-	"authSetupPasskeyFinish",
 	"authOIDCStartLink",
 	"authPasswordRemove",
 }
@@ -34,7 +31,7 @@ func isUnmounted(name string) bool { return slices.Contains(unmounted, name) }
 func descriptorConfig() accesshttp.DescriptorConfig {
 	return accesshttp.DescriptorConfig{
 		Prefix: routePrefix, OIDCPrefix: routeOIDCPrefix,
-		AdminScope: scopeAdmin, ManageUsersScope: scopeManageUsers, CreateKeysScope: scopeCreateKeys,
+		AdminScope: scopeAdmin,
 	}
 }
 

@@ -121,11 +121,21 @@ func storeService(t *testing.T, e *env) (*Service, *statedb.Store) {
 	return s, st
 }
 
+// createUser creates name through access, then stores password's hash on
+// it, since access creates an account with no sign-in method.
 func createUser(t *testing.T, s *Service, name string, role access.Role, password string) *access.User {
 	t.Helper()
-	u, err := s.account.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Password: access.NewSecret(password), Role: role})
+	u, err := s.account.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Role: role})
 	if err != nil {
 		t.Fatalf("create %s: %v", name, err)
+	}
+	hash, err := s.hasher.Hash(t.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.PasswordHash = access.NewHash(hash)
+	if err := s.users.UpdateUser(t.Context(), u); err != nil {
+		t.Fatalf("store %s's password: %v", name, err)
 	}
 	return u
 }
@@ -449,63 +459,35 @@ func TestNewNamesMissingDependency(t *testing.T) {
 	})
 }
 
-func TestKeyPermissionScopes(t *testing.T) {
+func TestKeysManageNoUserAndMintNoKey(t *testing.T) {
 	s, _ := memService(t, newEnv())
 	ctx := t.Context()
-	for got, want := range map[string]string{s.account.AdminScope(): scopeAdmin, s.account.ManageUsersScope(): scopeManageUsers, s.account.CreateKeysScope(): scopeCreateKeys} {
-		if got != want {
-			t.Errorf("composed scope %q, want %q", got, want)
-		}
+	if u, k := s.account.ManageUsersScope(), s.account.CreateKeysScope(); u != "" || k != "" {
+		t.Errorf("ManageUsersScope %q, CreateKeysScope %q, want both empty", u, k)
 	}
-	for _, scope := range []string{scopeAdmin, scopeManageUsers, scopeCreateKeys} {
-		if !strings.Contains(strings.Join(s.rules().Scopes, " "), scope) {
-			t.Errorf("Rules.Scopes lacks %s", scope)
-		}
+	if got, want := s.rules().Scopes, []string{scopeRead, scopeOperate, scopeAdmin}; !slices.Equal(got, want) {
+		t.Errorf("Rules.Scopes = %v, want %v", got, want)
 	}
 	root := createOwner(t, s, "root")
-	mint := func(scopes ...string) account.CreatedKey {
-		k, err := s.account.CreateAPIKey(ctx, account.OutOfBand("test"), root.ID, account.NewKey{Label: strings.Join(scopes, "+"), Scopes: scopes})
-		if err != nil {
-			t.Fatalf("mint %v: %v", scopes, err)
+	for _, scopes := range [][]string{nil, {scopeRead}, {scopeOperate}, {scopeAdmin}} {
+		label := "full"
+		if scopes != nil {
+			label = strings.Join(scopes, "+")
 		}
-		return k
+		t.Run(label, func(t *testing.T) {
+			k, err := s.account.CreateAPIKey(ctx, account.OutOfBand("test"), root.ID, account.NewKey{Label: label, Scopes: scopes})
+			if err != nil {
+				t.Fatalf("mint: %v", err)
+			}
+			p := bearer(t, s, k.Plaintext)
+			if _, err := s.account.CreateUser(ctx, account.As(p), account.NewUser{Username: "bob"}); !errors.Is(err, account.ErrSessionRequired) {
+				t.Errorf("CreateUser = %v, want ErrSessionRequired", err)
+			}
+			if _, err := s.account.CreateAPIKey(ctx, account.As(p), root.ID, account.NewKey{Label: "child", Scopes: []string{scopeRead}}); !errors.Is(err, account.ErrSessionRequired) {
+				t.Errorf("CreateAPIKey = %v, want ErrSessionRequired", err)
+			}
+		})
 	}
-	users := mint(scopeManageUsers)
-	byUsers := bearer(t, s, users.Plaintext)
-	admin := bearer(t, s, mint(scopeAdmin).Plaintext)
-
-	t.Run("manage_users creates a regular user", func(t *testing.T) {
-		if _, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "bob", Password: access.NewSecret(testPassword)}); err != nil {
-			t.Errorf("CreateUser = %v", err)
-		}
-	})
-	t.Run("manage_users cannot create an admin", func(t *testing.T) {
-		_, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "eve", Password: access.NewSecret(testPassword), Role: access.RoleAdmin})
-		var pe *account.PolicyError
-		if !errors.As(err, &pe) || pe.Reason != account.ReasonAdminTarget {
-			t.Errorf("CreateUser(admin) = %v, want the %s refusal", err, account.ReasonAdminTarget)
-		}
-	})
-	t.Run("admin alone mints no key and creates no user", func(t *testing.T) {
-		if _, err := s.account.CreateAPIKey(ctx, account.As(admin), root.ID, account.NewKey{Label: "x", Scopes: []string{scopeRead}}); !errors.Is(err, account.ErrScopeRequired) {
-			t.Errorf("CreateAPIKey = %v, want ErrScopeRequired", err)
-		}
-		if _, err := s.account.CreateUser(ctx, account.As(admin), account.NewUser{Username: "carol", Password: access.NewSecret(testPassword)}); !errors.Is(err, account.ErrScopeRequired) {
-			t.Errorf("CreateUser = %v, want ErrScopeRequired", err)
-		}
-	})
-	t.Run("revoking the key keeps the user it created", func(t *testing.T) {
-		if err := s.account.RevokeAPIKey(ctx, signIn(t, s, "root"), users.Key.ID); err != nil {
-			t.Fatalf("revoke: %v", err)
-		}
-		listed, err := s.account.Users(ctx, admin, account.UserFilter{AttributedToKey: users.Key.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(listed) != 1 || listed[0].User.Username != "bob" {
-			t.Errorf("users attributed to the revoked key = %v, want bob alone", listed)
-		}
-	})
 }
 
 func TestBypassReadsBootOnly(t *testing.T) {

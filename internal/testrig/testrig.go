@@ -61,7 +61,7 @@ func Start(tb testing.TB, o Options) *Rig {
 	r := &Rig{
 		Paths: app.Paths{
 			Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
-			SocketDir: sock, Socket: filepath.Join(sock, "admin.sock"),
+			Socket: filepath.Join(sock, "admin.sock"),
 		},
 		Client: &http.Client{Timeout: readyBudget},
 		done:   make(chan error, 1),

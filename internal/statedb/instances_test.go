@@ -33,7 +33,7 @@ func TestInstanceDeleteListsRootInWritten(t *testing.T) {
 	if d := since(t, s, before); !slices.Equal(d.Written, root) || !slices.Equal(d.Roots, root) {
 		t.Errorf("got Written %v Roots %v, want %v in both", d.Written, d.Roots, root)
 	}
-	if n := coreRows(t, s); n != 0 {
+	if _, n := namespaceRows(t, s, "core"); n != 0 {
 		t.Errorf("%d core rows left, want the instance and its files gone", n)
 	}
 	update(t, s, func(tx *bolttable.Tx) error {

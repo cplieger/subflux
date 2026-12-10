@@ -742,7 +742,7 @@ func TestRigSocketAfterUncleanExit(t *testing.T) {
 	if _, err := os.Lstat(path); err != nil {
 		t.Fatalf("the stale socket is gone before boot: %v", err)
 	}
-	Start(t, Options{Mutate: func(c *app.Config) { c.Paths.SocketDir, c.Paths.Socket = dir, path }})
+	Start(t, Options{Mutate: func(c *app.Config) { c.Paths.Socket = path }})
 	reply, err := adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.SetupToken})
 	if err != nil || reply.Secret == "" {
 		t.Errorf("setup-token over the rebound socket = %+v, %v; want a token", reply, err)

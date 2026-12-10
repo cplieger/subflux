@@ -3,11 +3,11 @@ module github.com/cplieger/subflux
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.24
+	github.com/cplieger/access v1.0.0-dev.29
 	github.com/cplieger/animap/mapread v0.3.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.6
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/go/filesafe v1.3.0-dev.2
+	github.com/cplieger/go/filesafe v1.3.0-dev.3
 	github.com/cplieger/go/health/v2 v2.1.0-dev.3
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.4
 	// Hold at v2.0.0-dev.16 or a later dev tag: v2.0.0 lacks cplieger/go#500 and 12ae14f, which dev.16 carries.
@@ -18,6 +18,7 @@ require (
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.2
 	github.com/cplieger/go/measure/v2 v2.2.0-dev.2
+	github.com/cplieger/go/ownersock v1.1.0-dev.5
 	github.com/cplieger/go/slogx v1.2.0-dev.2
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.3
 	github.com/cplieger/go/textsafe v1.2.0-dev.2
@@ -30,7 +31,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
 	pgregory.net/rapid v1.3.0

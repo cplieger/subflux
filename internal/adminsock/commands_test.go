@@ -27,7 +27,7 @@ import (
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"temporary-password", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
+	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -87,20 +87,28 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 
 // fakeIssued is what the fake's temporary-password issue decided.
 var fakeIssued = accounts.IssuedPassword{
-	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw",
-	HTTPSOrigin: "https://subflux.example", Dormant: true, PasswordKept: true,
+	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw", UserID: 17,
+	HTTPSOrigin: "https://subflux.example", Dormant: true, PasswordKept: true, Owner: true,
 }
 
 func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
 	return fakeIssued, f.record("temporary %s", u)
 }
 
-func (f *fakes) CreateUser(_ context.Context, u, p, r string) error {
-	return f.record("create %s %s %s", u, p, r)
+func (f *fakes) ResetSecondFactor(_ context.Context, u string) (int64, error) {
+	return fakeIssued.UserID, f.record("reset %s", u)
 }
 
-func (f *fakes) CreateKey(_ context.Context, u, l string, s []string) (string, error) {
-	return "sfx_key", f.record("key %s %s %v", u, l, s)
+func (f *fakes) RelinkOIDC(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("relink %s", u)
+}
+
+func (f *fakes) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("create %s %s", u, r)
+}
+
+func (f *fakes) CreateKey(_ context.Context, u, l string, s []string) (accounts.IssuedKey, error) {
+	return accounts.IssuedKey{Secret: "sfx_key", UserID: fakeIssued.UserID, KeyID: 31}, f.record("key %s %s %v", u, l, s)
 }
 
 func (f *fakes) SetupToken(context.Context) (string, error) { return "setup", f.record("setup") }
@@ -125,13 +133,19 @@ func post(t *testing.T, path string, r *Request) (int, map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return postRaw(t, path, string(body))
+}
+
+// postRaw is post with the body as given.
+func postRaw(t *testing.T, path, body string) (int, map[string]string) {
+	t.Helper()
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", path)
 		},
 	}}
 	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +205,8 @@ func members(raw []byte) (map[string]string, error) {
 func served(t *testing.T, f *fakes) (string, *capture.Recorder) {
 	t.Helper()
 	logger, rec := capture.New()
-	dir, path := sockPaths(t)
-	ln := listens(t, dir, path)
+	_, path := sockPaths(t)
+	ln := listens(t, path)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- New(Deps{Accounts: f, Settings: f, Store: f, Logger: logger}).Serve(ctx, ln) }()
@@ -220,7 +234,6 @@ func logged(rec *capture.Recorder) string {
 }
 
 func TestServerRunsEachCommand(t *testing.T) {
-	const password = "hunter2 is not a passphrase"
 	f := &fakes{login: PasswordLogin{Fields: []formschema.FieldError{{Path: "auth.oidc_enabled", Message: "would leave 1 user without a method"}}}}
 	path, rec := served(t, f)
 	cases := []struct {
@@ -230,7 +243,9 @@ func TestServerRunsEachCommand(t *testing.T) {
 		wantField bool
 	}{
 		{Request{Command: TemporaryPassword, Username: "alice"}, "temporary alice", "temp-pw", false},
-		{Request{Command: CreateUser, Username: "bob", Password: password, Role: "admin"}, "create bob " + password + " admin", "", false},
+		{Request{Command: ResetSecondFactor, Username: "alice"}, "reset alice", "", false},
+		{Request{Command: RelinkOIDC, Username: "alice"}, "relink alice", "temp-pw", false},
+		{Request{Command: CreateUser, Username: "bob", Role: "admin"}, "create bob admin", "temp-pw", false},
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
 		{Request{Command: EnablePasswordLogin}, "enable", "", true},
@@ -252,15 +267,17 @@ func TestServerRunsEachCommand(t *testing.T) {
 			}
 		})
 	}
-	t.Run("temporary-password carries what the issue decided", func(t *testing.T) {
-		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "alice"})
-		f.take()
-		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true}
-		if err != nil || reply.Issued == nil || *reply.Issued != want {
-			t.Errorf("Issued = %+v, %v; want %+v", reply.Issued, err, want)
+	t.Run("an issued password carries what the issue decided", func(t *testing.T) {
+		for _, c := range []Command{TemporaryPassword, RelinkOIDC, CreateUser} {
+			reply, err := Call(t.Context(), path, &Request{Command: c, Username: "alice"})
+			f.take()
+			want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true, Owner: true}
+			if err != nil || reply.Issued == nil || *reply.Issued != want {
+				t.Errorf("%s: Issued = %+v, %v; want %+v", c, reply.Issued, err, want)
+			}
 		}
 	})
-	if strings.Contains(logged(rec), password) {
+	if strings.Contains(logged(rec), fakeIssued.Secret) {
 		t.Errorf("a password reached the log:\n%s", logged(rec))
 	}
 }
@@ -293,29 +310,50 @@ func TestServerRefusals(t *testing.T) {
 	t.Run("an unknown user is a JSON not_found error in the sentinel's words", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: fmt.Errorf("store MARKER: %w", account.ErrNotFound)})
 		_, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "nobody"})
-		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message != "the user does not exist" {
-			t.Errorf("Call: %v, want a not_found Error in its words and no wrapping text", err)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message != "no user has that username" {
+			t.Errorf("Call: %v, want a not_found Error in subflux's words and no wrapping text", err)
 		}
 	})
 	for _, c := range []struct {
 		err    error
 		name   string
 		code   string
-		words  string
+		msg    string
 		status int
 	}{
-		{account.ErrSSOLinked, "an SSO-only linked user", "sso_linked", "the user signs in only by single sign-on", http.StatusForbidden},
-		{accounts.ErrNoRecoveryMethod, "a user no sign-in could finish it for", "no_recovery_method", accounts.ErrNoRecoveryMethod.Error(), http.StatusConflict},
+		{fmt.Errorf("MARKER: %w", account.ErrSSOLinked), "an SSO-only linked user", "sso_linked", "the account signs in only by single sign-on while it is linked; relink-oidc replaces the link with a temporary password", http.StatusForbidden},
+		{fmt.Errorf("MARKER: %w", accounts.ErrOwnerNeedsPasswordLogin), "an owner with password sign-in off", "no_recovery_method", "accounts: no sign-in could finish a temporary password: an owner replaces a temporary password only with a password; run `subflux enable-password-login` first", http.StatusConflict},
+		{fmt.Errorf("MARKER: %w", account.ErrOwnerNeedsBreakGlass), "an owner it would leave without a password", "owner_needs_break_glass", "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead", http.StatusConflict},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_needs_password_login"}, "a refused first admin", "forbidden", "the first admin becomes the owner, whose temporary password only a password replaces; run `subflux enable-password-login` first", http.StatusForbidden},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: account.ReasonNotAdmin}, "an access policy reason", "forbidden", "the account policy refuses the command: " + account.ReasonNotAdmin, http.StatusForbidden},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "MARKER"}, "an unknown policy reason", "forbidden", "the account policy refuses the command", http.StatusForbidden},
+		{&account.UsernameError{Reason: account.ReasonTooLong}, "a long username", "username_invalid", "the username is too long", http.StatusBadRequest},
 	} {
 		t.Run("a temporary password for "+c.name+" is "+c.code, func(t *testing.T) {
 			path, _ := served(t, &fakes{err: c.err})
 			req := &Request{Command: TemporaryPassword, Username: "carol"}
-			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.words {
-				t.Errorf("Call: %v, want the refusal's words %q", err, c.words)
+			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.msg {
+				t.Errorf("Call: %v, want %q", err, c.msg)
 			}
 			status, body := post(t, path, req)
-			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.words {
-				t.Errorf("answer = %d %v, want %d with only code %s and its message", status, body, c.status, c.code)
+			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.msg {
+				t.Errorf("answer = %d %v, want %d with only code %s and %q", status, body, c.status, c.code, c.msg)
+			}
+		})
+	}
+	for _, c := range []struct {
+		err     error
+		command Command
+		code    string
+	}{
+		{accounts.ErrNoSecondFactor, ResetSecondFactor, "no_second_factor"},
+		{accounts.ErrNotLinked, RelinkOIDC, "not_linked"},
+	} {
+		t.Run(c.command.String()+" answers "+c.code+" in the sentinel's words", func(t *testing.T) {
+			path, _ := served(t, &fakes{err: c.err})
+			status, body := post(t, path, &Request{Command: c.command, Username: "carol"})
+			if status != http.StatusConflict || body["code"] != c.code || body["message"] != c.err.Error() {
+				t.Errorf("answer = %d %v, want 409 with code %s and %q", status, body, c.code, c.err)
 			}
 		})
 	}
@@ -353,7 +391,17 @@ func TestServerRefusals(t *testing.T) {
 			t.Error("the store's refusal was not logged at ERROR")
 		}
 	})
-	h := New(Deps{Accounts: &fakes{}, Settings: &fakes{}, Store: &fakes{}, Logger: slog.New(slog.DiscardHandler)}).handler()
+	t.Run("a connection the listener did not peer-check is refused before the body is read", func(t *testing.T) {
+		f := &fakes{}
+		h := New(Deps{Accounts: f, Settings: f, Store: f, Logger: slog.New(slog.DiscardHandler)}).handler()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"command":"setup-token"}`)))
+		var e Error
+		if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || w.Code != http.StatusForbidden || e.Code != "peer_unverified" || len(f.calls) != 0 {
+			t.Errorf("status %d body %s calls %d, want 403 peer_unverified and no call", w.Code, w.Body, len(f.calls))
+		}
+	})
+	path, _ := served(t, &fakes{})
 	for _, c := range []struct{ name, body, code string }{
 		{"an unknown command", `{"command":"drop-tables"}`, "bad_request"},
 		{"no command", `{"username":"alice"}`, "unknown_command"},
@@ -362,55 +410,108 @@ func TestServerRefusals(t *testing.T) {
 		{"a body over 4 KiB", `{"command":"create-key","username":"alice","label":"` + strings.Repeat("x", 4<<10) + `"}`, "body_too_large"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(c.body)))
-			var e Error
-			if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || e.Code != c.code {
-				t.Errorf("status %d body %s, want code %s", w.Code, w.Body, c.code)
+			if _, body := postRaw(t, path, c.body); body["code"] != c.code {
+				t.Errorf("answer %v, want code %s", body, c.code)
 			}
 		})
 	}
 	t.Run("a body at 4 KiB is read", func(t *testing.T) {
 		f := &fakes{}
-		h := New(Deps{Accounts: f, Settings: f, Store: f, Logger: slog.New(slog.DiscardHandler)}).handler()
+		path, _ := served(t, f)
 		head := `{"command":"create-key","username":"alice","label":"`
 		body := head + strings.Repeat("x", 4<<10-len(head)-2) + `"}`
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
-		if w.Code != http.StatusOK || len(f.calls) != 1 {
-			t.Errorf("status %d calls %d, want 200 and one call", w.Code, len(f.calls))
+		status, _ := postRaw(t, path, body)
+		if calls, _ := f.take(); status != http.StatusOK || len(calls) != 1 {
+			t.Errorf("status %d calls %d, want 200 and one call", status, len(calls))
 		}
 	})
 }
 
-// TestRefusalWords pins each access refusal's answer and log line: fixed
-// words, never the library's text or a Go type.
+// TestServerLogsNoUsername pins that neither a command's log line nor its
+// refusal's carries the username the request named, since an owner can
+// paste a secret into it: the line names the peer and the IDs the store
+// resolved.
+func TestServerLogsNoUsername(t *testing.T) {
+	const pasted = "SECRET-MARKER-0123-4567"
+	t.Run("a command", func(t *testing.T) {
+		path, rec := served(t, &fakes{})
+		for _, req := range []Request{
+			{Command: TemporaryPassword, Username: pasted},
+			{Command: ResetSecondFactor, Username: pasted},
+			{Command: CreateKey, Username: pasted, Label: "ci"},
+		} {
+			if _, err := Call(t.Context(), path, &req); err != nil {
+				t.Fatalf("%s: %v", req.Command, err)
+			}
+		}
+		log := logged(rec)
+		if strings.Contains(log, "SECRET-MARKER") {
+			t.Errorf("the username reached the log:\n%s", log)
+		}
+		for _, want := range []string{"user=17", "key=31", "peer_uid="} {
+			if !strings.Contains(log, want) {
+				t.Errorf("the log does not hold %s:\n%s", want, log)
+			}
+		}
+	})
+	t.Run("a refusal and a failure", func(t *testing.T) {
+		for _, err := range []error{account.ErrNotFound, errtext.New("disk on fire")} {
+			path, rec := served(t, &fakes{err: err})
+			if _, callErr := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: pasted}); callErr == nil {
+				t.Fatal("Call succeeded")
+			}
+			if log := logged(rec); strings.Contains(log, "SECRET-MARKER") || !strings.Contains(log, "peer_uid=") {
+				t.Errorf("%v: the log holds the username or no peer:\n%s", err, log)
+			}
+		}
+	})
+}
+
+// TestRefusalWords pins each refusal row's answer and log line: fixed
+// words, never the text of the error's chain, which MARKER stands for.
 func TestRefusalWords(t *testing.T) {
+	const noRecovery = "accounts: no sign-in could finish a temporary password: %s"
 	for _, c := range []struct {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("store MARKER: %w", account.ErrNotFound), "the user does not exist"},
-		{access.ErrUsernameEmpty, "the username is empty"},
-		{access.ErrUsernameInvalid, "the username holds a disallowed character"},
+		{errTooLarge, "adminsock: the request is over 4 KiB"},
+		{errMalformed, "adminsock: the request is not one JSON object of known fields"},
+		{errUnknownCommand, errtext.Line(errUnknownCommand)},
+		{errRepairNeedsVerify, "adminsock: repair needs verify"},
+		{fmt.Errorf("store MARKER: %w", account.ErrNotFound), "no user has that username"},
+		{fmt.Errorf("MARKER: %w", access.ErrUsernameEmpty), "the username is empty"},
+		{fmt.Errorf("MARKER: %w", access.ErrUsernameInvalid), "the username holds a disallowed character"},
 		{&account.UsernameError{Reason: account.ReasonEmpty}, "the username is empty"},
 		{&account.UsernameError{Reason: account.ReasonDisallowedCharacter}, "the username holds a disallowed character"},
 		{&account.UsernameError{Reason: account.ReasonTooLong}, "the username is too long"},
 		{&account.UsernameError{Reason: "MARKER"}, "the username is refused"},
-		{account.ErrUsernameTaken, "the username is taken"},
-		{&access.PasswordError{Reason: access.PasswordTooShort, Min: 12, Max: 128}, "the password must be at least 12 characters"},
-		{&access.PasswordError{Reason: access.PasswordTooLong, Min: 12, Max: 128}, "the password must be at most 128 characters"},
-		{&access.PasswordError{Reason: access.PasswordBreached}, "the password appears in a known breach"},
-		{&access.PasswordError{Reason: "MARKER"}, "the password is refused"},
-		{access.ErrBreachCheckUnavailable, "the breached-password check is unavailable"},
-		{account.ErrUnknownScope, "a key scope is unknown"},
-		{&account.TextError{Field: account.TextFieldLabel, Reason: account.ReasonEmpty}, "the label is empty"},
+		{fmt.Errorf("MARKER: %w", account.ErrUsernameTaken), "the username is taken"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrUnknownRole), "accounts: the role must be admin or user"},
+		{fmt.Errorf("MARKER: %w", account.ErrUnknownScope), "a key scope is unknown"},
+		{&account.TextError{Field: account.TextFieldLabel, Reason: account.ReasonEmpty}, "the key label is empty"},
 		{&account.TextError{Field: account.TextFieldDisplayName, Reason: account.ReasonTooLong}, "the display name is too long"},
 		{&account.TextError{Field: "MARKER", Reason: "MARKER"}, "a text is refused"},
-		{account.ErrKeyLabelTaken, "a key with this label already exists"},
-		{account.ErrSetupComplete, "setup is already complete"},
-		{account.ErrSSOLinked, "the user signs in only by single sign-on"},
-		{account.ErrPolicyRefused, "the account policy refuses it"},
+		{fmt.Errorf("MARKER: %w", account.ErrKeyLabelTaken), "the user already has a key with that label"},
+		{fmt.Errorf("MARKER: %w", account.ErrSetupComplete), "setup is complete: a user exists, so create users with create-user"},
+		{fmt.Errorf("MARKER: %w", account.ErrSSOLinked), "the account signs in only by single sign-on while it is linked; relink-oidc replaces the link with a temporary password"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrOwnerNeedsPasswordLogin), fmt.Sprintf(noRecovery, "an owner replaces a temporary password only with a password; run `subflux enable-password-login` first")},
+		{fmt.Errorf("MARKER: %w", accounts.ErrNoCredentialToSet), fmt.Sprintf(noRecovery, "run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential")},
+		{fmt.Errorf("MARKER: %w", accounts.ErrAuthSectionUnloaded), fmt.Sprintf(noRecovery, "the auth section failed to load and the account links single sign-on; repair config.yaml first")},
+		{fmt.Errorf("MARKER: %w", accounts.ErrSSOOff), fmt.Sprintf(noRecovery, "the account links single sign-on with it, which needs auth.oidc_enabled")},
+		{fmt.Errorf("MARKER: %w", accounts.ErrSSOUnavailable), fmt.Sprintf(noRecovery, "the account links single sign-on with it, and the identity provider is unavailable; the server log names why")},
+		{errtext.Errorf("%w: MARKER", accounts.ErrNoRecoveryMethod), "accounts: no sign-in could finish a temporary password"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrNoSecondFactor), "accounts: the user has no authenticator app or recovery code"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrNotLinked), "accounts: the user links no single sign-on identity"},
+		{fmt.Errorf("MARKER: %w", account.ErrOwnerNeedsBreakGlass), "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_account_admin"}, "the first account must be an admin, which becomes the owner"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_needs_auth_settings"}, "the auth section of config.yaml failed to load; repair it, then create the first admin"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_needs_password_login"}, "the first admin becomes the owner, whose temporary password only a password replaces; run `subflux enable-password-login` first"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_pending"}, "an admin created earlier is still to become the owner; restart subflux, which marks it, then retry"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "account_disabled"}, "the account is disabled, so no sign-in could spend a temporary password"},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: account.ReasonNotAdmin}, "the account policy refuses the command: " + account.ReasonNotAdmin},
+		{&account.PolicyError{Op: account.OpCreateUser, Reason: "MARKER"}, "the account policy refuses the command"},
+		{fmt.Errorf("MARKER: %w", account.ErrPolicyRefused), "the account policy refuses the command"},
 	} {
 		t.Run(c.want, func(t *testing.T) {
 			path, rec := served(t, &fakes{err: c.err})

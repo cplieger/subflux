@@ -11,8 +11,8 @@ import (
 
 func sessionRowOf(s *access.Session) sessionRow {
 	return sessionRow{
-		CreatedAt: s.CreatedAt, AuthTime: s.AuthTime, TokenHash: s.TokenHash.Reveal(), AuthMethod: string(s.AuthMethod),
-		UserAgent: s.UserAgent, Label: s.Label, IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap),
+		CreatedAt: s.CreatedAt, AuthTime: s.AuthTime, StepUpTime: s.StepUpTime, TokenHash: s.TokenHash.Reveal(), AuthMethod: string(s.AuthMethod),
+		UserAgent: s.UserAgent, Label: s.Label, IdleCap: int64(s.IdleCap), AbsoluteCap: int64(s.AbsoluteCap), MultiFactor: s.MultiFactor,
 	}
 }
 
@@ -23,10 +23,10 @@ func (r authReader) session(ref access.SessionRef, row *sessionRow) (*access.Ses
 		return nil, err
 	}
 	return &access.Session{
-		CreatedAt: row.CreatedAt, LastActivity: act.LastActivity, AuthTime: row.AuthTime, ID: ref.ID,
+		CreatedAt: row.CreatedAt, LastActivity: act.LastActivity, AuthTime: row.AuthTime, StepUpTime: row.StepUpTime, ID: ref.ID,
 		TokenHash: access.NewHash(row.TokenHash), AuthMethod: access.Method(row.AuthMethod),
 		UserAgent: row.UserAgent, Label: row.Label, LastIP: act.LastIP, UserID: ref.UserID,
-		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap),
+		IdleCap: time.Duration(row.IdleCap), AbsoluteCap: time.Duration(row.AbsoluteCap), MultiFactor: row.MultiFactor,
 	}, nil
 }
 

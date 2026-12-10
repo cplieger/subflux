@@ -37,7 +37,7 @@ var usage = func() string {
 // run dispatches every command but health, which main hands to
 // app.ProbeHealth, and answers the exit code: 0, 1 on a failure, 2 on a
 // usage error. Asked-for help goes to stdout with 0.
-func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	switch {
@@ -51,7 +51,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	if code, ok := command(ctx, args, stdin, stdout, stderr); ok {
+	if code, ok := command(ctx, args, stdout, stderr); ok {
 		return code
 	}
 	_, _ = fmt.Fprintln(stderr, usage)

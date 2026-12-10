@@ -93,7 +93,7 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 // through tx. A change that takes no method away reads no user. Turning
 // single sign-on on with no mode stored can take one away, at
 // oidc_enabled: the first resolution stores SSOForLinked, which keeps a
-// linked user's password dormant (decisions.md D3a).
+// linked user's password dormant.
 func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
 	key, ok, err := removal(ctx, tx, before, next)
 	if err != nil || !ok {
@@ -123,10 +123,44 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 			stranded++
 		}
 	}
-	if stranded == 0 {
-		return nil
+	if stranded > 0 {
+		return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
 	}
-	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
+	return s.keepsBreakGlass(ctx, key, next)
+}
+
+// keepsBreakGlass is account's CheckRules over the rules next publishes: a
+// change that takes the break-glass path from an owner, a password that
+// signs in, is refused at password_login when it turns password sign-in
+// off, else at key. CheckRules reads the users outside tx, through the
+// store. Any other error is returned as it is.
+func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *statedb.AuthMethodState) error {
+	err := s.account.CheckRules(ctx, s.rulesUnder(next))
+	rulesErr, ok := errors.AsType[*account.RulesError](err)
+	if !ok {
+		return err
+	}
+	switch rulesErr.Field {
+	case "DisablePasswordLogin":
+		key = keyPasswordLogin
+	case "MethodUsable":
+		// The method next stops publishing is key's.
+	default:
+		return err
+	}
+	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: breakGlassMessage}}}
+}
+
+// rulesUnder is the rules in force with next's methods: password sign-in as
+// next sets it, and each method usable as next publishes it.
+func (s *Service) rulesUnder(next *statedb.AuthMethodState) account.Rules {
+	r := s.rules()
+	r.DisablePasswordLogin = !next.PasswordLogin
+	rpID := func() string { return next.RPID }
+	r.MethodUsable = func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
+		return usableUnder(next, u, m, rpID)
+	}
+	return r
 }
 
 // removal is firstRemoval's key, or oidc_enabled for single sign-on turned
@@ -161,7 +195,7 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 // password, a passkey under its RP ID, or a link of its issuer. The state
 // carries what methodUsable answers, so the count runs without it. With
 // single sign-on on and no mode stored, id is judged under SSOForLinked,
-// since access reads the unset mode as SSOAlongside (decisions.md D3a). A
+// since access reads the unset mode as SSOAlongside. A
 // dormant user counts by its link or, unlinked under SSOOnly with the
 // provider kept, by a temporary password whose one use links single sign-on;
 // any other password, while a temporary one can finish by passkey enrolment.
@@ -206,6 +240,10 @@ func dormant(mode account.SSOMode, u *access.User) bool {
 		return mode == account.SSOForLinked && !u.OIDC.IsZero()
 	}
 }
+
+// breakGlassMessage is the field error of a change that takes the owner's
+// break-glass path, the password that signs in when its other methods fail.
+const breakGlassMessage = "Turning this off would leave the owner without a password to sign in with if their other sign-in methods stop working. Keep password sign-in on."
 
 func strandedMessage(n int) string {
 	if n == 1 {

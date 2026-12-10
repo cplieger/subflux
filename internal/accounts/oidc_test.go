@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
@@ -78,17 +79,19 @@ func (b *browser) signInOIDC(t *testing.T, st *site, idp *accesstest.IdP) (code 
 	return w.Code, w.Header().Get("Location")
 }
 
-// confirm runs the confirm of the pending identity b holds: the IdP signs
-// it in again, and the callback lands on the sign-in page with
-// oidc=confirmed, signing no one in.
-func (b *browser) confirm(t *testing.T, st *site, idp *accesstest.IdP) {
+// confirm runs the confirm of the pending identity b holds, named by
+// attempt: the IdP signs it in again, and the callback lands on the sign-in
+// page with oidc=confirmed, signing no one in. It answers the attempt
+// naming the confirmed identity.
+func (b *browser) confirm(t *testing.T, st *site, idp *accesstest.IdP, attempt string) string {
 	t.Helper()
-	w := b.call(t, st, "authOIDCStartConfirm", nil)
+	w := b.call(t, st, "authOIDCStartConfirm", accesshttp.PendingAttemptRequest{Attempt: attempt})
 	start := flowURL(t, w.Result(), w.Body.Bytes())
 	cb := b.send(st, http.MethodGet, authorize(t, idp, start), "")
 	if loc := cb.Header().Get("Location"); loc != signInPath+"?oidc=confirmed" {
 		t.Fatalf("confirm callback = %d %q, want %s?oidc=confirmed", cb.Code, loc, signInPath)
 	}
+	return b.attempt(t, st)
 }
 
 func hasSession(b *browser) bool {
@@ -419,7 +422,7 @@ func (h *heldDiscovery) RoundTrip(r *http.Request) (*http.Response, error) {
 	return h.next.RoundTrip(r)
 }
 
-// TestStartupRunsNoDiscovery pins decision D3: building the service, whose
+// TestStartupRunsNoDiscovery pins that building the service, whose
 // account.New resolves both methods while marking the owner, never waits on
 // the identity provider's discovery.
 func TestStartupRunsNoDiscovery(t *testing.T) {
@@ -481,7 +484,8 @@ func TestOIDCDiscoveryCancelled(t *testing.T) {
 }
 
 // TestOIDCUnavailableLogNamesTheSetting pins that a failed provider build
-// logs the issuer setting's name, never its value.
+// logs the issuer setting's name, never its value, and the HTTP status the
+// discovery answered.
 func TestOIDCUnavailableLogNamesTheSetting(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://MARKER.invalid"})
 	logger, rec := capture.New()
@@ -495,7 +499,7 @@ func TestOIDCUnavailableLogNamesTheSetting(t *testing.T) {
 	if text := logText(rec); !strings.Contains(text, keyOIDCIssuer) || strings.Contains(strings.ToLower(text), "marker") {
 		t.Errorf("logs %q, want the oidc_issuer setting named and not its value", text)
 	}
-	if text := logText(rec); !strings.Contains(text, "error=the OIDC provider's discovery failed") || strings.Contains(text, "*") {
-		t.Errorf("logs %q, want the discovery failure named and no Go type name", text)
+	if text := logText(rec); !strings.Contains(text, "error=the OIDC provider's discovery failed: HTTP 503") || strings.Contains(text, "*") {
+		t.Errorf("logs %q, want the discovery failure and its HTTP status named and no Go type name", text)
 	}
 }

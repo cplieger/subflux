@@ -34,6 +34,16 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 			t.Errorf("Line = %q", got)
 		}
 	})
+	t.Run("discovery_status", func(t *testing.T) {
+		for status, want := range map[int]string{
+			0:   "the OIDC provider's discovery failed",
+			503: "the OIDC provider's discovery failed: HTTP 503",
+		} {
+			if got := errtext.Line(accessError(&access.OIDCDiscoveryError{Status: status})); got != want {
+				t.Errorf("Line(status %d) = %q, want %q", status, got, want)
+			}
+		}
+	})
 	t.Run("own words in the join", func(t *testing.T) {
 		err := fmt.Errorf("%w: %w", access.ErrAuthBackend, errtext.New("statedb: the store is closed"))
 		if got := errtext.Line(accessError(err)); got != "the account store failed; statedb: the store is closed" {

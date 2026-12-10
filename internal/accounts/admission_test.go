@@ -74,7 +74,7 @@ func users(t *testing.T, store *accesstest.MemStore) int {
 	return n
 }
 
-// TestOIDCAdmissionRefusesOutsideTheGroups pins decision D4: with
+// TestOIDCAdmissionRefusesOutsideTheGroups pins that, with
 // auto-provisioning on, oidc_allowed_groups admits every single sign-on
 // operation, so a token whose groups claim is absent or holds no listed
 // group is refused for sign-in, a linked sign-in, step-up and an invite,
@@ -93,8 +93,8 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 				// The refused identity leaves no pending link to attach.
 				createUser(t, st.s, "carol", access.RoleUser, testPassword)
 				b.signInPassword(t, st, "carol")
-				if w := b.call(t, st, "authOIDCLinkPending", nil); w.Code == http.StatusOK {
-					t.Errorf("a pending link after the refused callback = %d %s, want a refusal", w.Code, w.Body)
+				if w := b.call(t, st, "authOIDCPending", nil); w.Code != http.StatusNotFound || codeOf(t, w) != string(access.CodeNotFound) {
+					t.Errorf("the pending identity after the refused callback = %d %s, want 404 %s", w.Code, w.Body, access.CodeNotFound)
 				}
 				carol := mustUser(t, store, "carol")
 				sessions, err := store.SessionsByUserID(t.Context(), carol.ID)
@@ -130,7 +130,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 				st, store, idp := admissionSite(t, groups, nil)
 				admin := newBrowser(t, siteOrigin, "192.0.2.42")
 				admin.signInPassword(t, st, "admin")
-				w := admin.call(t, st, "authAdminInvite", accesshttp.InviteRequest{Role: access.RoleUser})
+				w := admin.call(t, st, "authAdminInvite", accesshttp.InviteRequest{Username: "guest", Role: access.RoleUser})
 				var tok accesshttp.TokenResponse
 				if w.Code != http.StatusOK && w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &tok) != nil || tok.Token == "" {
 					t.Fatalf("invite = %d %s", w.Code, w.Body)
@@ -209,7 +209,7 @@ func TestStateNamesTheNormalizedProvider(t *testing.T) {
 func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 	// pendingSite holds an identity the IdP names accesstest, which a local
 	// account already takes, so the callback offers a pending creation.
-	pendingSite := func(t *testing.T) (*site, *env, *accesstest.MemStore, *accesstest.IdP, *browser) {
+	pendingSite := func(t *testing.T) (*site, *env, *accesstest.MemStore, *accesstest.IdP, *browser, string) {
 		t.Helper()
 		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 		store := accesstest.NewMemStore()
@@ -225,11 +225,11 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 		if _, loc := b.signInOIDC(t, st, idp); hasSession(b) {
 			t.Fatalf("the callback signed someone in (%q), want a pending creation", loc)
 		}
-		return st, e, store, idp, b
+		return st, e, store, idp, b, b.attempt(t, st)
 	}
-	create := func(t *testing.T, st *site, b *browser) *httptest.ResponseRecorder {
+	create := func(t *testing.T, st *site, b *browser, attempt string) *httptest.ResponseRecorder {
 		t.Helper()
-		return b.call(t, st, "authOIDCCreatePending", accesshttp.PendingCreateRequest{Username: "newcomer"})
+		return b.call(t, st, "authOIDCCreatePending", accesshttp.PendingCreateRequest{Attempt: attempt, Username: "newcomer"})
 	}
 	refused := func(t *testing.T, what string, w *httptest.ResponseRecorder, status int, code access.Code, reason string) {
 		t.Helper()
@@ -250,41 +250,44 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 		}
 	}
 	t.Run("the rules unchanged create the account", func(t *testing.T) {
-		st, _, store, _, b := pendingSite(t)
-		if w := create(t, st, b); w.Code != http.StatusOK || !hasSession(b) || users(t, store) != 3 {
+		st, _, store, _, b, attempt := pendingSite(t)
+		if w := create(t, st, b, attempt); w.Code != http.StatusOK || !hasSession(b) || users(t, store) != 3 {
 			t.Errorf("create = %d %s, session %v, users %d; want the account created and signed in", w.Code, w.Body, hasSession(b), users(t, store))
 		}
 	})
 	t.Run("narrowed groups refuse the creation and end the pending identity", func(t *testing.T) {
-		st, e, store, idp, b := pendingSite(t)
+		st, e, store, idp, b, attempt := pendingSite(t)
 		before := storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyAllowedGroups: []string{"other"}})
 		})
-		refused(t, "create under narrowed groups", create(t, st, b), http.StatusForbidden, access.CodeForbidden, string(accesshttp.ReasonNotAdmitted))
+		refused(t, "create under narrowed groups", create(t, st, b, attempt), http.StatusForbidden, access.CodeForbidden, string(accesshttp.ReasonNotAdmitted))
 		nothingCommitted(t, store, b, 2, before)
 		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, nil) })
-		refused(t, "create once the groups are restored", create(t, st, b), http.StatusNotFound, access.CodeNotFound, "")
+		refused(t, "create once the groups are restored", create(t, st, b, attempt), http.StatusNotFound, access.CodeNotFound, "")
 		nothingCommitted(t, store, b, 2, before)
 	})
 	t.Run("a replaced provider client reads the pending identity as absent", func(t *testing.T) {
-		st, e, store, idp, b := pendingSite(t)
+		st, e, store, idp, b, attempt := pendingSite(t)
 		before := storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyOIDCClientID: "another-client"})
 		})
-		refused(t, "create under another client ID", create(t, st, b), http.StatusNotFound, access.CodeNotFound, "")
+		refused(t, "create under another client ID", create(t, st, b, attempt), http.StatusNotFound, access.CodeNotFound, "")
 		nothingCommitted(t, store, b, 2, before)
 	})
 	t.Run("a link needs a fresh proof and the groups in force", func(t *testing.T) {
-		st, e, store, idp, _ := pendingSite(t)
+		st, e, store, idp, _, _ := pendingSite(t)
 		carol := newBrowser(t, siteOrigin, "192.0.2.51")
 		createUser(t, st.s, "carol", access.RoleUser, testPassword)
 		carol.signInPassword(t, st, "carol")
 		if _, loc := carol.signInOIDC(t, st, idp); loc == "/" {
 			t.Fatalf("carol's callback signed the identity in, want a pending link")
 		}
-		link := func() *httptest.ResponseRecorder { return carol.call(t, st, "authOIDCLinkPending", nil) }
+		attempt := carol.attempt(t, st)
+		link := func() *httptest.ResponseRecorder {
+			return carol.call(t, st, "authOIDCLinkPending", accesshttp.PendingAttemptRequest{Attempt: attempt})
+		}
 		unchanged := func(what string, before map[string]access.HashKey) {
 			t.Helper()
 			if got := storedSessions(t, store); !maps.Equal(got, before) {
@@ -294,7 +297,7 @@ func TestPendingLinkFollowsTheRulesInForce(t *testing.T) {
 		before := storedSessions(t, store)
 		refused(t, "the link before a confirm", link(), http.StatusUnauthorized, access.CodeOIDCFailed, string(accesshttp.ReasonConfirmRequired))
 		unchanged("the link before a confirm", before)
-		carol.confirm(t, st, idp)
+		attempt = carol.confirm(t, st, idp, attempt)
 		before = storedSessions(t, store)
 		e.set(func(e *env) {
 			e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyAllowedGroups: []string{"other"}})

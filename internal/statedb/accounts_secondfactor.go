@@ -58,7 +58,7 @@ func (r authReader) temporaryPassword(userID int64) (access.TemporaryPassword, b
 	}
 	return access.TemporaryPassword{
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Hash: access.NewHash(row.Hash), UserID: userID,
-		IssuedByUser: row.IssuedByUser, IssuedByKey: row.IssuedByKey, Dormant: row.Dormant,
+		Dormant: row.Dormant,
 	}, true, nil
 }
 
@@ -129,13 +129,12 @@ func (x *accountTx) TemporaryPasswordByUserID(_ context.Context, userID int64) (
 }
 
 // SetTemporaryPassword writes rec over any record rec.UserID holds.
-func (x *accountTx) SetTemporaryPassword(_ context.Context, rec access.TemporaryPassword) error { //nolint:gocritic // hugeParam: account.TemporaryPasswordStore's signature
+func (x *accountTx) SetTemporaryPassword(_ context.Context, rec access.TemporaryPassword) error {
 	if rec.Hash.IsZero() {
 		return errNoHash
 	}
 	return putUserRow(x, x.s.a.temporary, rec.UserID, &temporaryPasswordRow{
-		CreatedAt: rec.CreatedAt, ExpiresAt: rec.ExpiresAt, Hash: rec.Hash.Reveal(),
-		IssuedByUser: rec.IssuedByUser, IssuedByKey: rec.IssuedByKey, Dormant: rec.Dormant,
+		CreatedAt: rec.CreatedAt, ExpiresAt: rec.ExpiresAt, Hash: rec.Hash.Reveal(), Dormant: rec.Dormant,
 	})
 }
 
@@ -194,7 +193,7 @@ func (a *AccountStore) TemporaryPasswordByUserID(ctx context.Context, userID int
 }
 
 // SetTemporaryPassword writes rec over any record rec.UserID holds.
-func (a *AccountStore) SetTemporaryPassword(ctx context.Context, rec access.TemporaryPassword) error { //nolint:gocritic // hugeParam: account.TemporaryPasswordStore's signature
+func (a *AccountStore) SetTemporaryPassword(ctx context.Context, rec access.TemporaryPassword) error {
 	return a.single(ctx, "set temporary password", func(x *accountTx) error { return x.SetTemporaryPassword(ctx, rec) })
 }
 
