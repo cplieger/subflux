@@ -246,39 +246,51 @@ func TestReasonPrecedence(t *testing.T) {
 
 // TestConflictEndsUnderAPreservedRoot: when the conflict ends and the last
 // claimant is preserved, its items go back to their state before the
-// conflict: a keyed one is keyed again with its lock and managed file, an
-// unidentified one keeps its reason, and no row shows a reason outside
+// conflict: a keyed one is keyed again with its lock and managed file
+// under the id its root claims, one the conflict's reads gave a reason or
+// an unidentified one keeps its reason, and no row shows a reason outside
 // the seven, whichever of the two roots the pass reads first.
 func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
+	a1b := at(withVariant(a1, "f2"), "/tv/A/e1b.mkv")
 	a2 := unplaced(episode("a2", 0, 0, "/tv/A/x.mkv"))
 	a2.Unidentified = mediasource.ReasonNoNumber
 	a3 := episode("a3", 1, 3, "/tv/A/e3.mkv")
 	a4 := episode("a4", 1, 4, "")
+	a5 := episode("a5", 1, 5, "/tv/A/e5.mkv")
+	a5lost := unplaced(a5)
+	a5lost.Unidentified = mediasource.ReasonNoNumber
 	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
-	k, k4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 4)
+	k, k4, k5, stale4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 4), epKey(t, 100, 1, 5), epKey(t, 50, 1, 4)
 	for _, bFirst := range []bool{false, true} {
 		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
 			s, _ := newLibrary(t, "sonarr")
-			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a2, a4}})
+			passOver(t, s, "sonarr", report{series("a", 50), []mediasource.Item{a1, a1b, a2, a4, a5}})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a4, a5}})
+			if _, held := holdOf(t, s, stale4); !held {
+				t.Fatal("the id correction left no hold of a4's old key")
+			}
 			rec, _, _ := holderOf(t, s, k)
 			inst := InstanceID(rec.Inst)
 			deliver(t, s, pendingDeliver(t, inst, "e1.en.srt", 1, k))
 			update(t, s, putLock(s, k, lockedAt))
-			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a2, a3, a4}}, report{series("b", 100), b})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 100), b})
 
-			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{a1, a2, a3, a4}}, report{series("b", 200), b}
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 200), b}
 			if bFirst {
 				ra, rb = rb, ra
 			}
 			passOver(t, s, "sonarr", ra, rb)
+			got := map[string]mediasource.Reason{}
 			for _, r := range unidentifiedOf(t, s) {
 				if r.Item.Unidentified == mediasource.ReasonNone {
 					t.Errorf("%s's %s is unidentified with no reason", r.Root.Native.ID, r.Item.Native)
 				}
+				got[string(r.Item.Native)+"/"+string(r.Item.Variant)] = r.Item.Unidentified
 			}
-			if got := reasonsOfItems(t, s); got["a1"] != 0 || got["a2"] != mediasource.ReasonNoNumber {
-				t.Errorf("reasons %v, want a1 keyed and a2 no_number", got)
+			want := map[string]mediasource.Reason{"a1/f2": mediasource.ReasonDuplicate, "a2/": mediasource.ReasonNoNumber, "a5/": mediasource.ReasonNoNumber}
+			if !maps.Equal(got, want) {
+				t.Errorf("reasons %v, want %v", got, want)
 			}
 			if rec, _, found := holderOf(t, s, k); !found || rec.Held || rec.Item != "a1" || InstanceID(rec.Inst) != inst {
 				t.Errorf("record %+v found %v, want a1 keyed again on instance %d", rec, found, inst)
@@ -292,18 +304,14 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 			if rec, _, found := holderOf(t, s, k4); !found || rec.Held || rec.Item != "a4" {
 				t.Errorf("no-video record %+v found %v, want a4 keyed again", rec, found)
 			}
+			if rec, _, found := holderOf(t, s, stale4); !found || !rec.Held {
+				t.Errorf("a4's old key %+v found %v, want it still held", rec, found)
+			}
+			if rec, _, found := holderOf(t, s, k5); !found || !rec.Held {
+				t.Errorf("a5's key %+v found %v, want it held while a5 has no number", rec, found)
+			}
 		})
 	}
-}
-
-// reasonsOfItems is each unidentified item's reason by its native id.
-func reasonsOfItems(t *testing.T, s *Store) map[mediasource.NativeID]mediasource.Reason {
-	t.Helper()
-	out := map[mediasource.NativeID]mediasource.Reason{}
-	for _, r := range unidentifiedOf(t, s) {
-		out[r.Item.Native] = r.Item.Unidentified
-	}
-	return out
 }
 
 // TestUpgradeListedOnce: an upgrade of an episode the Unidentified page

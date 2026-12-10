@@ -148,7 +148,7 @@ func (o *observation) unblock(rr rootRef) error {
 		return err
 	}
 	if row.Preserved != 0 {
-		return o.restore(rr, refs, rows)
+		return o.restore(rr, &row, refs, rows)
 	}
 	items := make([]mediasource.Item, 0, len(rows))
 	for i := range rows {
@@ -165,34 +165,38 @@ func (o *observation) unblock(rr rootRef) error {
 	return o.storeItems(rr, keyedBy(&root), items, false, false)
 }
 
-// restore is unblock for a preserved root, whose keys no join can derive:
-// each sighting goes back to its state before the conflict. One whose key
-// block held, by its hold, claims that key again; one with a reason keeps
-// it; any other was first seen in the conflict and, as a first-seen item
-// under a preserved root, is not stored.
-func (o *observation) restore(rr rootRef, refs []itemRef, rows []sightingRow) error {
+// restore is unblock for a preserved root, stored as row, whose keys no
+// join can derive: each sighting goes back to its state before the
+// conflict. One a read gave a reason keeps it; any other whose key block
+// held, by its hold, claims that key again; a duplicate keeps its mark.
+// Any other, first seen in the conflict or keyed under a key another
+// source now holds, is not stored until a read reaches the root.
+func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []sightingRow) error {
 	if len(refs) > 0 {
 		o.tx.Mark(MarkUnidentified)
 	}
+	claim, _ := claimOf(rr.Source, rr.Root.Kind, row)
 	held := map[itemRef]media.Key{}
 	var items []mediasource.Item
 	for i, ref := range refs {
 		rows[i].Conflict = false
-		k, ok, err := o.blockedKey(ref, &rows[i])
-		switch {
-		case err != nil:
-			return err
-		case ok:
-			held[ref] = k
-			items = append(items, rows[i].item(ref))
-		case mediasource.Reason(rows[i].Reason) != mediasource.ReasonNone:
-			err = o.s.t.sightings.Put(o.tx, ref, &rows[i])
-		default:
-			err = o.forget(ref)
+		reason := mediasource.Reason(rows[i].Reason)
+		if reason == mediasource.ReasonNone || reason == mediasource.ReasonDuplicate {
+			k, ok, err := o.blockedKey(claim, ref, &rows[i])
+			switch {
+			case err != nil:
+				return err
+			case ok:
+				held[ref] = k
+				rows[i].Reason = uint8(mediasource.ReasonNone)
+			case reason == mediasource.ReasonNone:
+				if err := o.forget(ref); err != nil {
+					return err
+				}
+				continue
+			}
 		}
-		if err != nil {
-			return err
-		}
+		items = append(items, rows[i].item(ref))
 	}
 	if len(items) == 0 {
 		return nil
@@ -204,9 +208,10 @@ func (o *observation) restore(rr rootRef, refs []itemRef, rows []sightingRow) er
 	return o.storeItems(rr, keyOf, items, false, false)
 }
 
-// blockedKey is the key a current-scope hold keeps for the sighting sg at
-// ref: one of its native item and Variant at its path, or on its file.
-func (o *observation) blockedKey(ref itemRef, sg *sightingRow) (media.Key, bool, error) {
+// blockedKey is the key a current-scope hold under claim's id keeps for
+// the sighting sg at ref: one of its native item and Variant at its path,
+// or on its file. A hold an earlier id correction left is not it.
+func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (media.Key, bool, error) {
 	var keys []media.Key
 	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
 		keys = append(keys, k)
@@ -215,6 +220,9 @@ func (o *observation) blockedKey(ref itemRef, sg *sightingRow) (media.Key, bool,
 		return media.Key{}, false, err
 	}
 	for _, k := range keys {
+		if k.Root().Scheme() != claim.Scheme || k.Root().ID() != claim.ID {
+			continue
+		}
 		h, found, err := o.s.t.holds.Get(o.r, k)
 		if err != nil {
 			return media.Key{}, false, err
