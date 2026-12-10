@@ -148,9 +148,9 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		code       int
 		errContain string
 	}{
-		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their password, sessions and API keys are revoked\n"},
+		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their password, authenticator app, recovery code, sessions and API keys are revoked\n"},
 		{[]string{"reset-second-factor", "alice"}, "reset alice", "alice's authenticator app and recovery code are deleted and their sessions signed out; their password, passkeys and API keys are kept\n", 0, ""},
-		{[]string{"relink-oidc", "alice"}, "relink alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their single sign-on link is removed, and their password, sessions and API keys are revoked\n"},
+		{[]string{"relink-oidc", "alice"}, "relink alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their single sign-on link is removed, and their password, authenticator app, recovery code, sessions and API keys are revoked\n"},
 		{[]string{"create-key", "alice", "--label", "ci", "--scope", "read", "--scope", "operate"}, "key alice ci [read operate]", "sfx_key\n", 0, ""},
 		{[]string{"create-user", "carol"}, "create carol user", "temp-pw\n", 0, "carol signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey\n"},
 		{[]string{"create-user", "dave", "--role", "admin"}, "create dave admin", "temp-pw\n", 0, "use it over HTTPS\n"},

@@ -84,7 +84,7 @@ services:
 1. Create the settings folder for user 1000 with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder Sonarr and Radarr show under Settings, then Media Management. If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
-4. Create the admin account with `docker exec -it subflux /subflux create-user <name> --role admin`, which reads its password twice. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
+4. Create the admin account with `docker exec subflux /subflux create-user <name> --role admin`, which prints a temporary password, valid for 24 hours and one sign-in, after which the admin sets a password of their own; `temporary-password <name>` prints a new one. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
 5. Write your Sonarr and Radarr instances into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
 
 Run `docker logs subflux`. You should see `HTTP server listening`.
@@ -133,7 +133,7 @@ Every other setting, the command line and environment references in `config.yaml
 
 ## Security
 
-Create the admin account right after the first start, with `docker exec -it subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own single address before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own single address before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and set `server.allowed_hosts`. `/healthz` and `/metrics` answer without a login. Port 8375 answers every host name, since `/healthz` and `/metrics` hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 

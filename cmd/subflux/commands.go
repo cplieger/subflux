@@ -142,7 +142,7 @@ func issuedNote(stderr io.Writer, user string, c adminsock.Command, in *adminsoc
 	case in.Dormant:
 		revoked = "their sessions and API keys are revoked"
 	default:
-		revoked = "their password, sessions and API keys are revoked"
+		revoked = "their password, authenticator app, recovery code, sessions and API keys are revoked"
 	}
 	if c == adminsock.RelinkOIDC {
 		revoked = "their single sign-on link is removed, and " + revoked
