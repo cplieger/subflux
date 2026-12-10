@@ -29,7 +29,7 @@ type CoverageRow struct {
 // for a key with no item record.
 func (s *Store) Coverage(ctx context.Context, k media.Key) ([]CoverageRow, error) {
 	var out []CoverageRow
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		out, err = s.coverageRows(r, k)
 		return err
 	})
@@ -65,7 +65,7 @@ func (s *Store) SetLock(ctx context.Context, inst InstanceID, tag language.Tag, 
 	if a == nil {
 		return errNoActivation
 	}
-	return s.write(ctx, "set lock", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "set lock", s.db.update, func(tx *bolttable.Tx) error {
 		keys, err := s.lockable(tx.Read(), a, inst, tag, v, locked)
 		if err != nil {
 			return err
@@ -151,7 +151,7 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 	if refusal == "" {
 		return errtext.New("statedb: note refusal: an empty refusal")
 	}
-	return s.write(ctx, "note refusal", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "note refusal", s.db.update, func(tx *bolttable.Tx) error {
 		row, found, err := s.t.instances.Get(tx.Read(), inst)
 		if err != nil {
 			return err

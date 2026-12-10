@@ -1,10 +1,13 @@
 package statedb
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,7 +78,7 @@ func hasJob(t *testing.T, s *Store, id status.JobID) bool {
 func jobCount(t *testing.T, s *Store) int {
 	t.Helper()
 	n := 0
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.jobs.Scan(r, bolttable.Range{}, func(status.JobID, *jobRow) (bool, error) {
 			n++
 			return true, nil
@@ -399,5 +402,34 @@ func TestUnfinishedJobsBound(t *testing.T) {
 	put(1, status.Done)
 	if _, err := s.UnfinishedJobs(t.Context()); !errors.Is(err, errTooManyJobs) {
 		t.Errorf("UnfinishedJobs over %d records = %v, want errTooManyJobs", most+1, err)
+	}
+}
+
+// TestStoredJobIDIsChecked: a stored job id that is not 32 lowercase hex
+// digits, as only an edited file holds, reads as a corrupt key whose words
+// leave the id out.
+func TestStoredJobIDIsChecked(t *testing.T) {
+	path := tempPath(t)
+	s := mustOpen(t, path, productionConfig())
+	var m jobMaker
+	j := insertJob(t, s, m.job(1, "k", time.Time{}), small)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const bad = "https://MARKER.example/?t=MARKER"
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.ReplaceAll(b, []byte(j.ID), []byte(bad)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s = mustOpen(t, path, productionConfig())
+	_, _, keyedErr := s.JobByKey(t.Context(), 1, "k")
+	_, unfinishedErr := s.UnfinishedJobs(t.Context())
+	for name, err := range map[string]error{"JobByKey": keyedErr, "UnfinishedJobs": unfinishedErr} {
+		if line := errtext.Line(err); !errors.Is(err, ErrCorrupt) || strings.Contains(line, "MARKER") {
+			t.Errorf("%s = %q, want a corrupt key leaving the id out", name, line)
+		}
 	}
 }

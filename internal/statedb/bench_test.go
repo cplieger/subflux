@@ -103,7 +103,7 @@ func BenchmarkSince20000Changes(b *testing.B) {
 		wg.Go(func() {
 			defer func() { <-sem }()
 			k, _ := media.Choose(media.Episode, media.ExternalIDs{TVDB: uint64(10_001 + i%620)}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1 + i/620})
-			errs <- s.db.Batch(b.Context(), func(tx *bolttable.Tx) error {
+			errs <- s.db.batch(b.Context(), func(tx *bolttable.Tx) error {
 				return s.t.locks.Put(tx, lockKey{Key: k, Tag: mustTag(b, "en"), Variant: language.Standard}, &lockRow{At: time.Unix(int64(i), 0).UTC()})
 			})
 		})
@@ -115,7 +115,7 @@ func BenchmarkSince20000Changes(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	epoch := s.db.Epoch()
+	epoch := s.db.epoch()
 	b.ReportAllocs()
 	for b.Loop() {
 		d, err := s.Since(b.Context(), epoch, from)
@@ -232,7 +232,7 @@ func recountLibrary(b *testing.B, tvdb uint64, n int) (*Store, InstanceID) {
 		b.Fatal(err)
 	}
 	var first InstanceID
-	if err := s.db.Update(ctx, func(tx *bolttable.Tx) error {
+	if err := s.db.update(ctx, func(tx *bolttable.Tx) error {
 		return s.t.instances.Scan(tx.Read(), bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
 			if first == 0 {
 				first = id
@@ -275,7 +275,7 @@ func BenchmarkRecountLargestRoot(b *testing.B) {
 		root := epKeyB(b, 20_000).Root()
 		b.ReportAllocs()
 		for b.Loop() {
-			if err := s.db.View(b.Context(), func(r *bolttable.ReadTx) error {
+			if err := s.db.view(b.Context(), func(r *bolttable.ReadTx) error {
 				row, err := s.countRoot(r, root)
 				if err == nil && len(row.Pairs) != 9 {
 					err = fmt.Errorf("%d pairs, want 9", len(row.Pairs))
@@ -309,7 +309,7 @@ func benchAccounts(b *testing.B) (*Store, *AccountStore) {
 
 func benchCommits(b *testing.B, s *Store) uint64 {
 	b.Helper()
-	st, err := s.db.Stats(b.Context())
+	st, err := s.db.stats(b.Context())
 	if err != nil {
 		b.Fatal(err)
 	}

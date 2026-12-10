@@ -62,7 +62,7 @@ func accountContract() accesstest.ContractConfig {
 			return s.Accounts(), accesstest.DurabilityFaults{
 				BeforePublish: func() { f.armed.Store(true) },
 				Publishes: func() int {
-					st, err := s.db.Stats(context.Background())
+					st, err := s.db.stats(context.Background())
 					if err != nil {
 						t.Errorf("Stats: %v", err)
 					}

@@ -640,7 +640,7 @@ func TestDownloadCandidateRoundTrip(t *testing.T) {
 func storedDownloads(t *testing.T, s *Store) []Download {
 	t.Helper()
 	var out []Download
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.downloads.Scan(r, bolttable.Range{}, func(_ uint64, v *downloadRow) (bool, error) {
 			out = append(out, v.download())
 			return true, nil

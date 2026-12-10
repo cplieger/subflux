@@ -22,7 +22,7 @@ import (
 func coreSnapshot(t *testing.T, s *Store) string {
 	t.Helper()
 	var b strings.Builder
-	err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		dump := func(name string, scan func(func(k, v any)) error) error {
 			b.WriteString(name + ":\n")
 			return scan(func(k, v any) {
@@ -111,7 +111,7 @@ func storedMethodState(t *testing.T, s *Store) (AuthMethodState, bool) {
 
 func commits(t *testing.T, s *Store) uint64 {
 	t.Helper()
-	st, err := s.db.Stats(t.Context())
+	st, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +186,13 @@ func TestActivateWritesMethodState(t *testing.T) {
 		}
 		if row, _ := getRow(t, s, s.t.activation, constKey{}); len(row.Sources) != 1 || row.Sources[0] != "sonarr" {
 			t.Errorf("activation row sources %v after the refusal, want [sonarr]", row.Sources)
+		}
+	})
+	t.Run("a guard's store sentinel comes back as it is", func(t *testing.T) {
+		g.calls, g.refuse = nil, ErrCorrupt
+		off := methodState(false, "")
+		if err := s.Activate(t.Context(), Activation{Sources: srcs, Languages: en, Auth: &off, Guard: g.guard(t)}); err != ErrCorrupt { //nolint:errorlint // the guard's error is returned as it is
+			t.Fatalf("Activate = %v, want the guard's error itself", err)
 		}
 	})
 	t.Run("an Auth without a Guard is refused", func(t *testing.T) {
@@ -289,13 +296,14 @@ func TestActivateAuthWritesOnlyMethodState(t *testing.T) {
 		}
 	})
 	t.Run("a guard error writes nothing", func(t *testing.T) {
-		refused := errors.New("refused")
-		g.calls, g.refuse = nil, refused
-		if err := s.ActivateAuth(t.Context(), methodState(true, "https://other.example"), g.guard(t)); err != refused { //nolint:errorlint // returned as it is
-			t.Fatalf("ActivateAuth = %v, want the guard's error itself", err)
-		}
-		if st, _ := storedMethodState(t, s); st != auth {
-			t.Errorf("stored %+v after the refusal, want %+v", st, auth)
+		for _, refused := range []error{errors.New("refused"), ErrCorrupt} {
+			g.calls, g.refuse = nil, refused
+			if err := s.ActivateAuth(t.Context(), methodState(true, "https://other.example"), g.guard(t)); err != refused { //nolint:errorlint // returned as it is
+				t.Fatalf("ActivateAuth = %v, want the guard's error itself", err)
+			}
+			if st, _ := storedMethodState(t, s); st != auth {
+				t.Errorf("stored %+v after the refusal, want %+v", st, auth)
+			}
 		}
 	})
 	t.Run("a nil guard is refused", func(t *testing.T) {

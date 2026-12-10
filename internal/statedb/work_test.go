@@ -44,7 +44,7 @@ func storedWork(t *testing.T, s *Store, id InstanceID) (workRow, bool) {
 		row   workRow
 		found bool
 	)
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 		row, found, err = s.t.work.Get(r, id)
 		return err
 	}); err != nil {

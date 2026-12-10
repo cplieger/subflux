@@ -24,7 +24,7 @@ var errNoProvider = errtext.New("statedb: a credential-disable record names no p
 func (s *Store) CredentialDisable(ctx context.Context, provider string) (CredentialDisable, bool, error) {
 	var d CredentialDisable
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.credentials.Get(r, provider)
 		if ok {
 			d, found = CredentialDisable{Provider: provider, Fingerprint: row.Fingerprint, Reason: row.Reason, At: row.At}, true
@@ -44,7 +44,7 @@ func (s *Store) PutCredentialDisable(ctx context.Context, d CredentialDisable) e
 		return errNoProvider
 	}
 	row := credentialRow{At: d.At.UTC().Round(0), Fingerprint: d.Fingerprint, Reason: d.Reason}
-	err := s.write(ctx, "put credential disable", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "put credential disable", s.db.update, func(tx *bolttable.Tx) error {
 		return s.t.credentials.Put(tx, d.Provider, &row)
 	})
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *Store) DeleteCredentialDisable(ctx context.Context, provider string) er
 	if provider == "" {
 		return errNoProvider
 	}
-	err := s.write(ctx, "delete credential disable", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "delete credential disable", s.db.update, func(tx *bolttable.Tx) error {
 		_, err := s.t.credentials.Delete(tx, provider)
 		return err
 	})

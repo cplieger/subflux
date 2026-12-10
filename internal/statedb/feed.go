@@ -55,8 +55,8 @@ const sinceLimit = 1000
 // below the last activation change, or a range the feed no longer retains;
 // otherwise every root, written root and mark since after, deduplicated.
 func (s *Store) Since(ctx context.Context, epoch [16]byte, after uint64) (Delta, error) {
-	d := Delta{Epoch: s.db.Epoch()}
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	d := Delta{Epoch: s.db.epoch()}
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		head, err := r.Rev()
 		if err != nil {
 			return err
@@ -141,11 +141,11 @@ func addOnce[T any](seen map[string]struct{}, list []T, key string, v T) []T {
 
 func parseRootSubject(sub bolttable.Subject) (byte, media.RootKey, error) {
 	if len(sub) < 2 || sub[0] != bolttable.SyntheticPrefix || (sub[1] != subjectRoot && sub[1] != subjectWritten) {
-		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes", ErrCorrupt, len(sub))
+		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes", errCorrupt, len(sub))
 	}
 	root, err := media.RootKeyFromBytes(sub[2:])
 	if err != nil {
-		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes: %w", ErrCorrupt, len(sub), err)
+		return 0, media.RootKey{}, errtext.Errorf("%w: a change subject of %d bytes: %w", errCorrupt, len(sub), err)
 	}
 	return sub[1], root, nil
 }

@@ -65,7 +65,7 @@ func TestWriteHealth(t *testing.T) {
 		t.Fatalf("WriteHealth before any write: %+v", got)
 	}
 
-	err := s.write(markFailing(ctx), "fail", s.db.Update, putCursor(s, "a"))
+	err := s.write(markFailing(ctx), "fail", s.db.update, putCursor(s, "a"))
 	if !errors.Is(err, bolttable.ErrCommit) || !errors.Is(err, errInjected) {
 		t.Fatalf("faulted write: %v, want ErrCommit and the injected error", err)
 	}
@@ -74,7 +74,7 @@ func TestWriteHealth(t *testing.T) {
 		t.Errorf("after one failed commit: %+v", failed)
 	}
 
-	if err := s.write(ctx, "ok", s.db.Update, putCursor(s, "b")); err != nil {
+	if err := s.write(ctx, "ok", s.db.update, putCursor(s, "b")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	ok := s.WriteHealth()
@@ -84,7 +84,7 @@ func TestWriteHealth(t *testing.T) {
 
 	t.Run("refusal_changes_nothing", func(t *testing.T) {
 		refused := errors.New("refused")
-		err := s.write(ctx, "refuse", s.db.Update, func(*bolttable.Tx) error { return refused })
+		err := s.write(ctx, "refuse", s.db.update, func(*bolttable.Tx) error { return refused })
 		if !errors.Is(err, refused) {
 			t.Fatalf("refusal: %v", err)
 		}
@@ -98,12 +98,12 @@ func TestWriteHealth(t *testing.T) {
 				return s.t.instances.Put(tx, id, &instanceRow{Owner: "src", VideoPath: "/tv/show/s01e01.mkv"})
 			}
 		}
-		if err := s.write(ctx, "inst", s.db.Update, putInst(1)); err != nil {
+		if err := s.write(ctx, "inst", s.db.update, putInst(1)); err != nil {
 			t.Fatalf("first instance: %v", err)
 		}
 		before := s.WriteHealth()
 		var conflict *bolttable.ConflictError
-		if err := s.write(ctx, "inst", s.db.Update, putInst(2)); !errors.As(err, &conflict) {
+		if err := s.write(ctx, "inst", s.db.update, putInst(2)); !errors.As(err, &conflict) {
 			t.Fatalf("second instance at the same path: %v, want *ConflictError", err)
 		}
 		if got := s.WriteHealth(); got != before {
@@ -122,7 +122,7 @@ func TestWriteBatchFaultFailsOnlyItsCall(t *testing.T) {
 		if i == 0 {
 			callCtx = markFailing(ctx)
 		}
-		wg.Go(func() { errs[i] = s.write(callCtx, "batch", s.db.Batch, putCursor(s, string(rune('a'+i)))) })
+		wg.Go(func() { errs[i] = s.write(callCtx, "batch", s.db.batch, putCursor(s, string(rune('a'+i)))) })
 	}
 	wg.Wait()
 	if !errors.Is(errs[0], bolttable.ErrCommit) || !errors.Is(errs[0], errInjected) {
@@ -149,7 +149,7 @@ func TestWriteCommitFailureLogs(t *testing.T) {
 		t.Run(tc.cause, func(t *testing.T) {
 			s := faultyStore(t, errors.New(tc.text))
 			rec := capture.Default(t)
-			if err := s.write(markFailing(t.Context()), "put cursor", s.db.Update, putCursor(s, "a")); !errors.Is(err, bolttable.ErrCommit) {
+			if err := s.write(markFailing(t.Context()), "put cursor", s.db.update, putCursor(s, "a")); !errors.Is(err, bolttable.ErrCommit) {
 				t.Fatalf("write: %v, want ErrCommit", err)
 			}
 			if n := rec.CountLevel(slog.LevelError, "did not commit"); n != 1 {
@@ -166,7 +166,7 @@ func TestWriteCommitFailureLogs(t *testing.T) {
 	t.Run("refusal_logs_nothing", func(t *testing.T) {
 		s := faultyStore(t, errInjected)
 		rec := capture.Default(t)
-		_ = s.write(t.Context(), "refuse", s.db.Update, func(*bolttable.Tx) error { return errors.New("refused") })
+		_ = s.write(t.Context(), "refuse", s.db.update, func(*bolttable.Tx) error { return errors.New("refused") })
 		if rec.Len() != 0 {
 			t.Errorf("a refusal logged %v", rec.Messages())
 		}

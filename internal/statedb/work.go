@@ -28,7 +28,7 @@ func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCau
 	if cause < Scan || cause > Item {
 		return errtext.Errorf("statedb: work cause %d is not scan, import or item", cause)
 	}
-	return s.write(ctx, "enqueue work", s.db.Update, func(tx *bolttable.Tx) error { return s.enqueue(tx, ids, cause) })
+	return s.write(ctx, "enqueue work", s.db.update, func(tx *bolttable.Tx) error { return s.enqueue(tx, ids, cause) })
 }
 
 // enqueue is EnqueueWork inside a caller's transaction.
@@ -77,7 +77,7 @@ func (s *Store) NextWork(ctx context.Context, limit int) ([]Work, error) {
 	}
 	now := s.now().UnixNano()
 	var out []Work
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		out = make([]Work, 0, min(limit, 64))
 		return s.t.workOrder.Scan(r, bolttable.Range{}, func(_ []byte, id InstanceID, proj []byte) (bool, error) {
 			p, err := parseWorkProjection(proj)
@@ -99,7 +99,7 @@ func (s *Store) NextWork(ctx context.Context, limit int) ([]Work, error) {
 
 // AckWork deletes each row still at the generation its Work names.
 func (s *Store) AckWork(ctx context.Context, ws []Work) error {
-	return s.write(ctx, "acknowledge work", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "acknowledge work", s.db.update, func(tx *bolttable.Tx) error {
 		for _, w := range ws {
 			row, found, err := s.t.work.Get(tx.Read(), w.Inst)
 			if err != nil {
@@ -120,7 +120,7 @@ func (s *Store) AckWork(ctx context.Context, ws []Work) error {
 // that first deferral; at another generation, or for no row, it changes
 // nothing and answers deferred false. Both survive a reopen.
 func (s *Store) DeferWork(ctx context.Context, w Work, notBefore time.Time) (first time.Time, deferred bool, err error) {
-	err = s.write(ctx, "defer work", s.db.Update, func(tx *bolttable.Tx) error {
+	err = s.write(ctx, "defer work", s.db.update, func(tx *bolttable.Tx) error {
 		first, deferred = time.Time{}, false
 		row, found, gerr := s.t.work.Get(tx.Read(), w.Inst)
 		if gerr != nil || !found || row.Gen != w.Gen {
@@ -157,7 +157,7 @@ func (s *Store) signalWork() {
 // wakeForStoredWork signals WorkReady when rows survived the last run.
 func (s *Store) wakeForStoredWork() error {
 	queued := false
-	err := s.db.View(context.Background(), func(r *bolttable.ReadTx) error {
+	err := s.db.view(context.Background(), func(r *bolttable.ReadTx) error {
 		return s.t.work.Scan(r, bolttable.Range{}, func(InstanceID, *workRow) (bool, error) {
 			queued = true
 			return false, nil
@@ -189,7 +189,7 @@ func appendWorkProjection(dst []byte, v *workRow) []byte {
 
 func parseWorkProjection(b []byte) (workProjection, error) {
 	if len(b) != workProjectionLen {
-		return workProjection{}, errtext.Errorf("%w: work projection of %d bytes", ErrCorrupt, len(b))
+		return workProjection{}, errtext.Errorf("%w: work projection of %d bytes", errCorrupt, len(b))
 	}
 	return workProjection{
 		cause:     WorkCause(b[0]),

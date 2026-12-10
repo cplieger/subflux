@@ -18,7 +18,7 @@ type AuthSecrets struct{ FailureKey, DeviceKey [32]byte }
 // value and both return it. They live in auth, so a core reset keeps them.
 func (s *Store) AuthSecrets(ctx context.Context) (AuthSecrets, error) {
 	var out AuthSecrets
-	err := s.write(ctx, "auth secrets", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "auth secrets", s.db.update, func(tx *bolttable.Tx) error {
 		row, ok, err := s.a.secrets.Get(tx.Read(), constKey{})
 		if err != nil {
 			return err

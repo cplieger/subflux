@@ -183,7 +183,7 @@ func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, r
 // no record or another identity, and a to that has a record.
 func (s *Store) MoveRecord(ctx context.Context, inst InstanceID, from, to string, at Identity) error {
 	src, dst := fileKey{Inst: inst, Name: from}, fileKey{Inst: inst, Name: to}
-	return s.write(ctx, "move record", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "move record", s.db.update, func(tx *bolttable.Tx) error {
 		row, err := s.movable(tx.Read(), src, dst, at)
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 	if fk.Name == "" {
 		return errtext.Errorf("statedb: %s: no file name", errtext.Own(op))
 	}
-	return s.write(ctx, op, s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, op, s.db.update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
 		inst, err := s.admitted(r, op, fk)
 		if err != nil {
@@ -290,7 +290,7 @@ func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID) (instanceR
 		}
 	}
 	if err := s.checkPlaced(r, &inst); err != nil {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, err)
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, storeError(err))
 	}
 	return inst, nil
 }
@@ -353,7 +353,7 @@ func (s *Store) end(ctx context.Context, op string, want Op, fk fileKey, landed 
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
 	a := s.active.Load()
-	return s.write(ctx, op, s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, op, s.db.update, func(tx *bolttable.Tx) error {
 		ir, pending, err := s.takeIntent(tx, op, want, fk)
 		if err != nil || !pending {
 			return err
@@ -540,7 +540,7 @@ func (s *Store) lockAdoptedItem(tx *bolttable.Tx, a *activation, k media.Key, fi
 // PendingWrites lists every pending intent, by instance and name.
 func (s *Store) PendingWrites(ctx context.Context) ([]Intent, error) {
 	var out []Intent
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		return s.t.intents.Scan(r, bolttable.Range{}, func(fk fileKey, v *intentRow) (bool, error) {
 			out = append(out, Intent{Op: Op(v.Op), Inst: fk.Inst, Name: fk.Name, SHA256: v.SHA256})
 			return true, nil
@@ -555,7 +555,7 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 	fk := fileKey{Inst: inst, Name: name}
 	var ir intentRow
 	var found bool
-	if err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		ir, found, err = s.t.intents.Get(r, fk)
 		return err
 	}); err != nil || !found || Op(ir.Op) != Deliver {
@@ -567,7 +567,7 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 		return PendingDeliver{}, false, err
 	}
 	if d.Baseline, err = timing.DecodeCues(ir.Baseline); err != nil {
-		return PendingDeliver{}, false, errtext.Errorf("%w: intent baseline of the subtitle: %w", ErrCorrupt, err)
+		return PendingDeliver{}, false, errtext.Errorf("%w: intent baseline of the subtitle: %w", errCorrupt, err)
 	}
 	for i := range ir.Attempts {
 		d.Attempts = append(d.Attempts, ir.Attempts[i].download())
@@ -583,7 +583,7 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 func (s *Store) Baseline(ctx context.Context, inst InstanceID, name string) (timing.Cues, bool, error) {
 	var row baselineRow
 	var found bool
-	if err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		row, found, err = s.t.baselines.Get(r, fileKey{Inst: inst, Name: name})
 		return err
 	}); err != nil || !found {
@@ -591,7 +591,7 @@ func (s *Store) Baseline(ctx context.Context, inst InstanceID, name string) (tim
 	}
 	c, err := timing.DecodeCues(row.Cues)
 	if err != nil {
-		return timing.Cues{}, false, errtext.Errorf("%w: baseline of the subtitle: %w", ErrCorrupt, err)
+		return timing.Cues{}, false, errtext.Errorf("%w: baseline of the subtitle: %w", errCorrupt, err)
 	}
 	return c, true, nil
 }
@@ -636,7 +636,7 @@ func fileRowOf(rec *FileRecord) (fileRow, error) {
 func (r *fileRow) record(fk fileKey) (FileRecord, error) {
 	t, err := timing.DecodeTiming(r.Timing)
 	if err != nil {
-		return FileRecord{}, errtext.Errorf("%w: a subtitle record of instance %d: %w", ErrCorrupt, fk.Inst, err)
+		return FileRecord{}, errtext.Errorf("%w: a subtitle record of instance %d: %w", errCorrupt, fk.Inst, err)
 	}
 	rec := FileRecord{
 		Timing: t, Name: fk.Name, Tag: r.Tag.t, Ordinal: r.Ordinal, Inst: fk.Inst, Generation: r.Generation, Flags: flagsOf(r.Flags), Locked: r.Locked,

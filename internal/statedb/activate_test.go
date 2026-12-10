@@ -117,7 +117,7 @@ func TestActivateFailureRestoresPrevious(t *testing.T) {
 	en := policyOf(t, "en")
 	both := Activation{Sources: []media.SourceID{"sonarr", "radarr"}, Languages: en}
 	activate(t, s, both)
-	if err := s.write(t.Context(), "cursor", s.db.Update, putCursor(s, "sonarr")); err != nil {
+	if err := s.write(t.Context(), "cursor", s.db.update, putCursor(s, "sonarr")); err != nil {
 		t.Fatal(err)
 	}
 	head := headRev(t, s)
@@ -160,7 +160,7 @@ func TestActivateRefusals(t *testing.T) {
 func hasCursor(t *testing.T, s *Store, src media.SourceID) bool {
 	t.Helper()
 	var found bool
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 		_, found, err = s.t.cursors.Get(r, src)
 		return err
 	}); err != nil {
@@ -172,7 +172,7 @@ func hasCursor(t *testing.T, s *Store, src media.SourceID) bool {
 func countRows[K, V any](t *testing.T, s *Store, tb *bolttable.Table[K, V], prefix []byte) int {
 	t.Helper()
 	n := 0
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return tb.Scan(r, bolttable.Range{Prefix: prefix}, func(K, *V) (bool, error) { n++; return true, nil })
 	}); err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func getRow[K, V any](t *testing.T, s *Store, tb *bolttable.Table[K, V], k K) (V
 	t.Helper()
 	var v V
 	var found bool
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 		v, found, err = tb.Get(r, k)
 		return err
 	}); err != nil {

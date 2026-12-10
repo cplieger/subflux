@@ -148,7 +148,7 @@ func (a *adapter) confirm(ctx context.Context, key, serverPath string) (*plexapi
 		a.idx.correct(key, nil, time.Now())
 		return nil, nil
 	case err != nil:
-		return nil, errtext.Errorf("reading item %s: %w", errtext.Numeric(key), err)
+		return nil, errtext.Errorf("reading item %s: %w", errtext.Numeric(key), plexError(err))
 	}
 	a.idx.correct(key, it, time.Now())
 	return partAt(it, serverPath), nil
@@ -306,7 +306,7 @@ type entry struct {
 func (a *adapter) walk(ctx context.Context) (*built, error) {
 	all, err := a.c.Sections(ctx)
 	if err != nil {
-		return nil, errtext.Errorf("reading the library sections: %w", err)
+		return nil, errtext.Errorf("reading the library sections: %w", plexError(err))
 	}
 	b := &built{byPath: map[pathKey][]string{}, byKey: map[string]entry{}}
 	for _, s := range all {
@@ -318,7 +318,7 @@ func (a *adapter) walk(ctx context.Context) (*built, error) {
 		b.sections = append(b.sections, sec)
 		for it, err := range a.c.WalkSectionItems(ctx, sec.key, typ, plexapi.Page{Size: pageSize}, nil) {
 			if err != nil {
-				return nil, errtext.Errorf("reading section %s: %w", errtext.Numeric(s.Key), err)
+				return nil, errtext.Errorf("reading section %s: %w", errtext.Numeric(s.Key), plexError(err))
 			}
 			b.put(&it)
 		}

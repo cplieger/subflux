@@ -212,7 +212,7 @@ func TestAC7(t *testing.T) {
 			t.Error("the rename changed a download row or the lock")
 		}
 		var hist int
-		if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+		if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 			return s.t.itemHistory.Scan(r, bolttable.Range{Prefix: k.Bytes()}, func([]byte, uint64, []byte) (bool, error) { hist++; return true, nil })
 		}); err != nil || hist != 1 {
 			t.Errorf("the key's history reads %d rows (%v), want 1", hist, err)

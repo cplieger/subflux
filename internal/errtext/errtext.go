@@ -19,7 +19,6 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/plexapi/v3"
 )
 
 const (
@@ -120,17 +119,16 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 
 // Line is err as one line of at most 256 bytes: for a join that is no
 // Sentence, its parts' lines separated by "; "; else the Said of the first
-// Sentence in its chain, else the words Name gave a sentinel it matches,
-// else words for the first typed fact it holds (a plexapi answer, a context
-// end, an ssrf refusal, an os operation and errno, a JSON decode, a
-// redirect's unparsable Location, an end of input, an httpclient transport
-// cause, an errno, an io/fs sentinel), else err's Go type. It is "" for a nil
-// err.
+// Sentence in its chain, else the words a Wrap in its chain gives it, else
+// words for the first typed fact it holds (a context end, an ssrf refusal,
+// an os operation and errno, a JSON decode, a redirect's unparsable
+// Location, an end of input, an httpclient transport cause, an errno, an
+// io/fs sentinel), else err's Go type. It is "" for a nil err.
 func Line(err error) string {
 	if err == nil {
 		return ""
 	}
-	line, _ := textsafe.SanitizeSingleLineCapped(facts(err), maxLine, "…")
+	line, _ := textsafe.SanitizeSingleLineCapped(facts(err, nil), maxLine, "…")
 	return line
 }
 
@@ -140,17 +138,49 @@ func Uncut(err error) string {
 	if err == nil {
 		return ""
 	}
-	return facts(err)
+	return facts(err, nil)
 }
 
-func facts(err error) string {
-	if line, ok := joinFacts(err); ok {
+type library struct {
+	err   error
+	words func(error) (Said, bool)
+}
+
+func (e *library) Error() string { return e.err.Error() }
+func (e *library) Unwrap() error { return e.err }
+
+// Wrap is err with words, which Line tries at every link of err's chain
+// before its own facts; of nested Wraps, the one nearest the fact wins, in
+// each branch of a join on its own. words reads a chain through errors.Is
+// and errors.As only. Wrap changes neither err's text nor what it matches,
+// and is err itself when words names nothing in it, nil included.
+func Wrap(err error, words func(error) (Said, bool)) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := words(err); !ok {
+		return err
+	}
+	return &library{err: err, words: words}
+}
+
+// facts is err's line, words being the words of the Wrap above err, if any.
+func facts(err error, words func(error) (Said, bool)) string {
+	if l, ok := err.(*library); ok {
+		return facts(l.err, l.words)
+	}
+	if line, ok := joinFacts(err, words); ok {
 		return line
 	}
 	if s, ok := errors.AsType[Sentence](err); ok {
 		return s.Said().String()
 	}
-	for _, find := range []func(error) (string, bool){namedFacts, plexFacts, ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	if words = nearest(err, words); words != nil {
+		if said, ok := words(err); ok {
+			return said.String()
+		}
+	}
+	for _, find := range []func(error) (string, bool){ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
 			return line
 		}
@@ -158,8 +188,26 @@ func facts(err error) string {
 	return fmt.Sprintf("%T", err)
 }
 
+// nearest is the words of the Wrap nearest the end of err's single-error
+// chain, else of the first Wrap below the join that ends it, else words.
+func nearest(err error, words func(error) (Said, bool)) func(error) (Said, bool) {
+	for err != nil {
+		if l, ok := err.(*library); ok {
+			words = l.words
+		}
+		if _, ok := err.(interface{ Unwrap() []error }); ok {
+			if l, ok := errors.AsType[*library](err); ok {
+				return l.words
+			}
+			return words
+		}
+		err = errors.Unwrap(err)
+	}
+	return words
+}
+
 // joinFacts is the lines of a join's parts, for a join that is no Sentence.
-func joinFacts(err error) (string, bool) {
+func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
 	j, ok := err.(interface{ Unwrap() []error })
 	if !ok {
 		return "", false
@@ -170,23 +218,10 @@ func joinFacts(err error) (string, bool) {
 	parts := make([]string, 0, len(j.Unwrap()))
 	for _, e := range j.Unwrap() {
 		if e != nil {
-			parts = append(parts, facts(e))
+			parts = append(parts, facts(e, words))
 		}
 	}
 	return strings.Join(parts, "; "), true
-}
-
-func namedFacts(err error) (string, bool) {
-	for _, n := range named {
-		if !errors.Is(err, n.sentinel) {
-			continue
-		}
-		if e, ok := errors.AsType[syscall.Errno](err); ok {
-			return n.words + ": " + e.Error(), true
-		}
-		return n.words, true
-	}
-	return "", false
 }
 
 func contextFacts(err error) (string, bool) {
@@ -246,35 +281,6 @@ func fsFacts(err error) (string, bool) {
 		if errors.Is(err, sentinel) {
 			return sentinel.Error(), true
 		}
-	}
-	return "", false
-}
-
-// named is every sentinel Name gave words, in the order it was given.
-var named []namedSentinel
-
-type namedSentinel struct {
-	sentinel error
-	words    string
-}
-
-// Name makes Line render words, then the errno its chain holds if any, for
-// an error matching sentinel: the way a package that alone may import a
-// library gives that library's sentinels subflux's words. Call it only
-// during package initialization; Line reads the names unlocked.
-func Name(words string, sentinel error) {
-	named = append(named, namedSentinel{sentinel: sentinel, words: words})
-}
-
-func plexFacts(err error) (string, bool) {
-	if e, ok := errors.AsType[*plexapi.StatusError](err); ok {
-		return "HTTP " + strconv.Itoa(e.Code), true
-	}
-	if e, ok := errors.AsType[*plexapi.ResponseTooLargeError](err); ok {
-		return TooLarge(e.Limit), true
-	}
-	if errors.Is(err, plexapi.ErrNotFound) {
-		return "not found", true
 	}
 	return "", false
 }

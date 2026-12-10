@@ -14,7 +14,7 @@ import (
 
 // Store is subflux's state store over one bolttable file.
 type Store struct {
-	db *bolttable.DB
+	db storeDB
 	t  *coreTables
 	a  *authTables
 	// changed is the current generation's Changed channel; sig guards it.
@@ -84,23 +84,24 @@ func open(path string, cfg *config) (*Store, error) {
 	opts.BeforeCommit = s.beforeCommit
 	opts.OnCommit = s.onCommit
 	db, err := bolttable.Open(path, cfg.tables.schema, opts)
+	err = storeError(err)
 	if errors.Is(err, bolttable.ErrLocked) {
 		return nil, errtext.Errorf("%w: %s: %w", ErrLocked, errtext.Own(path), err)
 	}
 	if err != nil {
 		return nil, errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err)
 	}
-	s.db = db
+	s.db = storeDB{db: db}
 	report := db.OpenReport()
 	logOpenReport(&report)
 	if err := s.wakeForStoredWork(); err != nil {
-		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), db.Close())
+		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), s.db.close())
 	}
 	return s, nil
 }
 
 // Close closes the file and releases its lock; a second Close returns nil.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.db.close() }
 
 func logOpenReport(r *bolttable.OpenReport) {
 	if len(r.Reset) > 0 {
@@ -114,7 +115,7 @@ func logOpenReport(r *bolttable.OpenReport) {
 		slog.Info("statedb: store compacted")
 	}
 	if r.CompactErr != nil {
-		slog.Warn("statedb: store compaction failed", "error", errtext.Line(r.CompactErr))
+		slog.Warn("statedb: store compaction failed", "error", errtext.Line(storeError(r.CompactErr)))
 	}
 }
 
