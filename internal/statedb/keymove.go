@@ -34,13 +34,15 @@ func sameFile(a, b file) bool {
 type followed struct{ keyed, renamed bool }
 
 // keyMove carries from's state to to, whose record becomes rec; a reclaim
-// ends to's own hold.
+// is to's own hold, which the claim rules end. left is the instance of a
+// hold the item, now with no video, leaves to settle.
 type keyMove struct {
 	path    string
 	ref     itemRef
 	rec     itemRow
 	from    media.Key
 	to      media.Key
+	left    InstanceID
 	reclaim bool
 }
 
@@ -168,6 +170,9 @@ func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 		}
 		if found && h.Scope == o.scope && sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, p}) {
 			m.from, m.rec, m.reclaim = from, recordOf(ref, InstanceID(h.Inst)), from == key
+			if p == "" {
+				m.rec.Inst, m.left = 0, InstanceID(h.Inst)
+			}
 			return *m, true, nil
 		}
 	}
@@ -462,13 +467,14 @@ func (o *observation) endMovedHolds(moves []keyMove) (to map[media.Key]media.Key
 
 // moveKeys makes every move in one step: each old key's record, place on
 // its instance, coverage, locks, no-result memory and member in every
-// download row, whose indexes follow, go to its new key, and each reclaim
-// ends its hold. All rows are read and removed before any is put back, so
-// keys trading or chaining in one report land as the report says. An
-// instance a pending write pins refuses the observation, which the next
-// pass repeats.
+// download row, whose indexes follow, go to its new key. A reclaim is left
+// to the claim rules, which end its hold only once they store a record
+// the instance agrees with. All rows are read and removed before any is
+// put back, so keys trading or chaining in one report land as the report
+// says. An instance a pending write pins refuses the observation, which
+// the next pass repeats.
 func (o *observation) moveKeys(moves []keyMove) error {
-	moves = slices.DeleteFunc(slices.Clone(moves), func(m keyMove) bool { return m.from == m.to && !m.reclaim })
+	moves = slices.DeleteFunc(slices.Clone(moves), func(m keyMove) bool { return m.from == m.to })
 	to, prefixes, err := o.endMovedHolds(moves)
 	if err != nil {
 		return err
@@ -492,6 +498,10 @@ func (o *observation) moveKeys(moves []keyMove) error {
 	for i := range moves {
 		if err := o.s.t.items.Put(o.tx, moves[i].to, &moves[i].rec); err != nil {
 			return err
+		}
+		if id := moves[i].left; id != 0 {
+			o.emptied[id] = append(o.emptied[id], moves[i].from)
+			o.leaving[id] = append(o.leaving[id], moves[i].ref)
 		}
 		f := o.followed[moves[i].ref]
 		f.keyed = true

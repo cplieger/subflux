@@ -409,6 +409,56 @@ func TestConflictRestoresTheKeyItHeld(t *testing.T) {
 	}
 }
 
+// TestConflictEndsOnAFileWithNoPath: a held key a claim takes back names
+// an instance only when its key is on it. When an episode's file id comes
+// with no video path, the key is a no-video record again; when another
+// source took the held file through another episode, the key stays held.
+func TestConflictEndsOnAFileWithNoPath(t *testing.T) {
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k := epKey(t, 100, 1, 1)
+	for _, bFirst := range []bool{false, true} {
+		t.Run("no video path, b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}})
+			update(t, s, putLock(s, k, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}}, report{series("b", 100), b})
+			pathless := at(a1, "")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{pathless}}, report{series("b", 100), b})
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(pathless)}}, report{series("b", 200), b}
+			if bFirst {
+				ra, rb = rb, ra
+			}
+			passOver(t, s, "sonarr", ra, rb)
+			checkInjective(t, s, nil)
+			if rec, _, found := holderOf(t, s, k); !found || rec.Held || rec.Item != "a1" || rec.Inst != 0 {
+				t.Errorf("record %+v found %v, want a1's record with no video", rec, found)
+			}
+			if _, held := holdOf(t, s, k); held || !hasLock(t, s, k) {
+				t.Errorf("held %v, lock %v; want the hold ended and the lock kept", held, hasLock(t, s, k))
+			}
+		})
+	}
+	t.Run("a file another source took", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr", "sonarr-4k")
+		p := "/tv/A/e1e2.mkv"
+		ea := []mediasource.Item{withVariant(episode("a1", 1, 1, p), "f1"), withVariant(episode("a2", 1, 2, p), "f1")}
+		k2 := epKey(t, 100, 1, 2)
+		passOver(t, s, "sonarr", report{series("a", 100), ea})
+		passOver(t, s, "sonarr-4k", report{series("u", 100), []mediasource.Item{withVariant(episode("u1", 1, 1, p), "g1")}})
+		update(t, s, putLock(s, k2, lockedAt))
+		passOver(t, s, "sonarr", report{series("a", 100), ea}, report{series("b", 100), b})
+		passOver(t, s, "sonarr", report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(ea[0]), unplaced(ea[1])}}, report{series("b", 200), b})
+		checkInjective(t, s, nil)
+		if rec, _, found := holderOf(t, s, k2); !found || !rec.Held {
+			t.Errorf("S01E02 %+v found %v, want it held", rec, found)
+		}
+		if _, held := holdOf(t, s, k2); !held || !hasLock(t, s, k2) {
+			t.Errorf("S01E02 hold %v, lock %v; want both kept", held, hasLock(t, s, k2))
+		}
+	})
+}
+
 // TestUpgradeListedOnce: an upgrade of an episode the Unidentified page
 // lists shows it once during the scan that sees it, also when a conflict
 // ending in that scan replays the root.
