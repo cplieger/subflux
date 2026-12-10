@@ -161,6 +161,26 @@ func TestBypassEnabledReadsConfig(t *testing.T) {
 	}
 }
 
+// Secrets answers every Secret field of the schema that is set.
+func TestSecretsListsTheClientSecret(t *testing.T) {
+	var keys []string
+	for _, f := range Schema.Fields {
+		if f.Kind == formschema.Secret {
+			keys = append(keys, f.Key)
+		}
+	}
+	if !slices.Equal(keys, []string{keyOIDCSecret}) {
+		t.Fatalf("the schema's Secret fields are %q; Secrets lists only %s", keys, keyOIDCSecret)
+	}
+	c, errs := ParseConfig(section(map[string]any{keyOIDCSecret: "client-secret"}))
+	if errs != nil || !slices.Equal(Secrets(c), []string{"client-secret"}) {
+		t.Errorf("Secrets = %q, %v; want the client secret", Secrets(c), errs)
+	}
+	if got := Secrets(Config{}); got != nil {
+		t.Errorf("Secrets of the defaults = %q, want none", got)
+	}
+}
+
 // TestLoggedValueRule runs every loggedFields row's source through each
 // check, with OIDC off and on, at the field's absolute path.
 func TestLoggedValueRule(t *testing.T) {

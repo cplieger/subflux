@@ -298,6 +298,14 @@ func loopbackHost(host string) bool {
 // Deps.Boot.
 func BypassEnabled(c Config) bool { return c.get().disableAuth }
 
+// Secrets lists c's Secret values that are set: the OIDC client secret.
+func Secrets(c Config) []string {
+	if s := c.get().secret; s != "" {
+		return []string{s}
+	}
+	return nil
+}
+
 // loggedField is one record field the security log carries verbatim, its
 // source key and the byte bound its Detail needs.
 type loggedField struct {

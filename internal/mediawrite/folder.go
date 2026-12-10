@@ -63,8 +63,12 @@ func (w *Writer) FolderState(ctx context.Context, path string) FolderState {
 	}
 	w.mu.Lock()
 	rs, rel, ok := w.stateOfLocked(filepath.Clean(path))
+	ended := w.closed
 	w.mu.Unlock()
-	if !ok {
+	switch {
+	case ended:
+		return FolderUnavailable
+	case !ok:
 		return FolderOutside
 	}
 	select {

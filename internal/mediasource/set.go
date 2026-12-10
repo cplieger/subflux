@@ -103,7 +103,7 @@ type Set struct {
 	ids      []media.SourceID
 	subs     []*subscriber
 	work     sync.WaitGroup
-	lifeMu   sync.Mutex // guards closed and subs; taken before any source's roots.mu or probe.mu
+	lifeMu   sync.Mutex // guards closed and subs and orders each publication of a source's folders or probe; taken before any source's roots.mu or probe.mu
 	closed   bool
 }
 

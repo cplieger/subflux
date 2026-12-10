@@ -50,15 +50,25 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 	if cur != nil {
 		cur.borrows++
 	}
-	overdue := time.AfterFunc(rootProbeTimeout, func() { w.overdue(rs, r) })
+	fired := make(chan struct{})
+	overdue := time.AfterFunc(rootProbeTimeout, func() {
+		defer close(fired)
+		w.fs.Pause("overdue")
+		w.overdue(rs, r)
+	})
 	detached := context.WithoutCancel(ctx)
 	log := w.log.With(rs.logAttrsLocked()...)
 	w.goRootLocked(&w.rootCalls, rs.path, func() {
 		pctx, cancel := context.WithTimeout(detached, rootProbeTimeout)
 		defer cancel()
 		res := w.probeRoot(pctx, rs, cur, write, log)
-		overdue.Stop()
+		stopped := overdue.Stop()
 		w.finishProbe(rs, r, cur, res)
+		// A fired timer's callback may still be running; waiting for it
+		// keeps it inside what Run's end joins.
+		if !stopped {
+			<-fired
+		}
 	})
 	return r
 }

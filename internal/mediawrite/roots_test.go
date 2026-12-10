@@ -531,6 +531,129 @@ func TestRunJoinsHungProbe(t *testing.T) {
 	})
 }
 
+func TestRunEndLetsProbeFinishItsWrite(t *testing.T) {
+	t.Parallel()
+	a := filepath.Join(t.TempDir(), "a")
+	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	synctest.Test(t, func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		var cut atomic.Value
+		var deadline time.Time
+		var bounded bool
+		alerts := &fakeAlerts{}
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Alerts: alerts}, func(f *mediawrite.Faults) {
+			write := f.ProbeWrite
+			f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
+				deadline, bounded = ctx.Deadline()
+				close(entered)
+				<-release
+				cut.Store(ctx.Err() != nil)
+				return write(ctx, root, log)
+			}
+		})
+		start := time.Now()
+		ctx, cancel := context.WithCancel(context.Background())
+		returned := make(chan error, 1)
+		go func() { returned <- w.Run(ctx) }()
+		<-entered
+		if want := start.Add(mediawrite.RootProbeTimeout); !bounded || !deadline.Equal(want) {
+			t.Errorf("the probe's write has deadline %v (set %v), want %v: its own timeout", deadline, bounded, want)
+		}
+		cancel()
+		synctest.Wait()
+		if returnedYet(t, returned) {
+			t.Fatal("Run returned while its boot probe was still writing")
+		}
+		close(release)
+		synctest.Wait()
+		if !returnedYet(t, returned) {
+			t.Fatal("Run did not return once its probe's write did")
+		}
+		if c, _ := cut.Load().(bool); c {
+			t.Error("Run's end cancelled the context of a write the probe had begun")
+		}
+		if got, ok := alerts.text(status.MediaRootAlert(mediawrite.RootID(a))); ok {
+			t.Errorf("alert %q after Run's end, want the root available: the end cut the write", got)
+		}
+	})
+}
+
+// A probe whose answer comes after its deadline fired leaves Run waiting for
+// the deadline's callback too.
+func TestRunJoinsOverdueCallback(t *testing.T) {
+	t.Parallel()
+	a := filepath.Join(t.TempDir(), "a")
+	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	synctest.Test(t, func(t *testing.T) {
+		h := &hangingStat{path: a, release: make(chan struct{})}
+		h.hang.Store(true)
+		fired, unpause := make(chan struct{}), make(chan struct{})
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a)}, func(f *mediawrite.Faults) {
+			h.inject(f)
+			f.Pause = func(point string) {
+				if point == "overdue" {
+					close(fired)
+					<-unpause
+				}
+			}
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		returned := make(chan error, 1)
+		go func() { returned <- w.Run(ctx) }()
+		<-fired
+		h.hang.Store(false)
+		close(h.release)
+		cancel()
+		synctest.Wait()
+		if returnedYet(t, returned) {
+			t.Fatal("Run returned while its probe's deadline callback was still running")
+		}
+		close(unpause)
+		synctest.Wait()
+		if !returnedYet(t, returned) {
+			t.Fatal("Run did not return once the callback did")
+		}
+	})
+}
+
+// stoppingRoots learns its one root only once the pass reading it has
+// ended.
+type stoppingRoots struct{ path string }
+
+func (r stoppingRoots) MediaRoots(ctx context.Context) ([]string, bool) {
+	<-ctx.Done()
+	return []string{r.path}, true
+}
+
+func (stoppingRoots) RootOrigins(string) []string { return nil }
+
+// A pass the stop overtook while it read the roots starts no probe of what
+// it read.
+func TestStoppedPassStartsNoProbe(t *testing.T) {
+	t.Parallel()
+	a := filepath.Join(t.TempDir(), "a")
+	writeFile(t, filepath.Join(a, "Show", "S01E01.mkv"), "video")
+	store := openStore(t)
+	synctest.Test(t, func(t *testing.T) {
+		h := &hangingStat{path: a}
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: stoppingRoots{a}}, h.inject)
+		ctx, cancel := context.WithCancel(context.Background())
+		returned := make(chan error, 1)
+		go func() { returned <- w.Run(ctx) }()
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		if !returnedYet(t, returned) {
+			t.Fatal("Run did not return at its end")
+		}
+		if n := h.calls.Load(); n != 0 {
+			t.Errorf("%d probes of a root the stopped pass read, want none", n)
+		}
+	})
+}
+
 // TestWriteProbeLogsNameTheRoot pins that the write probe logs through a
 // logger naming its root by RootID and origin, never by path.
 func TestWriteProbeLogsNameTheRoot(t *testing.T) {

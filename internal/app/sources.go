@@ -200,9 +200,9 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 		if set == nil {
 			return nil, false
 		}
-		roots, complete := set.MediaRoots(ctx)
+		roots, unknown := set.MediaRoots(ctx)
 		if l.load() == set || ctx.Err() != nil {
-			return roots, complete
+			return roots, len(unknown) == 0
 		}
 	}
 }
@@ -539,6 +539,7 @@ func newSourcesLoop(w *sourcesWiring) *sourcesLoop {
 				return nil, err
 			}
 			if err := w.metrics.Register(ms.scan.Collectors()...); err != nil {
+				ms.live.load().Close()
 				return nil, err
 			}
 			if w.built != nil {

@@ -267,6 +267,9 @@ func TestRunJoinsFolderCheck(t *testing.T) {
 		if s := w.FolderState(t.Context(), show); s != mediawrite.FolderUnavailable {
 			t.Errorf("a check after Run answered %v, want unavailable", s)
 		}
+		if s := w.FolderState(t.Context(), "/outside/every/root"); s != mediawrite.FolderUnavailable {
+			t.Errorf("a check outside every root after Run answered %v, want unavailable", s)
+		}
 		if got := lstats.Load(); got != 1 {
 			t.Errorf("Lstats = %d, want only the one before Run ended: a check started after it", got)
 		}

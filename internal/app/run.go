@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -26,6 +27,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/settings"
@@ -233,9 +235,11 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, status: st, metrics: m,
 		live: live, built: cfg.Scanner, beforeApply: cfg.SourcesApply, retired: retired,
 	})
-	// A failure from here on returns before the drain could stop accts.
+	// A failure from here on returns before the drain could stop accts or
+	// close the sources.
 	defer func() {
 		if rerr != nil {
+			sources.closeSet()
 			rerr = errors.Join(rerr, accts.Run(canceled(ctx)))
 		}
 	}()
@@ -282,11 +286,47 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			{name: "accounts", run: accts.Run},
 		},
 		shutdownSettings: svc.Shutdown,
+		secrets:          func() []string { return configuredSecrets(svc.Snapshot(), p.registries) },
 		closeProviders:   p.providers.Close,
 		closeStore:       store.Close,
 		drainBudget:      drainBudget,
 		httpGrace:        httpGrace,
 	}, nil
+}
+
+// configuredSecrets lists every configured secret in snap's Active
+// settings: the auth section's, and the Secret values of every source and
+// provider entry by the schemas reg registers.
+func configuredSecrets(snap settings.Snapshot, reg settings.Registries) []string {
+	a, ok := snap.Active()
+	if !ok {
+		return nil
+	}
+	out := accounts.Secrets(a.Auth)
+	for i := range a.Sources {
+		c := &a.Sources[i]
+		if k := slices.IndexFunc(reg.Sources, func(k mediasource.AdapterKind) bool { return k.Type == c.Type }); k >= 0 {
+			out = appendSecrets(out, reg.Sources[k].Schema, c.Values)
+		}
+	}
+	for i := range a.Providers {
+		c := &a.Providers[i]
+		if k := slices.IndexFunc(reg.Providers, func(e provider.Entry) bool { return e.ID == c.ID }); k >= 0 {
+			out = appendSecrets(out, reg.Providers[k].Schema, c.Values)
+		}
+	}
+	return out
+}
+
+func appendSecrets(out []string, schema formschema.Schema, vals formschema.Values) []string {
+	for _, f := range schema.Fields {
+		if _, set := vals[f.Key]; f.Kind == formschema.Secret && set {
+			if v := vals.Secret(f.Key); v != "" {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }
 
 // bootSettings activates the loaded settings through svc.Boot, which may turn them

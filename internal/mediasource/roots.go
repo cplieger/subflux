@@ -62,41 +62,45 @@ func (c *rootCache) load() ([]string, bool) {
 	return slices.Clone(c.last), c.ok
 }
 
-// MediaRoots answers, deduped and sorted, each source's mapping targets, or
-// for an unmapped source its last successful folders, none once its probe
-// answers no Folders. An empty cache is filled once per Set on a context
-// no caller cancels, bounded by rootFoldersWait and ended by Close; each
-// caller waits for it at most until its own deadline. A closed Set starts
-// no fill; each later good probe declaring Folders refreshes the cache.
-// complete is false while an unmapped source's folders are unknown, its
-// fill failed, unfinished or never started, so a root missing from roots
-// may be one of them.
-func (s *Set) MediaRoots(ctx context.Context) (roots []string, complete bool) {
-	var out []string
-	var waits []*source
+// MediaRoots answers, deduped and sorted and as one instant's view after
+// its waits, each source's mapping targets, or for an unmapped one its last
+// good folders, none while its probe lists no Folders. A source with no
+// cache gets one fill per Set, bounded by rootFoldersWait, ended by Close
+// and never started once closed; each caller waits for it until its own
+// deadline. unknown lists, sorted, each source with no answer, an unmapped
+// one whose fill failed, did not finish or never started, so a root
+// missing from roots may be theirs; an empty answer is an answer.
+func (s *Set) MediaRoots(ctx context.Context) (roots []string, unknown []media.SourceID) {
 	var fills []chan struct{}
-	complete = true
 	for _, id := range s.ids {
 		src := s.byID[id]
-		if known, ok := src.known(); ok {
-			out = append(out, known...)
+		if src.known() {
 			continue
 		}
 		if fill := s.startRead(src, false); fill != nil {
-			waits, fills = append(waits, src), append(fills, fill)
-		} else {
-			complete = false
+			fills = append(fills, fill)
 		}
 	}
-	for i, src := range waits {
-		last, ok := waitRead(ctx, src, fills[i])
-		if ctx.Err() != nil {
-			return sortedSet(out), false
+	for _, fill := range fills {
+		select {
+		case <-fill:
+		case <-ctx.Done():
+		}
+	}
+	// lifeMu orders every publication of what served reads, so a source
+	// changing during the waits cannot pair with another's older answer.
+	s.lifeMu.Lock()
+	defer s.lifeMu.Unlock()
+	var out []string
+	for _, id := range s.ids {
+		last, ok := s.byID[id].served()
+		if !ok {
+			unknown = append(unknown, id)
 		}
 		out = append(out, last...)
-		complete = complete && ok
 	}
-	return sortedSet(out), complete
+	slices.Sort(unknown)
+	return sortedSet(out), unknown
 }
 
 // RootOrigins names, for the owner, what makes path a media root: each
@@ -123,21 +127,20 @@ func (s *Set) RootOrigins(path string) []string {
 	return out
 }
 
-// waitRead waits for src's read to end, at most until ctx ends, and
-// answers what src then serves.
-func waitRead(ctx context.Context, src *source, fill chan struct{}) ([]string, bool) {
-	select {
-	case <-fill:
-	case <-ctx.Done():
-		return nil, false
+// known reports whether served answers src with no read, marking an
+// unmapped src's folders asked for.
+func (src *source) known() bool {
+	if len(src.cfg.PathMappings) == 0 {
+		src.roots.ask()
 	}
-	return src.served()
+	_, ok := src.served()
+	return ok
 }
 
-// known is MediaRoots' answer for src with no read, false when src's
-// folders must be read: its mapping targets, or once asked for, none when
-// its probe lists no folders, else its cached folders.
-func (src *source) known() ([]string, bool) {
+// served is what MediaRoots holds for src with no read: its mapping
+// targets, which a Set never changes; none, known, once its probe lists no
+// folders; else its cached folders and whether it has any.
+func (src *source) served() ([]string, bool) {
 	if len(src.cfg.PathMappings) > 0 {
 		out := make([]string, 0, len(src.cfg.PathMappings))
 		for _, pm := range src.cfg.PathMappings {
@@ -145,19 +148,7 @@ func (src *source) known() ([]string, bool) {
 		}
 		return out, true
 	}
-	src.roots.ask()
 	if lostFolders(src) {
-		return nil, true
-	}
-	return src.roots.load()
-}
-
-// served is what MediaRoots holds for src's folders with no read: none,
-// known, for a mapped source, whose targets a Set never changes, or one
-// whose probe lists no folders, else its cached folders and whether it
-// has any.
-func (src *source) served() ([]string, bool) {
-	if len(src.cfg.PathMappings) > 0 || lostFolders(src) {
 		return nil, true
 	}
 	return src.roots.load()
@@ -180,7 +171,8 @@ func (s *Set) rootsMoved(src *source, before []string, beforeOK bool) {
 }
 
 // lostFolders reports that src has no mappings and its last good probe
-// lists no folders, so its folders are unknown.
+// lists no folders, so MediaRoots answers no roots for it and does not
+// report it unknown.
 func lostFolders(src *source) bool {
 	snap := src.probe.snapshot()
 	return len(src.cfg.PathMappings) == 0 && snap.Probed && !snap.Probe.Capabilities.Folders
@@ -342,13 +334,17 @@ func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 		case EntryChanged:
 			continue
 		case EntryRekeyed:
+			s.lifeMu.Lock()
 			src.hold(old)
+			s.lifeMu.Unlock()
 		case EntrySame, EntryCosmetic:
+			s.lifeMu.Lock()
 			if last, ok := old.roots.load(); ok {
 				src.roots.store(last)
 			}
 			src.tags.inherit(&old.tags)
 			src.probe.inherit(&old.probe)
+			s.lifeMu.Unlock()
 			s.notify(id)
 		}
 		// A probe published before the caches were installed found no

@@ -285,19 +285,31 @@ func TestSuperviseFirstCause(t *testing.T) {
 			<-release
 			return nil
 		}
+		const key = "k3y-of-another-entry"
+		sv.secrets = func() []string { return []string{key} }
 		sv.sinks = []component{blocker(j, "status"), {name: "job records", run: hung}, {
 			name:        "media writer",
 			run:         hung,
-			outstanding: func() []string { return []string{"/mnt/a", "/mnt/b"} },
+			outstanding: func() []string { return []string{"/mnt/a", "/mnt/" + key + "/b"} },
 		}}
 		done := superviseAsync(ctx, sv)
 		cancel()
-		const want = "app: sinks overran the drain budget: job records; media writer (on /mnt/a, /mnt/b)"
+		const want = "app: sinks overran the drain budget: job records; media writer (on /mnt/a, /mnt/[redacted]/b)"
 		if err := result(t, done); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("supervise = %v, want an overrun naming the held sinks alone, each with what it waits for", err)
 		}
 		if got, _ := rec.AttrValue("leaving the store open", "error"); rec.CountLevel(slog.LevelError, "leaving the store open") != 1 || !strings.Contains(got, want) {
 			t.Errorf("drain ERROR error = %q, want it to contain %q", got, want)
+		}
+		for _, r := range rec.Records() {
+			line := r.Message
+			r.Attrs(func(a slog.Attr) bool {
+				line += " " + a.String()
+				return true
+			})
+			if strings.Contains(line, key) {
+				t.Errorf("log line %q holds a configured secret", line)
+			}
 		}
 		if j.index("store closed") >= 0 {
 			t.Error("the store closed after an overrun")
