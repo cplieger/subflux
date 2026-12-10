@@ -21,7 +21,7 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 		return errtext.Errorf("statedb: backup: %w", err)
 	}
 	if err := s.db.Backup(ctx, path); err != nil {
-		return errtext.Errorf("statedb: backup: %w", err)
+		return errtext.Errorf("statedb: backup: %w", storeError(err))
 	}
 	return nil
 }

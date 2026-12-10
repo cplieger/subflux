@@ -77,7 +77,7 @@ func (s *Store) NextWork(ctx context.Context, limit int) ([]Work, error) {
 	}
 	now := s.now().UnixNano()
 	var out []Work
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.view(ctx, func(r *bolttable.ReadTx) error {
 		out = make([]Work, 0, min(limit, 64))
 		return s.t.workOrder.Scan(r, bolttable.Range{}, func(_ []byte, id InstanceID, proj []byte) (bool, error) {
 			p, err := parseWorkProjection(proj)
@@ -157,7 +157,7 @@ func (s *Store) signalWork() {
 // wakeForStoredWork signals WorkReady when rows survived the last run.
 func (s *Store) wakeForStoredWork() error {
 	queued := false
-	err := s.db.View(context.Background(), func(r *bolttable.ReadTx) error {
+	err := s.view(context.Background(), func(r *bolttable.ReadTx) error {
 		return s.t.work.Scan(r, bolttable.Range{}, func(InstanceID, *workRow) (bool, error) {
 			queued = true
 			return false, nil
@@ -189,7 +189,7 @@ func appendWorkProjection(dst []byte, v *workRow) []byte {
 
 func parseWorkProjection(b []byte) (workProjection, error) {
 	if len(b) != workProjectionLen {
-		return workProjection{}, errtext.Errorf("%w: work projection of %d bytes", ErrCorrupt, len(b))
+		return workProjection{}, errtext.Errorf("%w: work projection of %d bytes", errCorrupt, len(b))
 	}
 	return workProjection{
 		cause:     WorkCause(b[0]),

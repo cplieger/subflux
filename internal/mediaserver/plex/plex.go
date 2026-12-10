@@ -63,7 +63,7 @@ func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	}
 	c, err := plexapi.New(raw, plexapi.Token(cfg.Values.Secret("token")), plexapi.WithLogger(log))
 	if err != nil {
-		return nil, err
+		return nil, plexError(err)
 	}
 	life, cancel := context.WithCancel(context.Background())
 	return &adapter{
@@ -128,7 +128,7 @@ func (a *adapter) enter() bool {
 func (a *adapter) Ping(ctx context.Context) error {
 	_, err := run(ctx, a, func(ctx context.Context) (struct{}, error) {
 		_, err := a.c.Identity(ctx)
-		return struct{}{}, err
+		return struct{}{}, plexError(err)
 	})
 	return err
 }
@@ -140,7 +140,7 @@ func (a *adapter) Refresh(ctx context.Context, serverPath string) error {
 	_, err := run(ctx, a, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, a.holders(ctx, serverPath, func(key string, _ *plexapi.Part) (bool, error) {
 			if err := a.c.RefreshMetadata(ctx, plexapi.RatingKey(key)); err != nil {
-				return false, errtext.Errorf("refreshing item %s: %w", errtext.Numeric(key), err)
+				return false, errtext.Errorf("refreshing item %s: %w", errtext.Numeric(key), plexError(err))
 			}
 			return false, nil
 		})

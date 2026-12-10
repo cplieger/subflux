@@ -24,7 +24,7 @@ var errNoProvider = errtext.New("statedb: a credential-disable record names no p
 func (s *Store) CredentialDisable(ctx context.Context, provider string) (CredentialDisable, bool, error) {
 	var d CredentialDisable
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.view(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.credentials.Get(r, provider)
 		if ok {
 			d, found = CredentialDisable{Provider: provider, Fingerprint: row.Fingerprint, Reason: row.Reason, At: row.At}, true

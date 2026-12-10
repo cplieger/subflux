@@ -41,6 +41,7 @@ var importRules = []importRule{
 	sysRule(modulePath),
 	{imported: "go.etcd.io/bbolt/...", allowed: []string{"go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/..."}, everyPackage: true},
 	{imported: "github.com/cplieger/bolttable/...", allowed: []string{modulePath + "/internal/statedb/..."}},
+	{imported: "github.com/cplieger/plexapi/...", allowed: []string{modulePath + "/internal/mediaserver/plex/..."}},
 	arrapiRule(modulePath),
 	scheduleRule(modulePath),
 	langtagRule(modulePath),

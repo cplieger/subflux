@@ -85,7 +85,7 @@ func (s *Store) Inspect(ctx context.Context, o InspectOptions) (Inspection, erro
 
 func (s *Store) inspectStats(ctx context.Context, in *Inspection) error {
 	// config_rev is read before Stats, so ConfigRev never exceeds Rev.
-	if err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	if err := s.view(ctx, func(r *bolttable.ReadTx) error {
 		act, _, err := s.t.activation.Get(r, constKey{})
 		in.ConfigRev = act.ConfigRev
 		return err
@@ -94,7 +94,7 @@ func (s *Store) inspectStats(ctx context.Context, in *Inspection) error {
 	}
 	st, err := s.db.Stats(ctx)
 	if err != nil {
-		return err
+		return storeError(err)
 	}
 	in.Epoch = s.db.Epoch()
 	in.Rev, in.OldestRetained, in.Commits = st.Rev, st.Oldest, st.Commits
@@ -123,7 +123,7 @@ func (s *Store) verify(ctx context.Context, repair bool) ([]Mismatch, error) {
 	}
 	rep, err := s.db.Verify(ctx, repair)
 	if err != nil {
-		return nil, err
+		return nil, storeError(err)
 	}
 	out := make([]Mismatch, 0, len(rep.Mismatches)+2)
 	for _, m := range rep.Mismatches {
@@ -199,7 +199,7 @@ func applyFixes[K, V any](tx *bolttable.Tx, tb *bolttable.Table[K, V], fixes []r
 // still wrong inside one write: a writer may have committed since the View.
 func (s *Store) verifyDerived(ctx context.Context, repair bool, drift func(*bolttable.ReadTx) (func(*bolttable.Tx) error, Mismatch, error)) (Mismatch, error) {
 	var m Mismatch
-	if err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	if err := s.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		_, m, err = drift(r)
 		return err
 	}); err != nil {

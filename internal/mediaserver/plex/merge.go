@@ -31,7 +31,7 @@ func (a *adapter) merge(ctx context.Context) error {
 		top := hw[s.key]
 		for it, err := range a.c.UpdatedSince(ctx, s.key, s.metadataType, hw[s.key], pageSize, nil) {
 			if err != nil {
-				return errtext.Errorf("plex: reading section %s's items updated since %d: %w", errtext.Numeric(string(s.key)), hw[s.key], err)
+				return errtext.Errorf("plex: reading section %s's items updated since %d: %w", errtext.Numeric(string(s.key)), hw[s.key], plexError(err))
 			}
 			items = append(items, it)
 			top = max(top, it.UpdatedAt)

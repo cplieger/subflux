@@ -54,7 +54,7 @@ func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, l
 		return nil, "", err
 	}
 	p := newPage[Download](&l, limit)
-	err = s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err = s.view(ctx, func(r *bolttable.ReadTx) error {
 		if scope.kind == wholeLog {
 			return s.logPage(r, last, p)
 		}
@@ -88,7 +88,7 @@ func (s *Store) scopedPage(r *bolttable.ReadTx, scope HistoryScope, last []byte,
 			return false, err
 		}
 		if !found {
-			return false, errtext.Errorf("%w: a history entry names download %d, which is gone", ErrCorrupt, seq)
+			return false, errtext.Errorf("%w: a history entry names download %d, which is gone", errCorrupt, seq)
 		}
 		p.add(v.download(), ikey)
 		return true, nil

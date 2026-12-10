@@ -27,7 +27,7 @@ type runner func(context.Context, func(*bolttable.Tx) error) error
 // write is the one path every store write takes: run is s.db.Update or
 // s.db.Batch, op names the operation in the commit-failure log.
 func (s *Store) write(ctx context.Context, op string, run runner, fn func(*bolttable.Tx) error) error {
-	err := run(context.WithValue(ctx, callKey{}, &callToken{}), fn)
+	err := storeError(run(context.WithValue(ctx, callKey{}, &callToken{}), fn))
 	s.health.Record(healthClass, err)
 	if errors.Is(err, bolttable.ErrCommit) {
 		slog.Error("statedb: write did not commit", "op", op, "cause", commitCause(err), "error", errtext.Line(err))

@@ -76,7 +76,7 @@ type keyReader struct {
 
 func (r *keyReader) fail(what string) {
 	if r.err == nil {
-		r.err = errtext.Errorf("%w: key %s", ErrCorrupt, errtext.Own(what))
+		r.err = errtext.Errorf("%w: key %s", errCorrupt, errtext.Own(what))
 	}
 	r.b = nil
 }

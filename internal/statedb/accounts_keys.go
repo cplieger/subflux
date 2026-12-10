@@ -65,7 +65,7 @@ func (r authReader) keysOf(userID int64) ([]access.Key, error) {
 			return nil, err
 		}
 		if !ok {
-			return nil, errtext.Errorf("%w: key_user names key %d, which is not stored", ErrCorrupt, id)
+			return nil, errtext.Errorf("%w: key_user names key %d, which is not stored", errCorrupt, id)
 		}
 		out = append(out, *k)
 	}

@@ -16,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/go/ssrf/v2"
-	"github.com/cplieger/plexapi/v3"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -41,10 +40,19 @@ func decodeErr(t *testing.T, body string, into any) error {
 	return err
 }
 
-// errNamed is a library sentinel given words by Name.
+// errNamed is a library sentinel namedWords gives words.
 var errNamed = errors.New("MARKER: a library's sentinel")
 
-func init() { errtext.Name("the named thing failed", errNamed) }
+// namedWords is a library's words, as its package gives them to Wrap.
+func namedWords(err error) (string, bool) {
+	if !errors.Is(err, errNamed) {
+		return "", false
+	}
+	if e, ok := errors.AsType[syscall.Errno](err); ok {
+		return "the named thing failed: " + e.Error(), true
+	}
+	return "the named thing failed", true
+}
 
 // namedErrno is a library error matching errNamed and wrapping an errno, as
 // bolttable's commit error wraps bbolt's.
@@ -82,9 +90,6 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an untyped error":           {marker, "*errors.errorString"},
 		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*fmt.wrapError"},
 		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
-		"a plex status":              {&plexapi.StatusError{Code: 503, Status: "503 MARKER", Method: "GET", Path: "/MARKER"}, "HTTP 503"},
-		"a plex cap":                 {&plexapi.ResponseTooLargeError{Path: "/MARKER", Limit: 2048}, "the answer is over its 2048-byte limit"},
-		"a plex not found":           {fmt.Errorf("MARKER: %w", plexapi.ErrNotFound), "not found"},
 		"a cancel":                   {fmt.Errorf("MARKER: %w", context.Canceled), "canceled"},
 		"a deadline":                 {fmt.Errorf("MARKER: %w", context.DeadlineExceeded), "deadline exceeded"},
 		"a path error":               {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}, "open: no such file or directory"},
@@ -108,8 +113,11 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
 		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; *errors.errorString; open: no such file or directory"},
 		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
-		"a named sentinel":           {fmt.Errorf("MARKER: %w", errNamed), "the named thing failed"},
-		"a named sentinel and errno": {fmt.Errorf("MARKER: %w", namedErrno{syscall.ENOSPC}), "the named thing failed: no space left on device"},
+		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "*fmt.wrapError"},
+		"a wrapped sentinel":         {errtext.Wrap(fmt.Errorf("MARKER: %w", errNamed), namedWords), "the named thing failed"},
+		"a wrapped errno":            {errtext.Wrap(namedErrno{syscall.ENOSPC}, namedWords), "the named thing failed: no space left on device"},
+		"a wrapped two-%w wrap":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.EIO), namedWords), "the named thing failed; input/output error"},
+		"a wrap under a wrap":        {fmt.Errorf("MARKER: %w", errtext.Wrap(errNamed, namedWords)), "the named thing failed"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -117,6 +125,23 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 				t.Errorf("Line = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestWrapKeepsTheError(t *testing.T) {
+	if errtext.Wrap(nil, namedWords) != nil {
+		t.Error("Wrap(nil) is not nil")
+	}
+	if other := errors.New("MARKER"); errtext.Wrap(other, namedWords) != other { //nolint:errorlint // Wrap returns it as it is
+		t.Error("Wrap of an error namedWords does not name is not that error")
+	}
+	inner := fmt.Errorf("MARKER: %w", namedErrno{syscall.ENOSPC})
+	err := errtext.Wrap(inner, namedWords)
+	if err.Error() != inner.Error() || !errors.Is(err, errNamed) || !errors.Is(err, syscall.ENOSPC) {
+		t.Errorf("Wrap = %q, want %q matching errNamed and ENOSPC", err, inner)
+	}
+	if _, ok := errors.AsType[errtext.Sentence](err); ok {
+		t.Error("Wrap is a Sentence")
 	}
 }
 
