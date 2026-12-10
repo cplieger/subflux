@@ -48,39 +48,39 @@ func TestServerErrorText(t *testing.T) {
 		{name: "no match", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseNoMatch}), want: "none of subflux's folders match a library on living-room; set path_mappings"},
 		{
 			name: "ambiguous folders",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []string{"/x/Movies", "/y/Movies"}, Local: []string{"/a/Movies"}}),
-			want: "two of living-room's library folders, /x/Movies and /y/Movies, match subflux's folder /a/Movies; set path_mappings for this server",
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []int{1, 3}, Local: []string{"/a/Movies"}}),
+			want: "two of living-room's library folders, numbers 1 and 3 in its list, match subflux's folder /a/Movies; set path_mappings for this server",
 		},
 		{
 			name: "ambiguous three folders",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []string{"/x/M", "/y/M", "/z/M"}, Local: []string{"/a/M"}}),
-			want: "three of living-room's library folders, /x/M, /y/M and /z/M, match subflux's folder /a/M; set path_mappings for this server",
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []int{2, 4, 5}, Local: []string{"/a/M"}}),
+			want: "three of living-room's library folders, numbers 2, 4 and 5 in its list, match subflux's folder /a/M; set path_mappings for this server",
 		},
 		{
 			name: "ambiguous units",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []string{"/data/Movies"}, Local: []string{"/a/Movies", "/b/Movies"}}),
-			want: "subflux's folders /a/Movies and /b/Movies both match living-room's /data/Movies; set path_mappings for this server",
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []int{2}, Local: []string{"/a/Movies", "/b/Movies"}}),
+			want: "subflux's folders /a/Movies and /b/Movies both match living-room's library folder number 2 in its list; set path_mappings for this server",
 		},
 		{
 			name: "ambiguous three units",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []string{"/d/M"}, Local: []string{"/a/M", "/b/M", "/c/M"}}),
-			want: "subflux's folders /a/M, /b/M and /c/M all match living-room's /d/M; set path_mappings for this server",
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []int{7}, Local: []string{"/a/M", "/b/M", "/c/M"}}),
+			want: "subflux's folders /a/M, /b/M and /c/M all match living-room's library folder number 7 in its list; set path_mappings for this server",
 		},
 		{
 			name: "uncertain",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []string{"/srv/Archive", "/srv/Old"}}),
-			want: "living-room has library folders subflux can't match to its own (/srv/Archive, /srv/Old); set path_mappings for this server",
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{3, 4}}),
+			want: "living-room has library folders subflux can't match to its own (numbers 3 and 4 in its list); set path_mappings for this server",
 		},
 		{
 			name: "uncertain with an empty root",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []string{"/data/TV"}, Local: []string{"/b"}}),
-			want: "living-room has library folders subflux can't match to its own (/data/TV); set path_mappings for this server; " +
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{2}, Local: []string{"/b"}}),
+			want: "living-room has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server; " +
 				"subflux's folder /b holds no folders; if it is a mount that is offline, it clears once the mount is back",
 		},
 		{
 			name: "uncertain with empty roots",
-			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []string{"/data/TV"}, Local: []string{"/b", "/c"}}),
-			want: "living-room has library folders subflux can't match to its own (/data/TV); set path_mappings for this server; " +
+			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{2}, Local: []string{"/b", "/c"}}),
+			want: "living-room has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server; " +
 				"subflux's folders /b and /c hold no folders; if one is a mount that is offline, it clears once the mount is back",
 		},
 		{name: "roots unknown", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseRootsUnknown}), want: "subflux doesn't know its own folders yet"},

@@ -112,7 +112,7 @@ func (h *harness) Serve(t testing.TB, c servertest.Case) (mediaserver.Config, *s
 	h.f.serveEvery(t, "sections/"+sections)
 	srv := httptest.NewServer(h.f)
 	t.Cleanup(srv.Close)
-	lib := &servertest.Library{Videos: videos}
+	lib := &servertest.Library{Videos: videos, Dirs: []string{localMedia + "/movies/Kids"}}
 	for _, root := range []string{"movies", "tv", "x/Movies", "y/Movies"} {
 		lib.Roots = append(lib.Roots, localMedia+"/"+root)
 	}

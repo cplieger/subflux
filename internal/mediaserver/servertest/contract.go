@@ -78,7 +78,7 @@ func runCase(t *testing.T, h Harness, i int) {
 	}
 	kind := h.Kind()
 	cfg.ID, cfg.Type = contractID, kind.Type
-	set := contractSet(t, kind, &cfg, lib.Roots)
+	set := contractSet(t, kind, &cfg, lib)
 	for j := range lib.Videos {
 		var other string
 		if c.part {
@@ -243,14 +243,15 @@ func mustParse(t *testing.T, raw string) language.Tag {
 	return tag
 }
 
-func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Config, roots []string) *mediaserver.Set {
+func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Config, lib *Library) *mediaserver.Set {
 	t.Helper()
 	alerts, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatalf("status.New = %v", err)
 	}
-	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
-	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, read, mediaserver.OSDir, nil)
+	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(lib.Roots), nil }
+	dir := Tree(slices.Concat(lib.Roots, lib.Dirs)...)
+	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, read, dir, nil)
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)
 	}

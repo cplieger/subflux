@@ -28,9 +28,11 @@ const (
 
 // Library is what a harness's server holds for one case, in subflux's
 // terms: subflux's roots, each pairing by name with one of the server's
-// library folders, and the case's videos in the case's order.
+// library folders, the directories inside them that a library nested in
+// another's folder is, and the case's videos in the case's order.
 type Library struct {
 	Roots  []string
+	Dirs   []string
 	Videos []Video
 }
 

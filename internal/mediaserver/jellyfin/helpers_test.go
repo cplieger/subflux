@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/jellyapi"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediaserver/servertest"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -198,7 +199,7 @@ func inProcess(t testing.TB, f *fakeJellyfin) *adapter {
 const serverID = "living-room"
 
 // setOver is an active server Set holding a under serverID, over
-// subflux's roots.
+// subflux's roots and the directory the nested Kids library is.
 func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
@@ -207,7 +208,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 	}
 	kind := mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: serverID, Type: "jellyfin"}}, mediasource.Deps{}, st, read, mediaserver.OSDir, nil)
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: serverID, Type: "jellyfin"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids")...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -127,8 +127,16 @@ func newStore(t testing.TB) *status.Store {
 }
 
 func cfg(id, url string, maps ...mediasource.PathMapping) mediaserver.Config {
+	return cfgToken(id, url, "", maps...)
+}
+
+// cfgToken is cfg with token as its Secret value.
+func cfgToken(id, url, token string, maps ...mediasource.PathMapping) mediaserver.Config {
 	vals, errs := fakeSchema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		{Kind: yaml.ScalarNode, Value: "url"}, {Kind: yaml.ScalarNode, Value: url},
+		{Kind: yaml.ScalarNode, Value: "url"},
+		{Kind: yaml.ScalarNode, Value: url},
+		{Kind: yaml.ScalarNode, Value: "token"},
+		{Kind: yaml.ScalarNode, Value: token},
 	}})
 	if len(errs) > 0 {
 		panic(errs)

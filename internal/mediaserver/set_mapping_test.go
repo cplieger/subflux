@@ -75,11 +75,11 @@ func TestPingServerReport(t *testing.T) {
 		},
 		{
 			name: "ambiguous", roots: []string{"/l/a/Movies", "/l/b/Movies"}, libs: []string{"/s/x/Movies", "/s/y/Movies"}, cause: mediaserver.CauseAmbiguous,
-			text: "media server plex: connection test failed: two of plex's library folders, /s/x/Movies and /s/y/Movies, match subflux's folder /l/a/Movies; set path_mappings for this server",
+			text: "media server plex: connection test failed: two of plex's library folders, numbers 1 and 2 in its list, match subflux's folder /l/a/Movies; set path_mappings for this server",
 		},
 		{
 			name: "uncertain", roots: []string{"/incoming/Movies"}, libs: []string{"/srv/Archive", "/srv/Movies"}, cause: mediaserver.CauseUncertain,
-			text: "media server plex: connection test failed: plex has library folders subflux can't match to its own (/srv/Archive); set path_mappings for this server",
+			text: "media server plex: connection test failed: plex has library folders subflux can't match to its own (number 1 in its list); set path_mappings for this server",
 		},
 		{
 			name: "no roots", libs: []string{"/data/movies"},
@@ -90,6 +90,24 @@ func TestPingServerReport(t *testing.T) {
 			maps:      []mediasource.PathMapping{{From: "/data/movies", To: "/m/movies"}},
 			text:      "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked.",
 			refreshed: map[string]string{"/m/movies/F/F.mkv": "/data/movies/F/F.mkv"},
+		},
+		{
+			name: "configured inside a broad root", roots: []string{"/media"}, libs: []string{"/srv/Films"},
+			maps:      []mediasource.PathMapping{{From: "/srv/Films", To: "/media/Films"}},
+			text:      "Connected. subflux's /media/Films is plex's /srv/Films. Only part of these folders matches a library on plex: /media.",
+			refreshed: map[string]string{"/media/Films/F/F.mkv": "/srv/Films/F/F.mkv", "/media/Other/F.mkv": ""},
+		},
+		{
+			name: "configured subtree a library holds only through the mapping", roots: []string{"/media"}, libs: []string{"/media/Films"},
+			maps:  []mediasource.PathMapping{{From: "/elsewhere", To: "/media/Films"}},
+			cause: mediaserver.CauseNoMatch,
+			text:  "media server plex: connection test failed: none of subflux's folders match a library on plex; set path_mappings",
+		},
+		{
+			name: "configured range no library holds", roots: []string{"/media"}, libs: []string{"/media/TV"},
+			maps:      []mediasource.PathMapping{{From: "/srv/Films", To: "/media/Films"}},
+			text:      "Connected. subflux's /media is plex's /media. Only part of these folders matches a library on plex: /media. These folders match no library on plex: /media/Films. Set path_mappings if the server holds them.",
+			refreshed: map[string]string{"/media/TV/S/S01E01.mkv": "/media/TV/S/S01E01.mkv", "/media/Films/F/F.mkv": ""},
 		},
 		{
 			name: "configured", roots: []string{"/m/movies", "/m/other"}, libs: []string{"/data/movies"},
@@ -219,7 +237,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	f := &fake{}
 	f.setLibs("/data/Movies", "/data/TV")
 	s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
-	empty := "media server plex can't be used: plex has library folders subflux can't match to its own (/data/TV); set path_mappings for this server; " +
+	empty := "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server; " +
 		"subflux's folder " + b + " holds no folders; if it is a mount that is offline, it clears once the mount is back"
 
 	if err := s.Refresh(t.Context(), "plex", video); serverErr(t, err).Cause != mediaserver.CauseUncertain {

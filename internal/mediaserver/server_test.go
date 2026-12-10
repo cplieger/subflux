@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -96,6 +97,22 @@ func realKinds() []realKind {
 // jfLib is the placeholder id of the recorded Jellyfin library n.
 func jfLib(n int) string { return fmt.Sprintf("%032x", 0x100+n) }
 
+// probeDir is subflux's local tree in the recorded layout, where the Kids
+// library the server nests in movies is a directory too; any other path is
+// read from disk.
+type probeDir struct{ kids string }
+
+func newProbeDir(t testing.TB) probeDir { return probeDir{kids: t.TempDir()} }
+
+func (d probeDir) ReadDir(name string) ([]fs.DirEntry, error) { return mediaserver.OSDir.ReadDir(name) }
+
+func (d probeDir) Stat(name string) (fs.FileInfo, error) {
+	if name == localMedia+"/movies/Kids" {
+		name = d.kids
+	}
+	return mediaserver.OSDir.Stat(name)
+}
+
 // probeRoots are the roots Sonarr and Radarr report for the recorded layout.
 func probeRoots(extra ...string) []string {
 	return append([]string{localMedia + "/movies", localMedia + "/tv", localMedia + "/x/Movies", localMedia + "/y/Movies"}, extra...)
@@ -137,7 +154,7 @@ func TestDeriveProbeLayout(t *testing.T) {
 				t.Run(c.name, func(t *testing.T) {
 					f := newFakeServer(t, k)
 					f.serveRoute(foldersRoute(k), load(t, c.folders))
-					r := newRig(t, f, probeRoots(c.extra...), mediaserver.OSDir)
+					r := newRig(t, f, probeRoots(c.extra...), newProbeDir(t))
 					for _, file := range files {
 						rel := strings.TrimPrefix(file, k.prefix+"/")
 						folder := libFolder(rel)
@@ -160,7 +177,7 @@ func TestDeriveProbeLayout(t *testing.T) {
 					r := newRig(t, f, probeRoots(localMedia+"/mixed"), mediaserver.OSDir)
 					err := r.set.Refresh(t.Context(), serverID, localMedia+"/movies/Probe Movie (2020)/Probe Movie (2020).mkv")
 					wantCause(t, err, mediaserver.CauseUncertain,
-						"media server living-room: refresh failed: living-room has library folders subflux can't match to its own (/media/photos); set path_mappings for this server")
+						"media server living-room: refresh failed: living-room has library folders subflux can't match to its own (number 1 in its list); set path_mappings for this server")
 					f.wantAsked(t, "folders")
 				})
 			}
@@ -170,9 +187,8 @@ func TestDeriveProbeLayout(t *testing.T) {
 				f.serveRoute(foldersRoute(k), load(t, k.folders))
 				r := newRig(t, f, []string{root}, mediaserver.OSDir)
 				err := r.set.Refresh(t.Context(), serverID, root+strings.TrimPrefix(files[0], k.prefix))
-				wantCause(t, err, mediaserver.CauseUncertain, fmt.Sprintf(
-					"media server living-room: refresh failed: living-room has library folders subflux can't match to its own (%[1]s/x/Movies, %[1]s/y/Movies); set path_mappings for this server", k.prefix,
-				))
+				wantCause(t, err, mediaserver.CauseUncertain,
+					"media server living-room: refresh failed: living-room has library folders subflux can't match to its own (numbers 2 and 3 in its list); set path_mappings for this server")
 				f.wantAsked(t, "folders")
 			})
 			t.Run("two rounds", func(t *testing.T) {
@@ -201,7 +217,7 @@ func TestDeriveProbeLayout(t *testing.T) {
 				r := newRig(t, f, []string{"/a/Movies", "/b/Movies", c}, mediaserver.OSDir)
 				err := r.set.Refresh(t.Context(), serverID, c+"/Movies/Film/Film.mkv")
 				wantCause(t, err, mediaserver.CauseAmbiguous,
-					"media server living-room: refresh failed: subflux's folders /a/Movies, /b/Movies and "+c+"/Movies all match living-room's /data/Movies; set path_mappings for this server")
+					"media server living-room: refresh failed: subflux's folders /a/Movies, /b/Movies and "+c+"/Movies all match living-room's library folder number 1 in its list; set path_mappings for this server")
 				f.wantAsked(t, "folders")
 			})
 		})
@@ -218,7 +234,7 @@ func TestDeriveAmbiguous(t *testing.T) {
 			f.serveRoute(foldersRoute(k), load(t, k.folders))
 			r := newRig(t, f, []string{localMedia + "/movies", localMedia + "/tv", "/local/a/Movies", "/local/b/Movies"}, mediaserver.OSDir)
 			const local = "/local/a/Movies/Shared Film (2019)/Shared Film (2019).mkv"
-			reason := fmt.Sprintf("two of living-room's library folders, %[1]s/x/Movies and %[1]s/y/Movies, match subflux's folder /local/a/Movies; set path_mappings for this server", k.prefix)
+			const reason = "two of living-room's library folders, numbers 2 and 3 in its list, match subflux's folder /local/a/Movies; set path_mappings for this server"
 			wantCause(t, r.set.Refresh(t.Context(), serverID, local), mediaserver.CauseAmbiguous, "media server living-room: refresh failed: "+reason)
 			f.wantAsked(t, "folders")
 			if got := r.labels(t, local); got.Err != "media server living-room: labels failed: "+reason {
@@ -260,7 +276,7 @@ func TestDeriveUncertainWrongTarget(t *testing.T) {
 				f.serveRoute("PUT /library/metadata/3/refresh", load(t, "plex/testdata/refresh/refresh-held.json"))
 			}
 			r := newRig(t, f, []string{"/incoming/Movies"}, mediaserver.OSDir)
-			const reason = "living-room has library folders subflux can't match to its own (/srv/Archive); set path_mappings for this server"
+			const reason = "living-room has library folders subflux can't match to its own (number 1 in its list); set path_mappings for this server"
 			wantCause(t, r.set.Refresh(t.Context(), serverID, local), mediaserver.CauseUncertain, "media server living-room: refresh failed: "+reason)
 			f.wantAsked(t, "folders")
 			if got := r.labels(t, local); got.Err != "media server living-room: labels failed: "+reason {
@@ -305,7 +321,7 @@ func TestOwnersIdenticalAndNested(t *testing.T) {
 				k := realKinds()[0]
 				f := newFakeServer(t, k)
 				f.serveRoute(foldersRoute(k), load(t, "plex/testdata/sections/sections-owners.json"))
-				r := newRig(t, f, mode.roots, mediaserver.OSDir, mode.maps...)
+				r := newRig(t, f, mode.roots, newProbeDir(t), mode.maps...)
 
 				// Sections 1 and 5 over one folder each list their own item.
 				a, b := load(t, "plex/testdata/search/shared-folder-a.json"), load(t, "plex/testdata/search/shared-folder-b.json")
@@ -352,7 +368,7 @@ func TestOwnersIdenticalAndNested(t *testing.T) {
 				k := realKinds()[1]
 				f := newFakeServer(t, k)
 				f.serveRoute(foldersRoute(k), load(t, "jellyfin/testdata/answers/virtual-folders-owners.json"))
-				r := newRig(t, f, mode.roots, mediaserver.OSDir, mode.maps...)
+				r := newRig(t, f, mode.roots, newProbeDir(t), mode.maps...)
 				for _, c := range []struct {
 					local, target string
 					libs          []string // the owners, deepest first
@@ -372,6 +388,48 @@ func TestOwnersIdenticalAndNested(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestEchoedCredentialInFolder: a server echoing its credential in a valid
+// library folder no pair accounts for gets the uncertain error, whose text,
+// log line and alert name the folder by its number alone, and a passing
+// connection test's report redacts it from a paired folder.
+func TestEchoedCredentialInFolder(t *testing.T) {
+	const local = localMedia + "/movies/Probe Movie (2020)/Probe Movie (2020).mkv"
+	echoed := "/srv/" + sentinel + "/movies"
+	for _, k := range realKinds() {
+		t.Run(k.name, func(t *testing.T) {
+			f := newFakeServer(t, k)
+			f.serveRoute(foldersRoute(k), k.moved(t, k.folders, map[string][]string{
+				k.lib["movies"]: {k.prefix + "/movies"}, k.lib["x/Movies"]: {"/srv/" + sentinel + "/Archive"},
+			}))
+			r := newRig(t, f, []string{localMedia + "/movies"}, mediaserver.OSDir)
+			// The server lists movies first and x/Movies second.
+			const reason = "living-room has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server"
+			wantCause(t, r.set.Refresh(t.Context(), serverID, local), mediaserver.CauseUncertain, "media server living-room: refresh failed: "+reason)
+			if got := r.labels(t, local); got.Err != "media server living-room: labels failed: "+reason {
+				t.Errorf("Labels answered %+v, want the uncertain mapping", got)
+			}
+			if err := r.set.Ping(t.Context(), serverID); err == nil {
+				t.Error("Ping passed an uncertain mapping")
+			}
+			if text, ok := alert(r.st, serverID); !ok || text != "media server living-room can't be used: "+reason {
+				t.Errorf("alert %q raised %v, want the uncertain mapping by number", text, ok)
+			}
+			_, err := mediaserver.PingServer(t.Context(), r.kinds, r.deps, r.cfg, r.roots.read, mediaserver.OSDir)
+			wantCause(t, err, mediaserver.CauseUncertain, "media server living-room: connection test failed: "+reason)
+
+			f.serveRoute(foldersRoute(k), k.moved(t, k.folders, map[string][]string{k.lib["movies"]: {echoed}}))
+			rep, err := mediaserver.PingServer(t.Context(), r.kinds, r.deps, r.cfg, r.roots.read, mediaserver.OSDir)
+			want := "Connected. subflux's " + localMedia + "/movies is living-room's /srv/[redacted]/movies."
+			if err != nil || rep.Text() != want {
+				t.Errorf("PingServer = %q, %v; want %q", rep.Text(), err, want)
+			}
+			if lines := r.logs.lines(); slices.ContainsFunc(lines, named) {
+				t.Errorf("logs %q carry the credential or a server type", lines)
+			}
+		})
+	}
 }
 
 // TestFoldersRefuseNonPOSIX: a library folder that is no clean absolute

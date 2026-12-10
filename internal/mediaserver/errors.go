@@ -3,6 +3,7 @@ package mediaserver
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -46,9 +47,10 @@ type ServerError struct {
 	// Name is the name a CauseNotFound search last asked for, taken from
 	// subflux's own path; "" when no name could be searched.
 	Name string
-	// Folders are the server's library folders an ambiguous or uncertain
-	// mapping names.
-	Folders []string
+	// Folders are the numbers, counted from 1 in the order the server listed
+	// them, of the library folders an ambiguous or uncertain mapping names:
+	// a reported path is the server's text, so no error carries one.
+	Folders []int
 	// Local are subflux's own folders the text names: an ambiguous unit, or
 	// the units tied for one folder; the roots an uncertain mapping found
 	// empty; the root a CauseRootsUnknown could not read.
@@ -155,21 +157,21 @@ func (e *ServerError) reason() errtext.Said {
 func (e *ServerError) ambiguous() errtext.Said {
 	if len(e.Folders) > 1 {
 		return errtext.Say("%s of %s's library folders, %s, match subflux's folder %s; set path_mappings for this server",
-			errtext.Own(count(len(e.Folders))), errtext.Own(e.Server), errtext.Own(and(e.Folders)), errtext.Own(first(e.Local)))
+			errtext.Own(count(len(e.Folders))), errtext.Own(e.Server), errtext.Own(listed(e.Folders)), errtext.Own(first(e.Local)))
 	}
 	every := "both"
 	if len(e.Local) > 2 {
 		every = "all"
 	}
-	return errtext.Say("subflux's folders %s %s match %s's %s; set path_mappings for this server",
-		errtext.Own(and(e.Local)), errtext.Own(every), errtext.Own(e.Server), errtext.Own(first(e.Folders)))
+	return errtext.Say("subflux's folders %s %s match %s's library folder %s; set path_mappings for this server",
+		errtext.Own(and(e.Local)), errtext.Own(every), errtext.Own(e.Server), errtext.Own(listed(e.Folders)))
 }
 
 // uncertain words server folders no pair accounts for, adding the roots
 // that held no folder, since an offline mount reads as an empty folder.
 func (e *ServerError) uncertain() errtext.Said {
 	said := errtext.Say("%s has library folders subflux can't match to its own (%s); set path_mappings for this server",
-		errtext.Own(e.Server), errtext.Own(strings.Join(e.Folders, ", ")))
+		errtext.Own(e.Server), errtext.Own(listed(e.Folders)))
 	switch {
 	case len(e.Local) == 1:
 		return errtext.Say("%s; subflux's folder %s holds no folders; if it is a mount that is offline, it clears once the mount is back", said, errtext.Own(e.Local[0]))
@@ -177,6 +179,19 @@ func (e *ServerError) uncertain() errtext.Said {
 		return errtext.Say("%s; subflux's folders %s hold no folders; if one is a mount that is offline, it clears once the mount is back", said, errtext.Own(and(e.Local)))
 	}
 	return said
+}
+
+// listed names folder numbers as "number 2 in its list" or "numbers 1
+// and 3 in its list".
+func listed(nums []int) string {
+	names := make([]string, len(nums))
+	for i, n := range nums {
+		names[i] = strconv.Itoa(n)
+	}
+	if len(names) == 1 {
+		return "number " + names[0] + " in its list"
+	}
+	return "numbers " + and(names) + " in its list"
 }
 
 // and joins names as "a", "a and b", or "a, b and c".

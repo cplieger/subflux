@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -24,10 +25,11 @@ const (
 	// pingServerTimeout is the connection test's folder read, the same
 	// bound a server sink gives each call.
 	pingServerTimeout = 30 * time.Second
-	// maxLabelBytes bounds each string Labels returns, marker included,
-	// whatever an adapter answered.
-	maxLabelBytes = 512
-	labelMarker   = "…"
+	// maxServerText bounds each string a server answered that the Set
+	// passes on (a label's, a mapping report's server folder), marker
+	// included.
+	maxServerText = 512
+	serverMarker  = "…"
 )
 
 // RootsFunc answers subflux's own local media roots, and the sources whose
@@ -39,25 +41,31 @@ type RootsFunc func(ctx context.Context) (roots []string, unknown []media.Source
 type Set struct {
 	alerts *status.Store
 	roots  RootsFunc
-	dir    Dir
+	reads  *dirReads
 	log    *slog.Logger
 	byID   map[string]*server
+	// secrets are every entry's Secret values, redacted from any server
+	// text the Set passes on.
+	secrets []string
 	// prev is the Set this one replaces, until Activate fences it.
 	prev *Set
 	// seq numbers every call; a successor shares its predecessor's counter,
 	// so each of its calls is newer than any result it carries over.
 	seq *atomic.Uint64
 	// life is cancelled by Shutdown, which every call's context joins.
-	life   context.Context
-	cancel context.CancelFunc
-	done   chan struct{} // closed once Shutdown began and every call returned
-	ids    []string
-	calls  sync.WaitGroup
-	once   sync.Once
-	mu     sync.Mutex // guards the fields below and each server's evidence
+	life     context.Context
+	cancel   context.CancelFunc
+	done     chan struct{} // closed once Shutdown began and every call returned
+	ids      []string
+	calls    sync.WaitGroup
+	once     sync.Once
+	activate sync.Once
+	mu       sync.Mutex // guards the fields below and each server's evidence
 	// active is set by Activate; fenced by the successor's Activate. The
-	// Set reports alerts only while active and not fenced.
-	active, fenced, closing bool
+	// Set reports alerts only while active and not fenced. checking marks
+	// the connection test's Set, which reads the roots for a configured
+	// mapping's report too.
+	active, fenced, closing, checking bool
 }
 
 // server is one entry; adapter is nil when its New failed with newErr.
@@ -105,7 +113,8 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Set{alerts: alerts, roots: roots, dir: dir, log: log, byID: make(map[string]*server, len(cfgs)), prev: prev, done: make(chan struct{})}
+	s := &Set{alerts: alerts, roots: roots, log: log, byID: make(map[string]*server, len(cfgs)), prev: prev, done: make(chan struct{})}
+	s.reads = newDirReads(dir, &s.calls)
 	s.life, s.cancel = context.WithCancel(context.Background())
 	if prev != nil {
 		s.seq = prev.seq
@@ -123,6 +132,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 			return nil, errtext.Errorf("mediaserver: server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
+		s.secrets = append(s.secrets, secretsOf(kind, &cfg)...)
 		srv := &server{cfg: cfg}
 		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
@@ -140,6 +150,19 @@ func kindOf(kinds []AdapterKind, cfg *Config) (*AdapterKind, error) {
 		return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
 	}
 	return &kinds[k], nil
+}
+
+// secretsOf answers cfg's non-empty Secret values.
+func secretsOf(kind *AdapterKind, cfg *Config) []string {
+	var out []string
+	for _, f := range kind.Schema.Fields {
+		if _, set := cfg.Values[f.Key]; f.Kind == formschema.Secret && set {
+			if v := cfg.Values.Secret(f.Key); v != "" {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
 }
 
 // build runs kind.New for cfg, its failure as the setup error.
@@ -161,8 +184,10 @@ func build(kind *AdapterKind, cfg *Config, deps mediasource.Deps) (Adapter, *Ser
 // mapping, an unresolved refresh failure; never a setup failure, which this
 // Set's own New decides), and reconciles each entry's alert. The takeover
 // happens here rather than in NewSet, so a result the old Set applied in
-// between is kept.
-func (s *Set) Activate() {
+// between is kept. Only the first call acts; a concurrent one waits for it.
+func (s *Set) Activate() { s.activate.Do(s.takeOver) }
+
+func (s *Set) takeOver() {
 	carried := map[string]*server{}
 	if prev := s.prev; prev != nil {
 		prev.mu.Lock()
@@ -174,9 +199,6 @@ func (s *Set) Activate() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.active {
-		return
-	}
 	s.active, s.prev = true, nil
 	for _, id := range s.ids {
 		srv := s.byID[id]
@@ -278,10 +300,10 @@ func (c *call) fail(op string, err error) error {
 // caller's cancellation says nothing about the server.
 func (c *call) reportable() bool { return !errors.Is(c.ctx.Err(), context.Canceled) }
 
-// folders reads the entry's folders and subflux's roots and resolves them,
-// sending no further request. A failed read, or one no usable folder
-// survives, is the folder-read error. With report, the read is the entry's
-// connectivity evidence.
+// folders reads the entry's folders and resolves them, sending no further
+// request. A failed read, or one no usable folder survives, is the
+// folder-read error. With report, the read is the entry's connectivity
+// evidence.
 func (c *call) folders(report bool) (*resolution, error) {
 	var reported []Folder
 	err := guard(c.id, func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
@@ -292,8 +314,8 @@ func (c *call) folders(report bool) (*resolution, error) {
 		}
 		return nil, err
 	}
-	roots, unknown := c.s.roots(c.run)
-	res := resolve(roots, unknown, reported, c.s.dir, c.srv.cfg.PathMappings)
+	roots, unknown := c.roots()
+	res := resolve(roots, unknown, reported, c.s.reads.bounded(c.run), c.srv.cfg.PathMappings)
 	if res.dropped > 0 {
 		c.s.log.Warn("mediaserver: the server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
@@ -317,8 +339,18 @@ func (c *call) folders(report bool) (*resolution, error) {
 	return res, nil
 }
 
+// roots reads subflux's roots only to derive the mapping or, in the
+// connection test, to report a configured one, since their first read can
+// wait for a media source.
+func (c *call) roots() ([]string, []media.SourceID) {
+	if len(c.srv.cfg.PathMappings) > 0 && !c.s.checking {
+		return nil, nil
+	}
+	return c.s.roots(c.run)
+}
+
 func (c *call) uncertain(res *resolution, op string) *ServerError {
-	return &ServerError{Server: c.id, Op: op, Cause: CauseUncertain, Answered: true, Folders: res.unpaired, Local: res.empty}
+	return &ServerError{Server: c.id, Op: op, Cause: CauseUncertain, Answered: true, Folders: res.numbers(res.unpaired), Local: res.empty}
 }
 
 // target is local's server view under res: ErrNotHeld for a video no
@@ -336,7 +368,7 @@ func (c *call) target(res *resolution, op, local string) (Target, error) {
 		if len(local) == 0 {
 			local = []string{lk.amb.unit}
 		}
-		return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseAmbiguous, Answered: true, Folders: lk.amb.folders, Local: local}
+		return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseAmbiguous, Answered: true, Folders: res.numbers(lk.amb.folders), Local: local}
 	case lookupUncertain:
 		return Target{}, c.uncertain(res, op)
 	case lookupRootsUnknown:
@@ -425,8 +457,8 @@ func (s *Set) Skipped(server string, err error) {
 // labels the sidecar subtitles of the video at videoPath, in entry order.
 // A server's failure is its ServerLabels.Err, an entry whose New failed
 // answering its setup error, so Labels fails only when ctx ends. Every
-// string is sanitised to one line of at most 512 bytes, whatever the server
-// answered. Labels touches no alert.
+// string is redacted of every entry's secrets and sanitised to one line of
+// at most 512 bytes, whatever the server answered. Labels touches no alert.
 func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, error) {
 	out := make([]ServerLabels, len(s.ids))
 	var wg sync.WaitGroup
@@ -447,11 +479,11 @@ func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ServerLabels {
 	case errors.Is(err, ErrNotHeld):
 		out.NotHeld = true
 	case err != nil:
-		out.Err = bound(errtext.Line(err))
+		out.Err = bound(errtext.Line(err), s.secrets)
 	default:
 		for j := range labels {
 			l := &labels[j]
-			l.File, l.LanguageTag, l.Display = bound(l.File), bound(l.LanguageTag), bound(l.Display)
+			l.File, l.LanguageTag, l.Display = bound(l.File, s.secrets), bound(l.LanguageTag, s.secrets), bound(l.Display, s.secrets)
 		}
 		out.Labels = labels
 	}
@@ -480,8 +512,9 @@ func (s *Set) labelsCall(ctx context.Context, id, videoPath string) ([]Label, er
 }
 
 // Shutdown refuses every later call with a transient "server set closed",
-// cancels every call in flight, and returns once they have all returned, or
-// ctx's error when ctx ends first.
+// cancels every call in flight, and returns once they have all returned and
+// every read of subflux's directories they started has ended, or ctx's
+// error when ctx ends first, as it does while a hung mount holds a read.
 func (s *Set) Shutdown(ctx context.Context) error {
 	s.once.Do(func() {
 		s.mu.Lock()
@@ -504,12 +537,17 @@ func (s *Set) Shutdown(ctx context.Context) error {
 // applyConn records a folder read's result for c's entry, when c is newer
 // than the result that set the connectivity evidence: a failure or an
 // uncertain mapping with err's text, connClear, or connRead, which leaves an
-// uncertain mapping held.
+// uncertain mapping held but as new as c, so an older result can't replace
+// it.
 func (s *Set) applyConn(c *call, kind connKind, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	srv := c.srv
-	if c.seq <= srv.conn.seq || kind == connRead && srv.conn.kind == connUncertain {
+	if c.seq <= srv.conn.seq {
+		return
+	}
+	if kind == connRead && srv.conn.kind == connUncertain {
+		srv.conn.seq = c.seq
 		return
 	}
 	switch kind {
@@ -592,7 +630,8 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	}
 	// A Set of this one entry that never reports, so the test resolves the
 	// way every call does.
-	s := &Set{roots: roots, dir: dir, log: log, byID: map[string]*server{cfg.ID: {adapter: ad, cfg: cfg}}, ids: []string{cfg.ID}, seq: new(atomic.Uint64)}
+	s := &Set{roots: roots, log: log, byID: map[string]*server{cfg.ID: {adapter: ad, cfg: cfg}}, ids: []string{cfg.ID}, seq: new(atomic.Uint64), checking: true}
+	s.reads = newDirReads(dir, &s.calls)
 	s.life, s.cancel = context.WithCancel(context.Background())
 	defer s.cancel()
 	c, err := s.enter(ctx, cfg.ID, "folder read")
@@ -604,7 +643,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	if err != nil {
 		return MappingReport{}, err
 	}
-	rep := res.report(cfg.ID)
+	rep := res.report(cfg.ID, secretsOf(kind, &cfg))
 	switch {
 	case !rep.Known:
 	case len(res.ambiguous) > 0:
@@ -613,7 +652,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 		if len(local) == 0 {
 			local = []string{a.unit}
 		}
-		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseAmbiguous, Answered: true, Folders: a.folders, Local: local}
+		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseAmbiguous, Answered: true, Folders: res.numbers(a.folders), Local: local}
 	case res.mapper == nil && res.uncertain():
 		return rep, c.uncertain(res, "connection test")
 	case len(res.pairs) == 0:
@@ -627,7 +666,9 @@ func guard(id string, call func() error) error {
 	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
 }
 
-func bound(s string) string {
-	out, _ := textsafe.SanitizeSingleLineCapped(s, maxLabelBytes, labelMarker)
+// bound is s with every secret redacted, then sanitised and capped, the
+// redaction first so the cut leaves no secret's prefix.
+func bound(s string, secrets []string) string {
+	out, _ := textsafe.RedactSingleLineCapped(s, maxServerText, serverMarker, secrets...)
 	return out
 }

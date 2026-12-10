@@ -15,9 +15,9 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// dirFake is subflux's local tree for the second round: each directory's
-// entries, ReadDir's and Stat's errors, and the mode Stat answers for a
-// path that is not a listed directory (a link's target, a file).
+// dirFake is subflux's local tree: each directory's entries, which Stat
+// answers too, ReadDir's and Stat's errors, and the mode Stat answers for a
+// path that is neither (a link's target, a file).
 type dirFake struct {
 	entries  map[string][]fakeEntry
 	errs     map[string]error
@@ -56,6 +56,11 @@ func (d *dirFake) Stat(name string) (fs.FileInfo, error) {
 	}
 	if _, ok := d.entries[name]; ok {
 		return fakeInfo{name: path.Base(name), mode: fs.ModeDir}, nil
+	}
+	for _, e := range d.entries[path.Dir(name)] {
+		if e.name == path.Base(name) && e.mode&fs.ModeSymlink == 0 {
+			return fakeInfo(e), nil
+		}
 	}
 	return nil, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrNotExist}
 }
@@ -195,12 +200,57 @@ func TestResolveUncertain(t *testing.T) {
 	wantKind(t, r, "/incoming/Movies/Film/Film.mkv", lookupUncertain)
 	wantKind(t, r, "/elsewhere/Film.mkv", lookupUncertain)
 	t.Run("nested folder is accounted for", func(t *testing.T) {
-		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), noDir(), nil)
+		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), kidsDir(), nil)
 		if r.uncertain() {
 			t.Errorf("unpaired %v, want certain", r.unpaired)
 		}
 		wantTarget(t, r, "/media/Movies/Kids/Film/Film.mkv", "/data/Movies/Kids/Film/Film.mkv")
 	})
+	t.Run("nested folder subflux has no directory for", func(t *testing.T) {
+		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), noDir(), nil)
+		if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/data/Movies/Kids"}) {
+			t.Errorf("unpaired %v, want uncertain with [/data/Movies/Kids]", r.unpaired)
+		}
+		wantKind(t, r, "/media/Movies/Film/Film.mkv", lookupUncertain)
+	})
+	t.Run("nested folder subflux can't read", func(t *testing.T) {
+		d := &dirFake{statErrs: map[string]error{"/media/Movies/Kids": fs.ErrPermission}}
+		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), d, nil)
+		if r.decided() || r.unreadable != "/media/Movies/Kids" {
+			t.Errorf("decided %v unreadable %q, want undecided naming /media/Movies/Kids", r.decided(), r.unreadable)
+		}
+		wantKind(t, r, "/media/Movies/Film/Film.mkv", lookupRootsUnknown)
+	})
+}
+
+// TestResolveNestedRelocatedRoot: subflux's /local/Movies is mounted on the
+// server at /srv/Library/Archive, inside the folder /local/Library pairs
+// with, while a separate /srv/Movies shares its name. Names alone would send
+// /local/Movies to /srv/Movies; with no Archive directory under
+// /local/Library the nested folder may be that root, so the server is
+// uncertain and names it by its number in the server's list.
+func TestResolveNestedRelocatedRoot(t *testing.T) {
+	reported := folders("/srv/Library/Archive", "/srv/Library", "/srv/Movies")
+	d := &dirFake{entries: map[string][]fakeEntry{"/local/Library": dirs("Films")}}
+	r := resolve([]string{"/local/Library", "/local/Movies"}, nil, reported, d, nil)
+	if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/srv/Library/Archive"}) {
+		t.Fatalf("unpaired %v, want uncertain with [/srv/Library/Archive]", r.unpaired)
+	}
+	if got := r.numbers(r.unpaired); !slices.Equal(got, []int{1}) {
+		t.Errorf("numbers %v, want [1]", got)
+	}
+	wantKind(t, r, "/local/Movies/Film/Film.mkv", lookupUncertain)
+	wantKind(t, r, "/local/Library/Films/Film/Film.mkv", lookupUncertain)
+
+	d.entries["/local/Library"] = dirs("Archive", "Films")
+	if r := resolve([]string{"/local/Library", "/local/Movies"}, nil, reported, d, nil); r.uncertain() {
+		t.Errorf("unpaired %v with /local/Library/Archive present, want certain", r.unpaired)
+	}
+}
+
+// kidsDir is subflux's tree holding /media/Movies/Kids.
+func kidsDir() *dirFake {
+	return &dirFake{entries: map[string][]fakeEntry{"/media/Movies": dirs("Kids")}}
 }
 
 func TestResolveSegments(t *testing.T) {
@@ -290,7 +340,7 @@ func TestResolveOwnersIdenticalAndNested(t *testing.T) {
 			if !slices.Equal(l.target.Owners, two) || l.target.Path != "/data/Kids/Film/Film.mkv" {
 				t.Errorf("identical: %+v, want both owners in order", l.target)
 			}
-			r = resolve([]string{"/media/Movies"}, nil, nested, noDir(), c.mappings)
+			r = resolve([]string{"/media/Movies"}, nil, nested, kidsDir(), c.mappings)
 			l = wantKind(t, r, "/media/Movies/Kids/Film/Film.mkv", lookupTarget)
 			if want := []Folder{nested[1], nested[0]}; !slices.Equal(l.target.Owners, want) || l.target.Path != "/data/Movies/Kids/Film/Film.mkv" {
 				t.Errorf("nested: %+v, want owners %v", l.target, want)

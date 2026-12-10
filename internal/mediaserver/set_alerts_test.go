@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -13,7 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-const uncertainArchive = "media server plex can't be used: plex has library folders subflux can't match to its own (/srv/archive); set path_mappings for this server"
+const uncertainArchive = "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server"
 
 // TestAmbiguousLeavesAlert: a video under a unit that matches two folders
 // equally fails on its own, on a server that is otherwise certain, and
@@ -29,7 +31,7 @@ func TestAmbiguousLeavesAlert(t *testing.T) {
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseAmbiguous || !mediaserver.IsAmbiguous(err) || httpclient.IsTransient(err) {
 		t.Fatalf("Refresh = %v, want a permanent ambiguity", err)
 	}
-	if want := "media server plex: refresh failed: two of plex's library folders, /data/x/Movies and /data/y/Movies, match subflux's folder /n/Movies; set path_mappings for this server"; err.Error() != want {
+	if want := "media server plex: refresh failed: two of plex's library folders, numbers 1 and 2 in its list, match subflux's folder /n/Movies; set path_mappings for this server"; err.Error() != want {
 		t.Errorf("Refresh = %q, want %q", err, want)
 	}
 	if text, raised := alert(e.st, "plex"); raised {
@@ -239,5 +241,63 @@ func TestAlertOrdering(t *testing.T) {
 	}
 	if text, raised := alert(e.st, "plex"); !raised || text != "media server plex can't be reached: the server answered 401 Unauthorized" {
 		t.Errorf("alert %q %v, want the newer refused read kept", text, raised)
+	}
+}
+
+// TestUncertaintyOutlivesOlderFailure: a read that can't check the roots
+// keeps a held uncertain mapping and is newer than a slow failed read that
+// started before it, so that failure can't replace the uncertainty.
+func TestUncertaintyOutlivesOlderFailure(t *testing.T) {
+	e := newEnv(t)
+	var mode atomic.Int32
+	entered, release := make(chan struct{}), make(chan struct{})
+	f := &fake{folders: func(context.Context) ([]mediaserver.Folder, error) {
+		if mode.CompareAndSwap(1, 2) {
+			close(entered)
+			<-release
+			return nil, mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, nil)
+		}
+		return []mediaserver.Folder{{Path: "/srv/movies", Library: "a"}, {Path: "/srv/archive", Library: "b"}}, nil
+	}}
+	s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+	if err := s.Ping(t.Context(), "plex"); !mediaserver.IsAmbiguous(err) {
+		t.Fatalf("Ping = %v, want the uncertain mapping", err)
+	}
+	mode.Store(1)
+	slow := make(chan error, 1)
+	go func() { slow <- s.Ping(t.Context(), "plex") }()
+	<-entered
+	e.roots.set([]string{"/m/movies"}, "down")
+	if err := s.Ping(t.Context(), "plex"); err != nil {
+		t.Fatalf("Ping with roots unknown = %v", err)
+	}
+	close(release)
+	if err := <-slow; err == nil {
+		t.Fatal("the slow Ping passed")
+	}
+	if text, raised := alert(e.st, "plex"); !raised || text != uncertainArchive {
+		t.Errorf("alert %q %v, want the uncertainty kept", text, raised)
+	}
+}
+
+// TestConcurrentActivate: two callers activating one Set at once both
+// return with it published and its predecessor fenced.
+func TestConcurrentActivate(t *testing.T) {
+	e := newEnv(t)
+	f := &fake{}
+	old := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+	next := e.set(t, map[string]*fake{"plex": f}, old, cfg("plex", "bad"))
+	var wg sync.WaitGroup
+	wg.Go(next.Activate)
+	wg.Go(next.Activate)
+	wg.Wait()
+	if _, raised := alert(e.st, "plex"); !raised {
+		t.Error("no alert once the failing Set is active")
+	}
+	if err := old.Ping(t.Context(), "plex"); err != nil {
+		t.Fatalf("old Ping = %v", err)
+	}
+	if _, raised := alert(e.st, "plex"); !raised {
+		t.Error("the fenced Set's success cleared the alert")
 	}
 }

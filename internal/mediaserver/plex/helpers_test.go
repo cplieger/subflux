@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediaserver/servertest"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -372,7 +373,7 @@ func inProcess(t testing.TB, f *fakePlex) *adapter {
 }
 
 // setOver is an active server Set holding a under id plex, over subflux's
-// roots.
+// roots and the directory the nested Kids section is.
 func setOver(t testing.TB, a *adapter, roots ...string) (*mediaserver.Set, *status.Store) {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
@@ -381,7 +382,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) (*mediaserver.Set, *stat
 	}
 	kind := mediaserver.AdapterKind{Type: "plex", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: "plex", Type: "plex"}}, mediasource.Deps{}, st, read, mediaserver.OSDir, nil)
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: "plex", Type: "plex"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids")...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

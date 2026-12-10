@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -88,7 +92,8 @@ func TestRefreshResolvesTheServerPath(t *testing.T) {
 
 // TestStalledBodyIsTransient: httpclient counts a passed caller deadline as
 // final, but the Set's caller passes its per-call bound, so a server that
-// sends headers and stalls must be retried.
+// sends headers and stalls must be retried. The deadline passes only once
+// the real client has the headers and the body read has begun.
 func TestStalledBodyIsTransient(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +106,7 @@ func TestStalledBodyIsTransient(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
+	reading := make(chan struct{})
 	f := &fake{refresh: func(ctx context.Context, _ mediaserver.Target) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
 		if err != nil {
@@ -108,22 +114,61 @@ func TestStalledBodyIsTransient(t *testing.T) {
 		}
 		resp, err := srv.Client().Do(req)
 		if err != nil {
-			return err
+			return errors.Join(errBeforeBody, err)
 		}
 		defer resp.Body.Close()
+		close(reading)
 		_, err = io.ReadAll(resp.Body)
 		return err
 	}}
 	st := newStore(t)
 	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a"))
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
-	err := s.Refresh(ctx, "plex", localMovie)
+	ctx := newStepDeadline(t.Context())
+	refreshed := make(chan error, 1)
+	go func() { refreshed <- s.Refresh(ctx, "plex", localMovie) }()
+	select {
+	case <-reading:
+	case err := <-refreshed:
+		t.Fatalf("Refresh = %v before the body read began", err)
+	}
+	ctx.pass()
+	err := <-refreshed
+	if errors.Is(err, errBeforeBody) {
+		t.Fatalf("Refresh = %v, the deadline passed before the headers", err)
+	}
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseDeadline || se.Answered || !httpclient.IsTransient(err) {
 		t.Errorf("Refresh = %v (%+v), want the transient deadline, unanswered", err, se)
 	}
 	if text, raised := alert(st, "plex"); raised {
 		t.Errorf("alert %q raised by a transient failure, want none", text)
+	}
+}
+
+var errBeforeBody = errors.New("the request failed before its body was read")
+
+// stepDeadline is a context whose deadline passes when the test calls pass.
+type stepDeadline struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+}
+
+func newStepDeadline(parent context.Context) *stepDeadline {
+	return &stepDeadline{Context: parent, done: make(chan struct{})}
+}
+
+func (c *stepDeadline) pass() { c.once.Do(func() { close(c.done) }) }
+
+func (c *stepDeadline) Deadline() (time.Time, bool) { return time.Now().Add(time.Hour), true }
+
+func (c *stepDeadline) Done() <-chan struct{} { return c.done }
+
+func (c *stepDeadline) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
 	}
 }
 
@@ -481,6 +526,119 @@ func TestLabelsBoundedStrings(t *testing.T) {
 	}
 	if got[0].Labels[1] != clean {
 		t.Errorf("clean label %+v, want it unchanged", got[0].Labels[1])
+	}
+}
+
+// TestMappedCallsSkipRoots: a configured mapping's calls never read
+// subflux's roots, whose first read can wait on a media source, so a
+// stalled source costs them nothing; the connection test still reads the
+// roots for its report.
+func TestMappedCallsSkipRoots(t *testing.T) {
+	var reads atomic.Int32
+	stalled := func(ctx context.Context) ([]string, []media.SourceID) {
+		reads.Add(1)
+		<-ctx.Done()
+		return nil, nil
+	}
+	f := &fake{byPath: map[string][]mediaserver.Label{serverMovie: {{LanguageTag: "en", Display: "English"}}}}
+	mapped := cfg("plex", "http://a", mediasource.PathMapping{From: "/srv/movies", To: "/m/movies"})
+	kinds := []mediaserver.AdapterKind{fakeKind(map[string]*fake{"plex": f})}
+	s, err := mediaserver.NewSet(kinds, []mediaserver.Config{mapped}, mediasource.Deps{}, newStore(t), stalled, mediaserver.OSDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	s.Activate()
+	// A roots read would stall each call until this bound, so a regression
+	// fails here rather than hanging.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := s.Refresh(ctx, "plex", localMovie); err != nil {
+		t.Errorf("Refresh = %v", err)
+	}
+	if err := s.Ping(ctx, "plex"); err != nil {
+		t.Errorf("Ping = %v", err)
+	}
+	if got, err := s.Labels(ctx, localMovie); err != nil || len(got) != 1 || got[0].Err != "" || len(got[0].Labels) != 1 {
+		t.Errorf("Labels = %+v %v, want the server's label", got, err)
+	}
+	if n := reads.Load(); n != 0 {
+		t.Errorf("%d roots reads by a configured mapping's calls, want none", n)
+	}
+	e := newEnv(t)
+	rep, err := mediaserver.PingServer(t.Context(), kinds, mediasource.Deps{}, mapped, e.roots.read, mediaserver.OSDir)
+	if err != nil || !rep.Known {
+		t.Errorf("PingServer = %+v %v, want the mapping checked against the roots", rep, err)
+	}
+}
+
+// blockingDir is a directory reader whose ReadDir hangs, as on a
+// hard-mounted share that went away, until release is closed.
+type blockingDir struct {
+	release chan struct{}
+	reads   atomic.Int32
+}
+
+func (d *blockingDir) ReadDir(string) ([]fs.DirEntry, error) {
+	d.reads.Add(1)
+	<-d.release
+	return nil, nil
+}
+
+func (*blockingDir) Stat(string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat("/") }
+
+// TestBlockedDirReadBounded: a directory read that hangs ends Labels at its
+// own bound with the folder subflux can't read, a later call joins the read
+// still in flight, and Shutdown waits for it, ending at its own context
+// until the read returns.
+func TestBlockedDirReadBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &blockingDir{release: make(chan struct{})}
+		e := newEnv(t, "/m")
+		e.dir = d
+		f := &fake{}
+		f.setLibs("/srv/Movies")
+		s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+		const video = "/m/Movies/Film/Film.mkv"
+		for range 2 {
+			start := time.Now()
+			got, err := s.Labels(t.Context(), video)
+			if err != nil || len(got) != 1 || got[0].Err != "media server plex: labels failed: subflux can't read its folder /m" {
+				t.Errorf("Labels = %+v %v, want the unreadable folder", got, err)
+			}
+			if took := time.Since(start); took != 5*time.Second {
+				t.Errorf("Labels took %v, want its 5 s bound", took)
+			}
+		}
+		if n := d.reads.Load(); n != 1 {
+			t.Errorf("%d reads of /m, want the one still in flight joined", n)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := s.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Shutdown = %v while a read hangs, want its context's deadline", err)
+		}
+		close(d.release)
+		if err := s.Shutdown(context.Background()); err != nil {
+			t.Errorf("Shutdown = %v once the read returned", err)
+		}
+	})
+}
+
+// TestLabelsRedactSecrets: a label echoing an entry's credential, its own
+// or another entry's, carries "[redacted]" in its place.
+func TestLabelsRedactSecrets(t *testing.T) {
+	f := &fake{byPath: map[string][]mediaserver.Label{serverMovie: {
+		{File: "Film.own-token.srt", LanguageTag: "en", Display: "English other-token"},
+	}}}
+	s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfgToken("plex", "http://a", "own-token"), cfgToken("other", "http://b", "other-token"))
+	got, err := s.Labels(t.Context(), localMovie)
+	if err != nil || len(got) != 2 || len(got[0].Labels) != 1 {
+		t.Fatalf("Labels = %+v %v", got, err)
+	}
+	want := mediaserver.Label{File: "Film.[redacted].srt", LanguageTag: "en", Display: "English [redacted]"}
+	if l := got[0].Labels[0]; l != want {
+		t.Errorf("label %+v, want %+v", l, want)
 	}
 }
 
