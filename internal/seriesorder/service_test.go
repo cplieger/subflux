@@ -34,7 +34,7 @@ const (
 	monogatari = 102261
 )
 
-var errSkyHookDown = errtext.New("skyhook: HTTP 503")
+var errSkyHookDown = errtext.New("SkyHook answered HTTP 503")
 
 type request struct {
 	lang, order string

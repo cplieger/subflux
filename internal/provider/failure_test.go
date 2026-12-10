@@ -194,10 +194,10 @@ func TestFailureKindNames(t *testing.T) {
 		}
 	}
 	f := &provider.Failure{Kind: provider.NotFound, Host: host, Status: 404, Msg: errtext.Say("Not Found")}
-	if got := f.Error(); got != "not_found "+host+" status 404: Not Found" {
+	if got := f.Error(); got != "the provider found no such item at "+host+" with HTTP 404: Not Found" {
 		t.Errorf("Error() = %q", got)
 	}
-	if got := provider.Fail(provider.Permanent, errtext.Say("x")).Error(); got != "permanent: x" {
+	if got := provider.Fail(provider.Permanent, errtext.Say("x")).Error(); got != "the provider failed: x" {
 		t.Errorf("Fail Error() = %q", got)
 	}
 }

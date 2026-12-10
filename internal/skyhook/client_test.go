@@ -397,7 +397,7 @@ func TestShowErrorText(t *testing.T) {
 					t.Fatal("Show error = nil")
 				}
 				text := err.Error()
-				if !strings.HasPrefix(text, "skyhook: series 121361: ") {
+				if !strings.HasPrefix(text, "SkyHook could not read series 121361: ") {
 					t.Errorf("error %q does not name the series", text)
 				}
 				if strings.Contains(text, "leak-me") || strings.Contains(text, "98765") || strings.Contains(text, "markerorder") || strings.ContainsAny(text, "\r\n") {

@@ -95,7 +95,7 @@ func (m *Map) refresh(ctx context.Context, c provider.Client) {
 	held := m.held
 	m.mu.Unlock()
 	var o outcome
-	if err := panicguard.Run(slog.Default(), "animemap: the refresh panicked", func() error {
+	if err := panicguard.Run(slog.Default(), "the anime map refresh panicked", func() error {
 		o = attemptFn(ctx, c, held, m.refusal)
 		return nil
 	}); err != nil {
@@ -155,7 +155,7 @@ func (m *Map) finish(o *outcome) {
 	if o.err == nil {
 		if o.index != nil {
 			m.index, m.held = o.index, o.tag
-			slog.Info("animemap: indexed the anime map", "tag", o.tag)
+			slog.Info("the anime map is indexed", "tag", o.tag)
 		}
 		m.good, m.streak = now, false
 		m.cond = condition{}
@@ -188,9 +188,9 @@ func (m *Map) logFailure(o *outcome) {
 		m.refused[o.tag] = o.err
 	}
 	if newRefusal || !m.streak {
-		slog.Warn("animemap: anime map refresh failed, keeping the held one", attrs...)
+		slog.Warn("the anime map refresh failed, keeping the held one", attrs...)
 	} else {
-		slog.Debug("animemap: anime map refresh failed, keeping the held one", attrs...)
+		slog.Debug("the anime map refresh failed, keeping the held one", attrs...)
 	}
 	m.streak = true
 }

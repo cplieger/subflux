@@ -185,5 +185,5 @@ type Skipped struct{ Cause errtext.Said } //nolint:errname // a search not sent,
 
 func (s *Skipped) Error() string { return s.Said().String() }
 
-// Said is Cause after "skipped: ".
-func (s *Skipped) Said() errtext.Said { return errtext.Say("skipped: %s", s.Cause) }
+// Said is Cause after "the search was skipped: ".
+func (s *Skipped) Said() errtext.Said { return errtext.Say("the search was skipped: %s", s.Cause) }

@@ -66,7 +66,7 @@ func decompressXZ(data []byte) ([]byte, error) {
 	for i, rec := range records {
 		n, err := xzBlock(data[pos:indexAt], rec, check, checkLen, out)
 		if err != nil {
-			return nil, refuse(err, errtext.Say("xz block %d", i+1))
+			return nil, refuse(err, errtext.Say("could not read xz block %d", i+1))
 		}
 		pos += n
 	}
@@ -140,11 +140,11 @@ func xzBlock(region []byte, rec xzRecord, check func([]byte) []byte, checkLen in
 	r := bytes.NewReader(region[hlen:])
 	lr, err := lzma.Reader2Config{DictCap: max(min(dict, rec.uncompressed), lzma.MinDictCap)}.NewReader2(r)
 	if err != nil {
-		return 0, refuse(err, errtext.Say("LZMA2"))
+		return 0, refuse(err, errtext.Say("could not decompress the LZMA2 data"))
 	}
 	start := out.Len()
 	if _, err := io.Copy(out, io.LimitReader(lr, int64(rec.uncompressed)+1)); err != nil {
-		return 0, refuse(err, errtext.Say("LZMA2"))
+		return 0, refuse(err, errtext.Say("could not decompress the LZMA2 data"))
 	}
 	got := out.Bytes()[start:]
 	compressed := len(region) - hlen - r.Len()

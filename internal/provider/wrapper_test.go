@@ -187,7 +187,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 	})
 	t.Run("a failed lookup is Transient", func(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
-			return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
+			return nil, ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
 		}}
 		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Transient {

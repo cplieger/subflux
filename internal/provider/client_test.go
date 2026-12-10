@@ -174,9 +174,9 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 func TestResolvedRefusalRetried(t *testing.T) {
 	for name, refusal := range map[string]error{
 		"a private answer during a router outage": ssrf.NewError(ssrf.KindNonPublicIP, "SSRF dial: resolved IP is not public", nil),
-		"a SERVFAIL": ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed",
+		"a SERVFAIL": ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
 			&net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}),
-		"a resolver deadline": ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed",
+		"a resolver deadline": ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
 			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}),
 	} {
 		t.Run(name, func(t *testing.T) {

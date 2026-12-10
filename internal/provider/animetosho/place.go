@@ -122,7 +122,7 @@ func (p *placer) covers(refs []mapread.Ref) []media.Numbering {
 func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 	keep := titleFiles(fileNames(an.files), q)
 	if len(an.files) > 1 && !slices.Contains(keep, true) {
-		slog.Debug("animetosho: no file of the entry claims the episode",
+		slog.Debug("no file of the AnimeTosho entry claims the episode",
 			"episode", epmarker.Marker{Season: q.Numbering.Season, Episode: q.Numbering.Episode}, "files", len(an.files))
 	}
 	var out []provider.Candidate

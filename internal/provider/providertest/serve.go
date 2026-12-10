@@ -87,7 +87,7 @@ func Unresolvable(ctx context.Context, hosts ...string) context.Context {
 			return nil, err
 		}
 		if slices.Contains(hosts, host) {
-			return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "no such host", Name: host, IsNotFound: true})
+			return nil, ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed", &net.DNSError{Err: "no such host", Name: host, IsNotFound: true})
 		}
 		if prev != nil {
 			return prev(ctx, network, addr)

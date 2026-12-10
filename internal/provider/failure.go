@@ -58,14 +58,24 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 
 func (f *Failure) Error() string { return f.Said().String() }
 
-// Said is the kind, the host, the status and Msg, each left out when unset.
+// kindWords is each kind's words in a Failure's line.
+var kindWords = [...]string{
+	Auth: "the provider refused the credentials", RateLimited: "the provider is rate limiting",
+	Transient: "the provider failed for now", Permanent: "the provider failed", NotFound: "the provider found no such item",
+}
+
+// Said is the kind's words, the host, the status and Msg, each left out
+// when unset.
 func (f *Failure) Said() errtext.Said {
-	lead := f.Kind.String()
+	lead := kindWords[Permanent]
+	if f.Kind >= Auth && f.Kind <= NotFound {
+		lead = kindWords[f.Kind]
+	}
 	if f.Host != "" {
-		lead += " " + f.Host
+		lead += " at " + f.Host
 	}
 	if f.Status != 0 {
-		lead += " status " + strconv.Itoa(f.Status)
+		lead += " with HTTP " + strconv.Itoa(f.Status)
 	}
 	if f.Msg.String() == "" {
 		return errtext.Say("%s", errtext.Own(lead))

@@ -58,12 +58,12 @@ const (
 var (
 	// ErrReleased refuses a call on a binding whose engine was replaced, so
 	// it would run under settings no longer live.
-	ErrReleased = errtext.New("providercalls: the binding's settings were replaced")
+	ErrReleased = errtext.New("the provider's settings were replaced")
 	// ErrCredentialDisabled refuses a call under a credential the provider
 	// refused three times; a passing Probe of it lifts the refusal.
-	ErrCredentialDisabled = errtext.New("providercalls: the credential is disabled")
+	ErrCredentialDisabled = errtext.New("the provider's credential is disabled")
 
-	errBadCall = errtext.New("providercalls: Call takes Search or Fetch, Automatic or Interactive")
+	errBadCall = errtext.New("a provider call is a search or a fetch, automatic or interactive")
 )
 
 // BackoffError refuses a call, sending nothing, until the provider's pause,
@@ -77,7 +77,7 @@ func (e *BackoffError) Error() string { return e.Said().String() }
 
 // Said names the provider by its registry id.
 func (e *BackoffError) Said() errtext.Said {
-	return errtext.Say("providercalls: %s backs off until %s", errtext.Own(string(e.Provider)), errtext.Own(e.Until.UTC().Format(time.RFC3339)))
+	return errtext.Say("provider %s backs off until %s", errtext.Own(string(e.Provider)), errtext.Own(e.Until.UTC().Format(time.RFC3339)))
 }
 
 // credentialHasher fingerprints a credential for its disable record and

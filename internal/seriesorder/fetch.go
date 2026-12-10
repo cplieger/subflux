@@ -54,7 +54,7 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	}
 	r := mediasource.SeriesEvidence{Catalogue: c, Titles: []mediasource.TitleSet{titleSet(english, official.Episodes)}}
 	if err := (mediasource.RootEvidence{Bound: r}).Validate(); err != nil {
-		return mediasource.SeriesEvidence{}, errtext.Errorf("skyhook: series %d: %w", tvdb, err)
+		return mediasource.SeriesEvidence{}, errtext.Errorf("SkyHook's answer for series %d is refused: %w", tvdb, err)
 	}
 	return r, nil
 }

@@ -27,7 +27,7 @@ func rarMembers(data []byte) ([]member, error) {
 			return ms, nil
 		}
 		if err != nil {
-			return nil, refuse(err, errtext.Say("rar header %d", len(ms)+1))
+			return nil, refuse(err, errtext.Say("could not read rar header %d", len(ms)+1))
 		}
 		if len(ms) == maxEntries {
 			return nil, refuse(nil, errtext.Say("rar holds more than %d headers", maxEntries))
@@ -50,7 +50,7 @@ func openRAR(data []byte) (*rardecode.Reader, error) {
 	case errors.Is(err, rardecode.ErrNoSig):
 		return nil, errNoContainer
 	case err != nil:
-		return nil, refuse(err, errtext.Say("rar"))
+		return nil, refuse(err, errtext.Say("could not read the rar"))
 	}
 	return r, nil
 }
@@ -63,7 +63,7 @@ func readRARMember(data []byte, k int) ([]byte, error) {
 	}
 	for i := range k + 1 {
 		if _, err = r.Next(); err != nil {
-			return nil, refuse(err, errtext.Say("rar header %d", i+1))
+			return nil, refuse(err, errtext.Say("could not read rar header %d", i+1))
 		}
 	}
 	return readMember(r)
