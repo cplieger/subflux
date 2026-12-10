@@ -43,8 +43,8 @@ type ServerError struct {
 	// "labels", "setup", "connection test"); the Set fills both.
 	Server string
 	Op     string
-	// Name is the name a CauseNotFound search asked for, taken from
-	// subflux's own path.
+	// Name is the name a CauseNotFound search last asked for, taken from
+	// subflux's own path; "" when no name could be searched.
 	Name string
 	// Folders are the server's library folders an ambiguous or uncertain
 	// mapping names.
@@ -142,6 +142,9 @@ func (e *ServerError) reason() errtext.Said {
 		}
 		return errtext.Say("subflux doesn't know its own folders yet")
 	case CauseNotFound:
+		if e.Name == "" {
+			return errtext.Say("found no item at this path")
+		}
 		return errtext.Say("found no item named %s at this path", errtext.Own(e.Name))
 	}
 	return errtext.Say("the request failed")

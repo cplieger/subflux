@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -40,6 +41,21 @@ type AdapterKind struct {
 	New    func(Config, mediasource.Deps) (Adapter, error)
 	Type   string
 	Schema formschema.Schema
+}
+
+var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
+	Path: "url", Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
+}}}
+
+// CheckURL refuses raw unless it is an absolute http or https URL with a
+// host and no user information, query or fragment, by a refusal of the url
+// field that names no value. An adapter's New checks its url with it.
+func CheckURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") {
+		return errBadURL
+	}
+	return nil
 }
 
 // Config is one parsed media_servers entry. Each mapping's From is the

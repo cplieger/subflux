@@ -89,6 +89,7 @@ func TestServerErrorText(t *testing.T) {
 		{name: "deadline", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseDeadline}), want: "the server did not answer in time"},
 		{name: "closed", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseClosed}), want: "the server set was replaced; retrying"},
 		{name: "not found", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseNotFound, Name: "Probe Movie"}), want: "found no item named Probe Movie at this path"},
+		{name: "not found, no name searched", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseNotFound}), want: "found no item at this path"},
 		{name: "other", err: classified(mediaserver.CauseOther, 0), want: "the request failed"},
 	}
 	for _, c := range cases {

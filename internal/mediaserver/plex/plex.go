@@ -6,7 +6,6 @@ package plex
 import (
 	"context"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -30,29 +29,24 @@ type adapter struct{ c *plexapi.Client }
 
 var _ mediaserver.Adapter = (*adapter)(nil)
 
-var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
-	Path: "url", Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
-}}}
-
 // newPlex builds plexapi's own client over the entry's url and token, with
-// deps.Logger only. It refuses a bad url with errBadURL, which names no
-// value, before plexapi.New, whose refusals are about the url too. It never
-// passes deps.HTTP: plexapi.WithHTTPClient drops the library's redirect
-// refusal, so the token would follow a redirect to another host. It makes
-// no request.
+// deps.Logger only, after mediaserver.CheckURL, which refuses every url
+// plexapi.New would and names no value; plexapi.New can then fail only
+// building its transport, a setup failure. It never passes deps.HTTP:
+// plexapi.WithHTTPClient drops the library's redirect refusal, so the token
+// would follow a redirect to another host. It makes no request.
 func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
 		log = slog.Default()
 	}
 	raw := cfg.Values.String("url")
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") {
-		return nil, errBadURL
+	if err := mediaserver.CheckURL(raw); err != nil {
+		return nil, err
 	}
 	c, err := plexapi.New(raw, masked.NewSecret(cfg.Values.Secret("token")), plexapi.WithLogger(log))
 	if err != nil {
-		return nil, errBadURL
+		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
 	}
 	return &adapter{c: c}, nil
 }
