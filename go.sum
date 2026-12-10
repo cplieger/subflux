@@ -6,8 +6,6 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.2 h1:KBbdzVN2w4AlrV16t+bYiSa0ST92BYYtaA
 github.com/cplieger/arrapi/v4 v4.0.0-dev.2/go.mod h1:8cTHQX1Ts6ldnFMxUfQeHv0me+QZqRZKfQgYbt7nC6Y=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/go/filesafe v1.3.0-dev.2 h1:mrPts+KxdrGB3ZQyacN8IbhljVtUbVQp1qwwhsPKTFk=
-github.com/cplieger/go/filesafe v1.3.0-dev.2/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/filesafe v1.3.0-dev.3 h1:f9FlaM+haJGPsuY/9AkonNx7TibmtazUk1yKtOg4NQo=
 github.com/cplieger/go/filesafe v1.3.0-dev.3/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.3 h1:5t+1Uv20WzEIF+m1pWavh2rI3hfT2BYw5Nb9bZlgHJ4=
