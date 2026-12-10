@@ -3,6 +3,7 @@ package statedb
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/media"
@@ -243,19 +244,130 @@ func TestReasonPrecedence(t *testing.T) {
 	}
 }
 
-// TestConflictEndsUnderAPreservedRoot: the last claimant, preserved, loses
-// the conflict at once and is keyed by the observation that reads it.
+// TestConflictEndsUnderAPreservedRoot: when the conflict ends and the last
+// claimant is preserved, its items go back to their state before the
+// conflict: a keyed one is keyed again with its lock and managed file, an
+// unidentified one keeps its reason, and no row shows a reason outside
+// the seven, whichever of the two roots the pass reads first.
 func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
-	s, _ := newLibrary(t, "sonarr")
-	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
-	passOver(t, s, "sonarr", report{series("a", 100), ea}, report{series("b", 100), []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}})
-	passOver(t, s, "sonarr", report{preservedOf(series("a", 100)), ea})
-	if rows := unidentifiedOf(t, s); len(rows) != 1 || rows[0].Root.Native.ID != "a" || rows[0].Item.Unidentified != mediasource.ReasonNone {
-		t.Errorf("unidentified %+v, want a's a1 waiting with no conflict", rows)
+	a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
+	a2 := unplaced(episode("a2", 0, 0, "/tv/A/x.mkv"))
+	a2.Unidentified = mediasource.ReasonNoNumber
+	a3 := episode("a3", 1, 3, "/tv/A/e3.mkv")
+	a4 := episode("a4", 1, 4, "")
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k, k4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 4)
+	for _, bFirst := range []bool{false, true} {
+		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a2, a4}})
+			rec, _, _ := holderOf(t, s, k)
+			inst := InstanceID(rec.Inst)
+			deliver(t, s, pendingDeliver(t, inst, "e1.en.srt", 1, k))
+			update(t, s, putLock(s, k, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a2, a3, a4}}, report{series("b", 100), b})
+
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{a1, a2, a3, a4}}, report{series("b", 200), b}
+			if bFirst {
+				ra, rb = rb, ra
+			}
+			passOver(t, s, "sonarr", ra, rb)
+			for _, r := range unidentifiedOf(t, s) {
+				if r.Item.Unidentified == mediasource.ReasonNone {
+					t.Errorf("%s's %s is unidentified with no reason", r.Root.Native.ID, r.Item.Native)
+				}
+			}
+			if got := reasonsOfItems(t, s); got["a1"] != 0 || got["a2"] != mediasource.ReasonNoNumber {
+				t.Errorf("reasons %v, want a1 keyed and a2 no_number", got)
+			}
+			if rec, _, found := holderOf(t, s, k); !found || rec.Held || rec.Item != "a1" || InstanceID(rec.Inst) != inst {
+				t.Errorf("record %+v found %v, want a1 keyed again on instance %d", rec, found, inst)
+			}
+			if !hasLock(t, s, k) || filesOf(t, s, inst) != 1 {
+				t.Errorf("lock %v, %d managed files; want the lock and the file back", hasLock(t, s, k), filesOf(t, s, inst))
+			}
+			if _, held := holdOf(t, s, k); held {
+				t.Error("the restored key is still held")
+			}
+			if rec, _, found := holderOf(t, s, k4); !found || rec.Held || rec.Item != "a4" {
+				t.Errorf("no-video record %+v found %v, want a4 keyed again", rec, found)
+			}
+		})
 	}
-	passOver(t, s, "sonarr", report{series("a", 100), ea})
-	if rec, _, found := holderOf(t, s, epKey(t, 100, 1, 1)); !found || rec.Item != "a1" || rec.Inst == 0 {
-		t.Errorf("record %+v found %v, want a's a1 keyed once read", rec, found)
+}
+
+// reasonsOfItems is each unidentified item's reason by its native id.
+func reasonsOfItems(t *testing.T, s *Store) map[mediasource.NativeID]mediasource.Reason {
+	t.Helper()
+	out := map[mediasource.NativeID]mediasource.Reason{}
+	for _, r := range unidentifiedOf(t, s) {
+		out[r.Item.Native] = r.Item.Unidentified
+	}
+	return out
+}
+
+// TestUpgradeListedOnce: an upgrade of an episode the Unidentified page
+// lists shows it once during the scan that sees it, also when a conflict
+// ending in that scan replays the root.
+func TestUpgradeListedOnce(t *testing.T) {
+	f1 := withVariant(episode("e1", 1, 1, "/tv/X/e1.mkv"), "f1")
+	f2 := at(withVariant(f1, "f2"), "/tv/X/e1b.mkv")
+	t.Run("an unidentified episode", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		passOver(t, s, "sonarr", report{series("x", 0), []mediasource.Item{f1}})
+		p := wholePass(t, s, "sonarr")
+		observe(t, s, "sonarr", p, series("x", 0), f2)
+		if rows := unidentifiedOf(t, s); len(rows) != 1 || rows[0].Item.Variant != "f2" {
+			t.Errorf("mid-scan unidentified %+v, want e1 once, at f2", rows)
+		}
+		finish(t, s, "sonarr", p)
+	})
+	t.Run("a conflict ending in the same scan", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+		passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{f1}}, report{series("b", 100), b})
+		p := wholePass(t, s, "sonarr")
+		observe(t, s, "sonarr", p, series("a", 100), f2)
+		observe(t, s, "sonarr", p, series("b", 200), b...)
+		if rows := unidentifiedOf(t, s); len(rows) != 0 {
+			t.Errorf("mid-scan unidentified %+v, want none", rows)
+		}
+		if _, inst, found := holderOf(t, s, epKey(t, 100, 1, 1)); !found || inst.Variant != "f2" || inst.VideoPath != f2.VideoPath {
+			t.Errorf("the key is on %+v found %v, want the upgraded file", inst, found)
+		}
+		finish(t, s, "sonarr", p)
+	})
+}
+
+// TestClaimantChangeMarks: a change to the claimant data a conflict row
+// shows, a title or the set's members, marks the Unidentified page, though
+// the changed root lists nothing.
+func TestClaimantChangeMarks(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	a, b, c := series("a", 100), series("b", 100), series("c", 100)
+	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
+	eb := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	passOver(t, s, "sonarr", report{a, ea}, report{b, eb})
+	step := func(name string, want bool, rs ...report) {
+		t.Helper()
+		after := headRev(t, s)
+		passOver(t, s, "sonarr", rs...)
+		if got := slices.Contains(since(t, s, after).Marks, MarkUnidentified); got != want {
+			t.Errorf("%s: unidentified mark %v, want %v", name, got, want)
+		}
+	}
+	step("unchanged", false, report{a, ea}, report{b, eb})
+	a.Title = "Renamed"
+	step("a claimant renamed", true, report{a, ea}, report{b, eb})
+	step("a claimant with no items joins", true, report{a, ea}, report{b, eb}, report{c, nil})
+	step("a claimant with no items leaves", true, report{a, ea}, report{b, eb})
+	for _, r := range unidentifiedOf(t, s) {
+		if r.Root.Native.ID != "b" {
+			continue
+		}
+		if len(r.Others) != 1 || r.Others[0].Title != "Renamed" {
+			t.Errorf("b's others %+v, want a as Renamed", r.Others)
+		}
 	}
 }
 

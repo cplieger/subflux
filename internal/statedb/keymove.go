@@ -51,14 +51,14 @@ type keyMove struct {
 // after every other move, or from one another source still claims is not
 // made: the file keeps its managed files under the new key, and the old
 // key's title state stays.
-func (o *observation) plan(rr rootRef, root *mediasource.Root, items []mediasource.Item, conflict bool, dup []bool) error {
+func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, conflict bool, dup []bool) error {
 	if err := o.retireSuperseded(rr, items); err != nil {
 		return err
 	}
 	var moves []keyMove
 	for i := range items {
 		it := &items[i]
-		key, identified := itemKey(root, it)
+		key, identified := keyOf(it)
 		if !identified || conflict || dup[i] {
 			continue
 		}

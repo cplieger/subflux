@@ -45,13 +45,14 @@ func (o *observation) joinClaim(k claimKey, root mediasource.NativeID, title str
 	if err != nil {
 		return false, err
 	}
+	was := slices.Clone(set.Roots)
 	i, member := slices.BinarySearchFunc(set.Roots, root, func(c claimantRow, id mediasource.NativeID) int { return strings.Compare(string(c.Root), string(id)) })
 	if member {
 		set.Roots[i].Title = title
 	} else {
 		set.Roots = slices.Insert(set.Roots, i, claimantRow{Root: root, Title: title})
 	}
-	if err := o.s.t.claimants.Put(o.tx, k, &set); err != nil {
+	if err := o.putClaimants(k, was, &set); err != nil {
 		return false, err
 	}
 	if len(set.Roots) < 2 {
@@ -77,18 +78,26 @@ func (o *observation) leaveClaim(k claimKey, root mediasource.NativeID) error {
 	if err != nil || !found {
 		return err
 	}
+	was := slices.Clone(set.Roots)
 	set.Roots = slices.DeleteFunc(set.Roots, func(c claimantRow) bool { return c.Root == root })
-	switch len(set.Roots) {
-	case 0:
-		_, err = o.s.t.claimants.Delete(o.tx, k)
+	if err := o.putClaimants(k, was, &set); err != nil || len(set.Roots) != 1 || k.Scope != o.scope {
 		return err
-	case 1:
-		if err := o.s.t.claimants.Put(o.tx, k, &set); err != nil || k.Scope != o.scope {
-			return err
-		}
-		return o.unblock(rootRef{Source: k.Source, Root: mediasource.NativeRef{ID: set.Roots[0].Root, Kind: k.Kind}})
 	}
-	return o.s.t.claimants.Put(o.tx, k, &set)
+	return o.unblock(rootRef{Source: k.Source, Root: mediasource.NativeRef{ID: set.Roots[0].Root, Kind: k.Kind}})
+}
+
+// putClaimants stores set for k, deleting an empty one, and marks the
+// Unidentified page when the members or titles a conflict row shows
+// change: those of a set of two or more, before or after.
+func (o *observation) putClaimants(k claimKey, was []claimantRow, set *claimantsRow) error {
+	if (len(was) > 1 || len(set.Roots) > 1) && !slices.Equal(was, set.Roots) {
+		o.tx.Mark(MarkUnidentified)
+	}
+	if len(set.Roots) == 0 {
+		_, err := o.s.t.claimants.Delete(o.tx, k)
+		return err
+	}
+	return o.s.t.claimants.Put(o.tx, k, set)
 }
 
 // leaveRoot takes rr, whose root record is being deleted, out of its set.
@@ -128,8 +137,7 @@ func (o *observation) block(rr rootRef) error {
 }
 
 // unblock stores rr's current-scope sightings again as last observed, with
-// no conflict mark, so they are keyed by the claim rules. A preserved
-// root's keys wait for the observation that reads it.
+// no conflict mark, so they are keyed by the claim rules.
 func (o *observation) unblock(rr rootRef) error {
 	row, found, err := o.s.t.roots.Get(o.r, rr)
 	if err != nil || !found {
@@ -139,16 +147,12 @@ func (o *observation) unblock(rr rootRef) error {
 	if err != nil {
 		return err
 	}
+	if row.Preserved != 0 {
+		return o.restore(rr, refs, rows)
+	}
 	items := make([]mediasource.Item, 0, len(rows))
 	for i := range rows {
 		rows[i].Conflict = false
-		if row.Preserved != 0 {
-			o.tx.Mark(MarkUnidentified)
-			if err := o.s.t.sightings.Put(o.tx, refs[i], &rows[i]); err != nil {
-				return err
-			}
-			continue
-		}
 		if mediasource.Reason(rows[i].Reason) == mediasource.ReasonDuplicate {
 			rows[i].Reason = uint8(mediasource.ReasonNone)
 		}
@@ -158,7 +162,78 @@ func (o *observation) unblock(rr rootRef) error {
 		return nil
 	}
 	root := row.root(rr.Root)
-	return o.storeItems(rr, &root, items, false, false)
+	return o.storeItems(rr, keyedBy(&root), items, false, false)
+}
+
+// restore is unblock for a preserved root, whose keys no join can derive:
+// each sighting goes back to its state before the conflict. One whose key
+// block held, by its hold, claims that key again; one with a reason keeps
+// it; any other was first seen in the conflict and, as a first-seen item
+// under a preserved root, is not stored.
+func (o *observation) restore(rr rootRef, refs []itemRef, rows []sightingRow) error {
+	if len(refs) > 0 {
+		o.tx.Mark(MarkUnidentified)
+	}
+	held := map[itemRef]media.Key{}
+	var items []mediasource.Item
+	for i, ref := range refs {
+		rows[i].Conflict = false
+		k, ok, err := o.blockedKey(ref, &rows[i])
+		switch {
+		case err != nil:
+			return err
+		case ok:
+			held[ref] = k
+			items = append(items, rows[i].item(ref))
+		case mediasource.Reason(rows[i].Reason) != mediasource.ReasonNone:
+			err = o.s.t.sightings.Put(o.tx, ref, &rows[i])
+		default:
+			err = o.forget(ref)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	keyOf := func(it *mediasource.Item) (media.Key, bool) {
+		k, ok := held[itemRef{rootRef: rr, Item: it.Native, Variant: it.Variant}]
+		return k, ok
+	}
+	return o.storeItems(rr, keyOf, items, false, false)
+}
+
+// blockedKey is the key a current-scope hold keeps for the sighting sg at
+// ref: one of its native item and Variant at its path, or on its file.
+func (o *observation) blockedKey(ref itemRef, sg *sightingRow) (media.Key, bool, error) {
+	var keys []media.Key
+	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
+		keys = append(keys, k)
+		return true, nil
+	}); err != nil {
+		return media.Key{}, false, err
+	}
+	for _, k := range keys {
+		h, found, err := o.s.t.holds.Get(o.r, k)
+		if err != nil {
+			return media.Key{}, false, err
+		}
+		same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
+		if found && h.Scope == o.scope && same {
+			return k, true, nil
+		}
+	}
+	return media.Key{}, false, nil
+}
+
+// forget deletes the sighting at ref with its stamp.
+func (o *observation) forget(ref itemRef) error {
+	if _, err := o.s.t.sightings.Delete(o.tx, ref); err != nil {
+		return err
+	}
+	_, err := o.s.t.stamps.Delete(o.tx, ref)
+	return err
 }
 
 // currentUnder is every sighting under rr of src's current scope.
@@ -177,12 +252,12 @@ func (o *observation) currentUnder(rr rootRef) ([]itemRef, []sightingRow, error)
 // duplicates marks each item another item of the report keys alike and
 // precedes, so one file per key is kept whatever the listing order; the
 // same file listed twice is left to the claim rules.
-func duplicates(root *mediasource.Root, items []mediasource.Item) []bool {
+func duplicates(keyOf keyFunc, items []mediasource.Item) []bool {
 	keys := make([]media.Key, len(items))
 	keyed := make([]bool, len(items))
 	winner := map[media.Key]int{}
 	for i := range items {
-		keys[i], keyed[i] = itemKey(root, &items[i])
+		keys[i], keyed[i] = keyOf(&items[i])
 		if !keyed[i] {
 			continue
 		}
