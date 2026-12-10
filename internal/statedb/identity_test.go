@@ -374,6 +374,41 @@ func TestFirstSeenInAConflict(t *testing.T) {
 	}
 }
 
+// TestConflictRestoresTheKeyItHeld: an episode with no file renumbered
+// before a conflict leaves its old key held beside the one the conflict
+// holds; when the conflict ends under a preserved root it claims the key
+// the conflict took from it, whichever root the pass reads first.
+func TestConflictRestoresTheKeyItHeld(t *testing.T) {
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
+	for _, bFirst := range []bool{false, true} {
+		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 1, "")}})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 2, "")}})
+			if _, held := holdOf(t, s, k1); !held {
+				t.Fatal("the renumbering left no hold of the old key")
+			}
+			update(t, s, putLock(s, k2, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 2, "")}}, report{series("b", 100), b})
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(episode("a4", 1, 2, ""))}}, report{series("b", 200), b}
+			if bFirst {
+				ra, rb = rb, ra
+			}
+			passOver(t, s, "sonarr", ra, rb)
+			if rec, _, found := holderOf(t, s, k2); !found || rec.Held || rec.Item != "a4" {
+				t.Errorf("S01E02 %+v found %v, want a4's record again", rec, found)
+			}
+			if _, held := holdOf(t, s, k2); held || !hasLock(t, s, k2) {
+				t.Errorf("S01E02 held %v, lock %v; want its hold ended and its lock kept", held, hasLock(t, s, k2))
+			}
+			if rec, _, found := holderOf(t, s, k1); !found || !rec.Held {
+				t.Errorf("S01E01 %+v found %v, want it still held", rec, found)
+			}
+		})
+	}
+}
+
 // TestUpgradeListedOnce: an upgrade of an episode the Unidentified page
 // lists shows it once during the scan that sees it, also when a conflict
 // ending in that scan replays the root.

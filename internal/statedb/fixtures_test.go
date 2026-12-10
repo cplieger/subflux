@@ -115,7 +115,7 @@ func coreFixtures(t *testing.T) []fixture {
 			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{ID: "dvd", Label: "DVD", Catalogue: "dvd"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361, TMDB: 39340}, Year: 2011, Scheme: uint8(media.TVDB), Preserved: uint8(mediasource.Unauthorized)}),
 		fix(t, "sightings", func(c *coreTables) *bolttable.Table[itemRef, sightingRow] { return c.sightings }, itemRefKeys, sightingCodec,
 			item, sightingRow{
-				Scope: 2, Key: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", ReleaseName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
+				Scope: 2, Key: &rowKey{k: ep}, Blocked: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", ReleaseName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
 				AudioLangs: []rowTag{{t: en}, {t: fr}}, Tags: []mediasource.TagRef{"3"}, External: externalRow{TVDB: 349232},
 				AirDate: "2011-04-24", Numbering: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 2},
 				Series: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 3}, SchemeEpisodeID: 349232, Absolute: 2,

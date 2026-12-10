@@ -241,9 +241,11 @@ func checkReason(v uint8) error {
 // holds, and the source scope it was observed under (table 0x19). Reason
 // is the item's own, Conflict the claimant set's, which comes first; Fresh
 // marks a sighting first stored while its root's claim was in conflict,
-// which has no state from before the conflict to go back to.
+// which has no state from before the conflict to go back to, and Blocked
+// is the key the conflict took from it, which its end claims again.
 type sightingRow struct {
 	Key             *rowKey              `json:"key,omitempty"`
+	Blocked         *rowKey              `json:"blocked,omitempty"`
 	OriginalLang    rowTag               `json:"original_lang"`
 	VideoPath       string               `json:"video_path"`
 	ReleaseName     string               `json:"release_name"`

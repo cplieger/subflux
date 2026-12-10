@@ -113,7 +113,8 @@ func (o *observation) leaveRoot(rr rootRef) error {
 }
 
 // block stores every current-scope sighting under rr keyless with the
-// conflict mark; each key it releases is held, as its item is reported.
+// conflict mark and the key it took; each key it releases is held, as its
+// item is reported.
 func (o *observation) block(rr rootRef) error {
 	refs, rows, err := o.currentUnder(rr)
 	if err != nil {
@@ -127,7 +128,7 @@ func (o *observation) block(rr rootRef) error {
 		if err := o.release(refs[i], sg, true); err != nil {
 			return err
 		}
-		sg.Key, sg.Conflict = nil, true
+		sg.Blocked, sg.Key, sg.Conflict = sg.Key, nil, true
 		o.tx.Mark(MarkUnidentified)
 		if err := o.s.t.sightings.Put(o.tx, refs[i], sg); err != nil {
 			return err
@@ -228,31 +229,24 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 	return o.storeItems(rr, keyOf, items, false, false)
 }
 
-// blockedKey is the key a current-scope hold under claim's id keeps for
-// the sighting sg at ref: one of its native item and Variant at its path,
-// or on its file. A hold an earlier id correction left is not it.
+// blockedKey is the key block took from the sighting sg at ref, while a
+// current-scope hold of that item on the same file under claim's id keeps
+// it. A hold an earlier id correction or renumbering left is not it.
 func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (media.Key, bool, error) {
-	var keys []media.Key
-	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
-		keys = append(keys, k)
-		return true, nil
-	}); err != nil {
+	if sg.Blocked == nil {
+		return media.Key{}, false, nil
+	}
+	k := sg.Blocked.k
+	if k.Root().Scheme() != claim.Scheme || k.Root().ID() != claim.ID {
+		return media.Key{}, false, nil
+	}
+	h, found, err := o.s.t.holds.Get(o.r, k)
+	if err != nil || !found {
 		return media.Key{}, false, err
 	}
-	for _, k := range keys {
-		if k.Root().Scheme() != claim.Scheme || k.Root().ID() != claim.ID {
-			continue
-		}
-		h, found, err := o.s.t.holds.Get(o.r, k)
-		if err != nil {
-			return media.Key{}, false, err
-		}
-		same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
-		if found && h.Scope == o.scope && same {
-			return k, true, nil
-		}
-	}
-	return media.Key{}, false, nil
+	same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
+	mine := h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item
+	return k, h.Scope == o.scope && mine && same, nil
 }
 
 // readInPass is whether the open pass read rr's root.
