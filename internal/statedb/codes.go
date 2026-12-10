@@ -16,6 +16,7 @@ var Owner = &httpwire.Owner{
 		"ErrPassUnknown":    ErrPassUnknown,
 		"ErrRootPreserved":  ErrRootPreserved,
 		"ErrSourceInactive": ErrSourceInactive,
+		"ErrVideoMoved":     ErrVideoMoved,
 	},
 	Outside: map[string]string{
 		"ErrCommit":         "a write the store failed to commit is subflux's own failure, never a client's code",
@@ -25,6 +26,7 @@ var Owner = &httpwire.Owner{
 		"ErrPassUnknown":    "only BeginPass, ObserveItems and FinishPass return it, and no endpoint calls them",
 		"ErrRootPreserved":  "only the Begin* writes return it, which mediawrite answers as its ErrOrderUnavailable",
 		"ErrSourceInactive": "only BeginPass, ObserveItems and FinishPass return it, and no endpoint calls them",
+		"ErrVideoMoved":     "only the Begin* writes and MoveRecord return it, which mediawrite answers as its ErrExpectation",
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrCursorInvalid, Code: "cursor_invalid"},

@@ -57,8 +57,26 @@ type ListOptions struct{ UnmanagedExpect bool }
 // elsewhere. A name with a pending write is skipped, as are both names of a
 // rename a preserved root or held key refuses. A managed file confirms by
 // size and mtime, else by hash; one unread lists with its record's expectation.
-// A directory unreadable or no longer holding the video changes nothing.
+// A directory unreadable or no longer holding the video changes nothing. A
+// video the scan moves while List reads it is read again at its new path,
+// up to listTries times, then ErrExpectation.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
+	for try := 1; ; try++ {
+		inv, err := w.list(ctx, inst, opts)
+		switch {
+		case !errors.Is(err, statedb.ErrVideoMoved):
+			return inv, err
+		case try == listTries:
+			return Inventory{}, errtext.Errorf("%w: %w", ErrExpectation, err)
+		}
+	}
+}
+
+// listTries bounds List's reads of a video the scan keeps moving: each
+// retry follows a move a scan committed during the read before.
+const listTries = 3
+
+func (w *Writer) list(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	in, err := w.instance(ctx, inst)
 	if err != nil {
 		return Inventory{}, err
@@ -511,7 +529,7 @@ func (w *Writer) moveRecords(ctx context.Context, l *listing, moves []move) erro
 	}
 	defer unlock()
 	for i, m := range moves {
-		err := w.store.MoveRecord(ctx, l.inst, m.from, m.to, m.at)
+		err := w.store.MoveRecord(ctx, l.b.video, l.inst, m.from, m.to, m.at)
 		if kept(err) {
 			for _, k := range moves[i:] {
 				l.pending[k.from], l.pending[k.to] = true, true
@@ -544,26 +562,26 @@ func (w *Writer) reconcile(ctx context.Context, l *listing, drop []*statedb.File
 		return err
 	}
 	defer unlock()
-	return w.dropRecords(ctx, l.inst, drop)
+	return w.dropRecords(ctx, l, drop)
 }
 
 // dropRecords drops each record of drop, whose path leases the caller
 // holds: BeginDelete and EndDelete landed, the file having been removed or
 // changed outside subflux. Under a preserved root every record is kept
 // until a join answers, and under a held key until it is reclaimed.
-func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
+func (w *Writer) dropRecords(ctx context.Context, l *listing, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
-		err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256)
+		err := w.store.BeginDelete(ctx, l.b.video, l.inst, rec.Name, rec.Identity.SHA256)
 		if kept(err) {
 			return nil
 		}
 		if err != nil {
-			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", inst, err)
+			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", l.inst, err)
 		}
-		if err := w.fs.End(ctx, statedb.Delete, inst, rec.Name, true); err != nil {
-			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", inst, err)
+		if err := w.fs.End(ctx, statedb.Delete, l.inst, rec.Name, true); err != nil {
+			return errtext.Errorf("mediawrite: reconcile the subtitle of instance %d: %w", l.inst, err)
 		}
-		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", inst)
+		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", l.inst)
 	}
 	return nil
 }

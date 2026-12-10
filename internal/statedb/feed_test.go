@@ -506,7 +506,7 @@ func TestPublishesRoot(t *testing.T) {
 		rec := recordAt(id, managedName, enTag, 1)
 		rec.Timing = timing.Shift{Ms: 500}
 		publishes(t, true, func() {
-			if err := s.BeginRetime(t.Context(), rec, nil); err != nil {
+			if err := s.BeginRetime(t.Context(), videoOf(t, s, rec.Inst), rec, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.EndRetime(t.Context(), id, managedName, true); err != nil {

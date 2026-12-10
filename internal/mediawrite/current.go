@@ -166,7 +166,7 @@ func (w *Writer) confirmManaged(ctx context.Context, t *target, expect Expectati
 		if t.l.displaced(w, t.rec) {
 			return errtext.Errorf("%w: the subtitle moved or changed outside subflux", ErrExpectation)
 		}
-		if err := w.dropRecords(ctx, t.l.inst, []*statedb.FileRecord{t.rec}); err != nil {
+		if err := w.dropRecords(ctx, t.l, []*statedb.FileRecord{t.rec}); err != nil {
 			return err
 		}
 		return errtext.Errorf("%w: the subtitle changed outside subflux", ErrExpectation)

@@ -272,7 +272,11 @@ func TestFailureLogLevels(t *testing.T) {
 		var done atomic.Bool
 		return func() {
 			if *l != nil && done.CompareAndSwap(false, true) {
-				if err := (*l).store.BeginDelete(context.Background(), (*l).inst, name, [32]byte{}); err != nil {
+				in, _, err := (*l).store.Instance(context.Background(), (*l).inst)
+				if err != nil {
+					panic(err)
+				}
+				if err := (*l).store.BeginDelete(context.Background(), in.VideoPath, (*l).inst, name, [32]byte{}); err != nil {
 					panic(err)
 				}
 			}
@@ -713,7 +717,7 @@ func TestUndeliveredAttemptRefused(t *testing.T) {
 			pending := delivery(t, l.inst, "other")
 			pend := statedb.PendingDeliver{Record: statedb.FileRecord{Inst: l.inst, Name: "S01E01.en.srt", Tag: enTag, Timing: timing.Identity{}, Provenance: &pending.Provenance}, Baseline: pending.Cues}
 			pend.Attempts = []statedb.Download{{At: time.Now(), Target: enTag, Variant: language.Standard, Items: []media.Key{l.key}, Inst: l.inst, Run: statedb.RunID{3}, Attempt: 1, Delivered: true}}
-			if err := l.store.BeginDeliver(t.Context(), pend); err != nil {
+			if err := l.store.BeginDeliver(t.Context(), videoOf(t, l.store, l.inst), pend); err != nil {
 				t.Fatal(err)
 			}
 		}},

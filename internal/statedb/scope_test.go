@@ -424,7 +424,7 @@ func TestOlderScopeReads(t *testing.T) {
 	if ts, err := s.RootTargets(t.Context(), movieKey(t, 600).Root()); err != nil || len(ts) != 1 {
 		t.Errorf("radarr's RootTargets %v (%v), want its root", ts, err)
 	}
-	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, managedName, 1, k)); err == nil {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, managedName, 1, k)); err == nil {
 		t.Error("BeginDeliver staged a delivery to an older-scope item")
 	}
 

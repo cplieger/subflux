@@ -494,7 +494,7 @@ func (r *rig) deliver(inst statedb.InstanceID, key media.Key, name string, tag l
 		At: at, Target: tag, Variant: v, Items: []media.Key{key}, Inst: inst, Run: statedb.RunID{1},
 		Attempt: 1, Delivered: true, Candidate: [32]byte{9}, Provenance: prov,
 	}}}
-	if err := r.db.BeginDeliver(ctx, d); err != nil {
+	if err := r.db.BeginDeliver(ctx, videoOf(r.t, r.db, inst), d); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.db.EndDeliver(ctx, inst, name, true); err != nil {
@@ -695,4 +695,14 @@ func pickOf(t *testing.T, got []search.Picked, target string, v language.Variant
 	}
 	t.Fatalf("no pick of %s %d in %+v", target, v, got)
 	return search.Picked{}
+}
+
+// videoOf is instance id's stored video path.
+func videoOf(t testing.TB, s *statedb.Store, id statedb.InstanceID) string {
+	t.Helper()
+	in, _, err := s.Instance(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in.VideoPath
 }

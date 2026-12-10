@@ -349,7 +349,7 @@ func (r *rescan) writeProtocol() string {
 	switch {
 	case len(names) > 0 && r.chance(0.4):
 		name := names[r.pick(len(names))]
-		if err := r.s.BeginDelete(ctx, id, name, [32]byte{1}); err != nil {
+		if err := r.s.BeginDelete(ctx, videoOf(r.t, r.s, id), id, name, [32]byte{1}); err != nil {
 			r.t.Fatalf("BeginDelete(%d, %s): %v", id, name, err)
 		}
 		if err := r.s.EndDelete(ctx, id, name, landed); err != nil {
@@ -362,7 +362,7 @@ func (r *rescan) writeProtocol() string {
 		d.Record.Tag = r.tag()
 		d.Record.Locked = r.chance(0.5)
 		d.Attempts[0].Target = d.Record.Tag
-		if err := r.s.BeginDeliver(ctx, d); err != nil {
+		if err := r.s.BeginDeliver(ctx, videoOf(r.t, r.s, d.Record.Inst), d); err != nil {
 			r.t.Fatalf("BeginDeliver(%d): %v", id, err)
 		}
 		if err := r.s.EndDeliver(ctx, id, d.Record.Name, landed); err != nil {

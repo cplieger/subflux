@@ -290,7 +290,7 @@ func landRecordAs(t *testing.T, s *statedb.Store, inst statedb.InstanceID, key m
 		At: time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC), Target: tag, Variant: language.Standard, Items: []media.Key{key},
 		Inst: inst, Run: statedb.RunID{1}, Attempt: 1, Delivered: true, Candidate: [32]byte{9},
 	}}}
-	if err := s.BeginDeliver(t.Context(), d); err != nil {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, inst), d); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.EndDeliver(t.Context(), inst, rec.Name, true); err != nil {
@@ -525,4 +525,14 @@ func logText(rec *capture.Recorder) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// videoOf is instance id's stored video path.
+func videoOf(t testing.TB, s *statedb.Store, id statedb.InstanceID) string {
+	t.Helper()
+	in, _, err := s.Instance(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in.VideoPath
 }

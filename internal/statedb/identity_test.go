@@ -125,7 +125,7 @@ func TestConflictClaimantSet(t *testing.T) {
 	if !hasLock(t, s, k) {
 		t.Error("the conflict dropped the disputed key's lock")
 	}
-	if err := s.BeginDeliver(t.Context(), planned); err == nil {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, planned.Record.Inst), planned); err == nil {
 		t.Error("BeginDeliver staged a write planned before the conflict")
 	}
 

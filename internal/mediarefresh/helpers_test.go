@@ -492,7 +492,7 @@ func (r *rig) deliver(e episode) statedb.FileRecord {
 		At: time.Now(), Target: tag, Variant: language.Standard, Items: []media.Key{e.key},
 		Inst: e.inst, Run: statedb.RunID{1}, Attempt: 1, Delivered: true, Candidate: [32]byte{9},
 	}}}
-	if err := r.db.BeginDeliver(r.t.Context(), d); err != nil {
+	if err := r.db.BeginDeliver(r.t.Context(), videoOf(r.t, r.db, e.inst), d); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.db.EndDeliver(r.t.Context(), e.inst, name, true); err != nil {
@@ -505,7 +505,7 @@ func (r *rig) deliver(e episode) statedb.FileRecord {
 func (r *rig) retime(rec statedb.FileRecord) {
 	r.t.Helper()
 	rec.Timing = timing.Shift{Ms: 500}
-	if err := r.db.BeginRetime(r.t.Context(), rec, nil); err != nil {
+	if err := r.db.BeginRetime(r.t.Context(), videoOf(r.t, r.db, rec.Inst), rec, nil); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.db.EndRetime(r.t.Context(), rec.Inst, rec.Name, true); err != nil {
@@ -517,7 +517,7 @@ func (r *rig) retime(rec statedb.FileRecord) {
 // reconcile of a file gone outside subflux both record it.
 func (r *rig) remove(rec statedb.FileRecord) {
 	r.t.Helper()
-	if err := r.db.BeginDelete(r.t.Context(), rec.Inst, rec.Name, rec.Identity.SHA256); err != nil {
+	if err := r.db.BeginDelete(r.t.Context(), videoOf(r.t, r.db, rec.Inst), rec.Inst, rec.Name, rec.Identity.SHA256); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.db.EndDelete(r.t.Context(), rec.Inst, rec.Name, true); err != nil {
@@ -530,4 +530,14 @@ func (r *rig) remove(rec statedb.FileRecord) {
 func after(d time.Duration) {
 	time.Sleep(d)
 	synctest.Wait()
+}
+
+// videoOf is instance id's stored video path.
+func videoOf(t testing.TB, s *statedb.Store, id statedb.InstanceID) string {
+	t.Helper()
+	in, _, err := s.Instance(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in.VideoPath
 }

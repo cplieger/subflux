@@ -37,7 +37,7 @@ func failureArms(t *testing.T) []failureArm {
 	insts := seed(t, store, filepath.Join(dir, "elsewhere", "S01E01.mkv"), filepath.Join(down, "S01E02.mkv"), served)
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(up, down)}, nil)
 	run(t, w)
-	if err := store.BeginDelete(t.Context(), insts[2], "S01E03.fr.srt", sha256.Sum256([]byte(srtOf("fr")))); err != nil {
+	if err := store.BeginDelete(t.Context(), served, insts[2], "S01E03.fr.srt", sha256.Sum256([]byte(srtOf("fr")))); err != nil {
 		t.Fatal(err)
 	}
 	ref := func(inst statedb.InstanceID, name string) mediawrite.FileRef {

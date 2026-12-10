@@ -101,7 +101,11 @@ func deliverFilm(t *testing.T, db *statedb.Store) {
 		At: time.Now(), Target: tag, Variant: language.Standard, Items: []media.Key{k},
 		Inst: row.Inst, Run: statedb.RunID{1}, Attempt: 1, Delivered: true, Candidate: [32]byte{9},
 	}}}
-	if err := db.BeginDeliver(t.Context(), d); err != nil {
+	in, _, err := db.Instance(t.Context(), row.Inst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.BeginDeliver(t.Context(), in.VideoPath, d); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.EndDeliver(t.Context(), row.Inst, name, true); err != nil {
