@@ -85,7 +85,7 @@ func endOf(store *statedb.Store) func(ctx context.Context, op statedb.Op, inst s
 		case statedb.Delete:
 			return store.EndDelete(ctx, inst, name, landed)
 		}
-		return errtext.Errorf("mediawrite: settle the subtitle of instance %d: unknown op %d", inst, op)
+		return errtext.Errorf("could not settle the subtitle of instance %d: unknown write kind %d", inst, op)
 	}
 }
 
@@ -100,7 +100,7 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return errtext.Errorf("write probe: %s: %w", errtext.Own(res.Phase.String()), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", errtext.Line(err), "error_type", errtext.Type(err))
+		log.Warn("sweeping the write probe's temps failed", "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return nil
 }

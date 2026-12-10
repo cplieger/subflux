@@ -63,14 +63,14 @@ func DecodeTiming(b []byte) (Timing, error) {
 	d := decoder{b: b}
 	t, err := d.timing()
 	if err != nil {
-		return nil, errtext.Errorf("%w: decode: %w", ErrTimingInvalid, err)
+		return nil, errtext.Errorf("%w: the bytes do not decode: %w", ErrTimingInvalid, err)
 	}
 	if err := Validate(t); err != nil {
 		return nil, err
 	}
 	// Also refuses trailing bytes and overlong varints.
 	if !bytes.Equal(AppendTiming(nil, t), b) {
-		return nil, errtext.Errorf("%w: decode: %d bytes are not the encoding of the timing they decode to", ErrTimingInvalid, len(b))
+		return nil, errtext.Errorf("%w: %d bytes are not the encoding of the timing they decode to", ErrTimingInvalid, len(b))
 	}
 	return t, nil
 }

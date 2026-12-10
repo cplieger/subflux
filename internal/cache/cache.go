@@ -54,11 +54,11 @@ type flight[T any] struct {
 }
 
 // errClosed answers GetOrFetch after Close.
-var errClosed = errtext.New("cache: closed")
+var errClosed = errtext.New("the cache is closed")
 
 // errFetchExited answers the waiters of a fn that ended its goroutine
 // (runtime.Goexit) without returning.
-var errFetchExited = errtext.New("cache: the fetch exited without returning")
+var errFetchExited = errtext.New("the fetch exited without returning")
 
 // panicError is what every waiting caller re-panics with: slogx.PanicAttrs
 // of fn's panic value, its type and the fetch goroutine's position-only
@@ -190,7 +190,7 @@ func (c *Cache[T]) finish(key string, f *flight[T], v T, hit bool, at time.Time,
 		c.idle = nil
 	}
 	if p != nil && f.waiters == 0 {
-		slog.LogAttrs(context.Background(), slog.LevelError, "cache: a fetch panicked after every caller left", append([]slog.Attr{slog.String("key_sha256", keyDigest(key))}, p.attrs...)...)
+		slog.LogAttrs(context.Background(), slog.LevelError, "a fetch panicked after every caller left", append([]slog.Attr{slog.String("key_sha256", keyDigest(key))}, p.attrs...)...)
 	}
 }
 

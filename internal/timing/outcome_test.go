@@ -15,9 +15,11 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// textCodec is one type's text codec over its uint8 values.
+// textCodec is one type's text codec over its uint8 values; words is how
+// its refusals name the type.
 type textCodec struct {
 	typ       string
+	words     string
 	consts    map[string]uint8
 	marshal   func(uint8) ([]byte, error)
 	unmarshal func(start uint8, b []byte) (uint8, error)
@@ -29,8 +31,8 @@ func codecOf[T interface {
 }, P interface {
 	*T
 	encoding.TextUnmarshaler
-}](typ string, consts map[string]T) textCodec {
-	c := textCodec{typ: typ, consts: map[string]uint8{}}
+}](typ, words string, consts map[string]T) textCodec {
+	c := textCodec{typ: typ, words: words, consts: map[string]uint8{}}
 	for name, v := range consts {
 		c.consts[name] = uint8(v)
 	}
@@ -46,21 +48,21 @@ func codecOf[T interface {
 // textCodecs maps each constant's Go name to its value; TestTextCodecsCoverConstants
 // holds every table to the constants the package declares.
 var textCodecs = []textCodec{
-	codecOf("Action", map[string]timing.Action{
+	codecOf("Action", "timing action", map[string]timing.Action{
 		"Skip": timing.Skip, "ActionReference": timing.ActionReference,
 		"ReferenceThenAudio": timing.ReferenceThenAudio, "RigidReference": timing.RigidReference,
 	}),
-	codecOf("SkipReason", map[string]timing.SkipReason{
+	codecOf("SkipReason", "timing skip reason", map[string]timing.SkipReason{
 		"SkipReasonNone": timing.SkipReasonNone, "Hash": timing.Hash, "SameRelease": timing.SameRelease,
 		"Forced": timing.Forced, "Disabled": timing.Disabled,
 	}),
-	codecOf("Method", map[string]timing.Method{
+	codecOf("Method", "timing method", map[string]timing.Method{
 		"MethodNone": timing.MethodNone, "MethodReference": timing.MethodReference, "Audio": timing.Audio,
 	}),
-	codecOf("Verdict", map[string]timing.Verdict{
+	codecOf("Verdict", "timing verdict", map[string]timing.Verdict{
 		"Trusted": timing.Trusted, "Verified": timing.Verified, "Unverified": timing.Unverified,
 	}),
-	codecOf("Format", map[string]timing.Format{"SRT": timing.SRT, "ASS": timing.ASS, "SSA": timing.SSA}),
+	codecOf("Format", "subtitle format", map[string]timing.Format{"SRT": timing.SRT, "ASS": timing.ASS, "SSA": timing.SSA}),
 }
 
 // declaredConsts returns, per type name, the constants the package's
@@ -168,8 +170,8 @@ func TestTextCodecsRefuseUnnamedValues(t *testing.T) {
 					continue
 				}
 				text, err := c.marshal(uint8(v))
-				if err == nil || !strings.Contains(err.Error(), c.typ) {
-					t.Errorf("%s(%d).MarshalText = %q, %v; want an error naming %s", c.typ, v, text, err, c.typ)
+				if err == nil || !strings.Contains(err.Error(), c.words) {
+					t.Errorf("%s(%d).MarshalText = %q, %v; want an error naming the %s", c.typ, v, text, err, c.words)
 				}
 			}
 		})
@@ -188,8 +190,8 @@ func TestTextCodecsRefuseUnknownText(t *testing.T) {
 			}
 			for _, text := range []string{"", "bogus", strings.ToUpper(string(known)), string(known) + " ", "\x00"} {
 				got, err := c.unmarshal(some, []byte(text))
-				if err == nil || !strings.Contains(err.Error(), c.typ) {
-					t.Errorf("UnmarshalText(%q) error = %v; want one naming %s", text, err, c.typ)
+				if err == nil || !strings.Contains(err.Error(), c.words) {
+					t.Errorf("UnmarshalText(%q) error = %v; want one naming the %s", text, err, c.words)
 				}
 				if got != some {
 					t.Errorf("UnmarshalText(%q) changed the value to %d", text, got)

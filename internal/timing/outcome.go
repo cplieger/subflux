@@ -79,7 +79,7 @@ var (
 
 func marshalName(names []string, typ string, v uint8) ([]byte, error) {
 	if int(v) >= len(names) || names[v] == "" {
-		return nil, errtext.Errorf("timing: %s %d has no name", errtext.Own(typ), v)
+		return nil, errtext.Errorf("the %s %d has no name", errtext.Own(typ), v)
 	}
 	return []byte(names[v]), nil
 }
@@ -92,43 +92,55 @@ func unmarshalName[T ~uint8](dst *T, names []string, typ string, b []byte) error
 			return nil
 		}
 	}
-	return errtext.Errorf("timing: unknown %s of %d bytes", errtext.Own(typ), len(b))
+	return errtext.Errorf("the %s of %d bytes is unknown", errtext.Own(typ), len(b))
 }
 
 // MarshalText answers the action's snake_case name and refuses the zero Action.
-func (a Action) MarshalText() ([]byte, error) { return marshalName(actionNames, "Action", uint8(a)) }
+func (a Action) MarshalText() ([]byte, error) {
+	return marshalName(actionNames, "timing action", uint8(a))
+}
 
 // UnmarshalText reads a name MarshalText writes and leaves a on error.
-func (a *Action) UnmarshalText(b []byte) error { return unmarshalName(a, actionNames, "Action", b) }
+func (a *Action) UnmarshalText(b []byte) error {
+	return unmarshalName(a, actionNames, "timing action", b)
+}
 
 // MarshalText answers the reason's snake_case name, "none" included.
 func (s SkipReason) MarshalText() ([]byte, error) {
-	return marshalName(skipReasonNames, "SkipReason", uint8(s))
+	return marshalName(skipReasonNames, "timing skip reason", uint8(s))
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves s on error.
 func (s *SkipReason) UnmarshalText(b []byte) error {
-	return unmarshalName(s, skipReasonNames, "SkipReason", b)
+	return unmarshalName(s, skipReasonNames, "timing skip reason", b)
 }
 
 // MarshalText answers the method's snake_case name, "none" included.
-func (m Method) MarshalText() ([]byte, error) { return marshalName(methodNames, "Method", uint8(m)) }
+func (m Method) MarshalText() ([]byte, error) {
+	return marshalName(methodNames, "timing method", uint8(m))
+}
 
 // UnmarshalText reads a name MarshalText writes and leaves m on error.
-func (m *Method) UnmarshalText(b []byte) error { return unmarshalName(m, methodNames, "Method", b) }
+func (m *Method) UnmarshalText(b []byte) error {
+	return unmarshalName(m, methodNames, "timing method", b)
+}
 
 // MarshalText answers the verdict's snake_case name and refuses the zero Verdict.
 func (v Verdict) MarshalText() ([]byte, error) {
-	return marshalName(verdictNames, "Verdict", uint8(v))
+	return marshalName(verdictNames, "timing verdict", uint8(v))
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves v on error.
 func (v *Verdict) UnmarshalText(b []byte) error {
-	return unmarshalName(v, verdictNames, "Verdict", b)
+	return unmarshalName(v, verdictNames, "timing verdict", b)
 }
 
 // MarshalText answers srt, ass or ssa and refuses the zero Format.
-func (f Format) MarshalText() ([]byte, error) { return marshalName(formatNames, "Format", uint8(f)) }
+func (f Format) MarshalText() ([]byte, error) {
+	return marshalName(formatNames, "subtitle format", uint8(f))
+}
 
 // UnmarshalText reads a name MarshalText writes and leaves f on error.
-func (f *Format) UnmarshalText(b []byte) error { return unmarshalName(f, formatNames, "Format", b) }
+func (f *Format) UnmarshalText(b []byte) error {
+	return unmarshalName(f, formatNames, "subtitle format", b)
+}

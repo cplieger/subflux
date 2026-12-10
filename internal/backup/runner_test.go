@@ -354,7 +354,7 @@ func (r *rig) failedWithout(t *testing.T, marker, words string) {
 	for _, rec := range r.logs.Records() {
 		line := rec.Message
 		rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
-		if strings.HasPrefix(rec.Message, "backup: run failed") {
+		if strings.HasPrefix(rec.Message, "the backup failed") {
 			failures++
 		}
 		if strings.Contains(line, marker) {

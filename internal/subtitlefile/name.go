@@ -65,10 +65,10 @@ func ExtOf(f timing.Format) Ext {
 
 // The refusals of Build.
 var (
-	ErrZeroTag       = errtext.New("subtitlefile: a name needs a language")
-	ErrTagUnreadable = errtext.New("subtitlefile: the language segment reads back as another language")
-	ErrOrdinal       = errtext.New("subtitlefile: an ordinal is from 1 to 999,999,999")
-	ErrNotWritable   = errtext.New("subtitlefile: no writer produces this extension")
+	ErrZeroTag       = errtext.New("a subtitle name needs a language")
+	ErrTagUnreadable = errtext.New("the language segment reads back as another language")
+	ErrOrdinal       = errtext.New("a file number is from 1 to 999,999,999")
+	ErrNotWritable   = errtext.New("no writer produces this extension")
 )
 
 // Build is the name of n beside a video whose stem is stem. It writes HI as

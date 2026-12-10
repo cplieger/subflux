@@ -173,7 +173,7 @@ func (w *Writer) borrow(ctx context.Context, in *statedb.Instance) (*borrowed, e
 		rs, rel, ok := w.stateOfLocked(video)
 		w.mu.Unlock()
 		if !ok {
-			w.log.Warn("mediawrite: video is outside every media root", "instance", in.ID)
+			w.log.Warn("the video is outside every media root", "instance", in.ID)
 			return nil, errtext.Errorf("%w: instance %d", ErrOutsideRoot, in.ID)
 		}
 		if err := wait(ctx, rs.ready); err != nil {

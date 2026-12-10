@@ -51,7 +51,7 @@ type Superseded struct {
 	Expect Expectation
 }
 
-var errInvalidDelivery = errtext.New("mediawrite: invalid delivery")
+var errInvalidDelivery = errtext.New("the delivery is invalid")
 
 // Deliver cleans and renders d under the post_processing section, publishes
 // it beside the instance's video without replacing any file it cannot
@@ -172,7 +172,7 @@ func (w *Writer) unbegun(ctx context.Context, d *Delivery, in *statedb.Instance,
 		rows[0].Refusal = "format_unsupported"
 	}
 	if err := w.store.RecordAttempts(context.WithoutCancel(ctx), rows); err != nil {
-		return errors.Join(cause, errtext.Errorf("mediawrite: record the attempts of instance %d: %w", d.Inst, err))
+		return errors.Join(cause, errtext.Errorf("could not record the attempts of instance %d: %w", d.Inst, err))
 	}
 	return cause
 }
@@ -181,14 +181,14 @@ func (w *Writer) unbegun(ctx context.Context, d *Delivery, in *statedb.Instance,
 func (w *Writer) record(ctx context.Context, inst statedb.InstanceID, name string) (statedb.FileRecord, error) {
 	recs, err := w.store.Files(ctx, inst)
 	if err != nil {
-		return statedb.FileRecord{}, errtext.Errorf("mediawrite: read back the subtitle of instance %d: %w", inst, err)
+		return statedb.FileRecord{}, errtext.Errorf("could not read back the subtitle of instance %d: %w", inst, err)
 	}
 	for i := range recs {
 		if recs[i].Name == name {
 			return recs[i], nil
 		}
 	}
-	return statedb.FileRecord{}, errtext.Errorf("mediawrite: the subtitle of instance %d landed with no record", inst)
+	return statedb.FileRecord{}, errtext.Errorf("the subtitle of instance %d landed with no record", inst)
 }
 
 // prepared is a delivery ready to stage: its write, record and baseline,
@@ -265,7 +265,7 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 func (w *Writer) render(d *Delivery) (baseline timing.Cues, rendered []byte, err error) {
 	baseline, err = timing.Clean(d.Cues, w.cfg.Load().Clean, d.Tag)
 	if err != nil {
-		return timing.Cues{}, nil, errtext.Errorf("mediawrite: clean the delivery: %w", err)
+		return timing.Cues{}, nil, errtext.Errorf("could not clean the delivery: %w", err)
 	}
 	doc, err := timing.Render(baseline, timing.Identity{})
 	if err == nil && len(doc) <= maxSubtitleBytes {
@@ -273,7 +273,7 @@ func (w *Writer) render(d *Delivery) (baseline timing.Cues, rendered []byte, err
 	}
 	switch {
 	case err != nil:
-		return timing.Cues{}, nil, errtext.Errorf("mediawrite: render the delivery: %w", err)
+		return timing.Cues{}, nil, errtext.Errorf("could not render the delivery: %w", err)
 	case len(doc) > maxSubtitleBytes, len(rendered) > maxSubtitleBytes:
 		return timing.Cues{}, nil, errtext.Errorf("%w: the subtitle is over %d bytes", timing.ErrFormatUnsupported, maxSubtitleBytes)
 	}
@@ -292,7 +292,7 @@ func (w *Writer) choose(ctx context.Context, p *prepared, in *statedb.Instance) 
 	ext := subtitlefile.ExtOf(p.baseline.Format())
 	plain, err := subtitlefile.Build(p.l.stem, subtitlefile.Name{Tag: p.d.Tag, Flags: p.d.Flags, Ext: ext})
 	if err != nil {
-		return errtext.Errorf("mediawrite: name the delivery: %w", err)
+		return errtext.Errorf("could not name the delivery: %w", err)
 	}
 	p.removes = set
 	if !p.d.Numbered {
@@ -330,11 +330,11 @@ func (w *Writer) numbered(ctx context.Context, l *listing, d *Delivery, ext subt
 	for range maxNameTries {
 		n, err := w.store.ReserveOrdinal(ctx, key, highest)
 		if err != nil {
-			return "", errtext.Errorf("mediawrite: reserve an ordinal for instance %d: %w", d.Inst, err)
+			return "", errtext.Errorf("could not reserve a file number for instance %d: %w", d.Inst, err)
 		}
 		name, err := subtitlefile.Build(l.stem, subtitlefile.Name{Tag: d.Tag, Flags: d.Flags, Ordinal: n, Ext: ext})
 		if err != nil {
-			return "", errtext.Errorf("mediawrite: name the delivery: %w", err)
+			return "", errtext.Errorf("could not name the delivery: %w", err)
 		}
 		if l.pending[name] {
 			continue
@@ -360,7 +360,7 @@ func (w *Writer) free(l *listing, name string) (bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return true, nil
 	}
-	return false, errtext.Errorf("mediawrite: check the subtitle beside instance %d's video: %w", l.inst, err)
+	return false, errtext.Errorf("could not check the subtitle beside instance %d's video: %w", l.inst, err)
 }
 
 func indexOf(set []statedb.Removal, name string) int {
