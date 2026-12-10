@@ -70,7 +70,7 @@ func TestStoreAlertClears(t *testing.T) {
 		if !hasAlert(st, status.AlertStore) || !slices.Contains(alertLines(m), storeSeries) {
 			t.Errorf("a failure newer than the last commit: store %v, alerts_active %q; want %s", hasAlert(st, status.AlertStore), alertLines(m), storeSeries)
 		}
-		const wantText = "the state store could not write (3 failed writes since start): no space left on device"
+		wantText, _ := h.WriteHealth().Alert()
 		if snap, _ := st.Snapshot(); !slices.ContainsFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.AlertStore && a.Text == wantText }) {
 			t.Errorf("store alert %+v; want its text %q", snap.Alerts, wantText)
 		}

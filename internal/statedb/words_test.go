@@ -28,6 +28,10 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 		if got, want := errtext.Line(fmt.Errorf("MARKER: %w", err)), "the store write did not commit: no space left on device"; got != want {
 			t.Errorf("Line of a caller's wrap = %q, want %q", got, want)
 		}
+		text, raised := s.WriteHealth().Alert()
+		if want := "the state store could not write (1 failed writes since start): the store write did not commit: no space left on device"; !raised || text != want {
+			t.Errorf("Alert = %q, %v; want %q raised", text, raised, want)
+		}
 	})
 	t.Run("a corrupt row", func(t *testing.T) {
 		_, _, err := parseRootSubject(bolttable.Subject{bolttable.SyntheticPrefix})
