@@ -51,6 +51,16 @@ func (f *socketFake) TemporaryPassword(_ context.Context, u string) (accounts.Is
 	return issued, f.record("temporary %s", u)
 }
 
+func (f *socketFake) ResetSecondFactor(_ context.Context, u string) error {
+	return f.record("reset %s", u)
+}
+
+func (f *socketFake) RelinkOIDC(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	issued := f.issued
+	issued.Secret = "temp-pw"
+	return issued, f.record("relink %s", u)
+}
+
 func (f *socketFake) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
 	issued := f.issued
 	issued.Secret = "temp-pw"
@@ -139,6 +149,8 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		errContain string
 	}{
 		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their password, sessions and API keys are revoked\n"},
+		{[]string{"reset-second-factor", "alice"}, "reset alice", "alice's authenticator app and recovery code are deleted and their sessions signed out; their password, passkeys and API keys are kept\n", 0, ""},
+		{[]string{"relink-oidc", "alice"}, "relink alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their single sign-on link is removed, and their password, sessions and API keys are revoked\n"},
 		{[]string{"create-key", "alice", "--label", "ci", "--scope", "read", "--scope", "operate"}, "key alice ci [read operate]", "sfx_key\n", 0, ""},
 		{[]string{"create-user", "carol"}, "create carol user", "temp-pw\n", 0, "carol signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey\n"},
 		{[]string{"create-user", "dave", "--role", "admin"}, "create dave admin", "temp-pw\n", 0, "use it over HTTPS\n"},
@@ -166,6 +178,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		}{
 			{"ordinary", accounts.IssuedPassword{ExpiresAt: at}, []string{"then sets a password or passkey", "use it over HTTPS\n"}, []string{"identity provider", "plain HTTP"}},
 			{"with its address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "use it over HTTPS, at https://subflux.example\n"}, []string{"plain HTTP"}},
+			{"an owner's", accounts.IssuedPassword{ExpiresAt: at, Owner: true}, []string{"then sets a password;", "use it over HTTPS\n"}, []string{"passkey"}},
 			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"starts account recovery by single sign-on, then links this account with their user name and this password", "their own password is kept", "use it over HTTPS\n"}, []string{"sets a password", "plain HTTP"}},
 		} {
 			f.issued = c.issued
@@ -184,6 +197,17 @@ func TestCommandsReachTheSocket(t *testing.T) {
 					t.Errorf("%s: stderr %q says %q", c.name, errOut, w)
 				}
 			}
+		}
+	})
+	t.Run("a dormant relink-oidc names the recovery start and the removed link", func(t *testing.T) {
+		at := f.issued.ExpiresAt
+		defer func() { f.issued = accounts.IssuedPassword{ExpiresAt: at} }()
+		f.issued = accounts.IssuedPassword{ExpiresAt: at, Dormant: true}
+		code, out, errOut := cli(t, "relink-oidc", "alice")
+		f.take()
+		want := "alice starts account recovery by single sign-on, then links this account with their user name and this password, once, before 2026-12-02T09:00:00Z; their single sign-on link is removed, and their sessions and API keys are revoked\n"
+		if code != 0 || out != "temp-pw\n" || !strings.Contains(errOut, want) {
+			t.Errorf("exit %d, stdout %q, stderr %q; want the secret and %q", code, out, errOut, want)
 		}
 	})
 	t.Run("create-user's note revokes nothing", func(t *testing.T) {
@@ -234,7 +258,7 @@ func TestEachWordDispatches(t *testing.T) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"temporary-password"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}} {
+	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}} {
 		if code, _, _ := cli(t, args...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}

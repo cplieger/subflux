@@ -323,11 +323,151 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Errorf("unknown scope: %v, want ErrUnknownScope", err)
 		}
 	})
+	t.Run("reset-second-factor deletes the recovery code and ends sessions, keeping the password and keys", func(t *testing.T) {
+		s, store, events := eventService(t, newEnv())
+		createOwner(t, s, "root")
+		alice := createUser(t, s, "alice", access.RoleUser, testPassword)
+		hash, err := s.hasher.Hash(t.Context(), "recovery-code")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetRecoveryCode(t.Context(), access.RecoveryCode{UserID: alice.ID, Hash: access.NewHash(hash), CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		signIn(t, s, "alice")
+		key, err := s.CreateKey(t.Context(), "alice", "ci", []string{scopeRead})
+		if err != nil {
+			t.Fatal(err)
+		}
+		events()
+		if err := s.ResetSecondFactor(t.Context(), "Alice"); err != nil {
+			t.Fatalf("ResetSecondFactor: %v", err)
+		}
+		actedAsSocket(t, events(), account.EventSecondFactorReset)
+		if _, found, err := store.RecoveryCodeByUserID(t.Context(), alice.ID); err != nil || found {
+			t.Errorf("the recovery code after the reset: found %v, %v; want it deleted", found, err)
+		}
+		if got, err := store.SessionsByUserID(t.Context(), alice.ID); err != nil || len(got) != 0 {
+			t.Errorf("alice's sessions after the reset = %d, %v; want none", len(got), err)
+		}
+		if bearer(t, s, access.NewSecret(key)).User == nil {
+			t.Error("alice's key no longer authenticates after the reset")
+		}
+		signIn(t, s, "alice")
+		if err := s.ResetSecondFactor(t.Context(), "alice"); !errors.Is(err, ErrNoSecondFactor) {
+			t.Errorf("a second reset = %v, want ErrNoSecondFactor", err)
+		}
+	})
+	t.Run("relink-oidc removes the link and issues a temporary password in one transaction", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
+		s, store, events := eventService(t, e)
+		createOwner(t, s, "root")
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		alice := mustUser(t, store.MemStore, "alice")
+		alice.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: "lost"}
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+		signIn(t, s, "alice")
+		store.reset()
+		events()
+		issued, err := s.RelinkOIDC(t.Context(), "Alice")
+		if err != nil || issued.Secret == "" || issued.Dormant || issued.Owner {
+			t.Fatalf("RelinkOIDC = %+v, %v; want an ordinary temporary password", issued, err)
+		}
+		if len(store.updates) != 1 {
+			t.Errorf("RelinkOIDC ran %d Updates, want 1", len(store.updates))
+		}
+		ev := events()
+		actedAsSocket(t, ev, account.EventOIDCUnlinked)
+		actedAsSocket(t, ev, account.EventTemporaryPasswordSet)
+		if u := mustUser(t, store.MemStore, "alice"); !u.OIDC.IsZero() {
+			t.Errorf("alice still links %+v after the relink", u.OIDC)
+		}
+		if got, err := store.SessionsByUserID(t.Context(), alice.ID); err != nil || len(got) != 0 {
+			t.Errorf("alice's sessions after the relink = %d, %v; want none", len(got), err)
+		}
+		got, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(issued.Secret)})
+		if err != nil || got.Pending == nil || got.Pending.Next != account.NextSetCredential {
+			t.Errorf("the temporary password's sign-in = %+v, %v; want a pending sign-in that sets a credential", got, err)
+		}
+		if _, err := s.RelinkOIDC(t.Context(), "alice"); !errors.Is(err, ErrNotLinked) {
+			t.Errorf("a relink of the unlinked alice = %v, want ErrNotLinked", err)
+		}
+	})
+	t.Run("relink-oidc under SSOOnly lands the recovery's new identity on the account", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
+		store := accesstest.NewMemStore()
+		st := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() })
+		createOwner(t, st.s, "root")
+		createUser(t, st.s, "alice", access.RoleUser, testPassword)
+		alice := mustUser(t, store, "alice")
+		alice.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: "lost"}
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
+			t.Fatal(err)
+		}
+		issued, err := st.s.RelinkOIDC(t.Context(), "alice")
+		if err != nil || !issued.Dormant {
+			t.Fatalf("RelinkOIDC under SSOOnly = %+v, %v; want a dormant issue", issued, err)
+		}
+		b := newBrowser(t, siteOrigin, "192.0.2.61")
+		w := b.call(t, st, "authOIDCStartRecover", nil)
+		b.send(st, http.MethodGet, authorize(t, idp, flowURL(t, w.Result(), w.Body.Bytes())), "")
+		linkReq := accesshttp.PendingLinkByAdminRequest{Attempt: b.attempt(t, st), Username: "alice", TemporaryPassword: issued.Secret}
+		if w := b.call(t, st, "authOIDCLinkByAdmin", linkReq); w.Code != http.StatusOK {
+			t.Fatalf("the admin link after the relink = %d %s, want 200", w.Code, w.Body)
+		}
+		u, ok, err := store.UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject})
+		if err != nil || !ok || u.ID != alice.ID {
+			t.Errorf("the new identity is stored on %+v, %v, %v; want alice's account, ID %d", u, ok, err, alice.ID)
+		}
+	})
+	t.Run("relink-oidc is refused before anything is written", func(t *testing.T) {
+		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
+		e := newEnv()
+		e.auth = oidcSection(t, idp, siteCallback, map[string]any{keyAutoProvision: no, keyAllowedGroups: []string{}, keyPasswordLogin: no})
+		s, store, _ := eventService(t, e)
+		createOwner(t, s, "root")
+		createUser(t, s, "alice", access.RoleUser, testPassword)
+		alice := mustUser(t, store.MemStore, "alice")
+		alice.OIDC = access.OIDCIdentity{Issuer: idp.Issuer(), Subject: "lost"}
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RelinkOIDC(t.Context(), "alice"); !errors.Is(err, ErrNoRecoveryMethod) {
+			t.Errorf("a relink no sign-in could finish = %v, want ErrNoRecoveryMethod", err)
+		}
+		alice.Enabled = false
+		if err := store.UpdateUser(t.Context(), alice); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RelinkOIDC(t.Context(), "alice"); !errors.As(err, new(*account.PolicyError)) {
+			t.Errorf("a relink of the disabled alice = %v, want a policy refusal", err)
+		}
+		if u := mustUser(t, store.MemStore, "alice"); u.OIDC.IsZero() || !u.PasswordHash.Equal(alice.PasswordHash) {
+			t.Errorf("alice after the refusals = %+v; want her link and password kept", u)
+		}
+	})
 	t.Run("an unknown user is not found", func(t *testing.T) {
 		s, _, _ := eventService(t, newEnv())
 		for name, call := range map[string]func() error{
-			"temporary-password": func() error { _, err := s.TemporaryPassword(t.Context(), "nobody"); return err },
-			"create-key":         func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
+			"temporary-password":  func() error { _, err := s.TemporaryPassword(t.Context(), "nobody"); return err },
+			"reset-second-factor": func() error { return s.ResetSecondFactor(t.Context(), "nobody") },
+			"relink-oidc":         func() error { _, err := s.RelinkOIDC(t.Context(), "nobody"); return err },
+			"create-key":          func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
 		} {
 			if err := call(); !errors.Is(err, account.ErrNotFound) {
 				t.Errorf("%s: %v, want account.ErrNotFound", name, err)
@@ -745,14 +885,17 @@ func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
 	if n, err := st.Accounts().UserCount(t.Context()); err != nil || n != 0 {
 		t.Errorf("users after the refusal = %d, %v; want none", n, err)
 	}
-	if _, err := s.CreateUser(t.Context(), "alice", "admin"); err != nil {
-		t.Fatal(err)
+	if issued, err := s.CreateUser(t.Context(), "alice", "admin"); err != nil || !issued.Owner {
+		t.Fatalf("CreateUser(alice) = %+v, %v; want an owner's issue", issued, err)
 	}
 	if !owner(st) {
 		t.Error("the first admin is not the owner")
 	}
-	if _, err := s.CreateUser(t.Context(), "bob", "user"); err != nil {
-		t.Errorf("a regular account beside the owner: %v", err)
+	if issued, err := s.CreateUser(t.Context(), "bob", "user"); err != nil || issued.Owner {
+		t.Errorf("a regular account beside the owner = %+v, %v; want a regular issue", issued, err)
+	}
+	if issued, err := s.TemporaryPassword(t.Context(), "alice"); err != nil || !issued.Owner {
+		t.Errorf("TemporaryPassword(alice) = %+v, %v; want an owner's issue", issued, err)
 	}
 	if err := s.shutdown(context.Background()); err != nil {
 		t.Fatal(err)

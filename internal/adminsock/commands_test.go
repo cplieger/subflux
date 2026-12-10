@@ -27,7 +27,7 @@ import (
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"temporary-password", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
+	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -88,11 +88,19 @@ func (f *fakes) take() ([]string, []statedb.InspectOptions) {
 // fakeIssued is what the fake's temporary-password issue decided.
 var fakeIssued = accounts.IssuedPassword{
 	ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Secret: "temp-pw",
-	HTTPSOrigin: "https://subflux.example", Dormant: true, PasswordKept: true,
+	HTTPSOrigin: "https://subflux.example", Dormant: true, PasswordKept: true, Owner: true,
 }
 
 func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
 	return fakeIssued, f.record("temporary %s", u)
+}
+
+func (f *fakes) ResetSecondFactor(_ context.Context, u string) error {
+	return f.record("reset %s", u)
+}
+
+func (f *fakes) RelinkOIDC(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("relink %s", u)
 }
 
 func (f *fakes) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
@@ -229,6 +237,8 @@ func TestServerRunsEachCommand(t *testing.T) {
 		wantField bool
 	}{
 		{Request{Command: TemporaryPassword, Username: "alice"}, "temporary alice", "temp-pw", false},
+		{Request{Command: ResetSecondFactor, Username: "alice"}, "reset alice", "", false},
+		{Request{Command: RelinkOIDC, Username: "alice"}, "relink alice", "temp-pw", false},
 		{Request{Command: CreateUser, Username: "bob", Role: "admin"}, "create bob admin", "temp-pw", false},
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
@@ -252,10 +262,10 @@ func TestServerRunsEachCommand(t *testing.T) {
 		})
 	}
 	t.Run("an issued password carries what the issue decided", func(t *testing.T) {
-		for _, c := range []Command{TemporaryPassword, CreateUser} {
+		for _, c := range []Command{TemporaryPassword, RelinkOIDC, CreateUser} {
 			reply, err := Call(t.Context(), path, &Request{Command: c, Username: "alice"})
 			f.take()
-			want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true}
+			want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true, Owner: true}
 			if err != nil || reply.Issued == nil || *reply.Issued != want {
 				t.Errorf("%s: Issued = %+v, %v; want %+v", c, reply.Issued, err, want)
 			}
@@ -317,6 +327,22 @@ func TestServerRefusals(t *testing.T) {
 			status, body := post(t, path, req)
 			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.words {
 				t.Errorf("answer = %d %v, want %d with only code %s and its message", status, body, c.status, c.code)
+			}
+		})
+	}
+	for _, c := range []struct {
+		err     error
+		command Command
+		code    string
+	}{
+		{accounts.ErrNoSecondFactor, ResetSecondFactor, "no_second_factor"},
+		{accounts.ErrNotLinked, RelinkOIDC, "not_linked"},
+	} {
+		t.Run(c.command.String()+" answers "+c.code+" in the sentinel's words", func(t *testing.T) {
+			path, _ := served(t, &fakes{err: c.err})
+			status, body := post(t, path, &Request{Command: c.command, Username: "carol"})
+			if status != http.StatusConflict || body["code"] != c.code || body["message"] != c.err.Error() {
+				t.Errorf("answer = %d %v, want 409 with code %s and %q", status, body, c.code, c.err)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,13 @@ var ErrUnknownRole = errtext.New("accounts: the role must be admin or user")
 // the settings in force; its message names the setting that would let one.
 var ErrNoRecoveryMethod = errtext.New("accounts: no sign-in could finish a temporary password")
 
+// ErrNoSecondFactor is a second-factor reset for a user holding neither an
+// authenticator app nor a recovery code.
+var ErrNoSecondFactor = errtext.New("accounts: the user has no authenticator app or recovery code")
+
+// ErrNotLinked is a relink for a user that links no single sign-on identity.
+var ErrNotLinked = errtext.New("accounts: the user links no single sign-on identity")
+
 // IssuedPassword is a temporary password and what its issue decided, for
 // the admin to pass on with it.
 type IssuedPassword struct {
@@ -36,6 +44,8 @@ type IssuedPassword struct {
 	Dormant bool
 	// PasswordKept is a Dormant issue that kept a password the user holds.
 	PasswordKept bool
+	// Owner is an owner's issue, which only a password replaces.
+	Owner bool
 }
 
 // TemporaryPassword issues username a temporary password, valid for 24
@@ -47,27 +57,70 @@ type IssuedPassword struct {
 // account, then recoverable's refusals, come first, before anything is
 // cleared; the policy checks the disabled account again inside the write.
 func (s *Service) TemporaryPassword(ctx context.Context, username string) (IssuedPassword, error) {
-	u, err := s.lookup(ctx, username)
+	u, err := s.issuable(ctx, username, false)
 	if err != nil {
 		return IssuedPassword{}, err
 	}
-	if !u.Enabled {
-		return IssuedPassword{}, &account.PolicyError{Op: account.OpSetTemporaryPassword, Reason: reasonTargetDisabled}
-	}
-	if refused := s.recoverable(ctx, u); refused != nil {
-		return IssuedPassword{}, refused
-	}
-	return s.issue(ctx, u.ID)
+	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
+	return issuedPassword(issued, isOwner(*u), err)
 }
 
-func (s *Service) issue(ctx context.Context, userID int64) (IssuedPassword, error) {
-	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), userID, account.TemporaryPasswordOptions{})
+// RelinkOIDC removes username's single sign-on link and issues a temporary
+// password in one transaction, so it replaces a link that is the account's
+// only way in. It is refused as TemporaryPassword is, judged on the account
+// the unlink leaves, and an unlinked user is ErrNotLinked.
+func (s *Service) RelinkOIDC(ctx context.Context, username string) (IssuedPassword, error) {
+	u, err := s.issuable(ctx, username, true)
+	if err != nil {
+		return IssuedPassword{}, err
+	}
+	issued, err := s.account.AdminRelinkOIDC(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
+	return issuedPassword(issued, isOwner(*u), err)
+}
+
+// ResetSecondFactor deletes username's authenticator app and recovery code
+// and ends their sessions; their password, passkeys and API keys stay. A
+// user holding neither is ErrNoSecondFactor.
+func (s *Service) ResetSecondFactor(ctx context.Context, username string) error {
+	u, err := s.lookup(ctx, username)
+	if err != nil {
+		return err
+	}
+	err = s.account.ResetSecondFactor(ctx, account.OutOfBand(adminSocket), u.ID)
+	if errors.Is(err, account.ErrNotFound) {
+		return ErrNoSecondFactor
+	}
+	return err
+}
+
+// issuable is username's account once a temporary password could be issued
+// to it: a disabled account, then recoverable's refusals, come first. unlink
+// judges the account as a relink leaves it.
+func (s *Service) issuable(ctx context.Context, username string, unlink bool) (*access.User, error) {
+	u, err := s.lookup(ctx, username)
+	switch {
+	case err != nil:
+		return nil, err
+	case !u.Enabled:
+		return nil, &account.PolicyError{Op: account.OpSetTemporaryPassword, Reason: reasonTargetDisabled}
+	case unlink && u.OIDC.IsZero():
+		return nil, ErrNotLinked
+	case unlink:
+		u.OIDC = access.OIDCIdentity{}
+	}
+	if refused := s.recoverable(ctx, u); refused != nil {
+		return nil, refused
+	}
+	return u, nil
+}
+
+func issuedPassword(issued account.IssuedTemporaryPassword, owner bool, err error) (IssuedPassword, error) {
 	if err != nil {
 		return IssuedPassword{}, err
 	}
 	return IssuedPassword{
 		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), HTTPSOrigin: issued.HTTPSOrigin,
-		Dormant: issued.Dormant, PasswordKept: issued.PasswordKept,
+		Dormant: issued.Dormant, PasswordKept: issued.PasswordKept, Owner: owner,
 	}, nil
 }
 
@@ -124,12 +177,11 @@ func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error 
 // CreateUser creates username with role admin or user (empty is user),
 // under the HTTP plane's username rule, and issues it a temporary password,
 // since access creates an account with no sign-in method. recoverable's
-// refusals come first, before anything is written. The policy records
-// whether its creating transaction saw an owner: then the creation is
-// access's one CreateUser. Else it is the one pending bootstrap admin the
-// policy admits, made the owner once its temporary password gives it the
-// break-glass path, so the flag can lag the user (first_owner_pending until
-// the next start marks it).
+// refusals come first, before anything is written. With no owner seen by
+// its creating transaction, the admin is the one pending bootstrap admin
+// the policy admits, made the owner once its temporary password gives it
+// the break-glass path, so the flag can lag the user (first_owner_pending
+// until the next start marks it).
 func (s *Service) CreateUser(ctx context.Context, username, role string) (IssuedPassword, error) {
 	r, err := parseRole(role)
 	if err != nil {
@@ -144,12 +196,12 @@ func (s *Service) CreateUser(ctx context.Context, username, role string) (Issued
 	if err != nil {
 		return IssuedPassword{}, err
 	}
-	issued, err := s.issue(ctx, u.ID)
+	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
 	if err != nil || owned.Load() || r != access.RoleAdmin {
-		return issued, err
+		return issuedPassword(issued, false, err)
 	}
 	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)
-	return issued, err
+	return issuedPassword(issued, true, err)
 }
 
 // CreateKey mints a key for username and answers its plaintext, shown once.

@@ -31,6 +31,8 @@ const (
 
 type accountActions interface {
 	TemporaryPassword(ctx context.Context, username string) (accounts.IssuedPassword, error)
+	ResetSecondFactor(ctx context.Context, username string) error
+	RelinkOIDC(ctx context.Context, username string) (accounts.IssuedPassword, error)
 	CreateUser(ctx context.Context, username, role string) (accounts.IssuedPassword, error)
 	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
 	SetupToken(ctx context.Context) (string, error)
@@ -135,6 +137,10 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	switch req.Command {
 	case TemporaryPassword:
 		return issuedReply(a.TemporaryPassword(ctx, req.Username))
+	case ResetSecondFactor:
+		return Reply{}, a.ResetSecondFactor(ctx, req.Username)
+	case RelinkOIDC:
+		return issuedReply(a.RelinkOIDC(ctx, req.Username))
 	case CreateUser:
 		return issuedReply(a.CreateUser(ctx, req.Username, req.Role))
 	case CreateKey:
@@ -164,7 +170,7 @@ func issuedReply(pw accounts.IssuedPassword, err error) (Reply, error) {
 		return Reply{}, err
 	}
 	return Reply{Secret: pw.Secret, Issued: &Issued{
-		ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
+		ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept, Owner: pw.Owner,
 	}}, nil
 }
 
@@ -269,6 +275,8 @@ var refusals = []refusal{
 	{refused(account.ErrSetupComplete, "setup is already complete"), "setup_complete", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrSSOLinked, "the user signs in only by single sign-on"), "sso_linked", http.StatusForbidden, slog.LevelInfo},
 	{own(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrNoSecondFactor), "no_second_factor", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrNotLinked), "not_linked", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrPolicyRefused, "the account policy refuses it"), "forbidden", http.StatusForbidden, slog.LevelInfo},
 	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
