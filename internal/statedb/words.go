@@ -11,8 +11,8 @@ import (
 
 // storeError is err with storeWords. A bolttable error statedb returns or
 // renders without it shows as a Go type in errtext.Line: storeDB holds that
-// for every DB method, and TestStoreErrorsInOwnWords pins the table errors
-// conflictErr and placed render inside a transaction.
+// for every DB method, and TestStoreErrorsInOwnWords pins the Open error and
+// the table errors conflictErr and placed render inside a transaction.
 func storeError(err error) error { return errtext.Wrap(err, storeWords) }
 
 // storeWords is the words for the first bolttable sentinel err matches,

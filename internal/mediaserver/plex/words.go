@@ -9,7 +9,7 @@ import (
 
 // plexError is err with plexWords. A plexapi error the adapter returns or
 // renders without it shows as a Go type in errtext.Line; TestPlexCallsInOwnWords
-// and TestServerTextStaysOut pin every call.
+// and TestServerTextStaysOut pin every request.
 func plexError(err error) error { return errtext.Wrap(err, plexWords) }
 
 // plexWords is the words for the first plexapi fact in err's chain.
