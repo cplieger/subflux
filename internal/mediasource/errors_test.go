@@ -32,7 +32,7 @@ func TestSourceErrorText(t *testing.T) {
 	}{
 		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k Root: not_found: HTTP 404"},
 		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "source Ping: unauthorized"},
-		"cause alone":  {&SourceError{Cause: Expired}, "source: expired"},
+		"cause alone":  {&SourceError{Cause: Expired}, "a source call: expired"},
 		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr: cause(0): canceled"},
 		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr Items: unreachable: an unexpected error"},
 		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr: protocol: an unexpected error"},

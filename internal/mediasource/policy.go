@@ -84,7 +84,7 @@ func (a *answer) refuse(err error) *SourceError {
 
 // guard runs call, one adapter call, under panicguard.
 func (a *answer) guard(call func() error) error {
-	return panicguard.Run(a.log, "mediasource: the adapter panicked", call, "source", a.src.id, "op", a.op)
+	return panicguard.Run(a.log, "a media source adapter panicked", call, "source", a.src.id, "op", a.op)
 }
 
 // adapterError gives an adapter's error the call's Source and Op, the

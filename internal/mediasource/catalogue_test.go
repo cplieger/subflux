@@ -110,7 +110,7 @@ func TestPlaceParallelToEpisodes(t *testing.T) {
 			mutate(&c)
 			if err := checkCatalogue(c); err == nil {
 				t.Errorf("validate() = nil; want a refusal")
-			} else if !strings.HasPrefix(err.Error(), "mediasource: ") || strings.Contains(err.Error(), "\n") {
+			} else if !strings.HasPrefix(err.Error(), "the root's evidence is invalid: ") || strings.Contains(err.Error(), "\n") {
 				t.Errorf("validate() = %q; want one plain line", err)
 			}
 		})

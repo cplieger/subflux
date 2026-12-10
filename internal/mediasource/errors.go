@@ -59,9 +59,13 @@ type SourceError struct {
 func (e *SourceError) Error() string { return e.Said().String() }
 
 // Said is "source <id> <op>: <cause>: <Err's line>", leaving out an unset
-// Source, Op or Err; Source is a configured id and Op a method name.
+// Source, Op or Err, and leading "a source call" when both Source and Op are
+// unset; Source is a configured id and Op a method name.
 func (e *SourceError) Said() errtext.Said {
-	lead := strings.Join(slices.DeleteFunc([]string{"source", string(e.Source), e.Op}, func(s string) bool { return s == "" }), " ")
+	lead := "a source call"
+	if e.Source != "" || e.Op != "" {
+		lead = strings.Join(slices.DeleteFunc([]string{"source", string(e.Source), e.Op}, func(s string) bool { return s == "" }), " ")
+	}
 	if e.Err == nil {
 		return errtext.Say("%s: %s", errtext.Own(lead), errtext.Own(e.Cause.String()))
 	}

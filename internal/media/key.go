@@ -109,7 +109,7 @@ func ParseKey(s string) (Key, error) {
 			return Key{root: r, season: season, episode: episode}, nil
 		}
 	}
-	return Key{}, errtext.Errorf("media: a %d-byte text is not an episode or movie key", len(s))
+	return Key{}, errtext.Errorf("a %d-byte text is not an episode or movie key", len(s))
 }
 
 // ParseRootKey is RootKey.String's inverse, refusing every other spelling, an
@@ -121,18 +121,18 @@ func ParseRootKey(s string) (RootKey, error) {
 	if r, rest, ok := parseRoot(s); ok && rest == "" {
 		return r, nil
 	}
-	return RootKey{}, errtext.Errorf("media: a %d-byte text is not a series or movie key", len(s))
+	return RootKey{}, errtext.Errorf("a %d-byte text is not a series or movie key", len(s))
 }
 
 // RootKeyFromBytes is RootKey.Bytes' inverse, refusing any other length, a
 // kind and scheme no key text spells, and an id ValidExternalID refuses.
 func RootKeyFromBytes(b []byte) (RootKey, error) {
 	if len(b) != rootKeyBytes {
-		return RootKey{}, errtext.Errorf("media: a root key is %d bytes, not %d", rootKeyBytes, len(b))
+		return RootKey{}, errtext.Errorf("a root key is %d bytes, not %d", rootKeyBytes, len(b))
 	}
 	r := RootKey{kind: Kind(b[0]), scheme: Scheme(b[1]), id: binary.BigEndian.Uint64(b[2:])}
 	if r.String() == "" || !ValidExternalID(r.id) {
-		return RootKey{}, errtext.Errorf("media: kind %d, scheme %d is not a series or movie key", b[0], b[1])
+		return RootKey{}, errtext.Errorf("a key of kind %d and scheme %d is not a series or movie key", b[0], b[1])
 	}
 	return r, nil
 }
@@ -141,7 +141,7 @@ func RootKeyFromBytes(b []byte) (RootKey, error) {
 // any other length and a movie with a season or episode.
 func KeyFromBytes(b []byte) (Key, error) {
 	if len(b) != keyBytes {
-		return Key{}, errtext.Errorf("media: a key is %d bytes, not %d", keyBytes, len(b))
+		return Key{}, errtext.Errorf("a key is %d bytes, not %d", keyBytes, len(b))
 	}
 	r, err := RootKeyFromBytes(b[:rootKeyBytes])
 	if err != nil {
@@ -149,12 +149,12 @@ func KeyFromBytes(b []byte) (Key, error) {
 	}
 	k := Key{root: r, season: binary.BigEndian.Uint16(b[rootKeyBytes:]), episode: binary.BigEndian.Uint16(b[rootKeyBytes+2:])}
 	if r.kind == Movie && (k.season != 0 || k.episode != 0) {
-		return Key{}, errtext.New("media: a movie key names an episode")
+		return Key{}, errtext.New("a movie key names an episode")
 	}
 	return k, nil
 }
 
-var errTextTooLong = errtext.Errorf("media: a key's text is at most %d bytes", maxKeyText)
+var errTextTooLong = errtext.Errorf("a key's text is at most %d bytes", maxKeyText)
 
 func parseRoot(s string) (RootKey, string, bool) {
 	for _, p := range keyPrefixes {

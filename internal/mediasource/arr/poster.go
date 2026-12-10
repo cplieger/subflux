@@ -202,7 +202,7 @@ func readPoster(resp *http.Response) (body io.ReadCloser, contentType string, fo
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, "", false, nil
 	case resp.StatusCode != http.StatusOK:
-		return nil, "", false, sourceError(statusCause(resp.StatusCode), errtext.Errorf("poster: HTTP %d", resp.StatusCode))
+		return nil, "", false, sourceError(statusCause(resp.StatusCode), errtext.Errorf("the poster request answered HTTP %d", resp.StatusCode))
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPosterBytes+1))
 	switch {

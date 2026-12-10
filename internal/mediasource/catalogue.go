@@ -147,7 +147,7 @@ func refusal(err error) error {
 	if err == nil {
 		return nil
 	}
-	return errtext.Errorf("mediasource: %w", err)
+	return errtext.Errorf("the root's evidence is invalid: %w", err)
 }
 
 func (c *Catalogue) validate() error {
