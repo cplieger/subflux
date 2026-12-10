@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,20 +29,142 @@ import (
 const testToken = "test-token"
 
 // fakePlex is a Plex library served in process: its sections, each one's
-// items as raw answer rows, recorded bodies answered for exact routes, and
-// the request log. hook, when set, runs first and may answer a status of
-// its own (0 lets the request through).
+// items as raw answer rows, recorded answers for exact requests, and the
+// request log. hook, when set, runs first and may answer a status of its
+// own (0 lets the request through).
 type fakePlex struct {
 	hook     func(r *http.Request) int
 	sections []plexapi.Section
 	rows     map[string][]map[string]any // section key -> items
-	bodies   map[string]string           // "METHOD path?query" -> testdata file
+	// queued are the recorded answers for one request line ("METHOD uri"),
+	// each served once in turn; a request whose answers are used up gets a
+	// 500, so a request the test did not expect fails. every is answered
+	// on each request.
+	queued   map[string][]answer
+	every    map[string]answer
 	mu       sync.Mutex
 	requests []string
 }
 
 func newFakePlex() *fakePlex {
-	return &fakePlex{rows: map[string][]map[string]any{}, bodies: map[string]string{}}
+	return &fakePlex{rows: map[string][]map[string]any{}, queued: map[string][]answer{}, every: map[string]answer{}}
+}
+
+// answer is one recorded Plex answer in plexapi's whole-answer shape. Its
+// request is the request line, then ": " and what was asked.
+type answer struct {
+	Request string            `json:"request"`
+	PMS     string            `json:"pms"`
+	Status  int               `json:"status"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+}
+
+// loadAnswer reads the recorded answer testdata/<name>.json.
+func loadAnswer(t testing.TB, name string) answer {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a answer
+	if err := json.Unmarshal(b, &a); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// line is the request line a was recorded for.
+func (a answer) line() string {
+	line, _, _ := strings.Cut(a.Request, ": ")
+	return line
+}
+
+// as is a served for another request line, the same Plex answer to a key
+// or section the recording did not ask about.
+func (a answer) as(line string) answer {
+	a.Request = line + ": " + a.Request
+	return a
+}
+
+// unmarked is a without Plex's protocol marker, as a proxy that drops it
+// would pass it on.
+func (a answer) unmarked() answer {
+	h := maps.Clone(a.Headers)
+	delete(h, "X-Plex-Protocol")
+	a.Headers = h
+	return a
+}
+
+// edited is a with its MediaContainer changed by edit.
+func (a answer) edited(t testing.TB, edit func(mc map[string]any)) answer {
+	t.Helper()
+	var body map[string]map[string]any
+	if err := json.Unmarshal([]byte(a.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	edit(body["MediaContainer"])
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Body = string(b)
+	return a
+}
+
+// listing is a search answer cut to the rows of keys, counted as Plex
+// counts them.
+func (a answer) listing(t testing.TB, keys ...string) answer {
+	t.Helper()
+	return a.edited(t, func(mc map[string]any) {
+		rows, _ := mc["Metadata"].([]any)
+		rows = slices.DeleteFunc(rows, func(r any) bool { return !slices.Contains(keys, r.(map[string]any)["ratingKey"].(string)) })
+		mc["Metadata"], mc["size"], mc["totalSize"] = rows, len(rows), len(rows)
+	})
+}
+
+// replay queues each recorded answer testdata/<name>.json under its own
+// request line.
+func (f *fakePlex) replay(t testing.TB, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		f.serve(loadAnswer(t, n))
+	}
+}
+
+// serve queues a under its request line.
+func (f *fakePlex) serve(a answer) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queued[a.line()] = append(f.queued[a.line()], a)
+}
+
+// serveEvery answers the recorded answer testdata/<name>.json on every
+// request for its line.
+func (f *fakePlex) serveEvery(t testing.TB, name string) {
+	t.Helper()
+	a := loadAnswer(t, name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.every[a.line()] = a
+}
+
+// recordedFor answers the recorded answer for line, if one was given.
+func (f *fakePlex) recordedFor(line string) (answer, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if a, ok := f.every[line]; ok {
+		return a, true
+	}
+	q, ok := f.queued[line]
+	if !ok {
+		return answer{}, false
+	}
+	if len(q) == 0 {
+		return answer{Status: http.StatusInternalServerError}, true
+	}
+	f.queued[line] = q[1:]
+	return q[0], true
 }
 
 // addSection adds a section of typ over the folders locations.
@@ -69,9 +193,9 @@ func (f *fakePlex) log() []string {
 }
 
 func (f *fakePlex) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	line := r.Method + " " + r.URL.RequestURI()
 	f.mu.Lock()
-	f.requests = append(f.requests, r.Method+" "+r.URL.RequestURI())
-	body, recorded := f.bodies[r.Method+" "+r.URL.RequestURI()]
+	f.requests = append(f.requests, line)
 	f.mu.Unlock()
 	if r.Header.Get("X-Plex-Token") != testToken {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -83,15 +207,12 @@ func (f *fakePlex) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if recorded {
-		b, err := os.ReadFile("testdata/" + body)
-		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+	if a, ok := f.recordedFor(line); ok {
+		for k, v := range a.Headers {
+			w.Header().Set(k, v)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Plex-Protocol", "1.0")
-		_, _ = w.Write(b)
+		w.WriteHeader(a.Status)
+		_, _ = io.WriteString(w, a.Body)
 		return
 	}
 	p := r.URL.Path

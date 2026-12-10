@@ -1,0 +1,10 @@
+{
+ "request": "PUT /library/metadata/19/refresh: a refresh of the movie's item 19, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 200,
+ "headers": {
+  "Content-Type": "text/html",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": ""
+}
