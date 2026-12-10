@@ -183,9 +183,9 @@ func (o *observation) unblock(rr rootRef) error {
 // join can derive: each sighting goes back to its state before the
 // conflict. One first seen in the conflict is not stored until a read
 // reaches the root. Of the rest, one a read gave a reason keeps it; any
-// other whose key block held, by its hold, claims that key again; a
-// duplicate keeps its mark; any other, keyed under a key another source
-// now holds, waits for a read too.
+// other whose key block held, by its hold, claims that key again, and one
+// whose key block handed to another source's claim is keyed beside it as a
+// read keys it; a duplicate keeps its mark; any other waits for a read too.
 func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []sightingRow) error {
 	if len(refs) > 0 {
 		o.tx.Mark(MarkUnidentified)
@@ -231,7 +231,8 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 
 // blockedKey is the key block took from the sighting sg at ref, while a
 // current-scope hold of that item on the same file under claim's id keeps
-// it. A hold an earlier id correction or renumbering left is not it.
+// it, or another source's claim does. A hold an earlier id correction or
+// renumbering left is not it.
 func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (media.Key, bool, error) {
 	if sg.Blocked == nil {
 		return media.Key{}, false, nil
@@ -241,12 +242,23 @@ func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (
 		return media.Key{}, false, nil
 	}
 	h, found, err := o.s.t.holds.Get(o.r, k)
-	if err != nil || !found {
+	if err != nil {
 		return media.Key{}, false, err
+	}
+	if !found {
+		handed, err := o.claimedByOther(k, ref.Source)
+		return k, handed, err
 	}
 	same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
 	mine := h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item
 	return k, h.Scope == o.scope && mine && same, nil
+}
+
+// claimedByOther is whether k's record is a claim of another source than
+// src.
+func (o *observation) claimedByOther(k media.Key, src media.SourceID) (bool, error) {
+	rec, found, err := o.s.t.items.Get(o.r, k)
+	return found && !rec.Held && rec.Source != src, err
 }
 
 // readInPass is whether the open pass read rr's root.

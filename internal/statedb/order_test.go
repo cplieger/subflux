@@ -18,59 +18,120 @@ import (
 // grammars a source's rename can leave: a region tag and a numbered copy.
 var orderSuffixes = []string{".zh-CN.srt", ".en.2.srt"}
 
-// orderScenario is a sequence of reports of series x by source hd after
-// its base pass, each listing hd's items.
+// orderScenario is a sequence of passes of source hd after its base
+// pass, each reporting series x and, in a conflict, series y.
 type orderScenario struct {
-	name    string
-	tvdb    uint64
-	reports func(a, b, c mediasource.Item) [][]mediasource.Item
+	name  string
+	steps func(a, b, c mediasource.Item) []orderStep
+}
+
+// orderStep is one pass of hd: series x under id tvdb listing items, its
+// catalogue unreadable when preserved, and series y under id rival when
+// rival is not 0.
+type orderStep struct {
+	items     []mediasource.Item
+	tvdb      uint64
+	rival     uint64
+	preserved bool
 }
 
 func orderScenarios() []orderScenario {
-	one := func(f func(a, b, c mediasource.Item) []mediasource.Item) func(a, b, c mediasource.Item) [][]mediasource.Item {
-		return func(a, b, c mediasource.Item) [][]mediasource.Item { return [][]mediasource.Item{f(a, b, c)} }
+	under := func(tvdb uint64, lists ...[]mediasource.Item) []orderStep {
+		steps := make([]orderStep, len(lists))
+		for i, items := range lists {
+			steps[i] = orderStep{items: items, tvdb: tvdb}
+		}
+		return steps
 	}
-	return []orderScenario{
-		{"chain", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+	one := func(tvdb uint64, f func(a, b, c mediasource.Item) []mediasource.Item) func(a, b, c mediasource.Item) []orderStep {
+		return func(a, b, c mediasource.Item) []orderStep { return under(tvdb, f(a, b, c)) }
+	}
+	// e4 is an episode the base pass does not list; n4 one with no file.
+	e4 := withVariant(episode("e4", 1, 4, "/tv/X/d.mkv"), "fd")
+	n4 := episode("n4", 1, 4, "")
+	scs := []orderScenario{
+		{"chain", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{numbered(a, 2), numbered(b, 3), numbered(c, 4)}
 		})},
-		{"chain into a held key", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"chain into a held key", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{numbered(a, 2), numbered(b, 3), unplaced(c)}
 		})},
-		{"swap", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"swap", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{numbered(a, 2), numbered(b, 1), c}
 		})},
-		{"swap with renames", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"swap with renames", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{at(numbered(a, 2), b.VideoPath), at(numbered(b, 1), a.VideoPath), c}
 		})},
-		{"id loss", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"id loss", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, unplaced(b), c}
 		})},
-		{"id loss and return", 300, func(a, b, c mediasource.Item) [][]mediasource.Item {
-			return [][]mediasource.Item{{a, unplaced(b), c}, {a, b, c}}
+		{"id loss and return", func(a, b, c mediasource.Item) []orderStep {
+			return under(300, []mediasource.Item{a, unplaced(b), c}, []mediasource.Item{a, b, c})
 		}},
-		{"rename", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"rename", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, at(b, "/tv/X/b2.mkv"), c}
 		})},
-		{"renumber with rename", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"renumber with rename", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, at(numbered(b, 4), "/tv/X/d.mkv"), c}
 		})},
-		{"upgrade", 300, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"upgrade", one(300, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, at(withVariant(b, "fb2"), "/tv/X/b.proper.mkv"), c}
 		})},
-		{"series id corrected", 400, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"series id corrected", one(400, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, b, c}
 		})},
-		{"series id lost", 0, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"series id lost", one(0, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, b, c}
 		})},
-		{"series id corrected as Variants stop", 400, one(func(a, b, c mediasource.Item) []mediasource.Item {
+		{"series id corrected as Variants stop", one(400, func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{withVariant(a, ""), withVariant(b, ""), withVariant(c, "")}
 		})},
-		{"upgrade while the series id is lost", 0, func(a, b, c mediasource.Item) [][]mediasource.Item {
-			return [][]mediasource.Item{{a, b, c}, {a, at(withVariant(b, "fb2"), "/tv/X/b.proper.mkv"), c}}
+		{"upgrade while the series id is lost", func(a, b, c mediasource.Item) []orderStep {
+			return under(0, []mediasource.Item{a, b, c}, []mediasource.Item{a, at(withVariant(b, "fb2"), "/tv/X/b.proper.mkv"), c})
+		}},
+		{"an older cut's hold and the claim the correction retires", func(a, b, c mediasource.Item) []orderStep {
+			return append(under(400, []mediasource.Item{a, unplaced(b), c}, []mediasource.Item{a, withVariant(b, "fb2"), c}),
+				under(500, []mediasource.Item{withVariant(a, ""), withVariant(b, ""), withVariant(c, "")})...)
 		}},
 	}
+	// Each conflict scenario starts an id conflict with series y and ends
+	// it while x's catalogue is unreadable.
+	conflicts := []struct {
+		name   string
+		before func(a, b, c mediasource.Item) []orderStep
+		during func(a, b, c mediasource.Item) []mediasource.Item
+	}{
+		{"an episode first seen in an id conflict", nil, func(a, b, c mediasource.Item) []mediasource.Item {
+			return []mediasource.Item{a, b, c, e4}
+		}},
+		{"a renumbered episode with no file in an id conflict", func(a, b, c mediasource.Item) []orderStep {
+			return under(300, []mediasource.Item{a, b, c, n4}, []mediasource.Item{a, b, c, numbered(n4, 5)})
+		}, func(a, b, c mediasource.Item) []mediasource.Item {
+			return []mediasource.Item{a, b, c, numbered(n4, 5)}
+		}},
+		{"a file id with no path in an id conflict", nil, func(a, b, c mediasource.Item) []mediasource.Item {
+			return []mediasource.Item{a, at(b, ""), c}
+		}},
+	}
+	for _, cf := range conflicts {
+		scs = append(scs, orderScenario{cf.name, func(a, b, c mediasource.Item) []orderStep {
+			steps, start := []orderStep(nil), []mediasource.Item{a, b, c}
+			if cf.before != nil {
+				steps = cf.before(a, b, c)
+				start = steps[len(steps)-1].items
+			}
+			during := cf.during(a, b, c)
+			ended := make([]mediasource.Item, len(during))
+			for i, it := range during {
+				ended[i] = unplaced(it)
+			}
+			return append(steps,
+				orderStep{items: start, tvdb: 300, rival: 300},
+				orderStep{items: during, tvdb: 300, rival: 300},
+				orderStep{items: ended, tvdb: 300, rival: 500, preserved: true})
+		}})
+	}
+	return scs
 }
 
 // orderSibling is how a second source, uhd, lists the same series.
@@ -95,9 +156,9 @@ func siblingItems(dir string) []mediasource.Item {
 	return us
 }
 
-// orderRun builds the base library, applies sc's reports with every list
-// permuted by perm, then one uhd pass permuted the same way, and answers
-// the store.
+// orderRun builds the base library, applies sc's steps with every list
+// permuted by perm and series y read first in two of the six orders, then
+// one uhd pass permuted the same way, and answers the store.
 func orderRun(t *testing.T, sc *orderScenario, sib orderSibling, perm []int) *Store {
 	t.Helper()
 	srcs := []media.SourceID{"hd"}
@@ -120,8 +181,20 @@ func orderRun(t *testing.T, sc *orderScenario, sib orderSibling, perm []int) *St
 	if sib.dir != "" {
 		passOver(t, s, "uhd", report{series("u", 300), siblingItems(sib.dir)})
 	}
-	for _, items := range sc.reports(a, b, c) {
-		passOver(t, s, "hd", report{series("x", sc.tvdb), permuted(items, perm)})
+	y := []mediasource.Item{episode("y1", 1, 1, "/tv/Y/e1.mkv")}
+	for _, st := range sc.steps(a, b, c) {
+		x := series("x", st.tvdb)
+		if st.preserved {
+			x = preservedOf(x)
+		}
+		rs := []report{{x, permuted(st.items, perm)}}
+		if st.rival != 0 {
+			rs = append(rs, report{series("y", st.rival), y})
+			if perm[0] == 1 {
+				slices.Reverse(rs)
+			}
+		}
+		passOver(t, s, "hd", rs...)
 	}
 	if sib.dir != "" {
 		passOver(t, s, "uhd", report{series("u", 300), permuted(siblingItems(sib.dir), perm)})
@@ -129,12 +202,19 @@ func orderRun(t *testing.T, sc *orderScenario, sib orderSibling, perm []int) *St
 	return s
 }
 
+// permuted is items with the first three in perm's order; the items past
+// them go in together at a place perm picks, so across the six orders they
+// are read first, last and between.
 func permuted(items []mediasource.Item, perm []int) []mediasource.Item {
-	out := make([]mediasource.Item, len(items))
+	out := make([]mediasource.Item, len(perm), len(items))
 	for i, p := range perm {
 		out[i] = items[p]
 	}
-	return out
+	at := perm[0]
+	if perm[1] > perm[2] {
+		at++
+	}
+	return slices.Insert(out, at, items[len(perm):]...)
 }
 
 func permutations(n int) [][]int {
@@ -152,8 +232,8 @@ func permutations(n int) [][]int {
 }
 
 // TestObserveOrderIndependent: for two sources over one library, at the
-// same or other files, and every renumbering, id loss and return, rename
-// and upgrade the scenarios list, every listing order of every report
+// same or other files, and every renumbering, id loss and return, rename,
+// upgrade and id conflict the scenarios list, every listing order of every report
 // leaves the same store, row by row, with no managed record or baseline
 // of a file its source still reports lost, and every key, file and record
 // on one place.
@@ -314,22 +394,27 @@ func checkInjective(t *testing.T, s *Store, perm []int) {
 	}
 }
 
-// checkFilesKept fails t unless each base file hd still reports, by the
-// file test, keeps every managed record and baseline at the path hd
-// reports it at.
+// checkFilesKept fails t unless each base file hd reports in every step,
+// by the file test against the step before, and last at a video path,
+// keeps every managed record and baseline at that path.
 func checkFilesKept(t *testing.T, s *Store, sc *orderScenario, perm []int) {
 	t.Helper()
-	reports := sc.reports(orderBase())
-	last := reports[len(reports)-1]
 	a, b, c := orderBase()
+	steps := sc.steps(a, b, c)
 	for _, base := range []mediasource.Item{a, b, c} {
-		i := slices.IndexFunc(last, func(it mediasource.Item) bool {
-			return sameFile(file{it.Variant, it.VideoPath}, file{base.Variant, base.VideoPath})
-		})
-		if i < 0 {
+		f := file{base.Variant, base.VideoPath}
+		for _, st := range steps {
+			i := slices.IndexFunc(st.items, func(it mediasource.Item) bool { return sameFile(file{it.Variant, it.VideoPath}, f) })
+			if i < 0 {
+				f = file{}
+				break
+			}
+			f = file{st.items[i].Variant, st.items[i].VideoPath}
+		}
+		if f.path == "" {
 			continue
 		}
-		p := last[i].VideoPath
+		p := f.path
 		var id InstanceID
 		var found bool
 		if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
