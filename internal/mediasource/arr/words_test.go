@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
 
@@ -60,5 +61,23 @@ func TestClassifiedErrorIsTheError(t *testing.T) {
 	se := arr.Classify(status)
 	if _, ok := errors.AsType[errtext.Sentence](se.Err); ok || se.Err.Error() != status.Error() || !errors.Is(se.Err, status) {
 		t.Errorf("Classify(...).Err = %q, want a Wrap of the status error", se.Err)
+	}
+}
+
+// TestRefusedRedirectIsTheError pins a refused redirect's line, class and
+// chain: the classified error keeps arrapi's refusal and is no Sentence.
+func TestRefusedRedirectIsTheError(t *testing.T) {
+	for reason, want := range map[arrapi.RedirectReason]string{
+		arrapi.RedirectTooMany:      "redirects too many times; check url for a redirect loop",
+		arrapi.RedirectOtherOrigin:  "redirects to another address; set url to the address it redirects to",
+		arrapi.RedirectHTTPSUpgrade: "redirects to another address; set url to the address it redirects to",
+	} {
+		refused := &arrapi.RedirectRefusedError{Path: "/api/MARKER", Origin: "https://MARKER", URL: "https://MARKER/sonarr", Followed: 5, Reason: reason}
+		se := arr.Classify(fmt.Errorf("MARKER: %w", refused))
+		_, said := errors.AsType[errtext.Sentence](se.Err)
+		got, ok := errors.AsType[*arrapi.RedirectRefusedError](se)
+		if se.Cause != mediasource.Protocol || errtext.Line(se.Err) != want || said || !ok || got != refused {
+			t.Errorf("reason %d: %v %q, Sentence %v, refusal %v; want protocol %q over the refusal", reason, se.Cause, errtext.Line(se.Err), said, ok, want)
+		}
 	}
 }

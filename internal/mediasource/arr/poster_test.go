@@ -3,6 +3,7 @@ package arr_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
@@ -64,6 +66,15 @@ func TestPosterArrLegLoopNamed(t *testing.T) {
 	_, _, ok, err := arr.NewPoster(nil).Fetch(t.Context(), u.srv.URL+"/loop.jpg", testKey)
 	if ok || classifiedCause(err) != mediasource.Protocol || !strings.Contains(err.Error(), "redirect loop") {
 		t.Errorf("a same-origin redirect loop = %v %v, want protocol naming the loop", ok, err)
+	}
+	se, _ := errors.AsType[*mediasource.SourceError](err)
+	if se == nil {
+		t.Fatalf("Fetch = %v, want a *SourceError", err)
+	}
+	_, said := errors.AsType[errtext.Sentence](se.Err)
+	refused, isRefusal := errors.AsType[*httpclient.RedirectRefusedError](se)
+	if got, want := errtext.Line(se.Err), "redirects too many times; check url for a redirect loop"; got != want || said || !isRefusal || refused.Reason != httpclient.RedirectTooMany {
+		t.Errorf("loop line %q, Sentence %v, refusal %v; want %q over httpclient's hop-cap refusal", got, said, isRefusal, want)
 	}
 }
 

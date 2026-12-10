@@ -29,6 +29,9 @@ func arrWords(err error) (errtext.Said, bool) {
 	if e, ok := errors.AsType[*arrapi.UnsupportedAPIError](err); ok {
 		return errtext.Say("%s", errtext.Own(unsupportedWords(e))), true
 	}
+	if e, ok := errors.AsType[*arrapi.RedirectRefusedError](err); ok {
+		return redirectWords(e.Reason == arrapi.RedirectTooMany), true
+	}
 	if e, ok := errors.AsType[*arrapi.StatusError](err); ok {
 		return errtext.Say("HTTP %d", e.Code), true
 	}
@@ -45,6 +48,16 @@ func arrWords(err error) (errtext.Said, bool) {
 		return errtext.Say("the command was not sent"), true
 	}
 	return errtext.Said{}, false
+}
+
+// redirectWords is a refused redirect as the fix the user makes, the hop
+// cap as a loop and any other refusal as another address to set url to,
+// never naming the address: the server or a proxy chose it.
+func redirectWords(loop bool) errtext.Said {
+	if loop {
+		return errtext.Say("redirects too many times; check url for a redirect loop")
+	}
+	return errtext.Say("redirects to another address; set url to the address it redirects to")
 }
 
 // withCause is lead, then cause's line in arr's words when there is a cause.
