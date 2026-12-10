@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -76,4 +77,29 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 			t.Errorf("Line = %q, holds the error's text", got)
 		}
 	})
+}
+
+// failingUsers fails every user read with err.
+type failingUsers struct {
+	account.UserStore
+	err error
+}
+
+func (f failingUsers) UserByUsername(context.Context, string) (*access.User, bool, error) {
+	return nil, false, f.err
+}
+
+func (f failingUsers) UserCount(context.Context) (int, error) { return 0, f.err }
+
+// TestOutOfBandStoreFailureInWords pins the line of a store failure the
+// admin socket's own reads answer: the backend sentinel in its words.
+func TestOutOfBandStoreFailureInWords(t *testing.T) {
+	s := &Service{users: failingUsers{err: errtext.New("the store is closed")}}
+	_, lookupErr := s.lookup(t.Context(), "alice")
+	_, setupErr := s.SetupToken(t.Context())
+	for name, err := range map[string]error{"lookup": lookupErr, "setup token": setupErr} {
+		if got, want := errtext.Line(err), "the account store failed: the store is closed"; got != want || !errors.Is(err, access.ErrAuthBackend) {
+			t.Errorf("%s: Line = %q, want %q matching ErrAuthBackend", name, got, want)
+		}
+	}
 }

@@ -137,11 +137,11 @@ func conflictErr(err error) error {
 	err = storeError(err)
 	switch c.Index {
 	case ixUsername:
-		return errtext.Errorf("%w: %w", account.ErrUsernameTaken, err)
+		return errtext.Errorf("%w: %w", errUsernameTaken, err)
 	case ixOIDC:
-		return errtext.Errorf("%w: %w", account.ErrOIDCIdentityTaken, err)
+		return errtext.Errorf("%w: %w", errOIDCIdentityTaken, err)
 	case ixCredential:
-		return errtext.Errorf("%w: %w", account.ErrDuplicateCredential, err)
+		return errtext.Errorf("%w: %w", errDuplicateCredential, err)
 	}
 	return errtext.Errorf("statedb: %w", err)
 }

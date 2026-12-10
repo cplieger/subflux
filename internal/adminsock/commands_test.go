@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -292,27 +293,28 @@ func TestServerRefusals(t *testing.T) {
 	t.Run("an unknown user is a JSON not_found error in the sentinel's words", func(t *testing.T) {
 		path, _ := served(t, &fakes{err: fmt.Errorf("store MARKER: %w", account.ErrNotFound)})
 		_, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "nobody"})
-		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message != account.ErrNotFound.Error() {
-			t.Errorf("Call: %v, want a not_found Error with %q and no wrapping text", err, account.ErrNotFound)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "not_found" || e.Message != "the user does not exist" {
+			t.Errorf("Call: %v, want a not_found Error in its words and no wrapping text", err)
 		}
 	})
 	for _, c := range []struct {
 		err    error
 		name   string
 		code   string
+		words  string
 		status int
 	}{
-		{account.ErrSSOLinked, "an SSO-only linked user", "sso_linked", http.StatusForbidden},
-		{accounts.ErrNoRecoveryMethod, "a user no sign-in could finish it for", "no_recovery_method", http.StatusConflict},
+		{account.ErrSSOLinked, "an SSO-only linked user", "sso_linked", "the user signs in only by single sign-on", http.StatusForbidden},
+		{accounts.ErrNoRecoveryMethod, "a user no sign-in could finish it for", "no_recovery_method", accounts.ErrNoRecoveryMethod.Error(), http.StatusConflict},
 	} {
 		t.Run("a temporary password for "+c.name+" is "+c.code, func(t *testing.T) {
 			path, _ := served(t, &fakes{err: c.err})
 			req := &Request{Command: TemporaryPassword, Username: "carol"}
-			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.err.Error() {
-				t.Errorf("Call: %v, want the refusal's text %q", err, c.err)
+			if _, err := Call(t.Context(), path, req); err == nil || err.Error() != c.words {
+				t.Errorf("Call: %v, want the refusal's words %q", err, c.words)
 			}
 			status, body := post(t, path, req)
-			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.err.Error() {
+			if status != c.status || len(body) != 2 || body["code"] != c.code || body["message"] != c.words {
 				t.Errorf("answer = %d %v, want %d with only code %s and its message", status, body, c.status, c.code)
 			}
 		})
@@ -379,4 +381,46 @@ func TestServerRefusals(t *testing.T) {
 			t.Errorf("status %d calls %d, want 200 and one call", w.Code, len(f.calls))
 		}
 	})
+}
+
+// TestRefusalWords pins each access refusal's answer and log line: fixed
+// words, never the library's text or a Go type.
+func TestRefusalWords(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("store MARKER: %w", account.ErrNotFound), "the user does not exist"},
+		{access.ErrUsernameEmpty, "the username is empty"},
+		{access.ErrUsernameInvalid, "the username holds a disallowed character"},
+		{&account.UsernameError{Reason: account.ReasonEmpty}, "the username is empty"},
+		{&account.UsernameError{Reason: account.ReasonDisallowedCharacter}, "the username holds a disallowed character"},
+		{&account.UsernameError{Reason: account.ReasonTooLong}, "the username is too long"},
+		{&account.UsernameError{Reason: "MARKER"}, "the username is refused"},
+		{account.ErrUsernameTaken, "the username is taken"},
+		{&access.PasswordError{Reason: access.PasswordTooShort, Min: 12, Max: 128}, "the password must be at least 12 characters"},
+		{&access.PasswordError{Reason: access.PasswordTooLong, Min: 12, Max: 128}, "the password must be at most 128 characters"},
+		{&access.PasswordError{Reason: access.PasswordBreached}, "the password appears in a known breach"},
+		{&access.PasswordError{Reason: "MARKER"}, "the password is refused"},
+		{access.ErrBreachCheckUnavailable, "the breached-password check is unavailable"},
+		{account.ErrUnknownScope, "a key scope is unknown"},
+		{&account.TextError{Field: account.TextFieldLabel, Reason: account.ReasonEmpty}, "the label is empty"},
+		{&account.TextError{Field: account.TextFieldDisplayName, Reason: account.ReasonTooLong}, "the display name is too long"},
+		{&account.TextError{Field: "MARKER", Reason: "MARKER"}, "a text is refused"},
+		{account.ErrKeyLabelTaken, "a key with this label already exists"},
+		{account.ErrSetupComplete, "setup is already complete"},
+		{account.ErrSSOLinked, "the user signs in only by single sign-on"},
+		{account.ErrPolicyRefused, "the account policy refuses it"},
+	} {
+		t.Run(c.want, func(t *testing.T) {
+			path, rec := served(t, &fakes{err: c.err})
+			_, err := Call(t.Context(), path, &Request{Command: CreateKey, Username: "alice", Label: "ci"})
+			if e, ok := errors.AsType[*Error](err); !ok || e.Message != c.want {
+				t.Errorf("Call: %v, want the message %q", err, c.want)
+			}
+			if !rec.AttrContains("adminsock: command refused", "error", c.want) {
+				t.Errorf("the refusal was not logged as %q", c.want)
+			}
+		})
+	}
 }

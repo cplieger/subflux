@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -56,8 +57,8 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 		_, a := newAccounts(t)
 		mustCreateUser(t, a, "ada")
 		err := a.CreateUser(t.Context(), &access.User{Username: "ada"})
-		if got := errtext.Line(err); !strings.HasSuffix(got, ": a unique index conflict") {
-			t.Errorf("Line = %q, want it to end in the conflict's words", got)
+		if got, want := errtext.Line(err), "the username is taken: a unique index conflict"; got != want || !errors.Is(err, account.ErrUsernameTaken) {
+			t.Errorf("Line = %q, want %q matching ErrUsernameTaken", got, want)
 		}
 	})
 	t.Run("a placement check", func(t *testing.T) {
@@ -121,6 +122,9 @@ func TestNoBareStoreSentinelOperand(t *testing.T) {
 			for _, arg := range call.Args {
 				if id, ok := arg.(*ast.Ident); ok && (id.Name == "ErrCorrupt" || id.Name == "ErrCommit") || isSelector(arg, "bolttable", "") {
 					t.Errorf("%s: a bare store sentinel is an errtext.Errorf operand", fset.Position(arg.Pos()))
+				}
+				if isSelector(arg, "account", "") || isSelector(arg, "access", "") {
+					t.Errorf("%s: a bare access sentinel is an errtext.Errorf operand", fset.Position(arg.Pos()))
 				}
 			}
 			return true
