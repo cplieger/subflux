@@ -45,9 +45,9 @@ func routeDescriptors(t *testing.T, s *Service) []accesshttp.Descriptor {
 func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	s, _ := memService(t, newEnv())
 	all := names(accesshttp.Descriptors(descriptorConfig()))
-	// The four routes subflux does not serve, written out here so a change
+	// The two routes subflux does not serve, written out here so a change
 	// to the production table fails this test.
-	if want := []string{"authSetupPasskeyBegin", "authSetupPasskeyFinish", "authOIDCStartLink", "authPasswordRemove"}; !slices.Equal(unmounted, want) {
+	if want := []string{"authOIDCStartLink", "authPasswordRemove"}; !slices.Equal(unmounted, want) {
 		t.Errorf("unmounted = %v, want %v", unmounted, want)
 	}
 	for _, n := range unmounted {
@@ -57,10 +57,10 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 	}
 	want := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return slices.Contains(unmounted, n) })
 	if got := names(routeDescriptors(t, s)); !slices.Equal(got, want) {
-		t.Errorf("Routes names\n%v\nwant access's routes less the four unmounted\n%v", got, want)
+		t.Errorf("Routes names\n%v\nwant access's routes less the two unmounted\n%v", got, want)
 	}
-	if len(all)-len(want) != 4 {
-		t.Errorf("Routes drops %d routes, want 4", len(all)-len(want))
+	if len(all)-len(want) != 2 {
+		t.Errorf("Routes drops %d routes, want 2", len(all)-len(want))
 	}
 }
 

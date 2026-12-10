@@ -57,7 +57,11 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 	if refused := s.recoverable(ctx, u); refused != nil {
 		return IssuedPassword{}, refused
 	}
-	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
+	return s.issue(ctx, u.ID)
+}
+
+func (s *Service) issue(ctx context.Context, userID int64) (IssuedPassword, error) {
+	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), userID, account.TemporaryPasswordOptions{})
 	if err != nil {
 		return IssuedPassword{}, err
 	}
@@ -71,7 +75,7 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 // settings in force and the stored SSO mode: ErrNoRecoveryMethod, or
 // account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
 // With single sign-on on and no mode stored, u is judged under SSOForLinked,
-// since access reads the unset mode as SSOAlongside (decisions.md D3a). With
+// since access reads the unset mode as SSOAlongside. With
 // the auth section unparsed and no mode stored, a linked non-owner is
 // refused: the repaired file can turn single sign-on on before the issue
 // commits. A dormant issue is linkable's to judge.
@@ -102,7 +106,7 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 // linkable refuses a dormant issue for u that single sign-on, its only way
 // back, could not finish under c: a linked u, OIDC off, auto-provisioning
 // on, since a sign-in it provisions makes another account instead of
-// offering the link (decisions.md D9), or an identity provider that does
+// offering the link, or an identity provider that does
 // not answer discovery now, a cached provider not counting.
 func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error {
 	cfg := c.get()
@@ -119,30 +123,35 @@ func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error 
 	return nil
 }
 
-// CreateUser creates username with role admin or user (empty is user) and
-// password, under the HTTP plane's username and password rules. A password
-// outside access's length bounds, empty included, is refused first, since
-// access stores an account with no password unchecked. The policy records
+// CreateUser creates username with role admin or user (empty is user),
+// under the HTTP plane's username rule, and issues it a temporary password,
+// since access creates an account with no sign-in method. recoverable's
+// refusals come first, before anything is written. The policy records
 // whether its creating transaction saw an owner: then the creation is
 // access's one CreateUser. Else it is the one pending bootstrap admin the
-// policy admits, made the owner in a second write, so the flag can lag the
-// user (first_owner_pending until the next start marks it; decisions.md D7).
-func (s *Service) CreateUser(ctx context.Context, username, password, role string) error {
+// policy admits, made the owner once its temporary password gives it the
+// break-glass path, so the flag can lag the user (first_owner_pending until
+// the next start marks it).
+func (s *Service) CreateUser(ctx context.Context, username, role string) (IssuedPassword, error) {
 	r, err := parseRole(role)
 	if err != nil {
-		return err
+		return IssuedPassword{}, err
 	}
-	if pwErr := access.ValidatePasswordLength(password); pwErr != nil {
-		return pwErr
+	if refused := s.recoverable(ctx, &access.User{Role: r, Enabled: true}); refused != nil {
+		return IssuedPassword{}, refused
 	}
 	var owned atomic.Bool
 	ctx = context.WithValue(ctx, ownerSeenKey{}, &owned)
-	u, err := s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Password: access.NewSecret(password), Role: r})
+	u, err := s.account.CreateUser(ctx, account.OutOfBand(adminSocket), account.NewUser{Username: username, Role: r})
+	if err != nil {
+		return IssuedPassword{}, err
+	}
+	issued, err := s.issue(ctx, u.ID)
 	if err != nil || owned.Load() || r != access.RoleAdmin {
-		return err
+		return issued, err
 	}
 	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)
-	return err
+	return issued, err
 }
 
 // CreateKey mints a key for username and answers its plaintext, shown once.
@@ -161,8 +170,8 @@ func (s *Service) CreateKey(ctx context.Context, username, label string, scopes 
 
 // SetupToken mints a setup token, voiding earlier ones; account's
 // ErrSetupComplete once a user exists, answered before access is called,
-// since access resolves the OIDC provider first, which can set the SSO mode
-// (decisions.md D3a).
+// since access resolves the OIDC provider first, which can set the SSO
+// mode.
 func (s *Service) SetupToken(ctx context.Context) (string, error) {
 	n, err := s.users.UserCount(ctx)
 	switch {

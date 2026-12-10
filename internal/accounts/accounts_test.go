@@ -121,11 +121,21 @@ func storeService(t *testing.T, e *env) (*Service, *statedb.Store) {
 	return s, st
 }
 
+// createUser creates name through access, then stores password's hash on
+// it, since access creates an account with no sign-in method.
 func createUser(t *testing.T, s *Service, name string, role access.Role, password string) *access.User {
 	t.Helper()
-	u, err := s.account.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Password: access.NewSecret(password), Role: role})
+	u, err := s.account.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Role: role})
 	if err != nil {
 		t.Fatalf("create %s: %v", name, err)
+	}
+	hash, err := s.hasher.Hash(t.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.PasswordHash = access.NewHash(hash)
+	if err := s.users.UpdateUser(t.Context(), u); err != nil {
+		t.Fatalf("store %s's password: %v", name, err)
 	}
 	return u
 }
@@ -475,12 +485,12 @@ func TestKeyPermissionScopes(t *testing.T) {
 	admin := bearer(t, s, mint(scopeAdmin).Plaintext)
 
 	t.Run("manage_users creates a regular user", func(t *testing.T) {
-		if _, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "bob", Password: access.NewSecret(testPassword)}); err != nil {
+		if _, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "bob"}); err != nil {
 			t.Errorf("CreateUser = %v", err)
 		}
 	})
 	t.Run("manage_users cannot create an admin", func(t *testing.T) {
-		_, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "eve", Password: access.NewSecret(testPassword), Role: access.RoleAdmin})
+		_, err := s.account.CreateUser(ctx, account.As(byUsers), account.NewUser{Username: "eve", Role: access.RoleAdmin})
 		var pe *account.PolicyError
 		if !errors.As(err, &pe) || pe.Reason != account.ReasonAdminTarget {
 			t.Errorf("CreateUser(admin) = %v, want the %s refusal", err, account.ReasonAdminTarget)
@@ -490,7 +500,7 @@ func TestKeyPermissionScopes(t *testing.T) {
 		if _, err := s.account.CreateAPIKey(ctx, account.As(admin), root.ID, account.NewKey{Label: "x", Scopes: []string{scopeRead}}); !errors.Is(err, account.ErrScopeRequired) {
 			t.Errorf("CreateAPIKey = %v, want ErrScopeRequired", err)
 		}
-		if _, err := s.account.CreateUser(ctx, account.As(admin), account.NewUser{Username: "carol", Password: access.NewSecret(testPassword)}); !errors.Is(err, account.ErrScopeRequired) {
+		if _, err := s.account.CreateUser(ctx, account.As(admin), account.NewUser{Username: "carol"}); !errors.Is(err, account.ErrScopeRequired) {
 			t.Errorf("CreateUser = %v, want ErrScopeRequired", err)
 		}
 	})

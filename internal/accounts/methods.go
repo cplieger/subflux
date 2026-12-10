@@ -93,7 +93,7 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 // through tx. A change that takes no method away reads no user. Turning
 // single sign-on on with no mode stored can take one away, at
 // oidc_enabled: the first resolution stores SSOForLinked, which keeps a
-// linked user's password dormant (decisions.md D3a).
+// linked user's password dormant.
 func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
 	key, ok, err := removal(ctx, tx, before, next)
 	if err != nil || !ok {
@@ -161,7 +161,7 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 // password, a passkey under its RP ID, or a link of its issuer. The state
 // carries what methodUsable answers, so the count runs without it. With
 // single sign-on on and no mode stored, id is judged under SSOForLinked,
-// since access reads the unset mode as SSOAlongside (decisions.md D3a). A
+// since access reads the unset mode as SSOAlongside. A
 // dormant user counts by its link or, unlinked under SSOOnly with the
 // provider kept, by a temporary password whose one use links single sign-on;
 // any other password, while a temporary one can finish by passkey enrolment.

@@ -95,8 +95,8 @@ func (f *fakes) TemporaryPassword(_ context.Context, u string) (accounts.IssuedP
 	return fakeIssued, f.record("temporary %s", u)
 }
 
-func (f *fakes) CreateUser(_ context.Context, u, p, r string) error {
-	return f.record("create %s %s %s", u, p, r)
+func (f *fakes) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
+	return fakeIssued, f.record("create %s %s", u, r)
 }
 
 func (f *fakes) CreateKey(_ context.Context, u, l string, s []string) (string, error) {
@@ -220,7 +220,6 @@ func logged(rec *capture.Recorder) string {
 }
 
 func TestServerRunsEachCommand(t *testing.T) {
-	const password = "hunter2 is not a passphrase"
 	f := &fakes{login: PasswordLogin{Fields: []formschema.FieldError{{Path: "auth.oidc_enabled", Message: "would leave 1 user without a method"}}}}
 	path, rec := served(t, f)
 	cases := []struct {
@@ -230,7 +229,7 @@ func TestServerRunsEachCommand(t *testing.T) {
 		wantField bool
 	}{
 		{Request{Command: TemporaryPassword, Username: "alice"}, "temporary alice", "temp-pw", false},
-		{Request{Command: CreateUser, Username: "bob", Password: password, Role: "admin"}, "create bob " + password + " admin", "", false},
+		{Request{Command: CreateUser, Username: "bob", Role: "admin"}, "create bob admin", "temp-pw", false},
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
 		{Request{Command: EnablePasswordLogin}, "enable", "", true},
@@ -252,15 +251,17 @@ func TestServerRunsEachCommand(t *testing.T) {
 			}
 		})
 	}
-	t.Run("temporary-password carries what the issue decided", func(t *testing.T) {
-		reply, err := Call(t.Context(), path, &Request{Command: TemporaryPassword, Username: "alice"})
-		f.take()
-		want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true}
-		if err != nil || reply.Issued == nil || *reply.Issued != want {
-			t.Errorf("Issued = %+v, %v; want %+v", reply.Issued, err, want)
+	t.Run("an issued password carries what the issue decided", func(t *testing.T) {
+		for _, c := range []Command{TemporaryPassword, CreateUser} {
+			reply, err := Call(t.Context(), path, &Request{Command: c, Username: "alice"})
+			f.take()
+			want := Issued{ExpiresAt: fakeIssued.ExpiresAt, HTTPSOrigin: fakeIssued.HTTPSOrigin, Dormant: true, PasswordKept: true}
+			if err != nil || reply.Issued == nil || *reply.Issued != want {
+				t.Errorf("%s: Issued = %+v, %v; want %+v", c, reply.Issued, err, want)
+			}
 		}
 	})
-	if strings.Contains(logged(rec), password) {
+	if strings.Contains(logged(rec), fakeIssued.Secret) {
 		t.Errorf("a password reached the log:\n%s", logged(rec))
 	}
 }
@@ -398,11 +399,6 @@ func TestRefusalWords(t *testing.T) {
 		{&account.UsernameError{Reason: account.ReasonTooLong}, "the username is too long"},
 		{&account.UsernameError{Reason: "MARKER"}, "the username is refused"},
 		{account.ErrUsernameTaken, "the username is taken"},
-		{&access.PasswordError{Reason: access.PasswordTooShort, Min: 12, Max: 128}, "the password must be at least 12 characters"},
-		{&access.PasswordError{Reason: access.PasswordTooLong, Min: 12, Max: 128}, "the password must be at most 128 characters"},
-		{&access.PasswordError{Reason: access.PasswordBreached}, "the password appears in a known breach"},
-		{&access.PasswordError{Reason: "MARKER"}, "the password is refused"},
-		{access.ErrBreachCheckUnavailable, "the breached-password check is unavailable"},
 		{account.ErrUnknownScope, "a key scope is unknown"},
 		{&account.TextError{Field: account.TextFieldLabel, Reason: account.ReasonEmpty}, "the label is empty"},
 		{&account.TextError{Field: account.TextFieldDisplayName, Reason: account.ReasonTooLong}, "the display name is too long"},

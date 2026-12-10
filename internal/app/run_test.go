@@ -1017,28 +1017,23 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 	})
 }
 
-// TestSocketCreateUserRefusesNoPassword pins create-user over the socket
-// with the password omitted or empty: password_rejected and nothing
-// stored, so the same name then creates the owner.
-func TestSocketCreateUserRefusesNoPassword(t *testing.T) {
+// TestSocketCreateUserIssuesATemporaryPassword pins create-user over the
+// socket: a body naming a password is refused with nothing stored, so the
+// same name then creates the owner and answers its temporary password.
+func TestSocketCreateUserIssuesATemporaryPassword(t *testing.T) {
 	b := boot(t, "", nil)
-	for name, body := range map[string]string{
-		"omitted": `{"command":"create-user","username":"alice","role":"admin"}`,
-		"empty":   `{"command":"create-user","username":"alice","role":"admin","password":""}`,
+	body := `{"command":"create-user","username":"alice","role":"admin","password":"correct horse battery staple 42"}`
+	if status, code := postRaw(t, b.paths.Socket, body); status != http.StatusBadRequest || code != "bad_request" {
+		t.Errorf("create-user naming a password = %d %s; want 400 bad_request", status, code)
+	}
+	for _, req := range []adminsock.Request{
+		{Command: adminsock.CreateUser, Username: "alice", Role: "admin"},
+		{Command: adminsock.CreateUser, Username: "bob"},
 	} {
-		if status, code := postRaw(t, b.paths.Socket, body); status != http.StatusBadRequest || code != "password_rejected" {
-			t.Errorf("create-user with the password %s = %d %s; want 400 password_rejected", name, status, code)
+		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &req)
+		if err != nil || reply.Secret == "" || reply.Issued == nil || reply.Issued.ExpiresAt.IsZero() {
+			t.Fatalf("create-user %s = %+v, %v; want a temporary password", req.Username, reply, err)
 		}
-	}
-	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
-		Command: adminsock.CreateUser, Username: "alice", Role: "admin", Password: "correct horse battery staple 42",
-	}); err != nil {
-		t.Fatalf("the same name with a password: %v; want the owner created", err)
-	}
-	if _, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{
-		Command: adminsock.CreateUser, Username: "bob", Password: "correct horse battery staple 42",
-	}); err != nil {
-		t.Errorf("a regular account beside alice: %v; want alice the owner", err)
 	}
 }
 

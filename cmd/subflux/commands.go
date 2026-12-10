@@ -30,12 +30,12 @@ var errUsage = errtext.New("usage")
 
 // command runs the local command args names through the admin socket and
 // answers its exit code, and false when args[0] is no command's word.
-func command(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
+func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int, bool) {
 	var c adminsock.Command
 	if c.UnmarshalText([]byte(args[0])) != nil {
 		return 0, false
 	}
-	req, err := parse(c, args[1:], stdin, stderr)
+	req, err := parse(c, args[1:], stderr)
 	switch {
 	case errors.Is(err, errUsage):
 		_, _ = fmt.Fprintln(stderr, strings.TrimSpace("usage: subflux "+c.String()+" "+commandUsage[c]))
@@ -50,9 +50,8 @@ func command(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	return report(c, req, &reply, stdout, stderr), true
 }
 
-// parse reads c's arguments into a Request, with the password from stdin
-// for the commands that set one.
-func parse(c adminsock.Command, args []string, stdin io.Reader, stderr io.Writer) (*adminsock.Request, error) {
+// parse reads c's arguments into a Request.
+func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Request, error) {
 	req := &adminsock.Request{Command: c}
 	if strings.HasPrefix(commandUsage[c], "<user>") {
 		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
@@ -63,13 +62,6 @@ func parse(c adminsock.Command, args []string, stdin io.Reader, stderr io.Writer
 	fs := flags(req, stderr)
 	if fs.Parse(args) != nil || fs.NArg() != 0 || (req.Repair && !req.Verify) || (c == adminsock.CreateKey && req.Label == "") {
 		return nil, errUsage
-	}
-	if c == adminsock.CreateUser {
-		pw, err := password(stdin, stderr)
-		if err != nil {
-			return nil, err
-		}
-		req.Password = pw
 	}
 	return req, nil
 }
@@ -99,11 +91,9 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, stdout, stderr io.Writer) int {
 	user := textsafe.SanitizeSingleLine(req.Username)
 	switch c {
-	case adminsock.TemporaryPassword:
+	case adminsock.TemporaryPassword, adminsock.CreateUser:
 		_, _ = fmt.Fprintln(stdout, r.Secret)
-		issuedNote(stderr, user, r.Issued)
-	case adminsock.CreateUser:
-		_, _ = fmt.Fprintf(stdout, "created %s\n", user)
+		issuedNote(stderr, user, c == adminsock.CreateUser, r.Issued)
 	case adminsock.EnablePasswordLogin:
 		switch {
 		case r.AlreadyOn:
@@ -133,20 +123,27 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 const noSignInPage = "this build serves no sign-in page: the password is spent at a build that serves one, before it expires"
 
 // issuedNote writes on stderr how user uses the temporary password the
-// issue answered, so stdout holds the secret alone.
-func issuedNote(stderr io.Writer, user string, in *adminsock.Issued) {
+// issue answered, created when the account is new, so stdout holds the
+// secret alone.
+func issuedNote(stderr io.Writer, user string, created bool, in *adminsock.Issued) {
 	if in == nil {
 		return
 	}
 	expiry := in.ExpiresAt.UTC().Format(time.RFC3339)
+	revoked := ""
 	if in.Dormant {
-		kept := ""
-		if in.PasswordKept {
-			kept = "; their own password is kept, and single sign-on stays their only way in"
+		if !created {
+			revoked = "; their sessions and API keys are revoked"
 		}
-		_, _ = fmt.Fprintf(stderr, "%s signs in at the identity provider, then links this account with their user name and this password, once, before %s; their sessions and API keys are revoked%s\n", user, expiry, kept)
+		if in.PasswordKept {
+			revoked += "; their own password is kept, and single sign-on stays their only way in"
+		}
+		_, _ = fmt.Fprintf(stderr, "%s signs in at the identity provider, then links this account with their user name and this password, once, before %s%s\n", user, expiry, revoked)
 	} else {
-		_, _ = fmt.Fprintf(stderr, "%s signs in once with it before %s, then sets a password or passkey; their password, sessions and API keys are revoked\n", user, expiry)
+		if !created {
+			revoked = "; their password, sessions and API keys are revoked"
+		}
+		_, _ = fmt.Fprintf(stderr, "%s signs in once with it before %s, then sets a password or passkey%s\n", user, expiry, revoked)
 	}
 	if in.HTTPSOrigin != "" {
 		_, _ = fmt.Fprintf(stderr, "use it over HTTPS, at %s\n", textsafe.SanitizeSingleLine(in.HTTPSOrigin))

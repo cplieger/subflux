@@ -33,7 +33,7 @@ func (e *Error) Error() string { return e.Message }
 // is cleaned to one line of at most 256 bytes; a refusal with another Code
 // answers the HTTP status alone.
 func Call(ctx context.Context, path string, r *Request) (Reply, error) {
-	body, err := json.Marshal(r) //nolint:gosec // G117: the password travels to the socket by design; Server never logs it
+	body, err := json.Marshal(r)
 	if err != nil {
 		return Reply{}, errtext.Errorf("adminsock: %w", err)
 	}

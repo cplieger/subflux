@@ -70,10 +70,9 @@ func Words() []string { return slices.Clone(words[1:]) }
 // Request is one command and its arguments.
 type Request struct {
 	Username string   `json:"username,omitempty"`
-	Password string   `json:"password,omitempty"` // CreateUser; never logged
-	Role     string   `json:"role,omitempty"`     // CreateUser: admin or user
-	Label    string   `json:"label,omitempty"`    // CreateKey
-	Scopes   []string `json:"scopes,omitempty"`   // CreateKey; none is full access
+	Role     string   `json:"role,omitempty"`   // CreateUser: admin or user
+	Label    string   `json:"label,omitempty"`  // CreateKey
+	Scopes   []string `json:"scopes,omitempty"` // CreateKey; none is full access
 	Command  Command  `json:"command"`
 	Verify   bool     `json:"verify,omitempty"` // Store
 	Repair   bool     `json:"repair,omitempty"` // Store, with Verify
@@ -85,7 +84,8 @@ type Reply struct {
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
 	// Secret is the key, temporary password or token, shown once.
 	Secret string `json:"secret,omitempty"`
-	// Issued is what TemporaryPassword's issue decided, beside its Secret.
+	// Issued is what TemporaryPassword's or CreateUser's issue decided,
+	// beside its Secret.
 	Issued *Issued `json:"issued,omitempty"`
 	// Fields are EnablePasswordLogin's refusal: the Save's field errors, or
 	// the load's when there is no document to save.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -32,7 +31,7 @@ const (
 
 type accountActions interface {
 	TemporaryPassword(ctx context.Context, username string) (accounts.IssuedPassword, error)
-	CreateUser(ctx context.Context, username, password, role string) error
+	CreateUser(ctx context.Context, username, role string) (accounts.IssuedPassword, error)
 	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
 	SetupToken(ctx context.Context) (string, error)
 }
@@ -135,15 +134,9 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	a := s.deps.Accounts
 	switch req.Command {
 	case TemporaryPassword:
-		pw, err := a.TemporaryPassword(ctx, req.Username)
-		if err != nil {
-			return Reply{}, err
-		}
-		return Reply{Secret: pw.Secret, Issued: &Issued{
-			ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
-		}}, nil
+		return issuedReply(a.TemporaryPassword(ctx, req.Username))
 	case CreateUser:
-		return Reply{}, a.CreateUser(ctx, req.Username, req.Password, req.Role)
+		return issuedReply(a.CreateUser(ctx, req.Username, req.Role))
 	case CreateKey:
 		key, err := a.CreateKey(ctx, req.Username, req.Label, req.Scopes)
 		return Reply{Secret: key}, err
@@ -164,6 +157,15 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 		return Reply{Inspection: &in}, nil
 	}
 	return Reply{}, errUnknownCommand
+}
+
+func issuedReply(pw accounts.IssuedPassword, err error) (Reply, error) {
+	if err != nil {
+		return Reply{}, err
+	}
+	return Reply{Secret: pw.Secret, Issued: &Issued{
+		ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept,
+	}}, nil
 }
 
 // errRepairNeedsVerify is a Store request asking for Repair without Verify.
@@ -209,30 +211,6 @@ func usernameRefused(err error) (string, bool) {
 		return "", false
 	}
 	return "the username " + textReason(e.Reason, "is refused"), true
-}
-
-func passwordRefused(err error) (string, bool) {
-	e, ok := errors.AsType[*access.PasswordError](err)
-	if !ok {
-		return "", false
-	}
-	switch e.Reason {
-	case access.PasswordTooShort:
-		return fmt.Sprintf("the password must be at least %d characters", e.Min), true
-	case access.PasswordTooLong:
-		return fmt.Sprintf("the password must be at most %d characters", e.Max), true
-	case access.PasswordContainsUsername:
-		return "the password contains the username", true
-	case access.PasswordContainsForbiddenWord:
-		return "the password contains a forbidden word", true
-	case access.PasswordCommon:
-		return "the password is too common", true
-	case access.PasswordBreached:
-		return "the password appears in a known breach", true
-	case access.PasswordIsTemporary:
-		return "the password is the temporary password", true
-	}
-	return "the password is refused", true
 }
 
 func textRefused(err error) (string, bool) {
@@ -284,8 +262,6 @@ var refusals = []refusal{
 	{refused(access.ErrUsernameInvalid, "the username holds a disallowed character"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
 	{usernameRefused, codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
 	{refused(account.ErrUsernameTaken, "the username is taken"), "username_taken", http.StatusConflict, slog.LevelInfo},
-	{passwordRefused, "password_rejected", http.StatusBadRequest, slog.LevelInfo},
-	{refused(access.ErrBreachCheckUnavailable, "the breached-password check is unavailable"), "breach_check_unavailable", http.StatusServiceUnavailable, slog.LevelInfo},
 	{own(accounts.ErrUnknownRole), "role_invalid", http.StatusBadRequest, slog.LevelInfo},
 	{refused(account.ErrUnknownScope, "a key scope is unknown"), "unknown_scope", http.StatusBadRequest, slog.LevelInfo},
 	{textRefused, "label_invalid", http.StatusBadRequest, slog.LevelInfo},

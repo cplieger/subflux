@@ -12,7 +12,7 @@ import (
 func tokenOf(hash string, r *tokenRow) access.OneTimeToken {
 	return access.OneTimeToken{
 		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Hash: access.NewHash(hash), Purpose: access.TokenPurpose(r.Purpose),
-		Role: access.Role(r.Role), IssuedByKey: r.IssuedByKey,
+		Role: access.Role(r.Role), Username: r.Username, IssuedByKey: r.IssuedByKey,
 	}
 }
 
@@ -51,7 +51,7 @@ func (x *accountTx) CreateOneTimeToken(_ context.Context, tok access.OneTimeToke
 	}
 	row := tokenRow{
 		CreatedAt: tok.CreatedAt, ExpiresAt: tok.ExpiresAt, Purpose: string(tok.Purpose), Role: string(tok.Role),
-		IssuedByKey: tok.IssuedByKey,
+		Username: tok.Username, IssuedByKey: tok.IssuedByKey,
 	}
 	if err := x.s.a.tokens.put(x.tx, hash, &row); err != nil {
 		return err
