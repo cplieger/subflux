@@ -611,9 +611,8 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 // maxFolders or when a folder holds one of the entry's Secret values,
 // whose WARN and error name only a count. A successful answer refreshes
 // what MediaRoots reports for an unmapped source unless a newer probe has
-// since lost Folders. It also answers the Generation of the probe the read
-// ran under, 0 when it ran under none; afterProbe marks a refresh a good
-// probe started.
+// since lost Folders. gen is the Generation of the probe the read ran
+// under, 0 for none; afterProbe marks a refresh a good probe started.
 func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (out []string, gen uint64, err error) {
 	a, err := s.call(ctx, id, "Folders", func(c *Capabilities) bool { return c.Folders })
 	if err != nil {

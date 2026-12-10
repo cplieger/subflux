@@ -119,16 +119,14 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 	return Said{s: t}
 }
 
-// Line is err as one line of at most 256 bytes, the same under any plain
-// %w a caller adds. Along err's chain it is the Said of the first Sentence,
-// or at a join holding a Sentence or a Wrap, its parts' lines separated by
-// "; "; else the words of the Wrap nearest the fact; else at a join, the
-// lines of the parts that hold words or a typed fact; else words for the
-// first typed fact err holds (a context end, an ssrf refusal, an os
-// operation and errno, a JSON decode, a redirect's unparsable Location, an
-// end of input, an httpclient transport cause, an errno, an io/fs
-// sentinel); else the Go type of the chain's end, a join's first part
-// standing for the join. It is "" for nil.
+// Line is err as one line of at most 256 bytes, unchanged by a caller's plain
+// %w. Along err's chain it is the Said of the first Sentence, or at a join
+// holding a Sentence or a Wrap, its parts' lines separated by "; "; else the
+// words of the Wrap nearest the fact; else at a join, the lines of the parts
+// that hold words or a typed fact; else words for the first typed fact err
+// holds (a proxy failure, an ssrf refusal, a context end, an os, decode,
+// redirect, end-of-input, transport, errno or io/fs cause); else the Go type of
+// the chain's end, a join's first part standing for the join. It is "" for nil.
 func Line(err error) string {
 	if err == nil {
 		return ""

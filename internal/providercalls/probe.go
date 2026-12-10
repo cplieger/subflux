@@ -11,14 +11,13 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 )
 
-// Probe runs fn, a connection test of credential, Interactive in the
-// provider's slots under the Test deadline. It is no binding: a disabled
-// credential or a cooldown never refuses it, and it feeds no ladder, health
-// or live pause; a live Search or Test pause refuses it with a
-// *BackoffError, and its RateLimited answer pauses Test only, or every op
-// when Failure.Whole is set. A pass resets
-// the credential's ladder; when the stored record is credential's it is
-// deleted first (cleared true), admitting live bindings of it at once. A
+// Probe runs fn, a connection test of credential, Interactive in the provider's
+// slots under the Test deadline. It is no binding: a disabled credential or a
+// cooldown never refuses it, and it feeds no ladder, health or live pause; a
+// live Search or Test pause refuses it with a *BackoffError, and its
+// RateLimited answer pauses Test only, or every op when Failure.Whole is set. A
+// pass resets the credential's ladder; when the stored record is credential's
+// it is deleted first (cleared true), admitting live bindings of it at once. A
 // failed fn, record read, delete or Verify returns its error.
 func (f *Funnel) Probe(ctx context.Context, id provider.ProviderID, credential string, fn func(context.Context) error) (cleared bool, err error) {
 	p := f.provider(id)

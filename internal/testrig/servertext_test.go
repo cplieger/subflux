@@ -24,13 +24,12 @@ var textPackages = map[string]bool{
 }
 
 // TestServerTextStaysTyped pins ServerText's guarantee in the media server
-// packages: server text leaves its type only through Unredacted, and never
-// into a conversion to string or []byte, a call into textPackages, a
-// concatenation, or a struct literal of a mediaserver type; and no value
-// holding it is converted to an interface, so none reaches fmt, slog or
-// encoding. The checker's
-// fixture declares its own ServerText, so no fixture imports the module's
-// packages and widens what deadset counts as used. ServerText's own
+// packages: server text leaves its type only through Unredacted, and never into
+// a conversion to string or []byte, a call into textPackages, a concatenation,
+// or a struct literal of a mediaserver type; and no value holding it is
+// converted to an interface, so none reaches fmt, slog or encoding. The
+// checker's fixture declares its own ServerText, so no fixture imports the
+// module's packages and widens what deadset counts as used. ServerText's own
 // methods are its implementation and are not read.
 func TestServerTextStaysTyped(t *testing.T) {
 	pkgs := goListExport(t, absDir(t, moduleRoot), "./internal/mediaserver/...")
