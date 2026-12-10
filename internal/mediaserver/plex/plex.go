@@ -6,6 +6,7 @@ package plex
 import (
 	"context"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -29,12 +30,17 @@ type adapter struct{ c *plexapi.Client }
 
 var _ mediaserver.Adapter = (*adapter)(nil)
 
+var errURLPath = &formschema.RefusedError{Fields: []formschema.FieldError{{
+	Path: "url", Message: "must be the server's address with no path; a path prefix is not supported",
+}}}
+
 // newPlex builds plexapi's own client over the entry's url and token, with
-// deps.Logger only, after mediaserver.CheckURL, which refuses every url
-// plexapi.New would and names no value; plexapi.New can then fail only
-// building its transport, a setup failure. It never passes deps.HTTP:
-// plexapi.WithHTTPClient drops the library's redirect refusal, so the token
-// would follow a redirect to another host. It makes no request.
+// deps.Logger and mediaserver.DirectClient, after mediaserver.CheckURL,
+// which refuses every url plexapi.New would and names no value. A url with
+// a path is refused too: plexapi resolves its absolute routes against the
+// url, which drops the path, so a prefix would reach the host's root. It
+// never passes deps.HTTP, whose client may follow a redirect or a proxy
+// with the token. It makes no request.
 func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
@@ -44,7 +50,14 @@ func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	if err := mediaserver.CheckURL(raw); err != nil {
 		return nil, err
 	}
-	c, err := plexapi.New(raw, masked.NewSecret(cfg.Values.Secret("token")), plexapi.WithLogger(log))
+	if u, err := url.Parse(raw); err != nil || u.Path != "" && u.Path != "/" {
+		return nil, errURLPath
+	}
+	hc, err := mediaserver.DirectClient()
+	if err != nil {
+		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
+	}
+	c, err := plexapi.New(raw, masked.NewSecret(cfg.Values.Secret("token")), plexapi.WithLogger(log), plexapi.WithHTTPClient(hc))
 	if err != nil {
 		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
 	}

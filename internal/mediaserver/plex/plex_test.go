@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/plexapi/v4"
+	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -216,6 +217,36 @@ func TestConfigURLRefusalNamesNoValue(t *testing.T) {
 	}
 }
 
+// TestConfigURLPathRefused: a url with a path is refused at its field with
+// the reason, since plexapi would send every request to the host's root;
+// the host's root itself, with or without its slash, is accepted.
+func TestConfigURLPathRefused(t *testing.T) {
+	parse := func(t *testing.T, url string) []formschema.FieldError {
+		t.Helper()
+		var n yaml.Node
+		if err := yaml.Unmarshal([]byte("- {id: plex, type: plex, url: '"+url+"', token: "+testToken+"}"), &n); err != nil {
+			t.Fatal(err)
+		}
+		_, errs := mediaserver.ParseConfigs(n.Content[0], []mediaserver.AdapterKind{Kind})
+		return errs
+	}
+	const want = "must be the server's address with no path; a path prefix is not supported"
+	for name, url := range map[string]string{"prefix": "https://proxy.example/plex", "prefix and slash": "https://proxy.example/plex/", "web path": "http://plex:32400/web"} {
+		t.Run(name, func(t *testing.T) {
+			if errs := parse(t, url); len(errs) != 1 || errs[0].Path != "media_servers[0].url" || errs[0].Message != want {
+				t.Errorf("ParseConfigs = %v, want the url refused: %s", errs, want)
+			}
+		})
+	}
+	for name, url := range map[string]string{"root": "http://plex:32400", "root and slash": "http://plex:32400/"} {
+		t.Run(name, func(t *testing.T) {
+			if errs := parse(t, url); len(errs) != 0 {
+				t.Errorf("ParseConfigs = %v, want the url accepted", errs)
+			}
+		})
+	}
+}
+
 // TestPingServerThroughKind: the connection test reads the sections through
 // the registry's New, so a refused token answers before any Save.
 func TestPingServerThroughKind(t *testing.T) {
@@ -241,7 +272,7 @@ func TestPingServerThroughKind(t *testing.T) {
 	}
 }
 
-// TestRedirectNeverFollowed: plexapi's own client refuses every redirect,
+// TestRedirectNeverFollowed: the adapter's client refuses every redirect,
 // so the token never reaches another host.
 func TestRedirectNeverFollowed(t *testing.T) {
 	var reached atomic.Int32

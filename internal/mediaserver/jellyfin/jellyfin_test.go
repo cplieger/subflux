@@ -273,7 +273,7 @@ func TestErrorClasses(t *testing.T) {
 	})
 }
 
-// TestRedirectNeverFollowed: jellyapi's own client refuses every redirect,
+// TestRedirectNeverFollowed: the adapter's client refuses every redirect,
 // so the API key never reaches another host.
 func TestRedirectNeverFollowed(t *testing.T) {
 	var reached atomic.Int32
@@ -296,6 +296,25 @@ func TestRedirectNeverFollowed(t *testing.T) {
 	if n := reached.Load(); n != 0 {
 		t.Errorf("the redirect target saw %d requests, want none", n)
 	}
+}
+
+// TestBaseURLPathKept: a url with a path, Jellyfin's base URL setting,
+// sends every request under that path.
+func TestBaseURLPathKept(t *testing.T) {
+	f := newFake(t)
+	f.serveEvery(loadAnswer(t, "answers/virtual-folders-probe"))
+	mux := http.NewServeMux()
+	mux.Handle("/jellyfin/", http.StripPrefix("/jellyfin", f))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	a, err := newJellyfin(jellyfinConfig(serverID, srv.URL+"/jellyfin", testKey), mediasource.Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.Folders(t.Context()); err != nil || len(got) == 0 {
+		t.Errorf("Folders = %v %v, want the recorded libraries read under /jellyfin", got, err)
+	}
+	wantLog(t, f, foldersLine)
 }
 
 // TestConfigRefusalsNameNoValue: a url or an API key jellyapi would refuse

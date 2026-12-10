@@ -34,11 +34,11 @@ type adapter struct{ c *jellyapi.Client }
 var _ mediaserver.Adapter = (*adapter)(nil)
 
 // newJellyfin builds jellyapi's own client over the entry's url and API key,
-// with deps.Logger only, after mediaserver.CheckURL, which refuses every url
-// jellyapi.New would and names no value; jellyapi.New's remaining refusal
-// is the key's, and past it only building its transport can fail, a setup
-// failure. It never passes deps.HTTP, so the client keeps jellyapi's own
-// TLS and retry policy. It makes no request.
+// with deps.Logger and mediaserver.DirectClient, after mediaserver.CheckURL,
+// which refuses every url jellyapi.New would and names no value; a path is
+// kept, as Jellyfin's base URL setting. jellyapi.New's remaining refusal is
+// the key's. It never passes deps.HTTP, whose client may follow a proxy
+// with the key. It makes no request.
 func newJellyfin(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
@@ -48,7 +48,11 @@ func newJellyfin(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error
 	if err := mediaserver.CheckURL(raw); err != nil {
 		return nil, err
 	}
-	c, err := jellyapi.New(raw, masked.NewSecret(cfg.Values.Secret("api_key")), jellyapi.WithLogger(log))
+	hc, err := mediaserver.DirectClient()
+	if err != nil {
+		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
+	}
+	c, err := jellyapi.New(raw, masked.NewSecret(cfg.Values.Secret("api_key")), jellyapi.WithLogger(log), jellyapi.WithHTTPClient(hc))
 	if _, ok := errors.AsType[*jellyapi.ConfigError](err); ok {
 		return nil, errBadKey
 	}

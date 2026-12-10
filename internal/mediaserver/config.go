@@ -2,12 +2,16 @@ package mediaserver
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -57,6 +61,30 @@ func CheckURL(raw string) error {
 	}
 	return nil
 }
+
+// DirectClient is the HTTP client each adapter hands its library: TLS
+// verified against the OS store at 1.2 or later, 15 s for each attempt's
+// headers, reads tried three times, every redirect refused, and no proxy,
+// since one taken from the environment would carry the server's
+// credential. A Proxy left to http.DefaultTransport's clone is
+// http.ProxyFromEnvironment.
+func DirectClient() (*http.Client, error) {
+	base, err := httpclient.CloneDefaultTransport()
+	if err != nil {
+		return nil, err
+	}
+	base.Proxy = nil
+	base.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	base.ResponseHeaderTimeout = attemptHeaderTimeout
+	return httpclient.NewRetry(base, httpclient.RefuseAllRedirects, httpclient.TransportConfig{BaseDelay: retryBaseDelay}), nil
+}
+
+// attemptHeaderTimeout and retryBaseDelay are plexapi's and jellyapi's own
+// built-in values.
+const (
+	attemptHeaderTimeout = 15 * time.Second
+	retryBaseDelay       = 200 * time.Millisecond
+)
 
 // Config is one parsed media_servers entry. Each mapping's From is the
 // server's path and its To the local one.

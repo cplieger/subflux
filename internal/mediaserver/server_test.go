@@ -13,11 +13,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -388,6 +391,74 @@ func TestOwnersIdenticalAndNested(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestEnvironmentProxyIgnored: with HTTP_PROXY set and a media host
+// outside NO_PROXY, each real adapter dials the host itself and its proxy
+// sees no request, while a client on http.DefaultTransport's policy does
+// reach it. net/http reads the proxy environment once per process, so the
+// check runs in a fresh test process.
+func TestEnvironmentProxyIgnored(t *testing.T) {
+	if os.Getenv(proxyProbe) != "" {
+		probeEnvironmentProxy(t)
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestEnvironmentProxyIgnored$", "-test.v")
+	cmd.Env = append(os.Environ(), proxyProbe+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !bytes.Contains(out, []byte("--- PASS: TestEnvironmentProxyIgnored")) {
+		t.Errorf("the proxy probe = %v:\n%s", err, out)
+	}
+}
+
+const proxyProbe = "SUBFLUX_TEST_PROXY_PROBE"
+
+func probeEnvironmentProxy(t *testing.T) {
+	var asked atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	const media = "http://media.invalid:8096"
+	stock, err := httpclient.CloneDefaultTransport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := (&http.Client{Transport: stock}).Get(media + "/"); err == nil {
+		_ = resp.Body.Close()
+	}
+	if asked.Load() == 0 {
+		t.Fatal("the stock transport's request missed the proxy, so the probe proves nothing")
+	}
+	for _, k := range []mediaserver.AdapterKind{plex.Kind, jellyfin.Kind} {
+		asked.Store(0)
+		secret := map[string]string{"plex": "token", "jellyfin": "api_key"}[k.Type]
+		vals, errs := k.Schema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			{Kind: yaml.ScalarNode, Value: "url"},
+			{Kind: yaml.ScalarNode, Value: media},
+			{Kind: yaml.ScalarNode, Value: secret},
+			{Kind: yaml.ScalarNode, Value: sentinel},
+		}})
+		if len(errs) > 0 {
+			t.Fatal(errs)
+		}
+		a, err := k.New(mediaserver.Config{ID: serverID, Type: k.Type, Values: vals}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		_, err = a.Folders(ctx)
+		cancel()
+		if err == nil {
+			t.Errorf("%s: Folders of an unresolvable host passed", k.Type)
+		}
+		if n := asked.Load(); n != 0 {
+			t.Errorf("%s: the environment's proxy got %d requests, want none", k.Type, n)
+		}
+	}
 }
 
 // TestEchoedCredentialInFolder: a server echoing its credential in a valid
