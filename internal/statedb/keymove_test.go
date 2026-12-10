@@ -230,6 +230,76 @@ func TestMoveIntoOccupiedKey(t *testing.T) {
 	}
 }
 
+// TestKeyMovePredecessor: a move takes the state of the key the item's
+// file held last: the claim this report retires before an older hold of
+// another cut at the same path, and the destination's own hold before
+// either. A key two items of one report would each take moves to neither.
+func TestKeyMovePredecessor(t *testing.T) {
+	p := "/tv/X/e1.mkv"
+	f1, f2 := withVariant(episode("e1", 1, 1, p), "f1"), withVariant(episode("e1", 1, 1, p), "f2")
+	k50, k100, k200 := epKey(t, 50, 1, 1), epKey(t, 100, 1, 1), epKey(t, 200, 1, 1)
+	// olderCut leaves k50 held for f1 at p and k100 claimed by f2 at p,
+	// each with its own lock.
+	olderCut := func(t *testing.T) *Store {
+		t.Helper()
+		s, _ := newLibrary(t, "sonarr")
+		passOver(t, s, "sonarr", report{series("x", 50), []mediasource.Item{f1}})
+		update(t, s, putLock(s, k50, lockedAt))
+		passOver(t, s, "sonarr", report{series("x", 100), []mediasource.Item{unplaced(f1)}})
+		passOver(t, s, "sonarr", report{series("x", 100), []mediasource.Item{f2}})
+		update(t, s, putLock(s, k100, lockedAt.Add(1)))
+		if _, held := holdOf(t, s, k50); !held {
+			t.Fatal("no hold of the older cut's key")
+		}
+		return s
+	}
+	lockAt := func(t *testing.T, s *Store, k media.Key) (time.Time, bool) {
+		t.Helper()
+		lk, found := getRow(t, s, s.t.locks, lockKey{Key: k, Tag: enTag, Variant: language.Standard})
+		return lk.At, found
+	}
+	t.Run("the retired claim before an older hold", func(t *testing.T) {
+		s := olderCut(t)
+		passOver(t, s, "sonarr", report{series("x", 200), []mediasource.Item{withVariant(f2, "")}})
+		if at, found := lockAt(t, s, k200); !found || !at.Equal(lockedAt.Add(1)) {
+			t.Errorf("the new key's lock is from %v (found %v), want the retired claim's", at, found)
+		}
+		if _, held := holdOf(t, s, k50); !held || !hasLock(t, s, k50) {
+			t.Error("the older cut's key is not held with its lock")
+		}
+		if _, _, found := holderOf(t, s, k100); found || hasLock(t, s, k100) {
+			t.Error("the retired claim's key kept a record or lock after the move")
+		}
+	})
+	t.Run("the destination's own hold first", func(t *testing.T) {
+		s := olderCut(t)
+		passOver(t, s, "sonarr", report{series("x", 50), []mediasource.Item{withVariant(f2, "")}})
+		if at, found := lockAt(t, s, k50); !found || !at.Equal(lockedAt) {
+			t.Errorf("k50's lock is from %v (found %v), want its own", at, found)
+		}
+		if rec, _, found := holderOf(t, s, k50); !found || rec.Held {
+			t.Errorf("k50 = %+v found %v, want it claimed again", rec, found)
+		}
+		if _, held := holdOf(t, s, k100); !held || !hasLock(t, s, k100) {
+			t.Error("the retired claim's key is not held with its lock")
+		}
+	})
+	t.Run("no fan-out", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr")
+		passOver(t, s, "sonarr", report{series("x", 100), []mediasource.Item{episode("e1", 1, 1, p)}})
+		update(t, s, putLock(s, k100, lockedAt))
+		passOver(t, s, "sonarr", report{series("x", 100), []mediasource.Item{withVariant(numbered(e1, 2), "fa"), withVariant(at(numbered(e1, 3), p), "fb")}})
+		for _, k := range []media.Key{epKey(t, 100, 1, 2), epKey(t, 100, 1, 3)} {
+			if hasLock(t, s, k) {
+				t.Errorf("%s took the lock of a key two items claimed", k)
+			}
+		}
+		if _, held := holdOf(t, s, k100); !held || !hasLock(t, s, k100) {
+			t.Error("the key two items claimed is not held with its lock")
+		}
+	})
+}
+
 func putDownloadOf(s *Store, seq uint64, inst InstanceID, keys ...media.Key) func(*bolttable.Tx) error {
 	return func(tx *bolttable.Tx) error {
 		row := downloadRow{

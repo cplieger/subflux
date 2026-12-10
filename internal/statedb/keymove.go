@@ -141,28 +141,30 @@ func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, boo
 }
 
 // fromHold is m from a current-scope hold of m's native item on the same
-// file: a stored one, else one this write's retirement of the item's other
-// Variants made, so a source that starts or stops giving Variants keeps the
-// file's state by its path.
+// file: m's key's own, else one this write's retirement of the item's
+// other Variants made, else an older stored one, so a source that starts
+// or stops giving Variants keeps the state the file held last.
 func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 	ref, key, p := m.ref, m.to, m.path
 	var keys []media.Key
+	for k, h := range o.holdable {
+		if h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys, func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
 	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
 		keys = append(keys, k)
 		return true, nil
 	}); err != nil {
 		return *m, false, err
 	}
-	n := len(keys)
-	for k, h := range o.holdable {
-		if h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item {
-			keys = append(keys, k)
-		}
+	if i := slices.Index(keys, key); i > 0 {
+		keys = slices.Insert(slices.Delete(keys, i, i+1), 0, key)
 	}
-	slices.SortFunc(keys[n:], func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
-	for i, from := range keys {
+	for _, from := range keys {
 		h, found := o.holdable[from]
-		if i < n {
+		if !found {
 			var err error
 			if h, found, err = o.s.t.holds.Get(o.r, from); err != nil {
 				return *m, false, err
@@ -180,15 +182,16 @@ func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 }
 
 // accept drops each move the plan cannot make: to a key two items want,
-// from one another live sighting still claims (another source's at a
-// video, any with none), or to a key with a record no accepted move takes
-// away. Each drop can occupy another move's
+// from a key two items would take, from one another live sighting still
+// claims (another source's at a video, any with none), or to a key with a
+// record no accepted move takes away. Each drop can occupy another move's
 // key, so it repeats until none changes.
 func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
-	wanted := map[media.Key]int{}
+	wanted, taken := map[media.Key]int{}, map[media.Key]int{}
 	var froms []media.Key
 	for i := range moves {
 		wanted[moves[i].to]++
+		taken[moves[i].from]++
 		if moves[i].from != moves[i].to {
 			froms = append(froms, moves[i].from)
 		}
@@ -205,8 +208,8 @@ func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 			ok[i] = m.reclaim || wanted[m.to] == 1
 			continue
 		}
-		_, taken := claimed[m.from]
-		ok[i] = wanted[m.to] == 1 && !taken
+		_, live := claimed[m.from]
+		ok[i] = wanted[m.to] == 1 && taken[m.from] == 1 && !live
 		_, found, err := o.s.t.items.Get(o.r, m.to)
 		if err != nil {
 			return nil, err
