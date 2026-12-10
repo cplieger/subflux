@@ -172,21 +172,6 @@ func ownsNativeID(call *ast.CallExpr, info *types.Info) bool {
 	return ok && len(conv.Args) == 1 && info.Types[conv.Fun].IsType() && holdsNativeID(info.Types[conv.Args[0]].Type, 0)
 }
 
-// nativeIDConversion is "string(...) of a native id" when call converts a
-// NativeID or TagRef to a string; "" otherwise.
-func nativeIDConversion(call *ast.CallExpr, info *types.Info) string {
-	if len(call.Args) != 1 || !info.Types[call.Fun].IsType() {
-		return ""
-	}
-	if b, ok := info.Types[call.Fun].Type.Underlying().(*types.Basic); !ok || b.Info()&types.IsString == 0 {
-		return ""
-	}
-	if !holdsNativeID(info.Types[call.Args[0]].Type, 0) {
-		return ""
-	}
-	return "string(...) of a native id"
-}
-
 // printer names the fmt function or the log/slog function or method fun
 // calls; "" for any other call.
 func printer(fun ast.Expr, info *types.Info) string {
