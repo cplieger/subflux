@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -258,6 +259,45 @@ func TestOlderScopeSighting(t *testing.T) {
 	if _, _, found := holderOf(t, s, k1); found {
 		t.Error("the walk's completion kept the older key no sighting reclaimed")
 	}
+}
+
+// TestOlderScopeNoVideoClaim: a source's no-video sighting of an older
+// scope neither keeps another source's renumbered episode from carrying its
+// key's state nor takes over the record of a key that episode released.
+func TestOlderScopeNoVideoClaim(t *testing.T) {
+	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
+	lockedAt := time.Unix(1, 0)
+	setup := func(t *testing.T) *Store {
+		t.Helper()
+		s, _ := newLibrary(t, "a", "b")
+		reconcile(t, s, "b", prints(1, 1))
+		passOver(t, s, "a", report{series("x", 100), []mediasource.Item{episode("a1", 1, 1, "/tv/X/e1.mkv")}})
+		passOver(t, s, "b", report{series("y", 100), []mediasource.Item{episode("b1", 1, 1, "")}})
+		update(t, s, putLock(s, k1, lockedAt))
+		bump(t, s, "b")
+		return s
+	}
+	t.Run("renumbered", func(t *testing.T) {
+		s := setup(t)
+		passOver(t, s, "a", report{series("x", 100), []mediasource.Item{episode("a1", 1, 2, "/tv/X/e1.mkv")}})
+		if !hasLock(t, s, k2) || hasLock(t, s, k1) {
+			t.Errorf("locks: S01E02 %v, S01E01 %v; want the lock moved with the renumbered episode", hasLock(t, s, k2), hasLock(t, s, k1))
+		}
+		if rec, _, found := holderOf(t, s, k1); found && rec.Source == "b" {
+			t.Errorf("S01E01's record %+v names b's older-scope sighting", rec)
+		}
+	})
+	t.Run("released", func(t *testing.T) {
+		s := setup(t)
+		passOver(t, s, "a", report{series("x", 100), nil})
+		if rec, _, found := holderOf(t, s, k1); found && rec.Source == "b" {
+			t.Errorf("the released key's record %+v names b's older-scope sighting", rec)
+		}
+		passOver(t, s, "b", report{series("y", 100), []mediasource.Item{episode("b1", 1, 1, "")}})
+		if rec, _, found := holderOf(t, s, k1); !found || rec.Source != "b" || rec.Item != "b1" {
+			t.Errorf("after b's walk S01E01's record is %+v (found %v), want b1's", rec, found)
+		}
+	})
 }
 
 // TestOlderScopeUnidentifiedReappears: an unidentified sighting unchanged

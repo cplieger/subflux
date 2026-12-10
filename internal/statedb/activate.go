@@ -323,12 +323,27 @@ func (s *Store) handOn(tx *bolttable.Tx, a *activation, lost []media.Key) error 
 }
 
 // noVideoSightings answers, for each of keys, the item record naming the
-// first stored sighting that claims it with no video. Removed sources'
-// sightings are deleted before this runs, so every sighting found is live.
+// first stored sighting that claims it with no video under its source's
+// current scope. Removed sources' sightings are deleted before this runs.
 func (s *Store) noVideoSightings(r *bolttable.ReadTx, keys []media.Key) (map[media.Key]itemRow, error) {
 	heirs := map[media.Key]itemRow{}
+	scopes := map[media.SourceID]uint64{}
 	for _, k := range keys {
 		if err := s.t.noVideo.Scan(r, bolttable.Range{Prefix: k.Bytes()}, func(_ []byte, ref itemRef, _ []byte) (bool, error) {
+			sg, _, err := s.t.sightings.Get(r, ref)
+			if err != nil {
+				return false, err
+			}
+			scope, cached := scopes[ref.Source]
+			if !cached {
+				if scope, err = s.scopeOf(r, ref.Source); err != nil {
+					return false, err
+				}
+				scopes[ref.Source] = scope
+			}
+			if sg.Scope != scope {
+				return true, nil
+			}
 			heirs[k] = recordOf(ref, 0)
 			return false, nil
 		}); err != nil {
