@@ -42,7 +42,8 @@ func (s *Scanner) Rewalk(ids []media.SourceID) {
 // whole runs one walk made due by d, of every served kind when kinds is
 // nil, a whole pass, else of kinds alone, moves the loop's facts by how it
 // ended, and answers what failed it. A walk of kinds alone carries no
-// queued request and keeps the whole-pass schedule.
+// queued request and keeps the whole-pass schedule and retry: its failure
+// retries it alone.
 func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, d due, kinds []media.Kind) error {
 	passCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -54,7 +55,7 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 	if kinds != nil {
 		what = "walk of the kinds without a change cursor"
 	}
-	start := time.Now()
+	start, walkedBefore := time.Now(), l.gapWalked
 	if d.reconcile {
 		l.gapWalked = start
 	}
@@ -79,6 +80,12 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 		pj.end(status.Cancelled, status.Cause{})
 		l.s.log.Info("scan: "+what+" cancelled", "source", l.src)
 		return errNoVerdict
+	case kinds != nil:
+		l.gapWalked = walkedBefore
+		l.gapFailed(w.err, end)
+		pj.end(status.Failed, errtext.Of(w.err))
+		l.s.log.Warn("scan: "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.gapBackoff)
+		return w.err
 	default:
 		l.failed(&w, end)
 		pj.end(status.Failed, errtext.Of(w.err))
@@ -287,15 +294,16 @@ func (l *loop) abandon(ctx context.Context, pass statedb.PassID, cu statedb.Curs
 }
 
 // completed moves the loop's facts after a complete walk; only a whole
-// pass, every kind, moves the whole-pass schedule and the headless mark.
+// pass, every kind, moves the whole-pass schedule, retry and headless mark.
 func (l *loop) completed(w *walked, end time.Time, whole bool) {
 	if whole {
 		l.wholeFrom = end
 		l.s.metrics.mark(l.src, end)
 		l.headless = !w.tookHead
+		l.backoff, l.backoffUntil = 0, time.Time{}
+		l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil
 	}
-	l.backoff, l.backoffUntil = 0, time.Time{}
-	l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil
+	l.gapBackoff, l.gapRetryAt, l.gapErr = 0, time.Time{}, nil
 	if w.tookHead {
 		l.holdHead(w)
 		l.provisional = false
@@ -335,6 +343,16 @@ func (l *loop) failed(w *walked, end time.Time) {
 	if !l.haveCur && w.tookHead {
 		l.holdHead(w)
 		l.provisional = true
+	}
+}
+
+// gapFailed sets a failed walk of the walk-only kinds' own retry; only a
+// source's failure moves gapErr.
+func (l *loop) gapFailed(err error, end time.Time) {
+	l.gapBackoff = min(max(2*l.gapBackoff, retryFloor), retryMax)
+	l.gapRetryAt = end.Add(l.gapBackoff)
+	if se, ok := errors.AsType[*mediasource.SourceError](err); ok {
+		l.gapErr = se
 	}
 }
 

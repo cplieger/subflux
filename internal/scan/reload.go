@@ -84,6 +84,10 @@ func (s *Scanner) apply(ctx context.Context, r *reload) {
 	for _, l := range s.addLocked(r) {
 		s.start(ctx, l)
 	}
+	// A stream waiting out a reconnect backoff reconnects over the new Set.
+	for _, l := range s.loops {
+		signal(l.watchProbed)
+	}
 	s.rekeyLocked(r)
 }
 

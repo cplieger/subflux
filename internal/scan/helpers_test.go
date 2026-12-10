@@ -53,8 +53,10 @@ type call struct {
 type adapter struct {
 	*sourcetest.Fake
 	items func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
-	// onRoot, when set, runs at each Root call before the read.
-	onRoot func(mediasource.NativeRef)
+	// onRoot, when set, runs at each Root call before the read; onChanges
+	// at each Changes call.
+	onRoot    func(mediasource.NativeRef)
+	onChanges func()
 	// folders, when set, replaces the Folders answer; probe, when set,
 	// runs before each Probe and fails it with a non-nil error.
 	folders func(context.Context) ([]string, error)
@@ -122,6 +124,12 @@ func (a *adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasou
 func (a *adapter) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
 	b, _ := cur.MarshalBinary()
 	a.record(call{op: "Changes", cursor: b})
+	a.mu.Lock()
+	hook := a.onChanges
+	a.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return a.Fake.Changes(ctx, cur)
 }
 
@@ -170,6 +178,12 @@ func (a *adapter) setOnRoot(f func(mediasource.NativeRef)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.onRoot = f
+}
+
+func (a *adapter) setOnChanges(f func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.onChanges = f
 }
 
 func (a *adapter) setItems(f func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error) {

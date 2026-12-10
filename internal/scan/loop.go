@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -44,6 +45,9 @@ type loop struct {
 	// unserved is the Set's Unserved answer at the last probed tick: a
 	// setting the source no longer serves, which a good read does not end.
 	unserved *mediasource.SourceError
+	// gapErr is the latest *SourceError a walk of the walk-only kinds alone
+	// failed on, nil once one or a whole pass completes.
+	gapErr *mediasource.SourceError
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -59,8 +63,10 @@ type loop struct {
 	backoffUntil, lastTick         time.Time
 	// gapAt is the latest gap no walk of the walk-only kinds has started
 	// since, zero when none; gapWalked is when the last walk a gap made due
-	// started, which bounds them to one per whole interval.
-	gapAt, gapWalked time.Time
+	// started, which bounds them to one per whole interval. A failed walk of
+	// those kinds alone leaves gapWalked as it was and waits until
+	// gapRetryAt, gapBackoff after it.
+	gapAt, gapWalked, gapRetryAt time.Time
 
 	src media.SourceID
 
@@ -75,8 +81,9 @@ type loop struct {
 	curKinds    []media.Kind
 
 	firstDelay time.Duration
-	// backoff is the latest failed whole pass's wait, 0 after a complete one.
-	backoff time.Duration
+	// backoff is the latest failed whole pass's wait, 0 after a complete one;
+	// gapBackoff is the walk-only kinds' alone.
+	backoff, gapBackoff time.Duration
 
 	// invalid makes a whole pass due at once, which replaces the stored
 	// cursor or, failing, deletes it. headless is set by a completed walk
@@ -121,8 +128,9 @@ func signal(c chan struct{}) {
 }
 
 // run ticks the source until ctx ends, then ends its unstarted requests
-// Interrupted unless Reload holds it. Between ticks it reads the pushed
-// roots. Each tick or read starts after the previous one ended, so its
+// Interrupted unless Reload holds it. It takes the pushed roots before each
+// turn, so a due tick's batch reads them, and reads them alone between
+// ticks. Each tick or read starts after the previous one ended, so its
 // passes never overlap.
 func (l *loop) run(ctx context.Context) {
 	defer func() {
@@ -141,6 +149,11 @@ func (l *loop) run(ctx context.Context) {
 	for {
 		_, sched := l.s.current()
 		now := time.Now()
+		select {
+		case <-l.hints.wake:
+			l.takeHints(now)
+		default:
+		}
 		at := l.nextWake(now, sched)
 		var err error
 		switch {
@@ -247,10 +260,11 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 }
 
 // tick probes the source, reads the stored cursor once, then runs a due
-// whole pass or else a change batch and a due gap walk on the probed
-// snapshot, and answers the error it ended on. A failed probe or cursor
-// read ends the tick, as does a source with no good probe yet, on its first
-// probe's failure once that failure is published.
+// whole pass or else a change batch, then a due gap walk on the probed
+// snapshot, and answers the first error. A failed probe ends the tick, as
+// does a source with no good probe yet, on its first probe's failure once
+// that failure is published; a failed cursor read skips to the gap walk,
+// which reads no cursor.
 func (l *loop) tick(ctx context.Context, now time.Time) error {
 	l.lastTick = now
 	set, sched := l.s.current()
@@ -269,39 +283,42 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.unserved = set.Unserved(l.src)
-	if err := l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
-		return err
+	if serr := l.confirmScope(ctx, set, snap.Probe.Instance); serr != nil {
+		return serr
 	}
 	if kinds := snap.Probe.Capabilities.CursorKinds(); len(kinds) > 0 {
-		if err := l.readCursor(ctx); err != nil {
-			return err
+		if err = l.readCursor(ctx); err == nil {
+			l.checkCoverage(kinds)
 		}
-		l.checkCoverage(kinds)
 	}
-	if d := l.wholeDue(time.Now(), sched); d.any() {
-		return l.whole(ctx, set, snap.Probe, d, nil)
+	if err == nil {
+		if d := l.wholeDue(time.Now(), sched); d.any() {
+			return l.whole(ctx, set, snap.Probe, d, nil)
+		}
+		err = l.batch(ctx, set, snap.Probe, true)
 	}
-	if err := l.batch(ctx, set, snap.Probe, true); err != nil {
+	if ctx.Err() != nil {
 		return err
 	}
 	if kinds, ok := l.gapWalk(time.Now(), sched, &snap.Probe.Capabilities); ok {
-		return l.whole(ctx, set, snap.Probe, due{reconcile: true}, kinds)
+		return cmp.Or(err, l.whole(ctx, set, snap.Probe, due{reconcile: true}, kinds))
 	}
-	return nil
+	return err
 }
 
-// gapDueAt is when a pending gap's walk is due: at the gap, or a whole
-// interval after the last such walk started, if later; false while no gap
-// is pending or a whole pass is, which starts after the gap and so covers
-// it.
+// gapDueAt is when a pending gap's walk is due: at the gap, a whole
+// interval after the last such walk started, or at a failed one's retry,
+// whichever is latest; false while no gap is pending or a whole pass is,
+// which starts after the gap and so covers it.
 func (l *loop) gapDueAt(sched mediasource.Schedule) (time.Time, bool) {
 	if l.gapAt.IsZero() || l.wholeFrom.IsZero() || l.invalid || l.wholeRetry || l.q.pendingWhole() {
 		return time.Time{}, false
 	}
+	at := later(l.gapAt, l.gapRetryAt)
 	if l.gapWalked.IsZero() {
-		return l.gapAt, true
+		return at, true
 	}
-	return later(l.gapAt, l.gapWalked.Add(sched.Whole)), true
+	return later(at, l.gapWalked.Add(sched.Whole)), true
 }
 
 func later(a, b time.Time) time.Time {
@@ -351,6 +368,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 		l.invalidate()
 		l.cursorRead, l.headless = true, false
 		clear(l.retry)
+		l.hinted = nil
 		if l.s.bumped != nil {
 			l.s.bumped(ctx, l.src)
 		}

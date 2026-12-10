@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -17,10 +18,12 @@ const maxHints = 256
 var errConnectTimeout = errtext.New("scan: the push stream did not open in time")
 
 // hints is a source's queue of pushed changes: its stream pushes, its loop
-// takes. reconcile asks one reconciliation of the source.
+// takes. reconcile asks one reconciliation of the source; instance is the
+// probed Instance the queued roots were pushed by.
 type hints struct {
 	queued    map[mediasource.NativeRef]struct{}
 	wake      chan struct{}
+	instance  string
 	roots     []mediasource.NativeRef
 	mu        sync.Mutex
 	reconcile bool
@@ -70,24 +73,38 @@ func (q *hints) overflowLocked() {
 	clear(q.queued)
 }
 
-// take empties the queue, answering its roots and whether a
-// reconciliation was asked.
-func (q *hints) take() (roots []mediasource.NativeRef, reconcile bool) {
+// bind makes instance the one later roots are pushed by, dropping the
+// queued roots of another.
+func (q *hints) bind(instance string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	roots, reconcile = q.roots, q.reconcile
-	q.roots, q.reconcile = nil, false
-	clear(q.queued)
-	return roots, reconcile
+	if q.instance != instance {
+		q.instance, q.roots = instance, nil
+		clear(q.queued)
+	}
 }
 
-// takeHints moves the pushed roots to the loop's hinted list; a
-// reconciliation makes a tick due at once, its poll covering the
+// take empties the queue, answering its roots, the instance that pushed
+// them and whether a reconciliation was asked.
+func (q *hints) take() (roots []mediasource.NativeRef, instance string, reconcile bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	roots, instance, reconcile = q.roots, q.instance, q.reconcile
+	q.roots, q.reconcile = nil, false
+	clear(q.queued)
+	return roots, instance, reconcile
+}
+
+// takeHints moves the pushed roots to the loop's hinted list, dropping them
+// when pushed by another instance than the store last judged the scope by;
+// a reconciliation makes a tick due at once, its poll covering the
 // cursor-covered kinds, and marks a gap for the walk-only kinds.
 func (l *loop) takeHints(now time.Time) {
-	roots, reconcile := l.hints.take()
+	roots, instance, reconcile := l.hints.take()
 	for _, ref := range roots {
-		l.hinted = appendNew(l.hinted, ref)
+		if instance == l.confirmedInstance {
+			l.hinted = appendNew(l.hinted, ref)
+		}
 	}
 	if reconcile {
 		l.lastTick, l.gapAt = time.Time{}, now
@@ -141,53 +158,84 @@ func (l *loop) drain(ctx context.Context) error {
 
 // watch holds the source's stream open whenever its snapshot declares
 // Events, until ctx ends. A connect failing, or a stream ending within
-// retryFloor of ready on the Set still in force, waits a backoff doubling
-// from retryFloor to retryMax before the next connect.
+// retryFloor of ready on the Set and instance still in force, waits a
+// backoff doubling from retryFloor to retryMax, plus up to a quarter of it
+// so sources failing together spread their connects, before the next
+// connect; a Set replacing that one ends the wait.
 func (l *loop) watch(ctx context.Context) {
 	var backoff time.Duration
 	for ctx.Err() == nil {
 		set, _ := l.s.current()
-		if !streams(set, l.src) {
+		instance, ok := streamed(set, l.src)
+		if !ok {
 			select {
 			case <-ctx.Done():
 			case <-l.watchProbed:
 			}
 			continue
 		}
-		up, err := l.stream(ctx, set)
+		up, err := l.stream(ctx, set, instance)
 		if ctx.Err() != nil {
 			return
 		}
-		if now, _ := l.s.current(); up >= retryFloor || now != set {
+		if l.replaced(set, instance) || up >= retryFloor {
 			backoff = 0
 			continue
 		}
 		backoff = min(max(2*backoff, retryFloor), retryMax)
+		wait := backoff + rand.N(backoff/4) //nolint:gosec // G404: retry jitter, no secret
 		if err != nil {
-			l.s.log.Warn("scan: the source's push stream failed; polling goes on", "source", l.src, "error", errtext.Line(err), "retry_in", backoff)
+			l.s.log.Warn("scan: the source's push stream failed; polling goes on", "source", l.src, "error", errtext.Line(err), "retry_in", wait)
 		}
-		t := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-		case <-t.C:
+		if l.backOff(ctx, set, wait) {
+			backoff = 0
 		}
-		t.Stop()
 	}
 }
 
-// streams reports whether src's snapshot in set declares Events.
-func streams(set sources, src media.SourceID) bool {
-	snap, err := set.Snapshot(src)
-	return err == nil && snap.Probed && snap.Probe.Capabilities.Events
+// replaced reports whether the Set in force is no longer set or its
+// snapshot of the source answers as another instance.
+func (l *loop) replaced(set sources, instance string) bool {
+	now, _ := l.s.current()
+	got, _ := streamed(now, l.src)
+	return now != set || got != instance
 }
 
-// stream runs one connect over set: it waits StreamConnect for ready, asks
-// the catch-up reconciliation there, and closes the stream once set's
-// snapshot loses Events. It answers how long the stream stayed open after
-// ready, 0 when it never got there, and the error it ended on.
-func (l *loop) stream(ctx context.Context, set sources) (time.Duration, error) {
+// backOff waits d, until ctx ends or a Set replaces set; true in the last
+// case.
+func (l *loop) backOff(ctx context.Context, set sources, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return false
+		case <-l.watchProbed:
+			if now, _ := l.s.current(); now != set {
+				return true
+			}
+		}
+	}
+}
+
+// streamed answers the Instance of src's snapshot in set, and whether it
+// declares Events.
+func streamed(set sources, src media.SourceID) (string, bool) {
+	snap, err := set.Snapshot(src)
+	return snap.Probe.Instance, err == nil && snap.Probed && snap.Probe.Capabilities.Events
+}
+
+// stream runs one connect over set to instance: it waits StreamConnect for
+// ready, asks the catch-up reconciliation there, and closes the stream once
+// set's snapshot loses Events or answers as another instance. It answers how
+// long the stream stayed open after ready, 0 when it never got there, and
+// the error it ended on.
+func (l *loop) stream(ctx context.Context, set sources, instance string) (time.Duration, error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	l.hints.bind(instance)
 	ready := make(chan struct{})
 	done := make(chan error, 1)
 	go func() { done <- set.Watch(sctx, l.src, func() { close(ready) }, l.hints.push) }()
@@ -217,7 +265,7 @@ func (l *loop) stream(ctx context.Context, set sources) (time.Duration, error) {
 		case err := <-done:
 			return time.Since(at), err
 		case <-l.watchProbed:
-			if !streams(set, l.src) {
+			if got, ok := streamed(set, l.src); !ok || got != instance {
 				_ = end()
 				return time.Since(at), nil
 			}
