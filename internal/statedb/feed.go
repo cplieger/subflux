@@ -55,8 +55,8 @@ const sinceLimit = 1000
 // below the last activation change, or a range the feed no longer retains;
 // otherwise every root, written root and mark since after, deduplicated.
 func (s *Store) Since(ctx context.Context, epoch [16]byte, after uint64) (Delta, error) {
-	d := Delta{Epoch: s.db.Epoch()}
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	d := Delta{Epoch: s.db.epoch()}
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		head, err := r.Rev()
 		if err != nil {
 			return err

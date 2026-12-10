@@ -47,7 +47,7 @@ func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) 
 func (s *Store) Embedded(ctx context.Context, inst InstanceID) (VideoProbe, bool, error) {
 	var row embeddedRow
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		row, found, err = s.t.embedded.Get(r, inst)
 		return err
 	})
@@ -71,7 +71,7 @@ func (s *Store) putInventory(ctx context.Context, op string, inst InstanceID, in
 	if a == nil {
 		return errNoActivation
 	}
-	return s.write(ctx, op, s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, op, s.db.update, func(tx *bolttable.Tx) error {
 		_, found, err := s.t.instances.Get(tx.Read(), inst)
 		if err != nil {
 			return err

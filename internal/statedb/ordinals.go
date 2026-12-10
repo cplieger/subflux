@@ -18,7 +18,7 @@ func (s *Store) ReserveOrdinal(ctx context.Context, k OrdinalKey, highestOnDisk 
 		return 0, errtext.Errorf("statedb: highest ordinal on disk %d is negative", highestOnDisk)
 	}
 	var n uint64
-	err := s.write(ctx, "reserve ordinal", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "reserve ordinal", s.db.update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
 		_, known, err := s.t.instances.Get(r, k.Inst)
 		if err != nil {

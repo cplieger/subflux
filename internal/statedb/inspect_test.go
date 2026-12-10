@@ -122,8 +122,8 @@ func TestInspectBeforeActivateRefusesVerify(t *testing.T) {
 	if _, err := s.Inspect(t.Context(), InspectOptions{Verify: true}); !errors.Is(err, errNoActivation) {
 		t.Errorf("Inspect(Verify) before Activate = %v, want errNoActivation", err)
 	}
-	if in := inspect(t, s, InspectOptions{}); in.Verified || in.Epoch != s.db.Epoch() {
-		t.Errorf("Inspect() before Activate = verified %v, epoch %x; want counts only at %x", in.Verified, in.Epoch, s.db.Epoch())
+	if in := inspect(t, s, InspectOptions{}); in.Verified || in.Epoch != s.db.epoch() {
+		t.Errorf("Inspect() before Activate = verified %v, epoch %x; want counts only at %x", in.Verified, in.Epoch, s.db.epoch())
 	}
 }
 

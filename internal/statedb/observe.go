@@ -32,7 +32,7 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 	}
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
-	return s.write(ctx, "observe items", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "observe items", s.db.update, func(tx *bolttable.Tx) error {
 		p, err := s.openPass(tx.Read(), src, pass)
 		if err != nil {
 			return err

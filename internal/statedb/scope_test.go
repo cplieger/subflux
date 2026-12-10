@@ -271,7 +271,7 @@ func TestOlderScopeUnidentifiedReappears(t *testing.T) {
 	rev := headRev(t, s)
 	w := wholePass(t, s, "sonarr")
 	observe(t, s, "sonarr", w, p, episode("p1", 1, 1, "/tv/P/e1.mkv"))
-	d, err := s.Since(t.Context(), s.db.Epoch(), rev)
+	d, err := s.Since(t.Context(), s.db.epoch(), rev)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestBumpTouchesSourceRoots(t *testing.T) {
 	passOver(t, s, "radarr", report{movie("m", 600), []mediasource.Item{film("m1", "/movies/m.mkv")}})
 	rev := headRev(t, s)
 	bump(t, s, "sonarr")
-	d, err := s.Since(t.Context(), s.db.Epoch(), rev)
+	d, err := s.Since(t.Context(), s.db.epoch(), rev)
 	if err != nil {
 		t.Fatal(err)
 	}

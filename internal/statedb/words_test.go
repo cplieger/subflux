@@ -21,7 +21,7 @@ import (
 func TestStoreErrorsInOwnWords(t *testing.T) {
 	t.Run("a write", func(t *testing.T) {
 		s := faultyStore(t, syscall.ENOSPC)
-		err := s.write(markFailing(t.Context()), "put cursor", s.db.Update, putCursor(s, "a"))
+		err := s.write(markFailing(t.Context()), "put cursor", s.db.update, putCursor(s, "a"))
 		if got, want := errtext.Line(err), "the store write did not commit; no space left on device"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}

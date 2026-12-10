@@ -201,7 +201,7 @@ func dumpDiff(want, got []string) string {
 func storeDump(t *testing.T, s *Store) []string {
 	t.Helper()
 	var out []string
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		paths := map[InstanceID]string{}
 		if err := s.t.instances.Scan(r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
 			paths[id] = v.VideoPath
@@ -268,7 +268,7 @@ func dumpRows[K, V any](r *bolttable.ReadTx, out *[]string, name string, tb *bol
 // file record and hold names an instance that exists.
 func checkInjective(t *testing.T, s *Store, perm []int) {
 	t.Helper()
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		insts := map[InstanceID]instanceRow{}
 		on := map[media.Key]InstanceID{}
 		if err := s.t.instances.Scan(r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
@@ -332,7 +332,7 @@ func checkFilesKept(t *testing.T, s *Store, sc *orderScenario, perm []int) {
 		p := last[i].VideoPath
 		var id InstanceID
 		var found bool
-		if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+		if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 			id, _, found, err = s.t.byPath.Lookup(r, appendText(nil, p))
 			return err
 		}); err != nil {

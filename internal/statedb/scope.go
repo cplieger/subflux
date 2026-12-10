@@ -39,7 +39,7 @@ func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp media
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
 	var change ScopeChange
-	err := s.write(ctx, "reconcile scope", s.db.Update, func(tx *bolttable.Tx) (err error) {
+	err := s.write(ctx, "reconcile scope", s.db.update, func(tx *bolttable.Tx) (err error) {
 		change, err = s.reconcileScope(tx, src, fp)
 		return err
 	})
@@ -104,7 +104,7 @@ func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance s
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
 	var bumped bool
-	err := s.write(ctx, "confirm scope", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "confirm scope", s.db.update, func(tx *bolttable.Tx) error {
 		if !s.isActive(src) {
 			return errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 		}

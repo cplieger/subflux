@@ -244,7 +244,7 @@ func (r *rescan) activate() string {
 func (r *rescan) owned() (InstanceID, []media.Key, bool) {
 	var ids []InstanceID
 	rows := map[InstanceID]instanceRow{}
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		return r.s.t.instances.Scan(rtx, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
 			if v.Owner != "" {
 				ids = append(ids, id)
@@ -299,7 +299,7 @@ func (r *rescan) lock() string {
 	}
 	locking := r.chance(0.6)
 	var pairs []lockKey
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		for _, k := range keys {
 			if !locking {
 				if err := r.s.t.locks.Scan(rtx, bolttable.Range{Prefix: k.Bytes()}, func(lk lockKey, _ *lockRow) (bool, error) {
@@ -386,7 +386,7 @@ func (r *rescan) noteRefusal() string {
 
 func (r *rescan) fileNames(id InstanceID) []string {
 	var names []string
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		return r.s.t.files.Scan(rtx, bolttable.Range{Prefix: appendUint64(nil, uint64(id))}, func(k fileKey, _ *fileRow) (bool, error) {
 			names = append(names, k.Name)
 			return true, nil
@@ -428,7 +428,7 @@ func (r *rescan) snapshot() rescanSnapshot {
 		}
 		sn.keyed[k] += string(b)
 	}
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		if err := r.s.t.items.Scan(rtx, bolttable.Range{}, func(k media.Key, v *itemRow) (bool, error) {
 			add(k, v)
 			return true, nil
@@ -575,7 +575,7 @@ func (r *rescan) load() rescanState {
 	hasSighting := func(st *rescanState, k itemRef) bool { _, ok := st.sightings[k]; return ok }
 	hasInstance := func(st *rescanState, id InstanceID) bool { _, ok := st.instances[id]; return ok }
 	hasItem := func(st *rescanState, k media.Key) bool { _, ok := st.items[k]; return ok }
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		return errors.Join(
 			scanInto(rtx, t.roots, st.roots), scanInto(rtx, t.sightings, st.sightings), scanInto(rtx, t.items, st.items),
 			scanInto(rtx, t.instances, st.instances), scanInto(rtx, t.coverage, st.coverage), scanInto(rtx, t.files, st.files),
@@ -1166,7 +1166,7 @@ func (r *rescan) loadAuth() authState {
 		keyUse: map[int64]keyUseRow{}, tokens: map[string]tokenRow{}, attrs: map[int64]attributionRow{},
 	}
 	a := r.s.a
-	if err := r.s.db.View(r.t.Context(), func(rtx *bolttable.ReadTx) error {
+	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
 		n, err := a.userCount.Value(rtx)
 		st.userCount = n
 		return errors.Join(err,

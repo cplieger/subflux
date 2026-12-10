@@ -54,32 +54,32 @@ var sentinelWords = []struct {
 // every method that returns one.
 type storeDB struct{ db *bolttable.DB }
 
-func (d storeDB) View(ctx context.Context, fn func(*bolttable.ReadTx) error) error {
+func (d storeDB) view(ctx context.Context, fn func(*bolttable.ReadTx) error) error {
 	return storeError(d.db.View(ctx, fn))
 }
 
-func (d storeDB) Update(ctx context.Context, fn func(*bolttable.Tx) error) error {
+func (d storeDB) update(ctx context.Context, fn func(*bolttable.Tx) error) error {
 	return storeError(d.db.Update(ctx, fn))
 }
 
-func (d storeDB) Batch(ctx context.Context, fn func(*bolttable.Tx) error) error {
+func (d storeDB) batch(ctx context.Context, fn func(*bolttable.Tx) error) error {
 	return storeError(d.db.Batch(ctx, fn))
 }
 
-func (d storeDB) Backup(ctx context.Context, path string) error {
+func (d storeDB) backup(ctx context.Context, path string) error {
 	return storeError(d.db.Backup(ctx, path))
 }
 
-func (d storeDB) Stats(ctx context.Context) (bolttable.Stats, error) {
+func (d storeDB) stats(ctx context.Context) (bolttable.Stats, error) {
 	st, err := d.db.Stats(ctx)
 	return st, storeError(err)
 }
 
-func (d storeDB) Verify(ctx context.Context, repair bool) (bolttable.VerifyReport, error) {
+func (d storeDB) verify(ctx context.Context, repair bool) (bolttable.VerifyReport, error) {
 	rep, err := d.db.Verify(ctx, repair)
 	return rep, storeError(err)
 }
 
-func (d storeDB) Close() error { return storeError(d.db.Close()) }
+func (d storeDB) close() error { return storeError(d.db.Close()) }
 
-func (d storeDB) Epoch() [16]byte { return d.db.Epoch() }
+func (d storeDB) epoch() [16]byte { return d.db.Epoch() }

@@ -67,7 +67,7 @@ func (s *Store) RecordAttempts(ctx context.Context, ds []Download) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return s.write(ctx, "record attempts", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "record attempts", s.db.update, func(tx *bolttable.Tx) error {
 		return s.appendDownloads(tx, rows)
 	})
 }

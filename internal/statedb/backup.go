@@ -20,7 +20,7 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	if err := removeStrandedTemps(filepath.Dir(path)); err != nil {
 		return errtext.Errorf("statedb: backup: %w", err)
 	}
-	if err := s.db.Backup(ctx, path); err != nil {
+	if err := s.db.backup(ctx, path); err != nil {
 		return errtext.Errorf("statedb: backup: %w", err)
 	}
 	return nil

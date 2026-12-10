@@ -91,7 +91,7 @@ func historyLog(t *testing.T) (*Store, media.Key) {
 func deleteAttempt(t *testing.T, s *Store, k media.Key, n int) {
 	t.Helper()
 	var seq uint64
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.downloads.Scan(r, bolttable.Range{}, func(q uint64, v *downloadRow) (bool, error) {
 			if v.Attempt == n && v.Items[0].k == k {
 				seq = q

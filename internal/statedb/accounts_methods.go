@@ -103,7 +103,7 @@ func guardAndWrite(ctx context.Context, x *accountTx, next *AuthMethodState, gua
 		return nil
 	}
 	if err := guard(ctx, x, before, stored, *next); err != nil {
-		return &guardRefusal{err: err}
+		return &guardError{err: err}
 	}
 	row := methodRowOf(next)
 	return x.s.a.methodState.Put(x.tx, constKey{}, &row)
@@ -125,22 +125,22 @@ func (s *Store) ActivateAuth(ctx context.Context, auth AuthMethodState, guard Me
 	if stored && before == auth {
 		return nil
 	}
-	return guardsOwn(s.accountWrite(ctx, "activate auth", s.db.Update, func(x *accountTx) error {
+	return guardsOwn(s.accountWrite(ctx, "activate auth", s.db.update, func(x *accountTx) error {
 		return guardAndWrite(ctx, x, &auth, guard)
 	}))
 }
 
-// guardRefusal carries a MethodGuard's error out of the Update, whose
+// guardError carries a MethodGuard's error out of the Update, whose
 // storeError would wrap one matching a store sentinel, so guardsOwn can
 // return it as MethodGuard promises.
-type guardRefusal struct{ err error }
+type guardError struct{ err error }
 
-func (e *guardRefusal) Error() string { return e.err.Error() }
-func (e *guardRefusal) Unwrap() error { return e.err }
+func (e *guardError) Error() string { return e.err.Error() }
+func (e *guardError) Unwrap() error { return e.err }
 
 // guardsOwn is the guard's own error when err is its refusal, else err.
 func guardsOwn(err error) error {
-	if r, ok := errors.AsType[*guardRefusal](err); ok {
+	if r, ok := errors.AsType[*guardError](err); ok {
 		return r.err
 	}
 	return err

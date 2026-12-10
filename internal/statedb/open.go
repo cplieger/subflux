@@ -95,13 +95,13 @@ func open(path string, cfg *config) (*Store, error) {
 	report := db.OpenReport()
 	logOpenReport(&report)
 	if err := s.wakeForStoredWork(); err != nil {
-		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), s.db.Close())
+		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), s.db.close())
 	}
 	return s, nil
 }
 
 // Close closes the file and releases its lock; a second Close returns nil.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.db.close() }
 
 func logOpenReport(r *bolttable.OpenReport) {
 	if len(r.Reset) > 0 {

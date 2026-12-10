@@ -94,7 +94,7 @@ func (s *Store) BeginPass(ctx context.Context, src media.SourceID, scope PassSco
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
 	var id uint64
-	err := s.write(ctx, "begin pass", s.db.Update, func(tx *bolttable.Tx) (err error) {
+	err := s.write(ctx, "begin pass", s.db.update, func(tx *bolttable.Tx) (err error) {
 		if !s.isActive(src) {
 			return errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 		}
@@ -159,7 +159,7 @@ func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID,
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
 	var owners []media.SourceID
-	err = s.write(ctx, "finish pass", s.db.Update, func(tx *bolttable.Tx) (ferr error) {
+	err = s.write(ctx, "finish pass", s.db.update, func(tx *bolttable.Tx) (ferr error) {
 		owners, ferr = s.finishPass(tx, src, pass, complete, &end, row)
 		return ferr
 	})
@@ -481,7 +481,7 @@ func (s *Store) Unseen(ctx context.Context, src media.SourceID, pass PassID, kin
 		return nil, err
 	}
 	var out []mediasource.NativeRef
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		if _, err := s.openPass(r, src, pass); err != nil {
 			return err
 		}
@@ -509,7 +509,7 @@ func (s *Store) Unseen(ctx context.Context, src media.SourceID, pass PassID, kin
 func (s *Store) DropCursor(ctx context.Context, src media.SourceID) error {
 	s.actMu.RLock()
 	defer s.actMu.RUnlock()
-	return s.write(ctx, "drop cursor", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "drop cursor", s.db.update, func(tx *bolttable.Tx) error {
 		if !s.isActive(src) {
 			return errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 		}
@@ -523,7 +523,7 @@ func (s *Store) DropCursor(ctx context.Context, src media.SourceID) error {
 func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (StoredCursor, bool, error) {
 	var c StoredCursor
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.cursors.Get(r, src)
 		if err != nil || !ok {
 			return err

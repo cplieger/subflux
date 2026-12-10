@@ -22,7 +22,7 @@ import (
 func coreSnapshot(t *testing.T, s *Store) string {
 	t.Helper()
 	var b strings.Builder
-	err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		dump := func(name string, scan func(func(k, v any)) error) error {
 			b.WriteString(name + ":\n")
 			return scan(func(k, v any) {
@@ -111,7 +111,7 @@ func storedMethodState(t *testing.T, s *Store) (AuthMethodState, bool) {
 
 func commits(t *testing.T, s *Store) uint64 {
 	t.Helper()
-	st, err := s.db.Stats(t.Context())
+	st, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func hasJob(t *testing.T, s *Store, id status.JobID) bool {
 func jobCount(t *testing.T, s *Store) int {
 	t.Helper()
 	n := 0
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.jobs.Scan(r, bolttable.Range{}, func(status.JobID, *jobRow) (bool, error) {
 			n++
 			return true, nil

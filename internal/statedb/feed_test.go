@@ -36,7 +36,7 @@ func seededStore(t *testing.T) *Store {
 
 func update(t *testing.T, s *Store, fn func(*bolttable.Tx) error) {
 	t.Helper()
-	if err := s.db.Update(t.Context(), fn); err != nil {
+	if err := s.db.update(t.Context(), fn); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 }
@@ -44,7 +44,7 @@ func update(t *testing.T, s *Store, fn func(*bolttable.Tx) error) {
 func headRev(t testing.TB, s *Store) uint64 {
 	t.Helper()
 	var rev uint64
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 		rev, err = r.Rev()
 		return err
 	}); err != nil {
@@ -55,7 +55,7 @@ func headRev(t testing.TB, s *Store) uint64 {
 
 func since(t *testing.T, s *Store, after uint64) Delta {
 	t.Helper()
-	d, err := s.Since(t.Context(), s.db.Epoch(), after)
+	d, err := s.Since(t.Context(), s.db.epoch(), after)
 	if err != nil {
 		t.Fatalf("Since(%d): %v", after, err)
 	}
@@ -132,7 +132,7 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 				after := start
 				for after < target {
 					ch := s.Changed()
-					d, err := s.Since(ctx, s.db.Epoch(), after)
+					d, err := s.Since(ctx, s.db.epoch(), after)
 					if err != nil {
 						t.Errorf("observer %d Since: %v", i, err)
 						return
@@ -188,7 +188,7 @@ func TestChangedNeverBlocksCommit(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := range 1000 {
-			if err := s.db.Update(t.Context(), putItem(s, movieKey(t, i+1))); err != nil {
+			if err := s.db.update(t.Context(), putItem(s, movieKey(t, i+1))); err != nil {
 				t.Errorf("commit %d: %v", i, err)
 				return
 			}
@@ -210,7 +210,7 @@ func TestSinceFullCases(t *testing.T) {
 	head := headRev(t, s)
 	full := func(t *testing.T, d Delta, wantMarks []string) {
 		t.Helper()
-		if !d.Full || d.Rev != headRev(t, s) || d.Epoch != s.db.Epoch() || d.Roots != nil || d.Written != nil || !slices.Equal(d.Marks, wantMarks) {
+		if !d.Full || d.Rev != headRev(t, s) || d.Epoch != s.db.epoch() || d.Roots != nil || d.Written != nil || !slices.Equal(d.Marks, wantMarks) {
 			t.Errorf("got %+v, want Full at the head with marks %v", d, wantMarks)
 		}
 	}
@@ -230,7 +230,7 @@ func TestSinceFullCases(t *testing.T) {
 		})
 		cfgRev := headRev(t, s)
 		var act activationRow
-		if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) (err error) {
+		if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) (err error) {
 			act, _, err = s.t.activation.Get(r, constKey{})
 			return err
 		}); err != nil || act.ConfigRev != cfgRev {
@@ -279,7 +279,7 @@ func TestSinceSpansPages(t *testing.T) {
 	var writers sync.WaitGroup
 	for i := range 2500 {
 		writers.Go(func() {
-			if err := s.db.Batch(t.Context(), putItem(s, movieKey(t, i+1))); err != nil {
+			if err := s.db.batch(t.Context(), putItem(s, movieKey(t, i+1))); err != nil {
 				t.Errorf("write %d: %v", i, err)
 			}
 		})
@@ -340,7 +340,7 @@ func TestRootSubjectsAreSynthetic(t *testing.T) {
 			before := headRev(t, s)
 			update(t, s, c.write)
 			var subs []bolttable.Subject
-			if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+			if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 				page, err := r.Since(before, 10)
 				for _, ch := range page.Changes {
 					subs = append(subs, ch.Subjects...)
@@ -471,7 +471,7 @@ func TestMarksAreExportedConstants(t *testing.T) {
 func TestUnmappedTableFailsCommit(t *testing.T) {
 	s := mustOpen(t, filepath.Join(t.TempDir(), "subflux.bolt"), withTables(bumped(t, "core")))
 	before := headRev(t, s)
-	err := s.db.Update(t.Context(), func(tx *bolttable.Tx) error {
+	err := s.db.update(t.Context(), func(tx *bolttable.Tx) error {
 		tx.Touch(bolttable.Subject{0x7F, 1})
 		return nil
 	})

@@ -67,7 +67,7 @@ func fireflyEpisodes() []mediasource.Item {
 func evidenceRows(t *testing.T, s *Store) map[rootRef]evidenceRow {
 	t.Helper()
 	rows := map[rootRef]evidenceRow{}
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.rootEvidence.Scan(r, bolttable.Range{}, func(k rootRef, v *evidenceRow) (bool, error) {
 			rows[k] = *v
 			return true, nil
@@ -138,7 +138,7 @@ func TestEvidenceWrittenWithKeys(t *testing.T) {
 
 	since := headRev(t, s)
 	observe(t, s, "sonarr", p, ff, eps...)
-	d, err := s.Since(t.Context(), s.db.Epoch(), since)
+	d, err := s.Since(t.Context(), s.db.epoch(), since)
 	if err != nil {
 		t.Fatal(err)
 	}

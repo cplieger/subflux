@@ -172,7 +172,7 @@ func hasLock(t *testing.T, s *Store, k media.Key) bool {
 func downloadBytes(t *testing.T, s *Store) map[uint64]string {
 	t.Helper()
 	out := map[uint64]string{}
-	if err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		return s.t.downloads.Scan(r, bolttable.Range{}, func(seq uint64, v *downloadRow) (bool, error) {
 			b, err := downloadCodec.Append(nil, v)
 			out[seq] = string(b)

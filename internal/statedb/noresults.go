@@ -27,7 +27,7 @@ type NoResult struct {
 func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16) ([]NoResult, error) {
 	prefix := binary.BigEndian.AppendUint16(root.Bytes(), season)
 	var out []NoResult
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		held := map[media.Key]bool{}
 		return s.t.noResults.Scan(r, bolttable.Range{Prefix: prefix}, func(k noResultKey, v *noResultRow) (bool, error) {
 			h, seen := held[k.Key]
@@ -58,7 +58,7 @@ func (s *Store) PutNoResults(ctx context.Context, rows []NoResult) error {
 			return errtext.Errorf("statedb: no-result count %d is negative", rows[i].Count)
 		}
 	}
-	return s.write(ctx, "put no results", s.db.Update, func(tx *bolttable.Tx) error {
+	return s.write(ctx, "put no results", s.db.update, func(tx *bolttable.Tx) error {
 		for i := range rows {
 			if err := s.putNoResult(tx, &rows[i]); err != nil {
 				return err

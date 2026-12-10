@@ -18,7 +18,7 @@ func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimit
 	}
 	var stored status.Job
 	var replayed bool
-	err := s.write(ctx, "insert job", s.db.Update, func(tx *bolttable.Tx) (err error) {
+	err := s.write(ctx, "insert job", s.db.update, func(tx *bolttable.Tx) (err error) {
 		stored, replayed, err = s.insertJob(tx, &j, lim)
 		return err
 	})
@@ -113,7 +113,7 @@ func (s *Store) evictOldest(tx *bolttable.Tx, ix *bolttable.Index[status.JobID, 
 // PutJob implements status.Persister.
 func (s *Store) PutJob(ctx context.Context, j status.Job) error { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
 	row := jobRowOf(&j)
-	err := s.write(ctx, "put job", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "put job", s.db.update, func(tx *bolttable.Tx) error {
 		prev, found, err := s.t.jobs.Get(tx.Read(), j.ID)
 		switch {
 		case err != nil:
@@ -135,7 +135,7 @@ func (s *Store) PutJob(ctx context.Context, j status.Job) error { //nolint:gocri
 func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, error) {
 	var j status.Job
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.jobs.Get(r, id)
 		if ok {
 			j, found = jobOf(id, &row), true
@@ -152,7 +152,7 @@ func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, 
 func (s *Store) JobByKey(ctx context.Context, owner int64, key string) (status.Job, bool, error) {
 	var j status.Job
 	var found bool
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		j, found, err = s.jobByKey(r, owner, key)
 		return err
 	})
@@ -186,7 +186,7 @@ var errTooManyJobs = errtext.New("statedb: the jobs table holds more records tha
 func (s *Store) UnfinishedJobs(ctx context.Context) ([]status.Job, error) {
 	most := status.DefaultLimits.Total + status.DefaultLimits.PerOwner
 	out := []status.Job{}
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
 		n := 0
 		return s.t.jobs.Scan(r, bolttable.Range{}, func(id status.JobID, v *jobRow) (bool, error) {
 			n++
@@ -209,7 +209,7 @@ func (s *Store) UnfinishedJobs(ctx context.Context) ([]status.Job, error) {
 // range stops at the first record ended at or after t.
 func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (int, error) {
 	var n int
-	err := s.write(ctx, "delete ended jobs", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(ctx, "delete ended jobs", s.db.update, func(tx *bolttable.Tx) error {
 		var ids []status.JobID
 		err := s.t.jobsEnded.Scan(tx.Read(), bolttable.Range{To: appendTime(nil, t)}, func(_ []byte, id status.JobID, _ []byte) (bool, error) {
 			ids = append(ids, id)

@@ -117,7 +117,7 @@ func assertDeclared(t *testing.T, path string) {
 
 func coreRows(t *testing.T, s *Store) int {
 	t.Helper()
-	st, err := s.db.Stats(t.Context())
+	st, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatalf("Stats: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestTodaysFileResetsToCore(t *testing.T) {
 		}
 	})
 	t.Run("declares_core_and_auth", func(t *testing.T) {
-		st, err := s.db.Stats(t.Context())
+		st, err := s.db.stats(t.Context())
 		if err != nil {
 			t.Fatalf("Stats: %v", err)
 		}
@@ -363,7 +363,7 @@ func TestOpenEmptyDirectory(t *testing.T) {
 func seedBoth(t *testing.T, path string, ts *tables) AuthSecrets {
 	t.Helper()
 	s := mustOpen(t, path, withTables(ts))
-	err := s.write(t.Context(), "seed", s.db.Update, func(tx *bolttable.Tx) error {
+	err := s.write(t.Context(), "seed", s.db.update, func(tx *bolttable.Tx) error {
 		return s.t.items.Put(tx, mustKey(t, "tmdb-603"), &itemRow{Source: "radarr", Item: "1", Root: nativeRefRow{ID: "1", Kind: uint8(media.Movie)}})
 	})
 	if err != nil {
@@ -390,7 +390,7 @@ func seedBoth(t *testing.T, path string, ts *tables) AuthSecrets {
 // secrets, log entry and log class row, are in the store.
 func heldRows(t *testing.T, s *Store, secrets AuthSecrets) (core, auth bool) {
 	t.Helper()
-	err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+	err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
 		_, item, err := s.t.items.Get(r, mustKey(t, "tmdb-603"))
 		if err != nil {
 			return err
@@ -535,7 +535,7 @@ func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
 	path := tempPath(t)
 	core := coreOnly(t)
 	seed := mustOpen(t, path, withTables(core))
-	err := seed.write(t.Context(), "seed", seed.db.Update, func(tx *bolttable.Tx) error {
+	err := seed.write(t.Context(), "seed", seed.db.update, func(tx *bolttable.Tx) error {
 		return seed.t.items.Put(tx, mustKey(t, "tmdb-603"), &itemRow{Source: "radarr", Item: "1", Root: nativeRefRow{ID: "1", Kind: uint8(media.Movie)}})
 	})
 	if err != nil {
@@ -567,7 +567,7 @@ func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
 	if r := s.db.db.OpenReport(); len(r.Reset) != 0 || r.Kept != "" {
 		t.Errorf("open reset %v and kept %q, want neither", r.Reset, r.Kept)
 	}
-	after, err := s.db.Stats(t.Context())
+	after, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatalf("Stats: %v", err)
 	}
@@ -671,7 +671,7 @@ func TestBaseFileResetsAuth(t *testing.T) {
 	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (%v)", err)
 	}
-	st, err := s.db.Stats(t.Context())
+	st, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatalf("Stats: %v", err)
 	}

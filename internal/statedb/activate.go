@@ -62,7 +62,7 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 	recompute := s.active.Load() == nil || next.policy.Digest() != [32]byte(stored.Policy) || !slices.Equal(next.codecs, stored.Codecs)
 	authChanged := a.Auth != nil && (!authStored || authBefore != *a.Auth)
 	if changed || recompute || authChanged {
-		err := guardsOwn(s.accountWrite(ctx, "activate", s.db.Update, func(x *accountTx) error {
+		err := guardsOwn(s.accountWrite(ctx, "activate", s.db.update, func(x *accountTx) error {
 			return s.writeActivation(ctx, x, &a, &stored, next, changed, recompute)
 		}))
 		if err != nil {
@@ -76,7 +76,7 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 // storedActivation reads the stored activation and table 2B's row in one
 // View.
 func (s *Store) storedActivation(ctx context.Context) (stored activationRow, auth AuthMethodState, authStored bool, err error) {
-	err = s.db.View(ctx, func(r *bolttable.ReadTx) (err error) {
+	err = s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
 		if stored, _, err = s.t.activation.Get(r, constKey{}); err != nil {
 			return err
 		}
