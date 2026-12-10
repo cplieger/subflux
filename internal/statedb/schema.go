@@ -54,7 +54,9 @@ type coreTables struct {
 	claimants    *bolttable.Table[claimKey, claimantsRow]
 
 	unidentified *bolttable.Index[itemRef, sightingRow]
+	noVideo      *bolttable.Index[itemRef, sightingRow]
 	holdsByItem  *bolttable.Index[media.Key, holdRow]
+	holdsByInst  *bolttable.Index[media.Key, holdRow]
 	byPath       *bolttable.Index[InstanceID, instanceRow]
 	orphaned     *bolttable.Index[InstanceID, instanceRow]
 	itemHistory  *bolttable.Index[uint64, downloadRow]
@@ -203,7 +205,9 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
 	c.unidentified = index(&d, c.sightings, "unidentified", plain, unidentifiedEntries)
+	c.noVideo = index(&d, c.sightings, "no_video", plain, noVideoEntries)
 	c.holdsByItem = index(&d, c.holds, "hold_item", plain, holdItemEntries)
+	c.holdsByInst = index(&d, c.holds, "hold_inst", plain, holdInstEntries)
 	c.byPath = index(&d, c.instances, "path", unique, pathEntries)
 	c.orphaned = index(&d, c.instances, "orphaned", plain, orphanedEntries)
 	c.itemHistory = index(&d, c.downloads, "item", plain, itemHistoryEntries)
@@ -270,10 +274,29 @@ func unidentifiedEntries(ref itemRef, v *sightingRow) []bolttable.Entry {
 	return one(itemRefKeys.AppendKey(nil, ref))
 }
 
+// noVideoEntries keys a sighting that claims a key with no video by that
+// key, so a write finds a key's no-video claims without scanning every
+// sighting.
+func noVideoEntries(_ itemRef, v *sightingRow) []bolttable.Entry {
+	if v.Key == nil || v.VideoPath != "" {
+		return nil
+	}
+	return one(v.Key.k.Bytes())
+}
+
 // holdItemEntries keys a hold by its source, root and native item, so an
 // observed item finds the keys it held whatever their variant.
 func holdItemEntries(_ media.Key, v *holdRow) []bolttable.Entry {
 	return one(holdItemPrefix(rootRef{Source: v.Source, Root: v.Root.ref()}, v.Item))
+}
+
+// holdInstEntries keys a hold that keeps an instance by its id, so a
+// write finds the holds naming an instance without scanning every hold.
+func holdInstEntries(_ media.Key, v *holdRow) []bolttable.Entry {
+	if v.Inst == 0 {
+		return nil
+	}
+	return one(appendUint64(nil, v.Inst))
 }
 
 func holdItemPrefix(rr rootRef, item mediasource.NativeID) []byte {

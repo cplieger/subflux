@@ -684,12 +684,20 @@ func (o *observation) heldHere(id InstanceID, ref itemRef, k media.Key) (bool, e
 			return true, nil
 		}
 	}
-	var carried bool
-	err := o.s.t.holds.Scan(o.r, bolttable.Range{}, func(hk media.Key, h *holdRow) (bool, error) {
-		carried = InstanceID(h.Inst) == id && h.Scope == o.scope && (hk == k || sameItem(h))
-		return !carried, nil
-	})
-	return carried, err
+	keys, err := o.s.holdsOn(o.r, id)
+	if err != nil {
+		return false, err
+	}
+	for _, hk := range keys {
+		h, found, err := o.s.t.holds.Get(o.r, hk)
+		if err != nil {
+			return false, err
+		}
+		if found && h.Scope == o.scope && (hk == k || sameItem(&h)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // anyCurrent is whether a key on inst has a record a read serves.
