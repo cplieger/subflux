@@ -189,10 +189,14 @@ func formatLines(t *testing.T) []goldenLine {
 				return fmt.Errorf("%s: %w", f.name, err)
 			}
 		}
-		// The sparse indexes' rows: an unidentified sighting and an
-		// ownerless instance.
+		// The sparse indexes' rows: an unidentified sighting, one keyed
+		// with no video and an ownerless instance.
 		unidentified := itemRef{Source: "sonarr", Root: mediasource.NativeRef{Kind: media.Episode, ID: "73"}, Item: "4022"}
 		if err := c.sightings.Put(tx, unidentified, &sightingRow{Title: "Three"}); err != nil {
+			return err
+		}
+		noVideo := itemRef{Source: "sonarr", Root: mediasource.NativeRef{Kind: media.Episode, ID: "73"}, Item: "4023"}
+		if err := c.sightings.Put(tx, noVideo, &sightingRow{Title: "Four", Key: &rowKey{k: mustKey(t, "tvdb-121361-s01e04")}}); err != nil {
 			return err
 		}
 		return c.instances.Put(tx, 8, &instanceRow{Orphaned: fixtureAt, VideoPath: "/tv/Show/S01E03.mkv"})
@@ -218,7 +222,9 @@ func formatLines(t *testing.T) []goldenLine {
 			scan func(*bolttable.ReadTx) ([][2][]byte, error)
 		}{
 			{"sightings.unidentified", entriesOf(c.unidentified)},
+			{"sightings.no_video", entriesOf(c.noVideo)},
 			{"holds.hold_item", entriesOf(c.holdsByItem)},
+			{"holds.hold_inst", entriesOf(c.holdsByInst)},
 			{"instances.path", entriesOf(c.byPath)},
 			{"instances.orphaned", entriesOf(c.orphaned)},
 			{"downloads.item", entriesOf(c.itemHistory)},

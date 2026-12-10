@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"bytes"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -51,14 +52,14 @@ type keyMove struct {
 // after every other move, or from one another source still claims is not
 // made: the file keeps its managed files under the new key, and the old
 // key's title state stays.
-func (o *observation) plan(rr rootRef, root *mediasource.Root, items []mediasource.Item, conflict bool, dup []bool) error {
+func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, conflict bool, dup []bool) error {
 	if err := o.retireSuperseded(rr, items); err != nil {
 		return err
 	}
 	var moves []keyMove
 	for i := range items {
 		it := &items[i]
-		key, identified := itemKey(root, it)
+		key, identified := keyOf(it)
 		if !identified || conflict || dup[i] {
 			continue
 		}
@@ -138,7 +139,9 @@ func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, boo
 }
 
 // fromHold is m from a current-scope hold of m's native item on the same
-// file.
+// file: a stored one, else one this write's retirement of the item's other
+// Variants made, so a source that starts or stops giving Variants keeps the
+// file's state by its path.
 func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 	ref, key, p := m.ref, m.to, m.path
 	var keys []media.Key
@@ -148,10 +151,20 @@ func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 	}); err != nil {
 		return *m, false, err
 	}
-	for _, from := range keys {
-		h, found, err := o.s.t.holds.Get(o.r, from)
-		if err != nil {
-			return *m, false, err
+	n := len(keys)
+	for k, h := range o.holdable {
+		if h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys[n:], func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
+	for i, from := range keys {
+		h, found := o.holdable[from]
+		if i < n {
+			var err error
+			if h, found, err = o.s.t.holds.Get(o.r, from); err != nil {
+				return *m, false, err
+			}
 		}
 		if found && h.Scope == o.scope && sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, p}) {
 			m.from, m.rec, m.reclaim = from, recordOf(ref, InstanceID(h.Inst)), from == key
@@ -684,12 +697,20 @@ func (o *observation) heldHere(id InstanceID, ref itemRef, k media.Key) (bool, e
 			return true, nil
 		}
 	}
-	var carried bool
-	err := o.s.t.holds.Scan(o.r, bolttable.Range{}, func(hk media.Key, h *holdRow) (bool, error) {
-		carried = InstanceID(h.Inst) == id && h.Scope == o.scope && (hk == k || sameItem(h))
-		return !carried, nil
-	})
-	return carried, err
+	keys, err := o.s.holdsOn(o.r, id)
+	if err != nil {
+		return false, err
+	}
+	for _, hk := range keys {
+		h, found, err := o.s.t.holds.Get(o.r, hk)
+		if err != nil {
+			return false, err
+		}
+		if found && h.Scope == o.scope && (hk == k || sameItem(&h)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // anyCurrent is whether a key on inst has a record a read serves.

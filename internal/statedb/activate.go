@@ -326,21 +326,16 @@ func (s *Store) handOn(tx *bolttable.Tx, a *activation, lost []media.Key) error 
 // first stored sighting that claims it with no video. Removed sources'
 // sightings are deleted before this runs, so every sighting found is live.
 func (s *Store) noVideoSightings(r *bolttable.ReadTx, keys []media.Key) (map[media.Key]itemRow, error) {
-	want := make(map[media.Key]bool, len(keys))
-	for _, k := range keys {
-		want[k] = true
-	}
 	heirs := map[media.Key]itemRow{}
-	err := s.t.sightings.Scan(r, bolttable.Range{}, func(ref itemRef, v *sightingRow) (bool, error) {
-		if v.Key == nil || v.VideoPath != "" || !want[v.Key.k] {
-			return true, nil
+	for _, k := range keys {
+		if err := s.t.noVideo.Scan(r, bolttable.Range{Prefix: k.Bytes()}, func(_ []byte, ref itemRef, _ []byte) (bool, error) {
+			heirs[k] = recordOf(ref, 0)
+			return false, nil
+		}); err != nil {
+			return nil, err
 		}
-		if _, taken := heirs[v.Key.k]; !taken {
-			heirs[v.Key.k] = recordOf(ref, 0)
-		}
-		return true, nil
-	})
-	return heirs, err
+	}
+	return heirs, nil
 }
 
 // loseKey deletes k's item record, coverage and locks.

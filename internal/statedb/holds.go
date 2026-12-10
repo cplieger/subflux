@@ -173,31 +173,42 @@ func (o *observation) releaseOlderHolds(p *passRow, kept map[mediasource.NativeR
 // takeHeldFile clears the instance of every hold naming id, whose file
 // another key now takes.
 func (o *observation) takeHeldFile(id InstanceID) error {
-	var keys []media.Key
-	var rows []holdRow
-	if err := o.s.t.holds.Scan(o.r, bolttable.Range{}, func(k media.Key, h *holdRow) (bool, error) {
-		if InstanceID(h.Inst) == id {
-			keys, rows = append(keys, k), append(rows, *h)
-		}
-		return true, nil
-	}); err != nil {
+	keys, err := o.s.holdsOn(o.r, id)
+	if err != nil {
 		return err
 	}
-	for i, k := range keys {
-		rows[i].Inst = 0
-		if err := o.s.t.holds.Put(o.tx, k, &rows[i]); err != nil {
+	for _, k := range keys {
+		h, found, err := o.s.t.holds.Get(o.r, k)
+		if err != nil {
+			return err
+		}
+		if !found {
+			continue
+		}
+		h.Inst = 0
+		if err := o.s.t.holds.Put(o.tx, k, &h); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// holdsOn is the keys of the holds naming instance id.
+func (s *Store) holdsOn(r *bolttable.ReadTx, id InstanceID) ([]media.Key, error) {
+	var keys []media.Key
+	err := s.t.holdsByInst.Scan(r, bolttable.Range{Prefix: appendUint64(nil, uint64(id))}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
+		keys = append(keys, k)
+		return true, nil
+	})
+	return keys, err
+}
+
 // instanceHeld is whether a hold names instance id.
 func (s *Store) instanceHeld(r *bolttable.ReadTx, id InstanceID) (bool, error) {
 	var held bool
-	err := s.t.holds.Scan(r, bolttable.Range{}, func(_ media.Key, h *holdRow) (bool, error) {
-		held = InstanceID(h.Inst) == id
-		return !held, nil
+	err := s.t.holdsByInst.Scan(r, bolttable.Range{Prefix: appendUint64(nil, uint64(id))}, func([]byte, media.Key, []byte) (bool, error) {
+		held = true
+		return false, nil
 	})
 	return held, err
 }

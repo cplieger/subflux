@@ -277,8 +277,12 @@ func TestUnidentifiedMark(t *testing.T) {
 	renamed := unknown
 	renamed.Title = "Renamed"
 	step("changes", []mediasource.Item{episode("2", 1, 1, "/tv/S/e1.mkv"), renamed}, true)
+	r.Title = "Renamed series"
+	step("its root changes", []mediasource.Item{episode("2", 1, 1, "/tv/S/e1.mkv"), renamed}, true)
 	step("goes", []mediasource.Item{episode("2", 1, 1, "/tv/S/e1.mkv")}, true)
 	step("stays gone", []mediasource.Item{episode("2", 1, 1, "/tv/S/e1.mkv")}, false)
+	r.Title = "Renamed again"
+	step("a root with none listed changes", []mediasource.Item{episode("2", 1, 1, "/tv/S/e1.mkv")}, false)
 }
 
 func TestExpiryRewritesRecordToNoVideoSighting(t *testing.T) {

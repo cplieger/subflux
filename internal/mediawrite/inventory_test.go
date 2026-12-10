@@ -513,12 +513,14 @@ func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
 		t.Errorf("records %q under a held key, want the gone file's kept", got)
 	}
-	if _, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{}); err != nil {
+	inv, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{})
+	if err != nil {
 		t.Errorf("List of a held key's renamed subtitle = %v, want nil", err)
 	}
 	if got := recordNames(t, store, insts[2]); !slices.Equal(got, []string{renamed.Name}) {
 		t.Errorf("records %q under a held key, want the renamed file's kept unmoved", got)
 	}
+	wantUnmovedRename(t, store, insts[2], inv, "E03.zh.srt")
 	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
 	if err != nil {
 		t.Fatal(err)
@@ -539,14 +541,31 @@ func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	}
 }
 
+// wantUnmovedRename fails t unless inv, List's answer for inst after its
+// record could not follow the rename to name, lists as managed only names
+// the store records and does not offer name as the user's file.
+func wantUnmovedRename(t *testing.T, store *statedb.Store, inst statedb.InstanceID, inv mediawrite.Inventory, name string) {
+	t.Helper()
+	recorded := recordNames(t, store, inst)
+	for _, f := range inv.Files {
+		if f.Managed && !slices.Contains(recorded, f.Name) {
+			t.Errorf("List serves %s as managed, which the store does not record (records %q)", f.Name, recorded)
+		}
+		if !f.Managed && f.Name == name {
+			t.Errorf("List serves the record's renamed file %s as the user's", name)
+		}
+	}
+}
+
 // Under a preserved root, whose files may no longer be their keys', List
-// keeps a record whose file is gone, and Retime and Delete refuse with
-// ErrOrderUnavailable, answering order_unavailable, writing nothing.
+// keeps a record whose file is gone or renamed, and Retime and Delete
+// refuse with ErrOrderUnavailable, answering order_unavailable, writing
+// nothing.
 func TestPreservedRootKeepsRecordsAndRefusesWrites(t *testing.T) {
 	t.Parallel()
 	b := filepath.Join(t.TempDir(), "b")
 	dir := filepath.Join(b, "Show")
-	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv")}
+	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv"), filepath.Join(dir, "E03.mkv")}
 	for _, v := range videos {
 		writeFile(t, v, "video")
 	}
@@ -557,13 +576,17 @@ func TestPreservedRootKeepsRecordsAndRefusesWrites(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
 		t.Fatal(err)
 	}
+	renamed := landRecord(t, store, insts[2], keys[2], filepath.Join(dir, "E03.en.srt"), srtOf("ours"))
+	if err := os.Rename(filepath.Join(dir, renamed.Name), filepath.Join(dir, "E03.zh.srt")); err != nil {
+		t.Fatal(err)
+	}
 	p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	preserved := showRoot
 	preserved.Outcome = mediasource.Outcome{Preserved: true}
-	if err := store.ObserveItems(t.Context(), "sonarr", p, preserved, []mediasource.Item{{Native: "ea"}, {Native: "eb"}}); err != nil {
+	if err := store.ObserveItems(t.Context(), "sonarr", p, preserved, []mediasource.Item{{Native: "ea"}, {Native: "eb"}, {Native: "ec"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
@@ -578,6 +601,14 @@ func TestPreservedRootKeepsRecordsAndRefusesWrites(t *testing.T) {
 	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
 		t.Errorf("records %q under a preserved root, want the gone file's kept", got)
 	}
+	inv, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{UnmanagedExpect: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := recordNames(t, store, insts[2]); !slices.Equal(got, []string{renamed.Name}) {
+		t.Errorf("records %q under a preserved root, want the renamed file's kept unmoved", got)
+	}
+	wantUnmovedRename(t, store, insts[2], inv, "E03.zh.srt")
 	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
 	if err != nil {
 		t.Fatal(err)

@@ -98,6 +98,14 @@ func itemKey(root *mediasource.Root, it *mediasource.Item) (media.Key, bool) {
 	return media.Choose(media.Movie, root.External, media.Numbering{Scheme: root.Scheme})
 }
 
+// keyFunc is the key an item of a report is claimed under; false for none.
+type keyFunc func(*mediasource.Item) (media.Key, bool)
+
+// keyedBy is itemKey under root.
+func keyedBy(root *mediasource.Root) keyFunc {
+	return func(it *mediasource.Item) (media.Key, bool) { return itemKey(root, it) }
+}
+
 // observation is one observing or finishing write: the source, its open
 // pass, and what the write has released and attached so far.
 type observation struct {
@@ -154,7 +162,7 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 	if err != nil {
 		return err
 	}
-	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
+	if err := o.putRoot(rr, &row); err != nil {
 		return err
 	}
 	if err := o.putEvidence(rr, root.Evidence); err != nil {
@@ -163,13 +171,13 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 	if err := o.stamp(itemRef{rootRef: rr}); err != nil {
 		return err
 	}
-	return o.storeItems(rr, root, items, conflict, true)
+	return o.storeItems(rr, keyedBy(root), items, conflict, true)
 }
 
-// storeItems stores each item's sighting under rr, stamped when stamp is
-// set: none is keyed while the root's claim is in conflict, nor one
-// duplicates marks.
-func (o *observation) storeItems(rr rootRef, root *mediasource.Root, items []mediasource.Item, conflict, stamp bool) error {
+// storeItems stores each item's sighting under rr, keyed by keyOf and
+// stamped when stamp is set: none is keyed while the root's claim is in
+// conflict, nor one duplicates marks.
+func (o *observation) storeItems(rr rootRef, keyOf keyFunc, items []mediasource.Item, conflict, stamp bool) error {
 	for i := range items {
 		if p := items[i].VideoPath; p != "" {
 			if _, ok := o.scene[p]; !ok {
@@ -177,13 +185,13 @@ func (o *observation) storeItems(rr rootRef, root *mediasource.Root, items []med
 			}
 		}
 	}
-	dup := duplicates(root, items)
-	if err := o.plan(rr, root, items, conflict, dup); err != nil {
+	dup := duplicates(keyOf, items)
+	if err := o.plan(rr, keyOf, items, conflict, dup); err != nil {
 		return err
 	}
 	for i := range items {
 		ref := itemRef{rootRef: rr, Item: items[i].Native, Variant: items[i].Variant}
-		if err := o.observeItem(ref, root, &items[i], conflict, dup[i]); err != nil {
+		if err := o.observeItem(ref, keyOf, &items[i], conflict, dup[i]); err != nil {
 			return err
 		}
 		if !stamp {
@@ -212,7 +220,7 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 		return err
 	}
 	row.Preserved = preservedCause(root.Outcome.Cause)
-	if err := o.s.t.roots.Put(o.tx, rr, &row); err != nil {
+	if err := o.putRoot(rr, &row); err != nil {
 		return err
 	}
 	if err := o.stamp(itemRef{rootRef: rr}); err != nil {
@@ -228,6 +236,24 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 		}
 	}
 	return nil
+}
+
+// putRoot stores row for rr, marking the Unidentified page when the root
+// its unidentified rows show changes.
+func (o *observation) putRoot(rr rootRef, row *rootRow) error {
+	old, had, err := o.s.t.roots.Get(o.r, rr)
+	if err != nil {
+		return err
+	}
+	if had && !sameRow(rootCodec, &old, row) {
+		if err := o.s.t.unidentified.Scan(o.r, bolttable.Range{Prefix: appendRootRef(nil, rr)}, func([]byte, itemRef, []byte) (bool, error) {
+			o.tx.Mark(MarkUnidentified)
+			return false, nil
+		}); err != nil {
+			return err
+		}
+	}
+	return o.s.t.roots.Put(o.tx, rr, row)
 }
 
 // keep stamps a preserved root's stored sighting at ref, its exclusion
@@ -259,14 +285,14 @@ func (o *observation) stamp(ref itemRef) error {
 // one. A sighting of an older scope proves nothing about this one, so
 // this is a first sighting (currentSighting). A conflict or a duplicate
 // stores it keyless.
-func (o *observation) observeItem(ref itemRef, root *mediasource.Root, it *mediasource.Item, conflict, dup bool) error {
+func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.Item, conflict, dup bool) error {
 	old, had, err := o.currentSighting(ref)
 	if err != nil {
 		return err
 	}
 	next := sightingRowOf(it)
 	next.Scope, next.Conflict = o.scope, conflict
-	key, identified := itemKey(root, it)
+	key, identified := keyOf(it)
 	if identified && dup {
 		next.Reason = uint8(mediasource.ReasonDuplicate)
 	}

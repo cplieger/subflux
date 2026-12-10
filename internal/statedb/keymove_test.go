@@ -174,6 +174,16 @@ func TestFileTestMovesKey(t *testing.T) {
 		passOver(t, s, "sonarr", report{series("x", 400), []mediasource.Item{e1}})
 		moved(t, s, k1, k400, inst)
 	})
+	t.Run("id change as the source starts giving Variants", func(t *testing.T) {
+		s, k1, inst := managedEpisode(t, e1)
+		passOver(t, s, "sonarr", report{series("x", 400), []mediasource.Item{withVariant(e1, "f1")}})
+		moved(t, s, k1, k400, inst)
+	})
+	t.Run("id change as the source stops giving Variants", func(t *testing.T) {
+		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
+		passOver(t, s, "sonarr", report{series("x", 400), []mediasource.Item{e1}})
+		moved(t, s, k1, k400, inst)
+	})
 	t.Run("renumbering with a rename by Variant", func(t *testing.T) {
 		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
 		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{at(numbered(withVariant(e1, "f1"), 4), "/tv/X/renamed.mkv")}})
