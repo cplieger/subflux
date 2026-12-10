@@ -4,9 +4,9 @@
 package mediasource
 
 import (
+	"log/slog"
 	"maps"
 
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -16,8 +16,10 @@ import (
 // identity; media.Key is.
 type NativeID string
 
-// Shown is id as an errtext operand: shown only when it is a number.
-func (id NativeID) Shown() errtext.Value { return errtext.Numeric(string(id)) }
+// LogValue is a fixed marker, never id: a source chooses its ids and can
+// echo anything in one, its credential included, so no log line prints
+// one. errtext refuses a NativeID operand as a string for the same reason.
+func (NativeID) LogValue() slog.Value { return slog.StringValue("[native id]") }
 
 // NativeRef names a root in its source.
 type NativeRef struct {

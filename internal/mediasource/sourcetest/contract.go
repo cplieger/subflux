@@ -158,7 +158,7 @@ func fill(lib *Library, h Harness, kinds []media.Kind) {
 					r.Items = append(r.Items, mediasource.Item{
 						Native:          id,
 						SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e},
-						VideoPath:       fmt.Sprintf("/library/%s/s01e%02d.mkv", ref.ID, e),
+						VideoPath:       "/library/" + string(ref.ID) + fmt.Sprintf("/s01e%02d.mkv", e),
 					})
 				}
 			}

@@ -733,3 +733,60 @@ func TestStreamBackoffEndsAtSetReplacement(t *testing.T) {
 		}
 	})
 }
+
+// An instance change on the Set in force ends a stream's reconnect wait.
+func TestStreamBackoffEndsAtInstanceChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, streamCaps, daily)
+		r.ad.Fail("Watch", unreachable("the stream refused"))
+		r.start(t)
+		advance(30 * time.Second)
+		if n := len(r.ad.took("Watch")); n == 0 {
+			t.Fatal("no connect before the instance changed")
+		}
+		r.ad.Fail("Watch", nil)
+		r.ad.SetProbe(mediasource.Probe{Version: "fake", Instance: "b", Capabilities: streamCaps})
+		if _, err := r.set.Probe(t.Context(), src); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if n := len(r.ad.took("Watch")); n != 1 {
+			t.Errorf("%d connects at the instance change, want one at once", n)
+		}
+	})
+}
+
+// A root only a hint named whose read failed stores no cursor when its
+// retry reads it, so a restart polls from the boot pass's checkpoint.
+func TestStreamRetriedHintKeepsCursor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := mixedBooted(t, mixedCaps)
+		held := r.stored(t)
+		r.ad.SetSilent(true)
+		r.put(2, 2)
+		advance(daily.Change)
+		if n := len(r.ad.took("Changes")); n == 0 {
+			t.Fatal("no poll moved the cursor in memory")
+		}
+		r.ad.SetSilent(false)
+		r.ad.Fail("Root", unreachable("down"))
+		r.ad.Send(rootHint(movieRef(9)))
+		synctest.Wait()
+		if len(r.ad.took("Root")) == 0 {
+			t.Fatal("the pushed root was not read")
+		}
+		r.ad.Fail("Root", nil)
+		var read []call
+		for i := 0; i < 6 && len(read) == 0; i++ {
+			advance(daily.Change)
+			read = r.ad.took("Root")
+		}
+		if !slices.Contains(readRoots(read), movieRef(9)) {
+			t.Fatalf("read %v, want the pushed root's retry", readRoots(read))
+		}
+		r.restart(t)
+		if c := r.stored(t); !sameBytes(c, held) {
+			t.Errorf("stored cursor %x across a restart after the pushed root's retry, want the boot pass's %x", c, held)
+		}
+	})
+}

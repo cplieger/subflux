@@ -205,7 +205,7 @@ func (s *Store) rootRow(r *bolttable.ReadTx, root media.RootKey, rec *itemRow) (
 	case err != nil:
 		return RootRow{}, err
 	case !found:
-		return RootRow{}, errtext.Errorf("statedb: root %s names %s's root %s, which is gone", errtext.Own(root.String()), errtext.Own(string(ref.Source)), ref.Root.ID.Shown())
+		return RootRow{}, errtext.Errorf("statedb: root %s names a root of %s, which is gone", errtext.Own(root.String()), errtext.Own(string(ref.Source)))
 	}
 	has, err := s.hasHistory(r, RootHistory(root))
 	if err != nil {
@@ -294,7 +294,7 @@ func (s *Store) itemRow(r *bolttable.ReadTx, k media.Key, rec *itemRow) (ItemRow
 func (s *Store) namedSighting(r *bolttable.ReadTx, k media.Key, ref itemRef) (sightingRow, error) {
 	sg, found, err := s.t.sightings.Get(r, ref)
 	if err == nil && !found {
-		err = errtext.Errorf("statedb: item %s names %s's sighting %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)), ref.Item.Shown())
+		err = errtext.Errorf("statedb: item %s names a sighting of %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)))
 	}
 	return sg, err
 }
@@ -320,7 +320,7 @@ func (s *Store) Item(ctx context.Context, k media.Key) (mediasource.Item, medias
 		}
 		rr, stored, err := s.t.roots.Get(r, ref.rootRef)
 		if err == nil && !stored {
-			err = errtext.Errorf("statedb: item %s names %s's root %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)), ref.Root.ID.Shown())
+			err = errtext.Errorf("statedb: item %s names a root of %s, which is gone", errtext.Own(k.String()), errtext.Own(string(ref.Source)))
 		}
 		it, root = sg.item(ref), rr.root(ref.Root)
 		found = err == nil
@@ -367,7 +367,7 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) ([]Un
 func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedRow, bool, error) {
 	sg, found, err := s.t.sightings.Get(r, ref)
 	if err == nil && !found {
-		err = errtext.Errorf("%w: the unidentified index names %s's sighting %s, which is gone", errCorrupt, errtext.Own(string(ref.Source)), ref.Item.Shown())
+		err = errtext.Errorf("%w: the unidentified index names a sighting of %s, which is gone", errCorrupt, errtext.Own(string(ref.Source)))
 	}
 	if err != nil {
 		return UnidentifiedRow{}, false, err
@@ -378,7 +378,7 @@ func (s *Store) unidentifiedRow(r *bolttable.ReadTx, ref itemRef) (UnidentifiedR
 	}
 	rr, found, err := s.t.roots.Get(r, ref.rootRef)
 	if err == nil && !found {
-		err = errtext.Errorf("statedb: %s's sighting %s names root %s, which is gone", errtext.Own(string(ref.Source)), ref.Item.Shown(), ref.Root.ID.Shown())
+		err = errtext.Errorf("statedb: a sighting of %s names a root that is gone", errtext.Own(string(ref.Source)))
 	}
 	if err != nil {
 		return UnidentifiedRow{}, false, err

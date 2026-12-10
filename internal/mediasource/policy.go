@@ -100,20 +100,16 @@ func (a *answer) adapterError(err error) *SourceError {
 	return &out
 }
 
-// redact is err with each of the entry's Secret values its text holds
-// replaced before the text is cut, so no credential an upstream echoed, in
-// an id or a message, reaches a log or an alert; err itself when its text
-// holds none.
+// redact is err with each of the entry's Secret values replaced, in its
+// text and in that text cleaned to one line, before the text is cut, so no
+// credential an upstream echoed, in an id or a message, reaches a log or an
+// alert; err itself when the entry has none.
 func (src *source) redact(err error) error {
-	if err == nil {
-		return nil
-	}
-	text := errtext.Say("%w", err)
-	secrets := slices.DeleteFunc(src.secrets(), func(v string) bool { return !strings.Contains(text.String(), v) })
-	if len(secrets) == 0 {
+	secrets := src.secrets()
+	if err == nil || len(secrets) == 0 {
 		return err
 	}
-	return &sealed{err: err, said: errtext.Redact(text, maxErrLine, cutMarker, secrets...)}
+	return &sealed{err: err, said: errtext.Redact(errtext.Say("%w", err), maxErrLine, cutMarker, secrets...)}
 }
 
 // maxErrLine bounds a redacted error's line, in bytes: errtext.Line's cap.

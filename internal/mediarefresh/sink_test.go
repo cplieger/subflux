@@ -113,8 +113,8 @@ func TestOneItemFailingWhilePingAnswers(t *testing.T) {
 		if got := len(src.sent(shows[3].ref())); got != 6 || src.succeeded(shows[3].ref()) != 0 {
 			t.Errorf("root 4: %d calls; want its own 6 attempts", got)
 		}
-		if n := warnsWith(r.logs, "skipped", "root=4"); n != 1 {
-			t.Errorf("%d WARNs name root 4 skipped, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
+		if n := warnsWith(r.logs, "skipped"); n != 1 {
+			t.Errorf("%d WARNs name a root skipped, want 1 (root 4):\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		for _, sh := range append(shows[1:3:3], shows[4:]...) {
 			if got := len(src.sent(sh.ref())); got != 1 || src.succeeded(sh.ref()) != 1 {
@@ -278,7 +278,7 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 		if got[2188] != 1 || got[254] != 1 || got[2189] != 1 {
 			t.Errorf("POSTs per series = %v, want one each", got)
 		}
-		if n := warnsWith(r.logs, "not sent again", "root=2188"); n != 1 {
+		if n := warnsWith(r.logs, "not sent again"); n != 1 {
 			t.Errorf("%d WARNs name root 2188 as not sent again, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		r.retime(recs[254])
@@ -337,7 +337,7 @@ func TestRescanReplyPastDeadlineIsNotResent(t *testing.T) {
 		if rt.posts != 1 {
 			t.Errorf("%d rescan POSTs, want 1: the source received the first, so it is never sent again", rt.posts)
 		}
-		if n := warnsWith(r.logs, "not sent again", "root=2188"); n != 1 {
+		if n := warnsWith(r.logs, "not sent again"); n != 1 {
 			t.Errorf("%d WARNs name root 2188 as not sent again, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 	})
@@ -380,7 +380,7 @@ func TestUnauthorizedAdvances(t *testing.T) {
 		if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 || r.src(srcA).pinged() != 0 {
 			t.Errorf("%d rescans and %d pings over an hour, want one rescan and no ping", got, r.src(srcA).pinged())
 		}
-		if n := warnsWith(r.logs, "rescan failed", "root=73", "unauthorized"); n != 1 {
+		if n := warnsWith(r.logs, "rescan failed", "unauthorized"); n != 1 {
 			t.Errorf("%d WARNs name the failed rescan, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		r.retime(rec)
@@ -406,8 +406,8 @@ func TestFailedRescanRaisesNothing(t *testing.T) {
 		r.deliver(r.ep(srcA, 100, 1))
 		r.deliver(r.ep(srcA, 101, 1))
 		after(settle)
-		if n := warnsWith(r.logs, "rescan failed", "source=sonarr-a", "root=73"); n != 1 {
-			t.Errorf("%d WARNs name the failed rescan's source and root, want 1", n)
+		if n := warnsWith(r.logs, "rescan failed", "source=sonarr-a"); n != 1 {
+			t.Errorf("%d WARNs name the failed rescan's source, want 1", n)
 		}
 		if got := r.src(srcA).succeeded(other.ref()); got != 1 {
 			t.Errorf("the next root: %d rescans, want 1 after the failure", got)

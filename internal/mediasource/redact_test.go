@@ -1,8 +1,10 @@
 package mediasource_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -90,4 +92,26 @@ func TestRootErrorsNameNoKey(t *testing.T) {
 	}})
 	_, _, _, err = failed.Root(t.Context(), "src", series("1"))
 	wantNoKey(t, "a failed root read", err, true)
+}
+
+// A credential echoed with a control rune where it holds a space is
+// redacted too: the line cleans the rune to a space, which would rebuild it.
+func TestErrorRedactsCleanedEcho(t *testing.T) {
+	const key = "ab cd"
+	set, _ := oneSet(t, &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+		return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.New("echo ab\rcd end")}
+	}}, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+key+"'")})
+	_, _, _, err := set.Root(t.Context(), "src", series("1"))
+	if line := errtext.Line(err); strings.Contains(line, key) || !strings.Contains(line, "[redacted]") {
+		t.Errorf("Root = %q, want the cleaned echo of the credential redacted", line)
+	}
+}
+
+// A native id logs as a fixed marker, never its value.
+func TestNativeIDLogsMarker(t *testing.T) {
+	var b bytes.Buffer
+	slog.New(slog.NewTextHandler(&b, nil)).Info("x", "root", mediasource.NativeID(echoedKey))
+	if strings.Contains(b.String(), echoedKey) {
+		t.Errorf("log %q names the id", b.String())
+	}
 }

@@ -161,7 +161,8 @@ func (l *loop) drain(ctx context.Context) error {
 // retryFloor of ready on the Set and instance still in force, waits a
 // backoff doubling from retryFloor to retryMax, plus up to a quarter of it
 // so sources failing together spread their connects, before the next
-// connect; a Set replacing that one ends the wait.
+// connect; a Set replacing that one, or its snapshot answering as another
+// instance, ends the wait.
 func (l *loop) watch(ctx context.Context) {
 	var backoff time.Duration
 	for ctx.Err() == nil {
@@ -187,7 +188,7 @@ func (l *loop) watch(ctx context.Context) {
 		if err != nil {
 			l.s.log.Warn("scan: the source's push stream failed; polling goes on", "source", l.src, "error", errtext.Line(err), "retry_in", wait)
 		}
-		if l.backOff(ctx, set, wait) {
+		if l.backOff(ctx, set, instance, wait) {
 			backoff = 0
 		}
 	}
@@ -201,9 +202,9 @@ func (l *loop) replaced(set sources, instance string) bool {
 	return now != set || got != instance
 }
 
-// backOff waits d, until ctx ends or a Set replaces set; true in the last
-// case.
-func (l *loop) backOff(ctx context.Context, set sources, d time.Duration) bool {
+// backOff waits d, until ctx ends or set or instance is replaced; true in
+// the last case.
+func (l *loop) backOff(ctx context.Context, set sources, instance string, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	for {
@@ -213,7 +214,7 @@ func (l *loop) backOff(ctx context.Context, set sources, d time.Duration) bool {
 		case <-t.C:
 			return false
 		case <-l.watchProbed:
-			if now, _ := l.s.current(); now != set {
+			if l.replaced(set, instance) {
 				return true
 			}
 		}

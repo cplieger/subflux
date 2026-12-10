@@ -176,9 +176,10 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 	return status.Succeeded
 }
 
-// cursor is the update ref's pass stores: c, or none for a pushed root.
+// cursor is the update ref's pass stores: c, or none for a root only a
+// hint named, read first or retried.
 func (b *batchRun) cursor(ref mediasource.NativeRef, c statedb.CursorUpdate) statedb.CursorUpdate {
-	if b.pushed[ref] {
+	if b.pushed[ref] || b.l.retry[ref].pushed {
 		return statedb.KeepCursor()
 	}
 	return c

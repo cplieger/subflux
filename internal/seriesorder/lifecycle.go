@@ -160,7 +160,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
 				s.log.Warn("SkyHook did not answer a series' titles; they are asked again in an hour",
-					"source", q.Source, "root", q.Root.ID, "series", q.ID, "language", lang, "err", errtext.Line(err))
+					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err))
 			}
 		})
 		return nil
@@ -238,7 +238,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
 		s.log.Warn("some episodes have no aired place in SkyHook's lists and stay unidentified",
-			"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.ID, "episodes", unplaced)
+			"source", l.q.Source, "series", l.q.ID, "episodes", unplaced)
 	}
 	return joined, ev, nil
 }
@@ -282,7 +282,7 @@ func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fe
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
 			s.log.Warn("a series is listed otherwise than SkyHook lists it, so its aired order cannot be read",
-				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.ID, "episodes", n)
+				"source", l.q.Source, "series", l.q.ID, "episodes", n)
 		}
 	})
 	return &unavailableError{reason: reason}
@@ -296,7 +296,7 @@ func (s *Service) unknown(l *listing, reason errtext.Said) error {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
 			s.log.Warn("SkyHook does not list a series' order, so its episodes stay unidentified",
-				"source", l.q.Source, "root", l.q.Root.ID, "series", l.q.ID, "reason", reason.String())
+				"source", l.q.Source, "series", l.q.ID, "reason", reason.String())
 		}
 	})
 	return &unknownError{reason: reason}
