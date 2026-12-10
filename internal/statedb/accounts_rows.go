@@ -10,11 +10,11 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// The auth namespace's keys and rows (design sections 4 and 9). No row
-// embeds an access record or encodes one through encoding/json, since
-// access.Hash marshals only its redacted rendering: every hash is stored as
-// its Reveal() text and read back through access.NewHash. access's string
-// enums are open sets, so rows keep their text.
+// The auth namespace's keys and rows. No row embeds an access record or
+// encodes one through encoding/json, since access.Hash marshals only its
+// redacted rendering: every hash is stored as its Reveal() text and read
+// back through access.NewHash. access's string enums are open sets, so rows
+// keep their text.
 
 // maxID is the largest ID a create assigns (rule 17): 2^53 - 1, the largest
 // integer a JSON number carries exactly to a browser.

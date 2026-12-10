@@ -9,8 +9,7 @@ import (
 )
 
 // subfluxCodes is each code subflux answers beyond httpwire's and
-// httpserver's, with its status and remediation (api design section 9's
-// catalog).
+// httpserver's, with its status and remediation.
 var subfluxCodes = map[string]struct {
 	status      int
 	remediation string

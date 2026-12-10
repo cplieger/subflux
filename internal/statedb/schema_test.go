@@ -91,7 +91,7 @@ func TestNoCrossNamespaceDeclaration(t *testing.T) {
 		t.Fatalf("Stats: %v", err)
 	}
 	for ns, fixtures := range map[string][]fixture{"core": coreFixtures(t), "auth": authFixtures(t)} {
-		t.Run(ns+" declares every table of section 4", func(t *testing.T) {
+		t.Run(ns+" declares exactly its fixtures' tables", func(t *testing.T) {
 			var got, want []string
 			for _, n := range st.Namespaces {
 				if n.Name == ns {

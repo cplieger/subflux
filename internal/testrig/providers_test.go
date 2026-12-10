@@ -413,7 +413,7 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The attempt key is the SHA-256 of the keyenc join of the provider
-		// id and the Ref's token (design 8.3).
+		// id and the Ref's token.
 		key := sha256.Sum256([]byte(keyenc.Join(string(gestdown.ID), ctrlHD)))
 		if i := slices.IndexFunc(rows, func(d statedb.Download) bool { return d.Candidate == key }); i < 0 || !rows[i].Delivered || rows[i].Attempt != 1 {
 			t.Errorf("download rows %+v, want %s's attempt 1 delivered", rows, ctrlHD)

@@ -396,8 +396,8 @@ func ownedWeight(_ status.JobID, v *jobRow) int64 {
 	return 0
 }
 
-// authTables is namespace auth (design sections 4 and 9): tables 0x20 to
-// 0x2B, the account store v7's account.Store runs on.
+// authTables is namespace auth: tables 0x20 to 0x2B, the account store
+// v7's account.Store runs on.
 type authTables struct {
 	users          authTable[int64, userRow]
 	sessions       authTable[access.SessionRef, sessionRow]

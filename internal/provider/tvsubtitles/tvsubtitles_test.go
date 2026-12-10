@@ -123,8 +123,8 @@ func TestTVsubtitlesIsException(t *testing.T) {
 	})
 }
 
-// TestTVsubtitlesSearch: the recorded show index, season pages and episode
-// pages (testdata/README.md) are read as design 5.7 says.
+// TestTVsubtitlesSearch runs the provider's search over the recorded show
+// index, season pages and episode pages (testdata/README.md).
 func TestTVsubtitlesSearch(t *testing.T) {
 	t.Run("skips", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

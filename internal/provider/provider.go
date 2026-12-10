@@ -38,8 +38,7 @@ type Entry struct {
 	// covers and whether it needs an account.
 	Summary string
 	// UserAgent, "" for subflux's own, replaces it on every request of an
-	// Exception whose ruling allows a browser agent; Build refuses it on any
-	// other entry.
+	// Exception; Build refuses it on any other entry.
 	UserAgent string
 	// Hosts is every host name the adapter may reach, exact names only.
 	Hosts  []string

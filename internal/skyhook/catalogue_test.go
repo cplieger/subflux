@@ -262,8 +262,8 @@ func evidenceOf(t *testing.T, db *statedb.Store) (mediasource.RootEvidence, bool
 
 // The real TVDB catalogue through a refused request, recovery and an order
 // SkyHook stops listing, with episode ids listed and without: each pass
-// lands in its outcome of the design's keying (4.2), and a refused pass
-// changes nothing stored.
+// keys the episodes, preserves the root or marks the order unknown, and a
+// refused pass changes nothing stored.
 func TestRealCatalogueOutcomes(t *testing.T) {
 	for _, withIDs := range []bool{true, false} {
 		t.Run(fmt.Sprintf("episode ids %v", withIDs), func(t *testing.T) { realCatalogueOutcomes(t, withIDs) })

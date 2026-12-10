@@ -1,7 +1,6 @@
 // Package statedb is subflux's one store: the core namespace of a bolttable
 // file holding source facts, ownership, coverage, locks, the write protocol's
-// rows, history, work, jobs and credentials (the storage spec's design
-// sections 3 to 10).
+// rows, history, work, jobs and credentials.
 package statedb
 
 import (

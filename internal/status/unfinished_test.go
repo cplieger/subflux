@@ -12,8 +12,8 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// newestFirst is the order the status design names for every job list:
-// newest started first, ties by ID.
+// newestFirst is the order every job list keeps: newest started first,
+// ties by ID.
 func newestFirst(jobs []status.Job) []status.JobID {
 	sorted := slices.Clone(jobs)
 	slices.SortFunc(sorted, func(a, b status.Job) int {

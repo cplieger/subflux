@@ -155,8 +155,7 @@ var adapterHosts = []string{"internal/provider", "internal/app", "internal/testr
 var registryReaders = []string{"internal/search/engine_test.go", "internal/settings/docs_test.go"}
 
 // TestAdapterConfinement refuses an adapter import, tests included, outside
-// adapterHosts, so adding or removing an adapter edits no test outside it
-// (design 5.1).
+// adapterHosts, so adding or removing an adapter edits no test outside it.
 func TestAdapterConfinement(t *testing.T) {
 	vs, err := adapterViolations(moduleRoot, modulePath)
 	if err != nil {
