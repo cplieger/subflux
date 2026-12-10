@@ -78,7 +78,7 @@ Changing the list so the relying party ID moves makes the existing passkeys stop
 
 ## API keys and their permissions
 
-An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. No key manages accounts or creates keys, full access included: creating, inviting, disabling and deleting users and creating keys take a person's recent sign-in or the [command line](configuration.md#command-line), so a stolen key cannot make itself a lasting way in. A temporary password, a second-factor reset and a single sign-on relink come only from the command line.
+An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. No key manages accounts or creates keys, full access included: creating, inviting, disabling and deleting users and creating keys take a person's recent sign-in; `create-user` and `create-key` on the [command line](configuration.md#command-line) also create users and keys, so a stolen key cannot make itself a lasting way in. A temporary password, a second-factor reset and a single sign-on relink come only from the command line.
 
 ## Running subflux on the internet
 
