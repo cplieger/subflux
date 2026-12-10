@@ -6,6 +6,8 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.6 h1:6/s4wD+6Zfj0rTQNBB7wBrSefxfOS+TDmn
 github.com/cplieger/arrapi/v4 v4.0.0-dev.6/go.mod h1:fB/U5bytC59m/DkXgrBPszAZPKCUr76QOdH3oAyb5Gc=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
+github.com/cplieger/go/envx/v3 v3.0.0-dev.11 h1:DleWqkkyVIsMSqlMTS5XIZ1KapOFXX+SWBW/jgoAXjM=
+github.com/cplieger/go/envx/v3 v3.0.0-dev.11/go.mod h1:XDEV8KNytOhSym9PlODK4mlSlzb0gTOQj3t1CtAKCHU=
 github.com/cplieger/go/filesafe v1.3.0-dev.3 h1:f9FlaM+haJGPsuY/9AkonNx7TibmtazUk1yKtOg4NQo=
 github.com/cplieger/go/filesafe v1.3.0-dev.3/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.4 h1:lT0kIblFns9X1tf0N7lw9cqIl10tyVCrDt5f9s10j3E=
@@ -30,6 +32,8 @@ github.com/cplieger/go/measure/v2 v2.2.0-dev.4 h1:VGIGJYez7Ns80zz2xQ2cy4/5BsPjS1
 github.com/cplieger/go/measure/v2 v2.2.0-dev.4/go.mod h1:5KNvS6lbl64bZnQ4tImipNXvHUXQWjjHo6nA92SEy20=
 github.com/cplieger/go/ownersock v1.1.0-dev.5 h1:0Wk7+Ejm8mL5kbQ/Fh5iD39A1VlG0G5w1XRXFimA6lA=
 github.com/cplieger/go/ownersock v1.1.0-dev.5/go.mod h1:53sw70mG/djPKLEyW3Dw50lsIgk2i3EgB8d150jJbZM=
+github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6CBNvjzj0onuzE=
+github.com/cplieger/go/pathinside v1.2.0-dev.4/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
 github.com/cplieger/go/slogx v1.2.0-dev.4 h1:yDYOeA91au2ewFhrUTMUBjSRHCGCMwqAeITQenGGpmY=
 github.com/cplieger/go/slogx v1.2.0-dev.4/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/ssrf v1.1.0 h1:gyP7pYm1415RkHmIdod1YCvuX+I1xD1dXiRa8tvz8Bg=

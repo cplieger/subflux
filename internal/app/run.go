@@ -142,6 +142,11 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 		slog.Error("app: refused the listener addresses", "error", errtext.Line(err))
 		return errtext.Errorf("app: %w", err)
 	}
+	proxy, err := outboundProxy()
+	if err != nil {
+		slog.Error("app: refused the outbound proxy settings", "error", errtext.Line(err))
+		return err
+	}
 	verdict := health.NewStatus()
 	if cfg.Health != nil {
 		cfg.Health(verdict)
@@ -152,7 +157,7 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 		slog.Error("app: could not open the state store", "path", cfg.Paths.Store, "error", errtext.Line(err))
 		return errtext.Errorf("app: %w", err)
 	}
-	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, health: verdict, level: level, format: format})
+	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, health: verdict, level: level, format: format, proxy: proxy})
 	if err != nil {
 		return errors.Join(err, store.Close())
 	}
@@ -163,9 +168,11 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 
 // process is what Run sets up before serve: the loaded snapshot, the
 // registries and provider table it was parsed with, the open store, the
-// health verdict and the log handler's level and format.
+// health verdict, the log handler's level and format, and the outbound proxy
+// every outbound client takes.
 type process struct {
 	health     *health.Status
+	proxy      proxyFunc
 	providers  *providers.Table
 	store      *statedb.Store
 	level      *slog.LevelVar
