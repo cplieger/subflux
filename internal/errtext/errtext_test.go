@@ -96,7 +96,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 	}{
 		"nil":                        {nil, ""},
 		"an untyped error":           {marker, "*errors.errorString"},
-		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*fmt.wrapError"},
+		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*errors.errorString"},
 		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
 		"a cancel":                   {fmt.Errorf("MARKER: %w", context.Canceled), "canceled"},
 		"a deadline":                 {fmt.Errorf("MARKER: %w", context.DeadlineExceeded), "deadline exceeded"},
@@ -121,7 +121,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
 		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; *errors.errorString; open: no such file or directory"},
 		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
-		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "*fmt.wrapError"},
+		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "*errors.errorString"},
 		"a wrapped sentinel":         {errtext.Wrap(fmt.Errorf("MARKER: %w", errNamed), namedWords), "the named thing failed"},
 		"a wrapped errno":            {errtext.Wrap(namedErrno{syscall.ENOSPC}, namedWords), "the named thing failed: no space left on device"},
 		"a wrapped two-%w wrap":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.EIO), namedWords), "the named thing failed: input/output error"},
@@ -136,6 +136,33 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := errtext.Line(c.err); got != c.want {
 				t.Errorf("Line = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestOneLineWhereverWrapped holds a caller's %w to adding nothing to Line,
+// so an alert and a log of the same failure read alike.
+func TestOneLineWhereverWrapped(t *testing.T) {
+	marker := errors.New("MARKER")
+	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"an untyped error":              {marker, "*errors.errorString"},
+		"a library's join":              {fmt.Errorf("%w: %w", marker, syscall.ENOSPC), "no space left on device"},
+		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "the connection was refused"},
+		"own words in a join":           {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
+		"a wrapped errno":               {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.ENOSPC), namedWords), "the named thing failed: no space left on device"},
+		"own words in a Wrap's join":    {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, errtext.New("own words")), namedWords), "the named thing failed; own words"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			for _, err := range []error{c.err, fmt.Errorf("MARKER: %w", c.err), fmt.Errorf("MARKER: %w", fmt.Errorf("MARKER: %w", c.err))} {
+				if got := errtext.Line(err); got != c.want {
+					t.Errorf("Line(%T) = %q, want %q", err, got, c.want)
+				}
 			}
 		})
 	}

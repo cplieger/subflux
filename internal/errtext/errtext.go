@@ -117,15 +117,14 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 	return Said{s: t}
 }
 
-// Line is err as one line of at most 256 bytes: for a join that is no
-// Sentence, the words of a Wrap above it that name it whole, unless a
-// Sentence or a Wrap sits inside it, else its parts' lines separated by
-// "; "; else the Said of the first
-// Sentence in its chain, else the words a Wrap in its chain gives it, else
-// words for the first typed fact it holds (a context end, an ssrf refusal,
-// an os operation and errno, a JSON decode, a redirect's unparsable
-// Location, an end of input, an httpclient transport cause, an errno, an
-// io/fs sentinel), else err's Go type. It is "" for a nil err.
+// Line is err as one line of at most 256 bytes, the same under any plain
+// %w a caller adds. Along err's chain it is the Said of the first Sentence,
+// or at a join holding a Sentence or a Wrap, its parts' lines separated by
+// "; "; else the words of the Wrap nearest the fact; else words for the
+// first typed fact err holds (a context end, an ssrf refusal, an os
+// operation and errno, a JSON decode, a redirect's unparsable Location, an
+// end of input, an httpclient transport cause, an errno, an io/fs
+// sentinel); else the Go type of the chain's last link. It is "" for nil.
 func Line(err error) string {
 	if err == nil {
 		return ""
@@ -151,9 +150,8 @@ type library struct {
 func (e *library) Error() string { return e.err.Error() }
 func (e *library) Unwrap() error { return e.err }
 
-// Wrap is err with words, which Line tries at every link of err's chain
-// before its own facts; of nested Wraps, the one nearest the fact wins, in
-// each branch of a join on its own. words reads a chain through errors.Is
+// Wrap is err with words, which Line reads err with before its typed facts;
+// of nested Wraps the innermost wins, in each branch of a join on its own. words reads a chain through errors.Is
 // and errors.As only. Wrap changes neither err's text nor what it matches,
 // and is err itself when words names nothing in it, nil included.
 func Wrap(err error, words func(error) (Said, bool)) error {
@@ -166,19 +164,14 @@ func Wrap(err error, words func(error) (Said, bool)) error {
 	return &library{err: err, words: words}
 }
 
-// facts is err's line, words being the words of the Wrap above err, if any.
+// facts is Line's text, words being the words of the Wrap above err, if any.
 func facts(err error, words func(error) (Said, bool)) string {
-	if l, ok := err.(*library); ok {
-		return facts(l.err, l.words)
+	end := walk(err, words)
+	if end.said {
+		return end.line
 	}
-	if line, ok := joinFacts(err, words); ok {
-		return line
-	}
-	if s, ok := errors.AsType[Sentence](err); ok {
-		return s.Said().String()
-	}
-	if words = nearest(err, words); words != nil {
-		if said, ok := words(err); ok {
+	if end.words != nil {
+		if said, ok := end.words(err); ok {
 			return said.String()
 		}
 	}
@@ -187,53 +180,55 @@ func facts(err error, words func(error) (Said, bool)) string {
 			return line
 		}
 	}
-	return fmt.Sprintf("%T", err)
+	return fmt.Sprintf("%T", end.last)
 }
 
-// nearest is the words of the Wrap nearest the end of err's single-error
-// chain, else of the first Wrap below the join that ends it, else words.
-func nearest(err error, words func(error) (Said, bool)) func(error) (Said, bool) {
-	for err != nil {
-		if l, ok := err.(*library); ok {
-			words = l.words
-		}
-		if _, ok := err.(interface{ Unwrap() []error }); ok {
-			if l, ok := errors.AsType[*library](err); ok {
-				return l.words
+// chainEnd is where walk stopped: a line when said, else the chain's last
+// link and the words of the innermost Wrap on the chain.
+type chainEnd struct {
+	last  error
+	words func(error) (Said, bool)
+	line  string
+	said  bool
+}
+
+// walk follows err's single-error chain to a Sentence or to a join holding
+// own words, which give the line, else to its end.
+func walk(err error, words func(error) (Said, bool)) chainEnd {
+	for link := err; ; {
+		switch e := link.(type) {
+		case *library:
+			words, link = e.words, e.err
+			continue
+		case Sentence:
+			return chainEnd{last: link, words: words, line: e.Said().String(), said: true}
+		case interface{ Unwrap() []error }:
+			if holdsOwnWords(link) {
+				return chainEnd{last: link, words: words, line: partFacts(e.Unwrap(), words), said: true}
 			}
-			return words
+			return chainEnd{last: link, words: words}
 		}
-		err = errors.Unwrap(err)
+		next := errors.Unwrap(link)
+		if next == nil {
+			return chainEnd{last: link, words: words}
+		}
+		link = next
 	}
-	return words
 }
 
-// joinFacts is the line of a join that is no Sentence. A library's join
-// (bolttable's "%w: %w" of ErrCommit and an errno) is one error its words
-// read whole; subflux's own words inside it make it a composite, whose parts
-// each speak.
-func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
-	j, ok := err.(interface{ Unwrap() []error })
-	if !ok {
-		return "", false
-	}
-	if _, own := err.(Sentence); own {
-		return "", false
-	}
-	if words != nil && !holdsOwnWords(err) {
-		if said, ok := words(err); ok {
-			return said.String(), true
-		}
-	}
-	parts := make([]string, 0, len(j.Unwrap()))
-	for _, e := range j.Unwrap() {
+// partFacts is the parts' lines of a join subflux's own words sit in.
+func partFacts(errs []error, words func(error) (Said, bool)) string {
+	parts := make([]string, 0, len(errs))
+	for _, e := range errs {
 		if e != nil {
 			parts = append(parts, facts(e, words))
 		}
 	}
-	return strings.Join(parts, "; "), true
+	return strings.Join(parts, "; ")
 }
 
+// holdsOwnWords is whether a Sentence or a Wrap sits in err's tree, which
+// makes a join subflux's composite rather than one library error.
 func holdsOwnWords(err error) bool {
 	_, said := errors.AsType[Sentence](err)
 	_, wrapped := errors.AsType[*library](err)
