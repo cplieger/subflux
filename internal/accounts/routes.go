@@ -31,7 +31,7 @@ func isUnmounted(name string) bool { return slices.Contains(unmounted, name) }
 func descriptorConfig() accesshttp.DescriptorConfig {
 	return accesshttp.DescriptorConfig{
 		Prefix: routePrefix, OIDCPrefix: routeOIDCPrefix,
-		AdminScope: scopeAdmin, ManageUsersScope: scopeManageUsers, CreateKeysScope: scopeCreateKeys,
+		AdminScope: scopeAdmin,
 	}
 }
 

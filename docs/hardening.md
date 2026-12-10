@@ -78,10 +78,7 @@ Changing the list so the relying party ID moves makes the existing passkeys stop
 
 ## API keys and their permissions
 
-An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. Two permissions are never implied, by `admin` or by full access, and must be ticked one by one:
-
-- `manage_users` creates, invites, disables and deletes regular accounts and unlinks their single sign-on, and never touches an admin account. It recovers no one: a temporary password, a second-factor reset and a single sign-on relink come only from the [command line](configuration.md#command-line). The accounts a key creates stay after the key is revoked, and Settings lists the users each key acted on, so treat it as the power to create regular accounts.
-- `create_keys` creates further keys, each with a subset of its own scopes and an expiry no later than its own. Revoking or expiring a key revokes every key it created and every invite it issued.
+An admin creates API keys for scripts and agents. A key carries the scopes ticked when it was created: `read`, `operate` and `admin`, or none for its owner's full access. No key manages accounts or creates keys, full access included: creating, inviting, disabling and deleting users and creating keys take a person's recent sign-in or the [command line](configuration.md#command-line), so a stolen key cannot make itself a lasting way in. A temporary password, a second-factor reset and a single sign-on relink come only from the command line.
 
 ## Running subflux on the internet
 

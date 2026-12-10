@@ -9,15 +9,13 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
-// The key scopes subflux's API keys carry. manage_users and create_keys are
-// subflux's own: distinct from admin and each other, and implied by no
-// scope, full access included.
+// The key scopes subflux's API keys carry. No scope manages users or mints
+// keys: those stay with a person's session, so a stolen key cannot make
+// itself a lasting way in.
 const (
-	scopeRead        = "read"
-	scopeOperate     = "operate"
-	scopeAdmin       = "admin"
-	scopeManageUsers = "manage_users"
-	scopeCreateKeys  = "create_keys"
+	scopeRead    = "read"
+	scopeOperate = "operate"
+	scopeAdmin   = "admin"
 )
 
 // groupsClaim is the OIDC claim oidc_allowed_groups is matched against.
@@ -46,7 +44,7 @@ func rulesOf(c Config, setup func(context.Context, account.Client) bool, rpID fu
 		OIDCAdmission:                admission,
 		Provisioning:                 prov,
 		ForbiddenWords:               []string{"subflux"},
-		Scopes:                       []string{scopeRead, scopeOperate, scopeAdmin, scopeManageUsers, scopeCreateKeys},
+		Scopes:                       []string{scopeRead, scopeOperate, scopeAdmin},
 		KeyPrefix:                    "sfx_",
 		MaxSessionsPerUser:           50,
 		RevokeKeysOnCredentialChange: true,

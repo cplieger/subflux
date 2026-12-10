@@ -178,20 +178,18 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		return nil, err
 	}
 	s.account, err = newAccount(detached, account.Config{
-		Store:            store,
-		Policy:           policy{RolePolicy: account.RolePolicy{KeysAdminOnly: true}, auth: d.Config},
-		Authenticator:    s.authn,
-		Hasher:           h,
-		Limiter:          s.limiter,
-		Passkeys:         webauthn.Method(func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) }),
-		OIDC:             oidc.Method(func() *oidc.Provider { return s.currentOIDC(detached) }),
-		Rules:            s.rules,
-		Breach:           d.Breach,
-		Logger:           d.Logger,
-		FailureKey:       d.Secrets.FailureKey[:],
-		AdminScope:       scopeAdmin,
-		ManageUsersScope: scopeManageUsers,
-		CreateKeysScope:  scopeCreateKeys,
+		Store:         store,
+		Policy:        policy{RolePolicy: account.RolePolicy{KeysAdminOnly: true}, auth: d.Config},
+		Authenticator: s.authn,
+		Hasher:        h,
+		Limiter:       s.limiter,
+		Passkeys:      webauthn.Method(func() *webauthn.RelyingParty { return s.passkeys.get(s.config()) }),
+		OIDC:          oidc.Method(func() *oidc.Provider { return s.currentOIDC(detached) }),
+		Rules:         s.rules,
+		Breach:        d.Breach,
+		Logger:        d.Logger,
+		FailureKey:    d.Secrets.FailureKey[:],
+		AdminScope:    scopeAdmin,
 	})
 	if err != nil {
 		return nil, errors.Join(err, s.limiter.Shutdown(detached))

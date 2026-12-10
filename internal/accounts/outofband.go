@@ -48,15 +48,14 @@ type IssuedPassword struct {
 	Owner bool
 }
 
-// TemporaryPassword issues username a temporary password, valid for 24
-// hours and for one sign-in, which then asks the user to set a credential;
-// for an account the SSO mode keeps on single sign-on, its one use links
-// the identity provider sign-in instead. It ends the user's sessions and
-// revokes their API keys in one transaction and, unless the account is on
-// single sign-on, clears their password, authenticator app, recovery code
-// and sign-in locks. A disabled
-// account, then recoverable's refusals, come first, before anything is
-// cleared; the policy checks the disabled account again inside the write.
+// TemporaryPassword issues username a temporary password, valid for 24 hours
+// and for one sign-in, which then asks the user to set a credential; for an
+// account the SSO mode keeps on single sign-on, its one use links the
+// identity provider sign-in instead. It ends the user's sessions and revokes
+// their API keys in one transaction and, unless the account is on single
+// sign-on, clears their password, authenticator app, recovery code and
+// sign-in locks. A disabled account, then recoverable's refusals, come first,
+// before anything is cleared; the policy checks it again inside the write.
 func (s *Service) TemporaryPassword(ctx context.Context, username string) (IssuedPassword, error) {
 	u, err := s.issuable(ctx, username, false)
 	if err != nil {
