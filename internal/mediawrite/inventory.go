@@ -213,8 +213,7 @@ type holder struct {
 }
 
 // holders lists the unrecorded regular subtitle entries the video owns
-// with rec's size, mtime and hash: a rename keeps the mtime, so a copy
-// the owner made is no holder.
+// with rec's size and hash, whatever their mtime.
 func (l *listing) holders(w *Writer, rec *statedb.FileRecord) holders {
 	h := holders{uncertain: l.writing}
 	for _, e := range l.entries {
@@ -232,7 +231,7 @@ func (l *listing) holders(w *Writer, rec *statedb.FileRecord) holders {
 		case err != nil:
 			h.uncertain = true
 			continue
-		case info.Size() != rec.Identity.Size || info.ModTime().UnixNano() != rec.Identity.MtimeNs:
+		case info.Size() != rec.Identity.Size:
 			continue
 		}
 		sum, err := l.hash(w, name, info)
