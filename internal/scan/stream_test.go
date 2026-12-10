@@ -411,6 +411,47 @@ func TestStreamGapWalkOncePerInterval(t *testing.T) {
 	})
 }
 
+// A pushed root a failed batch left unread walks the films when it is a
+// film, and only then: the next poll reads a lost series root.
+func TestStreamLostHintWalksWalkOnlyKind(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ref  mediasource.NativeRef
+		walk bool
+	}{
+		{"series root", showRef("1"), false},
+		{"film root", movieRef(1), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := mixedBooted(t, mixedCaps)
+				r.ad.FailRoot(tc.ref, unreachable("down"))
+				r.ad.setOnRoot(func(ref mediasource.NativeRef) {
+					if ref == tc.ref {
+						r.ad.Fail("Probe", unreachable("down"))
+					}
+				})
+				r.ad.Send(rootHint(tc.ref))
+				synctest.Wait()
+				if got := readRoots(r.ad.took("Root")); !slices.Equal(got, []mediasource.NativeRef{tc.ref}) {
+					t.Fatalf("the pushed root read %v, want %v alone", got, tc.ref)
+				}
+				r.ad.setOnRoot(nil)
+				r.ad.FailRoot(tc.ref, nil)
+				r.ad.Fail("Probe", nil)
+				advance(daily.Change)
+				walks := r.ad.took("Items")
+				switch {
+				case tc.walk && (len(walks) != 1 || !slices.Equal(walks[0].kinds, []media.Kind{media.Movie})):
+					t.Errorf("walks %+v after a lost film, want one of the films", walks)
+				case !tc.walk && len(walks) != 0:
+					t.Errorf("walks %+v after a lost series root, want none", walks)
+				}
+			})
+		})
+	}
+}
+
 // Roots pushed while a catch-up waits on a busy loop are still read one by
 // one: the catch-up's poll covers only the cursor-covered kinds.
 func TestStreamCatchUpKeepsQueuedRoots(t *testing.T) {

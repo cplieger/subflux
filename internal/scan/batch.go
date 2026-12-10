@@ -51,7 +51,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 	j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 	if err != nil {
 		l.s.log.Warn("scan: cannot record a batch's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err))
-		l.lostHints(hinted, now)
+		l.lostHints(&probe.Capabilities, hinted, now)
 		return errNoVerdict
 	}
 	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots()}
@@ -66,7 +66,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 	o, verdict := b.outcome(ctx, bctx, b.run(bctx, set, roots, cu))
 	switch {
 	case o != status.Succeeded:
-		l.lostHints(hinted, time.Now())
+		l.lostHints(&probe.Capabilities, hinted, time.Now())
 	case poll:
 		l.cur = next
 	}

@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -93,10 +94,11 @@ func (l *loop) takeHints(now time.Time) {
 	}
 }
 
-// lostHints marks a gap when lost names a hinted root left unread, so the
-// walk-only kinds are walked; the next poll reads the cursor-covered ones.
-func (l *loop) lostHints(lost []mediasource.NativeRef, now time.Time) {
-	if len(lost) > 0 {
+// lostHints marks a gap when lost names a hinted root left unread of a kind
+// no change cursor in caps covers, so the walk-only kinds are walked; the
+// next poll reads the cursor-covered ones.
+func (l *loop) lostHints(caps *mediasource.Capabilities, lost []mediasource.NativeRef, now time.Time) {
+	if slices.ContainsFunc(lost, func(r mediasource.NativeRef) bool { return !caps.Kinds[r.Kind].Changes }) {
 		l.gapAt = now
 	}
 }
@@ -126,7 +128,7 @@ func (l *loop) drain(ctx context.Context) error {
 		return errNoVerdict
 	}
 	if err := l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
-		l.lostHints(l.hinted, time.Now())
+		l.lostHints(&snap.Probe.Capabilities, l.hinted, time.Now())
 		l.hinted = nil
 		return err
 	}
@@ -187,9 +189,8 @@ func (l *loop) stream(ctx context.Context, set sources) (time.Duration, error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ready := make(chan struct{})
-	var once sync.Once
 	done := make(chan error, 1)
-	go func() { done <- set.Watch(sctx, l.src, func() { once.Do(func() { close(ready) }) }, l.hints.push) }()
+	go func() { done <- set.Watch(sctx, l.src, func() { close(ready) }, l.hints.push) }()
 	end := func() error {
 		cancel()
 		return <-done
