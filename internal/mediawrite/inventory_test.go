@@ -835,7 +835,7 @@ func TestWriteAfterTheVideoMoved(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		before func(t *testing.T, from, to string)
-		write  func(t *testing.T, w *mediawrite.Writer, inst statedb.InstanceID)
+		write  func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord)
 		name   string
 	}{
 		{name: "a dropped record", before: func(t *testing.T, from, to string) {
@@ -855,9 +855,18 @@ func TestWriteAfterTheVideoMoved(t *testing.T) {
 			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
 				t.Fatal(err)
 			}
-		}, write: func(t *testing.T, w *mediawrite.Writer, inst statedb.InstanceID) {
-			if _, err := w.Deliver(t.Context(), delivery(t, inst, "another")); !errors.Is(err, mediawrite.ErrExpectation) {
+		}, write: func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord) {
+			if _, err := w.Deliver(t.Context(), delivery(t, rec.Inst, "another")); !errors.Is(err, mediawrite.ErrExpectation) {
 				t.Errorf("Deliver = %v, want ErrExpectation", err)
+			}
+		}},
+		{name: "a read for sync", before: func(t *testing.T, from, to string) {
+			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}, write: func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord) {
+			if _, err := w.Current(t.Context(), mediawrite.RefOf(rec), expectOf(rec)); !errors.Is(err, mediawrite.ErrExpectation) {
+				t.Errorf("Current = %v, want ErrExpectation", err)
 			}
 		}},
 	}
@@ -914,7 +923,7 @@ func TestWriteAfterTheVideoMoved(t *testing.T) {
 			})
 			run(t, w)
 			if tc.write != nil {
-				tc.write(t, w, insts[0])
+				tc.write(t, w, rec)
 			}
 			inv, err := w.List(t.Context(), insts[0], mediawrite.ListOptions{})
 			if err != nil {
