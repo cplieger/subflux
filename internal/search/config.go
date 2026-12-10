@@ -174,7 +174,7 @@ func targetFit(key string, v *yaml.Node, targets []language.Target, seen map[lan
 }
 
 // errConfig is New's refusal of a Config no ParseConfig returns.
-var errConfig = errtext.New("search: config out of bounds")
+var errConfig = errtext.New("the search settings are out of bounds")
 
 // check repeats ParseConfig's refusals on a Config built some other way.
 func (c *Config) check(p language.Policy) error {

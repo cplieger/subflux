@@ -39,7 +39,7 @@ var whyNotText = [...]string{
 // MarshalText is the reason's wire spelling, refusing any other value.
 func (w WhyNot) MarshalText() ([]byte, error) {
 	if int(w) >= len(whyNotText) {
-		return nil, errtext.Errorf("search: no WhyNot %d", w)
+		return nil, errtext.Errorf("no refusal reason %d", w)
 	}
 	return []byte(whyNotText[w]), nil
 }
@@ -52,5 +52,5 @@ func (w *WhyNot) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return errtext.Errorf("search: a %d-byte text is no WhyNot", len(b))
+	return errtext.Errorf("a %d-byte text is no refusal reason", len(b))
 }

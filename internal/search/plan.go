@@ -130,11 +130,11 @@ func (e *Engine) picks(r *run, offers []*offer) []pick {
 
 // errInstanceGone is plan's answer for an instance the store no longer
 // holds, or one with no item left: the run acknowledges its row.
-var errInstanceGone = errtext.New("search: instance gone")
+var errInstanceGone = errtext.New("the instance is gone")
 
 // errUnplaced is plan's answer for an instance its items cannot place now
 // (run.unplaced): the run acknowledges its row.
-var errUnplaced = errtext.New("search: instance unplaced")
+var errUnplaced = errtext.New("the instance cannot be placed now")
 
 // plan reads the work row's instance and plans its run: errInstanceGone
 // when the instance is gone or has no item, errUnplaced when its items
@@ -144,7 +144,7 @@ var errUnplaced = errtext.New("search: instance unplaced")
 func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	inst, found, err := e.deps.Store.Instance(ctx, w.Inst)
 	if err != nil {
-		return nil, errtext.Errorf("search: read instance %d: %w", w.Inst, err)
+		return nil, errtext.Errorf("could not read instance %d: %w", w.Inst, err)
 	}
 	if !found || len(inst.Items) == 0 {
 		return nil, errInstanceGone
@@ -202,7 +202,7 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	}
 	ev, found, err := e.deps.Evidence.Evidence(ctx, r.inst.Source, r.root.Native)
 	if err != nil {
-		return errtext.Errorf("search: read the series evidence of instance %d: %w", r.inst.ID, err)
+		return errtext.Errorf("could not read the series evidence of instance %d: %w", r.inst.ID, err)
 	}
 	root := r.items[0].key.Root()
 	ser := episodematch.Series{Order: r.root.Order}
@@ -214,7 +214,7 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	for {
 		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
 		if err != nil {
-			return errtext.Errorf("search: read the items of instance %d's root: %w", r.inst.ID, err)
+			return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
 		}
 		for i := range rows {
 			at[rows[i].Key] = len(ser.Items)
@@ -275,7 +275,7 @@ func (e *Engine) unopened(inst *statedb.Instance, err error) error {
 	case errors.Is(err, mediawrite.ErrInvalidRef):
 		return nil
 	}
-	e.log.Warn("search: video cannot be opened", "instance", inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the video cannot be opened", "instance", inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	return nil
 }
 
@@ -285,10 +285,10 @@ func (e *Engine) probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 	if err == nil {
 		return p, nil
 	}
-	e.log.Warn("search: probe failed, planning with what is stored", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the probe failed, planning with what is stored", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	p, _, err = e.deps.Store.Embedded(ctx, inst)
 	if err != nil {
-		return statedb.VideoProbe{}, errtext.Errorf("search: read instance %d's probe: %w", inst, err)
+		return statedb.VideoProbe{}, errtext.Errorf("could not read instance %d's probe: %w", inst, err)
 	}
 	return p, nil
 }
@@ -298,7 +298,7 @@ func (e *Engine) probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediawrite.Inventory, error) {
 	inv, err := e.deps.Writer.List(ctx, inst, mediawrite.ListOptions{})
 	if err != nil {
-		return mediawrite.Inventory{}, errtext.Errorf("search: list instance %d: %w", inst, err)
+		return mediawrite.Inventory{}, errtext.Errorf("could not list the subtitle files of instance %d: %w", inst, err)
 	}
 	local := []statedb.LocalFile{}
 	for i := range inv.Files {
@@ -307,7 +307,7 @@ func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediaw
 		}
 	}
 	if err := e.deps.Store.PutExternal(ctx, inst, local); err != nil {
-		return mediawrite.Inventory{}, errtext.Errorf("search: store instance %d's local files: %w", inst, err)
+		return mediawrite.Inventory{}, errtext.Errorf("could not store instance %d's local files: %w", inst, err)
 	}
 	return inv, nil
 }
@@ -316,7 +316,7 @@ func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediaw
 func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 	h, err := videoHash(video)
 	if err != nil {
-		e.log.Warn("search: video not hashed", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Warn("the video is not hashed", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return h
 }
@@ -327,7 +327,7 @@ func (r *run) readItems(ctx context.Context, e *Engine) error {
 	for _, k := range r.inst.Items {
 		item, root, found, err := e.deps.Store.Item(ctx, k)
 		if err != nil {
-			return errtext.Errorf("search: read item %s: %w", errtext.Own(k.String()), err)
+			return errtext.Errorf("could not read item %s: %w", errtext.Own(k.String()), err)
 		}
 		if !found {
 			continue
@@ -348,7 +348,7 @@ func (r *run) readItems(ctx context.Context, e *Engine) error {
 func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory, probe statedb.VideoProbe) error {
 	records, err := e.deps.Store.Files(ctx, r.inst.ID)
 	if err != nil {
-		return errtext.Errorf("search: read instance %d's files: %w", r.inst.ID, err)
+		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
 	}
 	horizon := max(attemptMemory, time.Duration(e.cfg.UpgradeWindowDays)*24*time.Hour)
 	var cov coverage
@@ -356,7 +356,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 		it := &r.items[i]
 		rows, err := e.deps.Store.Coverage(ctx, it.key)
 		if err != nil {
-			return errtext.Errorf("search: read %s's coverage: %w", errtext.Own(it.key.String()), err)
+			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
 		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon); err != nil {

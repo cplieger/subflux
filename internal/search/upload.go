@@ -62,14 +62,14 @@ func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceI
 func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *UploadFile) error {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return errtext.Errorf("search: read instance %d: %w", inst, err)
+		return errtext.Errorf("could not read instance %d: %w", inst, err)
 	}
 	if !found || !slices.Contains(in.Items, f.Item) {
 		return ErrInstanceUnknown
 	}
 	rows, err := e.deps.Store.Coverage(ctx, f.Item)
 	if err != nil {
-		return errtext.Errorf("search: read %s's coverage: %w", errtext.Own(f.Item.String()), err)
+		return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(f.Item.String()), err)
 	}
 	targeted := false
 	for _, row := range rows {
@@ -90,7 +90,7 @@ func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *Upl
 // delivers it, and answers the job's end.
 func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *UploadFile) (end status.Outcome, cause string) {
 	if len(f.Bytes) == 0 || len(f.Bytes) > provider.MaxBody {
-		e.log.Info("search: upload refused", "instance", inst, "bytes", len(f.Bytes), "refusal", RefusalFormatUnsupported)
+		e.log.Info("the upload is refused", "instance", inst, "bytes", len(f.Bytes), "refusal", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
 	}
 	r, ok := e.downloadRun(ctx, inst)
@@ -116,7 +116,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
+		e.log.Info("the upload is refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

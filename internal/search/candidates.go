@@ -25,14 +25,14 @@ const manualSearchTimeout = 30 * time.Second
 var (
 	// ErrInstanceUnknown is an instance the store does not hold, or one
 	// with no item.
-	ErrInstanceUnknown = errtext.New("search: instance unknown")
+	ErrInstanceUnknown = errtext.New("the instance is unknown")
 	// ErrTargetUnconfigured is a tag none of the instance's items targets.
-	ErrTargetUnconfigured = errtext.New("search: target not configured for this item")
+	ErrTargetUnconfigured = errtext.New("the target is not configured for this item")
 	// ErrOrderUnavailable is an instance whose episode order cannot be
 	// placed now: its root is preserved, or its items name two roots after
 	// an id correction a scan has not finished. Its stored file may no
 	// longer be its key's until a scan places it.
-	ErrOrderUnavailable = errtext.New("search: the episode order of this item cannot be placed now")
+	ErrOrderUnavailable = errtext.New("the episode order of this item cannot be placed now")
 )
 
 // Results is Candidates' answer: the candidates in rank order and one
@@ -95,7 +95,7 @@ var answerText = [...]string{Answered: "answered", Paused: "paused", Disabled: "
 // MarshalText is the answer's wire spelling, refusing any other value.
 func (a Answer) MarshalText() ([]byte, error) {
 	if int(a) >= len(answerText) {
-		return nil, errtext.Errorf("search: no Answer %d", a)
+		return nil, errtext.Errorf("no provider answer %d", a)
 	}
 	return []byte(answerText[a]), nil
 }
@@ -108,7 +108,7 @@ func (a *Answer) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return errtext.Errorf("search: a %d-byte text is no Answer", len(b))
+	return errtext.Errorf("a %d-byte text is no provider answer", len(b))
 }
 
 // Candidates is a manual search of one configured target of inst: every
@@ -158,7 +158,7 @@ func (e *Engine) Candidates(ctx context.Context, owner int64, inst statedb.Insta
 func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target language.Tag) (*run, []language.Variant, error) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return nil, nil, errtext.Errorf("search: read instance %d: %w", inst, err)
+		return nil, nil, errtext.Errorf("could not read instance %d: %w", inst, err)
 	}
 	if !found || len(in.Items) == 0 {
 		return nil, nil, ErrInstanceUnknown
@@ -184,7 +184,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	probe, _, err := e.deps.Store.Embedded(ctx, inst)
 	if err != nil {
-		return nil, nil, errtext.Errorf("search: read instance %d's probe: %w", inst, err)
+		return nil, nil, errtext.Errorf("could not read instance %d's probe: %w", inst, err)
 	}
 	r.planQuery(probe)
 	if serr := r.readSeries(ctx, e); serr != nil {
@@ -192,7 +192,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	video, err := e.deps.Writer.OpenVideo(ctx, inst)
 	if err != nil {
-		e.log.Warn("search: video cannot be opened, searching without its hash", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Warn("the video cannot be opened, searching without its hash", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return r, variants, nil
 	}
 	defer func() { _ = video.Close() }()
@@ -207,7 +207,7 @@ func (e *Engine) variantsOf(ctx context.Context, r *run, target language.Tag) ([
 	for i := range r.items {
 		rows, err := e.deps.Store.Coverage(ctx, r.items[i].key)
 		if err != nil {
-			return nil, errtext.Errorf("search: read %s's coverage: %w", errtext.Own(r.items[i].key.String()), err)
+			return nil, errtext.Errorf("could not read %s's coverage: %w", errtext.Own(r.items[i].key.String()), err)
 		}
 		for _, row := range rows {
 			if row.Target == target && !slices.Contains(out, row.Variant) {

@@ -22,7 +22,7 @@ type Result struct {
 }
 
 // ErrScriptEnded is Align's answer once every scripted Result is spent.
-var ErrScriptEnded = errtext.New("searchtest: no scripted Align answer left")
+var ErrScriptEnded = errtext.New("the test aligner has no scripted answer left")
 
 // Aligner answers each Align call with the Result scripted for a member
 // its payload holds, else the next scripted Result in order, and records

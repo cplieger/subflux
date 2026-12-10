@@ -91,7 +91,7 @@ type bound struct {
 
 // errRegistry is every New refusal: a fault in the provider registry or in
 // a configuration no parser returned, never a user's value.
-var errRegistry = errtext.New("search: registry fault")
+var errRegistry = errtext.New("the provider registry has a fault")
 
 // New checks every entry's Summary, Credit and declarations and repeats
 // ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to

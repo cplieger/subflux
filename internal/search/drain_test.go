@@ -132,7 +132,7 @@ func deferredReplays(t *testing.T, restart func(*rig)) {
 		stop := r.drain(r.engine())
 		r.enqueue(statedb.Scan, inst)
 		synctest.Wait()
-		if n := r.atLevel(slog.LevelInfo, "search: run deferred"); n != 1 {
+		if n := r.atLevel(slog.LevelInfo, "the search run is deferred"); n != 1 {
 			t.Fatalf("%d deferrals logged, want 1", n)
 		}
 		if err := stop(); !errors.Is(err, context.Canceled) {
@@ -169,12 +169,12 @@ func TestDeferCapAcrossRestart(t *testing.T) {
 		stop = r.drain(r.engine())
 		time.Sleep(11*time.Hour + 50*time.Minute)
 		synctest.Wait()
-		if n := r.atLevel(slog.LevelInfo, "search: run given up, deferred since its first deferral"); n != 0 {
+		if n := r.atLevel(slog.LevelInfo, "the search run is given up, deferred since its first deferral"); n != 0 {
 			t.Fatalf("given up %d times before 24 hours", n)
 		}
 		time.Sleep(20 * time.Minute)
 		synctest.Wait()
-		if n := r.atLevel(slog.LevelInfo, "search: run given up, deferred since its first deferral"); n != 1 {
+		if n := r.atLevel(slog.LevelInfo, "the search run is given up, deferred since its first deferral"); n != 1 {
 			t.Errorf("given up %d times, want once at INFO", n)
 		}
 		if err := stop(); !errors.Is(err, context.Canceled) {
@@ -283,10 +283,10 @@ func TestRunStoreErrorBacksOff(t *testing.T) {
 			if restartAt > 0 {
 				engines = 2
 			}
-			if got := r.atLevel(slog.LevelError, "search: run failed"); got != engines {
+			if got := r.atLevel(slog.LevelError, "the search run failed"); got != engines {
 				t.Errorf("%d ERROR lines, want one per engine's streak", got)
 			}
-			if got, want := r.atLevel(slog.LevelWarn, "search: run failed again"), len(runs)-engines; got != want {
+			if got, want := r.atLevel(slog.LevelWarn, "the search run failed again"), len(runs)-engines; got != want {
 				t.Errorf("%d WARN lines, want %d", got, want)
 			}
 			time.Sleep(2 * time.Minute)
@@ -330,7 +330,7 @@ func (s *scriptedRuns) count() int {
 }
 
 func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
-	const acked = "search: work acknowledged, its instance's stored record does not decode"
+	const acked = "the work is acknowledged; its instance's stored record does not decode"
 	corrupt := fmt.Errorf("%w: instance record", statedb.ErrCorrupt)
 	t.Run("at the third", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
@@ -684,7 +684,7 @@ func TestNextWorkErrorBacksOff(t *testing.T) {
 		}
 		time.Sleep(3 * time.Minute)
 		synctest.Wait()
-		if n := r.atLevel(slog.LevelWarn, "search: reading the work queue failed"); n != 1 {
+		if n := r.atLevel(slog.LevelWarn, "reading the work queue failed"); n != 1 {
 			t.Errorf("%d WARN lines, want one for the streak", n)
 		}
 		if subs := r.subtitles(inst); len(subs) != 1 {
@@ -726,7 +726,7 @@ func TestDrainClosesAdapters(t *testing.T) {
 // providers it holds, a slow adapter beside a hanging one still closes in
 // time, and each overrun is logged.
 func TestDrainClosesUnderOneDeadline(t *testing.T) {
-	const overran = "search: a provider's goroutines outlived its close"
+	const overran = "a provider's goroutines outlived its close"
 	hang := func(ctx context.Context) error {
 		<-ctx.Done()
 		return ctx.Err()
