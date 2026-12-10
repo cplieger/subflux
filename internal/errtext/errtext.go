@@ -118,7 +118,9 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 }
 
 // Line is err as one line of at most 256 bytes: for a join that is no
-// Sentence, its parts' lines separated by "; "; else the Said of the first
+// Sentence, the words of a Wrap above it that name it whole, unless a
+// Sentence or a Wrap sits inside it, else its parts' lines separated by
+// "; "; else the Said of the first
 // Sentence in its chain, else the words a Wrap in its chain gives it, else
 // words for the first typed fact it holds (a context end, an ssrf refusal,
 // an os operation and errno, a JSON decode, a redirect's unparsable
@@ -206,7 +208,10 @@ func nearest(err error, words func(error) (Said, bool)) func(error) (Said, bool)
 	return words
 }
 
-// joinFacts is the lines of a join's parts, for a join that is no Sentence.
+// joinFacts is the line of a join that is no Sentence. A library's join
+// (bolttable's "%w: %w" of ErrCommit and an errno) is one error its words
+// read whole; subflux's own words inside it make it a composite, whose parts
+// each speak.
 func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
 	j, ok := err.(interface{ Unwrap() []error })
 	if !ok {
@@ -215,6 +220,11 @@ func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
 	if _, own := err.(Sentence); own {
 		return "", false
 	}
+	if words != nil && !holdsOwnWords(err) {
+		if said, ok := words(err); ok {
+			return said.String(), true
+		}
+	}
 	parts := make([]string, 0, len(j.Unwrap()))
 	for _, e := range j.Unwrap() {
 		if e != nil {
@@ -222,6 +232,12 @@ func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
 		}
 	}
 	return strings.Join(parts, "; "), true
+}
+
+func holdsOwnWords(err error) bool {
+	_, said := errors.AsType[Sentence](err)
+	_, wrapped := errors.AsType[*library](err)
+	return said || wrapped
 }
 
 func contextFacts(err error) (string, bool) {
@@ -248,10 +264,17 @@ func ssrfFacts(err error) (string, bool) {
 }
 
 func transportFacts(err error) (string, bool) {
+	said, ok := Transport(err)
+	return said.s, ok
+}
+
+// Transport is the words for the httpclient transport cause err's chain
+// holds, for a Wrap's words that name a library's error and its cause.
+func Transport(err error) (Said, bool) {
 	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
-		return transportWords(c), true
+		return Said{s: transportWords(c)}, true
 	}
-	return "", false
+	return Said{}, false
 }
 
 // endFacts is an end of input: before transportFacts, whose CauseOf reads a

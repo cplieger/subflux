@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/arrapi/v4/sonarr"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 	"go.yaml.in/yaml/v4"
@@ -47,21 +48,21 @@ func TestClassify(t *testing.T) {
 	}
 	t.Run("the hop cap names the loop", func(t *testing.T) {
 		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api/v5/series", Origin: "http://sonarr:8989", Followed: 5, Reason: arrapi.RedirectTooMany})
-		if got.Cause != mediasource.Protocol || !strings.Contains(got.Err.Error(), "redirect loop") {
+		if got.Cause != mediasource.Protocol || !strings.Contains(errtext.Line(got.Err), "redirect loop") {
 			t.Errorf("hop cap: %v %q, want protocol naming the loop", got.Cause, got.Err)
 		}
 	})
 	t.Run("an origin that is not a bare origin is not named", func(t *testing.T) {
 		for _, origin := range []string{"http://u:MARKER@h", "http://h/MARKER", "http://h?MARKER"} {
 			got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: origin, Reason: arrapi.RedirectOtherOrigin})
-			if text := got.Err.Error(); strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
+			if text := errtext.Line(got.Err); strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
 				t.Errorf("origin %q: %q, want the fix and no origin", origin, text)
 			}
 		}
 	})
 	t.Run("an upgrade to https names the fix, not the URL", func(t *testing.T) {
 		got := arr.Classify(&arrapi.RedirectRefusedError{Path: "/api", Origin: "https://MARKER", URL: "https://MARKER/sonarr", Reason: arrapi.RedirectHTTPSUpgrade})
-		if text := got.Err.Error(); got.Cause != mediasource.Protocol || strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
+		if text := errtext.Line(got.Err); got.Cause != mediasource.Protocol || strings.Contains(text, "MARKER") || !strings.Contains(text, "set url") {
 			t.Errorf("https upgrade: %v %q, want protocol naming the fix and no URL", got.Cause, text)
 		}
 	})
@@ -81,7 +82,7 @@ func TestClassifyRefusedRedirect(t *testing.T) {
 			u.on("/api/v5/series", redirectTo(tc.location))
 			_, err := sonarrClient(t, u.srv.URL).Series(t.Context())
 			got := classified(t, err)
-			text := got.Err.Error()
+			text := errtext.Line(got.Err)
 			if got.Cause != mediasource.Protocol || !strings.Contains(text, tc.want) || strings.Contains(text, "other.invalid") || strings.Contains(text, "MARKER") {
 				t.Errorf("a redirect to %s: %v %q, want protocol naming %q and no address", tc.location, got.Cause, text, tc.want)
 			}
@@ -115,7 +116,7 @@ func TestClassifyServerChangedBeforeCode(t *testing.T) {
 
 func TestClassifyUnsupportedAPI(t *testing.T) {
 	notAPI := &arrapi.UnsupportedAPIError{Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status"}
-	if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(got.Err.Error(), "check its base path") {
+	if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(errtext.Line(got.Err), "check its base path") {
 		t.Errorf("not the API: %v %q, want not_found naming the base path", got.Cause, got.Err)
 	}
 	for r, want := range map[arrapi.UnsupportedReason]string{
@@ -126,7 +127,7 @@ func TestClassifyUnsupportedAPI(t *testing.T) {
 		arrapi.ReasonNoVersionHeader:    "the answer carries no X-Application-Version: let the header through the reverse proxy",
 	} {
 		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "MARKER", Version: "MARKER", Current: "MARKER"}
-		if got := arr.Classify(err); got.Cause != mediasource.Protocol || got.Err.Error() != want {
+		if got := arr.Classify(err); got.Cause != mediasource.Protocol || errtext.Line(got.Err) != want {
 			t.Errorf("reason %d: %v %q, want protocol with %q", r, got.Cause, got.Err, want)
 		}
 	}

@@ -40,7 +40,7 @@ func (p *relyingParties) get(c Config) *webauthn.RelyingParty {
 	}
 	rp, err := newRelyingParty(rpConfig(cfg.rpID, cfg.origins))
 	if err != nil {
-		p.logger.Error("accounts: the passkey relying party did not build; passkeys are off", "setting", SectionKey+"."+keyPasskeyOrigins, "error", errtext.Line(accessError{err}))
+		p.logger.Error("accounts: the passkey relying party did not build; passkeys are off", "setting", SectionKey+"."+keyPasskeyOrigins, "error", errtext.Line(accessError(err)))
 		rp = nil
 	}
 	p.rp, p.key, p.built = rp, key, true

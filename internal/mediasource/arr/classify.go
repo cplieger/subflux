@@ -31,7 +31,7 @@ func Classify(err error) *mediasource.SourceError {
 	)
 	switch {
 	case errors.Is(err, arrapi.ErrCommandOutcomeUnknown):
-		return sourceError(mediasource.Unreachable, errtext.Errorf("%w: %w", mediasource.ErrRescanOutcomeUnknown, arrError{err}))
+		return sourceError(mediasource.Unreachable, errtext.Errorf("%w: %w", mediasource.ErrRescanOutcomeUnknown, arrError(err)))
 	case errors.As(err, &changed):
 		return sourceError(mediasource.Unreachable, err)
 	case errors.As(err, &unsupported) && unsupported.Reason == arrapi.ReasonNotAPI && damaged(unsupported.Err):
@@ -67,7 +67,7 @@ func damaged(err error) bool {
 }
 
 func sourceError(c mediasource.Cause, err error) *mediasource.SourceError {
-	return &mediasource.SourceError{Cause: c, Err: arrError{err}}
+	return &mediasource.SourceError{Cause: c, Err: arrError(err)}
 }
 
 // statusCause partitions every status code: 401 and 403 the credential,

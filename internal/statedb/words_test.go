@@ -22,7 +22,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 	t.Run("a write", func(t *testing.T) {
 		s := faultyStore(t, syscall.ENOSPC)
 		err := s.write(markFailing(t.Context()), "put cursor", s.db.update, putCursor(s, "a"))
-		if got, want := errtext.Line(err), "the store write did not commit; no space left on device"; got != want {
+		if got, want := errtext.Line(err), "the store write did not commit: no space left on device"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 		if got, want := errtext.Line(fmt.Errorf("MARKER: %w", err)), "the store write did not commit: no space left on device"; got != want {
@@ -44,7 +44,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := s.CredentialDisable(t.Context(), "MARKER")
-		if got, want := errtext.Line(err), "statedb: credential disable: the store is closed; *errors.errorString"; got != want {
+		if got, want := errtext.Line(err), "statedb: credential disable: the store is closed"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 	})

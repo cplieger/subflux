@@ -2,37 +2,17 @@ package arr
 
 import (
 	"errors"
-	"strconv"
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// arrError is an arrapi error as an errtext.Sentence: its text is the
-// typed facts of err's chain, never the text arrapi or the server put in
-// it, since errtext.Line cannot read arrapi's types.
-type arrError struct{ err error }
+// arrError is err with arrWords, since errtext.Line cannot read arrapi's
+// types and arrapi's text can quote the server's.
+func arrError(err error) error { return errtext.Wrap(err, arrWords) }
 
-func (e arrError) Error() string { return e.Said().String() }
-func (e arrError) Unwrap() error { return e.err }
-
-// Said is words, built of this file's fixed words, numbers and errtext lines.
-func (e arrError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(words(e.err))) }
-
-// words is the first own Sentence in err's chain, else its first arrapi
-// fact, else errtext.Line.
-func words(err error) string {
-	if s, ok := errors.AsType[errtext.Sentence](err); ok {
-		return s.Said().String()
-	}
-	if line, ok := arrFacts(err); ok {
-		return line
-	}
-	return errtext.Line(err)
-}
-
-// arrFacts is words for the first arrapi fact in err's chain.
-func arrFacts(err error) (string, bool) {
+// arrWords is the words for the first arrapi fact in err's chain.
+func arrWords(err error) (errtext.Said, bool) {
 	if e, ok := errors.AsType[*arrapi.CheckError](err); ok {
 		return withCause(checkWords(e.Reason), e.Err), true
 	}
@@ -44,35 +24,35 @@ func arrFacts(err error) (string, bool) {
 		return withCause("grab refused ("+grabWords(e.Reason)+")", inner), true
 	}
 	if _, ok := errors.AsType[*arrapi.ServerChangedError](err); ok {
-		return "the server behind the URL changed", true
+		return errtext.Say("the server behind the URL changed"), true
 	}
 	if e, ok := errors.AsType[*arrapi.UnsupportedAPIError](err); ok {
-		return unsupportedWords(e), true
+		return errtext.Say("%s", errtext.Own(unsupportedWords(e))), true
 	}
 	if e, ok := errors.AsType[*arrapi.StatusError](err); ok {
-		return "HTTP " + strconv.Itoa(e.Code), true
+		return errtext.Say("HTTP %d", e.Code), true
 	}
 	if e, ok := errors.AsType[*arrapi.ResponseTooLargeError](err); ok {
-		return errtext.TooLarge(e.Limit), true
+		return errtext.Say("%s", errtext.Own(errtext.TooLarge(e.Limit))), true
 	}
 	if e, ok := errors.AsType[*arrapi.DecodeError](err); ok {
 		return withCause("the answer does not decode", e.Err), true
 	}
 	switch {
 	case errors.Is(err, arrapi.ErrCommandOutcomeUnknown):
-		return "the command's outcome is unknown", true
+		return errtext.Say("the command's outcome is unknown"), true
 	case errors.Is(err, arrapi.ErrCommandNotSent):
-		return "the command was not sent", true
+		return errtext.Say("the command was not sent"), true
 	}
-	return "", false
+	return errtext.Said{}, false
 }
 
-// withCause is lead, then cause's words when there is one.
-func withCause(lead string, cause error) string {
+// withCause is lead, then cause's line in arr's words when there is a cause.
+func withCause(lead string, cause error) errtext.Said {
 	if cause == nil {
-		return lead
+		return errtext.Say("%s", errtext.Own(lead))
 	}
-	return lead + ": " + words(cause)
+	return errtext.Say("%s: %w", errtext.Own(lead), arrError(cause))
 }
 
 func checkWords(r arrapi.CheckReason) string {

@@ -40,8 +40,8 @@ func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			se := arr.Classify(c.err)
-			if got := se.Err.Error(); got != c.want {
-				t.Errorf("Classify(...).Err = %q, want %q", got, c.want)
+			if got := errtext.Line(se.Err); got != c.want {
+				t.Errorf("Line(Classify(...).Err) = %q, want %q", got, c.want)
 			}
 			if got := errtext.Line(se); strings.Contains(got, "MARKER") {
 				t.Errorf("Line = %q holds a server's or library's text", got)
@@ -50,5 +50,15 @@ func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
 				t.Errorf("Classify(...) does not wrap %v", c.err)
 			}
 		})
+	}
+}
+
+// TestClassifiedErrorIsTheError pins that arr's words come from errtext.Wrap:
+// the classified error keeps arrapi's error and is no Sentence of arr's own.
+func TestClassifiedErrorIsTheError(t *testing.T) {
+	status := &arrapi.StatusError{Code: 500, Message: "MARKER"}
+	se := arr.Classify(status)
+	if _, ok := errors.AsType[errtext.Sentence](se.Err); ok || se.Err.Error() != status.Error() || !errors.Is(se.Err, status) {
+		t.Errorf("Classify(...).Err = %q, want a Wrap of the status error", se.Err)
 	}
 }
