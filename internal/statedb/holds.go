@@ -179,8 +179,11 @@ func (o *observation) takeHeldFile(id InstanceID) error {
 	}
 	for _, k := range keys {
 		h, found, err := o.s.t.holds.Get(o.r, k)
-		if err != nil || !found {
+		if err != nil {
 			return err
+		}
+		if !found {
+			continue
 		}
 		h.Inst = 0
 		if err := o.s.t.holds.Put(o.tx, k, &h); err != nil {
