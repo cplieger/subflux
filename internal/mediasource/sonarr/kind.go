@@ -59,5 +59,5 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	if err != nil {
 		return nil, errClient
 	}
-	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP), log: log, v: v}, nil
+	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP, deps.Proxy), log: log, v: v}, nil
 }
