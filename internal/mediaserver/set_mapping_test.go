@@ -86,6 +86,12 @@ func TestPingServerReport(t *testing.T) {
 			text: "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked.",
 		},
 		{
+			name: "configured, no roots", libs: []string{"/data/movies"},
+			maps:      []mediasource.PathMapping{{From: "/data/movies", To: "/m/movies"}},
+			text:      "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked.",
+			refreshed: map[string]string{"/m/movies/F/F.mkv": "/data/movies/F/F.mkv"},
+		},
+		{
 			name: "configured", roots: []string{"/m/movies", "/m/other"}, libs: []string{"/data/movies"},
 			maps:      []mediasource.PathMapping{{From: "/data/movies", To: "/m/movies"}},
 			text:      "Connected. subflux's /m/movies is plex's /data/movies. These folders match no library on plex: /m/other. Set path_mappings if the server holds them.",
@@ -128,15 +134,22 @@ func TestPingServerReport(t *testing.T) {
 			}
 		})
 	}
-	t.Run("roots not answered", func(t *testing.T) {
-		e := newEnv(t)
-		e.roots.set([]string{"/m/movies"}, "radarr")
-		rep, err := pingServer(t, e, &fake{}, cfg("plex", "http://a"))
-		want := "Connected. subflux doesn't know all its own folders yet (radarr hasn't answered), so the mapping isn't checked."
-		if err != nil || rep.Known || rep.Text() != want {
-			t.Errorf("PingServer = %q %v known %v, want %q", rep.Text(), err, rep.Known, want)
-		}
-	})
+	for name, maps := range map[string][]mediasource.PathMapping{
+		"roots not answered":             nil,
+		"configured, roots not answered": {{From: "/data/movies", To: "/m/movies"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.roots.set([]string{"/m/movies"}, "radarr")
+			f := &fake{}
+			f.setLibs("/data/movies")
+			rep, err := pingServer(t, e, f, cfg("plex", "http://a", maps...))
+			want := "Connected. subflux doesn't know all its own folders yet (radarr hasn't answered), so the mapping isn't checked."
+			if err != nil || rep.Known || rep.Text() != want {
+				t.Errorf("PingServer = %q %v known %v, want %q", rep.Text(), err, rep.Known, want)
+			}
+		})
+	}
 	t.Run("failed read", func(t *testing.T) {
 		f := &fake{}
 		f.setLibs(`D:\Media`)

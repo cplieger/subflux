@@ -509,7 +509,7 @@ func (s *Set) applyConn(c *call, kind connKind, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	srv := c.srv
-	if c.seq <= srv.conn.seq || srv.conn.kind == connSetup || kind == connRead && srv.conn.kind == connUncertain {
+	if c.seq <= srv.conn.seq || kind == connRead && srv.conn.kind == connUncertain {
 		return
 	}
 	switch kind {
@@ -606,7 +606,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	}
 	rep := res.report(cfg.ID)
 	switch {
-	case !res.decided():
+	case !rep.Known:
 	case len(res.ambiguous) > 0:
 		a := res.ambiguous[0]
 		local := a.units
