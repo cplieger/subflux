@@ -657,22 +657,31 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 // holdingSecret counts the folders holding one of the entry's Secret
 // values, which must never reach a root, an alert or a metric label.
 func (src *source) holdingSecret(folders []string) int {
+	secrets := src.secrets()
 	n := 0
 	for _, f := range folders {
-		for _, field := range src.schema.Fields {
-			if field.Kind != formschema.Secret {
-				continue
-			}
-			if _, ok := src.cfg.Values[field.Key]; !ok {
-				continue
-			}
-			if v := src.cfg.Values.Secret(field.Key); v != "" && strings.Contains(f, v) {
-				n++
-				break
-			}
+		if slices.ContainsFunc(secrets, func(v string) bool { return strings.Contains(f, v) }) {
+			n++
 		}
 	}
 	return n
+}
+
+// secrets answers the entry's non-empty Secret values.
+func (src *source) secrets() []string {
+	var out []string
+	for _, field := range src.schema.Fields {
+		if field.Kind != formschema.Secret {
+			continue
+		}
+		if _, ok := src.cfg.Values[field.Key]; !ok {
+			continue
+		}
+		if v := src.cfg.Values.Secret(field.Key); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // holdsState reports whether folder is the state directory or a parent

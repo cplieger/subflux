@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -67,15 +69,19 @@ func TestWatchPassesCheckedHints(t *testing.T) {
 	}
 }
 
-// A hint the Set cannot vouch for ends the stream as Protocol: the
-// adapter's context ends at once and neither it nor any later hint is
-// passed on.
+// streamKey is the entry's credential in the Watch tests, all digits so an
+// id may echo it.
+const streamKey = "12345678"
+
+// A hint the Set cannot vouch for ends the stream as Protocol, its text
+// naming no root id: the adapter's context ends at once and neither it nor
+// any later hint is passed on.
 func TestWatchRefusesBadHint(t *testing.T) {
 	bad := mediasource.NativeRef{ID: "not an id", Kind: media.Episode}
 	ep := series("1")
 	for name, c := range map[string]mediasource.Hint{
 		"an id outside the rule":         {Root: &bad},
-		"a kind the source cannot serve": {Root: new(movie("2"))},
+		"a kind the source cannot serve": {Root: new(movie(streamKey))},
 		"a root and a gap":               {Root: &ep, Gap: true},
 		"neither a root nor a gap":       {},
 	} {
@@ -91,12 +97,15 @@ func TestWatchRefusesBadHint(t *testing.T) {
 				<-ctx.Done()
 				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 			}
-			set, _ := oneSet(t, s, mediasource.Config{})
+			set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+streamKey+"'")})
 			var h heard
 			err := h.watch(t.Context(), set)
 			se, ok := errors.AsType[*mediasource.SourceError](err)
 			if !ok || se.Cause != mediasource.Protocol || se.Op != "Watch" || se.Source != "src" {
 				t.Fatalf("Watch = %v, want the source's Protocol answer to Watch", err)
+			}
+			if line := errtext.Line(err); strings.Contains(line, streamKey) {
+				t.Errorf("the refusal reads %q, naming the hint's id", line)
 			}
 			if !cut.Load() {
 				t.Error("the adapter's context did not end at the refused hint")
@@ -168,6 +177,38 @@ func TestWatchEnds(t *testing.T) {
 				t.Errorf("Watch = %v after the caller cancelled, want context.Canceled", err)
 			}
 		})
+	})
+	t.Run("the adapter calls back after the caller cancels", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := &script{caps: allCaps, watch: func(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
+				<-ctx.Done()
+				ready()
+				emit(mediasource.Hint{Gap: true})
+				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+			}}
+			set, _ := oneSet(t, s, mediasource.Config{})
+			ctx, cancel := context.WithCancel(t.Context())
+			var h heard
+			done := make(chan error, 1)
+			go func() { done <- h.watch(ctx, set) }()
+			synctest.Wait()
+			cancel()
+			<-done
+			if h.ready != 0 || len(h.hints) != 0 {
+				t.Errorf("after the caller cancelled it heard ready %d times and %d hints, want nothing", h.ready, len(h.hints))
+			}
+		})
+	})
+	t.Run("the source's error echoes the credential", func(t *testing.T) {
+		s := &script{caps: allCaps, watch: func(context.Context, func(), func(mediasource.Hint)) error {
+			return &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("frame for root %s refused", errtext.Numeric(streamKey))}
+		}}
+		set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+streamKey+"'")})
+		err := set.Watch(t.Context(), "src", func() {}, func(mediasource.Hint) {})
+		line := errtext.Line(err)
+		if se, ok := errors.AsType[*mediasource.SourceError](err); !ok || se.Cause != mediasource.Protocol || strings.Contains(line, streamKey) || !strings.Contains(line, "[redacted]") {
+			t.Errorf("Watch = %q, want the source's Protocol answer with the credential redacted", line)
+		}
 	})
 	t.Run("the source refuses", func(t *testing.T) {
 		s := &script{caps: allCaps, watch: func(context.Context, func(), func(mediasource.Hint)) error {
