@@ -373,7 +373,7 @@ func TestMovieKeysByItsRootScheme(t *testing.T) {
 	}
 }
 
-// TestNoVideoReportKeepsOwnerlessInstance pins rule 2's exception for a
+// TestNoVideoReportKeepsOwnerlessInstance pins noVideo's exception for a
 // record naming an instance: a returning source's no-video report of a key
 // its removal left on an ownerless instance, under the same native ids,
 // leaves the record on that instance, which its video report then claims.

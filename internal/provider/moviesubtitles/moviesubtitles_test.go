@@ -133,8 +133,8 @@ var inceptionEnglish = []string{
 	"61527", "61314", "61315", "61451", "61452", "61525", "61526", "61528",
 }
 
-// TestMovieSubtitlesSearch: the recorded searches and film pages
-// (testdata/README.md) are read as design 5.7 says.
+// TestMovieSubtitlesSearch runs the provider's search over the recorded
+// searches and film pages (testdata/README.md).
 func TestMovieSubtitlesSearch(t *testing.T) {
 	t.Run("skips", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

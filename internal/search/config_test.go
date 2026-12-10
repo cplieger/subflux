@@ -23,7 +23,7 @@ func TestSchemaFlatKeys(t *testing.T) {
 }
 
 func TestParseConfig(t *testing.T) {
-	t.Run("an absent section is design 8's defaults", func(t *testing.T) {
+	t.Run("an absent section takes the defaults", func(t *testing.T) {
 		got := defaults(t)
 		if got.MinFit != rank.Other || got.UpgradeWindowDays != 7 || got.ScanDelay != 5*time.Second || got.TargetMinFit != nil {
 			t.Errorf("defaults %+v, want other, 7 days, 5 s and no per-target fit", got)

@@ -352,9 +352,9 @@ func (o *observation) currentSighting(ref itemRef) (sightingRow, bool, error) {
 	return sightingRow{}, false, o.retireSighting(ref, &old, true)
 }
 
-// claim applies rules 2 to 5 to an identified sighting, then ends a hold
-// of k its claim replaced; keyed is false when the sighting is stored with
-// no key.
+// claim records an identified sighting through noVideo or attachOrOverlap,
+// then ends a hold of k its claim replaced; keyed is false when the
+// sighting is stored with no key.
 func (o *observation) claim(ref itemRef, k media.Key, p string) (keyed bool, err error) {
 	if p == "" {
 		err = o.noVideo(ref, k)
@@ -508,17 +508,18 @@ func (o *observation) stillReported(id InstanceID, inst *instanceRow) (bool, err
 	return false, nil
 }
 
-// noVideo is rule 2: the sighting provides k's item record unless the
-// record names another source's sighting, an instance, or another sighting
-// of this source stamped in the open pass.
+// noVideo claims k for a sighting reported with no video: the sighting
+// provides k's item record unless the record names another source's
+// sighting, an instance, or another sighting of this source stamped in the
+// open pass.
 func (o *observation) noVideo(ref itemRef, k media.Key) error {
 	rec, found, err := o.s.t.items.Get(o.r, k)
 	if err != nil {
 		return err
 	}
 	if found && rec.Inst != 0 {
-		// Rule 2 never moves a record off an instance, an ownerless one
-		// whose record names this sighting's ref included.
+		// A no-video sighting never moves a record off an instance, an
+		// ownerless one whose record names this sighting's ref included.
 		return nil
 	}
 	if found && !rec.Held && !rec.names(ref) {
@@ -540,9 +541,10 @@ func (o *observation) heldElsewhere(rec *itemRow) (bool, error) {
 	return found && st.Pass == o.pass, err
 }
 
-// attachOrOverlap is rules 3 to 5 for a key reported at video path p. keyed
-// is false when the sighting is stored with no key: a second path for a key
-// this source already attached in the open pass.
+// attachOrOverlap attaches a key reported at video path p, or records its
+// overlap with another live source. keyed is false when the sighting is
+// stored with no key: a second path for a key this source already attached
+// in the open pass.
 func (o *observation) attachOrOverlap(ref itemRef, k media.Key, p string) (keyed bool, err error) {
 	at, inst, atPath, err := o.fileAt(ref, k, p)
 	if err != nil {
@@ -601,9 +603,9 @@ func (o *observation) attachKey(ref itemRef, k media.Key, p string, at InstanceI
 	return o.s.t.items.Put(o.tx, k, new(recordOf(ref, id)))
 }
 
-// overlapOwner is rules 3 and 4: the live source other than this one that
-// owns the instance at the path, else the instance holding the key
-// elsewhere; "" when neither.
+// overlapOwner is the live source other than this one that owns the
+// instance at the path, else the instance holding the key elsewhere; ""
+// when neither.
 func (o *observation) overlapOwner(inst *instanceRow, atPath bool, rec *itemRow, elsewhere bool) (owner media.SourceID, byKey bool, err error) {
 	if atPath && inst.Owner != "" && inst.Owner != o.src {
 		return inst.Owner, false, nil
@@ -644,7 +646,7 @@ func (o *observation) instanceAt(p string) (InstanceID, instanceRow, bool, error
 	return id, inst, found, err
 }
 
-// attach is rule 5: k joins the instance at p, which this source owns, is
+// attach joins k to the instance at p, which this source owns, is
 // claimed from no owner, or is created. A claimed ownerless instance keeps
 // only the keys this write attaches at p; one orphaned past expireAfter
 // expires first. A pinned instance is neither claimed nor given a key.
@@ -728,8 +730,8 @@ func (o *observation) expire(id InstanceID) error {
 	return nil
 }
 
-// overlap is rules 3 and 4: the sighting attaches nothing and names the
-// live source owning its path or key.
+// overlap records that the sighting attaches nothing and names the live
+// source owning its path or key.
 func (o *observation) overlap(ref itemRef, owner media.SourceID, k media.Key, byKey bool) error {
 	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, Key: rowKey{k: k}, ByKey: byKey})
 }

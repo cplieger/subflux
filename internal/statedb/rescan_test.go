@@ -651,10 +651,10 @@ func (st *rescanState) checkParents(t *testing.T, step string) {
 	}
 }
 
-// checkCoverage recomputes every owned item's coverage from design section
-// 6 alone and compares it with the stored row, refusals aside, requires
-// every lock of an owned item to be on a configured pair, and answers the
-// recomputed pairs by key.
+// checkCoverage recomputes every owned item's coverage from its sighting's
+// languages, its evidence and the language policy alone and compares it
+// with the stored row, refusals aside, requires every lock of an owned item
+// to be on a configured pair, and answers the recomputed pairs by key.
 func (r *rescan) checkCoverage(step string, st *rescanState) map[media.Key][]coveragePair {
 	wants := map[media.Key][]coveragePair{}
 	policy := r.act.Languages

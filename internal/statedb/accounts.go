@@ -13,7 +13,9 @@ import (
 
 // AccountStore is v7's account.Store over the store's auth namespace. Every
 // single-call write and every Update runs through db.Batch, so concurrent
-// sign-ins share one commit; reads run in one View.
+// sign-ins share one commit; reads run in one View. A rule number in this
+// package's comments is one of account.Store's numbered rules, listed in
+// the account package documentation.
 type AccountStore struct{ s *Store }
 
 // Accounts returns the account store over s's auth namespace.
