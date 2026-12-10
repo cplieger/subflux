@@ -101,7 +101,17 @@ var textKeys = keyCodec[string]{
 var jobKeys = keyCodec[status.JobID]{
 	version: 1,
 	put:     func(dst []byte, id status.JobID) []byte { return appendText(dst, string(id)) },
-	parse:   func(r *keyReader) status.JobID { return status.JobID(r.text("job id")) },
+	parse:   (*keyReader).jobID,
+}
+
+// jobID refuses a stored id status.JobID would not unmarshal, since the
+// words of a read naming one carry it.
+func (r *keyReader) jobID() status.JobID {
+	var id status.JobID
+	if text := r.text("job id"); r.err == nil && id.UnmarshalText([]byte(text)) != nil {
+		r.fail("job id")
+	}
+	return id
 }
 
 // rootRef names one root of one source: the roots and root_evidence key.

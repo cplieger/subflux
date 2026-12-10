@@ -131,9 +131,12 @@ func TestKeyCodecsRoundTrip(t *testing.T) {
 		}
 	})
 	t.Run("job", func(t *testing.T) {
-		want := status.JobID("j-1")
+		want := status.JobID("0123456789abcdef0123456789abcdef")
 		if got, err := jobKeys.ParseKey(jobKeys.AppendKey(nil, want)); err != nil || got != want {
 			t.Errorf("round trip = %q, %v; want %q", got, err, want)
+		}
+		if got, err := jobKeys.ParseKey(jobKeys.AppendKey(nil, "j-1")); !errors.Is(err, ErrCorrupt) || got != "" {
+			t.Errorf("parse of a malformed id = %q, %v; want ErrCorrupt", got, err)
 		}
 	})
 	t.Run("session", func(t *testing.T) {
