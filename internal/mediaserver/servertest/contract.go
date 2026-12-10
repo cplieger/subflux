@@ -1,7 +1,6 @@
 package servertest
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,109 +20,117 @@ import (
 // Harness adapts one server kind to the suite.
 type Harness interface {
 	Kind() mediaserver.AdapterKind
-	// Serve starts a fake server holding lib for the test's lifetime, its
-	// libraries at /srv/media/movies and /srv/media/tv, and returns an entry
-	// pointing at it, its Values decoded by Kind's Schema as ParseConfigs
-	// would.
-	Serve(t testing.TB, lib *Library) mediaserver.Config
-	// ItemKey is the n-th item key, n from 1, in the server's key scheme.
-	ItemKey(n int) string
-	// Refreshed lists the keys of the items the server was asked to
-	// refresh so far, in request order.
-	Refreshed() []string
+	// Serve starts a fake server answering c from the kind's recorded
+	// answers for the test's lifetime, failing the test on a request no
+	// recording answers, and returns an entry pointing at it, its Values
+	// decoded by Kind's Schema as ParseConfigs would, and what it holds.
+	Serve(t testing.TB, c Case) (mediaserver.Config, *Library)
+	// Refreshed lists the refresh requests the server got so far, in
+	// request order, each as the server paths it names: the files of the
+	// item it asks for, or the path it reports.
+	Refreshed() [][]string
 }
 
-const (
-	contractID = "contract"
-	serverRoot = "/srv/media"
-	localRoot  = "/data/media"
-	showDir    = "/tv/Show (2001)/Season 01/"
-	movieDir   = "/movies/Film (2001)/"
-)
+const contractID = "contract"
 
-// Contract runs the suite through a Set over h's kind, the entry mapping
-// /data/media locally to /srv/media on the server: two episodes of one show
-// in their own files, each refreshed and labelled alone; two episodes in one
-// file, refreshed together and labelled with that file's sidecars once; two
-// versions of one movie, each file refreshing the movie and labelled with
-// its own sidecars only; and a path no item holds, refreshing nothing and
-// answering not held.
+// cases are the suite's cases: how many videos each holds, whether its two
+// videos' labels must differ, and whether a refresh of one may name the
+// other's file.
+var cases = []struct {
+	name           Case
+	videos         int
+	distinct, part bool
+}{
+	{name: Episodes, videos: 2, part: true},
+	{name: OneFile, videos: 1},
+	{name: Versions, videos: 2, distinct: true},
+	{name: Miss, videos: 1},
+	{name: Pair, videos: 2, distinct: true, part: true},
+	{name: Owners, videos: 2},
+}
+
+// Contract runs each case through a Set over h's kind that derives the
+// mapping from the case's roots and the server's folders. A held video is
+// refreshed by requests that each name its server path, and never the
+// other video's where the two are apart, then labelled with exactly its
+// recorded labels; a missed video answers as its kind declares. Two
+// episodes in one file are labelled once, each version and each copy of
+// the pair with its own file's labels, and two libraries over one folder
+// or a library nested in another's folder are no ambiguity.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
-	show := h.ItemKey(1)
-	ep1, ep2, ep3, ep4, movie := h.ItemKey(2), h.ItemKey(3), h.ItemKey(4), h.ItemKey(5), h.ItemKey(6)
-	server := func(dir, name string) string { return serverRoot + dir + name }
-	lib := &Library{
-		Items: []Item{
-			{Key: ep1, Show: show, Files: []string{server(showDir, "S01E01.mkv")}},
-			{Key: ep2, Show: show, Files: []string{server(showDir, "S01E02.mkv")}},
-			{Key: ep3, Show: show, Files: []string{server(showDir, "S01E03-E04.mkv")}},
-			{Key: ep4, Show: show, Files: []string{server(showDir, "S01E03-E04.mkv")}},
-			{Key: movie, Files: []string{server(movieDir, "Film 1080p.mkv"), server(movieDir, "Film 2160p.mkv")}},
-		},
-		Sidecars: map[string][]mediaserver.Label{
-			server(showDir, "S01E01.mkv"):      {{LanguageTag: "en", Display: "English"}},
-			server(showDir, "S01E02.mkv"):      {{LanguageTag: "fr", Display: "Français", Flags: language.Flags{Forced: true}}},
-			server(showDir, "S01E03-E04.mkv"):  {{LanguageTag: "de", Display: "Deutsch SDH", Flags: language.Flags{HI: true}}, {LanguageTag: "pt-BR", Display: "Português"}},
-			server(movieDir, "Film 1080p.mkv"): {{LanguageTag: "en", Display: "English"}},
-			server(movieDir, "Film 2160p.mkv"): {{LanguageTag: "ja", Display: "日本語"}},
-		},
+	for i := range cases {
+		t.Run(string(cases[i].name), func(t *testing.T) { runCase(t, h, i) })
+	}
+}
+
+func runCase(t *testing.T, h Harness, i int) {
+	c := &cases[i]
+	cfg, lib := h.Serve(t, c.name)
+	if len(lib.Videos) != c.videos {
+		t.Fatalf("the harness serves %d videos, want %d", len(lib.Videos), c.videos)
+	}
+	if c.distinct && slices.Equal(lib.Videos[0].Labels, lib.Videos[1].Labels) {
+		t.Fatalf("both videos carry the labels %+v, so the case can't tell them apart", lib.Videos[0].Labels)
+	}
+	if c.name == Miss && lib.Videos[0].Miss == nil {
+		t.Fatal("the miss case's video is held")
 	}
 	kind := h.Kind()
-	cfg := h.Serve(t, lib.clone())
 	cfg.ID, cfg.Type = contractID, kind.Type
-	cfg.PathMappings = []mediasource.PathMapping{{From: serverRoot, To: localRoot}}
-	c := &contract{h: h, set: contractSet(t, kind, &cfg)}
-	check := func(t *testing.T, dir, name string, keys []string) {
-		t.Helper()
-		c.check(t, dir+name, keys, lib.Sidecars[server(dir, name)])
-	}
-	t.Run("two episodes under one show", func(t *testing.T) {
-		check(t, showDir, "S01E01.mkv", []string{ep1})
-		check(t, showDir, "S01E02.mkv", []string{ep2})
-	})
-	t.Run("two episodes in one file", func(t *testing.T) { check(t, showDir, "S01E03-E04.mkv", []string{ep3, ep4}) })
-	t.Run("two versions of one movie", func(t *testing.T) {
-		check(t, movieDir, "Film 1080p.mkv", []string{movie})
-		check(t, movieDir, "Film 2160p.mkv", []string{movie})
-	})
-	t.Run("a miss", func(t *testing.T) { check(t, showDir, "S01E05.mkv", nil) })
-}
-
-type contract struct {
-	h   Harness
-	set *mediaserver.Set
-}
-
-// check refreshes and labels the local path under /data/media, wanting
-// exactly the items keys refreshed, in any order, and labels answered.
-func (c *contract) check(t *testing.T, rel string, keys []string, labels []mediaserver.Label) {
-	t.Helper()
-	local := localRoot + rel
-	before := len(c.h.Refreshed())
-	err := c.set.Refresh(t.Context(), contractID, local)
-	if want := error(nil); len(keys) == 0 {
-		if !errors.Is(err, mediaserver.ErrNotHeld) {
-			t.Errorf("Refresh(%s) = %v, want not held", rel, err)
+	set := contractSet(t, kind, &cfg, lib.Roots)
+	for j := range lib.Videos {
+		var other string
+		if c.part {
+			other = lib.Videos[1-j].Server
 		}
-	} else if err != want {
-		t.Errorf("Refresh(%s) = %v, want a success", rel, err)
-	}
-	got := slices.Sorted(slices.Values(c.h.Refreshed()[before:]))
-	if want := slices.Sorted(slices.Values(keys)); !slices.Equal(got, want) {
-		t.Errorf("Refresh(%s) refreshed %v, want %v", rel, got, want)
-	}
-	sl, err := c.set.Labels(t.Context(), local)
-	if err != nil || len(sl) != 1 || sl[0].Err != "" || sl[0].NotHeld != (len(keys) == 0) {
-		t.Fatalf("Labels(%s) = %+v %v, want one server's answer", rel, sl, err)
-	}
-	if g, w := byDisplay(sl[0].Labels), byDisplay(labels); !slices.Equal(g, w) {
-		t.Errorf("Labels(%s) = %+v, want %+v", rel, g, w)
+		checkRefresh(t, h, set, &lib.Videos[j], other)
+		checkLabels(t, set, &lib.Videos[j])
 	}
 }
 
-func byDisplay(ls []mediaserver.Label) []mediaserver.Label {
-	return slices.SortedFunc(slices.Values(ls), func(a, b mediaserver.Label) int { return cmp.Compare(a.Display, b.Display) })
+// checkRefresh refreshes v, wanting no refresh request to name other when
+// other is not "".
+func checkRefresh(t *testing.T, h Harness, set *mediaserver.Set, v *Video, other string) {
+	t.Helper()
+	before := len(h.Refreshed())
+	err := set.Refresh(t.Context(), contractID, v.Local)
+	sent := h.Refreshed()[before:]
+	if v.Miss != nil && v.Miss.NotHeld {
+		if !errors.Is(err, mediaserver.ErrNotHeld) || len(sent) != 0 {
+			t.Errorf("Refresh(%s) = %v sending %v, want not held and no refresh", v.Local, err, sent)
+		}
+		return
+	}
+	if err != nil || len(sent) == 0 {
+		t.Errorf("Refresh(%s) = %v sending %v, want a refresh of %s", v.Local, err, sent, v.Server)
+	}
+	for _, paths := range sent {
+		if !slices.Contains(paths, v.Server) || other != "" && slices.Contains(paths, other) {
+			t.Errorf("Refresh(%s) sent a refresh of %v, want one naming %s and not %s", v.Local, paths, v.Server, other)
+		}
+	}
+}
+
+// checkLabels labels v, wanting its recorded labels or its kind's miss.
+func checkLabels(t *testing.T, set *mediaserver.Set, v *Video) {
+	t.Helper()
+	want := mediaserver.ServerLabels{Server: contractID, Labels: v.Labels}
+	switch {
+	case v.Miss == nil:
+	case v.Miss.NotHeld:
+		want.Labels, want.NotHeld = nil, true
+	default:
+		want.Labels, want.Err = nil, "media server "+contractID+": labels failed: "+v.Miss.Err
+	}
+	sl, err := set.Labels(t.Context(), v.Local)
+	if err != nil || len(sl) != 1 {
+		t.Fatalf("Labels(%s) = %+v %v, want one server's answer", v.Local, sl, err)
+	}
+	got := sl[0]
+	if got.Server != want.Server || got.Err != want.Err || got.NotHeld != want.NotHeld || !slices.Equal(got.Labels, want.Labels) {
+		t.Errorf("Labels(%s) = %+v, want %+v", v.Local, got, want)
+	}
 }
 
 // probeTable is one server's recorded ingest probe: each row one sidecar,
@@ -147,8 +154,8 @@ type probeRow struct {
 	ServerHI  bool   `json:"server_hi"`
 }
 
-// SpellingTable checks the server's recorded ingest probe at path (decision
-// 16) against what subflux writes today. Each written row's segment is
+// SpellingTable checks the server's recorded ingest probe at path against
+// what subflux writes today. Each written row's segment is
 // FilenameTag of its tag, its hi_token "", "hi" or "sdh", and it passes: the
 // stored tag grades Exact for the tag written and the stored flag is set
 // exactly when a token was. A row recording a gap must still fail, so a gap
@@ -236,14 +243,14 @@ func mustParse(t *testing.T, raw string) language.Tag {
 	return tag
 }
 
-func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Config) *mediaserver.Set {
+func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Config, roots []string) *mediaserver.Set {
 	t.Helper()
 	alerts, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatalf("status.New = %v", err)
 	}
-	noRoots := func(context.Context) ([]string, []media.SourceID) { return nil, nil }
-	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, noRoots, mediaserver.OSDir, nil)
+	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
+	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, read, mediaserver.OSDir, nil)
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)
 	}

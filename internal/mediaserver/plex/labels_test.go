@@ -1,6 +1,7 @@
 package plex
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -141,5 +142,50 @@ func TestLabelsFlagsAndCap(t *testing.T) {
 	}
 	if got[0].Flags != (language.Flags{HI: true}) || got[1].Flags != (language.Flags{Forced: true}) || got[2].Flags != (language.Flags{}) {
 		t.Errorf("flags %+v %+v %+v, want HI, Forced, none", got[0].Flags, got[1].Flags, got[2].Flags)
+	}
+}
+
+// TestLabelsSpellingStreams: for the item the server answered after a
+// sidecar per spelling was written beside a movie, the labels are the
+// part's subtitle rows that carry a key, tag for tag in the server's order,
+// with the forced and hearing-impaired flags the server set.
+func TestLabelsSpellingStreams(t *testing.T) {
+	a := loadAnswer(t, "metadata/spelling-streams-2")
+	var body struct {
+		MediaContainer struct {
+			Metadata []struct {
+				Media []struct {
+					Part []struct {
+						Stream []struct {
+							Key, LanguageTag, DisplayTitle string
+							StreamType                     int
+							Forced, HearingImpaired        bool
+						}
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(a.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	var want []mediaserver.Label
+	for _, s := range body.MediaContainer.Metadata[0].Media[0].Part[0].Stream {
+		if s.StreamType == 3 && s.Key != "" {
+			want = append(want, mediaserver.Label{LanguageTag: s.LanguageTag, Display: s.DisplayTitle, Flags: language.Flags{HI: s.HearingImpaired, Forced: s.Forced}})
+		}
+	}
+	forced := mediaserver.Label{LanguageTag: "en", Display: "English Forced", Flags: language.Flags{Forced: true}}
+	sdh := mediaserver.Label{LanguageTag: "en", Display: "English SDH", Flags: language.Flags{HI: true}}
+	if len(want) != 12 || !slices.Contains(want, forced) || !slices.Contains(want, sdh) {
+		t.Fatalf("the recording holds %d sidecars %+v, want the 12 spellings with %+v and %+v", len(want), want, forced, sdh)
+	}
+	f := newFakePlex()
+	f.addSection("1", plexapi.SectionTypeMovie, "/data/plexmedia/movies")
+	f.put("1", row("2", "movie", probeMovie))
+	f.serve(a)
+	got, err := inProcess(t, f).Labels(t.Context(), movieTarget)
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Labels = %+v %v, want %+v", got, err, want)
 	}
 }

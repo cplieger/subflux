@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/jellyapi"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 )
 
@@ -332,4 +333,43 @@ func TestLabelsShortAnswerRows(t *testing.T) {
 		}
 		wantLog(t, f, search)
 	})
+}
+
+// TestLabelsSpellingStreams: for the movie Jellyfin read with a sidecar per
+// spelling beside it, the labels are its external subtitle streams, tag for
+// tag in the server's order: each file's base name, the language and
+// display title Jellyfin gave it, and its forced and hearing-impaired flags.
+func TestLabelsSpellingStreams(t *testing.T) {
+	const (
+		item  = "00000000000000000000000000000117"
+		movie = "/srv/jfmedia/movies/Spelling Film (2020)/Spelling Film (2020).mkv"
+	)
+	read := loadAnswer(t, "answers/spelling-streams")
+	var body struct {
+		Items []struct {
+			MediaSources []struct {
+				MediaStreams []struct {
+					Type, Path, Language, DisplayTitle string
+					IsExternal, IsForced               bool
+					IsHearingImpaired                  bool
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(read.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	var want []mediaserver.Label
+	for _, s := range body.Items[0].MediaSources[0].MediaStreams {
+		if s.Type == "Subtitle" && s.IsExternal {
+			want = append(want, mediaserver.Label{File: path.Base(s.Path), LanguageTag: s.Language, Display: s.DisplayTitle, Flags: language.Flags{HI: s.IsHearingImpaired, Forced: s.IsForced}})
+		}
+	}
+	hi := mediaserver.Label{File: "Spelling Film (2020).de.hi.srt", LanguageTag: "deu", Display: "German - Hearing Impaired - SUBRIP - External", Flags: language.Flags{HI: true}}
+	if len(want) != 43 || !slices.Contains(want, hi) {
+		t.Fatalf("the recording holds %d sidecars, want the 43 spellings with %+v", len(want), hi)
+	}
+	search := searchLine(moviesLib, "Spelling Film", jellyapi.KindMovie)
+	f := chainFake(t, listing(t, search, 1, row(item, "Spelling Film (2020)", jellyapi.KindMovie, movie)), read)
+	wantLabels(t, f, owned(movie, "/srv/jfmedia/movies", moviesOwner), want, search, byIDLine(item))
 }

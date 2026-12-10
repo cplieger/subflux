@@ -33,14 +33,14 @@ Recorded from Plex Media Server 1.43.6.11212 with key 1 at `/data/plexmedia/movi
 | `search/unpaged-hit.json` | the movie's file searched with no page asked: no `totalSize` |
 | `search/unpaged-miss.json` | a file no item holds, searched with no page asked: `size` 0 and no `totalSize` |
 | `metadata/embedded-and-sidecar-2.json` | a movie whose part has an embedded English track and a French sidecar |
+| `metadata/spelling-streams-2.json` | the same item after a sidecar per spelling was written beside it and the item refreshed: the subtitle rows the server listed for it then, set into the item answer above |
 
 ## Bodies
 
-From plexapi's own recordings (Plex Media Server 1.43.4), bodies only:
+From plexapi's own recordings (Plex Media Server 1.43.4), a body only:
 
 | File | What it shows |
 | --- | --- |
 | `movie-two-sidecars.json` | a movie with many embedded subtitle tracks and two sidecars |
-| `two-episode-file.json` | two episodes stored in one file |
 
-`spellings.json` is the spelling table: how this server labels each sidecar spelling subflux writes.
+`spellings.json` is the spelling table: how Plex Media Server 1.43.4 labels each sidecar spelling subflux writes.
