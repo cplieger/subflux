@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -26,22 +27,34 @@ func bad(t ServerText, log *slog.Logger) []any {
 	}
 }
 
-func ok(t ServerText, log *slog.Logger) []any {
-	log.Warn("x", "folder", t)
-	return []any{
-		t.Unredacted() == "/srv",
-		len(t.Unredacted()),
-		fmt.Sprintf("%s", t),
-		Folder{Path: t},
-		ServerText("/srv/" + "Movies"),
-		t.join("Film"),
-	}
+func boxed(t ServerText, f Folder, ch chan any) any {
+	_ = any(t)
+	fmt.Println(t)
+	var a any
+	a = t
+	var b fmt.Stringer = nil
+	var c any = f
+	_ = []any{t}
+	_ = holder{v: t}
+	_ = map[string]any{"k": t}
+	ch <- t
+	_, _, _ = a, b, c
+	return &f
+}
+
+func ok(t ServerText, f Folder, ch chan ServerText) (ServerText, bool) {
+	_ = Folder{Path: t}
+	_ = []ServerText{t}
+	_ = slices.Contains([]Folder{f}, f)
+	ch <- t
+	var u ServerText = t.join("Film")
+	fmt.Println(len(t.Unredacted()), t.Unredacted() == "/srv")
+	return u, ServerText("/srv/"+"Movies") == t
 }
 
 // ServerText stands in for mediaserver.ServerText.
 type ServerText string
 
-func (ServerText) String() string               { return "[server text]" }
 func (t ServerText) Unredacted() string         { return string(t) }
 func (t ServerText) join(rel string) ServerText { return ServerText(filepath.Join(string(t), rel)) }
 
@@ -49,4 +62,5 @@ func (t ServerText) join(rel string) ServerText { return ServerText(filepath.Joi
 type (
 	ServerError struct{ Local []string }
 	Folder      struct{ Path ServerText }
+	holder      struct{ v any }
 )
