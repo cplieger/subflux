@@ -13,7 +13,7 @@ require (
 	// Hold at v2.0.0-dev.16 or a later dev tag: v2.0.0 lacks cplieger/go#500 and 12ae14f, which dev.16 carries.
 	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16
 	github.com/cplieger/go/httpwire v1.0.0-dev.3
-	github.com/cplieger/go/jsonx v1.2.0-dev.2
+	github.com/cplieger/go/jsonx v1.2.0-dev.3
 	github.com/cplieger/go/keyenc v1.4.0-dev.1
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.2
