@@ -434,10 +434,7 @@ func probeEnvironmentProxy(t *testing.T) {
 	t.Setenv("HTTP_PROXY", proxy.URL)
 	t.Setenv("NO_PROXY", "")
 	const media = "http://media.invalid:8096"
-	stock, err := httpclient.CloneDefaultTransport()
-	if err != nil {
-		t.Fatal(err)
-	}
+	stock := http.DefaultTransport.(*http.Transport).Clone()
 	if resp, err := (&http.Client{Transport: stock}).Get(media + "/"); err == nil {
 		_ = resp.Body.Close()
 	}

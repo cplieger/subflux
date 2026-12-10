@@ -66,8 +66,7 @@ func CheckURL(raw string) error {
 // verified against the OS store at 1.2 or later, 15 s for each attempt's
 // headers, reads tried three times, every redirect refused, and no proxy,
 // since one taken from the environment would carry the server's
-// credential. A Proxy left to http.DefaultTransport's clone is
-// http.ProxyFromEnvironment.
+// credential. Proxy is cleared here, not left to httpclient's default.
 func DirectClient() (*http.Client, error) {
 	base, err := httpclient.CloneDefaultTransport()
 	if err != nil {
