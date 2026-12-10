@@ -59,25 +59,25 @@ type PendingDeliver struct {
 	Record   FileRecord
 }
 
-var errNoBaseline = errtext.New("statedb: the baseline holds no parsed cues")
+var errNoBaseline = errtext.New("the baseline holds no parsed cues")
 
 // errPinned refuses a change to an instance a pending write pins.
-var errPinned = errtext.New("statedb: instance has a pending write")
+var errPinned = errtext.New("the instance has a pending write")
 
 // ErrRootPreserved is a Begin* refusal for an instance whose root is
 // preserved: its stored file may no longer be its key's until a join
 // answers. An intent already admitted still settles.
-var ErrRootPreserved = errtext.New("statedb: the instance's root is preserved")
+var ErrRootPreserved = errtext.New("the instance's root is preserved")
 
 // ErrKeyHeld is a Begin* refusal for the instance a held key keeps: the
 // library serves none of its items until the source reports the file
 // again. An intent already admitted still settles.
-var ErrKeyHeld = errtext.New("statedb: the instance's key is held")
+var ErrKeyHeld = errtext.New("the instance's key is held")
 
 // ErrVideoMoved is a Begin* or MoveRecord refusal for an instance whose
 // stored video path is not the one the caller read its directory under: a
 // scan moved the video meanwhile, so the directory read is another's.
-var ErrVideoMoved = errtext.New("statedb: the instance's video moved since its directory was read")
+var ErrVideoMoved = errtext.New("the instance's video moved since its directory was read")
 
 // BeginDeliver stages d under its record's name, beside the instance's
 // video at video: nothing live changes until EndDeliver. It refuses,
@@ -133,7 +133,7 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 			}
 		}
 		if !cur {
-			return errtext.Errorf("statedb: the delivered attempt names %s, which its source does not serve now", errtext.Own(k.String()))
+			return errtext.Errorf("the delivered attempt names %s, which its source does not serve now", errtext.Own(k.String()))
 		}
 	}
 	return nil
@@ -165,9 +165,9 @@ func (s *Store) BeginRetime(ctx context.Context, video string, rec FileRecord, a
 		case err != nil:
 			return err
 		case managed && adopt != nil:
-			return errtext.Errorf("statedb: the subtitle of instance %d is managed; adopting it is refused", rec.Inst)
+			return errtext.Errorf("the subtitle of instance %d is managed; adopting it is refused", rec.Inst)
 		case !managed && adopt == nil:
-			return errtext.Errorf("statedb: the subtitle of instance %d has no record to retime", rec.Inst)
+			return errtext.Errorf("the subtitle of instance %d has no record to retime", rec.Inst)
 		}
 		return nil
 	})
@@ -231,11 +231,11 @@ func (s *Store) movable(r *bolttable.ReadTx, video string, src, dst fileKey, at 
 	case err != nil:
 		return fileRow{}, err
 	case !found || row.Identity.Size != at.Size || [32]byte(row.Identity.SHA256) != at.SHA256:
-		return fileRow{}, errtext.Errorf("statedb: move record: instance %d has no record of the moved file", src.Inst)
+		return fileRow{}, errtext.Errorf("the record move names instance %d, which has no record of the moved file", src.Inst)
 	}
 	_, taken, err := s.t.files.Get(r, dst)
 	if err != nil || taken {
-		return fileRow{}, cmp.Or(err, errtext.Errorf("statedb: move record: instance %d already records the new name", src.Inst))
+		return fileRow{}, cmp.Or(err, errtext.Errorf("the record move names instance %d, which already records the new name", src.Inst))
 	}
 	return row, nil
 }
@@ -244,7 +244,7 @@ func (s *Store) movable(r *bolttable.ReadTx, video string, src, dst fileKey, at 
 // write; only the silent intents table changes.
 func (s *Store) begin(ctx context.Context, op string, fk fileKey, video string, row *intentRow, check func(*bolttable.ReadTx, *instanceRow) error) error {
 	if fk.Name == "" {
-		return errtext.Errorf("statedb: %s: no file name", errtext.Own(op))
+		return errtext.Errorf("the %s write names no file", errtext.Own(op))
 	}
 	return s.write(ctx, op, s.db.update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
@@ -273,7 +273,7 @@ func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey, video strin
 		return instanceRow{}, err
 	}
 	if pending {
-		return instanceRow{}, errtext.Errorf("statedb: %s: the subtitle of instance %d already has a pending write", errtext.Own(op), fk.Inst)
+		return instanceRow{}, errtext.Errorf("the %s write names the subtitle of instance %d, which already has a pending write", errtext.Own(op), fk.Inst)
 	}
 	return inst, nil
 }
@@ -287,10 +287,10 @@ func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID, video stri
 		return instanceRow{}, err
 	}
 	if !known {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), id)
+		return instanceRow{}, errtext.Errorf("the %s write names instance %d, which is unknown", errtext.Own(op), id)
 	}
 	if inst.VideoPath != video {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, ErrVideoMoved)
+		return instanceRow{}, errtext.Errorf("the %s write is refused for instance %d: %w", errtext.Own(op), id, ErrVideoMoved)
 	}
 	if len(inst.Items) == 0 {
 		held, herr := s.instanceHeld(r, id)
@@ -298,11 +298,11 @@ func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID, video stri
 			return instanceRow{}, herr
 		}
 		if held {
-			return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, ErrKeyHeld)
+			return instanceRow{}, errtext.Errorf("the %s write is refused for instance %d: %w", errtext.Own(op), id, ErrKeyHeld)
 		}
 	}
 	if err := s.checkPlaced(r, &inst); err != nil {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, storeError(err))
+		return instanceRow{}, errtext.Errorf("could not check instance %d for the %s write: %w", id, errtext.Own(op), storeError(err))
 	}
 	return inst, nil
 }
@@ -391,7 +391,7 @@ func (s *Store) takeIntent(tx *bolttable.Tx, op string, want Op, fk fileKey) (in
 		return intentRow{}, false, err
 	}
 	if Op(ir.Op) != want {
-		return intentRow{}, false, errtext.Errorf("statedb: %s: the subtitle of instance %d has a pending op %d", errtext.Own(op), fk.Inst, ir.Op)
+		return intentRow{}, false, errtext.Errorf("the %s write names the subtitle of instance %d, which has a pending write of another kind (%d)", errtext.Own(op), fk.Inst, ir.Op)
 	}
 	if _, err := s.t.intents.Delete(tx, fk); err != nil {
 		return intentRow{}, false, err
@@ -633,7 +633,7 @@ func (s *Store) pinned(r *bolttable.ReadTx, id InstanceID) (bool, error) {
 // Generation, which End sets; a Timing Validate refuses is refused.
 func fileRowOf(rec *FileRecord) (fileRow, error) {
 	if err := timing.Validate(rec.Timing); err != nil {
-		return fileRow{}, errtext.Errorf("statedb: record the subtitle of instance %d: %w", rec.Inst, err)
+		return fileRow{}, errtext.Errorf("the subtitle record of instance %d is refused: %w", rec.Inst, err)
 	}
 	row := fileRow{
 		Tag: rowTag{t: rec.Tag}, Timing: timing.AppendTiming(nil, rec.Timing), Ordinal: rec.Ordinal, Flags: flagsByte(rec.Flags), Locked: rec.Locked,

@@ -58,7 +58,7 @@ func productionConfig() config {
 }
 
 // ErrLocked is Open's failure while another process holds the store.
-var ErrLocked = errtext.New("statedb: the store is held by another process")
+var ErrLocked = errtext.New("the state store is held by another process")
 
 // ErrCorrupt is matched by every corrupt-store error statedb returns: a row
 // or key that does not decode, or a reference between tables to a row that
@@ -89,13 +89,13 @@ func open(path string, cfg *config) (*Store, error) {
 		return nil, errtext.Errorf("%w: %s: %w", ErrLocked, errtext.Own(path), err)
 	}
 	if err != nil {
-		return nil, errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err)
+		return nil, errtext.Errorf("could not open the state store %s: %w", errtext.Own(path), err)
 	}
 	s.db = storeDB{db: db}
 	report := db.OpenReport()
 	logOpenReport(&report)
 	if err := s.wakeForStoredWork(); err != nil {
-		return nil, errors.Join(errtext.Errorf("statedb: open %s: %w", errtext.Own(path), err), s.db.close())
+		return nil, errors.Join(errtext.Errorf("could not read the stored work of the state store %s: %w", errtext.Own(path), err), s.db.close())
 	}
 	return s, nil
 }
@@ -109,13 +109,13 @@ func logOpenReport(r *bolttable.OpenReport) {
 		for _, n := range r.Reset {
 			names = append(names, n.Name+" stored "+shortDigest(n.Stored)+" recreated "+shortDigest(n.Want))
 		}
-		slog.Warn("statedb: store format changed, reset", "namespaces", names, "kept", r.Kept)
+		slog.Warn("the state store's format changed; its changed parts were reset", "namespaces", names, "kept", r.Kept)
 	}
 	if r.Compacted {
-		slog.Info("statedb: store compacted")
+		slog.Info("the state store was compacted")
 	}
 	if r.CompactErr != nil {
-		slog.Warn("statedb: store compaction failed", "error", errtext.Line(storeError(r.CompactErr)), "error_type", errtext.Type(storeError(r.CompactErr)))
+		slog.Warn("the state store could not be compacted", "error", errtext.Line(storeError(r.CompactErr)), "error_type", errtext.Type(storeError(r.CompactErr)))
 	}
 }
 

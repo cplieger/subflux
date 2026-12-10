@@ -60,8 +60,8 @@ func (rowCodec[V, P]) Decode(b []byte, v *V) error {
 }
 
 var (
-	errRowEnum     = errtext.New("statedb: stored enum outside its set")
-	errRowTrailing = errtext.New("statedb: stored row has trailing data")
+	errRowEnum     = errtext.New("a stored value is outside its set")
+	errRowTrailing = errtext.New("a stored row has trailing data")
 )
 
 func enumIn(what string, v, lo, hi uint8) error {
@@ -97,7 +97,7 @@ func (s id16) MarshalText() ([]byte, error) { return hex.AppendEncode(nil, s[:])
 
 func (s *id16) UnmarshalText(b []byte) error { return unhexInto(s[:], b) }
 
-var errRowHex = errtext.New("statedb: stored hex has the wrong length")
+var errRowHex = errtext.New("a stored hex value has the wrong length")
 
 func unhexInto(dst, b []byte) error {
 	if hex.DecodedLen(len(b)) != len(dst) {
@@ -333,7 +333,7 @@ type coveragePair struct {
 	Coverage    uint8  `json:"coverage"`
 }
 
-var errRefusalNotMissing = errtext.New("statedb: a refusal stored on a pair that is not missing")
+var errRefusalNotMissing = errtext.New("a refusal is stored on a pair that is not missing")
 
 func (r *coverageRow) check() error {
 	for _, p := range r.Pairs {
@@ -378,7 +378,7 @@ type scopeRow struct {
 
 func (*scopeRow) check() error { return nil }
 
-var errCountsPartition = errtext.New("statedb: exact, substitute and missing do not partition items")
+var errCountsPartition = errtext.New("the exact, substitute and missing counts do not add up to the items")
 
 func (r *countsRow) check() error {
 	for _, p := range r.Pairs {
@@ -656,10 +656,10 @@ type jobKeyRow struct {
 // whose place in the ended indexes would be no instant.
 func (r *jobRow) check() error {
 	if r.Owner < status.BypassOwner {
-		return errtext.Errorf("statedb: job owner %d is below BypassOwner", r.Owner)
+		return errtext.Errorf("stored job owner %d is below the lowest owner", r.Owner)
 	}
 	if r.State == uint8(status.Done) && r.Ended.IsZero() {
-		return errtext.New("statedb: a done job has no end time")
+		return errtext.New("a done job has no end time")
 	}
 	if err := enumIn("job kind", r.Kind, uint8(status.Scan), uint8(status.Backup)); err != nil {
 		return err
@@ -692,7 +692,7 @@ type noResultRow struct {
 
 func (r *noResultRow) check() error {
 	if r.Count < 1 {
-		return errtext.Errorf("statedb: stored no-result count %d is below 1", r.Count)
+		return errtext.Errorf("a stored no-result count %d is below 1", r.Count)
 	}
 	return nil
 }

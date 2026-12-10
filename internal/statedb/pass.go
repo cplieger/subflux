@@ -66,8 +66,8 @@ type PassEnd struct {
 
 // The refusals of a pass call.
 var (
-	ErrSourceInactive = errtext.New("statedb: source is not in the activation")
-	ErrPassUnknown    = errtext.New("statedb: not the source's open pass")
+	ErrSourceInactive = errtext.New("the media source is not in the activation")
+	ErrPassUnknown    = errtext.New("the pass is not the media source's open pass")
 )
 
 // maxKeep bounds FinishPass's keep: the roots one whole pass could not read.
@@ -76,7 +76,7 @@ const maxKeep = 32
 // BeginPass opens a pass of src over scope, abandoning any open one.
 func (s *Store) BeginPass(ctx context.Context, src media.SourceID, scope PassScope) (PassID, error) {
 	if scope.Kinds != nil && scope.Roots != nil {
-		return 0, errtext.New("statedb: a change batch names no kinds")
+		return 0, errtext.New("a change batch names no kinds")
 	}
 	if err := checkKinds(scope.Kinds); err != nil {
 		return 0, err
@@ -141,13 +141,13 @@ func (s *Store) openPass(r *bolttable.ReadTx, src media.SourceID, pass PassID) (
 // outside the scope, over 32 keeps, and a replaced cursor it cannot vouch for.
 func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID, complete bool, end PassEnd) ([]media.SourceID, error) {
 	if len(end.Keep) > maxKeep {
-		return nil, errtext.Errorf("statedb: a pass keeps at most %d roots, not %d", maxKeep, len(end.Keep))
+		return nil, errtext.Errorf("a pass keeps at most %d roots, not %d", maxKeep, len(end.Keep))
 	}
 	if end.Keep != nil && !complete {
-		return nil, errtext.New("statedb: an incomplete pass keeps no roots")
+		return nil, errtext.New("an incomplete pass keeps no roots")
 	}
 	if end.Unfinished != nil && !complete {
-		return nil, errtext.New("statedb: an incomplete pass names no unfinished kind")
+		return nil, errtext.New("an incomplete pass names no unfinished kind")
 	}
 	if err := checkKinds(end.Unfinished); err != nil {
 		return nil, err
@@ -176,11 +176,11 @@ func (end *PassEnd) cursorRow(complete bool) (*cursorRow, error) {
 	case c == nil:
 		return nil, nil
 	case !complete:
-		return nil, errtext.New("statedb: an incomplete pass replaces no cursor")
+		return nil, errtext.New("an incomplete pass replaces no cursor")
 	case end.Unfinished != nil:
-		return nil, errtext.New("statedb: a pass with an unfinished kind replaces no cursor")
+		return nil, errtext.New("a pass with an unfinished kind replaces no cursor")
 	case len(c.Kinds) == 0:
-		return nil, errtext.New("statedb: a cursor is a checkpoint of at least one kind")
+		return nil, errtext.New("a cursor is a checkpoint of at least one kind")
 	}
 	if err := checkKinds(c.Kinds); err != nil {
 		return nil, err
@@ -227,20 +227,20 @@ func (s *Store) finishPass(tx *bolttable.Tx, src media.SourceID, pass PassID, co
 func (p *passRow) checkEnd(end *PassEnd, cursor *cursorRow) error {
 	if p.Roots != nil {
 		if end.Keep != nil || end.Unfinished != nil {
-			return errtext.New("statedb: a change batch keeps no roots and finishes every kind")
+			return errtext.New("a change batch keeps no roots and finishes every kind")
 		}
 		return nil
 	}
 	scope := p.kinds()
 	for _, k := range end.Unfinished {
 		if !slices.Contains(scope, k) {
-			return errtext.Errorf("statedb: unfinished kind %d is outside the pass's kinds", k)
+			return errtext.Errorf("unfinished kind %d is outside the pass's kinds", k)
 		}
 	}
 	if cursor != nil {
 		for _, k := range cursor.Kinds {
 			if !slices.Contains(scope, k) {
-				return errtext.Errorf("statedb: a walk leaving out kind %d keeps the cursor covering it", k)
+				return errtext.Errorf("a walk leaving out kind %d keeps the cursor covering it", k)
 			}
 		}
 	}
@@ -258,7 +258,7 @@ func (p *passRow) kinds() []media.Kind {
 func checkKinds(kinds []media.Kind) error {
 	for _, k := range kinds {
 		if k != media.Episode && k != media.Movie {
-			return errtext.Errorf("statedb: kind %d is neither episode nor movie", k)
+			return errtext.Errorf("kind %d is neither episode nor movie", k)
 		}
 	}
 	return nil

@@ -12,7 +12,7 @@ import (
 
 // ErrNotLockable is SetLock's refusal: an unknown or ownerless instance, a
 // pair none of its items configures, or locking a pair none can serve.
-var ErrNotLockable = errtext.New("statedb: nothing to lock")
+var ErrNotLockable = errtext.New("nothing to lock")
 
 // CoverageRow is how one configured pair of an item is covered, whether
 // the user locked it, and the wire spelling of the last automatic run's
@@ -149,7 +149,7 @@ func (s *Store) configuring(r *bolttable.ReadTx, a *activation, inst *instanceRo
 // empty refusal, is refused, writing nothing.
 func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.Tag, v language.Variant, refusal string) error {
 	if refusal == "" {
-		return errtext.New("statedb: note refusal: an empty refusal")
+		return errtext.New("the refusal to note is empty")
 	}
 	return s.write(ctx, "note refusal", s.db.update, func(tx *bolttable.Tx) error {
 		row, found, err := s.t.instances.Get(tx.Read(), inst)
@@ -157,7 +157,7 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 			return err
 		}
 		if !found || row.Owner == "" {
-			return errtext.Errorf("statedb: note refusal: instance %d is unknown", inst)
+			return errtext.Errorf("the refusal names instance %d, which is unknown", inst)
 		}
 		for _, x := range row.Items {
 			if err := s.setRefusal(tx, x.k, tag, v, refusal); err != nil {

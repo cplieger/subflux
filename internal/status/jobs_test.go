@@ -408,7 +408,7 @@ func TestBeginInsertFailureNeverRuns(t *testing.T) {
 			if snap, now := s.Snapshot(); len(snap.Jobs) != 0 || now != seq || stopped {
 				t.Errorf("a refused job is live (%d jobs, seq %d to %d, stop called %v)", len(snap.Jobs), seq, now, stopped)
 			}
-			if n := rec.CountLevel(slog.LevelError, "status:"); n != tc.errorLogs {
+			if n := rec.CountLevel(slog.LevelError, ""); n != tc.errorLogs {
 				t.Errorf("logged %q, want %d ERROR", rec.Messages(), tc.errorLogs)
 			}
 		})
@@ -482,7 +482,7 @@ func TestKeyedSystemJobUnrecorded(t *testing.T) {
 			if recs, _ := mem.UnfinishedJobs(t.Context()); len(recs) != 0 {
 				t.Errorf("stored %d records, want none", len(recs))
 			}
-			if rec.CountLevel(slog.LevelError, "status:") != 1 {
+			if rec.CountLevel(slog.LevelError, "") != 1 {
 				t.Errorf("logged %q, want one ERROR", rec.Messages())
 			}
 		})

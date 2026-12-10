@@ -55,7 +55,7 @@ func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16
 func (s *Store) PutNoResults(ctx context.Context, rows []NoResult) error {
 	for i := range rows {
 		if rows[i].Count < 0 {
-			return errtext.Errorf("statedb: no-result count %d is negative", rows[i].Count)
+			return errtext.Errorf("the no-result count %d is negative", rows[i].Count)
 		}
 	}
 	return s.write(ctx, "put no results", s.db.update, func(tx *bolttable.Tx) error {

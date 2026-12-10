@@ -31,7 +31,7 @@ func (s *Store) write(ctx context.Context, op string, run runner, fn func(*boltt
 	err := run(context.WithValue(ctx, callKey{}, &callToken{}), fn)
 	s.health.Record(healthClass, err)
 	if errors.Is(err, bolttable.ErrCommit) {
-		slog.Error("statedb: write did not commit", "op", op, "cause", commitCause(err), "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("a state store write did not commit", "op", op, "cause", commitCause(err), "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return err
 }

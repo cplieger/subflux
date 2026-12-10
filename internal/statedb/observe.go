@@ -71,11 +71,11 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 		it := &items[i]
 		switch {
 		case it.Native == "":
-			return errtext.New("statedb: a root reports an item with no native id")
+			return errtext.New("a root reports an item with no native id")
 		case seen[file{it.Native, it.Variant}]:
-			return errtext.New("statedb: a root reports an item twice")
+			return errtext.New("a root reports an item twice")
 		case it.VideoPath != "" && (!filepath.IsAbs(it.VideoPath) || filepath.Clean(it.VideoPath) != it.VideoPath):
-			return errtext.New("statedb: an item has a video path that is not absolute and clean")
+			return errtext.New("an item has a video path that is not absolute and clean")
 		}
 		seen[file{it.Native, it.Variant}] = true
 	}
@@ -84,7 +84,7 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 
 func checkNativeRef(r mediasource.NativeRef) error {
 	if r.ID == "" || (r.Kind != media.Episode && r.Kind != media.Movie) {
-		return errtext.Errorf("statedb: a root ref of kind %d names no series or movie", r.Kind)
+		return errtext.Errorf("a root reference of kind %d names no series or movie", r.Kind)
 	}
 	return nil
 }

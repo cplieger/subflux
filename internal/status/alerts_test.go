@@ -60,7 +60,7 @@ func TestReconcileAcceptsEveryFixedSource(t *testing.T) {
 			if a, ok := alerts(s)[f]; !ok || a.Text != "raised" {
 				t.Errorf("alerts %v; want %q raised", alerts(s), f)
 			}
-			if n := rec.CountLevel(slog.LevelError, "status:"); n != 0 {
+			if n := rec.CountLevel(slog.LevelError, ""); n != 0 {
 				t.Errorf("logged %q, want no ERROR", rec.Messages())
 			}
 			s.Reconcile(f, false, "")
@@ -127,7 +127,7 @@ func TestRetainAlertsDropsLaterRaise(t *testing.T) {
 			if seq2 != seq || len(after.Alerts) != len(before.Alerts) {
 				t.Errorf("a fault changed the store: seq %d to %d, alerts %v to %v", seq, seq2, before.Alerts, after.Alerts)
 			}
-			if rec.CountLevel(slog.LevelError, "status:") != 1 {
+			if rec.CountLevel(slog.LevelError, "") != 1 {
 				t.Errorf("logged %q, want one ERROR", rec.Messages())
 			}
 			s.Reconcile(ProviderAlert("other"), true, "down")
@@ -159,7 +159,7 @@ func TestRetainAlertsEveryKind(t *testing.T) {
 			s.Reconcile(k.make("gone"), true, "down")
 			s.RetainAlerts(k.kind, []AlertSource{k.make("keep")})
 			got := alerts(s)
-			if _, ok := got[k.make("gone")]; ok || len(got) != 1 || rec.CountLevel(slog.LevelError, "status:") != 0 {
+			if _, ok := got[k.make("gone")]; ok || len(got) != 1 || rec.CountLevel(slog.LevelError, "") != 0 {
 				t.Errorf("alerts %v, logged %q; want only keep, no ERROR", got, rec.Messages())
 			}
 			if k.kind.String() != k.name {
