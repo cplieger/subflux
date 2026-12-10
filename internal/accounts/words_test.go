@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // TestAccessWordsNameNoValue: every access error accessWords reads renders
@@ -35,6 +37,24 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 		err := fmt.Errorf("%w: %w", access.ErrAuthBackend, errtext.New("statedb: the store is closed"))
 		if got := errtext.Line(accessError(err)); got != "the account store failed; statedb: the store is closed" {
 			t.Errorf("Line = %q", got)
+		}
+	})
+	t.Run("the store's words in the join", func(t *testing.T) {
+		st := openStore(t)
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		closed := st.Accounts().Update(t.Context(), func(account.Tx) error { return nil })
+		corrupt := errtext.Wrap(fmt.Errorf("%w: %q", statedb.ErrCorrupt, marker), func(error) (errtext.Said, bool) {
+			return errtext.Say("a stored row does not decode"), true
+		})
+		for err, want := range map[error]string{
+			closed:  "the account store failed; the store is closed",
+			corrupt: "the account store failed; a stored row does not decode",
+		} {
+			if got := errtext.Line(accessError(fmt.Errorf("%w: %w", access.ErrAuthBackend, err))); got != want {
+				t.Errorf("Line = %q, want %q", got, want)
+			}
 		}
 	})
 	t.Run("a transport cause under a sentinel access does not export", func(t *testing.T) {

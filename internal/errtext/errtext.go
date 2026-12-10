@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -120,11 +121,13 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 // Line is err as one line of at most 256 bytes, the same under any plain
 // %w a caller adds. Along err's chain it is the Said of the first Sentence,
 // or at a join holding a Sentence or a Wrap, its parts' lines separated by
-// "; "; else the words of the Wrap nearest the fact; else words for the
+// "; "; else the words of the Wrap nearest the fact; else at a join, the
+// lines of the parts that hold words or a typed fact; else words for the
 // first typed fact err holds (a context end, an ssrf refusal, an os
 // operation and errno, a JSON decode, a redirect's unparsable Location, an
 // end of input, an httpclient transport cause, an errno, an io/fs
-// sentinel); else the Go type of the chain's last link. It is "" for nil.
+// sentinel); else the Go type of the chain's end, a join's first part
+// standing for the join. It is "" for nil.
 func Line(err error) string {
 	if err == nil {
 		return ""
@@ -167,25 +170,72 @@ func Wrap(err error, words func(error) (Said, bool)) error {
 
 // facts is Line's text, words being the words of the Wrap above err, if any.
 func facts(err error, words func(error) (Said, bool)) string {
+	if line, ok := named(err, words); ok {
+		return line
+	}
+	return fmt.Sprintf("%T", chainLast(err))
+}
+
+// named is err's line from own words, a Wrap's words or typed facts, and
+// false when err holds none of them.
+func named(err error, words func(error) (Said, bool)) (string, bool) {
 	end := walk(err, words)
 	if end.said {
-		return end.line
+		return end.line, true
 	}
 	if end.words != nil {
 		if said, ok := end.words(err); ok {
-			return said.String()
+			return said.String(), true
+		}
+	}
+	if j, ok := end.last.(interface{ Unwrap() []error }); ok {
+		if line, ok := namedParts(j.Unwrap(), end.words); ok {
+			return line, true
 		}
 	}
 	for _, find := range []func(error) (string, bool){ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
-			return line
+			return line, true
 		}
 	}
-	return fmt.Sprintf("%T", end.last)
+	return "", false
+}
+
+// namedParts is the lines of the parts of a join that named reads.
+func namedParts(errs []error, words func(error) (Said, bool)) (string, bool) {
+	parts := make([]string, 0, len(errs))
+	for _, e := range errs {
+		if e == nil {
+			continue
+		}
+		if line, ok := named(e, words); ok {
+			parts = append(parts, line)
+		}
+	}
+	return strings.Join(parts, "; "), len(parts) > 0
+}
+
+// chainLast is the end of err's chain, read through a join's first part.
+func chainLast(err error) error {
+	for {
+		if j, ok := err.(interface{ Unwrap() []error }); ok {
+			i := slices.IndexFunc(j.Unwrap(), func(e error) bool { return e != nil })
+			if i < 0 {
+				return err
+			}
+			err = j.Unwrap()[i]
+			continue
+		}
+		next := errors.Unwrap(err)
+		if next == nil {
+			return err
+		}
+		err = next
+	}
 }
 
 // chainEnd is where walk stopped: a line when said, else the chain's last
-// link and the words of the innermost Wrap on the chain.
+// link (a join is one) and the words of the innermost Wrap on the chain.
 type chainEnd struct {
 	last  error
 	words func(error) (Said, bool)
