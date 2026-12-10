@@ -1,5 +1,5 @@
-github.com/cplieger/access v1.0.0-dev.24 h1:O4HaS3wCMvO+xzfKduF0L4/U7L9lCmauhkkCdKsegPQ=
-github.com/cplieger/access v1.0.0-dev.24/go.mod h1:33fSwQ4FsBVA2jROLaOncRy/nPi35e8JXzx3JBLUtXw=
+github.com/cplieger/access v1.0.0-dev.29 h1:m1Q4mjWsO7K1ERjkN0Bq15M99W5pZS0a2mI1zAKCj4g=
+github.com/cplieger/access v1.0.0-dev.29/go.mod h1:bG1Y/7wohOsHqhi3JXt6rtoNIvl/mcDNxdfPZSbGmGM=
 github.com/cplieger/animap/mapread v0.3.3 h1:XnS20I/ixfByqGAIOkIutobnSCEviKlafOE8QRwN1Vk=
 github.com/cplieger/animap/mapread v0.3.3/go.mod h1:5MCQ30ymux0zORYhhfbNOgfKEZiqv8VX7f8sfWPppaI=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.2 h1:KBbdzVN2w4AlrV16t+bYiSa0ST92BYYtaAkIjyPaZBo=
