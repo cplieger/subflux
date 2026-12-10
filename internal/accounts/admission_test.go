@@ -74,7 +74,7 @@ func users(t *testing.T, store *accesstest.MemStore) int {
 	return n
 }
 
-// TestOIDCAdmissionRefusesOutsideTheGroups pins decision D4: with
+// TestOIDCAdmissionRefusesOutsideTheGroups pins that, with
 // auto-provisioning on, oidc_allowed_groups admits every single sign-on
 // operation, so a token whose groups claim is absent or holds no listed
 // group is refused for sign-in, a linked sign-in, step-up and an invite,

@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// userArg is the argument line's leading user name.
 const userArg = "<user>"
 
 // commandUsage is each local command's argument line.

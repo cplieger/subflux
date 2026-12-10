@@ -25,7 +25,7 @@ A reset of the accounts part removes users, sessions, temporary passwords, passk
 2. Fix what the new release refuses in `config.yaml`, as its release notes list.
 3. Start the new release, which logs the reset and keeps the old file as a `.old` copy.
 4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first.
-5. Recreate the other users with `create-user`, and pass each the temporary password it prints, then mint new API keys with `create-key` and replace the old ones in every client.
+5. Recreate the other users with `create-user`, then mint new API keys with `create-key` and replace the old ones in every client.
 
 The users table keeps counting across the reset, so no recreated account takes a former user's ID or the job records kept under it. To roll back, stop subflux and start the old release with the two copied files. Opening the `.old` copy with the new release resets it again.
 

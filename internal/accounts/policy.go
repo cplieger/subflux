@@ -15,9 +15,7 @@ import (
 // judges the stored settings, not the fallback; an admin while password
 // sign-in is off, since an owner's temporary password is replaced only by
 // a password, which signs in only while it is on; an admin beside one
-// already created, so two first admins never both take the flag. A failed
-// SetOwner leaves that admin stored with no owner until the next start
-// marks it.
+// already created, so two first admins never both take the flag.
 const (
 	reasonFirstAccountAdmin  = "first_account_admin"
 	reasonFirstOwnerSettings = "first_owner_needs_auth_settings"

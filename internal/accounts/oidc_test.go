@@ -422,7 +422,7 @@ func (h *heldDiscovery) RoundTrip(r *http.Request) (*http.Response, error) {
 	return h.next.RoundTrip(r)
 }
 
-// TestStartupRunsNoDiscovery pins decision D3: building the service, whose
+// TestStartupRunsNoDiscovery pins that building the service, whose
 // account.New resolves both methods while marking the owner, never waits on
 // the identity provider's discovery.
 func TestStartupRunsNoDiscovery(t *testing.T) {
