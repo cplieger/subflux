@@ -248,8 +248,9 @@ func TestReasonPrecedence(t *testing.T) {
 // claimant is preserved, its items go back to their state before the
 // conflict: a keyed one is keyed again with its lock and managed file
 // under the id its root claims, one the conflict's reads gave a reason or
-// an unidentified one keeps its reason, and no row shows a reason outside
-// the seven, whichever of the two roots the pass reads first.
+// an unidentified one keeps its reason, one first seen during the
+// conflict is not stored, and no row shows a reason outside the seven,
+// whichever of the two roots the pass reads first.
 func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
 	a1b := at(withVariant(a1, "f2"), "/tv/A/e1b.mkv")
@@ -261,7 +262,7 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	a5lost := unplaced(a5)
 	a5lost.Unidentified = mediasource.ReasonNoNumber
 	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
-	k, k4, k5, stale4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 4), epKey(t, 100, 1, 5), epKey(t, 50, 1, 4)
+	k, k3, k4, k5, stale4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 3), epKey(t, 100, 1, 4), epKey(t, 100, 1, 5), epKey(t, 50, 1, 4)
 	for _, bFirst := range []bool{false, true} {
 		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
 			s, _ := newLibrary(t, "sonarr")
@@ -274,6 +275,7 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 			inst := InstanceID(rec.Inst)
 			deliver(t, s, pendingDeliver(t, inst, "e1.en.srt", 1, k))
 			update(t, s, putLock(s, k, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a4, a5lost}}, report{series("b", 100), b})
 			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 100), b})
 
 			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 200), b}
@@ -309,6 +311,12 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 			}
 			if rec, _, found := holderOf(t, s, k5); !found || !rec.Held {
 				t.Errorf("a5's key %+v found %v, want it held while a5 has no number", rec, found)
+			}
+			if sg, found := sightingOf(t, s, "sonarr", series("a", 100), "a3"); found {
+				t.Errorf("a3, first seen during the conflict, is stored: %+v", sg)
+			}
+			if rec, _, found := holderOf(t, s, k3); found {
+				t.Errorf("a3's key has record %+v, want none before a read reaches a", rec)
 			}
 		})
 	}
