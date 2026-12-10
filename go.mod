@@ -7,7 +7,7 @@ require (
 	github.com/cplieger/animap/mapread v0.3.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.2
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/go/filesafe v1.3.0-dev.2
+	github.com/cplieger/go/filesafe v1.3.0-dev.3
 	github.com/cplieger/go/health/v2 v2.1.0-dev.3
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.2
 	// Hold at v2.0.0-dev.16 or a later dev tag: v2.0.0 lacks cplieger/go#500 and 12ae14f, which dev.16 carries.
