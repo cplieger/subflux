@@ -42,8 +42,8 @@ github.com/cplieger/go/urlform v1.3.0-dev.2 h1:vy/2eO26zrubrD7hsyBPfuKcHQ5jImocv
 github.com/cplieger/go/urlform v1.3.0-dev.2/go.mod h1:YkfZlnh8zFjWs7RuwHuM9NGEDQPX0tZPx+TSou+LU/U=
 github.com/cplieger/go/xmlx v1.2.0-dev.1 h1:ddWy9w6O/HytTidbMhJ/48lm6bsq43E/G7lLIGZosBE=
 github.com/cplieger/go/xmlx v1.2.0-dev.1/go.mod h1:9XU9JYJxrsyCGp1sY2yGIqswAX6k2nXPgBkNfvknNEU=
-github.com/cplieger/go/yamlenv v1.2.0-dev.1 h1:Y+h0TRrdBkJbr0ez+9Q+nwnqYzttjDyzkknY23/g3cc=
-github.com/cplieger/go/yamlenv v1.2.0-dev.1/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
+github.com/cplieger/go/yamlenv v1.2.0-dev.2 h1:nMv/k5nPQy7UjkNLHvFX+MwWMfCZW/SXV+7E/nQIa9s=
+github.com/cplieger/go/yamlenv v1.2.0-dev.2/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
 github.com/cplieger/jellyapi v1.0.0-dev.5 h1:aXV4ob5WERsAqYpVBtvBqduHXGkcvg5lJrc57xmzVMw=
 github.com/cplieger/jellyapi v1.0.0-dev.5/go.mod h1:15eX77Hcy0xPMg333nEvbAkci0xBz5r23KXLQdikAVo=
 github.com/cplieger/langtag/v3 v3.3.0-dev.6 h1:oliPOWPT0/0eqBF2R0or4XDqGdY9uAaatQELJCYCiF4=
