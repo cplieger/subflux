@@ -3,7 +3,7 @@ package plex
 import (
 	"context"
 
-	"github.com/cplieger/plexapi/v3"
+	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 )
@@ -12,19 +12,37 @@ import (
 const maxLabels = 64
 
 // Labels lists the sidecar subtitle streams, the ones carrying a key, of the
-// media part at serverPath, at most 64, read from the first located item
-// Plex confirms holds that part. Every episode of a multi-episode file holds
-// a part over the same file and streams, so one part is read. File stays "",
-// since a Plex stream names no file.
-func (a *adapter) Labels(ctx context.Context, serverPath string) ([]mediaserver.Label, error) {
-	return run(ctx, a, func(ctx context.Context) ([]mediaserver.Label, error) {
-		var out []mediaserver.Label
-		err := a.holders(ctx, serverPath, func(_ string, p *plexapi.Part) (bool, error) {
-			out = sidecars(p.Stream)
-			return true, nil
-		})
-		return out, err
-	})
+// media part at t.Path, at most 64. The file search runs in each owning
+// section until one lists an item, none listing one being ErrNotHeld; then
+// the listed items' metadata are read in turn until one holds the part, so
+// a file that moved between the two reads is read from the next item, and
+// none holding it is CauseChanged. Every episode of a multi-episode file
+// holds a part over the same file and streams, so one part is read. File
+// stays "", since a Plex stream names no file.
+func (a *adapter) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error) {
+	var items []plexapi.Item
+	for _, s := range sections(t) {
+		var err error
+		if items, err = a.c.ItemsByFile(ctx, s.key, s.kind, t.Path); err != nil {
+			return nil, classify(err)
+		}
+		if len(items) > 0 {
+			break
+		}
+	}
+	if len(items) == 0 {
+		return nil, mediaserver.ErrNotHeld
+	}
+	for i := range items {
+		it, err := a.c.Metadata(ctx, plexapi.RatingKey(items[i].RatingKey))
+		if err != nil {
+			return nil, classify(err)
+		}
+		if p := partAt(it, t.Path); p != nil {
+			return sidecars(p.Stream), nil
+		}
+	}
+	return nil, mediaserver.Classified(mediaserver.CauseChanged, 0, true, nil)
 }
 
 // partAt answers the item's first media part over serverPath, nil when none.

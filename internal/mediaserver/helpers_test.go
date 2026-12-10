@@ -2,12 +2,15 @@ package mediaserver_test
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"slices"
 	"sync"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -20,56 +23,94 @@ var fakeSchema = formschema.Schema{Fields: []formschema.Field{
 	{Key: "token", Kind: formschema.Secret},
 }}
 
-// fake is a scripted server: labels by server path, and the server paths
-// it was asked to refresh. A nil func answers success, or from byPath.
+// The default layout: subflux's one root /m/movies, which the server's one
+// library folder /srv/movies pairs with.
+const (
+	localMovie  = "/m/movies/Film/Film.mkv"
+	serverMovie = "/srv/movies/Film/Film.mkv"
+)
+
+// fake is a scripted server: its library folders, labels by server path,
+// and the targets it was asked to refresh. A nil func answers from libs
+// (one library at /srv/movies when nil) and byPath, or success.
 type fake struct {
-	refresh  func(ctx context.Context, p string) error
-	labels   func(ctx context.Context, p string) ([]mediaserver.Label, error)
-	ping     func(ctx context.Context) error
-	shutdown func(ctx context.Context) error
-	byPath   map[string][]mediaserver.Label
+	folders func(ctx context.Context) ([]mediaserver.Folder, error)
+	refresh func(ctx context.Context, t mediaserver.Target) error
+	labels  func(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error)
+	byPath  map[string][]mediaserver.Label
 
 	mu        sync.Mutex
+	libs      []mediaserver.Folder
 	refreshed []string
+	asked     []string
+	reads     int
 }
 
 var _ mediaserver.Adapter = (*fake)(nil)
 
-func (f *fake) Refresh(ctx context.Context, p string) error {
+// setLibs makes the server's library folders paths, each its own library.
+func (f *fake) setLibs(paths ...string) {
 	f.mu.Lock()
-	f.refreshed = append(f.refreshed, p)
+	defer f.mu.Unlock()
+	f.libs = nil
+	for i, p := range paths {
+		f.libs = append(f.libs, mediaserver.Folder{Path: p, Library: "lib" + string(rune('a'+i))})
+	}
+}
+
+func (f *fake) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
+	f.mu.Lock()
+	f.reads++
+	libs := slices.Clone(f.libs)
+	f.mu.Unlock()
+	if f.folders != nil {
+		return f.folders(ctx)
+	}
+	if libs == nil {
+		libs = []mediaserver.Folder{{Path: "/srv/movies", Library: "liba"}}
+	}
+	return libs, nil
+}
+
+func (f *fake) Refresh(ctx context.Context, t mediaserver.Target) error {
+	f.mu.Lock()
+	f.refreshed = append(f.refreshed, t.Path)
 	f.mu.Unlock()
 	if f.refresh != nil {
-		return f.refresh(ctx, p)
+		return f.refresh(ctx, t)
 	}
 	return nil
 }
 
-func (f *fake) Labels(ctx context.Context, p string) ([]mediaserver.Label, error) {
+func (f *fake) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error) {
+	f.mu.Lock()
+	f.asked = append(f.asked, t.Path)
+	f.mu.Unlock()
 	if f.labels != nil {
-		return f.labels(ctx, p)
+		return f.labels(ctx, t)
 	}
-	return slices.Clone(f.byPath[p]), nil
+	return slices.Clone(f.byPath[t.Path]), nil
 }
 
-func (f *fake) Ping(ctx context.Context) error {
-	if f.ping != nil {
-		return f.ping(ctx)
-	}
-	return nil
-}
-
-func (f *fake) Shutdown(ctx context.Context) error {
-	if f.shutdown != nil {
-		return f.shutdown(ctx)
-	}
-	return nil
-}
-
+// calls lists the server paths Refresh was asked for.
 func (f *fake) calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.refreshed)
+}
+
+// labelCalls lists the server paths Labels was asked for.
+func (f *fake) labelCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asked)
+}
+
+// folderReads counts the Folders reads.
+func (f *fake) folderReads() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads
 }
 
 var errBadURL = errtext.New("the url must be an absolute http or https URL")
@@ -106,13 +147,68 @@ func cfg(id, url string, maps ...mediasource.PathMapping) mediaserver.Config {
 	return mediaserver.Config{ID: id, Type: "fake", Values: vals, PathMappings: maps}
 }
 
-func newSet(t testing.TB, st *status.Store, adapters map[string]*fake, cfgs ...mediaserver.Config) *mediaserver.Set {
+// roots is subflux's media roots as the Set reads them, changeable while it
+// runs.
+type roots struct {
+	mu      sync.Mutex
+	list    []string
+	unknown []media.SourceID
+}
+
+func rootsOf(list ...string) *roots { return &roots{list: list} }
+
+func (r *roots) set(list []string, unknown ...media.SourceID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.list, r.unknown = list, unknown
+}
+
+func (r *roots) read(context.Context) ([]string, []media.SourceID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.list), slices.Clone(r.unknown)
+}
+
+// env is what a test Set is built over.
+type env struct {
+	st    *status.Store
+	roots *roots
+	dir   mediaserver.Dir
+}
+
+func newEnv(t testing.TB, list ...string) *env {
 	t.Helper()
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{fakeKind(adapters)}, cfgs, mediasource.Deps{}, st)
+	if len(list) == 0 {
+		list = []string{"/m/movies"}
+	}
+	return &env{st: newStore(t), roots: rootsOf(list...), dir: mediaserver.OSDir}
+}
+
+// set builds a Set over e with prev as its predecessor, unactivated.
+func (e *env) set(t testing.TB, adapters map[string]*fake, prev *mediaserver.Set, cfgs ...mediaserver.Config) *mediaserver.Set {
+	t.Helper()
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{fakeKind(adapters)}, cfgs, mediasource.Deps{}, e.st, e.roots.read, e.dir, prev)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
 	return s
+}
+
+// active builds and activates a Set over e.
+func (e *env) active(t testing.TB, adapters map[string]*fake, prev *mediaserver.Set, cfgs ...mediaserver.Config) *mediaserver.Set {
+	t.Helper()
+	s := e.set(t, adapters, prev, cfgs...)
+	s.Activate()
+	return s
+}
+
+// newSet is an active Set over the default layout.
+func newSet(t testing.TB, st *status.Store, adapters map[string]*fake, cfgs ...mediaserver.Config) *mediaserver.Set {
+	t.Helper()
+	e := newEnv(t)
+	e.st = st
+	return e.active(t, adapters, nil, cfgs...)
 }
 
 // alert answers the server's alert text and whether it is raised.
@@ -124,6 +220,29 @@ func alert(st *status.Store, id string) (string, bool) {
 	}
 	return snap.Alerts[i].Text, true
 }
+
+// serverErr answers err's *ServerError, failing the test when it is none.
+func serverErr(t testing.TB, err error) *mediaserver.ServerError {
+	t.Helper()
+	se, ok := errors.AsType[*mediaserver.ServerError](err)
+	if !ok {
+		t.Fatalf("error %v (%T), want a *mediaserver.ServerError", err, err)
+	}
+	return se
+}
+
+// errDir is Dir over the local file system, with the errors in errs
+// answered for their paths.
+type errDir struct{ errs map[string]error }
+
+func (d errDir) ReadDir(name string) ([]fs.DirEntry, error) {
+	if err := d.errs[name]; err != nil {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: err}
+	}
+	return mediaserver.OSDir.ReadDir(name)
+}
+
+func (d errDir) Stat(name string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat(name) }
 
 func parseYAML(t testing.TB, doc string) *yaml.Node {
 	t.Helper()

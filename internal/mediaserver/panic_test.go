@@ -21,16 +21,12 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 	boom := func() { panic(errors.New("GET http://plex:32400/?X-Plex-Token=" + marker)) }
 	st := newStore(t)
 	ad := &fake{
-		ping:    func(context.Context) error { boom(); return nil },
-		refresh: func(context.Context, string) error { boom(); return nil },
-		labels:  func(context.Context, string) ([]mediaserver.Label, error) { boom(); return nil, nil },
+		refresh: func(context.Context, mediaserver.Target) error { boom(); return nil },
+		labels:  func(context.Context, mediaserver.Target) ([]mediaserver.Label, error) { boom(); return nil, nil },
 	}
 	s := newSet(t, st, map[string]*fake{"plex": ad}, cfg("plex", "http://plex"))
-	errs := map[string]error{"ping": s.Ping(t.Context(), "plex")}
-	if r := s.Refresh(t.Context(), "/movies/a.mkv", []string{"plex"}); len(r) == 1 {
-		errs["refresh"] = r[0].Err
-	}
-	labels, err := s.Labels(t.Context(), "/movies/a.mkv")
+	errs := map[string]error{"refresh": s.Refresh(t.Context(), "plex", localMovie)}
+	labels, err := s.Labels(t.Context(), localMovie)
 	if err != nil || len(labels) != 1 || labels[0].Err == "" || strings.Contains(labels[0].Err, marker) {
 		t.Errorf("Labels = %+v, %v; want the server failed without the panic value", labels, err)
 	}
@@ -41,6 +37,13 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 	}
 	if text, ok := alert(st, "plex"); !ok || strings.Contains(text, marker) {
 		t.Errorf("alert %q raised %v, want it raised without the panic value", text, ok)
+	}
+	ad.folders = func(context.Context) ([]mediaserver.Folder, error) { boom(); return nil, nil }
+	if err := s.Ping(t.Context(), "plex"); err == nil || strings.Contains(err.Error(), marker) {
+		t.Errorf("ping: %v, want a failure without the panic value", err)
+	}
+	if text, ok := alert(st, "plex"); !ok || text != "media server plex can't be reached: the request failed" {
+		t.Errorf("alert %q raised %v, want the failed read", text, ok)
 	}
 	if v, ok := rec.AttrValue("the adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {
 		t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)

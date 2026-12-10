@@ -12,15 +12,19 @@ import (
 // Cause is why a media-server call failed, as the core words it.
 type Cause int
 
-// The causes. An adapter sets the ones its library's errors give; the Set
-// sets its own (no folder, ambiguous, uncertain, roots unknown, deadline,
-// closed).
+// The causes. An adapter sets the ones its library's errors give, and
+// CauseChanged and CauseNotFound from its own reads; the Set sets its own
+// (setup, no folder, no match, ambiguous, uncertain, roots unknown,
+// deadline, closed).
 const (
 	CauseOther Cause = iota
 	CauseUnreachable
 	CauseStatus
 	CauseUnknownAnswer
+	CauseChanged
+	CauseSetup
 	CauseNoFolder
+	CauseNoMatch
 	CauseAmbiguous
 	CauseUncertain
 	CauseRootsUnknown
@@ -36,7 +40,7 @@ const (
 type ServerError struct {
 	err error // the adapter's error, for errors.As and IsTransient only
 	// Server is the entry id and Op the call ("refresh", "folder read",
-	// "labels", "setup"); the Set fills both.
+	// "labels", "setup", "connection test"); the Set fills both.
 	Server string
 	Op     string
 	// Name is the name a CauseNotFound search asked for, taken from
@@ -86,31 +90,48 @@ func (e *ServerError) Said() errtext.Said {
 }
 
 // IsTransient is true for a deadline, roots not known yet and a replaced
-// Set, else the wrapped error's verdict. httpclient.IsTransient reaches it
-// only through a chain holding no context error, so a cause the Set decides
-// itself wraps none.
+// Set, and for a status httpclient retries (408, 429 and most 5xx), else
+// the wrapped error's verdict, so a library that leaves 429 to a rate-limit
+// option still has it retried and a 404 its library calls transient on a
+// read stays so. httpclient.IsTransient reaches it only through a chain
+// holding no context error, so a cause the Set decides itself wraps none.
 func (e *ServerError) IsTransient() bool {
 	switch e.Cause {
 	case CauseDeadline, CauseRootsUnknown, CauseClosed:
 		return true
+	case CauseStatus:
+		if httpclient.IsRetryableStatus(e.Code) {
+			return true
+		}
 	}
 	return httpclient.IsTransient(e.err)
 }
 
+// fixedReasons are the texts of the causes that name nothing.
+var fixedReasons = map[Cause]errtext.Said{
+	CauseUnreachable:   errtext.Say("the server could not be reached"),
+	CauseUnknownAnswer: errtext.Say("the server's answer could not be used"),
+	CauseChanged:       errtext.Say("the server's answer changed while it was read"),
+	CauseSetup:         errtext.Say("its settings could not be used"),
+	CauseNoFolder:      errtext.Say("the server reports no library folder subflux can use"),
+	CauseConfig:        errtext.Say("subflux refused the request before sending it"),
+	CauseDeadline:      errtext.Say("the server did not answer in time"),
+	CauseClosed:        errtext.Say("the server set was replaced; retrying"),
+}
+
 // reason is the cause's own text.
 func (e *ServerError) reason() errtext.Said {
+	if said, ok := fixedReasons[e.Cause]; ok {
+		return said
+	}
 	switch e.Cause {
-	case CauseUnreachable:
-		return errtext.Say("the server could not be reached")
 	case CauseStatus:
 		if text := http.StatusText(e.Code); text != "" {
 			return errtext.Say("the server answered %d %s", e.Code, errtext.Own(text))
 		}
 		return errtext.Say("the server answered %d", e.Code)
-	case CauseUnknownAnswer:
-		return errtext.Say("the server's answer could not be used")
-	case CauseNoFolder:
-		return errtext.Say("the server reports no library folder subflux can use")
+	case CauseNoMatch:
+		return errtext.Say("none of subflux's folders match a library on %s; set path_mappings", errtext.Own(e.Server))
 	case CauseAmbiguous:
 		return e.ambiguous()
 	case CauseUncertain:
@@ -120,12 +141,6 @@ func (e *ServerError) reason() errtext.Said {
 			return errtext.Say("subflux can't read its folder %s", errtext.Own(e.Local[0]))
 		}
 		return errtext.Say("subflux doesn't know its own folders yet")
-	case CauseConfig:
-		return errtext.Say("subflux refused the request before sending it")
-	case CauseDeadline:
-		return errtext.Say("the server did not answer in time")
-	case CauseClosed:
-		return errtext.Say("the server set was replaced; retrying")
 	case CauseNotFound:
 		return errtext.Say("found no item named %s at this path", errtext.Own(e.Name))
 	}

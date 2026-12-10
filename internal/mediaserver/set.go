@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/panicguard"
 	"github.com/cplieger/subflux/internal/status"
@@ -18,80 +21,179 @@ import (
 
 const (
 	labelsTimeout = 5 * time.Second
-	pingBudget    = 10 * time.Second
+	// pingServerTimeout is the connection test's folder read, the same
+	// bound a server sink gives each call.
+	pingServerTimeout = 30 * time.Second
 	// maxLabelBytes bounds each string Labels returns, marker included,
 	// whatever an adapter answered.
 	maxLabelBytes = 512
 	labelMarker   = "…"
 )
 
-// Result is one server's answer to a Refresh. Transient is true when a retry
-// may change it.
-type Result struct {
-	Err       error
-	Server    string
-	Transient bool
-}
+// RootsFunc answers subflux's own local media roots, and the sources whose
+// roots it doesn't know yet. The roots are known only when roots is
+// non-empty and unknown is empty.
+type RootsFunc func(ctx context.Context) (roots []string, unknown []media.SourceID)
 
 // Set is the configured media servers. It is safe for concurrent use.
 type Set struct {
-	alerts  *status.Store
-	byID    map[string]*server
-	closing chan struct{} // closed by the first Shutdown
-	done    chan struct{} // closed once every adapter's Shutdown returned
-	shutErr error         // written before done closes
-	ids     []string
-	once    sync.Once
+	alerts *status.Store
+	roots  RootsFunc
+	dir    Dir
+	log    *slog.Logger
+	byID   map[string]*server
+	// prev is the Set this one replaces, until Activate fences it.
+	prev *Set
+	// seq numbers every call; a successor shares its predecessor's counter,
+	// so each of its calls is newer than any result it carries over.
+	seq *atomic.Uint64
+	// life is cancelled by Shutdown, which every call's context joins.
+	life   context.Context
+	cancel context.CancelFunc
+	done   chan struct{} // closed once Shutdown began and every call returned
+	ids    []string
+	calls  sync.WaitGroup
+	once   sync.Once
+	mu     sync.Mutex // guards the fields below and each server's evidence
+	// active is set by Activate; fenced by the successor's Activate. The
+	// Set reports alerts only while active and not fenced.
+	active, fenced, closing bool
 }
 
 // server is one entry; adapter is nil when its New failed with newErr.
 type server struct {
 	adapter Adapter
-	newErr  error
-	m       mediasource.Mapper
+	newErr  *ServerError
+	cfg     Config
+	conn    evidence // the setup and folder-read results
+	failure evidence // the unresolved refresh failure
 }
 
-// errClosed answers every call on a Set after its Shutdown; transient, since
-// its successor may answer.
-var errClosed error = closedError{}
+// connKind is what a server's connectivity evidence holds.
+type connKind int
 
-type closedError struct{}
+const (
+	connClear connKind = iota
+	connFailed
+	connUncertain
+	connSetup
+	// connRead is a read whose roots were not known: it shows the server
+	// answered, so it clears a failure, and decides no certainty.
+	connRead
+)
 
-func (e closedError) Error() string    { return e.Said().String() }
-func (closedError) Said() errtext.Said { return errtext.Say("mediaserver: server set closed") }
-func (closedError) IsTransient() bool  { return true }
+// evidence is one kind of a server's alert evidence: its text, "" when
+// clear, and the sequence number of the call that set it.
+type evidence struct {
+	text string
+	seq  uint64
+	kind connKind
+}
 
-// NewSet builds each entry's adapter over deps. An unknown type or a
-// duplicate id is a programming fault, since ParseConfigs refused both. An
-// entry whose New fails is kept unavailable with its media_server:<id> alert
-// raised, until a rebuilt Set retries it; an entry whose New succeeds has the
-// alert cleared, since nothing has failed in this Set yet.
-func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store) (*Set, error) {
-	if alerts == nil {
-		return nil, errtext.New("mediaserver: NewSet needs a status store")
+// NewSet builds each entry's adapter over deps, roots and dir being what
+// every call resolves a video's server path from (production passes
+// mediasource.Set.MediaRoots and the os file system), and prev the Set it
+// replaces, nil at startup. An unknown type or a duplicate id is a
+// programming fault, since ParseConfigs refused both. An entry whose New
+// fails is kept unavailable until a rebuilt Set retries it. NewSet reports
+// no alert: a Set reports only once Activate made it the published one.
+func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store, roots RootsFunc, dir Dir, prev *Set) (*Set, error) {
+	if alerts == nil || roots == nil || dir == nil {
+		return nil, errtext.New("mediaserver: NewSet needs a status store, a roots reader and a directory reader")
 	}
-	s := &Set{alerts: alerts, byID: make(map[string]*server, len(cfgs)), closing: make(chan struct{}), done: make(chan struct{})}
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	s := &Set{alerts: alerts, roots: roots, dir: dir, log: log, byID: make(map[string]*server, len(cfgs)), prev: prev, done: make(chan struct{})}
+	s.life, s.cancel = context.WithCancel(context.Background())
+	if prev != nil {
+		s.seq = prev.seq
+	} else {
+		s.seq = new(atomic.Uint64)
+	}
 	for _, cfg := range cfgs {
-		k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
-		if k < 0 {
-			return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
+		kind, err := kindOf(kinds, &cfg)
+		if err != nil {
+			s.cancel()
+			return nil, err
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
+			s.cancel()
 			return nil, errtext.Errorf("mediaserver: server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
-		srv := &server{m: serverMapper(&cfg)}
-		srv.adapter, srv.newErr = kinds[k].New(cfg, deps)
+		srv := &server{cfg: cfg}
+		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
-			srv.adapter = nil
-			alerts.Reconcile(status.MediaServerAlert(cfg.ID), true, "media server "+cfg.ID+" could not be set up: "+errtext.Line(srv.newErr))
-		} else {
-			alerts.Reconcile(status.MediaServerAlert(cfg.ID), false, "")
+			srv.conn = evidence{kind: connSetup, text: "media server " + cfg.ID + " could not be set up: " + srv.newErr.reason().String()}
 		}
 		s.byID[cfg.ID] = srv
 		s.ids = append(s.ids, cfg.ID)
 	}
 	return s, nil
+}
+
+func kindOf(kinds []AdapterKind, cfg *Config) (*AdapterKind, error) {
+	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
+	if k < 0 {
+		return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
+	}
+	return &kinds[k], nil
+}
+
+// build runs kind.New for cfg, its failure as the setup error.
+func build(kind *AdapterKind, cfg *Config, deps mediasource.Deps) (Adapter, *ServerError) {
+	var ad Adapter
+	err := guard(cfg.ID, func() (err error) { ad, err = kind.New(*cfg, deps); return err })
+	if err == nil && ad == nil {
+		err = errtext.New("mediaserver: the adapter's New answered no adapter")
+	}
+	if err != nil {
+		return nil, &ServerError{Server: cfg.ID, Op: "setup", Cause: CauseSetup, err: err}
+	}
+	return ad, nil
+}
+
+// Activate makes the Set the published one: it fences the Set it replaces,
+// which reports no alert from then on, takes over that Set's evidence for
+// each entry whose Config is unchanged (a failed folder read, an uncertain
+// mapping, an unresolved refresh failure; never a setup failure, which this
+// Set's own New decides), and reconciles each entry's alert. The takeover
+// happens here rather than in NewSet, so a result the old Set applied in
+// between is kept.
+func (s *Set) Activate() {
+	carried := map[string]*server{}
+	if prev := s.prev; prev != nil {
+		prev.mu.Lock()
+		prev.fenced = true
+		for id, old := range prev.byID {
+			carried[id] = &server{cfg: old.cfg, conn: old.conn, failure: old.failure}
+		}
+		prev.mu.Unlock()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active {
+		return
+	}
+	s.active, s.prev = true, nil
+	for _, id := range s.ids {
+		srv := s.byID[id]
+		if old, ok := carried[id]; ok && srv.newErr == nil && sameConfig(&old.cfg, &srv.cfg) {
+			if old.conn.kind != connSetup && old.conn.seq > srv.conn.seq {
+				srv.conn = old.conn
+			}
+			if old.failure.seq > srv.failure.seq {
+				srv.failure = old.failure
+			}
+		}
+		s.reconcileLocked(id, srv)
+	}
+}
+
+func sameConfig(a, b *Config) bool {
+	return a.ID == b.ID && a.Type == b.Type && slices.Equal(a.PathMappings, b.PathMappings) && reflect.DeepEqual(a.Values, b.Values)
 }
 
 // Servers lists the ids of the entries whose New succeeded, in entry order.
@@ -105,97 +207,231 @@ func (s *Set) Servers() []string {
 	return out
 }
 
-// lookup answers the live server id names: errClosed after Shutdown, an
-// error for an unknown id or one whose New failed.
-func (s *Set) lookup(id string) (*server, error) {
-	select {
-	case <-s.closing:
-		return nil, errClosed
-	default:
-	}
+// call is one Set method's work for one entry: ctx is the caller's context,
+// run the one joined to the Set's lifetime, seq the call's sequence number.
+type call struct {
+	ctx  context.Context
+	run  context.Context
+	s    *Set
+	srv  *server
+	stop func()
+	id   string
+	seq  uint64
+}
+
+// enter starts a call on entry id, counted in the Set's in-flight calls
+// unless Shutdown began: an unknown id is an error, an entry whose New
+// failed answers its setup error, and a closed Set answers the transient
+// "server set closed". The caller must end it with done.
+func (s *Set) enter(ctx context.Context, id, op string) (*call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	srv, ok := s.byID[id]
 	switch {
 	case !ok:
 		return nil, errtext.Errorf("mediaserver: server %s is not configured", errtext.Own(id))
+	case s.closing:
+		return nil, &ServerError{Server: id, Op: op, Cause: CauseClosed}
 	case srv.newErr != nil:
-		return nil, errtext.Errorf("mediaserver: server %s is unavailable: %w", errtext.Own(id), srv.newErr)
+		return nil, srv.newErr
 	}
-	return srv, nil
+	s.calls.Add(1)
+	run, cancel := context.WithCancel(ctx)
+	stopAfter := context.AfterFunc(s.life, cancel)
+	return &call{
+		ctx: ctx, run: run, s: s, srv: srv, id: id, seq: s.seq.Add(1),
+		stop: func() { stopAfter(); cancel(); s.calls.Done() },
+	}, nil
 }
 
-// Refresh asks each named server, in parallel, to refresh the items holding
-// videoPath, mapped to that server's view; a path no item holds is a
-// success. Results follow servers' order. A server's failure raises its
-// alert and its next success clears it; the caller's cancellation changes
-// neither.
-func (s *Set) Refresh(ctx context.Context, videoPath string, servers []string) []Result {
-	out := make([]Result, len(servers))
-	var wg sync.WaitGroup
-	for i, id := range servers {
-		wg.Go(func() {
-			out[i] = Result{Server: id}
-			srv, err := s.lookup(id)
-			if err == nil {
-				err = srv.refresh(ctx, id, videoPath)
-				s.report(ctx, id, err)
-			}
-			out[i].Err, out[i].Transient = err, transient(ctx, err)
-		})
+func (c *call) done() { c.stop() }
+
+// fail is the adapter's err as the Set returns it: the caller's own
+// cancellation as is; a call Shutdown overtook as "server set closed"; an
+// error carrying context.DeadlineExceeded once the call's deadline passed as
+// CauseDeadline, wrapping nothing, since httpclient.IsTransient reads a
+// chain holding a context error as final; an adapter's classified error with its class kept; any
+// other as CauseUnreachable when httpclient calls it transient, else
+// CauseOther. A server answer the adapter returned stays as it is, even when
+// Shutdown began meanwhile.
+func (c *call) fail(op string, err error) error {
+	switch {
+	case err == nil || errors.Is(err, ErrNotHeld):
+		return err
+	case errors.Is(c.ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled):
+		return c.ctx.Err()
+	case c.s.life.Err() != nil && errors.Is(err, context.Canceled):
+		return &ServerError{Server: c.id, Op: op, Cause: CauseClosed}
+	case errors.Is(err, context.DeadlineExceeded) && errors.Is(c.ctx.Err(), context.DeadlineExceeded):
+		return &ServerError{Server: c.id, Op: op, Cause: CauseDeadline}
 	}
-	wg.Wait()
+	out := &ServerError{Server: c.id, Op: op, Cause: CauseOther, err: err}
+	if se, ok := errors.AsType[*ServerError](err); ok {
+		out.Cause, out.Code, out.Answered, out.Name = se.Cause, se.Code, se.Answered, se.Name
+	} else if httpclient.IsTransient(err) {
+		out.Cause = CauseUnreachable
+	}
 	return out
 }
 
-// Ping calls the server's Adapter.Ping, reporting its alert as Refresh does;
-// it fails for an unknown server and for one whose New failed.
-func (s *Set) Ping(ctx context.Context, server string) error {
-	srv, err := s.lookup(server)
+// reportable is whether a result of this call may change evidence: the
+// caller's cancellation says nothing about the server.
+func (c *call) reportable() bool { return !errors.Is(c.ctx.Err(), context.Canceled) }
+
+// folders reads the entry's folders and subflux's roots and resolves them,
+// sending no further request. A failed read, or one no usable folder
+// survives, is the folder-read error. With report, the read is the entry's
+// connectivity evidence.
+func (c *call) folders(report bool) (*resolution, error) {
+	var reported []Folder
+	err := guard(c.id, func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
+	if err != nil {
+		err = c.fail("folder read", err)
+		if report && c.reportable() {
+			c.s.applyConn(c, connFailed, err)
+		}
+		return nil, err
+	}
+	roots, unknown := c.s.roots(c.run)
+	res := resolve(roots, unknown, reported, c.s.dir, c.srv.cfg.PathMappings)
+	if res.dropped > 0 {
+		c.s.log.Warn("mediaserver: the server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
+	}
+	if len(res.folders) == 0 {
+		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}
+		if report && c.reportable() {
+			c.s.applyConn(c, connFailed, err)
+		}
+		return nil, err
+	}
+	if report && c.reportable() {
+		switch {
+		case !res.decided():
+			c.s.applyConn(c, connRead, nil)
+		case res.mapper == nil && res.uncertain():
+			c.s.applyConn(c, connUncertain, c.uncertain(res, "folder read"))
+		default:
+			c.s.applyConn(c, connClear, nil)
+		}
+	}
+	return res, nil
+}
+
+func (c *call) uncertain(res *resolution, op string) *ServerError {
+	return &ServerError{Server: c.id, Op: op, Cause: CauseUncertain, Answered: true, Folders: res.unpaired, Local: res.empty}
+}
+
+// target is local's server view under res: ErrNotHeld for a video no
+// library folder holds, else the mapping's refusal, ambiguity, uncertainty
+// or undecided roots as op's error.
+func (c *call) target(res *resolution, op, local string) (Target, error) {
+	lk := res.lookup(local)
+	switch lk.kind {
+	case lookupTarget:
+		return lk.target, nil
+	case lookupNotHeld:
+		return Target{}, ErrNotHeld
+	case lookupAmbiguous:
+		local := lk.amb.units
+		if len(local) == 0 {
+			local = []string{lk.amb.unit}
+		}
+		return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseAmbiguous, Answered: true, Folders: lk.amb.folders, Local: local}
+	case lookupUncertain:
+		return Target{}, c.uncertain(res, op)
+	case lookupRootsUnknown:
+		e := &ServerError{Server: c.id, Op: op, Cause: CauseRootsUnknown}
+		if res.unreadable != "" {
+			e.Local = []string{res.unreadable}
+		}
+		return Target{}, e
+	}
+	return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseConfig, err: lk.err}
+}
+
+// Refresh asks server, one entry, to re-read the video at videoPath: one
+// folder read, the video's server path resolved from it, then the adapter's
+// Refresh. ErrNotHeld, a success, for a video no library folder holds (no
+// request after the folder read) or one the server answered it holds no
+// item for. Every other failure is a *ServerError. The folder read is the
+// entry's connectivity evidence; a refresh that sent its requests and
+// succeeded clears an unresolved refresh failure, and a permanent failure
+// records one. An ambiguous video touches neither.
+func (s *Set) Refresh(ctx context.Context, server, videoPath string) error {
+	c, err := s.enter(ctx, server, "refresh")
 	if err != nil {
 		return err
 	}
-	err = guard(server, func() error { return srv.adapter.Ping(ctx) })
-	s.report(ctx, server, err)
+	defer c.done()
+	res, err := c.folders(true)
+	if err != nil {
+		return err
+	}
+	t, err := c.target(res, "refresh", videoPath)
+	if err != nil {
+		if !errors.Is(err, ErrNotHeld) && !IsAmbiguous(err) && !httpclient.IsTransient(err) && c.reportable() {
+			s.applyFailure(c.seq, server, err)
+		}
+		return err
+	}
+	err = c.fail("refresh", guard(server, func() error { return c.srv.adapter.Refresh(c.run, t) }))
+	switch {
+	case !c.reportable() || errors.Is(err, ErrNotHeld) || httpclient.IsTransient(err):
+	case err == nil:
+		s.applyFailure(c.seq, server, nil)
+	default:
+		s.applyFailure(c.seq, server, err)
+	}
 	return err
 }
 
-// PingServer builds cfg's adapter with its kind's New, calls its Ping under
-// 10 s, then shuts the adapter down; it builds no Set, so the connection test
-// needs nothing a Set holds. An unknown type or a failing New is an error.
-func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps, cfg Config) error {
-	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
-	if k < 0 {
-		return errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
-	}
-	ad, err := kinds[k].New(cfg, deps)
+// Ping is one folder read of server under ctx with the resolver run after
+// it, recorded as the entry's connectivity evidence: nil for a reachable
+// server, the read's error, or the uncertain mapping's error, which the
+// server answered. With derived mapping and roots not known, the read only
+// shows the server answered.
+func (s *Set) Ping(ctx context.Context, server string) error {
+	c, err := s.enter(ctx, server, "folder read")
 	if err != nil {
-		return errtext.Errorf("mediaserver: server %s: %w", errtext.Own(cfg.ID), err)
+		return err
 	}
-	pctx, cancel := context.WithTimeout(ctx, pingBudget)
-	defer cancel()
-	return errors.Join(guard(cfg.ID, func() error { return ad.Ping(pctx) }), guard(cfg.ID, func() error { return ad.Shutdown(ctx) }))
+	defer c.done()
+	res, err := c.folders(true)
+	if err != nil {
+		return err
+	}
+	if res.decided() && res.mapper == nil && res.uncertain() {
+		return c.uncertain(res, "folder read")
+	}
+	return nil
+}
+
+// Skipped records that the server sink gave up on a video of server after
+// its attempts, err being the last error, as the entry's unresolved refresh
+// failure. It sends no request.
+func (s *Set) Skipped(server string, err error) {
+	if err == nil {
+		return
+	}
+	s.mu.Lock()
+	_, ok := s.byID[server]
+	s.mu.Unlock()
+	if ok {
+		s.applyFailure(s.seq.Add(1), server, err)
+	}
 }
 
 // Labels asks every configured server in parallel, each under 5 s, how it
-// labels videoPath's subtitles, in entry order. A server's failure is its
-// ServerLabels.Err, as its errtext line, so Labels fails only when ctx ends. Every string is
-// sanitised to one line of at most 512 bytes, whatever the server answered.
+// labels the sidecar subtitles of the video at videoPath, in entry order.
+// A server's failure is its ServerLabels.Err, an entry whose New failed
+// answering its setup error, so Labels fails only when ctx ends. Every
+// string is sanitised to one line of at most 512 bytes, whatever the server
+// answered. Labels touches no alert.
 func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, error) {
 	out := make([]ServerLabels, len(s.ids))
 	var wg sync.WaitGroup
 	for i, id := range s.ids {
-		wg.Go(func() {
-			out[i] = ServerLabels{Server: id}
-			labels, err := s.labelsOf(ctx, id, videoPath)
-			if err != nil {
-				out[i].Err = bound(errtext.Line(err))
-				return
-			}
-			for j := range labels {
-				l := &labels[j]
-				l.File, l.LanguageTag, l.Display = bound(l.File), bound(l.LanguageTag), bound(l.Display)
-			}
-			out[i].Labels = labels
-		})
+		wg.Go(func() { out[i] = s.labelsOf(ctx, id, videoPath) })
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
@@ -204,94 +440,191 @@ func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, err
 	return out, nil
 }
 
-func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ([]Label, error) {
-	srv, err := s.lookup(id)
+func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ServerLabels {
+	out := ServerLabels{Server: id}
+	labels, err := s.labelsCall(ctx, id, videoPath)
+	switch {
+	case errors.Is(err, ErrNotHeld):
+		out.NotHeld = true
+	case err != nil:
+		out.Err = bound(errtext.Line(err))
+	default:
+		for j := range labels {
+			l := &labels[j]
+			l.File, l.LanguageTag, l.Display = bound(l.File), bound(l.LanguageTag), bound(l.Display)
+		}
+		out.Labels = labels
+	}
+	return out
+}
+
+func (s *Set) labelsCall(ctx context.Context, id, videoPath string) ([]Label, error) {
+	ctx, cancel := context.WithTimeout(ctx, labelsTimeout)
+	defer cancel()
+	c, err := s.enter(ctx, id, "labels")
 	if err != nil {
 		return nil, err
 	}
-	p, err := srv.m.Map(videoPath)
+	defer c.done()
+	res, err := c.folders(false)
 	if err != nil {
-		return nil, errtext.Errorf("the video path %w", err)
+		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, labelsTimeout)
-	defer cancel()
+	t, err := c.target(res, "labels", videoPath)
+	if err != nil {
+		return nil, err
+	}
 	var labels []Label
-	err = guard(id, func() (err error) { labels, err = srv.adapter.Labels(ctx, p); return err })
-	if err != nil {
-		return nil, errtext.Errorf("reading the labels: %w", err)
-	}
-	return labels, nil
+	err = guard(id, func() (err error) { labels, err = c.srv.adapter.Labels(c.run, t); return err })
+	return labels, c.fail("labels", err)
 }
 
-// Shutdown shuts every adapter down in parallel and returns once each
-// Shutdown has returned, with their errors joined, or once ctx is done. Every
-// later call on the Set answers a transient "server set closed".
+// Shutdown refuses every later call with a transient "server set closed",
+// cancels every call in flight, and returns once they have all returned, or
+// ctx's error when ctx ends first.
 func (s *Set) Shutdown(ctx context.Context) error {
 	s.once.Do(func() {
-		close(s.closing)
-		go s.shutAdapters(context.WithoutCancel(ctx))
+		s.mu.Lock()
+		s.closing = true
+		s.mu.Unlock()
+		s.cancel()
+		go func() {
+			s.calls.Wait()
+			close(s.done)
+		}()
 	})
 	select {
 	case <-s.done:
-		return s.shutErr
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-// shutAdapters runs detached from the first Shutdown's cancellation, so a
-// caller that stops waiting still lets each adapter's own Shutdown finish.
-func (s *Set) shutAdapters(ctx context.Context) {
-	errs := make([]error, len(s.ids))
-	var wg sync.WaitGroup
-	for i, id := range s.ids {
-		if ad := s.byID[id].adapter; ad != nil {
-			wg.Go(func() {
-				if err := guard(id, func() error { return ad.Shutdown(ctx) }); err != nil {
-					errs[i] = errtext.Errorf("mediaserver: server %s: %w", errtext.Own(id), err)
-				}
-			})
-		}
+// applyConn records a folder read's result for c's entry, when c is newer
+// than the result that set the connectivity evidence: a failure or an
+// uncertain mapping with err's text, connClear, or connRead, which leaves an
+// uncertain mapping held.
+func (s *Set) applyConn(c *call, kind connKind, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	srv := c.srv
+	if c.seq <= srv.conn.seq || srv.conn.kind == connSetup || kind == connRead && srv.conn.kind == connUncertain {
+		return
 	}
-	wg.Wait()
-	s.shutErr = errors.Join(errs...)
-	close(s.done)
+	switch kind {
+	case connFailed:
+		srv.conn = evidence{kind: kind, seq: c.seq, text: "media server " + c.id + " can't be reached: " + reasonOf(err)}
+	case connUncertain:
+		srv.conn = evidence{kind: kind, seq: c.seq, text: "media server " + c.id + " can't be used: " + reasonOf(err)}
+	default:
+		srv.conn = evidence{seq: c.seq}
+	}
+	s.reconcileLocked(c.id, srv)
 }
 
-func (srv *server) refresh(ctx context.Context, id, videoPath string) error {
-	p, err := srv.m.Map(videoPath)
+// applyFailure records err, or clears the unresolved refresh failure for a
+// nil err, when seq is newer than the result that last set it.
+func (s *Set) applyFailure(seq uint64, id string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	srv := s.byID[id]
+	if seq <= srv.failure.seq {
+		return
+	}
+	srv.failure = evidence{seq: seq}
 	if err != nil {
-		return errtext.Errorf("the video path %w", err)
+		srv.failure.text = "media server " + id + ": a refresh failed: " + reasonOf(err)
 	}
-	if err := guard(id, func() error { return srv.adapter.Refresh(ctx, p) }); err != nil {
-		return errtext.Errorf("refreshing the video: %w", err)
+	s.reconcileLocked(id, srv)
+}
+
+func (srv *server) alertText() string {
+	if srv.conn.text != "" {
+		return srv.conn.text
 	}
-	return nil
+	return srv.failure.text
+}
+
+// reconcileLocked sets srv's media_server alert from its evidence, the
+// connectivity text first, while the Set is the published one.
+func (s *Set) reconcileLocked(id string, srv *server) {
+	if !s.active || s.fenced {
+		return
+	}
+	text := srv.alertText()
+	s.alerts.Reconcile(status.MediaServerAlert(id), text != "", text)
+}
+
+// reasonOf is err's cause text without its entry and call, for an alert
+// that names the entry itself.
+func reasonOf(err error) string {
+	if se, ok := errors.AsType[*ServerError](err); ok {
+		return se.reason().String()
+	}
+	return errtext.Line(err)
+}
+
+// PingServer is the settings connection test of cfg: it builds cfg's
+// adapter, reads its folders under 30 s, drops the adapter, and resolves
+// the folders against roots as every call does. It fails when the read
+// fails or yields no usable folder, when the mapping is ambiguous or
+// uncertain, and when the roots are known and none of them matches a
+// library. Otherwise it answers the mapping the resolver made. It touches
+// no alert, since cfg may hold edited, unsaved values.
+func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps, cfg Config, roots RootsFunc, dir Dir) (MappingReport, error) {
+	kind, err := kindOf(kinds, &cfg)
+	if err != nil {
+		return MappingReport{}, err
+	}
+	ad, serr := build(kind, &cfg, deps)
+	if serr != nil {
+		return MappingReport{}, serr
+	}
+	if roots == nil || dir == nil {
+		return MappingReport{}, errtext.New("mediaserver: PingServer needs a roots reader and a directory reader")
+	}
+	ctx, cancel := context.WithTimeout(ctx, pingServerTimeout)
+	defer cancel()
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	// A Set of this one entry that never reports, so the test resolves the
+	// way every call does.
+	s := &Set{roots: roots, dir: dir, log: log, byID: map[string]*server{cfg.ID: {adapter: ad, cfg: cfg}}, ids: []string{cfg.ID}, seq: new(atomic.Uint64)}
+	s.life, s.cancel = context.WithCancel(context.Background())
+	defer s.cancel()
+	c, err := s.enter(ctx, cfg.ID, "folder read")
+	if err != nil {
+		return MappingReport{}, err
+	}
+	defer c.done()
+	res, err := c.folders(false)
+	if err != nil {
+		return MappingReport{}, err
+	}
+	rep := res.report(cfg.ID)
+	switch {
+	case !res.decided():
+	case len(res.ambiguous) > 0:
+		a := res.ambiguous[0]
+		local := a.units
+		if len(local) == 0 {
+			local = []string{a.unit}
+		}
+		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseAmbiguous, Answered: true, Folders: a.folders, Local: local}
+	case res.mapper == nil && res.uncertain():
+		return rep, c.uncertain(res, "connection test")
+	case len(res.pairs) == 0:
+		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseNoMatch, Answered: true}
+	}
+	return rep, nil
 }
 
 // guard runs call, one call on server id's adapter, under panicguard.
 func guard(id string, call func() error) error {
 	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
-}
-
-// report raises or clears the server's alert by err, unless the caller
-// cancelled the call, which says nothing about the server.
-func (s *Set) report(ctx context.Context, id string, err error) {
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return
-	}
-	text := ""
-	if err != nil {
-		text = "media server " + id + " failed: " + errtext.Line(err)
-	}
-	s.alerts.Reconcile(status.MediaServerAlert(id), err != nil, text)
-}
-
-// transient is httpclient's rule, or the call's own deadline having passed:
-// httpclient counts a caller's deadline as final, but here it is the
-// per-call bound, so a server that sent headers and stalled is retried.
-func transient(ctx context.Context, err error) bool {
-	return err != nil && (httpclient.IsTransient(err) || errors.Is(ctx.Err(), context.DeadlineExceeded))
 }
 
 func bound(s string) string {

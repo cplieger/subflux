@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,6 +34,14 @@ type Dir interface {
 	ReadDir(name string) ([]fs.DirEntry, error)
 	Stat(name string) (fs.FileInfo, error)
 }
+
+// OSDir is Dir over the local file system.
+var OSDir Dir = osDir{}
+
+type osDir struct{}
+
+func (osDir) ReadDir(name string) ([]fs.DirEntry, error) { return os.ReadDir(name) }
+func (osDir) Stat(name string) (fs.FileInfo, error)      { return os.Stat(name) }
 
 // physical is one server folder path with every library reporting it.
 type physical struct {
@@ -521,4 +530,56 @@ func score(a, b []string) int {
 // contains reports whether the clean absolute dir contains p by component.
 func contains(dir, p string) bool {
 	return dir == "/" || p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+// MappingReport is a passing connection test's account of the path
+// mapping: each of subflux's roots (or second-round units) with the server
+// folder it is, the ones no library holds, and why the mapping wasn't
+// checked when Known is false.
+type MappingReport struct {
+	Server     string
+	Unreadable string
+	Pairs      []Pair
+	Unmatched  []string
+	Unanswered []media.SourceID
+	Known      bool
+}
+
+// Pair is one of subflux's folders and the server folder it is.
+type Pair struct{ Local, Server string }
+
+func (r *resolution) report(server string) MappingReport {
+	rep := MappingReport{Server: server, Unreadable: r.unreadable, Unanswered: r.unknown, Known: r.known && r.unreadable == ""}
+	for _, p := range r.pairs {
+		rep.Pairs = append(rep.Pairs, Pair{Local: p.unit, Server: p.folder})
+	}
+	rep.Unmatched = slices.Clone(r.unmatched)
+	return rep
+}
+
+// Text is the connection test's line for the report.
+func (r *MappingReport) Text() string {
+	switch {
+	case r.Unreadable != "":
+		return "Connected. subflux can't read its folder " + r.Unreadable + ", so the mapping isn't checked."
+	case !r.Known && len(r.Unanswered) == 1:
+		return "Connected. subflux doesn't know all its own folders yet (" + string(r.Unanswered[0]) + " hasn't answered), so the mapping isn't checked."
+	case !r.Known && len(r.Unanswered) > 1:
+		ids := make([]string, len(r.Unanswered))
+		for i, id := range r.Unanswered {
+			ids[i] = string(id)
+		}
+		return "Connected. subflux doesn't know all its own folders yet (" + and(ids) + " haven't answered), so the mapping isn't checked."
+	case !r.Known:
+		return "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked."
+	}
+	pairs := make([]string, len(r.Pairs))
+	for i, p := range r.Pairs {
+		pairs[i] = "subflux's " + p.Local + " is " + r.Server + "'s " + p.Server
+	}
+	text := "Connected. " + strings.Join(pairs, "; ") + "."
+	if len(r.Unmatched) > 0 {
+		text += " These folders match no library on " + r.Server + ": " + strings.Join(r.Unmatched, ", ") + ". Set path_mappings if the server holds them."
+	}
+	return text
 }

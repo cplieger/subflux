@@ -20,68 +20,70 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-var tvMaps = []mediasource.PathMapping{{From: "/srv", To: "/m"}, {From: "/srv/tv", To: "/m/tv"}}
-
-func TestRefreshMapsToServerView(t *testing.T) {
+func TestRefreshResolvesTheServerPath(t *testing.T) {
 	st := newStore(t)
 	f := &fake{}
-	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a", tvMaps...))
+	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a"))
 
-	t.Run("mapped", func(t *testing.T) {
-		got := s.Refresh(t.Context(), "/m/tv/show/s01.mkv", []string{"plex"})
-		if len(got) != 1 || got[0].Server != "plex" || got[0].Err != nil {
-			t.Fatalf("Refresh = %+v, want plex's success", got)
+	t.Run("derived", func(t *testing.T) {
+		if err := s.Refresh(t.Context(), "plex", localMovie); err != nil {
+			t.Fatalf("Refresh = %v, want a success", err)
 		}
-		if refreshed := f.calls(); !slices.Equal(refreshed, []string{"/srv/tv/show/s01.mkv"}) {
-			t.Errorf("refreshed %v, want the server path asked once", refreshed)
+		if got := f.calls(); !slices.Equal(got, []string{serverMovie}) {
+			t.Errorf("refreshed %v, want the server path asked once", got)
 		}
 	})
 	t.Run("labels ask the server path", func(t *testing.T) {
-		f.byPath = map[string][]mediaserver.Label{"/srv/tv/show/s01.mkv": {{LanguageTag: "en", Display: "English"}}}
-		got, err := s.Labels(t.Context(), "/m/tv/show/s01.mkv")
-		if err != nil || len(got) != 1 || got[0].Err != "" || !slices.Equal(got[0].Labels, f.byPath["/srv/tv/show/s01.mkv"]) {
+		f.byPath = map[string][]mediaserver.Label{serverMovie: {{LanguageTag: "en", Display: "English"}}}
+		got, err := s.Labels(t.Context(), localMovie)
+		if err != nil || len(got) != 1 || got[0].Err != "" || !slices.Equal(got[0].Labels, f.byPath[serverMovie]) {
 			t.Errorf("Labels = %+v %v, want the server path's labels", got, err)
 		}
 	})
-	t.Run("unmatched passes through", func(t *testing.T) {
-		if got := s.Refresh(t.Context(), "/other/a.mkv", []string{"plex"}); got[0].Err != nil {
-			t.Errorf("Refresh = %+v, want a success", got)
+	t.Run("not held sends nothing", func(t *testing.T) {
+		before := len(f.calls())
+		if err := s.Refresh(t.Context(), "plex", "/elsewhere/Film.mkv"); !errors.Is(err, mediaserver.ErrNotHeld) {
+			t.Errorf("Refresh = %v, want ErrNotHeld", err)
 		}
-		if refreshed := f.calls(); refreshed[len(refreshed)-1] != "/other/a.mkv" {
-			t.Errorf("refreshed %v, want /other/a.mkv as given", refreshed)
+		if got := f.calls()[before:]; len(got) != 0 {
+			t.Errorf("refreshed %v for a video no folder holds, want nothing", got)
+		}
+		got, err := s.Labels(t.Context(), "/elsewhere/Film.mkv")
+		if err != nil || len(got) != 1 || !got[0].NotHeld || got[0].Err != "" {
+			t.Errorf("Labels = %+v %v, want not held", got, err)
+		}
+	})
+
+	mapped := &fake{}
+	m := newSet(t, st, map[string]*fake{"mapped": mapped}, cfg("mapped", "http://a", mediasource.PathMapping{From: "/srv/movies", To: "/local"}))
+	t.Run("mapped", func(t *testing.T) {
+		if err := m.Refresh(t.Context(), "mapped", "/local/Film/Film.mkv"); err != nil {
+			t.Fatalf("Refresh = %v", err)
+		}
+		if got := mapped.calls(); !slices.Equal(got, []string{serverMovie}) {
+			t.Errorf("refreshed %v, want %s", got, serverMovie)
 		}
 	})
 	t.Run("aliased refused", func(t *testing.T) {
-		got := s.Refresh(t.Context(), "/srv/tv/a.mkv", []string{"plex"})
-		if !errors.As(got[0].Err, new(*mediasource.AliasedPathError)) || got[0].Transient {
-			t.Errorf("Refresh = %+v, want a permanent AliasedPathError", got)
+		err := m.Refresh(t.Context(), "mapped", serverMovie)
+		if se := serverErr(t, err); se.Cause != mediaserver.CauseConfig || httpclient.IsTransient(err) {
+			t.Errorf("Refresh = %v, want a permanent refusal", err)
 		}
-		if _, raised := alert(st, "plex"); !raised {
-			t.Error("no media_server:plex alert after a failed Refresh")
+		if !errors.As(err, new(*mediasource.AliasedPathError)) {
+			t.Errorf("Refresh = %v, want it to wrap the AliasedPathError", err)
+		}
+		if text, raised := alert(st, "mapped"); !raised || text != "media server mapped: a refresh failed: subflux refused the request before sending it" {
+			t.Errorf("alert %q raised %v, want the refresh failure", text, raised)
 		}
 	})
 	t.Run("success clears the alert", func(t *testing.T) {
-		s.Refresh(t.Context(), "/m/tv/show/s01.mkv", []string{"plex"})
-		if text, raised := alert(st, "plex"); raised {
+		if err := m.Refresh(t.Context(), "mapped", "/local/Film/Film.mkv"); err != nil {
+			t.Fatal(err)
+		}
+		if text, raised := alert(st, "mapped"); raised {
 			t.Errorf("alert %q still raised after a success", text)
 		}
 	})
-}
-
-func TestRefreshResultsInServersOrder(t *testing.T) {
-	st := newStore(t)
-	failing := &fake{refresh: func(context.Context, string) error { return errors.New("boom") }}
-	s := newSet(t, st, map[string]*fake{"a": {}, "b": failing}, cfg("a", "http://a"), cfg("b", "http://b"))
-	got := s.Refresh(t.Context(), "/m/a.mkv", []string{"b", "nope", "a"})
-	if len(got) != 3 || got[0].Server != "b" || got[1].Server != "nope" || got[2].Server != "a" {
-		t.Fatalf("Refresh = %+v, want b, nope, a", got)
-	}
-	if got[0].Err == nil || got[1].Err == nil || got[2].Err != nil {
-		t.Errorf("errors %v, %v, %v; want b and nope failing, a succeeding", got[0].Err, got[1].Err, got[2].Err)
-	}
-	if _, raised := alert(st, "nope"); raised {
-		t.Error("an unknown server raised an alert")
-	}
 }
 
 // TestStalledBodyIsTransient: httpclient counts a passed caller deadline as
@@ -99,7 +101,7 @@ func TestStalledBodyIsTransient(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
-	f := &fake{refresh: func(ctx context.Context, _ string) error {
+	f := &fake{refresh: func(ctx context.Context, _ mediaserver.Target) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
 		if err != nil {
 			return err
@@ -116,68 +118,113 @@ func TestStalledBodyIsTransient(t *testing.T) {
 	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a"))
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	got := s.Refresh(ctx, "/m/a.mkv", []string{"plex"})
-	if got[0].Err == nil || !got[0].Transient {
-		t.Errorf("Refresh = %+v, want a transient failure", got[0])
+	err := s.Refresh(ctx, "plex", localMovie)
+	if se := serverErr(t, err); se.Cause != mediaserver.CauseDeadline || se.Answered || !httpclient.IsTransient(err) {
+		t.Errorf("Refresh = %v (%+v), want the transient deadline, unanswered", err, se)
 	}
-	if _, raised := alert(st, "plex"); !raised {
-		t.Error("no alert after the stalled call")
+	if text, raised := alert(st, "plex"); raised {
+		t.Errorf("alert %q raised by a transient failure, want none", text)
+	}
+}
+
+// TestDeadlineNeedsDeadlineError: a definite answer the adapter returns as
+// the call's deadline passes keeps its verdict; only an error carrying the
+// deadline is the transient "did not answer in time".
+func TestDeadlineNeedsDeadlineError(t *testing.T) {
+	answer := mediaserver.Classified(mediaserver.CauseStatus, http.StatusNotFound, true, nil)
+	cases := map[string]struct {
+		refresh   func(context.Context, mediaserver.Target) error
+		cause     mediaserver.Cause
+		transient bool
+	}{
+		"an answer as the deadline passes": {
+			refresh: func(context.Context, mediaserver.Target) error { time.Sleep(2 * time.Second); return answer },
+			cause:   mediaserver.CauseStatus,
+		},
+		"a stall past the deadline": {
+			refresh:   func(ctx context.Context, _ mediaserver.Target) error { <-ctx.Done(); return ctx.Err() },
+			cause:     mediaserver.CauseDeadline,
+			transient: true,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newSet(t, newStore(t), map[string]*fake{"plex": {refresh: c.refresh}}, cfg("plex", "http://a"))
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				err := s.Refresh(ctx, "plex", localMovie)
+				if se := serverErr(t, err); se.Cause != c.cause || httpclient.IsTransient(err) != c.transient {
+					t.Errorf("Refresh = %v, want cause %d transient %v", err, c.cause, c.transient)
+				}
+			})
+		})
 	}
 }
 
 func TestCancelledRefreshRaisesNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	f := &fake{refresh: func(ctx context.Context, _ string) error {
+	f := &fake{refresh: func(ctx context.Context, _ mediaserver.Target) error {
 		cancel()
 		return ctx.Err()
 	}}
 	st := newStore(t)
 	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a"))
-	got := s.Refresh(ctx, "/m/a.mkv", []string{"plex"})
-	if !errors.Is(got[0].Err, context.Canceled) || got[0].Transient {
-		t.Errorf("Refresh = %+v, want the cancellation, not transient", got[0])
+	err := s.Refresh(ctx, "plex", localMovie)
+	if !errors.Is(err, context.Canceled) || httpclient.IsTransient(err) {
+		t.Errorf("Refresh = %v, want the cancellation, not transient", err)
 	}
 	if _, raised := alert(st, "plex"); raised {
 		t.Error("the caller's cancellation raised the server's alert")
 	}
 }
 
+// TestTransient503Permanent401: an adapter error no adapter classified is
+// unreachable when httpclient calls it transient, else other, and the
+// library's type stays reachable.
 func TestTransient503Permanent401(t *testing.T) {
-	for code, want := range map[int]bool{http.StatusServiceUnavailable: true, http.StatusUnauthorized: false} {
+	for code, want := range map[int]mediaserver.Cause{http.StatusServiceUnavailable: mediaserver.CauseUnreachable, http.StatusUnauthorized: mediaserver.CauseOther} {
 		t.Run(http.StatusText(code), func(t *testing.T) {
-			f := &fake{refresh: func(context.Context, string) error { return httpclient.NewStatusError(code, 0) }}
+			f := &fake{refresh: func(context.Context, mediaserver.Target) error { return httpclient.NewStatusError(code, 0) }}
 			s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
-			got := s.Refresh(t.Context(), "/m/a.mkv", []string{"plex"})
-			if got[0].Err == nil || got[0].Transient != want {
-				t.Errorf("Refresh = %+v, want Transient %v", got[0], want)
+			err := s.Refresh(t.Context(), "plex", localMovie)
+			if se := serverErr(t, err); se.Cause != want || se.Answered || httpclient.IsTransient(err) != (code == http.StatusServiceUnavailable) {
+				t.Errorf("Refresh = %v, want cause %d", err, want)
+			}
+			if _, ok := errors.AsType[*httpclient.StatusError](err); !ok {
+				t.Errorf("Refresh = %v, want errors.As to reach the status error", err)
 			}
 		})
 	}
 }
 
 func TestFailedConstructorRecovers(t *testing.T) {
-	st := newStore(t)
+	e := newEnv(t)
 	good := &fake{}
-	s := newSet(t, st, map[string]*fake{"good": good}, cfg("good", "http://a"), cfg("broken", "bad"))
-	if text, raised := alert(st, "broken"); !raised || !strings.Contains(text, errBadURL.Error()) {
-		t.Errorf("alert %q %v, want media_server:broken raised naming New's error", text, raised)
+	s := e.set(t, map[string]*fake{"good": good}, nil, cfg("good", "http://a"), cfg("broken", "bad"))
+	if text, raised := alert(e.st, "broken"); raised {
+		t.Errorf("alert %q raised before Activate", text)
+	}
+	s.Activate()
+	if text, raised := alert(e.st, "broken"); !raised || text != "media server broken could not be set up: its settings could not be used" {
+		t.Errorf("alert %q %v, want media_server:broken raised for its setup", text, raised)
 	}
 	if got := s.Servers(); !slices.Equal(got, []string{"good"}) {
 		t.Errorf("Servers = %v, want only good", got)
 	}
-	labels, err := s.Labels(t.Context(), "/m/a.mkv")
-	if err != nil || len(labels) != 2 || labels[1].Server != "broken" || !strings.Contains(labels[1].Err, errBadURL.Error()) {
-		t.Errorf("Labels = %+v %v, want broken's entry carrying New's error", labels, err)
+	labels, err := s.Labels(t.Context(), localMovie)
+	if err != nil || len(labels) != 2 || labels[1].Server != "broken" || labels[1].Err != "media server broken: setup failed: its settings could not be used" {
+		t.Errorf("Labels = %+v %v, want broken's entry carrying its setup error", labels, err)
 	}
-	if err := s.Ping(t.Context(), "broken"); !errors.Is(err, errBadURL) {
-		t.Errorf("Ping(broken) = %v, want New's error", err)
+	if err := s.Ping(t.Context(), "broken"); serverErr(t, err).Cause != mediaserver.CauseSetup || !errors.Is(err, errBadURL) {
+		t.Errorf("Ping(broken) = %v, want the setup error wrapping New's", err)
 	}
-	if got := s.Refresh(t.Context(), "/m/a.mkv", []string{"good"}); got[0].Err != nil {
-		t.Errorf("Refresh(good) = %+v, want a success beside the broken entry", got[0])
+	if err := s.Refresh(t.Context(), "good", localMovie); err != nil {
+		t.Errorf("Refresh(good) = %v, want a success beside the broken entry", err)
 	}
 
-	newSet(t, st, nil, cfg("good", "http://a"), cfg("broken", "http://fixed"))
-	if text, raised := alert(st, "broken"); raised {
+	e.active(t, nil, s, cfg("good", "http://a"), cfg("broken", "http://fixed"))
+	if text, raised := alert(e.st, "broken"); raised {
 		t.Errorf("alert %q still raised after a rebuild whose New succeeds", text)
 	}
 }
@@ -186,39 +233,67 @@ func TestNewSetProgrammingFaults(t *testing.T) {
 	k := []mediaserver.AdapterKind{fakeKind(nil)}
 	other := cfg("x", "http://a")
 	other.Type = "jellyfin"
-	cases := map[string][]mediaserver.Config{
+	e := newEnv(t)
+	for name, cfgs := range map[string][]mediaserver.Config{
 		"unknown type": {other},
 		"duplicate id": {cfg("a", "http://a"), cfg("a", "http://b")},
-	}
-	for name, cfgs := range cases {
+	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := mediaserver.NewSet(k, cfgs, mediasource.Deps{}, newStore(t)); err == nil {
+			if _, err := mediaserver.NewSet(k, cfgs, mediasource.Deps{}, e.st, e.roots.read, e.dir, nil); err == nil {
 				t.Error("NewSet succeeded")
 			}
 		})
 	}
 	t.Run("no store", func(t *testing.T) {
-		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, nil); err == nil {
+		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, nil, e.roots.read, e.dir, nil); err == nil {
 			t.Error("NewSet succeeded without a status store")
+		}
+	})
+	t.Run("no roots", func(t *testing.T) {
+		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, e.st, nil, e.dir, nil); err == nil {
+			t.Error("NewSet succeeded without a roots reader")
+		}
+	})
+	t.Run("no dir", func(t *testing.T) {
+		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, e.st, e.roots.read, nil, nil); err == nil {
+			t.Error("NewSet succeeded without a directory reader")
 		}
 	})
 }
 
 func TestSetPing(t *testing.T) {
 	st := newStore(t)
-	down := errors.New("connection refused")
+	down := httpclient.MarkTransient(errtext.New("connection refused"))
 	f := &fake{}
 	s := newSet(t, st, map[string]*fake{"plex": f}, cfg("plex", "http://a"), cfg("broken", "bad"))
 	t.Run("live", func(t *testing.T) {
 		if err := s.Ping(t.Context(), "plex"); err != nil {
 			t.Errorf("Ping = %v", err)
 		}
-		f.ping = func(context.Context) error { return down }
-		if err := s.Ping(t.Context(), "plex"); !errors.Is(err, down) {
-			t.Errorf("Ping = %v, want the adapter's error", err)
+		if n := f.folderReads(); n != 1 {
+			t.Errorf("%d folder reads, want Ping's one", n)
 		}
-		if _, raised := alert(st, "plex"); !raised {
-			t.Error("a failed Ping raised no alert")
+		f.folders = func(context.Context) ([]mediaserver.Folder, error) { return nil, down }
+		err := s.Ping(t.Context(), "plex")
+		if se := serverErr(t, err); se.Cause != mediaserver.CauseUnreachable || se.Op != "folder read" || !errors.Is(err, down) {
+			t.Errorf("Ping = %v, want the unreachable folder read wrapping the adapter's error", err)
+		}
+		if text, raised := alert(st, "plex"); !raised || text != "media server plex can't be reached: the server could not be reached" {
+			t.Errorf("alert %q %v, want the failed read", text, raised)
+		}
+		f.folders = nil
+		if err := s.Ping(t.Context(), "plex"); err != nil {
+			t.Errorf("Ping = %v", err)
+		}
+		if text, raised := alert(st, "plex"); raised {
+			t.Errorf("alert %q still raised after a passing Ping", text)
+		}
+	})
+	t.Run("no usable folder", func(t *testing.T) {
+		f.setLibs(`D:\Media`)
+		defer f.setLibs()
+		if err := s.Ping(t.Context(), "plex"); serverErr(t, err).Cause != mediaserver.CauseNoFolder {
+			t.Errorf("Ping = %v, want no usable folder", err)
 		}
 	})
 	t.Run("unknown", func(t *testing.T) {
@@ -233,38 +308,43 @@ func TestSetPing(t *testing.T) {
 	})
 }
 
-func TestSetShutdownWaitsForAdapters(t *testing.T) {
+// TestSetShutdownCancelsCalls: Shutdown cancels a call blocked in the
+// adapter, returns only after it returned, and the call answers the
+// transient "server set closed"; no adapter call follows.
+func TestSetShutdownCancelsCalls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		release := make(chan struct{})
-		var aDone, bDone bool
-		a := &fake{shutdown: func(context.Context) error { <-release; aDone = true; return nil }}
-		b := &fake{shutdown: func(context.Context) error { bDone = true; return errtext.New("b stuck") }}
-		s := newSet(t, newStore(t), map[string]*fake{"a": a, "b": b}, cfg("a", "http://a"), cfg("b", "http://b"))
-
-		returned := make(chan error, 1)
-		go func() { returned <- s.Shutdown(t.Context()) }()
+		var order []string
+		f := &fake{refresh: func(ctx context.Context, _ mediaserver.Target) error {
+			<-ctx.Done()
+			time.Sleep(time.Second)
+			order = append(order, "refresh returned")
+			return ctx.Err()
+		}}
+		s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
+		refreshed := make(chan error, 1)
+		go func() { refreshed <- s.Refresh(t.Context(), "plex", localMovie) }()
 		synctest.Wait()
-		select {
-		case err := <-returned:
-			t.Fatalf("Shutdown returned %v before a's Shutdown did", err)
-		default:
+		if err := s.Shutdown(t.Context()); err != nil {
+			t.Fatalf("Shutdown = %v", err)
 		}
-		got := s.Refresh(t.Context(), "/m/a.mkv", []string{"a"})
-		if got[0].Err == nil || !got[0].Transient || !strings.Contains(got[0].Err.Error(), "server set closed") {
-			t.Errorf("Refresh during Shutdown = %+v, want a transient closed error", got[0])
+		order = append(order, "shutdown returned")
+		if !slices.Equal(order, []string{"refresh returned", "shutdown returned"}) {
+			t.Errorf("order %v, want Shutdown to wait for the call", order)
 		}
-		close(release)
-		if err := <-returned; err == nil || !strings.Contains(err.Error(), "b stuck") {
-			t.Errorf("Shutdown = %v, want b's error", err)
+		err := <-refreshed
+		if se := serverErr(t, err); se.Cause != mediaserver.CauseClosed || !httpclient.IsTransient(err) {
+			t.Errorf("Refresh during Shutdown = %v, want the transient closed error", err)
 		}
-		if !aDone || !bDone {
-			t.Errorf("adapters shut down: a %v, b %v", aDone, bDone)
+		reads := f.folderReads()
+		err = s.Refresh(t.Context(), "plex", localMovie)
+		if se := serverErr(t, err); se.Cause != mediaserver.CauseClosed || !httpclient.IsTransient(err) {
+			t.Errorf("Refresh after Shutdown = %v, want the transient closed error", err)
 		}
-		if err := s.Ping(t.Context(), "a"); err == nil || !strings.Contains(err.Error(), "server set closed") {
+		if err := s.Ping(t.Context(), "plex"); serverErr(t, err).Cause != mediaserver.CauseClosed {
 			t.Errorf("Ping after Shutdown = %v, want closed", err)
 		}
-		if err := s.Shutdown(t.Context()); err == nil {
-			t.Error("a second Shutdown lost the first one's error")
+		if got := f.folderReads(); got != reads {
+			t.Errorf("%d folder reads after Shutdown, want none", got-reads)
 		}
 	})
 }
@@ -272,8 +352,10 @@ func TestSetShutdownWaitsForAdapters(t *testing.T) {
 func TestSetShutdownHonoursContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		a := &fake{shutdown: func(context.Context) error { <-release; return nil }}
-		s := newSet(t, newStore(t), map[string]*fake{"a": a}, cfg("a", "http://a"))
+		f := &fake{refresh: func(context.Context, mediaserver.Target) error { <-release; return nil }}
+		s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
+		go func() { _ = s.Refresh(t.Context(), "plex", localMovie) }()
+		synctest.Wait()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		if err := s.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
@@ -281,7 +363,29 @@ func TestSetShutdownHonoursContext(t *testing.T) {
 		}
 		close(release)
 		if err := s.Shutdown(t.Context()); err != nil {
-			t.Errorf("a later Shutdown = %v, want the adapters' nil", err)
+			t.Errorf("a later Shutdown = %v, want nil once the call returned", err)
+		}
+	})
+}
+
+// TestShutdownKeepsServerAnswer: an answer the adapter got from the server
+// is returned as it is, even when Shutdown began before the Set returned.
+func TestShutdownKeepsServerAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{refresh: func(ctx context.Context, _ mediaserver.Target) error {
+			<-ctx.Done()
+			return mediaserver.Classified(mediaserver.CauseStatus, http.StatusNotFound, true, nil)
+		}}
+		s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
+		refreshed := make(chan error, 1)
+		go func() { refreshed <- s.Refresh(t.Context(), "plex", localMovie) }()
+		synctest.Wait()
+		if err := s.Shutdown(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		err := <-refreshed
+		if se := serverErr(t, err); se.Cause != mediaserver.CauseStatus || se.Code != http.StatusNotFound || httpclient.IsTransient(err) {
+			t.Errorf("Refresh = %v, want the server's permanent 404", err)
 		}
 	})
 }
@@ -289,12 +393,12 @@ func TestSetShutdownHonoursContext(t *testing.T) {
 func TestLabelsFailOnlyOnCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		boom := errtext.New("boom")
-		failing := &fake{labels: func(context.Context, string) ([]mediaserver.Label, error) { return nil, boom }}
-		hung := &fake{labels: func(ctx context.Context, _ string) ([]mediaserver.Label, error) {
+		failing := &fake{labels: func(context.Context, mediaserver.Target) ([]mediaserver.Label, error) { return nil, boom }}
+		hung := &fake{labels: func(ctx context.Context, _ mediaserver.Target) ([]mediaserver.Label, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}}
-		answering := &fake{byPath: map[string][]mediaserver.Label{"/m/a.mkv": {
+		answering := &fake{byPath: map[string][]mediaserver.Label{serverMovie: {
 			{LanguageTag: "en", Display: "English", Flags: language.Flags{HI: true}},
 			{LanguageTag: "fr", Display: "Français", Flags: language.Flags{Forced: true}},
 		}}}
@@ -302,7 +406,7 @@ func TestLabelsFailOnlyOnCancel(t *testing.T) {
 			cfg("f", "http://a"), cfg("h", "http://b"), cfg("ok", "http://c"))
 
 		start := time.Now()
-		got, err := s.Labels(t.Context(), "/m/a.mkv")
+		got, err := s.Labels(t.Context(), localMovie)
 		if err != nil {
 			t.Fatalf("Labels = %v, want per-server failures only", err)
 		}
@@ -312,32 +416,59 @@ func TestLabelsFailOnlyOnCancel(t *testing.T) {
 		if len(got) != 3 || got[0].Server != "f" || got[1].Server != "h" || got[2].Server != "ok" {
 			t.Fatalf("Labels = %+v, want f, h, ok in entry order", got)
 		}
-		if !strings.Contains(got[0].Err, "boom") || got[1].Err == "" || got[2].Err != "" {
-			t.Errorf("errors %q, %q, %q; want f's and h's only", got[0].Err, got[1].Err, got[2].Err)
+		if got[0].Err != "media server f: labels failed: the request failed" {
+			t.Errorf("f's Err %q, want the neutral failure", got[0].Err)
 		}
-		if want := answering.byPath["/m/a.mkv"]; !slices.Equal(got[2].Labels, want) {
-			t.Errorf("ok's labels %+v, want %+v", got[2].Labels, want)
+		if got[1].Err != "media server h: labels failed: the server did not answer in time" {
+			t.Errorf("h's Err %q, want the deadline", got[1].Err)
+		}
+		if want := answering.byPath[serverMovie]; got[2].Err != "" || !slices.Equal(got[2].Labels, want) {
+			t.Errorf("ok's answer %+v, want %+v", got[2], want)
 		}
 
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if got, err := s.Labels(ctx, "/m/a.mkv"); !errors.Is(err, context.Canceled) || got != nil {
+		if got, err := s.Labels(ctx, localMovie); !errors.Is(err, context.Canceled) || got != nil {
 			t.Errorf("Labels on a cancelled context = %+v %v, want the cancellation", got, err)
 		}
 	})
+}
+
+// TestLabelsEveryConfiguredServer: every configured entry gets its line: a
+// failed setup its error, an answer with no sidecar an empty one, and a
+// video the server holds no item for not held.
+func TestLabelsEveryConfiguredServer(t *testing.T) {
+	empty := &fake{}
+	gone := &fake{labels: func(context.Context, mediaserver.Target) ([]mediaserver.Label, error) {
+		return nil, mediaserver.ErrNotHeld
+	}}
+	s := newSet(t, newStore(t), map[string]*fake{"empty": empty, "gone": gone}, cfg("empty", "http://a"), cfg("broken", "bad"), cfg("gone", "http://c"))
+	got, err := s.Labels(t.Context(), localMovie)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Labels = %+v %v, want three lines", got, err)
+	}
+	if l := got[0]; l.Server != "empty" || l.Err != "" || l.NotHeld || len(l.Labels) != 0 {
+		t.Errorf("empty's line %+v, want an answer with no labels", l)
+	}
+	if l := got[1]; l.Server != "broken" || l.Err != "media server broken: setup failed: its settings could not be used" {
+		t.Errorf("broken's line %+v, want its setup error", l)
+	}
+	if l := got[2]; l.Server != "gone" || l.Err != "" || !l.NotHeld {
+		t.Errorf("gone's line %+v, want not held", l)
+	}
 }
 
 // dirty holds every rune class a server's text must not carry into a label.
 const dirty = "en\nUS\u202eX\xff"
 
 func TestLabelsBoundedStrings(t *testing.T) {
-	clean := mediaserver.Label{File: "/m/a.en.srt", LanguageTag: "en", Display: "English (SDH)"}
-	f := &fake{byPath: map[string][]mediaserver.Label{"/m/a.mkv": {
+	clean := mediaserver.Label{File: "Film.en.srt", LanguageTag: "en", Display: "English (SDH)"}
+	f := &fake{byPath: map[string][]mediaserver.Label{serverMovie: {
 		{File: dirty, LanguageTag: dirty, Display: strings.Repeat("é", 1<<19)},
 		clean,
 	}}}
 	s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
-	got, err := s.Labels(t.Context(), "/m/a.mkv")
+	got, err := s.Labels(t.Context(), localMovie)
 	if err != nil || len(got) != 1 || len(got[0].Labels) != 2 {
 		t.Fatalf("Labels = %+v %v", got, err)
 	}
@@ -353,17 +484,19 @@ func TestLabelsBoundedStrings(t *testing.T) {
 	}
 }
 
+// TestLabelsErrorBounded: an adapter error's own text, however long or
+// dirty, never reaches the line, which is the neutral one-line failure.
 func TestLabelsErrorBounded(t *testing.T) {
 	long := strings.Repeat("line one\nline two "+dirty, 8<<10/24)
-	f := &fake{labels: func(context.Context, string) ([]mediaserver.Label, error) { return nil, errtext.New(long) }}
+	f := &fake{labels: func(context.Context, mediaserver.Target) ([]mediaserver.Label, error) { return nil, errors.New(long) }}
 	s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfg("plex", "http://a"))
-	got, err := s.Labels(t.Context(), "/m/a.mkv")
+	got, err := s.Labels(t.Context(), localMovie)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("Labels = %+v %v", got, err)
 	}
 	assertBounded(t, "Err", got[0].Err)
-	if !strings.HasPrefix(got[0].Err, "reading the labels: line one line two") {
-		t.Errorf("Err %q, want the error's text on one line", got[0].Err)
+	if got[0].Err != "media server plex: labels failed: the request failed" {
+		t.Errorf("Err %q, want the neutral failure", got[0].Err)
 	}
 }
 

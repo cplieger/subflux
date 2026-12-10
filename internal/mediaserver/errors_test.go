@@ -43,6 +43,9 @@ func TestServerErrorText(t *testing.T) {
 		{name: "status with no text", err: classified(mediaserver.CauseStatus, 599), want: "the server answered 599"},
 		{name: "unknown answer", err: classified(mediaserver.CauseUnknownAnswer, 0), want: "the server's answer could not be used"},
 		{name: "no folder", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseNoFolder}), want: "the server reports no library folder subflux can use"},
+		{name: "changed", err: classified(mediaserver.CauseChanged, 0), want: "the server's answer changed while it was read"},
+		{name: "setup", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseSetup}), want: "its settings could not be used"},
+		{name: "no match", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseNoMatch}), want: "none of subflux's folders match a library on living-room; set path_mappings"},
 		{
 			name: "ambiguous folders",
 			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseAmbiguous, Folders: []string{"/x/Movies", "/y/Movies"}, Local: []string{"/a/Movies"}}),
@@ -131,6 +134,9 @@ func TestServerErrorTransient(t *testing.T) {
 	}{
 		{name: "transient library error", err: mediaserver.Classified(mediaserver.CauseStatus, 503, true, &libError{transient: true}), want: true},
 		{name: "permanent library error", err: mediaserver.Classified(mediaserver.CauseStatus, 401, true, &libError{}), want: false},
+		{name: "429 its library leaves to an option", err: mediaserver.Classified(mediaserver.CauseStatus, 429, true, &libError{}), want: true},
+		{name: "404 its library calls transient", err: mediaserver.Classified(mediaserver.CauseStatus, 404, true, &libError{transient: true}), want: true},
+		{name: "404 its library calls permanent", err: mediaserver.Classified(mediaserver.CauseStatus, 404, true, &libError{}), want: false},
 		{name: "transport", err: mediaserver.Classified(mediaserver.CauseUnreachable, 0, false, httpclient.MarkTransient(errors.New("dial"))), want: true},
 		{name: "no wrapped error", err: mediaserver.Classified(mediaserver.CauseOther, 0, false, nil), want: false},
 		{name: "deadline", err: &mediaserver.ServerError{Cause: mediaserver.CauseDeadline}, want: true},

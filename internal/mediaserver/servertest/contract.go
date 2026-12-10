@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"slices"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -19,9 +21,10 @@ import (
 // Harness adapts one server kind to the suite.
 type Harness interface {
 	Kind() mediaserver.AdapterKind
-	// Serve starts a fake server holding lib for the test's lifetime and
-	// returns an entry pointing at it, its Values decoded by Kind's Schema
-	// as ParseConfigs would.
+	// Serve starts a fake server holding lib for the test's lifetime, its
+	// libraries at /srv/media/movies and /srv/media/tv, and returns an entry
+	// pointing at it, its Values decoded by Kind's Schema as ParseConfigs
+	// would.
 	Serve(t testing.TB, lib *Library) mediaserver.Config
 	// ItemKey is the n-th item key, n from 1, in the server's key scheme.
 	ItemKey(n int) string
@@ -44,7 +47,7 @@ const (
 // file, refreshed together and labelled with that file's sidecars once; two
 // versions of one movie, each file refreshing the movie and labelled with
 // its own sidecars only; and a path no item holds, refreshing nothing and
-// labelled with nothing, both successes.
+// answering not held.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	show := h.ItemKey(1)
@@ -98,16 +101,20 @@ func (c *contract) check(t *testing.T, rel string, keys []string, labels []media
 	t.Helper()
 	local := localRoot + rel
 	before := len(c.h.Refreshed())
-	res := c.set.Refresh(t.Context(), local, []string{contractID})
-	if len(res) != 1 || res[0].Err != nil {
-		t.Errorf("Refresh(%s) = %+v, want one success", rel, res)
+	err := c.set.Refresh(t.Context(), contractID, local)
+	if want := error(nil); len(keys) == 0 {
+		if !errors.Is(err, mediaserver.ErrNotHeld) {
+			t.Errorf("Refresh(%s) = %v, want not held", rel, err)
+		}
+	} else if err != want {
+		t.Errorf("Refresh(%s) = %v, want a success", rel, err)
 	}
 	got := slices.Sorted(slices.Values(c.h.Refreshed()[before:]))
 	if want := slices.Sorted(slices.Values(keys)); !slices.Equal(got, want) {
 		t.Errorf("Refresh(%s) refreshed %v, want %v", rel, got, want)
 	}
 	sl, err := c.set.Labels(t.Context(), local)
-	if err != nil || len(sl) != 1 || sl[0].Err != "" {
+	if err != nil || len(sl) != 1 || sl[0].Err != "" || sl[0].NotHeld != (len(keys) == 0) {
 		t.Fatalf("Labels(%s) = %+v %v, want one server's answer", rel, sl, err)
 	}
 	if g, w := byDisplay(sl[0].Labels), byDisplay(labels); !slices.Equal(g, w) {
@@ -235,10 +242,12 @@ func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Co
 	if err != nil {
 		t.Fatalf("status.New = %v", err)
 	}
-	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts)
+	noRoots := func(context.Context) ([]string, []media.SourceID) { return nil, nil }
+	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, noRoots, mediaserver.OSDir, nil)
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)
 	}
+	set.Activate()
 	if got := set.Servers(); !slices.Equal(got, []string{contractID}) {
 		t.Fatalf("Servers = %v, want the contract entry built", got)
 	}

@@ -33,8 +33,8 @@ func (*harness) ItemKey(n int) string { return strconv.Itoa(900000 + n) }
 func (h *harness) Serve(t testing.TB, lib *servertest.Library) mediaserver.Config {
 	t.Helper()
 	h.f = newFakePlex()
-	h.f.addSection("2", "show")
-	h.f.addSection("1", "movie")
+	h.f.addSection("2", "show", "/srv/media/tv")
+	h.f.addSection("1", "movie", "/srv/media/movies")
 	episode, movie := recorded(t, "two-episode-file"), recorded(t, "movie-two-sidecars")
 	for i := range lib.Items {
 		it := &lib.Items[i]

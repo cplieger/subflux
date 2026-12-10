@@ -13,22 +13,27 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// Adapter answers for one configured server. New makes no request; every
+// Adapter answers for one configured server. New makes no request; the
+// adapter holds nothing between calls beyond its HTTP client, and every
 // method is safe for concurrent use.
 type Adapter interface {
-	// Refresh asks the server to rescan every item holding the file at the
-	// server-side path; a path no item holds is a success.
-	Refresh(ctx context.Context, serverPath string) error
-	// Labels answers how the server labels the subtitles beside the file at
-	// the server-side path, that file's own only; a path no item holds
-	// answers none.
-	Labels(ctx context.Context, serverPath string) ([]Label, error)
-	// Ping is one authenticated read proving the URL and credential.
-	Ping(context.Context) error
-	// Shutdown cancels the adapter's calls and background work, refusing any
-	// later call, and returns once they have ended or ctx is done.
-	Shutdown(context.Context) error
+	// Folders lists the server's library folders, each video library's
+	// every location with that library's handle.
+	Folders(ctx context.Context) ([]Folder, error)
+	// Refresh asks the server to re-read the video at t.Path and its
+	// sidecars. ErrNotHeld when the server answered that it holds no item
+	// at that path.
+	Refresh(ctx context.Context, t Target) error
+	// Labels answers how the server labels the sidecar subtitles of the
+	// video at t.Path, at most 64. ErrNotHeld when the server answered that
+	// it holds no item at that path.
+	Labels(ctx context.Context, t Target) ([]Label, error)
 }
+
+// ErrNotHeld is the answer that the server holds no item at a video's path:
+// an adapter's, only from a server answer that proves it, and the Set's,
+// with no request sent, for a video no library folder holds.
+var ErrNotHeld = errtext.New("mediaserver: the server holds no item at this path")
 
 // AdapterKind registers one server type.
 type AdapterKind struct {
@@ -173,7 +178,7 @@ func parseID(v *yaml.Node) (string, *formschema.FieldError) {
 	case v.Kind != yaml.ScalarNode:
 		return "", &formschema.FieldError{Path: keyID, Message: msgScalar}
 	case !validID(v.Value):
-		return "", &formschema.FieldError{Path: keyID, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as plex", maxServerID)}
+		return "", &formschema.FieldError{Path: keyID, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
 	}
 	return v.Value, nil
 }
