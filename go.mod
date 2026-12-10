@@ -39,7 +39,7 @@ require (
 require (
 	github.com/cplieger/go/httpclient v1.2.0 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
-	github.com/cplieger/go/urlform v1.3.0-dev.1 // indirect
+	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	go.etcd.io/bbolt v1.5.1 // indirect
