@@ -59,6 +59,7 @@ func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, 
 		return err
 	}
 	var moves []keyMove
+	retired := o.holdableByItem()
 	for i := range items {
 		it := &items[i]
 		key, identified := keyOf(it)
@@ -66,7 +67,7 @@ func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, 
 			continue
 		}
 		ref := itemRef{rootRef: rr, Item: it.Native, Variant: it.Variant}
-		m, found, err := o.source(ref, key, it.VideoPath)
+		m, found, err := o.source(ref, key, it.VideoPath, retired[nativeItem{rr, it.Native}])
 		if err != nil {
 			return err
 		}
@@ -120,10 +121,31 @@ func (o *observation) retireSuperseded(rr rootRef, items []mediasource.Item) err
 	return nil
 }
 
+// nativeItem is one native item of a root.
+type nativeItem struct {
+	rr   rootRef
+	item mediasource.NativeID
+}
+
+// holdableByItem is the keys this write made holdable, by native item and
+// in key order, so the plan looks up each item's once.
+func (o *observation) holdableByItem() map[nativeItem][]media.Key {
+	out := map[nativeItem][]media.Key{}
+	for k, h := range o.holdable {
+		ni := nativeItem{rootRef{Source: h.Source, Root: h.Root.ref()}, h.Item}
+		out[ni] = append(out[ni], k)
+	}
+	for _, keys := range out {
+		slices.SortFunc(keys, func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
+	}
+	return out
+}
+
 // source is the state the item ref reports at p, under key, carries: its
 // current-scope sighting's claim on the same file, else a current-scope
-// hold of its native item on the same file, which key itself reclaims.
-func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, bool, error) {
+// hold of its native item on the same file, which key itself reclaims;
+// retired are the keys this write made holdable for the native item.
+func (o *observation) source(ref itemRef, key media.Key, p string, retired []media.Key) (keyMove, bool, error) {
 	m := keyMove{ref: ref, to: key, path: p}
 	sg, had, err := o.s.t.sightings.Get(o.r, ref)
 	if err != nil {
@@ -137,22 +159,16 @@ func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, boo
 		m.from, m.rec = sg.Key.k, recordOf(ref, InstanceID(rec.Inst))
 		return m, true, nil
 	}
-	return o.fromHold(&m)
+	return o.fromHold(&m, retired)
 }
 
 // fromHold is m from a current-scope hold of m's native item on the same
 // file: m's key's own, else one this write's retirement of the item's
 // other Variants made, else an older stored one, so a source that starts
 // or stops giving Variants keeps the state the file held last.
-func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
+func (o *observation) fromHold(m *keyMove, retired []media.Key) (keyMove, bool, error) {
 	ref, key, p := m.ref, m.to, m.path
-	var keys []media.Key
-	for k, h := range o.holdable {
-		if h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item {
-			keys = append(keys, k)
-		}
-	}
-	slices.SortFunc(keys, func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
+	keys := slices.Clone(retired)
 	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
 		keys = append(keys, k)
 		return true, nil
