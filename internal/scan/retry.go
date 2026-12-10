@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -67,7 +66,7 @@ func sortedRefs[V any](m map[mediasource.NativeRef]V) []mediasource.NativeRef {
 }
 
 func compareRefs(a, b mediasource.NativeRef) int {
-	return cmp.Or(cmp.Compare(a.Kind, b.Kind), strings.Compare(string(a.ID), string(b.ID)))
+	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
 }
 
 // waiting reports whether ref is in the retry set and not yet due.

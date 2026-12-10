@@ -1,8 +1,8 @@
 package statedb
 
 import (
+	"cmp"
 	"slices"
-	"strings"
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/media"
@@ -46,7 +46,7 @@ func (o *observation) joinClaim(k claimKey, root mediasource.NativeID, title str
 		return false, err
 	}
 	was := slices.Clone(set.Roots)
-	i, member := slices.BinarySearchFunc(set.Roots, root, func(c claimantRow, id mediasource.NativeID) int { return strings.Compare(string(c.Root), string(id)) })
+	i, member := slices.BinarySearchFunc(set.Roots, root, func(c claimantRow, id mediasource.NativeID) int { return cmp.Compare(c.Root, id) })
 	if member {
 		set.Roots[i].Title = title
 	} else {

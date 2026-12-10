@@ -3,6 +3,7 @@
 package nativeids
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -16,10 +17,11 @@ func bad(log *slog.Logger, id mediasource.NativeID, ref mediasource.NativeRef) [
 		func() int { log.Warn("w", "ref", ref); return 0 }(),
 		slog.Any("ref", []mediasource.NativeRef{ref}),
 		errtext.Own(string(id)),
+		errors.New("rescan of root " + string(ref.ID) + " failed"),
 	}
 }
 
 func ok(log *slog.Logger, id mediasource.NativeID, ref mediasource.NativeRef) []any {
 	log.Warn("w", "kind", ref.Kind)
-	return []any{fmt.Sprintf("%d", ref.Kind), "/library/" + string(id)}
+	return []any{fmt.Sprintf("%d", ref.Kind), mediasource.TagRef(id)}
 }
