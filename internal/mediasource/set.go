@@ -628,7 +628,7 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	invalid, private := 0, 0
 	for _, f := range folders {
 		switch {
-		case !validPath(f):
+		case !ValidPath(f):
 			invalid++
 		case s.holdsState(f):
 			private++

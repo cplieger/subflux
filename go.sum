@@ -44,10 +44,12 @@ github.com/cplieger/go/xmlx v1.2.0-dev.1 h1:ddWy9w6O/HytTidbMhJ/48lm6bsq43E/G7lL
 github.com/cplieger/go/xmlx v1.2.0-dev.1/go.mod h1:9XU9JYJxrsyCGp1sY2yGIqswAX6k2nXPgBkNfvknNEU=
 github.com/cplieger/go/yamlenv v1.2.0-dev.1 h1:Y+h0TRrdBkJbr0ez+9Q+nwnqYzttjDyzkknY23/g3cc=
 github.com/cplieger/go/yamlenv v1.2.0-dev.1/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
+github.com/cplieger/jellyapi v1.0.0-dev.5 h1:aXV4ob5WERsAqYpVBtvBqduHXGkcvg5lJrc57xmzVMw=
+github.com/cplieger/jellyapi v1.0.0-dev.5/go.mod h1:15eX77Hcy0xPMg333nEvbAkci0xBz5r23KXLQdikAVo=
 github.com/cplieger/langtag/v3 v3.3.0-dev.6 h1:oliPOWPT0/0eqBF2R0or4XDqGdY9uAaatQELJCYCiF4=
 github.com/cplieger/langtag/v3 v3.3.0-dev.6/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
-github.com/cplieger/plexapi/v3 v3.0.0 h1:gZGGY3mqNzceRo5zSbgCRFsPXUD7IlAVaHKEUxhdxAA=
-github.com/cplieger/plexapi/v3 v3.0.0/go.mod h1:2d4J18Hbp7VudAZYdZQ51pNQKC3ua2GoS5RescucGEc=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.3 h1:l4T1CDuMWIdC8N4rk0Xvicfh3TXVJqUmjWYUriy8i0U=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.3/go.mod h1:F9FkrZsxvwXgdxOg0mA0CoW2t0jKtL511H8jUPLBCLU=
 github.com/dlclark/regexp2/v2 v2.14.0 h1:aNc0ATkJdvROJjOLZmGUZMQQVgP9sMvdnlRdMICP2Ug=
 github.com/dlclark/regexp2/v2 v2.14.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=

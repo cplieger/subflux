@@ -210,7 +210,7 @@ func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError
 			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: "unknown key"})
 		case v.Kind != yaml.ScalarNode || formschema.IsNull(v):
 			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: msgScalar})
-		case !validPath(v.Value):
+		case !ValidPath(v.Value):
 			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: "must be an absolute, clean, single-line path of at most 4096 bytes"})
 		default:
 			vals[k] = v.Value

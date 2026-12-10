@@ -117,30 +117,6 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/mediaserver#Result.Err",
-      "path": "internal/mediaserver/set.go",
-      "reason": "Retained until MS-3b (internal/mediaserver#Result.*): its first reader, the server sinks, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/mediaserver#Result.Server",
-      "path": "internal/mediaserver/set.go",
-      "reason": "Retained until MS-3b (internal/mediaserver#Result.*): its first reader, the server sinks, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/mediaserver#Result.Transient",
-      "path": "internal/mediaserver/set.go",
-      "reason": "Retained until MS-3b (internal/mediaserver#Result.*): its first reader, the server sinks, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/mediaserver/plex#Kind",
-      "path": "internal/mediaserver/plex/plex.go",
-      "reason": "Retained until MS-3b (internal/mediaserver/plex#Kind): its first caller outside the package, app's media server registry, lands there."
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/release/netregex#input.steps",
       "path": "internal/release/netregex/exec.go",
       "reason": "The cost counter TestWorstCaseAtTheClamp reads to pin the package doc's O(n²·m) bound; one increment per queue insertion, no production reader by design."

@@ -1,0 +1,10 @@
+{
+ "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000103&SearchTerm=Nothing%20Here&IncludeItemTypes=Movie&Fields=Path: a Movie search for a name no item has, with an administrator API key",
+ "jellyfin": "12.4.0",
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json; charset=utf-8",
+  "Server": "Kestrel"
+ },
+ "body": "{\"Items\":[],\"TotalRecordCount\":0,\"StartIndex\":0}"
+}

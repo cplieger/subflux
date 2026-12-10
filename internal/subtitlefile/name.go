@@ -72,10 +72,10 @@ var (
 )
 
 // Build is the name of n beside a video whose stem is stem. It writes HI as
-// .sdh (Jellyfin reads .hi after a language it does not know as Hindi) and
-// both flags when both are set. Parse(stem, name) is n for every name Build
-// returns: a Tag whose segment reads back as another language (language
-// FilenameTag "cht" is Cholon but reads as Traditional Chinese) is
+// .sdh (a media server can read .hi after a language it does not know as
+// Hindi) and both flags when both are set. Parse(stem, name) is n for every
+// name Build returns: a Tag whose segment reads back as another language
+// (language FilenameTag "cht" is Cholon but reads as Traditional Chinese) is
 // ErrTagUnreadable.
 func Build(stem string, n Name) (string, error) {
 	if n.Tag == (language.Tag{}) {

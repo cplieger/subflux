@@ -1,0 +1,10 @@
+{
+ "request": "GET /library/sections/3/all?type=1&file=%2Fdata%2Fplexmedia%2Fx%2FMovies%2FShared%20Film%20%282019%29%2FShared%20Film%20%282019%29.mkv&X-Plex-Container-Start=0&X-Plex-Container-Size=100: a type=1 file search in the X Movies section (key 3) for the x/Movies copy of a movie both X and Y hold, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": "{\"MediaContainer\":{\"size\":1,\"totalSize\":1,\"offset\":0,\"allowSync\":true,\"art\":\"/:/resources/movie-fanart.jpg\",\"identifier\":\"com.plexapp.plugins.library\",\"librarySectionID\":3,\"librarySectionTitle\":\"X Movies\",\"librarySectionUUID\":\"00000000-0000-4000-8000-000000000003\",\"thumb\":\"/:/resources/movie.png\",\"title1\":\"X Movies\",\"title2\":\"All X Movies\",\"viewGroup\":\"movie\",\"viewMode\":65592,\"Metadata\":[{\"ratingKey\":\"13\",\"key\":\"/library/metadata/13\",\"guid\":\"local://13\",\"type\":\"movie\",\"title\":\"Shared Film\",\"summary\":\"\",\"year\":2019,\"thumb\":\"/library/metadata/13/thumb/1796887282\",\"art\":\"/library/metadata/13/art/1796887282\",\"duration\":3023,\"addedAt\":1796887224,\"updatedAt\":1796887282,\"Media\":[{\"id\":9,\"duration\":3023,\"bitrate\":235,\"width\":320,\"height\":240,\"aspectRatio\":1.33,\"audioChannels\":1,\"audioCodec\":\"aac\",\"videoCodec\":\"h264\",\"videoResolution\":\"sd\",\"container\":\"mkv\",\"videoFrameRate\":\"24p\",\"audioProfile\":\"lc\",\"videoProfile\":\"high 4:4:4 predictive\",\"Part\":[{\"id\":10,\"key\":\"/library/parts/10/1796887224/file.mkv\",\"duration\":3023,\"file\":\"/data/plexmedia/x/Movies/Shared Film (2019)/Shared Film (2019).mkv\",\"size\":88676,\"audioProfile\":\"lc\",\"container\":\"mkv\",\"videoProfile\":\"high 4:4:4 predictive\"}]}],\"Image\":[{\"alt\":\"Shared Film\",\"type\":\"coverPoster\",\"url\":\"/library/metadata/13/thumb/1796887282\"},{\"alt\":\"Shared Film\",\"type\":\"background\",\"url\":\"/library/metadata/13/art/1796887282\"}]}]}}"
+}

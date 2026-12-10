@@ -41,7 +41,8 @@ var importRules = []importRule{
 	sysRule(modulePath),
 	{imported: "go.etcd.io/bbolt/...", allowed: []string{"go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/..."}, everyPackage: true},
 	{imported: "github.com/cplieger/bolttable/...", allowed: []string{modulePath + "/internal/statedb/..."}},
-	{imported: "github.com/cplieger/plexapi/...", allowed: []string{modulePath + "/internal/mediaserver/plex/..."}},
+	plexapiRule(modulePath),
+	jellyapiRule(modulePath),
 	arrapiRule(modulePath),
 	scheduleRule(modulePath),
 	langtagRule(modulePath),
@@ -67,6 +68,19 @@ func arrapiRule(module string) importRule {
 		imported: "github.com/cplieger/arrapi/...",
 		allowed:  []string{module + "/internal/mediasource/arr/...", module + "/internal/mediasource/sonarr", module + "/internal/mediasource/radarr"},
 	}
+}
+
+// plexapiRule keeps every plexapi major behind the Plex adapter, which
+// turns its errors into the media server set's words, so no other package
+// depends on Plex's wire shapes or reads its error text.
+func plexapiRule(module string) importRule {
+	return importRule{imported: "github.com/cplieger/plexapi/...", allowed: []string{module + "/internal/mediaserver/plex"}}
+}
+
+// jellyapiRule keeps jellyapi behind the Jellyfin adapter, as plexapiRule
+// does for Plex.
+func jellyapiRule(module string) importRule {
+	return importRule{imported: "github.com/cplieger/jellyapi/...", allowed: []string{module + "/internal/mediaserver/jellyfin"}}
 }
 
 // scheduleRule keeps scan out of settings, which holds the scan section's
@@ -292,6 +306,37 @@ func TestConfinementChecker(t *testing.T) {
 		}
 		if got := scheduleRule(fixture).violation(fixture+"/internal/app", fixture+"/internal/scan"); got != "" {
 			t.Errorf("app may not import scan: %s", got)
+		}
+	})
+	t.Run("plexapi and jellyapi rows", func(t *testing.T) {
+		rows := []struct {
+			rule    importRule
+			adapter string
+			imports []string
+		}{
+			{plexapiRule(fixture), fixture + "/internal/mediaserver/plex", []string{"github.com/cplieger/plexapi/v4", "github.com/cplieger/plexapi/v5"}},
+			{jellyapiRule(fixture), fixture + "/internal/mediaserver/jellyfin", []string{"github.com/cplieger/jellyapi", "github.com/cplieger/jellyapi/v2"}},
+		}
+		for _, row := range rows {
+			for _, imp := range row.imports {
+				if !matchPath(row.rule.imported, imp) {
+					t.Errorf("the row for %s does not match %s", row.rule.imported, imp)
+				}
+				if got := row.rule.violation(row.adapter, imp); got != "" {
+					t.Errorf("the adapter may not import its library: %s", got)
+				}
+				for _, importer := range []string{fixture + "/internal/mediaserver", fixture + "/internal/mediaserver/servertest", fixture + "/internal/app", row.adapter + "/wire"} {
+					if row.rule.violation(importer, imp) == "" {
+						t.Errorf("%s may import %s", importer, imp)
+					}
+				}
+			}
+			if row.rule.production {
+				t.Errorf("the row for %s skips test imports", row.rule.imported)
+			}
+		}
+		if plexapiRule(fixture).violation(fixture+"/internal/mediaserver/plex", "github.com/cplieger/jellyapi") != "" || jellyapiRule(fixture).violation(fixture+"/internal/mediaserver/jellyfin", "github.com/cplieger/plexapi/v4") != "" {
+			t.Error("a row refuses an import it does not name")
 		}
 	})
 	t.Run("langtag and x/text rows", func(t *testing.T) {

@@ -3,17 +3,18 @@ package plex
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
@@ -22,8 +23,8 @@ import (
 
 // TestServerTextStaysOut: a Plex answering 503 with its own reason phrase
 // fails the call through newPlex's own client, retries and logger, and the
-// media_server alert, the Labels Err and every log record at debug level,
-// the index build's failure among them, name the status and not the phrase.
+// media_server alert, the Labels Err and every log record at debug level
+// name the status and not the phrase.
 func TestServerTextStaysOut(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -56,60 +57,74 @@ func TestServerTextStaysOut(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	capture.SwapDefault(t, logger)
-	kind := mediaserver.AdapterKind{Type: "plex", Schema: schema, New: newAdapter}
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
 	deps := mediasource.Deps{Logger: logger}
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{plexConfig("plex", url, testToken)}, deps, st)
+	roots := func(context.Context) ([]string, []media.SourceID) { return []string{"/media/movies"}, nil }
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{Kind}, []mediaserver.Config{plexConfig("plex", url, testToken)}, deps, st, roots, mediaserver.OSDir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Shutdown(t.Context()) })
+	s.Activate()
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
 
-	if err := s.Ping(t.Context(), "plex"); err == nil {
-		t.Fatal("Ping against a 503 succeeded")
+	if err := s.Ping(t.Context(), "plex"); err == nil || strings.Contains(err.Error(), "MARKER") {
+		t.Fatalf("Ping against a 503 = %v, want a failure without the server's text", err)
 	}
-	snap, _ := st.Snapshot()
-	i := slices.IndexFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.MediaServerAlert("plex") })
-	if i < 0 || !strings.Contains(snap.Alerts[i].Text, "503") || strings.Contains(snap.Alerts[i].Text, "MARKER") {
-		t.Errorf("alerts %+v, want plex's naming 503 and no server text", snap.Alerts)
+	if text, raised := alert(st); !raised || text != "media server plex can't be reached: the server answered 503 Service Unavailable" {
+		t.Errorf("alert %q %v, want plex's naming 503 and no server text", text, raised)
 	}
-	labels, err := s.Labels(t.Context(), showPath)
-	if err != nil || len(labels) != 1 || !strings.Contains(labels[0].Err, "503") || strings.Contains(labels[0].Err, "MARKER") {
+	labels, err := s.Labels(t.Context(), localProbe)
+	if err != nil || len(labels) != 1 || labels[0].Err != "media server plex: folder read failed: the server answered 503 Service Unavailable" {
 		t.Errorf("Labels = %+v, %v; want plex's Err naming 503 and no server text", labels, err)
-	}
-	if !strings.Contains(logs.String(), "building the path index failed") || !strings.Contains(logs.String(), "503") {
-		t.Errorf("logs %q lack the index build's failure naming 503", logs.String())
 	}
 	if strings.Contains(logs.String(), "MARKER") {
 		t.Errorf("logs %q hold the server's text", logs.String())
 	}
 }
 
-// TestServerKeysStayOut: a section or rating key Plex answered is shown only
-// as digits, so a key echoing a credential fails the walk, the item read and
-// the refresh without reaching their errors.
+func alert(st *status.Store) (string, bool) {
+	snap, _ := st.Snapshot()
+	i := slices.IndexFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.MediaServerAlert("plex") })
+	if i < 0 {
+		return "", false
+	}
+	return snap.Alerts[i].Text, true
+}
+
+// TestServerKeysStayOut: a section or rating key Plex answered never
+// reaches an error: plexapi refuses a key breaking its rule before sending,
+// and the Set words the refusal as its own.
 func TestServerKeysStayOut(t *testing.T) {
 	const marker = "MARKERa1b2c3d4"
-	synctest.Test(t, func(t *testing.T) {
-		f := newFakePlex()
-		f.addSection("2", "show")
-		now := time.Now().Unix()
-		f.put("2", row("key-"+marker, "episode", now-3600, now-3600, showPath))
-		a := inProcess(t, f)
-		if keys, err := locate(t, a, showPath, time.Minute); err != nil || len(keys) != 1 {
-			t.Fatalf("locate = %v %v, want the marked key", keys, err)
-		}
-		_, confirmErr := a.confirm(t.Context(), "key-"+marker, showPath)
-		refreshErr := a.Refresh(t.Context(), showPath)
-		f.addSection(marker, "show")
-		_, walkErr := a.walk(t.Context())
-		for name, err := range map[string]error{"walk": walkErr, "confirm": confirmErr, "refresh": refreshErr} {
-			if line := errtext.Line(err); err == nil || strings.Contains(line, marker) || !strings.Contains(line, " ?") {
-				t.Errorf("%s: %q, want a failure showing the key as ?", name, line)
+	for name, f := range map[string]func() *fakePlex{
+		"a section key": func() *fakePlex {
+			f := newFakePlex()
+			f.addSection("key-"+marker, plexapi.SectionTypeMovie, "/data/plexmedia/movies")
+			return f
+		},
+		"a rating key": func() *fakePlex {
+			f := newFakePlex()
+			f.addSection("1", plexapi.SectionTypeMovie, "/data/plexmedia/movies")
+			f.put("1", row("key-"+marker, "movie", probeMovie))
+			return f
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, st := setOver(t, inProcess(t, f()), "/media/movies")
+			err := s.Refresh(t.Context(), "plex", localProbe)
+			labels, lerr := s.Labels(t.Context(), localProbe)
+			if err == nil || lerr != nil || len(labels) != 1 || labels[0].Err == "" {
+				t.Fatalf("Refresh = %v, Labels = %+v %v; want both to fail", err, labels, lerr)
 			}
-		}
-	})
+			text, _ := alert(st)
+			for what, got := range map[string]string{"refresh": errtext.Line(err), "labels": labels[0].Err, "alert": text} {
+				if strings.Contains(got, marker) {
+					t.Errorf("%s: %q holds the key", what, got)
+				}
+			}
+		})
+	}
 }

@@ -97,13 +97,24 @@ func goListExport(t *testing.T, dir string, args ...string) []exported {
 // TestSentenceOperands' rules.
 func sentenceProblems(t *testing.T, pkgs []exported) []string {
 	t.Helper()
+	keep := func(p exported) bool {
+		return p.Module != nil && strings.HasPrefix(p.Module.Path, "github.com/cplieger/subflux") && p.ImportPath != errtextPath
+	}
+	return typeChecked(t, pkgs, keep, fileProblems)
+}
+
+// typeChecked type-checks each non-standard package in pkgs that keep
+// accepts, over the export data go list built, and answers what check
+// reports for each of its files.
+func typeChecked(t *testing.T, pkgs []exported, keep func(exported) bool, check func(*token.FileSet, *ast.File, *types.Info) []string) []string {
+	t.Helper()
 	exports := map[string]string{}
 	for _, p := range pkgs {
 		exports[p.ImportPath] = p.Export
 	}
 	var problems []string
 	for _, p := range pkgs {
-		if p.Standard || p.Module == nil || !strings.HasPrefix(p.Module.Path, "github.com/cplieger/subflux") || p.ImportPath == errtextPath {
+		if p.Standard || !keep(p) {
 			continue
 		}
 		fset := token.NewFileSet()
@@ -125,12 +136,12 @@ func sentenceProblems(t *testing.T, pkgs []exported) []string {
 			}
 			return os.Open(file)
 		})
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}}
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
 		if _, err := (&types.Config{Importer: imp}).Check(p.ImportPath, fset, files, info); err != nil {
 			t.Fatalf("type-check %s: %v", p.ImportPath, err)
 		}
 		for _, f := range files {
-			problems = append(problems, fileProblems(fset, f, info)...)
+			problems = append(problems, check(fset, f, info)...)
 		}
 	}
 	return problems

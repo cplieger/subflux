@@ -2,33 +2,43 @@ package mediaserver
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"go.yaml.in/yaml/v4"
 )
 
-// Adapter answers for one configured server. New makes no request; every
+// Adapter answers for one configured server. New makes no request; the
+// adapter holds nothing between calls beyond its HTTP client, and every
 // method is safe for concurrent use.
 type Adapter interface {
-	// Refresh asks the server to rescan every item holding the file at the
-	// server-side path; a path no item holds is a success.
-	Refresh(ctx context.Context, serverPath string) error
-	// Labels answers how the server labels the subtitles beside the file at
-	// the server-side path, that file's own only; a path no item holds
-	// answers none.
-	Labels(ctx context.Context, serverPath string) ([]Label, error)
-	// Ping is one authenticated read proving the URL and credential.
-	Ping(context.Context) error
-	// Shutdown cancels the adapter's calls and background work, refusing any
-	// later call, and returns once they have ended or ctx is done.
-	Shutdown(context.Context) error
+	// Folders lists the server's library folders, each video library's
+	// every location with that library's handle.
+	Folders(ctx context.Context) ([]Folder, error)
+	// Refresh asks the server to re-read the video at t.Path and its
+	// sidecars. ErrNotHeld when the server answered that it holds no item
+	// at that path.
+	Refresh(ctx context.Context, t Target) error
+	// Labels answers how the server labels the sidecar subtitles of the
+	// video at t.Path, at most 64. ErrNotHeld when the server answered that
+	// it holds no item at that path.
+	Labels(ctx context.Context, t Target) ([]Label, error)
 }
+
+// ErrNotHeld is the answer that the server holds no item at a video's path:
+// an adapter's, only from a server answer that proves it, and the Set's,
+// with no request sent, for a video no library folder holds.
+var ErrNotHeld = errtext.New("mediaserver: the server holds no item at this path")
 
 // AdapterKind registers one server type.
 type AdapterKind struct {
@@ -36,6 +46,44 @@ type AdapterKind struct {
 	Type   string
 	Schema formschema.Schema
 }
+
+var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
+	Path: "url", Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
+}}}
+
+// CheckURL refuses raw unless it is an absolute http or https URL with a
+// host and no user information, query or fragment, by a refusal of the url
+// field that names no value. An adapter's New checks its url with it.
+func CheckURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") {
+		return errBadURL
+	}
+	return nil
+}
+
+// DirectClient is the HTTP client each adapter hands its library: TLS
+// verified against the OS store at 1.2 or later, 15 s for each attempt's
+// headers, reads tried three times, every redirect refused, and no proxy,
+// since one taken from the environment would carry the server's
+// credential. Proxy is cleared here, not left to httpclient's default.
+func DirectClient() (*http.Client, error) {
+	base, err := httpclient.CloneDefaultTransport()
+	if err != nil {
+		return nil, err
+	}
+	base.Proxy = nil
+	base.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	base.ResponseHeaderTimeout = attemptHeaderTimeout
+	return httpclient.NewRetry(base, httpclient.RefuseAllRedirects, httpclient.TransportConfig{BaseDelay: retryBaseDelay}), nil
+}
+
+// attemptHeaderTimeout and retryBaseDelay are the values each adapter's
+// library builds its own transport with.
+const (
+	attemptHeaderTimeout = 15 * time.Second
+	retryBaseDelay       = 200 * time.Millisecond
+)
 
 // Config is one parsed media_servers entry. Each mapping's From is the
 // server's path and its To the local one.
@@ -173,7 +221,7 @@ func parseID(v *yaml.Node) (string, *formschema.FieldError) {
 	case v.Kind != yaml.ScalarNode:
 		return "", &formschema.FieldError{Path: keyID, Message: msgScalar}
 	case !validID(v.Value):
-		return "", &formschema.FieldError{Path: keyID, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as plex", maxServerID)}
+		return "", &formschema.FieldError{Path: keyID, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
 	}
 	return v.Value, nil
 }
