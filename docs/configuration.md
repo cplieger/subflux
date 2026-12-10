@@ -172,6 +172,22 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `backup.frequency` | `24h` | Time between copies, from `1h` to 30 days. A restart never skips a copy that is due, and a failed copy is retried after 15 minutes |
 | `backup.retention` | `7` | How many copies to keep, from 1 to 365. Only files named like `subflux-20060102T150405Z.bolt` are counted or deleted |
 
+## Outbound proxy
+
+subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the subtitle sites, SkyHook, poster images and the sign-in checks, through the proxy these container variables name. It reads them once at start, so a change takes effect at the next restart. With none set, every request goes direct.
+
+| Variable | Description |
+| --- | --- |
+| `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. subflux opens a tunnel through it with `CONNECT`, so the proxy never sees the content, and still checks the site's certificate |
+| `HTTP_PROXY` | The proxy for plain `http` requests, such as a Sonarr reached at an `http://` address |
+| `NO_PROXY` | The hosts that go direct: a comma-separated list of host names, where `example.com` also covers its subdomains and `.example.com` only them, IP addresses and CIDR ranges such as `192.168.1.0/24`, each with an optional `:port`, or `*` for every host. `localhost` and loopback addresses always go direct |
+
+Each variable is also read in lowercase, `https_proxy`, `http_proxy` and `no_proxy`, and the lowercase form wins when both are set.
+
+A proxy is an `http://` or `https://` URL with a host, an optional port and no path, query or fragment. A SOCKS proxy, `socks5://` or `socks5h://`, is not supported. A value that breaks one of these rules stops subflux at start with an error naming the variable and the rule, such as `environment variable HTTPS_PROXY: bad_scheme`, and never the value.
+
+For a proxy that asks for a login, put it in the URL, such as `http://user:password@proxy.lan:3128`. The URL is then a secret: subflux never writes it to the log, an alert or an error. At start it logs only which of the variables are set.
+
 ## Environment variables in config.yaml
 
 String values in `config.yaml` can read environment variables with the braced `${VAR}` form, so secrets stay in the container environment while the file holds the structure:
