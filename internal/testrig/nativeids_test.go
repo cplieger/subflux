@@ -11,7 +11,10 @@ import (
 	"testing"
 )
 
-const mediasourcePath = "github.com/cplieger/subflux/internal/mediasource"
+// idPackages are the packages whose NativeID and TagRef the checker
+// follows: mediasource's, and the fixture's stand-ins, which keep the
+// fixture from importing mediasource.
+var idPackages = []string{"github.com/cplieger/subflux/internal/mediasource", "github.com/cplieger/subflux/internal/testrig/testdata/nativeids"}
 
 // TestNativeIDsUnprinted pins that no source-chosen id reaches a log line or
 // a formatted text: a source can echo anything in an id, its credential
@@ -37,13 +40,13 @@ func ownPackage(p exported) bool {
 func TestNativeIDChecker(t *testing.T) {
 	pkgs := goListExport(t, absDir(t, "testdata/nativeids"), ".")
 	want := []string{
-		"bad.go:15: fmt.Errorf operand 1 holds a native id",
-		"bad.go:16: fmt.Sprintf operand 1 holds a native id",
-		"bad.go:17: slog.Logger.Warn operand 2 holds a native id",
-		"bad.go:18: slog.Any operand 1 holds a native id",
-		"bad.go:19: errtext.Own takes a native id",
-		"bad.go:19: string(...) of a native id in bad",
-		"bad.go:20: string(...) of a native id in bad",
+		"bad.go:24: fmt.Errorf operand 1 holds a native id",
+		"bad.go:25: fmt.Sprintf operand 1 holds a native id",
+		"bad.go:26: slog.Logger.Warn operand 2 holds a native id",
+		"bad.go:27: slog.Any operand 1 holds a native id",
+		"bad.go:28: errtext.Own takes a native id",
+		"bad.go:28: string(...) of a native id in bad",
+		"bad.go:29: string(...) of a native id in bad",
 	}
 	var got []string
 	for _, p := range typeChecked(t, pkgs, ownPackage, nativeIDProblems) {
@@ -201,13 +204,13 @@ func printer(fun ast.Expr, info *types.Info) string {
 	return ""
 }
 
-// holdsNativeID reports whether t is mediasource's NativeID or TagRef, or
+// holdsNativeID reports whether t is a NativeID or TagRef of idPackages, or
 // a pointer, slice, array or struct holding one.
 func holdsNativeID(t types.Type, depth int) bool {
 	if t == nil || depth > 4 {
 		return false
 	}
-	if n, ok := t.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == mediasourcePath && (n.Obj().Name() == "NativeID" || n.Obj().Name() == "TagRef") {
+	if n, ok := t.(*types.Named); ok && n.Obj().Pkg() != nil && slices.Contains(idPackages, n.Obj().Pkg().Path()) && (n.Obj().Name() == "NativeID" || n.Obj().Name() == "TagRef") {
 		return true
 	}
 	switch u := t.Underlying().(type) {
