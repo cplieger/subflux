@@ -45,6 +45,15 @@ func loadAnswer(t testing.TB, name string) answer {
 	return a
 }
 
+// loadChain reads the recorded chain testdata/chains/<name>.json: one
+// lookup's answers in the order it asked for them.
+func loadChain(t testing.TB, name string) []answer {
+	t.Helper()
+	var steps []answer
+	decode(t, "chains/"+name, &steps)
+	return steps
+}
+
 func decode(t testing.TB, name string, v any) {
 	t.Helper()
 	b, err := os.ReadFile("testdata/" + name + ".json")

@@ -1,8 +1,12 @@
 package jellyfin
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/jellyapi"
@@ -32,10 +36,7 @@ func TestLabelsExternalStreamsOnly(t *testing.T) {
 // episodes reads only the episode at the video's path, so the item read
 // stays inside Jellyfin's request line; at 200 every kept id is read.
 func TestItemsByIDBatchCap(t *testing.T) {
-	const (
-		show   = "/srv/jfmedia/tv/Big Show"
-		series = "tvshows/00000000000000000000000000000104"
-	)
+	const show = "/srv/jfmedia/tv/Big Show"
 	file := func(n int) string { return fmt.Sprintf("%s/Season 01/Big Show - S01E%03d.mkv", show, n) }
 	for _, c := range []struct {
 		name     string
@@ -57,14 +58,14 @@ func TestItemsByIDBatchCap(t *testing.T) {
 				asked = all
 			}
 			f := newFake(t)
-			search := searchLine("00000000000000000000000000000104", "Big Show", jellyapi.KindSeries)
+			search := searchLine(tvLib, "Big Show", jellyapi.KindSeries)
 			read := byIDLine(asked...)
 			f.serve(
 				listing(t, search, 1, row(id(0), "Big Show", jellyapi.KindSeries, show)),
 				listing(t, underLine(id(0)), c.episodes, eps...),
 				listing(t, read, 1, sourced(id(150), "Episode 150", jellyapi.KindEpisode, file(150), sidecar(0, file(150)[:len(file(150))-4]+".en.srt", "eng"))),
 			)
-			target := mediaserver.Target{Path: file(150), Owners: []mediaserver.Folder{{Path: "/srv/jfmedia/tv", Library: series}}}
+			target := owned(file(150), "/srv/jfmedia/tv", "tvshows/"+tvLib)
 			got, err := inProcess(t, f).Labels(t.Context(), target)
 			want := []mediaserver.Label{{File: "Big Show - S01E150.en.srt", LanguageTag: "eng", Display: "eng"}}
 			if err != nil || !slices.Equal(got, want) {
@@ -73,4 +74,262 @@ func TestItemsByIDBatchCap(t *testing.T) {
 			wantLog(t, f, search, underLine(id(0)), read)
 		})
 	}
+}
+
+// The recorded server's library ids, beside moviesLib.
+const (
+	yLib      = "00000000000000000000000000000102"
+	xLib      = "00000000000000000000000000000103"
+	tvLib     = "00000000000000000000000000000104"
+	mixedLib  = "00000000000000000000000000000106"
+	homeLib   = "0000000000000000000000000000010c"
+	cappedLib = "0000000000000000000000000000010d"
+)
+
+const probeEpisode = "/srv/jfmedia/tv/Probe Show/Season 01/Probe Show - S01E01.mkv"
+
+// owned is a target at file whose one owner is the library with the handle
+// library at folder.
+func owned(file, folder, library string) mediaserver.Target {
+	return mediaserver.Target{Path: file, Owners: []mediaserver.Folder{{Path: folder, Library: library}}}
+}
+
+// english is the label Jellyfin 12.4 gives the external English .srt
+// beside video.
+func english(video string) mediaserver.Label {
+	return mediaserver.Label{File: strings.TrimSuffix(path.Base(video), path.Ext(video)) + ".en.srt", LanguageTag: "eng", Display: "English - SUBRIP - External"}
+}
+
+// chainFake is a fake serving steps strictly in turn.
+func chainFake(t *testing.T, steps ...answer) *fakeJellyfin {
+	t.Helper()
+	f := newFake(t)
+	f.serve(steps...)
+	return f
+}
+
+// wantLabels reads target's labels from f through the real client and
+// checks they are want and that the requests sent were lines, in order.
+func wantLabels(t *testing.T, f *fakeJellyfin, target mediaserver.Target, want []mediaserver.Label, lines ...string) {
+	t.Helper()
+	got, err := inProcess(t, f).Labels(t.Context(), target)
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Labels = %+v %v, want %+v", got, err, want)
+	}
+	wantLog(t, f, lines...)
+}
+
+// relisted is a listing answer to line holding the rows of as whose id keep
+// accepts. Its count is the first answer's when keepCount is set, else the
+// number of rows it holds.
+func relisted(t *testing.T, line string, keepCount bool, keep func(id string) bool, as ...answer) answer {
+	t.Helper()
+	var rows []json.RawMessage
+	var total int
+	for i, a := range as {
+		var l struct {
+			Items            []json.RawMessage
+			TotalRecordCount int
+		}
+		if err := json.Unmarshal([]byte(a.Body), &l); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			total = l.TotalRecordCount
+		}
+		for _, r := range l.Items {
+			var item struct{ Id string }
+			if err := json.Unmarshal(r, &item); err != nil {
+				t.Fatal(err)
+			}
+			if keep(item.Id) {
+				rows = append(rows, r)
+			}
+		}
+	}
+	if !keepCount {
+		total = len(rows)
+	}
+	b, err := json.Marshal(map[string]any{"Items": rows, "TotalRecordCount": total, "StartIndex": 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := as[0].as(line)
+	out.Body = string(b)
+	return out
+}
+
+// TestLabelsMovieByName: a video in a movies library is found by the Movie
+// search for its folder's name, scoped to that library, then the read of
+// exactly the kept id; its labels are the external streams of the source at
+// the video's path, File being the sidecar's base name.
+func TestLabelsMovieByName(t *testing.T) {
+	wantLabels(t, chainFake(t, loadChain(t, "chain-movie")...), movieTarget, []mediaserver.Label{english(probeMovie)},
+		searchLine(moviesLib, "Probe Movie", jellyapi.KindMovie), byIDLine("0000000000000000000000000000010f"))
+}
+
+// TestLabelsByCollectionType: the library's content type picks the item
+// kinds searched and the name each is searched by: a home video by its file
+// stem, a show's episode through its series, named by the first folder
+// below the library folder, and in a library with no content type the
+// movie, the home video, then the series, each by its own name, an item read
+// following only a search that kept a hit. A file loose in a show library's
+// folder has no series name, so it asks nothing and is a miss.
+func TestLabelsByCollectionType(t *testing.T) {
+	const (
+		clip       = "/media/home/Holiday/Sample Clip.mkv"
+		mixedFilm  = "/media/mixed/Mixed Film (2021)/Mixed Film (2021).mkv"
+		mixedShow  = "/media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv"
+		untypedLib = "/" + mixedLib
+	)
+	for _, c := range []struct {
+		name, chain string
+		target      mediaserver.Target
+		lines       []string
+	}{
+		{"home videos", "chain-video", owned(clip, "/media/home", "homevideos/"+homeLib), []string{
+			searchLine(homeLib, "Sample Clip", jellyapi.KindVideo),
+			byIDLine("00000000000000000000000000000111"),
+		}},
+		{"shows", "chain-episode", owned(probeEpisode, "/srv/jfmedia/tv", "tvshows/"+tvLib), []string{
+			searchLine(tvLib, "Probe Show", jellyapi.KindSeries),
+			underLine("00000000000000000000000000000112"),
+			byIDLine("00000000000000000000000000000113", "00000000000000000000000000000115"),
+		}},
+		{"untyped movie", "chain-untyped-movie", owned(mixedFilm, "/media/mixed", untypedLib), []string{
+			searchLine(mixedLib, "Mixed Film", jellyapi.KindMovie),
+			byIDLine("0000000000000000000000000000011d"),
+		}},
+		{"untyped episode", "chain-untyped-episode", owned(mixedShow, "/media/mixed", untypedLib), []string{
+			searchLine(mixedLib, "Season 01", jellyapi.KindMovie),
+			searchLine(mixedLib, "Mixed Show - S01E01", jellyapi.KindVideo),
+			searchLine(mixedLib, "Mixed Show", jellyapi.KindSeries),
+			underLine("0000000000000000000000000000011e"),
+			byIDLine("0000000000000000000000000000011f"),
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			steps := loadChain(t, c.chain)[:len(c.lines)]
+			wantLabels(t, chainFake(t, steps...), c.target, []mediaserver.Label{english(c.target.Path)}, c.lines...)
+		})
+	}
+	t.Run("loose file in a show library", func(t *testing.T) {
+		f := newFake(t)
+		loose := owned("/srv/jfmedia/tv/Show - S01E01.mkv", "/srv/jfmedia/tv", "tvshows/"+tvLib)
+		_, err := inProcess(t, f).Labels(t.Context(), loose)
+		if se, ok := errors.AsType[*mediaserver.ServerError](err); !ok || se.Cause != mediaserver.CauseNotFound || se.Name != "" || se.Answered {
+			t.Errorf("Labels = %v, want a name miss with no search", err)
+		}
+		wantLog(t, f)
+	})
+}
+
+// TestLabelsEpisodeBySeries: an episode titled by its .nfo, so its name is
+// not its file's, is found through its series: the Series search, the
+// episodes under exactly that series, then the read of exactly the episodes
+// in the video's folder. Jellyfin's recorded Episode search by the series
+// name, which finds nothing, is answered too, so an adapter searching
+// episodes by name would miss. An item read answering no item is the "found
+// no item" miss.
+func TestLabelsEpisodeBySeries(t *testing.T) {
+	steps := loadChain(t, "chain-episode")
+	target := owned(probeEpisode, "/srv/jfmedia/tv", "tvshows/"+tvLib)
+	lines := []string{
+		searchLine(tvLib, "Probe Show", jellyapi.KindSeries),
+		underLine("00000000000000000000000000000112"),
+		byIDLine("00000000000000000000000000000113", "00000000000000000000000000000115"),
+	}
+	f := chainFake(t, steps[:3]...)
+	f.serveEvery(steps[3])
+	wantLabels(t, f, target, []mediaserver.Label{english(probeEpisode)}, lines...)
+	t.Run("no item read", func(t *testing.T) {
+		f := chainFake(t, steps[0], steps[1], listing(t, lines[2], 0, []map[string]any{}...))
+		_, err := inProcess(t, f).Labels(t.Context(), target)
+		if se, ok := errors.AsType[*mediaserver.ServerError](err); !ok || se.Cause != mediaserver.CauseNotFound || se.Name != "Probe Show" || !se.Answered {
+			t.Errorf("Labels = %v, want an answered miss for Probe Show", err)
+		}
+		wantLog(t, f, lines...)
+	})
+}
+
+// TestLabelsSharedName: one movie name in two libraries. Each copy's search
+// runs in its own library and reads only the hit in its video's folder, so
+// each copy gets its own sidecar; a search answer listing both copies still
+// reads only the one in the video's folder.
+func TestLabelsSharedName(t *testing.T) {
+	const (
+		xFilm = "/srv/jfmedia/x/Movies/Shared Film (2019)/Shared Film (2019).mkv"
+		yFilm = "/srv/jfmedia/y/Movies/Shared Film (2019)/Shared Film (2019).mkv"
+		xItem = "00000000000000000000000000000186"
+		yItem = "00000000000000000000000000000187"
+	)
+	steps := loadChain(t, "chain-shared-name")
+	x := owned(xFilm, "/srv/jfmedia/x/Movies", "movies/"+xLib)
+	xSearch := searchLine(xLib, "Shared Film", jellyapi.KindMovie)
+	t.Run("x copy", func(t *testing.T) {
+		wantLabels(t, chainFake(t, steps[0], steps[1]), x, []mediaserver.Label{english(xFilm)}, xSearch, byIDLine(xItem))
+	})
+	t.Run("y copy", func(t *testing.T) {
+		y := owned(yFilm, "/srv/jfmedia/y/Movies", "movies/"+yLib)
+		want := []mediaserver.Label{{File: "Shared Film (2019).fr.srt", LanguageTag: "fra", Display: "French - SUBRIP - External"}}
+		wantLabels(t, chainFake(t, steps[2], steps[3]), y, want, searchLine(yLib, "Shared Film", jellyapi.KindMovie), byIDLine(yItem))
+	})
+	t.Run("both copies listed", func(t *testing.T) {
+		both := relisted(t, xSearch, false, func(string) bool { return true }, steps[0], steps[2])
+		wantLabels(t, chainFake(t, both, steps[1]), x, []mediaserver.Label{english(xFilm)}, xSearch, byIDLine(xItem))
+	})
+}
+
+// TestLabelsEpisodeVersion: an episode with two version files is one item
+// whose Path is the other version's file; the version asked for is still
+// kept from its folder and labelled from its own source's sidecar.
+func TestLabelsEpisodeVersion(t *testing.T) {
+	const version = "/srv/jfmedia/tv/Version Show/Season 01/Version Show - S01E01 - 1080p.mkv"
+	wantLabels(t, chainFake(t, loadChain(t, "chain-episode-versions")...), owned(version, "/srv/jfmedia/tv", "tvshows/"+tvLib),
+		[]mediaserver.Label{english(version)},
+		searchLine(tvLib, "Version Show", jellyapi.KindSeries),
+		underLine("00000000000000000000000000000119"),
+		byIDLine("0000000000000000000000000000011a"))
+}
+
+// TestLabelsMovieVersions: a movie folder's two version files are one item
+// with a source per file, the 2160p source first; each version is labelled
+// from its own source's sidecar. The chain was recorded for the 1080p file,
+// and the 2160p file's lookup sends the same requests.
+func TestLabelsMovieVersions(t *testing.T) {
+	for _, file := range []string{
+		"/srv/jfmedia/movies/Film (2020)/Film (2020) - 1080p.mkv",
+		"/srv/jfmedia/movies/Film (2020)/Film (2020) - 2160p.mkv",
+	} {
+		t.Run(path.Base(file), func(t *testing.T) {
+			wantLabels(t, chainFake(t, loadChain(t, "chain-movie-versions")...), owned(file, "/srv/jfmedia/movies", moviesOwner),
+				[]mediaserver.Label{english(file)},
+				searchLine(moviesLib, "Film", jellyapi.KindMovie), byIDLine("00000000000000000000000000000116"))
+		})
+	}
+}
+
+// TestLabelsShortAnswerRows: a search stopped at Jellyfin's 100-candidate
+// cap still lists rows, and the asked movie among them is read and
+// labelled. With it missing from the rows, the line's error is the short
+// answer, an answer that could not be used, never the "found no item" miss.
+func TestLabelsShortAnswerRows(t *testing.T) {
+	const (
+		film = "/media/capped/Cap Film (2020)/Cap Film (2020).mkv"
+		item = "00000000000000000000000000000121"
+	)
+	steps := loadChain(t, "chain-capped")
+	target := owned(film, "/media/capped", "movies/"+cappedLib)
+	search := searchLine(cappedLib, "Cap Film", jellyapi.KindMovie)
+	wantLabels(t, chainFake(t, steps...), target, []mediaserver.Label{english(film)}, search, byIDLine(item))
+	t.Run("asked movie not listed", func(t *testing.T) {
+		f := chainFake(t, relisted(t, search, true, func(id string) bool { return id != item }, steps[0]))
+		_, err := inProcess(t, f).Labels(t.Context(), target)
+		se, ok := errors.AsType[*mediaserver.ServerError](err)
+		short, found := errors.AsType[*jellyapi.ShortAnswerError](err)
+		if !ok || se.Cause != mediaserver.CauseUnknownAnswer || !found || !short.Capped {
+			t.Errorf("Labels = %v, want the capped search's short answer", err)
+		}
+		wantLog(t, f, search)
+	})
 }

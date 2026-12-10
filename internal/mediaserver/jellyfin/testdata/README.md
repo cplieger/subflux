@@ -11,4 +11,18 @@ Each file under `answers/` is one answer a server wrote, in jellyapi's recorded-
 | `answers/emby-virtual-folders.json` | Emby 4.10.3.0 | Emby's library list under its `/emby` base path, whose `ItemId` values are small numbers that jellyapi refuses |
 | `answers/items-by-name-no-hit.json` | Jellyfin 12.4.0 | copied from jellyapi v1.0.0-dev.5's `testdata/answers/`: a Movie search for a name no item has, counted zero |
 
-The first two came from one throwaway server on 10 Dec 2026; `media-updated-videofile`, `items-by-id-streams` and the Emby list from throwaway servers on 4 and 5 Dec 2026. Before committing, every 32-digit hex value (item, library, source and server ids, ETags, image tags, Emby's `Guid`) was replaced by a sequential placeholder, one mapping per recording session (`…101` up for the first two, `…901` up for the others), and every header other than `Content-Type` and `Server` was dropped. No request carried a credential.
+Each file under `chains/` is one label lookup as a JSON array of such answers, in the order the lookup asked for them; each later request names exactly the ids an earlier answer gave. The tests replay a chain strictly in order, so a request that isn't the chain's next one fails.
+
+| File | Server | What it shows |
+|---|---|---|
+| `chains/chain-movie.json` | Jellyfin 12.4.0 | the Movie search `Probe Movie` in a movies library, then the read of its one hit: a source at the video's path with an external `.en.srt` |
+| `chains/chain-video.json` | Jellyfin 12.4.0 | the Video search `Sample Clip` in a home videos library, then the read of the hit |
+| `chains/chain-episode.json` | Jellyfin 12.4.0 | the Series search `Probe Show`, the episodes under that series (titled `Pilot` and `The Second` by their `.nfo` files), the read of both; then the Episode search `Probe Show`, which finds nothing |
+| `chains/chain-movie-versions.json` | Jellyfin 12.4.0 | the Movie search `Film` (two hits, one in the video's folder), then the read: one movie whose `Path` is the 2160p file, with a source per version file, each with its own `.en.srt` |
+| `chains/chain-episode-versions.json` | Jellyfin 12.4.0 | the Series search `Version Show`, its one episode for two version files, and the read: a source per version, each with its own sidecar |
+| `chains/chain-untyped-movie.json` | Jellyfin 12.4.0 | in a library with no content type, the Movie search `Mixed Film` finds a movie in its own folder; the read |
+| `chains/chain-untyped-episode.json` | Jellyfin 12.4.0 | the same library: the Movie search `Season 01` and the Video search `Mixed Show - S01E01` find nothing, the Series search `Mixed Show` finds the series; its episodes; the read |
+| `chains/chain-capped.json` | Jellyfin 12.4.0 | the Movie search `Cap Film` over 102 matching movies, counted 100 with 100 rows (the search's candidate cap), the asked `Cap Film (2020)` among them; the read of it |
+| `chains/chain-shared-name.json` | Jellyfin 12.4.0 | `Shared Film` searched in X Movies and the read of its hit (`.en.srt`), then the same in Y Movies (`.fr.srt`) |
+
+The chains, `virtual-folders-probe` and `virtual-folders-kinds` came from one throwaway server on 10 Dec 2026, with remote metadata off so every name came from the folders and files; `media-updated-videofile`, `items-by-id-streams` and the Emby list from throwaway servers on 4 and 5 Dec 2026. Before committing, every 32-digit hex value (item, library, source and server ids, ETags, image tags, Emby's `Guid`) was replaced by a sequential placeholder, one mapping per recording session (`…101` up for the 10 Dec server, `…901` up for the others), and every header other than `Content-Type` and `Server` was dropped. No recording holds a credential.

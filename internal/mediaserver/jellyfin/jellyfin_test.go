@@ -91,15 +91,6 @@ func TestLabelsNameMiss(t *testing.T) {
 			t.Errorf("Labels = %v, want an answered name miss for Probe Movie", err)
 		}
 	})
-	t.Run("no name to search", func(t *testing.T) {
-		f := newFake(t)
-		loose := mediaserver.Target{Path: "/srv/jfmedia/tv/Show - S01E01.mkv", Owners: []mediaserver.Folder{{Path: "/srv/jfmedia/tv", Library: "tvshows/00000000000000000000000000000104"}}}
-		_, err := inProcess(t, f).Labels(t.Context(), loose)
-		if se, ok := errors.AsType[*mediaserver.ServerError](err); !ok || se.Cause != mediaserver.CauseNotFound || se.Name != "" || se.Answered {
-			t.Errorf("Labels of a loose file in a show library = %v, want a name miss with no search", err)
-		}
-		wantLog(t, f)
-	})
 }
 
 // pingServer runs the connection test over the adapter a, as the settings
