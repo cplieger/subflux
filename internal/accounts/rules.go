@@ -89,14 +89,20 @@ func methodUsable(rpID func() string) func(context.Context, account.Tx, *access.
 		if err != nil || !ok {
 			return err == nil
 		}
-		switch m {
-		case access.MethodPassword:
-			return st.PasswordLogin
-		case access.MethodOIDC:
-			return st.OIDCIssuer != "" && u.OIDC.Issuer == st.OIDCIssuer
-		case access.MethodPasskey:
-			return st.RPID != "" && st.RPID == rpID()
-		}
-		return false
+		return usableUnder(&st, u, m, rpID)
 	}
+}
+
+// usableUnder reports whether st leaves u's method m usable, a passkey only
+// while st's RP ID is rpID().
+func usableUnder(st *statedb.AuthMethodState, u *access.User, m access.Method, rpID func() string) bool {
+	switch m {
+	case access.MethodPassword:
+		return st.PasswordLogin
+	case access.MethodOIDC:
+		return st.OIDCIssuer != "" && u.OIDC.Issuer == st.OIDCIssuer
+	case access.MethodPasskey:
+		return st.RPID != "" && st.RPID == rpID()
+	}
+	return false
 }

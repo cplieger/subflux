@@ -283,12 +283,19 @@ func (w *world) file(t *testing.T) []byte {
 // count, with the file and the record unchanged.
 func (w *world) refused(t *testing.T, text, path string, n int) {
 	t.Helper()
-	file, rec := w.file(t), w.mustRecord(t)
-	errs, err := w.save(t, text)
 	want := "would leave 1 user with no way to sign in"
 	if n != 1 {
 		want = fmt.Sprintf("would leave %d users with no way to sign in", n)
 	}
+	w.refusedWith(t, text, path, want)
+}
+
+// refusedWith checks a Save of text answers one field error at path reading
+// want, with the file and the record unchanged.
+func (w *world) refusedWith(t *testing.T, text, path, want string) {
+	t.Helper()
+	file, rec := w.file(t), w.mustRecord(t)
+	errs, err := w.save(t, text)
 	if err != nil || len(errs) != 1 || errs[0].Path != path || errs[0].Message != want {
 		t.Errorf("Save = %v, %v; want one field error at %s reading %q", errs, err, path, want)
 	}
@@ -564,6 +571,35 @@ func (w *world) passkeys(t *testing.T, u *access.User) int {
 		t.Fatal(err)
 	}
 	return len(ps)
+}
+
+// TestMethodGuardKeepsTheOwnersBreakGlass pins account's CheckRules on a
+// save: an owner signing in by passkey keeps password sign-in, its
+// break-glass path, at the pre-check and inside the guard's Update, until a
+// live temporary password carries the path.
+func TestMethodGuardKeepsTheOwnersBreakGlass(t *testing.T) {
+	const off = languages + "auth:\n  password_login: false\n" + "  passkey_origins: [https://" + rpA + "]\n"
+	const want = "would leave the owner without the break-glass sign-in, a password that signs in"
+	for name, faulted := range map[string]bool{"at the pre-check": false, "inside the guard": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, languages+"auth:\n"+passkeysAt(rpA))
+			root := w.user(t, "root")
+			w.edit(t, root, func(u *access.User) { u.Owner = true })
+			w.passkey(t, root, rpA)
+			w.precheckFault = faulted
+			w.refusedWith(t, off, "auth.password_login", want)
+			w.temporaryPassword(t, root, false)
+			w.commits(t, off)
+			if rec := w.mustRecord(t); rec.PasswordLogin {
+				t.Errorf("record = %+v, want password sign-in off", rec)
+			}
+		})
+	}
+	t.Run("an admin that is no owner turns password sign-in off", func(t *testing.T) {
+		w := newWorld(t, languages+"auth:\n"+passkeysAt(rpA))
+		w.passkey(t, w.user(t, "bob"), rpA)
+		w.commits(t, off)
+	})
 }
 
 func TestMethodGuardRefusesStrandingRaces(t *testing.T) {

@@ -123,10 +123,44 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 			stranded++
 		}
 	}
-	if stranded == 0 {
-		return nil
+	if stranded > 0 {
+		return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
 	}
-	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
+	return s.keepsBreakGlass(ctx, key, next)
+}
+
+// keepsBreakGlass is account's CheckRules over the rules next publishes: a
+// change that takes the break-glass path from an owner, a password that
+// signs in, is refused at password_login when it turns password sign-in
+// off, else at key. CheckRules reads the users outside tx, through the
+// store. Any other error is returned as it is.
+func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *statedb.AuthMethodState) error {
+	err := s.account.CheckRules(ctx, s.rulesUnder(next))
+	rulesErr, ok := errors.AsType[*account.RulesError](err)
+	if !ok {
+		return err
+	}
+	switch rulesErr.Field {
+	case "DisablePasswordLogin":
+		key = keyPasswordLogin
+	case "MethodUsable":
+		// The method next stops publishing is key's.
+	default:
+		return err
+	}
+	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: breakGlassMessage}}}
+}
+
+// rulesUnder is the rules in force with next's methods: password sign-in as
+// next sets it, and each method usable as next publishes it.
+func (s *Service) rulesUnder(next *statedb.AuthMethodState) account.Rules {
+	r := s.rules()
+	r.DisablePasswordLogin = !next.PasswordLogin
+	rpID := func() string { return next.RPID }
+	r.MethodUsable = func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
+		return usableUnder(next, u, m, rpID)
+	}
+	return r
 }
 
 // removal is firstRemoval's key, or oidc_enabled for single sign-on turned
@@ -206,6 +240,10 @@ func dormant(mode account.SSOMode, u *access.User) bool {
 		return mode == account.SSOForLinked && !u.OIDC.IsZero()
 	}
 }
+
+// breakGlassMessage is the field error of a change that takes the owner's
+// break-glass path.
+const breakGlassMessage = "would leave the owner without the break-glass sign-in, a password that signs in"
 
 func strandedMessage(n int) string {
 	if n == 1 {
