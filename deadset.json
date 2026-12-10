@@ -103,6 +103,8 @@
       "go://github.com/cplieger/subflux/internal/settings#Mode.UnmarshalText",
       "go://github.com/cplieger/subflux/internal/settings#SectionSchema*",
       "go://github.com/cplieger/subflux/internal/settings#Service.Merge",
+      "go://github.com/cplieger/subflux/internal/statedb#Claimant",
+      "go://github.com/cplieger/subflux/internal/statedb#Claimant.*",
       "go://github.com/cplieger/subflux/internal/statedb#Coverage",
       "go://github.com/cplieger/subflux/internal/statedb#Coverage.MarshalText",
       "go://github.com/cplieger/subflux/internal/statedb#Coverage.UnmarshalText",

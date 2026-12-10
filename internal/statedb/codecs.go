@@ -118,18 +118,48 @@ func readRootRef(r *keyReader) rootRef { return rootRef{Source: r.source(), Root
 
 var rootRefKeys = keyCodec[rootRef]{version: 1, put: appendRootRef, parse: readRootRef}
 
-// itemRef names one item of a source's root: the sightings, stamps and
-// overlaps key. A stamp's Item is empty for the root's own stamp.
+// itemRef names one file of an item of a source's root: the sightings,
+// stamps and overlaps key. A stamp's Item is empty for the root's own
+// stamp; Variant is empty when the source gives the file no id.
 type itemRef struct {
-	Item mediasource.NativeID
+	Item    mediasource.NativeID
+	Variant mediasource.NativeID
 	rootRef
 }
 
 var itemRefKeys = keyCodec[itemRef]{
-	version: 1,
-	put:     func(dst []byte, k itemRef) []byte { return appendText(appendRootRef(dst, k.rootRef), string(k.Item)) },
+	version: 2,
+	put: func(dst []byte, k itemRef) []byte {
+		return appendText(appendText(appendRootRef(dst, k.rootRef), string(k.Item)), string(k.Variant))
+	},
 	parse: func(r *keyReader) itemRef {
-		return itemRef{rootRef: readRootRef(r), Item: mediasource.NativeID(r.text("item id"))}
+		return itemRef{rootRef: readRootRef(r), Item: mediasource.NativeID(r.text("item id")), Variant: mediasource.NativeID(r.text("variant"))}
+	},
+}
+
+// claimKey names one identifying id within one source, scope and kind: the
+// claimants key.
+type claimKey struct {
+	Source media.SourceID
+	Scope  uint64
+	ID     uint64
+	Kind   media.Kind
+	Scheme media.Scheme
+}
+
+var claimKeys = keyCodec[claimKey]{
+	version: 1,
+	put: func(dst []byte, k claimKey) []byte {
+		dst = appendUint64(appendText(dst, string(k.Source)), k.Scope)
+		return appendUint64(append(dst, byte(k.Kind), byte(k.Scheme)), k.ID)
+	},
+	parse: func(r *keyReader) claimKey {
+		k := claimKey{Source: r.source(), Scope: r.uint64("scope")}
+		if b := r.fixed(2, "kind and scheme"); b != nil {
+			k.Kind, k.Scheme = media.Kind(b[0]), media.Scheme(b[1])
+		}
+		k.ID = r.uint64("id")
+		return k
 	},
 }
 

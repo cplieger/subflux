@@ -777,3 +777,64 @@ func TestReserveOrdinalBounds(t *testing.T) {
 	s, _ = libraryStore(t, path, "sonarr")
 	refused(s, k, 0)
 }
+
+// MoveRecord moves a record and its baseline to the name holding its
+// bytes, and refuses, writing nothing, any other move.
+func TestMoveRecord(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	k, inst := showEpisode(t, s, "sonarr", epPath)
+	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
+	deliver(t, s, pendingDeliver(t, inst, "b.en.srt", 2, k))
+	ours := Identity{Size: 10, MtimeNs: 5, SHA256: [32]byte{1}}
+	names := func() []string {
+		t.Helper()
+		recs, err := s.Files(t.Context(), inst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range recs {
+			out = append(out, r.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	before := names()
+	for name, err := range map[string]error{
+		"another hash":        s.MoveRecord(t.Context(), inst, managedName, "c.srt", Identity{Size: 10, SHA256: [32]byte{2}}),
+		"another size":        s.MoveRecord(t.Context(), inst, managedName, "c.srt", Identity{Size: 11, SHA256: [32]byte{1}}),
+		"no record":           s.MoveRecord(t.Context(), inst, "none.srt", "c.srt", ours),
+		"a recorded name":     s.MoveRecord(t.Context(), inst, managedName, "b.en.srt", ours),
+		"an unknown instance": s.MoveRecord(t.Context(), 99, managedName, "c.srt", ours),
+	} {
+		if err == nil {
+			t.Errorf("%s: MoveRecord = nil, want a refusal", name)
+		}
+	}
+	if got := names(); !slices.Equal(got, before) {
+		t.Errorf("records %q after the refusals, want %q", got, before)
+	}
+
+	if err := s.MoveRecord(t.Context(), inst, managedName, "c.srt", ours); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := s.Files(t.Context(), inst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(recs, func(r FileRecord) bool { return r.Name == "c.srt" })
+	if i < 0 || recs[i].Identity != ours || slices.ContainsFunc(recs, func(r FileRecord) bool { return r.Name == managedName }) {
+		t.Errorf("records %+v, want %s moved to c.srt with the new identity", recs, managedName)
+	}
+	if _, found, err := s.Baseline(t.Context(), inst, "c.srt"); err != nil || !found {
+		t.Errorf("Baseline(c.srt) = %v, %v; want the moved baseline", found, err)
+	}
+	if _, found, err := s.Baseline(t.Context(), inst, managedName); err != nil || found {
+		t.Errorf("Baseline(%s) = %v, %v; want none", managedName, found, err)
+	}
+
+	beginDeliver(t, s, pendingDeliver(t, inst, "pending.en.srt", 3, k))
+	if err := s.MoveRecord(t.Context(), inst, "c.srt", "d.srt", ours); err == nil {
+		t.Error("MoveRecord of a pinned instance = nil, want a refusal")
+	}
+}

@@ -213,8 +213,9 @@ func bump(t *testing.T, s *Store, src media.SourceID) {
 }
 
 // TestOlderScopeSighting: a new-scope sighting of a native id retires its
-// older-scope row first, claim released, and stores a first sighting; rows
-// the walk does not reach keep their older scope until it completes.
+// older-scope row first, its key held, and stores a first sighting; rows
+// and holds the walk does not reach keep their older scope until it
+// completes.
 func TestOlderScopeSighting(t *testing.T) {
 	s, _ := newLibrary(t, "sonarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
@@ -237,8 +238,8 @@ func TestOlderScopeSighting(t *testing.T) {
 			t.Errorf("%s's sighting scope is %d, want 1", id, sg.Scope)
 		}
 	}
-	if _, _, found := holderOf(t, s, k1); found {
-		t.Error("the renumbered sighting's older key kept its record")
+	if rec, _, found := holderOf(t, s, k1); !found || !rec.Held {
+		t.Errorf("the renumbered sighting's older key: %+v found %v, want held until the walk ends", rec, found)
 	}
 	rec, inst, found := holderOf(t, s, k2)
 	if !found || rec.Item != "p2" || inst.VideoPath != "/tv/P/e2.mkv" {
@@ -253,6 +254,9 @@ func TestOlderScopeSighting(t *testing.T) {
 	finish(t, s, "sonarr", w)
 	if _, found := sightingOf(t, s, "sonarr", q, "q1"); found {
 		t.Error("the walk's completion kept the unobserved older-scope q1")
+	}
+	if _, _, found := holderOf(t, s, k1); found {
+		t.Error("the walk's completion kept the older key no sighting reclaimed")
 	}
 }
 

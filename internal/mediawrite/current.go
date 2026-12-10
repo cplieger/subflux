@@ -141,8 +141,9 @@ func (t *target) release() {
 // record's generation and the file's current hash, or generation 0 and the
 // current hash with no record. A record whose file is gone or changed loses
 // its record and baseline before ErrExpectation, the change being the
-// user's. The fresh hash replaces any cached one, so an outside edit within
-// one mtime tick costs one ErrExpectation.
+// user's, unless its file may be at another name (listing.displaced). The
+// fresh hash replaces any cached one, so an outside edit within one mtime
+// tick costs one ErrExpectation.
 func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) error {
 	if expect == (Expectation{}) {
 		return errtext.Errorf("%w: the subtitle was listed without its hash", ErrExpectation)
@@ -151,19 +152,27 @@ func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) err
 		return err
 	}
 	if t.rec != nil {
-		if !t.present || t.sum != t.rec.Identity.SHA256 {
-			if err := w.dropRecords(ctx, t.l.inst, []*statedb.FileRecord{t.rec}); err != nil {
-				return err
-			}
-			return errtext.Errorf("%w: the subtitle changed outside subflux", ErrExpectation)
-		}
-		if expect != (Expectation{Generation: t.rec.Generation, SHA256: t.sum}) {
-			return errtext.Errorf("%w: the subtitle is at generation %d", ErrExpectation, t.rec.Generation)
-		}
-		return nil
+		return w.confirmManaged(ctx, t, expect)
 	}
 	if !t.present || expect != (Expectation{SHA256: t.sum}) {
 		return errtext.Errorf("%w: the subtitle changed since it was listed", ErrExpectation)
+	}
+	return nil
+}
+
+// confirmManaged is confirm for t's record.
+func (w *Writer) confirmManaged(ctx context.Context, t *target, expect Expectation) error {
+	if !t.present || t.sum != t.rec.Identity.SHA256 {
+		if t.l.displaced(w, t.rec) {
+			return errtext.Errorf("%w: the subtitle moved or changed outside subflux", ErrExpectation)
+		}
+		if err := w.dropRecords(ctx, t.l.inst, []*statedb.FileRecord{t.rec}); err != nil {
+			return err
+		}
+		return errtext.Errorf("%w: the subtitle changed outside subflux", ErrExpectation)
+	}
+	if expect != (Expectation{Generation: t.rec.Generation, SHA256: t.sum}) {
+		return errtext.Errorf("%w: the subtitle is at generation %d", ErrExpectation, t.rec.Generation)
 	}
 	return nil
 }

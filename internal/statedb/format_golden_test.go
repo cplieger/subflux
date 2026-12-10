@@ -218,6 +218,7 @@ func formatLines(t *testing.T) []goldenLine {
 			scan func(*bolttable.ReadTx) ([][2][]byte, error)
 		}{
 			{"sightings.unidentified", entriesOf(c.unidentified)},
+			{"holds.hold_item", entriesOf(c.holdsByItem)},
 			{"instances.path", entriesOf(c.byPath)},
 			{"instances.orphaned", entriesOf(c.orphaned)},
 			{"downloads.item", entriesOf(c.itemHistory)},

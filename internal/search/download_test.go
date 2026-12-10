@@ -17,6 +17,8 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -264,6 +266,11 @@ func TestDownloadCausesClosed(t *testing.T) {
 		}},
 		{name: "root preserved", want: "order_unavailable", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
 			r.preserve(show, ep1)
+		}},
+		{name: "key corrected since the search", want: "instance_unknown", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
+			corrected := show
+			corrected.External.TVDB++
+			r.reobserve("sonarr", corrected, ep1)
 		}},
 		{name: "the store refusing the delivery", want: "write_failed", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
 			p.onFetch = func(context.Context) error { return r.db.Close() }
@@ -547,6 +554,44 @@ func TestManualDownloadWaitsForItemSlot(t *testing.T) {
 		close(g.release)
 		if got := r.settled(j.ID); got.Outcome != status.Succeeded {
 			t.Errorf("job %+v once a slot freed, want Succeeded", got)
+		}
+	})
+}
+
+// reobserve reports root with its seeded items, at their rig paths, in a
+// pass of src left open.
+func (r *rig) reobserve(src media.SourceID, root mediasource.Root, items ...mediasource.Item) {
+	r.t.Helper()
+	for i := range items {
+		items[i].VideoPath = filepath.Join(r.dir, items[i].VideoPath)
+	}
+	pass, err := r.db.BeginPass(r.t.Context(), src, statedb.PassScope{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.db.ObserveItems(r.t.Context(), src, pass, root, items); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// TestDownloadRefusesACorrectedKey: a handle from a search before the
+// source corrected the movie's id delivers nothing under the new key.
+func TestDownloadRefusesACorrectedKey(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
+		it := movie()
+		inst := r.seed(film, nil, it)[0]
+		e := r.engine()
+		h := handleOf(t, r.candidates(e, inst, "en"))
+		corrected := film
+		corrected.External.TMDB++
+		r.reobserve("radarr", corrected, it)
+		r.script(alignedAs(t, timing.Verified))
+		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Failed || j.Cause.String() != "instance_unknown" {
+			t.Errorf("job %+v, want Failed with instance_unknown", j)
+		}
+		if recs, err := r.db.Files(t.Context(), inst); err != nil || len(recs) != 0 {
+			t.Errorf("records %+v (%v), want none under the corrected key", recs, err)
 		}
 	})
 }

@@ -49,6 +49,16 @@ A series Sonarr lists in another order gets its TVDB numbers from that order's l
 
 AnimeTosho finds an anime episode by its AniDB episode, read from [animap](https://github.com/cplieger/animap)'s anime map. subflux downloads the map from GitHub on the first AnimeTosho search, and checks for a newer release when a search finds the copy it holds 6 hours old. A failed download keeps that copy, waits 30 minutes before the next try and never counts against AnimeTosho itself. When the map cannot be downloaded at all, or has not refreshed for 24 hours, an alert says so. With no map, AnimeTosho searches by title.
 
+## When an id changes or is shared
+
+subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When another Sonarr or Radarr still reports that id, the locks and history go to it instead. The subtitles subflux wrote stay with their video file. When a series leaves its source, its download history stays and the subtitle files stay on disk.
+
+When the id changes, or an episode is renumbered, and the source still reports the same episode or movie at the same video file, its locks, history and subtitles move to the new id. Locks and history stay under the old id when another series or movie holds the new id, when two episodes would move to one id, or while another source still reports the old id. The subtitles subflux wrote follow the video file either way. A replaced video file keeps the episode's locks and history but not the subtitles subflux wrote for the old file.
+
+When the source renames a video file and the subtitles beside it, subflux keeps managing the subtitles it wrote under their new names. A managed subtitle renamed or copied any other way is followed when exactly one file beside the video has its content. While two such files could be it, subflux keeps it under its old name until one of them is removed. It also stays under its old name while subflux cannot read a candidate or is still writing beside the video.
+
+When two series, or two movies, of one source give the same id, subflux writes nothing for any of them and lists their episodes as unidentified until only one of them keeps the id. When a source lists two files for one episode or movie, subflux uses the same one of them on every scan and lists the other as unidentified.
+
 ## Embedded subtitles
 
 Coverage counts the text and picture-based subtitle tracks already inside the video: SRT, ASS, PGS, VobSub and DVB. `embedded_subtitles.ignore_codecs` decides which formats do not count as a usable subtitle. PGS and VobSub tracks are ignored by default, so a picture-based track does not stop the search for a text one. Ignored tracks still show in coverage.

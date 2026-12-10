@@ -172,6 +172,8 @@ func (s *Store) deleteSourceRows(tx *bolttable.Tx, src media.SourceID) error {
 		func() error { return deleteRange(tx, s.t.sightings, prefix) },
 		func() error { return deleteRange(tx, s.t.stamps, prefix) },
 		func() error { return deleteRange(tx, s.t.overlaps, prefix) },
+		func() error { return deleteRange(tx, s.t.claimants, prefix) },
+		func() error { return s.dropSourceHolds(tx, src) },
 		func() error { _, err := s.t.cursors.Delete(tx, src); return err },
 		func() error { _, err := s.t.scopes.Delete(tx, src); return err },
 		func() error { _, err := s.t.passes.Delete(tx, src); return err },
@@ -181,6 +183,49 @@ func (s *Store) deleteSourceRows(tx *bolttable.Tx, src media.SourceID) error {
 		}
 	}
 	return nil
+}
+
+// dropSourceHolds deletes src's holds, then each instance only they kept,
+// with its managed files: no key of it is left to reclaim them. One a
+// pending write pins is orphaned with the others, so recovery finds it.
+func (s *Store) dropSourceHolds(tx *bolttable.Tx, src media.SourceID) error {
+	var ids []InstanceID
+	if err := s.t.holds.Scan(tx.Read(), bolttable.Range{}, func(_ media.Key, h *holdRow) (bool, error) {
+		if h.Source == src && h.Inst != 0 {
+			ids = append(ids, InstanceID(h.Inst))
+		}
+		return true, nil
+	}); err != nil {
+		return err
+	}
+	if err := deleteWhere(tx, s.t.holds, bolttable.Range{}, func(h *holdRow) bool { return h.Source == src }); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.dropIfUnkept(tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropIfUnkept deletes instance id with its cascade unless a key, a hold
+// or a pending write keeps it.
+func (s *Store) dropIfUnkept(tx *bolttable.Tx, id InstanceID) error {
+	inst, found, err := s.t.instances.Get(tx.Read(), id)
+	if err != nil || !found || len(inst.Items) > 0 {
+		return err
+	}
+	held, err := s.instanceHeld(tx.Read(), id)
+	if err != nil || held {
+		return err
+	}
+	pinned, err := s.pinned(tx.Read(), id)
+	if err != nil || pinned {
+		return err
+	}
+	_, _, err = s.deleteInstance(tx, id)
+	return err
 }
 
 // deleteRange deletes every row of t under prefix.
@@ -291,7 +336,7 @@ func (s *Store) noVideoSightings(r *bolttable.ReadTx, keys []media.Key) (map[med
 			return true, nil
 		}
 		if _, taken := heirs[v.Key.k]; !taken {
-			heirs[v.Key.k] = itemRow{Source: ref.Source, Item: ref.Item, Root: nativeRefRow{ID: ref.Root.ID, Kind: uint8(ref.Root.Kind)}}
+			heirs[v.Key.k] = recordOf(ref, 0)
 		}
 		return true, nil
 	})

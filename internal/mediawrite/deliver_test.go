@@ -856,3 +856,21 @@ func padded(size int, stamp, line string) string {
 		b.WriteString("\n\n")
 	}
 }
+
+// TestDeliverRefusesUnheldPlannedKeys: a delivery planned for a key the
+// instance no longer holds stages nothing.
+func TestDeliverRefusesUnheldPlannedKeys(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, enOnly, mediawrite.Deps{}, nil)
+	d := delivery(t, l.inst, "hello")
+	d.Items = []media.Key{episodeKey(t, 2)}
+	if _, err := l.w.Deliver(t.Context(), d); err == nil {
+		t.Error("Deliver for a key the instance does not hold = nil, want a refusal")
+	}
+	if got := recordNames(t, l.store, l.inst); len(got) != 0 {
+		t.Errorf("records %q, want none", got)
+	}
+	if pending, err := l.store.PendingWrites(t.Context()); err != nil || len(pending) != 0 {
+		t.Errorf("pending writes %v (%v), want none", pending, err)
+	}
+}

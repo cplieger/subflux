@@ -88,7 +88,7 @@ func coreFixtures(t *testing.T) []fixture {
 	en, fr := mustTag(t, "en"), mustTag(t, "pt-BR")
 	src := media.SourceID("sonarr")
 	root := mediasource.NativeRef{Kind: media.Episode, ID: "73"}
-	item := itemRef{Source: src, Root: root, Item: "4021"}
+	item := itemRef{Source: src, Root: root, Item: "4021", Variant: "881"}
 	file := fileKey{Inst: 7, Name: "Show S01E02.en.srt"}
 	prov := provenanceRow{
 		Provider: "opensubtitles", Release: "Show.S01E02.1080p.WEB-DL", MatchedBy: uint8(rank.Hash), Fit: uint8(rank.SameRelease),
@@ -112,22 +112,23 @@ func coreFixtures(t *testing.T) []fixture {
 		fix(t, "cursors", func(c *coreTables) *bolttable.Table[media.SourceID, cursorRow] { return c.cursors }, sourceKeys, cursorCodec,
 			src, cursorRow{Cursor: []byte{1, 2, 3}, Instance: "instance-1", Kinds: []media.Kind{media.Episode, media.Movie}}),
 		fix(t, "roots", func(c *coreTables) *bolttable.Table[rootRef, rootRow] { return c.roots }, rootRefKeys, rootCodec,
-			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{Type: "dvd", Name: "DVD", Catalogue: "dvd"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361}, Year: 2011, Preserved: true}),
+			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{ID: "dvd", Label: "DVD", Catalogue: "dvd"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361, TMDB: 39340}, Year: 2011, Scheme: uint8(media.TVDB), Preserved: uint8(mediasource.Unauthorized)}),
 		fix(t, "sightings", func(c *coreTables) *bolttable.Table[itemRef, sightingRow] { return c.sightings }, itemRefKeys, sightingCodec,
 			item, sightingRow{
-				Scope: 2, Key: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", SceneName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
+				Scope: 2, Key: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", ReleaseName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
 				AudioLangs: []rowTag{{t: en}, {t: fr}}, Tags: []mediasource.TagRef{"3"}, External: externalRow{TVDB: 349232},
 				AirDate: "2011-04-24", Numbering: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 2},
-				Series: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 3}, Absolute: 2,
+				Series: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 3}, SchemeEpisodeID: 349232, Absolute: 2,
+				Reason: uint8(mediasource.ReasonDuplicate), Conflict: true,
 			}),
 		fix(t, "stamps", func(c *coreTables) *bolttable.Table[itemRef, stampRow] { return c.stamps }, itemRefKeys, stampCodec,
 			item, stampRow{Pass: 5}),
 		fix(t, "overlaps", func(c *coreTables) *bolttable.Table[itemRef, overlapRow] { return c.overlaps }, itemRefKeys, overlapCodec,
 			item, overlapRow{Owner: "radarr", ByKey: true}),
 		fix(t, "items", func(c *coreTables) *bolttable.Table[media.Key, itemRow] { return c.items }, mediaKeys, itemCodec,
-			ep, itemRow{Source: src, Item: item.Item, Root: nativeRefRow{ID: root.ID, Kind: uint8(root.Kind)}, Inst: 7}),
+			ep, itemRow{Source: src, Item: item.Item, Variant: item.Variant, Root: nativeRefRow{ID: root.ID, Kind: uint8(root.Kind)}, Inst: 7, Held: true}),
 		fix(t, "instances", func(c *coreTables) *bolttable.Table[InstanceID, instanceRow] { return c.instances }, instKeys, instanceCodec,
-			7, instanceRow{Owner: src, VideoPath: "/tv/Show/S01E02.mkv", SceneName: "Show.S01E02.1080p.WEB-DL", Items: []rowKey{{k: ep}}}),
+			7, instanceRow{Owner: src, VideoPath: "/tv/Show/S01E02.mkv", ReleaseName: "Show.S01E02.1080p.WEB-DL", Variant: item.Variant, Items: []rowKey{{k: ep}}}),
 		fix(t, "coverage", func(c *coreTables) *bolttable.Table[media.Key, coverageRow] { return c.coverage }, mediaKeys, coverageCodec,
 			ep, coverageRow{Pairs: []coveragePair{
 				{Tag: rowTag{t: en}, Variant: uint8(language.Standard), Coverage: uint8(Exact)},
@@ -169,16 +170,20 @@ func coreFixtures(t *testing.T) []fixture {
 			item.rootRef, evidenceRow{Bound: readingRow{
 				Titles: []titleSetRow{{Language: "eng", Found: true, Titles: []episodeTitleRow{{Title: "Two", ID: 349232}}}},
 				Catalogue: catalogueRow{
-					Fetched: fixtureAt, TVDB: 121361,
+					Fetched: fixtureAt, Scheme: uint8(media.TVDB), ID: 121361,
 					Episodes: []airedEpisodeRow{{AirDate: "2011-04-24", ID: 349232, Season: 1, Episode: 2, Absolute: 2}},
 					Orders: []orderPlacesRow{{
-						Type: "dvd", Name: "DVD", Places: []placeRow{{Season: 1, Episode: 3, Listed: true}},
+						ID: "dvd", Label: "DVD", Places: []placeRow{{Season: 1, Episode: 3, Listed: true}},
 						Extra: []extraPlaceRow{{AirDate: "2011-05-01", Season: 1, Episode: 4}},
 					}},
 				},
 			}, Scope: 2, Archived: true}),
 		fix(t, "scopes", func(c *coreTables) *bolttable.Table[media.SourceID, scopeRow] { return c.scopes }, sourceKeys, scopeCodec,
 			src, scopeRow{Connection: sum32{8}, Entry: sum32{9}, Scope: 2, Pending: true}),
+		fix(t, "holds", func(c *coreTables) *bolttable.Table[media.Key, holdRow] { return c.holds }, mediaKeys, holdCodec,
+			ep, holdRow{Source: src, Item: item.Item, Variant: item.Variant, VideoPath: "/tv/Show/S01E02.mkv", Root: nativeRefRow{ID: root.ID, Kind: uint8(root.Kind)}, Scope: 2, Inst: 7}),
+		fix(t, "claimants", func(c *coreTables) *bolttable.Table[claimKey, claimantsRow] { return c.claimants }, claimKeys, claimantCodec,
+			claimKey{Source: src, Scope: 2, Kind: media.Episode, Scheme: media.TVDB, ID: 121361}, claimantsRow{Roots: []claimantRow{{Root: root.ID, Title: "Show"}, {Root: "74", Title: "Show (2011)"}}}),
 	}
 }
 

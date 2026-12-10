@@ -12,7 +12,7 @@ import (
 // RootEvidence returns the usable evidence src's last observation of root
 // carried; found is false when it carried none (any stored row is then
 // archived), the root has no record, or the evidence was read under
-// another scope or for another series than the root now names.
+// another scope or for another scheme or series than the root now names.
 func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root mediasource.NativeRef) (mediasource.RootEvidence, bool, error) {
 	var ev mediasource.RootEvidence
 	var found bool
@@ -23,7 +23,7 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 			return err
 		}
 		rec, ok, err := s.t.roots.Get(r, rr)
-		if err != nil || !ok || rec.External.TVDB != row.Bound.Catalogue.TVDB {
+		if err != nil || !ok || !rec.names(&row.Bound.Catalogue) {
 			return err
 		}
 		scope, err := s.scopeOf(r, src)
@@ -38,9 +38,15 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 	return ev, found, nil
 }
 
+// names reports whether c reads the series the root record identifies:
+// its Scheme and its id in that scheme.
+func (r *rootRow) names(c *catalogueRow) bool {
+	id, _ := r.External.ids().Of(media.Scheme(r.Scheme))
+	return r.Scheme != uint8(media.None) && c.Scheme == r.Scheme && c.ID == id
+}
+
 // checkEvidence refuses evidence reading another series than the root
-// names in its Scheme, and evidence of a scheme other than TVDB, which the
-// evidence row cannot record; the row codec refuses what Validate refuses.
+// names in its Scheme; the row codec refuses what Validate refuses.
 func checkEvidence(root *mediasource.Root) error {
 	ev := root.Evidence
 	if ev == nil {
@@ -49,9 +55,6 @@ func checkEvidence(root *mediasource.Root) error {
 	c := &ev.Bound.Catalogue
 	if id, _ := root.External.Of(root.Scheme); c.Scheme != root.Scheme || c.ID != id {
 		return errtext.Errorf("statedb: root %s names %d in scheme %d, its evidence %d in scheme %d", root.Native.ID.Shown(), id, root.Scheme, c.ID, c.Scheme)
-	}
-	if c.Scheme != media.TVDB {
-		return errtext.Errorf("statedb: root %s: evidence of scheme %d cannot be stored", root.Native.ID.Shown(), c.Scheme)
 	}
 	return nil
 }
@@ -113,13 +116,13 @@ func readingRowOf(s *mediasource.SeriesEvidence) readingRow {
 			})}
 		}),
 		Catalogue: catalogueRow{
-			Fetched: c.Fetched.UTC().Round(0), TVDB: c.ID,
+			Fetched: c.Fetched.UTC().Round(0), Scheme: uint8(c.Scheme), ID: c.ID,
 			Episodes: mapped(c.Episodes, func(e *mediasource.CatalogueEpisode) airedEpisodeRow {
 				return airedEpisodeRow{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
 			Orders: mapped(c.Orders, func(o *mediasource.CatalogueOrder) orderPlacesRow {
 				return orderPlacesRow{
-					Type: o.ID, Name: o.Label,
+					ID: o.ID, Label: o.Label,
 					Places: mapped(o.Places, func(p *mediasource.Place) placeRow {
 						return placeRow{Season: p.Season, Episode: p.Episode, Listed: p.Listed}
 					}),
@@ -141,13 +144,13 @@ func (r *readingRow) reading() mediasource.SeriesEvidence {
 			})}
 		}),
 		Catalogue: mediasource.Catalogue{
-			Fetched: c.Fetched, Scheme: media.TVDB, ID: c.TVDB,
+			Fetched: c.Fetched, Scheme: media.Scheme(c.Scheme), ID: c.ID,
 			Episodes: mapped(c.Episodes, func(e *airedEpisodeRow) mediasource.CatalogueEpisode {
 				return mediasource.CatalogueEpisode{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
 			Orders: mapped(c.Orders, func(o *orderPlacesRow) mediasource.CatalogueOrder {
 				return mediasource.CatalogueOrder{
-					ID: o.Type, Label: o.Name,
+					ID: o.ID, Label: o.Label,
 					Places: mapped(o.Places, func(p *placeRow) mediasource.Place {
 						return mediasource.Place{Season: p.Season, Episode: p.Episode, Listed: p.Listed}
 					}),

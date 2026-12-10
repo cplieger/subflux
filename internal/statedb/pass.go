@@ -282,6 +282,13 @@ func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, k
 	if err := o.settle(); err != nil {
 		return err
 	}
+	// After settle, which may hold an older-scope key this walk retired.
+	if err := o.releaseOlderHolds(p, kept, finished); err != nil {
+		return err
+	}
+	if err := o.dropEmptied(); err != nil {
+		return err
+	}
 	if p.Roots != nil || len(finished) == 0 {
 		return nil
 	}
@@ -341,6 +348,13 @@ func (o *observation) retireOne(ref itemRef) error {
 		return err
 	}
 	if ref.Item == "" {
+		// Leaving first lets the member left unblocked reclaim a held key.
+		if err := o.leaveRoot(ref.rootRef); err != nil {
+			return err
+		}
+		if err := o.dropHolds(appendRootRef(nil, ref.rootRef), func(*holdRow) bool { return true }); err != nil {
+			return err
+		}
 		_, err := o.s.t.roots.Delete(o.tx, ref.rootRef)
 		return err
 	}
@@ -348,7 +362,11 @@ func (o *observation) retireOne(ref itemRef) error {
 	if gerr != nil || !found {
 		return gerr
 	}
-	if err := o.retireSighting(ref, &old); err != nil {
+	still, serr := o.itemStamped(ref)
+	if serr != nil {
+		return serr
+	}
+	if err := o.retireSighting(ref, &old, still); err != nil {
 		return err
 	}
 	_, err := o.s.t.sightings.Delete(o.tx, ref)
@@ -356,9 +374,9 @@ func (o *observation) retireOne(ref itemRef) error {
 }
 
 // retireSighting releases the claim of old, stored at ref, which the
-// caller deletes or overwrites.
-func (o *observation) retireSighting(ref itemRef, old *sightingRow) error {
-	if err := o.release(ref, old); err != nil {
+// caller deletes or overwrites; holdable as release takes it.
+func (o *observation) retireSighting(ref itemRef, old *sightingRow, holdable bool) error {
+	if err := o.release(ref, old, holdable); err != nil {
 		return err
 	}
 	if old.Key == nil {
@@ -397,7 +415,7 @@ func (o *observation) ownedOutside(kept map[mediasource.NativeRef]bool, finished
 	}
 	var ids []InstanceID
 	err = o.s.t.instances.Scan(o.r, bolttable.Range{}, func(id InstanceID, v *instanceRow) (bool, error) {
-		if v.Owner != o.src {
+		if v.Owner != o.src || len(v.Items) == 0 {
 			return true, nil
 		}
 		in, ierr := o.inFinished(v, kept, finished)
@@ -416,7 +434,7 @@ func (o *observation) withPreserved(kept map[mediasource.NativeRef]bool) (map[me
 		out[r] = true
 	}
 	err := o.s.t.roots.Scan(o.r, bolttable.Range{Prefix: appendText(nil, string(o.src))}, func(rr rootRef, row *rootRow) (bool, error) {
-		if row.Preserved {
+		if row.Preserved != 0 {
 			out[rr.Root] = true
 		}
 		return true, nil

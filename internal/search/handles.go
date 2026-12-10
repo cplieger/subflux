@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -49,13 +50,15 @@ type held struct {
 	search   *heldSearch
 	target   language.Tag
 	variants []language.Variant
-	cand     provider.Candidate
-	owner    int64
-	inst     statedb.InstanceID
-	key      [32]byte
-	facts    rank.Facts
-	fit      rank.Fit
-	taken    bool
+	// items are the instance's keys the search planned for.
+	items []media.Key
+	cand  provider.Candidate
+	owner int64
+	inst  statedb.InstanceID
+	key   [32]byte
+	facts rank.Facts
+	fit   rank.Fit
+	taken bool
 }
 
 // heldSearch is one search's handles, evicted together.

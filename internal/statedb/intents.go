@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -68,10 +69,15 @@ var errPinned = errtext.New("statedb: instance has a pending write")
 // answers. An intent already admitted still settles.
 var ErrRootPreserved = errtext.New("statedb: the instance's root is preserved")
 
+// ErrKeyHeld is a Begin* refusal for the instance a held key keeps: the
+// library serves none of its items until the source reports the file
+// again. An intent already admitted still settles.
+var ErrKeyHeld = errtext.New("statedb: the instance's key is held")
+
 // BeginDeliver stages d under its record's name: nothing live changes until
 // EndDeliver. It refuses, writing nothing, a name with a pending intent, an
-// unknown instance, one under a preserved root (ErrRootPreserved), a Timing
-// Validate refuses, the zero baseline, no attempt, an attempt for another
+// unknown instance, one a held key keeps (ErrKeyHeld), one under a
+// preserved root (ErrRootPreserved), a Timing Validate refuses, the zero baseline, no attempt, an attempt for another
 // instance, and a delivered attempt naming an item the instance does not
 // hold or one no read serves (current).
 func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
@@ -129,10 +135,10 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 
 // BeginRetime stages rec, the retimed record of a managed file, or with
 // adopt the baseline of an unmanaged file rec adopts. It refuses, writing
-// nothing, a name with a pending intent, an unknown instance, one under a
-// preserved root (ErrRootPreserved), a Timing Validate refuses, a retime of
-// a name with no record, and an adoption of one that has a record or of the
-// zero baseline.
+// nothing, a name with a pending intent, an unknown instance, one a held
+// key keeps (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a
+// Timing Validate refuses, a retime of a name with no record, and an
+// adoption of one that has a record or of the zero baseline.
 func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
 	if adopt != nil && adopt.Format() == 0 {
 		return errNoBaseline
@@ -162,11 +168,67 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 
 // BeginDelete stages the removal of name, which must hold removed when the
 // removal lands. It refuses, writing nothing, a name with a pending
-// intent, an unknown instance and one under a preserved root
-// (ErrRootPreserved).
+// intent, an unknown instance, one a held key keeps (ErrKeyHeld) and one
+// under a preserved root (ErrRootPreserved).
 func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, removed [32]byte) error {
 	row := intentRow{Op: uint8(Delete), SHA256: removed}
 	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, &row, nil)
+}
+
+// MoveRecord renames inst's record from and its baseline to the name to, in
+// one write, for the file the app moved there: at holds the moved file's
+// identity, whose size and hash must equal the record's. It refuses,
+// writing nothing, an unknown or pinned instance, one a held key keeps
+// (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a from with
+// no record or another identity, and a to that has a record.
+func (s *Store) MoveRecord(ctx context.Context, inst InstanceID, from, to string, at Identity) error {
+	src, dst := fileKey{Inst: inst, Name: from}, fileKey{Inst: inst, Name: to}
+	return s.write(ctx, "move record", s.db.Update, func(tx *bolttable.Tx) error {
+		row, err := s.movable(tx.Read(), src, dst, at)
+		if err != nil {
+			return err
+		}
+		base, based, err := s.t.baselines.Get(tx.Read(), src)
+		if err != nil {
+			return err
+		}
+		row.Identity.MtimeNs = at.MtimeNs
+		if _, err := s.t.files.Delete(tx, src); err != nil {
+			return err
+		}
+		if err := s.t.files.Put(tx, dst, &row); err != nil {
+			return err
+		}
+		if !based {
+			return nil
+		}
+		if _, err := s.t.baselines.Delete(tx, src); err != nil {
+			return err
+		}
+		return s.t.baselines.Put(tx, dst, &base)
+	})
+}
+
+// movable is src's record when MoveRecord may move it to dst.
+func (s *Store) movable(r *bolttable.ReadTx, src, dst fileKey, at Identity) (fileRow, error) {
+	if _, err := s.placed(r, "move record", src.Inst); err != nil {
+		return fileRow{}, err
+	}
+	if err := s.checkUnpinned(r, src.Inst); err != nil {
+		return fileRow{}, err
+	}
+	row, found, err := s.t.files.Get(r, src)
+	switch {
+	case err != nil:
+		return fileRow{}, err
+	case !found || row.Identity.Size != at.Size || [32]byte(row.Identity.SHA256) != at.SHA256:
+		return fileRow{}, errtext.Errorf("statedb: move record: instance %d has no record of the moved file", src.Inst)
+	}
+	_, taken, err := s.t.files.Get(r, dst)
+	if err != nil || taken {
+		return fileRow{}, cmp.Or(err, errtext.Errorf("statedb: move record: instance %d already records the new name", src.Inst))
+	}
+	return row, nil
 }
 
 // begin stores row as fk's intent after check, which reads under the same
@@ -190,15 +252,12 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 	})
 }
 
-// admitted is fk's instance when a new intent may name fk: the instance
-// is known, fk has no pending intent and no root of its items is preserved.
+// admitted is fk's instance when a new intent may name fk: placed, and fk
+// has no pending intent.
 func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRow, error) {
-	inst, known, err := s.t.instances.Get(r, fk.Inst)
+	inst, err := s.placed(r, op, fk.Inst)
 	if err != nil {
 		return instanceRow{}, err
-	}
-	if !known {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), fk.Inst)
 	}
 	_, pending, err := s.t.intents.Get(r, fk)
 	if err != nil {
@@ -207,8 +266,31 @@ func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRo
 	if pending {
 		return instanceRow{}, errtext.Errorf("statedb: %s: the subtitle of instance %d already has a pending write", errtext.Own(op), fk.Inst)
 	}
+	return inst, nil
+}
+
+// placed is instance id when a write may change its files: the instance
+// is known, no hold keeps it (ErrKeyHeld) and no root of its items is
+// preserved (ErrRootPreserved).
+func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID) (instanceRow, error) {
+	inst, known, err := s.t.instances.Get(r, id)
+	if err != nil {
+		return instanceRow{}, err
+	}
+	if !known {
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), id)
+	}
+	if len(inst.Items) == 0 {
+		held, herr := s.instanceHeld(r, id)
+		if herr != nil {
+			return instanceRow{}, herr
+		}
+		if held {
+			return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, ErrKeyHeld)
+		}
+	}
 	if err := s.checkPlaced(r, &inst); err != nil {
-		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), fk.Inst, err)
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, err)
 	}
 	return inst, nil
 }
@@ -227,7 +309,7 @@ func (s *Store) checkPlaced(r *bolttable.ReadTx, inst *instanceRow) error {
 		if err != nil {
 			return err
 		}
-		if stored && root.Preserved {
+		if stored && root.Preserved != 0 {
 			return ErrRootPreserved
 		}
 	}

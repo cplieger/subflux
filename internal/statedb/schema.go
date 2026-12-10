@@ -7,6 +7,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -21,7 +22,7 @@ type tables struct {
 	auth   *authTables
 }
 
-// coreTables is namespace core: tables 0x01 to 0x19 with their indexes,
+// coreTables is namespace core: tables 0x01 to 0x1B with their indexes,
 // counter and cascades.
 type coreTables struct {
 	activation   *bolttable.Table[constKey, activationRow]
@@ -49,8 +50,11 @@ type coreTables struct {
 	rootEvidence *bolttable.Table[rootRef, evidenceRow]
 	counts       *bolttable.Table[media.RootKey, countsRow]
 	scopes       *bolttable.Table[media.SourceID, scopeRow]
+	holds        *bolttable.Table[media.Key, holdRow]
+	claimants    *bolttable.Table[claimKey, claimantsRow]
 
 	unidentified *bolttable.Index[itemRef, sightingRow]
+	holdsByItem  *bolttable.Index[media.Key, holdRow]
 	byPath       *bolttable.Index[InstanceID, instanceRow]
 	orphaned     *bolttable.Index[InstanceID, instanceRow]
 	itemHistory  *bolttable.Index[uint64, downloadRow]
@@ -91,6 +95,8 @@ const (
 	pRootEvidence byte = 0x17
 	pCounts       byte = 0x18
 	pScopes       byte = 0x19
+	pHolds        byte = 0x1A
+	pClaimants    byte = 0x1B
 )
 
 // The value codecs' own versions; a row struct change bumps its constant.
@@ -98,12 +104,12 @@ var (
 	activationCodec  = rowCodec[activationRow, *activationRow]{version: 1}
 	passCodec        = rowCodec[passRow, *passRow]{version: 2}
 	cursorCodec      = rowCodec[cursorRow, *cursorRow]{version: 2}
-	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(3)}
-	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(2)}
+	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(4)}
+	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(3)}
 	stampCodec       = rowCodec[stampRow, *stampRow]{version: 1}
 	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 1}
-	itemCodec        = rowCodec[itemRow, *itemRow]{version: 1}
-	instanceCodec    = rowCodec[instanceRow, *instanceRow]{version: 1}
+	itemCodec        = rowCodec[itemRow, *itemRow]{version: 2}
+	instanceCodec    = rowCodec[instanceRow, *instanceRow]{version: 2}
 	coverageCodec    = rowCodec[coverageRow, *coverageRow]{version: taggedVersion(2)}
 	lockCodec        = rowCodec[lockRow, *lockRow]{version: 1}
 	fileCodec        = rowCodec[fileRow, *fileRow]{version: timedVersion(1)}
@@ -117,9 +123,11 @@ var (
 	jobCodec         = rowCodec[jobRow, *jobRow]{version: 2}
 	credentialCodec  = rowCodec[credentialRow, *credentialRow]{version: 1}
 	noResultCodec    = rowCodec[noResultRow, *noResultRow]{version: 1}
-	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 2}
+	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 3}
 	countsCodec      = rowCodec[countsRow, *countsRow]{version: taggedVersion(1)}
 	scopeCodec       = rowCodec[scopeRow, *scopeRow]{version: 1}
+	holdCodec        = rowCodec[holdRow, *holdRow]{version: 1}
+	claimantCodec    = rowCodec[claimantsRow, *claimantsRow]{version: 1}
 	downloadSeqCodec bolttable.Uint64Key
 )
 
@@ -189,10 +197,13 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 		rootEvidence: define(&d, ns, pRootEvidence, "root_evidence", rootRefKeys, evidenceCodec, silent),
 		counts:       define(&d, ns, pCounts, "counts", rootKeys, countsCodec, silent),
 		scopes:       define(&d, ns, pScopes, "scopes", sourceKeys, scopeCodec, silent),
+		holds:        define(&d, ns, pHolds, "holds", mediaKeys, holdCodec, silent),
+		claimants:    define(&d, ns, pClaimants, "claimants", claimKeys, claimantCodec, silent),
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
 	c.unidentified = index(&d, c.sightings, "unidentified", plain, unidentifiedEntries)
+	c.holdsByItem = index(&d, c.holds, "hold_item", plain, holdItemEntries)
 	c.byPath = index(&d, c.instances, "path", unique, pathEntries)
 	c.orphaned = index(&d, c.instances, "orphaned", plain, orphanedEntries)
 	c.itemHistory = index(&d, c.downloads, "item", plain, itemHistoryEntries)
@@ -257,6 +268,16 @@ func unidentifiedEntries(ref itemRef, v *sightingRow) []bolttable.Entry {
 		return nil
 	}
 	return one(itemRefKeys.AppendKey(nil, ref))
+}
+
+// holdItemEntries keys a hold by its source, root and native item, so an
+// observed item finds the keys it held whatever their variant.
+func holdItemEntries(_ media.Key, v *holdRow) []bolttable.Entry {
+	return one(holdItemPrefix(rootRef{Source: v.Source, Root: v.Root.ref()}, v.Item))
+}
+
+func holdItemPrefix(rr rootRef, item mediasource.NativeID) []byte {
+	return appendText(appendRootRef(nil, rr), string(item))
 }
 
 func pathEntries(_ InstanceID, v *instanceRow) []bolttable.Entry {

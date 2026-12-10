@@ -315,6 +315,6 @@ func (e *Engine) annotate(target language.Tag, variants []language.Variant, offe
 func heldOf(r *run, target language.Tag, variants []language.Variant, j *judged) *held {
 	return &held{
 		from: j.from, variants: variants, cand: *j.cand, facts: j.facts,
-		inst: r.inst.ID, target: target, key: j.key, fit: j.fit,
+		inst: r.inst.ID, items: slices.Clone(r.inst.Items), target: target, key: j.key, fit: j.fit,
 	}
 }

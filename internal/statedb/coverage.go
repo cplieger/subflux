@@ -116,7 +116,7 @@ func (s *Store) recomputeInstance(tx *bolttable.Tx, a *activation, id InstanceID
 // inventory is complete.
 func (s *Store) recomputeKey(tx *bolttable.Tx, a *activation, k media.Key, inventory bool) error {
 	j, found, err := s.judgeKey(tx.Read(), a, k)
-	if err != nil || !found || j.ownerless {
+	if err != nil || !found || j.kept {
 		return err
 	}
 	prev, _, err := s.t.coverage.Get(tx.Read(), k)
@@ -139,9 +139,9 @@ type keyJudgement struct {
 	// complete is whether the item's instance has its whole inventory
 	// stored.
 	complete bool
-	// ownerless marks an item of an ownerless instance: its rows stay as
-	// stored, since its languages went with its source.
-	ownerless bool
+	// kept marks an item whose rows stay as stored: one of an ownerless
+	// instance, whose languages went with its source, or a held key.
+	kept bool
 }
 
 // judgeKey grades k's configured pairs under a; found is false for a key
@@ -151,9 +151,12 @@ func (s *Store) judgeKey(r *bolttable.ReadTx, a *activation, k media.Key) (keyJu
 	if err != nil || !found {
 		return keyJudgement{}, false, err
 	}
+	if rec.Held {
+		return keyJudgement{kept: true}, true, nil
+	}
 	ev, complete, ownerless, err := s.itemEvidence(r, a, k, &rec)
 	if err != nil || ownerless {
-		return keyJudgement{ownerless: ownerless}, true, err
+		return keyJudgement{kept: ownerless}, true, err
 	}
 	sg, named, err := s.t.sightings.Get(r, rec.ref())
 	if err != nil {

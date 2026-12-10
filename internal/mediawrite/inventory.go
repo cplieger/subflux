@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -50,12 +51,13 @@ type Inventory struct {
 type ListOptions struct{ UnmanagedExpect bool }
 
 // List reads the instance's video directory once under the instance lease
-// and reconciles it: a managed name whose file is gone or changed loses its
-// record and baseline, a changed file becoming the user's; a name with a
-// pending write is skipped. A managed file confirms by size and mtime, else
-// by its hash; one that cannot be read keeps its record and is listed with
-// the record's expectation. A directory that cannot be read or no longer
-// holds the video answers an error and changes nothing.
+// and reconciles it: a managed name whose file is gone follows it to the
+// one name it was renamed to (follow), else loses its record and baseline,
+// as does one whose file changed, which becomes the user's, unless its
+// file may be elsewhere; a name with a pending write is skipped. A managed
+// file confirms by size and mtime, else by its hash; one that cannot be
+// read keeps its record and lists with the record's expectation. A
+// directory unreadable or no longer holding the video changes nothing.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	in, err := w.instance(ctx, inst)
 	if err != nil {
@@ -76,8 +78,9 @@ func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 		return Inventory{}, err
 	}
 	defer l.dir.Close()
+	moves := l.follow(w)
 	inv, drop := l.inventory(w, opts)
-	if err := w.reconcile(ctx, b, inst, drop); err != nil {
+	if err := w.reconcile(ctx, b, inst, moves, drop); err != nil {
 		return Inventory{}, err
 	}
 	if info, err := w.fs.DirStat(l.dir); err == nil {
@@ -99,6 +102,8 @@ type listing struct {
 	entries []fs.DirEntry
 	stems   []string
 	inst    statedb.InstanceID
+	// writing is whether a write was pending on the instance when read.
+	writing bool
 }
 
 func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.InstanceID) (*listing, error) {
@@ -132,11 +137,119 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 		_ = dir.Close()
 		return nil, errtext.Errorf("mediawrite: read records of instance %d: %w", inst, err)
 	}
+	l.writing = len(l.pending) > 0
 	l.records = make(map[string]*statedb.FileRecord, len(recs))
 	for i := range recs {
 		l.records[recs[i].Name] = &recs[i]
 	}
 	return l, nil
+}
+
+// move is a record whose file the app renamed: the entry to holds its
+// bytes, with identity at.
+type move struct {
+	from, to string
+	at       statedb.Identity
+}
+
+// follow points each record whose name is gone from the directory at the
+// one unrecorded entry the video owns that its app renamed it to, since an
+// app renames a subtitle in its own grammar, not subflux's. A record two
+// entries could be, or whose entry another such record could be, or one a
+// read or pending write leaves uncertain, is kept as a pending name is
+// until a later listing.
+func (l *listing) follow(w *Writer) []move {
+	present := make(map[string]bool, len(l.entries))
+	for _, e := range l.entries {
+		present[e.Name()] = true
+	}
+	var gone []string
+	for name := range l.records {
+		if !present[name] && !l.pending[name] {
+			gone = append(gone, name)
+		}
+	}
+	slices.Sort(gone)
+	found := make(map[string]holders, len(gone))
+	claims := map[string]int{}
+	for _, from := range gone {
+		h := l.holders(w, l.records[from])
+		found[from] = h
+		for _, e := range h.entries {
+			claims[e.name]++
+		}
+	}
+	moves := make([]move, 0, len(gone))
+	for _, from := range gone {
+		h := found[from]
+		switch {
+		case len(h.entries) == 0 && !h.uncertain:
+			continue
+		case h.uncertain || len(h.entries) > 1 || claims[h.entries[0].name] > 1:
+			l.pending[from] = true
+			continue
+		}
+		to, at := h.entries[0].name, h.entries[0].at
+		moved := *l.records[from]
+		moved.Name, moved.Identity = to, at
+		delete(l.records, from)
+		l.records[to] = &moved
+		moves = append(moves, move{from: from, to: to, at: at})
+	}
+	return moves
+}
+
+// holders is what may hold a record's file under another name: entries
+// with its bytes, and whether a read or a pending write leaves another
+// entry uncertain.
+type holders struct {
+	entries   []holder
+	uncertain bool
+}
+
+type holder struct {
+	name string
+	at   statedb.Identity
+}
+
+// holders lists the unrecorded regular subtitle entries the video owns
+// with rec's size and hash, whatever their mtime.
+func (l *listing) holders(w *Writer, rec *statedb.FileRecord) holders {
+	h := holders{uncertain: l.writing}
+	for _, e := range l.entries {
+		name := e.Name()
+		if l.records[name] != nil || l.pending[name] || !e.Type().IsRegular() || !subtitleext.OnDisk(name) {
+			continue
+		}
+		if mine, _ := claim(l.stems, l.stem, name); !mine {
+			continue
+		}
+		info, err := e.Info()
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			h.uncertain = true
+			continue
+		case info.Size() != rec.Identity.Size:
+			continue
+		}
+		sum, err := l.hash(w, name, info)
+		switch {
+		case err == nil && sum == rec.Identity.SHA256:
+			h.entries = append(h.entries, holder{name, statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sum}})
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			h.uncertain = true
+		}
+	}
+	return h
+}
+
+// displaced is whether rec's file may be at another name, so its record
+// stays while the name holds other bytes.
+func (l *listing) displaced(w *Writer, rec *statedb.FileRecord) bool {
+	h := l.holders(w, rec)
+	return h.uncertain || len(h.entries) > 0
 }
 
 // inventory builds the instance's inventory and the records to drop.
@@ -216,20 +329,9 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 	var sum [32]byte
 	hashed := false
 	if rec != nil {
-		var state recordState
-		state, sum, hashed = l.recordState(w, name, info, rec)
-		switch state {
-		case recordHeld, recordUnread:
-			r.found = &Found{
-				Name: name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: name},
-				Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true,
-			}
+		var done bool
+		if sum, hashed, done = l.readManaged(w, &r, info, rec); done {
 			return r
-		case recordGone:
-			r.stale = rec
-			return r
-		case recordChanged:
-			r.stale = rec
 		}
 	}
 	n, parsed := subtitlefile.Parse(l.stem, name)
@@ -242,6 +344,31 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 		r.found = nil
 	}
 	return r
+}
+
+// readManaged classifies the entry at rec's name into r, done unless the
+// file is the user's now and is read on as unmanaged; a changed file whose
+// record may have moved elsewhere leaves its name pending.
+func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *statedb.FileRecord) (sum [32]byte, hashed, done bool) {
+	var state recordState
+	state, sum, hashed = l.recordState(w, rec.Name, info, rec)
+	switch state {
+	case recordHeld, recordUnread:
+		r.found = &Found{
+			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
+			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true,
+		}
+		return sum, hashed, true
+	case recordGone:
+		r.stale = rec
+		return sum, hashed, true
+	}
+	if l.displaced(w, rec) {
+		l.pending[rec.Name] = true
+		return sum, hashed, true
+	}
+	r.stale = rec
+	return sum, hashed, false
 }
 
 // recordState is what the file at a managed name says of its record.
@@ -370,13 +497,18 @@ func claim(stems []string, stem, name string) (mine, shared bool) {
 	return false, true
 }
 
-// reconcile takes the path leases of drop's records and drops them.
-func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
-	if len(drop) == 0 {
+// reconcile takes the path leases of both names of each move and of drop's
+// records, moves the records, then drops drop's; a preserved root or held
+// key keeps every record unmoved.
+func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.InstanceID, moves []move, drop []*statedb.FileRecord) error {
+	if len(moves) == 0 && len(drop) == 0 {
 		return nil
 	}
 	dirRel := filepath.Dir(b.rel)
-	rels := make([]string, 0, len(drop))
+	rels := make([]string, 0, 2*len(moves)+len(drop))
+	for _, m := range moves {
+		rels = append(rels, filepath.Join(dirRel, m.from), filepath.Join(dirRel, m.to))
+	}
 	for _, rec := range drop {
 		rels = append(rels, filepath.Join(dirRel, rec.Name))
 	}
@@ -385,17 +517,27 @@ func (w *Writer) reconcile(ctx context.Context, b *borrowed, inst statedb.Instan
 		return err
 	}
 	defer unlock()
+	for _, m := range moves {
+		err := w.store.MoveRecord(ctx, inst, m.from, m.to, m.at)
+		if kept(err) {
+			return nil
+		}
+		if err != nil {
+			return errtext.Errorf("mediawrite: follow the renamed subtitle of instance %d: %w", inst, err)
+		}
+		w.log.Info("mediawrite: a managed subtitle was renamed outside subflux; its record follows it", "instance", inst)
+	}
 	return w.dropRecords(ctx, inst, drop)
 }
 
 // dropRecords drops each record of drop, whose path leases the caller
 // holds: BeginDelete and EndDelete landed, the file having been removed or
 // changed outside subflux. Under a preserved root every record is kept
-// until a join answers.
+// until a join answers, and under a held key until it is reclaimed.
 func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop []*statedb.FileRecord) error {
 	for _, rec := range drop {
 		err := w.store.BeginDelete(ctx, inst, rec.Name, rec.Identity.SHA256)
-		if errors.Is(err, ErrOrderUnavailable) {
+		if kept(err) {
 			return nil
 		}
 		if err != nil {
@@ -407,6 +549,12 @@ func (w *Writer) dropRecords(ctx context.Context, inst statedb.InstanceID, drop 
 		w.log.Info("mediawrite: a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", inst)
 	}
 	return nil
+}
+
+// kept is whether err refuses a record change because the instance's
+// records stay as they are: its root is preserved or its key held.
+func kept(err error) bool {
+	return errors.Is(err, ErrOrderUnavailable) || errors.Is(err, statedb.ErrKeyHeld)
 }
 
 // pendingNames are the names of inst a pending intent holds.

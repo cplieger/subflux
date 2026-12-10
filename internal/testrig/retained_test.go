@@ -106,6 +106,8 @@ var retained = []struct{ pattern, until string }{
 	{"internal/settings#Mode.UnmarshalText", "AP-1"},
 	{"internal/settings#SectionSchema*", "AP-1"},
 	{"internal/settings#Service.Merge", "AP-1"},
+	{"internal/statedb#Claimant", "AP-1b"},
+	{"internal/statedb#Claimant.*", "AP-1b"},
 	{"internal/statedb#Coverage", "AP-1"},
 	{"internal/statedb#Coverage.MarshalText", "AP-1"},
 	{"internal/statedb#Coverage.UnmarshalText", "AP-1"},

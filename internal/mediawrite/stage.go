@@ -250,12 +250,15 @@ var errBegin = errtext.New("mediawrite: stage the intent")
 // error table gives its cause, and returns cause: ERROR for an invalid
 // delivery or a failed Begin*, INFO for ErrNameContended, WARN for a
 // path-level filesystem error, nothing for the refusals only the caller
-// acts on, ErrOrderUnavailable's included.
+// acts on, ErrOrderUnavailable's included. An instance a held key keeps is
+// one the library does not serve, so its refusal is also ErrInvalidRef.
 func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 	var level slog.Level
 	switch {
 	case errors.Is(cause, ErrOrderUnavailable):
 		return cause
+	case errors.Is(cause, statedb.ErrKeyHeld):
+		return errtext.Errorf("%w: %w", ErrInvalidRef, cause)
 	case errors.Is(cause, errInvalidDelivery), errors.Is(cause, errBegin):
 		level = slog.LevelError
 	case errors.Is(cause, ErrNameContended):

@@ -28,8 +28,8 @@ func TestAC7(t *testing.T) {
 		if rec1.Inst == 0 || rec1.Inst != rec2.Inst {
 			t.Fatalf("instances %d and %d, want one", rec1.Inst, rec2.Inst)
 		}
-		if !slices.Equal(keysOf(&inst), []media.Key{k1, k2}) || inst.SceneName != "S01E01-E02.mkv" {
-			t.Errorf("instance %+v, want both keys and the first item's scene name", inst)
+		if !slices.Equal(keysOf(&inst), []media.Key{k1, k2}) || inst.ReleaseName != "S01E01-E02.mkv" {
+			t.Errorf("instance %+v, want both keys and the first item's release name", inst)
 		}
 		head := headRev(t, s)
 		passOver(t, s, "sonarr", file)

@@ -23,13 +23,16 @@ const maxNameTries = 8
 // Flags are the candidate's own, so a substitute says on disk what it is;
 // Target and Variant are what it serves, and Lock locks that pair on every
 // item of the instance. Candidate keys the delivered attempt in the attempt
-// memory; Rejected are the run's other attempts, all undelivered.
+// memory; Rejected are the run's other attempts, all undelivered. Items
+// are the keys the attempt was planned for, nil for the instance's items
+// now; staging refuses keys the instance no longer serves.
 type Delivery struct {
 	Timing     timing.Timing
 	Target     language.Tag
 	Tag        language.Tag
 	Supersedes []Superseded
 	Rejected   []statedb.Download
+	Items      []media.Key
 	Cues       timing.Cues
 	Provenance statedb.Provenance
 	Attempt    int
@@ -142,6 +145,9 @@ func (d *Delivery) rowsValid() bool {
 
 // attempts is d's rows: the delivered attempt first, then Rejected.
 func (d *Delivery) attempts(items []media.Key, at time.Time) []statedb.Download {
+	if d.Items != nil {
+		items = d.Items
+	}
 	rows := make([]statedb.Download, 0, 1+len(d.Rejected))
 	rows = append(rows, statedb.Download{
 		At: at, Target: d.Target, Variant: d.Variant, Items: items, Provenance: d.Provenance,
