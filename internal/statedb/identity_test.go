@@ -365,18 +365,22 @@ func TestClaimantChangeMarks(t *testing.T) {
 		}
 	}
 	step("unchanged", false, report{a, ea}, report{b, eb})
-	a.Title = "Renamed"
-	step("a claimant renamed", true, report{a, ea}, report{b, eb})
 	step("a claimant with no items joins", true, report{a, ea}, report{b, eb}, report{c, nil})
-	step("a claimant with no items leaves", true, report{a, ea}, report{b, eb})
+	c.Title = "Renamed"
+	step("a claimant with no items renamed", true, report{a, ea}, report{b, eb}, report{c, nil})
 	for _, r := range unidentifiedOf(t, s) {
 		if r.Root.Native.ID != "b" {
 			continue
 		}
-		if len(r.Others) != 1 || r.Others[0].Title != "Renamed" {
-			t.Errorf("b's others %+v, want a as Renamed", r.Others)
+		var others []string
+		for _, o := range r.Others {
+			others = append(others, o.Title)
+		}
+		if !slices.Equal(others, []string{a.Title, "Renamed"}) {
+			t.Errorf("b's others %v, want a and c as Renamed", others)
 		}
 	}
+	step("a claimant with no items leaves", true, report{a, ea}, report{b, eb})
 }
 
 // TestClaimantsGoWithTheSource: removing a source drops its claimant sets.
