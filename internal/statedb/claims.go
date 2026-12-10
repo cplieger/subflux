@@ -194,28 +194,20 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 	held := map[itemRef]media.Key{}
 	var items []mediasource.Item
 	for i, ref := range refs {
-		if rows[i].Fresh {
+		k, keyed, kept, err := o.restored(claim, ref, &rows[i])
+		if err != nil {
+			return err
+		}
+		if !kept {
 			if err := o.forget(ref); err != nil {
 				return err
 			}
 			continue
 		}
 		rows[i].Conflict = false
-		reason := mediasource.Reason(rows[i].Reason)
-		if reason == mediasource.ReasonNone || reason == mediasource.ReasonDuplicate {
-			k, ok, err := o.blockedKey(claim, ref, &rows[i])
-			switch {
-			case err != nil:
-				return err
-			case ok:
-				held[ref] = k
-				rows[i].Reason = uint8(mediasource.ReasonNone)
-			case reason == mediasource.ReasonNone:
-				if err := o.forget(ref); err != nil {
-					return err
-				}
-				continue
-			}
+		if keyed {
+			held[ref] = k
+			rows[i].Reason = uint8(mediasource.ReasonNone)
 		}
 		items = append(items, rows[i].item(ref))
 	}
@@ -227,6 +219,23 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 		return k, ok
 	}
 	return o.storeItems(rr, keyOf, items, false, false)
+}
+
+// restored is restore's answer for the sighting sg at ref: whether it is
+// stored again, and the key it claims again when keyed.
+func (o *observation) restored(claim claimKey, ref itemRef, sg *sightingRow) (k media.Key, keyed, kept bool, err error) {
+	if sg.Fresh {
+		return media.Key{}, false, false, nil
+	}
+	reason := mediasource.Reason(sg.Reason)
+	if reason != mediasource.ReasonNone && reason != mediasource.ReasonDuplicate {
+		return media.Key{}, false, true, nil
+	}
+	k, keyed, err = o.blockedKey(claim, ref, sg)
+	if err != nil || keyed {
+		return k, keyed, true, err
+	}
+	return media.Key{}, false, reason == mediasource.ReasonDuplicate, nil
 }
 
 // blockedKey is the key block took from the sighting sg at ref, while a

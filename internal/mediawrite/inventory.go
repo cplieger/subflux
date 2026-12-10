@@ -57,9 +57,7 @@ type ListOptions struct{ UnmanagedExpect bool }
 // elsewhere. A name with a pending write is skipped, as are both names of a
 // rename a preserved root or held key refuses. A managed file confirms by
 // size and mtime, else by hash; one unread lists with its record's expectation.
-// A directory unreadable or no longer holding the video changes nothing. A
-// video the scan moves while List reads it is read again at its new path,
-// up to listTries times, then ErrExpectation.
+// A directory unreadable or no longer holding the video changes nothing.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	for try := 1; ; try++ {
 		inv, err := w.list(ctx, inst, opts)
@@ -73,7 +71,8 @@ func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 }
 
 // listTries bounds List's reads of a video the scan keeps moving: each
-// retry follows a move a scan committed during the read before.
+// retry reads the new path a scan committed during the read before, and
+// List answers ErrExpectation after the last.
 const listTries = 3
 
 func (w *Writer) list(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {

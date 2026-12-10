@@ -290,12 +290,7 @@ func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.It
 	if err != nil {
 		return err
 	}
-	next := sightingRowOf(it)
-	next.Scope, next.Conflict = o.scope, conflict
-	next.Fresh = conflict && (!had || old.Fresh)
-	if conflict && had {
-		next.Blocked = old.Blocked
-	}
+	next := o.nextSighting(it, &old, had, conflict)
 	key, identified := keyOf(it)
 	if identified && dup {
 		next.Reason = uint8(mediasource.ReasonDuplicate)
@@ -322,6 +317,19 @@ func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.It
 		o.tx.Mark(MarkUnidentified)
 	}
 	return o.s.t.sightings.Put(o.tx, ref, &next)
+}
+
+// nextSighting is the sighting it stores under this scope, replacing old
+// when had. In a conflict it is fresh unless a sighting from before the
+// conflict precedes it, and it keeps the key block took.
+func (o *observation) nextSighting(it *mediasource.Item, old *sightingRow, had, conflict bool) sightingRow {
+	next := sightingRowOf(it)
+	next.Scope, next.Conflict = o.scope, conflict
+	next.Fresh = conflict && (!had || old.Fresh)
+	if conflict && had {
+		next.Blocked = old.Blocked
+	}
+	return next
 }
 
 // releaseChanged releases old's claim when next, the sighting at ref

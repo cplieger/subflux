@@ -67,7 +67,7 @@ func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, 
 			continue
 		}
 		ref := itemRef{rootRef: rr, Item: it.Native, Variant: it.Variant}
-		m, found, err := o.source(ref, key, it.VideoPath, retired[nativeItem{rr, it.Native}])
+		m, found, err := o.source(ref, key, it.VideoPath, retired[nativeItem{it.Native, rr}])
 		if err != nil {
 			return err
 		}
@@ -123,8 +123,8 @@ func (o *observation) retireSuperseded(rr rootRef, items []mediasource.Item) err
 
 // nativeItem is one native item of a root.
 type nativeItem struct {
-	rr   rootRef
 	item mediasource.NativeID
+	rr   rootRef
 }
 
 // holdableByItem is the keys this write made holdable, by native item and
@@ -132,7 +132,7 @@ type nativeItem struct {
 func (o *observation) holdableByItem() map[nativeItem][]media.Key {
 	out := map[nativeItem][]media.Key{}
 	for k, h := range o.holdable {
-		ni := nativeItem{rootRef{Source: h.Source, Root: h.Root.ref()}, h.Item}
+		ni := nativeItem{h.Item, rootRef{Source: h.Source, Root: h.Root.ref()}}
 		out[ni] = append(out[ni], k)
 	}
 	for _, keys := range out {
@@ -522,17 +522,8 @@ func (o *observation) moveKeys(moves []keyMove) error {
 			return err
 		}
 	}
-	for i := range moves {
-		if err := o.s.t.items.Put(o.tx, moves[i].to, &moves[i].rec); err != nil {
-			return err
-		}
-		if id := moves[i].left; id != 0 {
-			o.emptied[id] = append(o.emptied[id], moves[i].from)
-			o.leaving[id] = append(o.leaving[id], moves[i].ref)
-		}
-		f := o.followed[moves[i].ref]
-		f.keyed = true
-		o.followed[moves[i].ref] = f
+	if err := o.putMoved(moves); err != nil {
+		return err
 	}
 	if err := putAll(o.tx, o.s.t.noResults, noResults, func(k noResultKey) noResultKey { k.Key = rekey(k.Key); return k }); err != nil {
 		return err
@@ -546,6 +537,24 @@ func (o *observation) moveKeys(moves []keyMove) error {
 	for from, n := range to {
 		delete(o.touched, from)
 		o.touched[n] = struct{}{}
+	}
+	return nil
+}
+
+// putMoved puts each move's record at its new key, leaves the instance a
+// move left to settle, and notes the item's key as followed.
+func (o *observation) putMoved(moves []keyMove) error {
+	for i := range moves {
+		if err := o.s.t.items.Put(o.tx, moves[i].to, &moves[i].rec); err != nil {
+			return err
+		}
+		if id := moves[i].left; id != 0 {
+			o.emptied[id] = append(o.emptied[id], moves[i].from)
+			o.leaving[id] = append(o.leaving[id], moves[i].ref)
+		}
+		f := o.followed[moves[i].ref]
+		f.keyed = true
+		o.followed[moves[i].ref] = f
 	}
 	return nil
 }
