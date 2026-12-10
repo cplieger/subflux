@@ -64,6 +64,12 @@ func orderScenarios() []orderScenario {
 		{"series id lost", 0, one(func(a, b, c mediasource.Item) []mediasource.Item {
 			return []mediasource.Item{a, b, c}
 		})},
+		{"series id corrected as Variants stop", 400, one(func(a, b, c mediasource.Item) []mediasource.Item {
+			return []mediasource.Item{withVariant(a, ""), withVariant(b, ""), withVariant(c, "")}
+		})},
+		{"upgrade while the series id is lost", 0, func(a, b, c mediasource.Item) [][]mediasource.Item {
+			return [][]mediasource.Item{{a, b, c}, {a, at(withVariant(b, "fb2"), "/tv/X/b.proper.mkv"), c}}
+		}},
 	}
 }
 
@@ -308,16 +314,18 @@ func checkInjective(t *testing.T, s *Store, perm []int) {
 	}
 }
 
-// checkFilesKept fails t unless each base file hd still reports, by its
-// Variant, keeps every managed record and baseline at the path hd reports
-// it at.
+// checkFilesKept fails t unless each base file hd still reports, by the
+// file test, keeps every managed record and baseline at the path hd
+// reports it at.
 func checkFilesKept(t *testing.T, s *Store, sc *orderScenario, perm []int) {
 	t.Helper()
 	reports := sc.reports(orderBase())
 	last := reports[len(reports)-1]
 	a, b, c := orderBase()
 	for _, base := range []mediasource.Item{a, b, c} {
-		i := slices.IndexFunc(last, func(it mediasource.Item) bool { return it.Variant == base.Variant })
+		i := slices.IndexFunc(last, func(it mediasource.Item) bool {
+			return sameFile(file{it.Variant, it.VideoPath}, file{base.Variant, base.VideoPath})
+		})
 		if i < 0 {
 			continue
 		}
