@@ -412,6 +412,11 @@ func TestFakeStream(t *testing.T) {
 			if h := <-s.hints; !h.Gap {
 				t.Errorf("second hint %+v, want the sent gap and nothing while silent", h)
 			}
+			select {
+			case h := <-s.hints:
+				t.Errorf("a third hint %+v, want nothing while silent", h)
+			default:
+			}
 		})
 	})
 	t.Run("EndStream", func(t *testing.T) {
