@@ -141,21 +141,20 @@ func Uncut(err error) string {
 	return facts(err, nil)
 }
 
-// library is a library's error with that library's words.
 type library struct {
 	err   error
-	words func(error) (string, bool)
+	words func(error) (Said, bool)
 }
 
 func (e *library) Error() string { return e.err.Error() }
 func (e *library) Unwrap() error { return e.err }
 
 // Wrap is err with words, which Line tries at every link of err's chain
-// before its own facts: the way the one package that may import a library
-// gives that library's errors subflux's words. words reads a chain through
-// errors.Is and errors.As only. Wrap changes neither err's text nor what it
-// matches, and is err itself when words names nothing in it, nil included.
-func Wrap(err error, words func(error) (string, bool)) error {
+// before its own facts; of nested Wraps, the one nearest the fact wins, in
+// each branch of a join on its own. words reads a chain through errors.Is
+// and errors.As only. Wrap changes neither err's text nor what it matches,
+// and is err itself when words names nothing in it, nil included.
+func Wrap(err error, words func(error) (Said, bool)) error {
 	if err == nil {
 		return nil
 	}
@@ -166,7 +165,7 @@ func Wrap(err error, words func(error) (string, bool)) error {
 }
 
 // facts is err's line, words being the words of the Wrap above err, if any.
-func facts(err error, words func(error) (string, bool)) string {
+func facts(err error, words func(error) (Said, bool)) string {
 	if l, ok := err.(*library); ok {
 		return facts(l.err, l.words)
 	}
@@ -176,12 +175,9 @@ func facts(err error, words func(error) (string, bool)) string {
 	if s, ok := errors.AsType[Sentence](err); ok {
 		return s.Said().String()
 	}
-	if l, ok := errors.AsType[*library](err); ok && words == nil {
-		words = l.words
-	}
-	if words != nil {
-		if line, ok := words(err); ok {
-			return line
+	if words = nearest(err, words); words != nil {
+		if said, ok := words(err); ok {
+			return said.String()
 		}
 	}
 	for _, find := range []func(error) (string, bool){ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
@@ -192,8 +188,26 @@ func facts(err error, words func(error) (string, bool)) string {
 	return fmt.Sprintf("%T", err)
 }
 
+// nearest is the words of the Wrap nearest the end of err's single-error
+// chain, else of the first Wrap below the join that ends it, else words.
+func nearest(err error, words func(error) (Said, bool)) func(error) (Said, bool) {
+	for err != nil {
+		if l, ok := err.(*library); ok {
+			words = l.words
+		}
+		if _, ok := err.(interface{ Unwrap() []error }); ok {
+			if l, ok := errors.AsType[*library](err); ok {
+				return l.words
+			}
+			return words
+		}
+		err = errors.Unwrap(err)
+	}
+	return words
+}
+
 // joinFacts is the lines of a join's parts, for a join that is no Sentence.
-func joinFacts(err error, words func(error) (string, bool)) (string, bool) {
+func joinFacts(err error, words func(error) (Said, bool)) (string, bool) {
 	j, ok := err.(interface{ Unwrap() []error })
 	if !ok {
 		return "", false

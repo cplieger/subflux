@@ -40,18 +40,25 @@ func decodeErr(t *testing.T, body string, into any) error {
 	return err
 }
 
-// errNamed is a library sentinel namedWords gives words.
 var errNamed = errors.New("MARKER: a library's sentinel")
 
-// namedWords is a library's words, as its package gives them to Wrap.
-func namedWords(err error) (string, bool) {
+func namedWords(err error) (errtext.Said, bool) {
 	if !errors.Is(err, errNamed) {
-		return "", false
+		return errtext.Said{}, false
 	}
 	if e, ok := errors.AsType[syscall.Errno](err); ok {
-		return "the named thing failed: " + e.Error(), true
+		return errtext.Say("the named thing failed: %s", errtext.Own(e.Error())), true
 	}
-	return "the named thing failed", true
+	return errtext.Say("the named thing failed"), true
+}
+
+// otherWords names what namedWords names in other words, so a Line shows
+// which of two nested Wraps it took.
+func otherWords(err error) (errtext.Said, bool) {
+	if !errors.Is(err, errNamed) {
+		return errtext.Said{}, false
+	}
+	return errtext.Say("the other thing failed"), true
 }
 
 // namedErrno is a library error matching errNamed and wrapping an errno, as
@@ -82,6 +89,7 @@ func ssrfRefusal(t *testing.T, raw string, inHost bool) error {
 
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
+	nestedWraps := errtext.Wrap(errtext.Wrap(errNamed, namedWords), otherWords)
 	cases := map[string]struct {
 		err  error
 		want string
@@ -118,6 +126,9 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a wrapped errno":            {errtext.Wrap(namedErrno{syscall.ENOSPC}, namedWords), "the named thing failed: no space left on device"},
 		"a wrapped two-%w wrap":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.EIO), namedWords), "the named thing failed; input/output error"},
 		"a wrap under a wrap":        {fmt.Errorf("MARKER: %w", errtext.Wrap(errNamed, namedWords)), "the named thing failed"},
+		"nested Wraps":               {nestedWraps, "the named thing failed"},
+		"nested Wraps under a wrap":  {fmt.Errorf("MARKER: %w", nestedWraps), "the named thing failed"},
+		"a Wrap in a join's branch":  {errtext.Wrap(errors.Join(fmt.Errorf("MARKER: %w", errtext.Wrap(errNamed, namedWords)), fmt.Errorf("MARKER: %w", errNamed)), otherWords), "the named thing failed; the other thing failed"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
