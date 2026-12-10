@@ -179,7 +179,8 @@ func stillRunning(cs []component, done []<-chan struct{}, secrets func() []strin
 	return held
 }
 
-// redact is s with every secret replaced; Line caps the sentence s joins.
+// redact is s with every secret replaced. s is not cut here: errtext.Line
+// cuts the sentence it joins.
 func redact(s string, secrets func() []string) string {
 	if secrets == nil {
 		return s

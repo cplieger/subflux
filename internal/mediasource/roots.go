@@ -74,7 +74,7 @@ func (s *Set) MediaRoots(ctx context.Context) (roots []string, unknown []media.S
 	var fills []chan struct{}
 	for _, id := range s.ids {
 		src := s.byID[id]
-		if _, ok := src.known(); ok {
+		if src.known() {
 			continue
 		}
 		if fill := s.startRead(src, false); fill != nil {
@@ -127,13 +127,14 @@ func (s *Set) RootOrigins(path string) []string {
 	return out
 }
 
-// known is served, false when src's folders must be read, marking an
+// known reports whether served answers src with no read, marking an
 // unmapped src's folders asked for.
-func (src *source) known() ([]string, bool) {
+func (src *source) known() bool {
 	if len(src.cfg.PathMappings) == 0 {
 		src.roots.ask()
 	}
-	return src.served()
+	_, ok := src.served()
+	return ok
 }
 
 // served is what MediaRoots holds for src with no read: its mapping

@@ -294,14 +294,15 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}, nil
 }
 
-// configuredSecrets lists the Secret values of every source and provider
-// entry in snap's Active settings, by the schemas reg registers.
+// configuredSecrets lists every configured secret in snap's Active
+// settings: the auth section's, and the Secret values of every source and
+// provider entry by the schemas reg registers.
 func configuredSecrets(snap settings.Snapshot, reg settings.Registries) []string {
 	a, ok := snap.Active()
 	if !ok {
 		return nil
 	}
-	var out []string
+	out := accounts.Secrets(a.Auth)
 	for i := range a.Sources {
 		c := &a.Sources[i]
 		if k := slices.IndexFunc(reg.Sources, func(k mediasource.AdapterKind) bool { return k.Type == c.Type }); k >= 0 {
