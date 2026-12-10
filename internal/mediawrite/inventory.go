@@ -52,12 +52,11 @@ type ListOptions struct{ UnmanagedExpect bool }
 
 // List reads the instance's video directory once under the instance lease
 // and reconciles it: a managed name whose file is gone follows it to the
-// one name it was renamed to (follow), else loses its record and baseline,
-// as does one whose file changed, which becomes the user's, unless its
-// file may be elsewhere; a name with a pending write is skipped, as are
-// both names of a rename a preserved root or held key keeps unfollowed. A
-// managed file confirms by size and mtime, else by its hash; one that
-// cannot be read keeps its record and lists with the record's expectation.
+// one name it was renamed to, else loses its record and baseline, as does
+// one whose file changed, which becomes the user's, unless its file may be
+// elsewhere. A name with a pending write is skipped, as are both names of a
+// rename a preserved root or held key refuses. A managed file confirms by
+// size and mtime, else by hash; one unread lists with its record's expectation.
 // A directory unreadable or no longer holding the video changes nothing.
 func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
 	in, err := w.instance(ctx, inst)
