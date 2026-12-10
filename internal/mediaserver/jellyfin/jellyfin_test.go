@@ -97,6 +97,23 @@ func TestRefreshVersionItemScoped(t *testing.T) {
 	}
 }
 
+// TestRefreshPathReportOnUnusableListing: a refresh whose locate read gets
+// an answer no read can use, a series's episode listing over the body cap,
+// still reports the video's path, as for a name miss.
+func TestRefreshPathReportOnUnusableListing(t *testing.T) {
+	steps := loadChain(t, "chain-episode")
+	huge := answer{
+		Request: underLine("00000000000000000000000000000112"), Status: http.StatusOK,
+		Headers: map[string]string{"Content-Type": "application/json; charset=utf-8"},
+		Body:    `{"Items":[],"TotalRecordCount":0,"StartIndex":0}` + strings.Repeat(" ", 5<<20),
+	}
+	f := chainFake(t, steps[0], huge, loadAnswer(t, "answers/media-updated-videofile"))
+	if err := inProcess(t, f).Refresh(t.Context(), owned(probeEpisode, "/srv/jfmedia/tv", "tvshows/"+tvLib)); err != nil {
+		t.Errorf("Refresh = %v, want the path report", err)
+	}
+	wantLog(t, f, steps[0].line(), huge.line(), updatedLine)
+}
+
 // TestLabelsNameMiss: a name search that finds nothing is an error naming
 // the name, never "not held": Jellyfin can't be asked by path, so a miss
 // doesn't prove the server lacks the video.

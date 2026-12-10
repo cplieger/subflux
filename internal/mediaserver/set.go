@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"reflect"
 	"slices"
 	"sync"
@@ -315,6 +316,11 @@ func (c *call) folders(report bool) (*resolution, error) {
 	}
 	roots, unknown := c.roots()
 	res := resolve(roots, unknown, reported, boundedDir{ctx: c.run, dir: c.s.dir}, c.srv.cfg.PathMappings)
+	// A read the caller's cancellation or Shutdown cut short says nothing
+	// about subflux's folders.
+	if err := c.run.Err(); errors.Is(err, context.Canceled) {
+		return nil, c.fail("folder read", err)
+	}
 	if res.dropped > 0 {
 		c.s.log.Warn("mediaserver: the server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
@@ -478,7 +484,7 @@ func (s *Set) labelsOf(ctx context.Context, id, videoPath string) ServerLabels {
 	case errors.Is(err, ErrNotHeld):
 		out.NotHeld = true
 	case err != nil:
-		out.Err = bound(errtext.Line(err), s.secrets)
+		out.Err = bound(errtext.Uncut(err), s.secrets)
 	default:
 		for j := range labels {
 			l := &labels[j]
@@ -664,9 +670,16 @@ func guard(id string, call func() error) error {
 	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
 }
 
-// bound is s with every secret redacted, then sanitised and capped, the
-// redaction first so the cut leaves no secret's prefix.
+// bound is s with every secret redacted, in its own spelling and its
+// path-escaped one, then sanitised and capped, the redaction first so the
+// cut leaves no secret's prefix.
 func bound(s string, secrets []string) string {
-	out, _ := textsafe.RedactSingleLineCapped(s, maxServerText, serverMarker, secrets...)
+	needles := slices.Clone(secrets)
+	for _, sec := range secrets {
+		if esc := url.PathEscape(sec); esc != sec {
+			needles = append(needles, esc)
+		}
+	}
+	out, _ := textsafe.RedactSingleLineCapped(s, maxServerText, serverMarker, needles...)
 	return out
 }

@@ -87,7 +87,7 @@ func (a *adapter) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
 			continue
 		}
 		for _, l := range s.Locations {
-			out = append(out, mediaserver.Folder{Path: l.Path, Library: s.Key + "/" + s.Type})
+			out = append(out, mediaserver.Folder{Path: mediaserver.ServerText(l.Path), Library: s.Key + "/" + s.Type})
 		}
 	}
 	return out, nil
@@ -124,7 +124,7 @@ func sections(t mediaserver.Target) []section {
 func (a *adapter) search(ctx context.Context, t mediaserver.Target) ([]string, error) {
 	var keys []string
 	for _, s := range sections(t) {
-		items, err := a.c.ItemsByFile(ctx, s.key, s.kind, t.Path)
+		items, err := a.c.ItemsByFile(ctx, s.key, s.kind, t.Path.Unredacted())
 		if err != nil {
 			return nil, classify(err)
 		}

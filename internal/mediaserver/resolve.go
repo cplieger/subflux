@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -17,7 +18,7 @@ import (
 // Folder is one library folder as the server sees it. Library is the
 // adapter's own handle for the library holding it, opaque to the core.
 type Folder struct {
-	Path    string
+	Path    ServerText
 	Library string
 }
 
@@ -25,7 +26,7 @@ type Folder struct {
 // path, and every library whose folder contains that path by component, the
 // deepest folder first.
 type Target struct {
-	Path   string
+	Path   ServerText
 	Owners []Folder
 }
 
@@ -47,21 +48,24 @@ func (osDir) Stat(name string) (fs.FileInfo, error)      { return os.Stat(name) 
 // physical is one server folder path with every library reporting it, and
 // number, from 1, its first place in the list the server reported.
 type physical struct {
-	path   string
+	path   ServerText
 	segs   []string
 	owners []Folder
 	number int
 }
 
 // pairing is a unit of subflux's own folders and the server folder it pairs.
-type pairing struct{ unit, folder string }
+type pairing struct {
+	unit   string
+	folder ServerText
+}
 
 // ambiguity is a unit no folder can be chosen for: either folders holds the
 // two or more server folders it matches equally, or units holds the
 // subflux folders, itself included, that match its one folder equally.
 type ambiguity struct {
 	unit    string
-	folders []string
+	folders []ServerText
 	units   []string
 }
 
@@ -82,7 +86,7 @@ type resolution struct {
 	ambiguous []ambiguity
 	// unpaired are the server folders, neither paired nor inside a paired
 	// folder, that make the server uncertain.
-	unpaired []string
+	unpaired []ServerText
 	// empty are the roots the second round found no folder in; unmatched
 	// the roots and second-round units no library holds, and with a
 	// configured mapping each mapping's local path no library holds inside a
@@ -160,7 +164,7 @@ func (r *resolution) lookup(local string) lookup {
 		if err != nil {
 			return lookup{kind: lookupRefused, err: err}
 		}
-		return r.held(mapped)
+		return r.held(ServerText(mapped))
 	}
 	if !mediasource.ValidPath(local) {
 		return lookup{kind: lookupRefused}
@@ -179,9 +183,9 @@ func (r *resolution) lookup(local string) lookup {
 	}
 	path := folder
 	if rel := strings.TrimPrefix(local, unit); rel != "" {
-		path = filepath.Join(folder, rel)
+		path = folder.join(rel)
 	}
-	if !mediasource.ValidPath(path) {
+	if !path.valid() {
 		return lookup{kind: lookupRefused}
 	}
 	return r.held(path)
@@ -189,7 +193,7 @@ func (r *resolution) lookup(local string) lookup {
 
 // deepest answers the deepest paired unit containing local with its folder,
 // and the index of an ambiguous unit deeper still, -1 when none is.
-func (r *resolution) deepest(local string) (unit, folder string, amb int) {
+func (r *resolution) deepest(local string) (unit string, folder ServerText, amb int) {
 	amb = -1
 	for _, p := range r.pairs {
 		if contains(p.unit, local) && len(p.unit) > len(unit) {
@@ -205,10 +209,10 @@ func (r *resolution) deepest(local string) (unit, folder string, amb int) {
 }
 
 // held answers the server path's owners, not held when no folder contains it.
-func (r *resolution) held(path string) lookup {
+func (r *resolution) held(path ServerText) lookup {
 	var owners []Folder
 	for _, f := range r.folders {
-		if contains(f.path, path) {
+		if f.path.holds(path) {
 			owners = append(owners, f.owners...)
 		}
 	}
@@ -253,19 +257,20 @@ func (r *resolution) checkMapped(roots []string, mappings []mediasource.PathMapp
 // served answers the server path of rg, one of ranges, and whether a folder
 // holds some of rg that no range inside rg takes: a folder containing that
 // path, or one inside it whose local path no deeper range contains.
-func (r *resolution) served(rg string, ranges []string) (string, bool) {
-	server, err := r.mapper.Map(rg)
+func (r *resolution) served(rg string, ranges []string) (ServerText, bool) {
+	mapped, err := r.mapper.Map(rg)
 	if err != nil {
 		return "", false
 	}
-	deeper := func(local string) bool {
-		return slices.ContainsFunc(ranges, func(in string) bool { return in != rg && contains(rg, in) && contains(in, local) })
+	server := ServerText(mapped)
+	deeper := func(local ServerText) bool {
+		return slices.ContainsFunc(ranges, func(in string) bool { return in != rg && contains(rg, in) && local.inside(in) })
 	}
 	for _, f := range r.folders {
-		if contains(f.path, server) {
+		if f.path.holds(server) {
 			return server, true
 		}
-		if rel, err := filepath.Rel(server, f.path); err == nil && contains(server, f.path) && !deeper(filepath.Join(rg, rel)) {
+		if rel, ok := f.path.below(server); ok && !deeper(rel.under(rg)) {
 			return server, true
 		}
 	}
@@ -301,7 +306,7 @@ func (r *resolution) derive(roots []string, dir Dir) {
 		}
 	}
 	for _, f := range r.folders {
-		ok, unreadable := accounted(pairs, f.path, dir)
+		ok, unreadable := accounted(pairs, roots, f.path, dir)
 		if unreadable != "" {
 			r.unreadable = unreadable
 			return
@@ -316,36 +321,63 @@ func (r *resolution) derive(roots []string, dir Dir) {
 
 // accounted reports whether a pair accounts for the server folder: its own
 // pair's, or one nested in a paired folder whose place under that pair's
-// unit is a directory of subflux's. A nested folder with no such directory
-// may be another root mounted inside the paired one, so only path_mappings
-// can say which. unreadable names that directory when it could not be read.
-func accounted(pairs []pairing, folder string, dir Dir) (ok bool, unreadable string) {
+// unit is a directory of subflux's holding an entry and none of its roots.
+// An empty directory there may be the mount point another root left in the
+// paired share, and one that is a root is that root relocated, so only
+// path_mappings can say which. unreadable is the folder of subflux's that
+// could not be read, never a path built from the server's folder.
+func accounted(pairs []pairing, roots []string, folder ServerText, dir Dir) (ok bool, unreadable string) {
 	var deepest *pairing
 	for i := range pairs {
 		p := &pairs[i]
 		if p.folder == folder {
 			return true, ""
 		}
-		if contains(p.folder, folder) && (deepest == nil || len(p.folder) > len(deepest.folder)) {
+		if p.folder.holds(folder) && (deepest == nil || len(p.folder) > len(deepest.folder)) {
 			deepest = p
 		}
 	}
 	if deepest == nil {
 		return false, ""
 	}
-	rel, err := filepath.Rel(deepest.folder, folder)
-	if err != nil {
-		return false, ""
-	}
-	local := filepath.Join(deepest.unit, rel)
-	fi, err := dir.Stat(local)
+	rel, _ := folder.below(deepest.folder)
+	local := rel.under(deepest.unit)
+	fi, err := dir.Stat(local.Unredacted())
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG):
 		return false, ""
 	case err != nil:
-		return false, local
+		return false, deepest.unit
+	case !fi.IsDir():
+		return false, ""
 	}
-	return fi.IsDir(), ""
+	return ownContent(dir, local, fi, roots, deepest.unit)
+}
+
+// ownContent reports whether the directory local, whose Stat is fi, holds
+// an entry and is none of subflux's roots; unreadable is unit or the root
+// that could not be read.
+func ownContent(dir Dir, local ServerText, fi fs.FileInfo, roots []string, unit string) (ok bool, unreadable string) {
+	entries, err := dir.ReadDir(local.Unredacted())
+	if err != nil {
+		return false, unit
+	}
+	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return !strings.HasPrefix(e.Name(), ".") }) {
+		return false, ""
+	}
+	for _, root := range roots {
+		ri, err := dir.Stat(root)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return false, root
+		}
+		if os.SameFile(fi, ri) {
+			return false, ""
+		}
+	}
+	return true, ""
 }
 
 // expand reads each root in expand for the second round's units, recording
@@ -458,12 +490,12 @@ func (p *pairer) place(u int, best []int) {
 	if i := slices.IndexFunc(best, func(f int) bool { _, ok := p.earlier[f]; return ok }); i >= 0 {
 		f := best[i]
 		ties := slices.Sorted(slices.Values(append(slices.Clone(p.earlier[f]), name)))
-		p.add(ambiguity{unit: name, folders: []string{p.folders[f].path}, units: ties})
+		p.add(ambiguity{unit: name, folders: []ServerText{p.folders[f].path}, units: ties})
 		return
 	}
 	switch {
 	case len(best) > 1:
-		paths := make([]string, len(best))
+		paths := make([]ServerText, len(best))
 		for i, f := range best {
 			paths[i] = p.folders[f].path
 			p.contested[f] = append(p.contested[f], name)
@@ -477,7 +509,7 @@ func (p *pairer) place(u int, best []int) {
 			p.byFolder[f] = true
 			p.byUnit[name] = true
 		case len(fb) > 1 && slices.Contains(fb, u):
-			p.add(ambiguity{unit: name, folders: []string{p.folders[f].path}, units: p.names(fb)})
+			p.add(ambiguity{unit: name, folders: []ServerText{p.folders[f].path}, units: p.names(fb)})
 		}
 	}
 }
@@ -565,9 +597,9 @@ func isDir(dir Dir, p string, e fs.DirEntry) (bool, error) {
 // physicals groups the reported folders by path, dropping any that breaks
 // the path rule, and orders them deepest first.
 func physicals(reported []Folder) (out []physical, dropped int) {
-	at := map[string]int{}
+	at := map[ServerText]int{}
 	for n, f := range reported {
-		if !mediasource.ValidPath(f.Path) {
+		if !f.Path.valid() {
 			dropped++
 			continue
 		}
@@ -575,7 +607,7 @@ func physicals(reported []Folder) (out []physical, dropped int) {
 		if !ok {
 			i = len(out)
 			at[f.Path] = i
-			out = append(out, physical{path: f.Path, segs: segments(f.Path), number: n + 1})
+			out = append(out, physical{path: f.Path, segs: f.Path.segments(), number: n + 1})
 		}
 		if !slices.Contains(out[i].owners, f) {
 			out[i].owners = append(out[i].owners, f)
@@ -588,7 +620,7 @@ func physicals(reported []Folder) (out []physical, dropped int) {
 }
 
 // numbers answers each server folder's number in the reported list.
-func (r *resolution) numbers(paths []string) []int {
+func (r *resolution) numbers(paths []ServerText) []int {
 	out := make([]int, 0, len(paths))
 	for _, p := range paths {
 		if i := slices.IndexFunc(r.folders, func(f physical) bool { return f.path == p }); i >= 0 {
@@ -651,7 +683,7 @@ type Pair struct{ Local, Server string }
 func (r *resolution) report(server string, secrets []string) MappingReport {
 	rep := MappingReport{Server: server, Unreadable: r.unreadable, Unanswered: r.unknown, Known: r.known && r.unreadable == ""}
 	for _, p := range r.pairs {
-		rep.Pairs = append(rep.Pairs, Pair{Local: p.unit, Server: bound(p.folder, secrets)})
+		rep.Pairs = append(rep.Pairs, Pair{Local: p.unit, Server: bound(p.folder.Unredacted(), secrets)})
 	}
 	rep.Unmatched = slices.Clone(r.unmatched)
 	rep.Partial = slices.Clone(r.partial)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -250,7 +251,11 @@ func contractSet(t *testing.T, kind mediaserver.AdapterKind, cfg *mediaserver.Co
 		t.Fatalf("status.New = %v", err)
 	}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(lib.Roots), nil }
-	dir := Tree(slices.Concat(lib.Roots, lib.Dirs)...)
+	dirs := slices.Concat(lib.Roots, lib.Dirs)
+	for _, v := range lib.Videos {
+		dirs = append(dirs, filepath.Dir(v.Local))
+	}
+	dir := Tree(dirs...)
 	set, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{*cfg}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, alerts, read, dir, nil)
 	if err != nil {
 		t.Fatalf("NewSet = %v", err)

@@ -15,7 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-const uncertainArchive = "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server"
+const uncertainArchive = "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server"
 
 // TestAmbiguousLeavesAlert: a video under a unit that matches two folders
 // equally fails on its own, on a server that is otherwise certain, and
@@ -31,7 +31,7 @@ func TestAmbiguousLeavesAlert(t *testing.T) {
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseAmbiguous || !mediaserver.IsAmbiguous(err) || httpclient.IsTransient(err) {
 		t.Fatalf("Refresh = %v, want a permanent ambiguity", err)
 	}
-	if want := "media server plex: refresh failed: two of plex's library folders, numbers 1 and 2 in its list, match subflux's folder /n/Movies; set path_mappings for this server"; err.Error() != want {
+	if want := "media server plex: refresh failed: two of plex's library folders, numbers 1 and 2 among its video library folders, match subflux's folder /n/Movies; set path_mappings for this server"; err.Error() != want {
 		t.Errorf("Refresh = %q, want %q", err, want)
 	}
 	if text, raised := alert(e.st, "plex"); raised {

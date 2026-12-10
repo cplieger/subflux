@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -85,7 +86,7 @@ func dirs(names ...string) []fakeEntry {
 func folders(paths ...string) []Folder {
 	out := make([]Folder, len(paths))
 	for i, p := range paths {
-		out[i] = Folder{Path: p, Library: string(rune('a' + i))}
+		out[i] = Folder{Path: ServerText(p), Library: string(rune('a' + i))}
 	}
 	return out
 }
@@ -96,7 +97,7 @@ func noDir() *dirFake { return &dirFake{} }
 func wantTarget(t *testing.T, r *resolution, local, path string) {
 	t.Helper()
 	l := r.lookup(local)
-	if l.kind != lookupTarget || l.target.Path != path {
+	if l.kind != lookupTarget || l.target.Path != ServerText(path) {
 		t.Errorf("lookup(%q) = kind %d target %q, want target %q", local, l.kind, l.target.Path, path)
 	}
 }
@@ -147,7 +148,7 @@ func TestResolveProbeLayout(t *testing.T) {
 			locs, files := readPaths(t, c.file)
 			d := &dirFake{entries: map[string][]fakeEntry{media: dirs("movies", "tv", "x", "y")}}
 			r := resolve([]string{media}, nil, folders(locs...), d, nil)
-			want := []string{c.root + "/x/Movies", c.root + "/y/Movies"}
+			want := []ServerText{ServerText(c.root + "/x/Movies"), ServerText(c.root + "/y/Movies")}
 			if !r.uncertain() || !slices.Equal(r.unpaired, want) {
 				t.Errorf("unpaired %v, want uncertain with %v", r.unpaired, want)
 			}
@@ -172,7 +173,7 @@ func TestResolveProbeLayout(t *testing.T) {
 		d := &dirFake{entries: map[string][]fakeEntry{"/c": dirs("Movies")}}
 		r := resolve([]string{"/a/Movies", "/b/Movies", "/c"}, nil, folders("/data/Movies"), d, nil)
 		l := wantKind(t, r, "/c/Movies/Film/Film.mkv", lookupAmbiguous)
-		if want := []string{"/a/Movies", "/b/Movies", "/c/Movies"}; !slices.Equal(l.amb.units, want) || !slices.Equal(l.amb.folders, []string{"/data/Movies"}) {
+		if want := []string{"/a/Movies", "/b/Movies", "/c/Movies"}; !slices.Equal(l.amb.units, want) || !slices.Equal(l.amb.folders, []ServerText{"/data/Movies"}) {
 			t.Errorf("ambiguity %+v, want units %v over /data/Movies", l.amb, want)
 		}
 		wantKind(t, r, "/a/Movies/Film/Film.mkv", lookupAmbiguous)
@@ -183,7 +184,7 @@ func TestResolveAmbiguous(t *testing.T) {
 	r := resolve([]string{"/local/a/Movies", "/local/b/Movies"}, nil, folders("/srv/x/Movies", "/srv/y/Movies"), noDir(), nil)
 	for _, root := range []string{"/local/a/Movies", "/local/b/Movies"} {
 		l := wantKind(t, r, root+"/Film/Film.mkv", lookupAmbiguous)
-		if want := []string{"/srv/x/Movies", "/srv/y/Movies"}; l.amb.unit != root || !slices.Equal(l.amb.folders, want) {
+		if want := []ServerText{"/srv/x/Movies", "/srv/y/Movies"}; l.amb.unit != root || !slices.Equal(l.amb.folders, want) {
 			t.Errorf("%s: ambiguity %+v, want unit %s over %v", root, l.amb, root, want)
 		}
 	}
@@ -194,7 +195,7 @@ func TestResolveAmbiguous(t *testing.T) {
 
 func TestResolveUncertain(t *testing.T) {
 	r := resolve([]string{"/incoming/Movies"}, nil, folders("/srv/Archive", "/srv/Movies"), noDir(), nil)
-	if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/srv/Archive"}) {
+	if !r.uncertain() || !slices.Equal(r.unpaired, []ServerText{"/srv/Archive"}) {
 		t.Errorf("unpaired %v, want uncertain with [/srv/Archive]", r.unpaired)
 	}
 	wantKind(t, r, "/incoming/Movies/Film/Film.mkv", lookupUncertain)
@@ -208,7 +209,7 @@ func TestResolveUncertain(t *testing.T) {
 	})
 	t.Run("nested folder subflux has no directory for", func(t *testing.T) {
 		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), noDir(), nil)
-		if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/data/Movies/Kids"}) {
+		if !r.uncertain() || !slices.Equal(r.unpaired, []ServerText{"/data/Movies/Kids"}) {
 			t.Errorf("unpaired %v, want uncertain with [/data/Movies/Kids]", r.unpaired)
 		}
 		wantKind(t, r, "/media/Movies/Film/Film.mkv", lookupUncertain)
@@ -216,8 +217,8 @@ func TestResolveUncertain(t *testing.T) {
 	t.Run("nested folder subflux can't read", func(t *testing.T) {
 		d := &dirFake{statErrs: map[string]error{"/media/Movies/Kids": fs.ErrPermission}}
 		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), d, nil)
-		if r.decided() || r.unreadable != "/media/Movies/Kids" {
-			t.Errorf("decided %v unreadable %q, want undecided naming /media/Movies/Kids", r.decided(), r.unreadable)
+		if r.decided() || r.unreadable != "/media/Movies" {
+			t.Errorf("decided %v unreadable %q, want undecided naming subflux's /media/Movies", r.decided(), r.unreadable)
 		}
 		wantKind(t, r, "/media/Movies/Film/Film.mkv", lookupRootsUnknown)
 	})
@@ -233,7 +234,7 @@ func TestResolveNestedRelocatedRoot(t *testing.T) {
 	reported := folders("/srv/Library/Archive", "/srv/Library", "/srv/Movies")
 	d := &dirFake{entries: map[string][]fakeEntry{"/local/Library": dirs("Films")}}
 	r := resolve([]string{"/local/Library", "/local/Movies"}, nil, reported, d, nil)
-	if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/srv/Library/Archive"}) {
+	if !r.uncertain() || !slices.Equal(r.unpaired, []ServerText{"/srv/Library/Archive"}) {
 		t.Fatalf("unpaired %v, want uncertain with [/srv/Library/Archive]", r.unpaired)
 	}
 	if got := r.numbers(r.unpaired); !slices.Equal(got, []int{1}) {
@@ -242,15 +243,53 @@ func TestResolveNestedRelocatedRoot(t *testing.T) {
 	wantKind(t, r, "/local/Movies/Film/Film.mkv", lookupUncertain)
 	wantKind(t, r, "/local/Library/Films/Film/Film.mkv", lookupUncertain)
 
+	// An empty Archive is what a root mounted inside /local/Library leaves
+	// in the parent share, its mount point, so it proves nothing.
 	d.entries["/local/Library"] = dirs("Archive", "Films")
+	d.entries["/local/Library/Archive"] = nil
+	if r := resolve([]string{"/local/Library", "/local/Movies"}, nil, reported, d, nil); !r.uncertain() {
+		t.Errorf("unpaired %v with an empty /local/Library/Archive, want uncertain", r.unpaired)
+	}
+	d.entries["/local/Library/Archive"] = dirs("Film")
 	if r := resolve([]string{"/local/Library", "/local/Movies"}, nil, reported, d, nil); r.uncertain() {
-		t.Errorf("unpaired %v with /local/Library/Archive present, want certain", r.unpaired)
+		t.Errorf("unpaired %v with /local/Library/Archive holding a film, want certain", r.unpaired)
+	}
+}
+
+// TestResolveNestedIsAnotherRoot: a nested place under subflux's folder
+// that is another of subflux's roots, reached by a link or a second mount
+// of one share, is that root relocated, so the server stays uncertain.
+func TestResolveNestedIsAnotherRoot(t *testing.T) {
+	base := t.TempDir()
+	for _, d := range []string{"Library/Films", "Movies/Film"} {
+		if err := os.MkdirAll(base+"/"+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(base+"/Movies", base+"/Library/Archive"); err != nil {
+		t.Fatal(err)
+	}
+	reported := folders("/srv/Library/Archive", "/srv/Library", "/srv/Movies")
+	r := resolve([]string{base + "/Library", base + "/Movies"}, nil, reported, OSDir, nil)
+	if !r.uncertain() {
+		t.Errorf("unpaired %v with Archive being %s/Movies, want uncertain", r.unpaired, base)
+	}
+}
+
+// TestResolveNestedUnreadable: a nested place subflux can't read leaves
+// derivation undecided, naming subflux's own paired folder, never a path
+// built from the server's nested folder.
+func TestResolveNestedUnreadable(t *testing.T) {
+	d := &dirFake{statErrs: map[string]error{"/local/Library/Archive": syscall.EIO}}
+	r := resolve([]string{"/local/Library"}, nil, folders("/srv/Library/Archive", "/srv/Library"), d, nil)
+	if r.unreadable != "/local/Library" {
+		t.Errorf("unreadable %q, want subflux's own /local/Library", r.unreadable)
 	}
 }
 
 // kidsDir is subflux's tree holding /media/Movies/Kids.
 func kidsDir() *dirFake {
-	return &dirFake{entries: map[string][]fakeEntry{"/media/Movies": dirs("Kids")}}
+	return &dirFake{entries: map[string][]fakeEntry{"/media/Movies": dirs("Kids"), "/media/Movies/Kids": dirs("Film")}}
 }
 
 func TestResolveSegments(t *testing.T) {
@@ -272,7 +311,7 @@ func TestResolveSegments(t *testing.T) {
 	t.Run("whole names only", func(t *testing.T) {
 		d := &dirFake{entries: map[string][]fakeEntry{"/m/MoviesHD": nil}}
 		r := resolve([]string{"/m/MoviesHD", "/m/TV"}, nil, folders("/data/Movies", "/data/TV"), d, nil)
-		if !r.uncertain() || !slices.Equal(r.unpaired, []string{"/data/Movies"}) || !slices.Equal(r.empty, []string{"/m/MoviesHD"}) {
+		if !r.uncertain() || !slices.Equal(r.unpaired, []ServerText{"/data/Movies"}) || !slices.Equal(r.empty, []string{"/m/MoviesHD"}) {
 			t.Errorf("unpaired %v empty %v, want uncertain over [/data/Movies] with [/m/MoviesHD] empty", r.unpaired, r.empty)
 		}
 	})
@@ -383,7 +422,7 @@ func TestResolveRoundTwoDir(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := resolve(roots, nil, fs2, c.d, nil)
-			if !r.decided() || !r.uncertain() || !slices.Equal(r.unpaired, []string{"/data/TV"}) || !slices.Equal(r.empty, []string{"/b"}) {
+			if !r.decided() || !r.uncertain() || !slices.Equal(r.unpaired, []ServerText{"/data/TV"}) || !slices.Equal(r.empty, []string{"/b"}) {
 				t.Errorf("decided %v unpaired %v empty %v, want uncertain over [/data/TV] with /b empty", r.decided(), r.unpaired, r.empty)
 			}
 			if !slices.Equal(r.unmatched, []string{"/b"}) {

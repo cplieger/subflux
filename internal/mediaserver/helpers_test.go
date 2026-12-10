@@ -53,7 +53,7 @@ func (f *fake) setLibs(paths ...string) {
 	defer f.mu.Unlock()
 	f.libs = nil
 	for i, p := range paths {
-		f.libs = append(f.libs, mediaserver.Folder{Path: p, Library: "lib" + string(rune('a'+i))})
+		f.libs = append(f.libs, mediaserver.Folder{Path: mediaserver.ServerText(p), Library: "lib" + string(rune('a'+i))})
 	}
 }
 
@@ -73,7 +73,7 @@ func (f *fake) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
 
 func (f *fake) Refresh(ctx context.Context, t mediaserver.Target) error {
 	f.mu.Lock()
-	f.refreshed = append(f.refreshed, t.Path)
+	f.refreshed = append(f.refreshed, t.Path.Unredacted())
 	f.mu.Unlock()
 	if f.refresh != nil {
 		return f.refresh(ctx, t)
@@ -85,7 +85,7 @@ func (f *fake) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.
 	if f.labels != nil {
 		return f.labels(ctx, t)
 	}
-	return slices.Clone(f.byPath[t.Path]), nil
+	return slices.Clone(f.byPath[t.Path.Unredacted()]), nil
 }
 
 // calls lists the server paths Refresh was asked for.

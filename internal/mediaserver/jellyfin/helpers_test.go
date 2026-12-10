@@ -208,7 +208,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 	}
 	kind := mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: serverID, Type: "jellyfin"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids")...), nil)
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: serverID, Type: "jellyfin"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids/Film (2020)")...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,7 +114,7 @@ const probeEpisode = "/srv/jfmedia/tv/Probe Show/Season 01/Probe Show - S01E01.m
 // owned is a target at file whose one owner is the library with the handle
 // library at folder.
 func owned(file, folder, library string) mediaserver.Target {
-	return mediaserver.Target{Path: file, Owners: []mediaserver.Folder{{Path: folder, Library: library}}}
+	return mediaserver.Target{Path: mediaserver.ServerText(file), Owners: []mediaserver.Folder{{Path: mediaserver.ServerText(folder), Library: library}}}
 }
 
 // english is the label Jellyfin 12.4 gives the external English .srt
@@ -233,7 +233,7 @@ func TestLabelsByCollectionType(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			steps := loadChain(t, c.chain)[:len(c.lines)]
-			wantLabels(t, chainFake(t, steps...), c.target, []mediaserver.Label{english(c.target.Path)}, c.lines...)
+			wantLabels(t, chainFake(t, steps...), c.target, []mediaserver.Label{english(c.target.Path.Unredacted())}, c.lines...)
 		})
 	}
 	t.Run("loose file in a show library", func(t *testing.T) {

@@ -75,11 +75,11 @@ func TestPingServerReport(t *testing.T) {
 		},
 		{
 			name: "ambiguous", roots: []string{"/l/a/Movies", "/l/b/Movies"}, libs: []string{"/s/x/Movies", "/s/y/Movies"}, cause: mediaserver.CauseAmbiguous,
-			text: "media server plex: connection test failed: two of plex's library folders, numbers 1 and 2 in its list, match subflux's folder /l/a/Movies; set path_mappings for this server",
+			text: "media server plex: connection test failed: two of plex's library folders, numbers 1 and 2 among its video library folders, match subflux's folder /l/a/Movies; set path_mappings for this server",
 		},
 		{
 			name: "uncertain", roots: []string{"/incoming/Movies"}, libs: []string{"/srv/Archive", "/srv/Movies"}, cause: mediaserver.CauseUncertain,
-			text: "media server plex: connection test failed: plex has library folders subflux can't match to its own (number 1 in its list); set path_mappings for this server",
+			text: "media server plex: connection test failed: plex has library folders subflux can't match to its own (number 1 among its video library folders); set path_mappings for this server",
 		},
 		{
 			name: "no roots", libs: []string{"/data/movies"},
@@ -237,7 +237,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	f := &fake{}
 	f.setLibs("/data/Movies", "/data/TV")
 	s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
-	empty := "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 in its list); set path_mappings for this server; " +
+	empty := "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server; " +
 		"subflux's folder " + b + " holds no folders; if it is a mount that is offline, it clears once the mount is back"
 
 	if err := s.Refresh(t.Context(), "plex", video); serverErr(t, err).Cause != mediaserver.CauseUncertain {

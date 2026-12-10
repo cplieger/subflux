@@ -35,7 +35,7 @@ func owners(t mediaserver.Target) []owner {
 		}
 		seen[o.Library] = true
 		collection, id, _ := strings.Cut(o.Library, "/")
-		out = append(out, owner{folder: o.Path, collection: collection, id: id})
+		out = append(out, owner{folder: o.Path.Unredacted(), collection: collection, id: id})
 	}
 	return out
 }
@@ -66,9 +66,9 @@ func (a *adapter) locate(ctx context.Context, t mediaserver.Target) (it *jellyap
 	var short error
 	var asked string
 	for _, o := range owners(t) {
-		for _, s := range searches(o.folder, o.collection, t.Path) {
+		for _, s := range searches(o.folder, o.collection, t.Path.Unredacted()) {
 			asked = s.name
-			it, src, cut, err := a.find(ctx, o.id, s, t.Path)
+			it, src, cut, err := a.find(ctx, o.id, s, t.Path.Unredacted())
 			if err != nil {
 				return nil, nil, nil, classify(err)
 			}

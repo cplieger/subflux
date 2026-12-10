@@ -23,7 +23,7 @@ func (a *adapter) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserv
 	var items []plexapi.Item
 	for _, s := range sections(t) {
 		var err error
-		if items, err = a.c.ItemsByFile(ctx, s.key, s.kind, t.Path); err != nil {
+		if items, err = a.c.ItemsByFile(ctx, s.key, s.kind, t.Path.Unredacted()); err != nil {
 			return nil, classify(err)
 		}
 		if len(items) > 0 {
@@ -38,7 +38,7 @@ func (a *adapter) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserv
 		if err != nil {
 			return nil, classify(err)
 		}
-		if p := partAt(it, t.Path); p != nil {
+		if p := partAt(it, t.Path.Unredacted()); p != nil {
 			return sidecars(p.Stream), nil
 		}
 	}

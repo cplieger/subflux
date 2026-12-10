@@ -40,7 +40,7 @@ func TestLabelsSidecarsOnly(t *testing.T) {
 		f.addSection("1", plexapi.SectionTypeMovie, "/media/movies")
 		movie := recorded(t, "movie-two-sidecars")
 		f.put("1", movie)
-		got, err := inProcess(t, f).Labels(t.Context(), mediaserver.Target{Path: files(movie)[0], Owners: []mediaserver.Folder{{Path: "/media/movies", Library: "1/movie"}}})
+		got, err := inProcess(t, f).Labels(t.Context(), mediaserver.Target{Path: mediaserver.ServerText(files(movie)[0]), Owners: []mediaserver.Folder{{Path: "/media/movies", Library: "1/movie"}}})
 		if err != nil || !slices.Equal(got, []mediaserver.Label{english, french}) {
 			t.Errorf("Labels = %+v %v, want the two sidecar streams", got, err)
 		}
@@ -95,7 +95,7 @@ func TestLabelsVersionsInTwoMedia(t *testing.T) {
 			f := newFakePlex()
 			f.serve(loadAnswer(t, "search/multipart").as(searchFor("1", "1", dir+c.file)))
 			f.serve(split)
-			got, err := inProcess(t, f).Labels(t.Context(), mediaserver.Target{Path: dir + c.file, Owners: movieTarget.Owners})
+			got, err := inProcess(t, f).Labels(t.Context(), mediaserver.Target{Path: mediaserver.ServerText(dir + c.file), Owners: movieTarget.Owners})
 			if err != nil || !slices.Equal(got, []mediaserver.Label{c.want}) {
 				t.Errorf("Labels = %+v %v, want %+v", got, err, c.want)
 			}

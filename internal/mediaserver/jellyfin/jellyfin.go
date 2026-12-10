@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/jellyapi"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -89,7 +90,7 @@ func (a *adapter) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
 			continue
 		}
 		for _, p := range l.Locations {
-			out = append(out, mediaserver.Folder{Path: p, Library: l.CollectionType + "/" + l.ItemID})
+			out = append(out, mediaserver.Folder{Path: mediaserver.ServerText(p), Library: l.CollectionType + "/" + l.ItemID})
 		}
 	}
 	return out, nil
@@ -98,16 +99,17 @@ func (a *adapter) Folders(ctx context.Context) ([]mediaserver.Folder, error) {
 // Refresh asks Jellyfin to re-read the video at t.Path. A version whose
 // file is a media source of an item whose Path is another file gets that
 // item's refresh, since a report of its path re-reads the whole library
-// folder or season. Any other video, a name miss or an unscanned file
-// included, is reported as modified once whatever its owners, which
-// Jellyfin answers 204 for any path.
+// folder or season. Any other video, a name miss, an unscanned file and a
+// locate read answered with a permanent failure included, is reported as
+// modified once whatever its owners, which Jellyfin answers 204 for any
+// path. A transient locate failure is returned, so the refresh is retried.
 func (a *adapter) Refresh(ctx context.Context, t mediaserver.Target) error {
 	it, _, _, err := a.locate(ctx, t)
-	if err != nil {
+	switch {
+	case err != nil && httpclient.IsTransient(err):
 		return err
-	}
-	if it != nil && it.Path != t.Path {
+	case err == nil && it != nil && it.Path != t.Path.Unredacted():
 		return classify(a.c.RefreshItem(ctx, it.ID))
 	}
-	return classify(a.c.ReportMediaUpdated(ctx, []jellyapi.MediaUpdate{{Path: t.Path, Type: jellyapi.UpdateModified}}))
+	return classify(a.c.ReportMediaUpdated(ctx, []jellyapi.MediaUpdate{{Path: t.Path.Unredacted(), Type: jellyapi.UpdateModified}}))
 }

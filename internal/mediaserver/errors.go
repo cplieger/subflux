@@ -48,8 +48,9 @@ type ServerError struct {
 	// subflux's own path; "" when no name could be searched.
 	Name string
 	// Folders are the numbers, counted from 1 in the order the server listed
-	// them, of the library folders an ambiguous or uncertain mapping names:
-	// a reported path is the server's text, so no error carries one.
+	// its video library folders, of the ones an ambiguous or uncertain
+	// mapping names: a reported path is the server's text, so no error
+	// carries one.
 	Folders []int
 	// Local are subflux's own folders the text names: an ambiguous unit, or
 	// the units tied for one folder; the roots an uncertain mapping found
@@ -181,17 +182,17 @@ func (e *ServerError) uncertain() errtext.Said {
 	return said
 }
 
-// listed names folder numbers as "number 2 in its list" or "numbers 1
-// and 3 in its list".
+// listed names folder numbers as "number 2 among its video library
+// folders" or "numbers 1 and 3 among its video library folders".
 func listed(nums []int) string {
 	names := make([]string, len(nums))
 	for i, n := range nums {
 		names[i] = strconv.Itoa(n)
 	}
 	if len(names) == 1 {
-		return "number " + names[0] + " in its list"
+		return "number " + names[0] + " among its video library folders"
 	}
-	return "numbers " + and(names) + " in its list"
+	return "numbers " + and(names) + " among its video library folders"
 }
 
 // and joins names as "a", "a and b", or "a, b and c".

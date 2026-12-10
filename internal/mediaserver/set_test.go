@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -665,6 +666,58 @@ func TestLabelsRedactSecrets(t *testing.T) {
 	if l := got[0].Labels[0]; l != want {
 		t.Errorf("label %+v, want %+v", l, want)
 	}
+}
+
+// TestLabelsRedactBeforeCap: a secret in a labels failure's text that
+// straddles the line's own cap is redacted whole, and a secret's
+// path-escaped spelling is redacted too.
+func TestLabelsRedactBeforeCap(t *testing.T) {
+	const prefix = "media server plex: labels failed: found no item named "
+	name := strings.Repeat("n", 256-len(prefix)-4) + "own-token"
+	f := &fake{labels: func(context.Context, mediaserver.Target) ([]mediaserver.Label, error) {
+		return nil, &mediaserver.ServerError{Cause: mediaserver.CauseNotFound, Name: name, Answered: true}
+	}}
+	s := newSet(t, newStore(t), map[string]*fake{"plex": f}, cfgToken("plex", "http://a", "own-token"))
+	got, err := s.Labels(t.Context(), localMovie)
+	if err != nil || len(got) != 1 || strings.Contains(got[0].Err, "own-") || !strings.Contains(got[0].Err, "[redacted]") {
+		t.Errorf("Labels = %+v %v, want the whole secret redacted", got, err)
+	}
+
+	escaped := &fake{byPath: map[string][]mediaserver.Label{serverMovie: {{File: "Film." + url.PathEscape("own/token") + ".srt"}}}}
+	s = newSet(t, newStore(t), map[string]*fake{"plex": escaped}, cfgToken("plex", "http://a", "own/token"))
+	got, err = s.Labels(t.Context(), localMovie)
+	if err != nil || len(got) != 1 || len(got[0].Labels) != 1 || got[0].Labels[0].File != "Film.[redacted].srt" {
+		t.Errorf("Labels = %+v %v, want the escaped secret redacted", got, err)
+	}
+}
+
+// TestCancelDuringDirRead: a call its caller cancels while a directory read
+// hangs answers the cancellation, and one Shutdown overtakes answers
+// "server set closed", never the folder subflux can't read.
+func TestCancelDuringDirRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &blockingDir{release: make(chan struct{})}
+		defer close(d.release)
+		e := newEnv(t, "/m")
+		e.dir = d
+		f := &fake{}
+		f.setLibs("/srv/Movies")
+		s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(time.Second, cancel)
+		if err := s.Refresh(ctx, "plex", "/m/Movies/Film/Film.mkv"); !errors.Is(err, context.Canceled) {
+			t.Errorf("Refresh = %v after its caller cancelled, want the cancellation", err)
+		}
+		done := make(chan error)
+		go func() { done <- s.Ping(t.Context(), "plex") }()
+		synctest.Wait()
+		if err := s.Shutdown(t.Context()); err != nil {
+			t.Fatalf("Shutdown = %v", err)
+		}
+		if err := <-done; serverErr(t, err).Cause != mediaserver.CauseClosed {
+			t.Errorf("Ping = %v, want server set closed", err)
+		}
+	})
 }
 
 // TestLabelsErrorBounded: an adapter error's own text, however long or
