@@ -17,7 +17,7 @@ func totpOf(userID int64, r *totpRow) access.TOTP {
 }
 
 func (r authReader) totp(userID int64) (access.TOTP, bool, error) {
-	row, ok, err := r.a.totp.Get(r.r, userID)
+	row, ok, err := r.a.totp.get(r.r, userID)
 	if err != nil || !ok {
 		return access.TOTP{}, false, err
 	}
@@ -36,7 +36,7 @@ func (r authReader) totps(afterUserID int64, limit int) ([]access.TOTP, error) {
 		return out, nil
 	}
 	from := max(afterUserID, 0) + 1
-	err := r.a.totp.Scan(r.r, bolttable.Range{From: idKeys.AppendKey(nil, from)}, func(id int64, row *totpRow) (bool, error) {
+	err := r.a.totp.scan(r.r, bolttable.Range{From: idKeys.AppendKey(nil, from)}, func(id int64, row *totpRow) (bool, error) {
 		out = append(out, totpOf(id, row))
 		return len(out) < limit, nil
 	})
@@ -44,7 +44,7 @@ func (r authReader) totps(afterUserID int64, limit int) ([]access.TOTP, error) {
 }
 
 func (r authReader) recoveryCode(userID int64) (access.RecoveryCode, bool, error) {
-	row, ok, err := r.a.recoveryCodes.Get(r.r, userID)
+	row, ok, err := r.a.recoveryCodes.get(r.r, userID)
 	if err != nil || !ok {
 		return access.RecoveryCode{}, false, err
 	}
@@ -52,7 +52,7 @@ func (r authReader) recoveryCode(userID int64) (access.RecoveryCode, bool, error
 }
 
 func (r authReader) temporaryPassword(userID int64) (access.TemporaryPassword, bool, error) {
-	row, ok, err := r.a.temporary.Get(r.r, userID)
+	row, ok, err := r.a.temporary.get(r.r, userID)
 	if err != nil || !ok {
 		return access.TemporaryPassword{}, false, err
 	}
@@ -64,7 +64,7 @@ func (r authReader) temporaryPassword(userID int64) (access.TemporaryPassword, b
 
 // ssoMode answers account.SSOAlongside and set false while no mode is stored.
 func (r authReader) ssoMode() (account.SSOMode, bool, error) {
-	row, ok, err := r.a.ssoMode.Get(r.r, constKey{})
+	row, ok, err := r.a.ssoMode.get(r.r, constKey{})
 	if err != nil || !ok {
 		return account.SSOAlongside, false, err
 	}
@@ -77,17 +77,17 @@ func putUserRow[V any](x *accountTx, t authTable[int64, V], userID int64, row *V
 	if userID < 1 {
 		return errNoUser
 	}
-	if _, ok, err := x.s.a.users.Get(x.tx.Read(), userID); err != nil || !ok {
+	if _, ok, err := x.s.a.users.get(x.tx.Read(), userID); err != nil || !ok {
 		if err != nil {
 			return err
 		}
 		return errNoUser
 	}
-	return t.Put(x.tx, userID, row)
+	return t.put(x.tx, userID, row)
 }
 
 func deleteUserRow[V any](x *accountTx, t authTable[int64, V], userID int64) error {
-	_, err := t.Delete(x.tx, userID)
+	_, err := t.delete(x.tx, userID)
 	return err
 }
 
@@ -150,7 +150,7 @@ func (x *accountTx) SSOMode(context.Context) (account.SSOMode, bool, error) {
 // SetSSOMode stores mode; a mode outside account's three fails the row's
 // check.
 func (x *accountTx) SetSSOMode(_ context.Context, mode account.SSOMode) error {
-	return x.s.a.ssoMode.Put(x.tx, constKey{}, &ssoModeRow{Mode: ssoModeByte(mode)})
+	return x.s.a.ssoMode.put(x.tx, constKey{}, &ssoModeRow{Mode: ssoModeByte(mode)})
 }
 
 // TOTPByUserID reads userID's TOTP record in its own View.

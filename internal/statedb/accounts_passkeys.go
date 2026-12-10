@@ -18,7 +18,7 @@ func passkeyRowOf(c *access.PasskeyCredential) passkeyRow {
 // passkey merges ref's passkey row with its login stamps, decoding the flag
 // booleans from the stored octet (rule 8).
 func (r authReader) passkey(ref access.PasskeyRef, row *passkeyRow) (access.PasskeyCredential, error) {
-	use, _, err := r.a.passkeyUse.Get(r.r, ref)
+	use, _, err := r.a.passkeyUse.get(r.r, ref)
 	if err != nil {
 		return access.PasskeyCredential{}, err
 	}
@@ -34,7 +34,7 @@ func (r authReader) passkey(ref access.PasskeyRef, row *passkeyRow) (access.Pass
 
 func (r authReader) passkeysOf(userID int64) ([]access.PasskeyCredential, error) {
 	out := []access.PasskeyCredential{}
-	err := r.a.passkeys.Scan(r.r, bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.PasskeyRef, row *passkeyRow) (bool, error) {
+	err := r.a.passkeys.scan(r.r, bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.PasskeyRef, row *passkeyRow) (bool, error) {
 		c, err := r.passkey(ref, row)
 		if err != nil {
 			return false, err
@@ -61,11 +61,11 @@ func (x *accountTx) CreatePasskey(_ context.Context, cred *access.PasskeyCredent
 	}
 	ref := access.PasskeyRef{UserID: cred.UserID, ID: id}
 	row := passkeyRowOf(cred)
-	if err := x.s.a.passkeys.Put(x.tx, ref, &row); err != nil {
+	if err := x.s.a.passkeys.put(x.tx, ref, &row); err != nil {
 		return conflictErr(err)
 	}
 	use := passkeyUseRow{At: cred.LastUsedAt, SignCount: cred.SignCount, RawFlags: cred.RawFlags, CloneWarning: cred.CloneWarning}
-	if err := x.s.a.passkeyUse.Put(x.tx, ref, &use); err != nil {
+	if err := x.s.a.passkeyUse.put(x.tx, ref, &use); err != nil {
 		return err
 	}
 	set(x, &cred.ID, id)
@@ -79,7 +79,7 @@ func (x *accountTx) PasskeysByUserID(_ context.Context, userID int64) ([]access.
 // UpdatePasskeyAfterLogin writes upd's custody fields together, for a
 // credential of userID only (rules 6 and 8).
 func (x *accountTx) UpdatePasskeyAfterLogin(_ context.Context, userID int64, credID []byte, upd access.PasskeyLoginUpdate) error {
-	ref, _, ok, err := x.s.a.byCredential.Lookup(x.tx.Read(), appendText(nil, string(credID)))
+	ref, ok, err := x.s.a.byCredential.lookup(x.tx.Read(), appendText(nil, string(credID)))
 	if err != nil {
 		return err
 	}
@@ -87,11 +87,11 @@ func (x *accountTx) UpdatePasskeyAfterLogin(_ context.Context, userID int64, cre
 		return account.ErrNotFound
 	}
 	use := passkeyUseRow{At: upd.At, SignCount: upd.SignCount, RawFlags: upd.RawFlags, CloneWarning: upd.CloneWarning}
-	return x.s.a.passkeyUse.Put(x.tx, ref, &use)
+	return x.s.a.passkeyUse.put(x.tx, ref, &use)
 }
 
 func (x *accountTx) RenamePasskey(_ context.Context, ref access.PasskeyRef, name string) error {
-	row, ok, err := x.s.a.passkeys.Get(x.tx.Read(), ref)
+	row, ok, err := x.s.a.passkeys.get(x.tx.Read(), ref)
 	if err != nil {
 		return err
 	}
@@ -99,11 +99,11 @@ func (x *accountTx) RenamePasskey(_ context.Context, ref access.PasskeyRef, name
 		return account.ErrNotFound
 	}
 	row.Name = name
-	return x.s.a.passkeys.Put(x.tx, ref, &row)
+	return x.s.a.passkeys.put(x.tx, ref, &row)
 }
 
 func (x *accountTx) DeletePasskey(_ context.Context, ref access.PasskeyRef) error {
-	ok, err := x.s.a.passkeys.Delete(x.tx, ref)
+	ok, err := x.s.a.passkeys.delete(x.tx, ref)
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (x *accountTx) DeletePasskey(_ context.Context, ref access.PasskeyRef) erro
 // DeleteUserPasskeys deletes every passkey of userID and returns their IDs.
 func (x *accountTx) DeleteUserPasskeys(_ context.Context, userID int64) ([]int64, error) {
 	var refs []access.PasskeyRef
-	err := x.s.a.passkeys.Scan(x.tx.Read(), bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.PasskeyRef, _ *passkeyRow) (bool, error) {
+	err := x.s.a.passkeys.scan(x.tx.Read(), bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.PasskeyRef, _ *passkeyRow) (bool, error) {
 		refs = append(refs, ref)
 		return true, nil
 	})
@@ -125,7 +125,7 @@ func (x *accountTx) DeleteUserPasskeys(_ context.Context, userID int64) ([]int64
 	}
 	ids := make([]int64, 0, len(refs))
 	for _, ref := range refs {
-		if _, err := x.s.a.passkeys.Delete(x.tx, ref); err != nil {
+		if _, err := x.s.a.passkeys.delete(x.tx, ref); err != nil {
 			return nil, err
 		}
 		ids = append(ids, ref.ID)

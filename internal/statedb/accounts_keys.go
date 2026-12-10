@@ -13,7 +13,7 @@ import (
 
 // key merges id's key row with its use stamp.
 func (r authReader) key(id int64, row *keyRow) (*access.Key, error) {
-	use, _, err := r.a.keyUse.Get(r.r, id)
+	use, _, err := r.a.keyUse.get(r.r, id)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (r authReader) key(id int64, row *keyRow) (*access.Key, error) {
 }
 
 func (r authReader) keyByID(id int64) (*access.Key, bool, error) {
-	row, ok, err := r.a.keys.Get(r.r, id)
+	row, ok, err := r.a.keys.get(r.r, id)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -35,7 +35,7 @@ func (r authReader) keyByID(id int64) (*access.Key, bool, error) {
 
 // keyByHash finds the key whose current or previous secret is hash.
 func (r authReader) keyByHash(hash access.Hash) (*access.Key, bool, error) {
-	id, _, ok, err := r.a.keyByHash.Lookup(r.r, appendText(nil, hash.Reveal()))
+	id, ok, err := r.a.keyByHash.lookup(r.r, appendText(nil, hash.Reveal()))
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -45,7 +45,7 @@ func (r authReader) keyByHash(hash access.Hash) (*access.Key, bool, error) {
 // keyIDsOf lists userID's key IDs through the key_user index.
 func (r authReader) keyIDsOf(userID int64) ([]int64, error) {
 	ids := []int64{}
-	err := r.a.keysByUser.Scan(r.r, bolttable.Exact(idKeys.AppendKey(nil, userID)), func(_ []byte, id int64, _ []byte) (bool, error) {
+	err := r.a.keysByUser.scan(r.r, bolttable.Exact(idKeys.AppendKey(nil, userID)), func(_ []byte, id int64, _ []byte) (bool, error) {
 		ids = append(ids, id)
 		return true, nil
 	})
@@ -74,7 +74,7 @@ func (r authReader) keysOf(userID int64) ([]access.Key, error) {
 
 func (r authReader) allKeys() ([]access.Key, error) {
 	out := []access.Key{}
-	err := r.a.keys.Scan(r.r, bolttable.Range{}, func(id int64, row *keyRow) (bool, error) {
+	err := r.a.keys.scan(r.r, bolttable.Range{}, func(id int64, row *keyRow) (bool, error) {
 		k, err := r.key(id, row)
 		if err != nil {
 			return false, err
@@ -101,10 +101,10 @@ func (x *accountTx) CreateAPIKey(_ context.Context, key *access.Key) error {
 		PreviousHash: key.PreviousHash.Reveal(), KeyPrefix: key.KeyPrefix, KeySuffix: key.KeySuffix, Label: key.Label,
 		Scopes: key.Scopes, LineageIDs: lineage, UserID: key.UserID,
 	}
-	if err := x.s.a.keys.Put(x.tx, id, &row); err != nil {
+	if err := x.s.a.keys.put(x.tx, id, &row); err != nil {
 		return conflictErr(err)
 	}
-	if err := x.s.a.keyUse.Put(x.tx, id, &keyUseRow{LastUsedAt: key.LastUsedAt}); err != nil {
+	if err := x.s.a.keyUse.put(x.tx, id, &keyUseRow{LastUsedAt: key.LastUsedAt}); err != nil {
 		return err
 	}
 	set(x, &key.ID, id)
@@ -125,7 +125,7 @@ func (x *accountTx) ListAPIKeys(context.Context) ([]access.Key, error) { return 
 // ownedKey reads ref's key row, or account.ErrNotFound unless ref.UserID
 // owns it (rule 6).
 func (x *accountTx) ownedKey(ref access.KeyRef) (keyRow, error) {
-	row, ok, err := x.s.a.keys.Get(x.tx.Read(), ref.ID)
+	row, ok, err := x.s.a.keys.get(x.tx.Read(), ref.ID)
 	if err != nil {
 		return keyRow{}, err
 	}
@@ -141,7 +141,7 @@ func (x *accountTx) DeleteAPIKey(_ context.Context, ref access.KeyRef) error {
 	if _, err := x.ownedKey(ref); err != nil {
 		return err
 	}
-	_, err := x.s.a.keys.Delete(x.tx, ref.ID)
+	_, err := x.s.a.keys.delete(x.tx, ref.ID)
 	return err
 }
 
@@ -158,10 +158,10 @@ func (x *accountTx) UpdateAPIKeySecret(_ context.Context, ref access.KeyRef, s a
 	}
 	row.KeyHash, row.PreviousHash, row.PreviousUntil = s.KeyHash.Reveal(), s.PreviousHash.Reveal(), s.PreviousUntil
 	row.KeyPrefix, row.KeySuffix = s.KeyPrefix, s.KeySuffix
-	if err := x.s.a.keys.Put(x.tx, ref.ID, &row); err != nil {
+	if err := x.s.a.keys.put(x.tx, ref.ID, &row); err != nil {
 		return conflictErr(err)
 	}
-	return x.s.a.keyUse.Put(x.tx, ref.ID, &keyUseRow{})
+	return x.s.a.keyUse.put(x.tx, ref.ID, &keyUseRow{})
 }
 
 // UpdateAPIKeyLabel writes label over ref's key and nothing else (rule 6).
@@ -171,7 +171,7 @@ func (x *accountTx) UpdateAPIKeyLabel(_ context.Context, ref access.KeyRef, labe
 		return err
 	}
 	row.Label = label
-	return x.s.a.keys.Put(x.tx, ref.ID, &row)
+	return x.s.a.keys.put(x.tx, ref.ID, &row)
 }
 
 // DeleteUserAPIKeys deletes every key of userID and returns their IDs.
@@ -181,7 +181,7 @@ func (x *accountTx) DeleteUserAPIKeys(_ context.Context, userID int64) ([]int64,
 		return nil, err
 	}
 	for _, id := range ids {
-		if _, err := x.s.a.keys.Delete(x.tx, id); err != nil {
+		if _, err := x.s.a.keys.delete(x.tx, id); err != nil {
 			return nil, err
 		}
 	}
@@ -192,15 +192,15 @@ func (x *accountTx) DeleteUserAPIKeys(_ context.Context, userID int64) ([]int64,
 // secret and at is later, and writes nothing otherwise, an unknown key or a
 // previous secret's use included (rules 19 and 21).
 func (x *accountTx) TouchAPIKey(_ context.Context, keyID int64, hash access.Hash, at time.Time) error {
-	row, ok, err := x.s.a.keys.Get(x.tx.Read(), keyID)
+	row, ok, err := x.s.a.keys.get(x.tx.Read(), keyID)
 	if err != nil || !ok || !hash.Equal(access.NewHash(row.KeyHash)) {
 		return err
 	}
-	use, ok, err := x.s.a.keyUse.Get(x.tx.Read(), keyID)
+	use, ok, err := x.s.a.keyUse.get(x.tx.Read(), keyID)
 	if err != nil || !ok || !at.After(use.LastUsedAt) {
 		return err
 	}
-	return x.s.a.keyUse.Put(x.tx, keyID, &keyUseRow{LastUsedAt: at})
+	return x.s.a.keyUse.put(x.tx, keyID, &keyUseRow{LastUsedAt: at})
 }
 
 // clearRetiredKeySecrets zeroes the previous secret of at most limit keys
@@ -212,11 +212,11 @@ func (x *accountTx) clearRetiredKeySecrets(now time.Time, limit int) (int, error
 		id  int64
 	}
 	var due []retired
-	err := x.s.a.keys.Scan(x.tx.Read(), bolttable.Range{}, func(id int64, row *keyRow) (bool, error) {
+	err := x.s.a.keys.scan(x.tx.Read(), bolttable.Range{}, func(id int64, row *keyRow) (bool, error) {
 		if row.PreviousHash == "" {
 			return true, nil
 		}
-		use, _, err := x.s.a.keyUse.Get(x.tx.Read(), id)
+		use, _, err := x.s.a.keyUse.get(x.tx.Read(), id)
 		if err != nil {
 			return false, err
 		}
@@ -230,7 +230,7 @@ func (x *accountTx) clearRetiredKeySecrets(now time.Time, limit int) (int, error
 	}
 	for i := range due {
 		due[i].row.PreviousHash, due[i].row.PreviousUntil = "", time.Time{}
-		if err := x.s.a.keys.Put(x.tx, due[i].id, &due[i].row); err != nil {
+		if err := x.s.a.keys.put(x.tx, due[i].id, &due[i].row); err != nil {
 			return 0, err
 		}
 	}

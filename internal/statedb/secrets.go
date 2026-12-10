@@ -19,7 +19,7 @@ type AuthSecrets struct{ FailureKey, DeviceKey [32]byte }
 func (s *Store) AuthSecrets(ctx context.Context) (AuthSecrets, error) {
 	var out AuthSecrets
 	err := s.write(ctx, "auth secrets", s.db.update, func(tx *bolttable.Tx) error {
-		row, ok, err := s.a.secrets.Get(tx.Read(), constKey{})
+		row, ok, err := s.a.secrets.get(tx.Read(), constKey{})
 		if err != nil {
 			return err
 		}
@@ -27,7 +27,7 @@ func (s *Store) AuthSecrets(ctx context.Context) (AuthSecrets, error) {
 			// rand.Read never fails: https://pkg.go.dev/crypto/rand#Read (Go 1.24).
 			_, _ = rand.Read(row.FailureKey[:])
 			_, _ = rand.Read(row.DeviceKey[:])
-			if err := s.a.secrets.Put(tx, constKey{}, &row); err != nil {
+			if err := s.a.secrets.put(tx, constKey{}, &row); err != nil {
 				return err
 			}
 		}

@@ -395,19 +395,19 @@ func heldRows(t *testing.T, s *Store, secrets AuthSecrets) (core, auth bool) {
 		if err != nil {
 			return err
 		}
-		sec, stored, err := s.a.secrets.Get(r, constKey{})
+		sec, stored, err := s.a.secrets.get(r, constKey{})
 		if err != nil {
 			return err
 		}
-		n, err := s.a.userCount.Value(r)
+		n, err := s.a.userCount.value(r)
 		if err != nil {
 			return err
 		}
-		_, entry, err := s.a.log.Get(r, 2)
+		_, entry, err := s.a.log.get(r, 2)
 		if err != nil {
 			return err
 		}
-		class, classStored, err := s.a.logClasses.Get(r, account.LogClassChange)
+		class, classStored, err := s.a.logClasses.get(r, account.LogClassChange)
 		if err != nil {
 			return err
 		}

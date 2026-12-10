@@ -18,7 +18,7 @@ func sessionRowOf(s *access.Session) sessionRow {
 
 // session merges ref's session row with its activity row.
 func (r authReader) session(ref access.SessionRef, row *sessionRow) (*access.Session, error) {
-	act, _, err := r.a.activity.Get(r.r, ref)
+	act, _, err := r.a.activity.get(r.r, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func (r authReader) session(ref access.SessionRef, row *sessionRow) (*access.Ses
 }
 
 func (r authReader) sessionRef(tokenHash access.Hash) (access.SessionRef, bool, error) {
-	ref, _, ok, err := r.a.sessionByHash.Lookup(r.r, appendText(nil, tokenHash.Reveal()))
+	ref, ok, err := r.a.sessionByHash.lookup(r.r, appendText(nil, tokenHash.Reveal()))
 	return ref, ok, err
 }
 
@@ -40,7 +40,7 @@ func (r authReader) sessionByHash(tokenHash access.Hash) (*access.Session, bool,
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	row, ok, err := r.a.sessions.Get(r.r, ref)
+	row, ok, err := r.a.sessions.get(r.r, ref)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -50,7 +50,7 @@ func (r authReader) sessionByHash(tokenHash access.Hash) (*access.Session, bool,
 
 func (r authReader) sessionsOf(userID int64) ([]access.Session, error) {
 	out := []access.Session{}
-	err := r.a.sessions.Scan(r.r, bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.SessionRef, row *sessionRow) (bool, error) {
+	err := r.a.sessions.scan(r.r, bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.SessionRef, row *sessionRow) (bool, error) {
 		sess, err := r.session(ref, row)
 		if err != nil {
 			return false, err
@@ -73,14 +73,14 @@ func (x *accountTx) CreateSession(_ context.Context, sess *access.Session) error
 		return errNoUser
 	}
 	ref := access.SessionRef{UserID: sess.UserID, ID: sess.ID}
-	if _, ok, err := x.s.a.sessions.Get(x.tx.Read(), ref); err != nil || ok {
+	if _, ok, err := x.s.a.sessions.get(x.tx.Read(), ref); err != nil || ok {
 		return existsErr(ok, err)
 	}
 	row := sessionRowOf(sess)
-	if err := x.s.a.sessions.Put(x.tx, ref, &row); err != nil {
+	if err := x.s.a.sessions.put(x.tx, ref, &row); err != nil {
 		return conflictErr(err)
 	}
-	return x.s.a.activity.Put(x.tx, ref, &activityRow{LastActivity: sess.LastActivity, LastIP: sess.LastIP})
+	return x.s.a.activity.put(x.tx, ref, &activityRow{LastActivity: sess.LastActivity, LastIP: sess.LastIP})
 }
 
 // existsErr is a create's answer to its read-first: the read's error, or
@@ -120,11 +120,11 @@ func notBefore(stored, next time.Time) bool { return !next.After(stored) }
 // raiseActivity stores next as ref's activity unless keep(stored, next)
 // holds for the stamps, so no write lowers a session's stamp (rule 21).
 func (x *accountTx) raiseActivity(ref access.SessionRef, next activityRow, keep func(stored, next time.Time) bool) error {
-	stored, _, err := x.s.a.activity.Get(x.tx.Read(), ref)
+	stored, _, err := x.s.a.activity.get(x.tx.Read(), ref)
 	if err != nil || keep(stored.LastActivity, next.LastActivity) {
 		return err
 	}
-	return x.s.a.activity.Put(x.tx, ref, &next)
+	return x.s.a.activity.put(x.tx, ref, &next)
 }
 
 // RotateSession writes rot.Next over the session (rot.UserID, rot.ID) when
@@ -132,7 +132,7 @@ func (x *accountTx) raiseActivity(ref access.SessionRef, next activityRow, keep 
 // when it is later than Next's (rule 21).
 func (x *accountTx) RotateSession(_ context.Context, rot account.Rotation) error { //nolint:gocritic // hugeParam: account.SessionStore's signature
 	ref := access.SessionRef{UserID: rot.UserID, ID: rot.ID}
-	row, ok, err := x.s.a.sessions.Get(x.tx.Read(), ref)
+	row, ok, err := x.s.a.sessions.get(x.tx.Read(), ref)
 	switch {
 	case err != nil:
 		return err
@@ -144,14 +144,14 @@ func (x *accountTx) RotateSession(_ context.Context, rot account.Rotation) error
 		return errNoHash
 	}
 	next := sessionRowOf(&rot.Next)
-	if err := x.s.a.sessions.Put(x.tx, ref, &next); err != nil {
+	if err := x.s.a.sessions.put(x.tx, ref, &next); err != nil {
 		return conflictErr(err)
 	}
 	return x.raiseActivity(ref, activityRow{LastActivity: rot.Next.LastActivity, LastIP: rot.Next.LastIP}, time.Time.After)
 }
 
 func (x *accountTx) UpdateSessionLabel(_ context.Context, ref access.SessionRef, label string) error {
-	row, ok, err := x.s.a.sessions.Get(x.tx.Read(), ref)
+	row, ok, err := x.s.a.sessions.get(x.tx.Read(), ref)
 	if err != nil {
 		return err
 	}
@@ -159,11 +159,11 @@ func (x *accountTx) UpdateSessionLabel(_ context.Context, ref access.SessionRef,
 		return account.ErrNotFound
 	}
 	row.Label = label
-	return x.s.a.sessions.Put(x.tx, ref, &row)
+	return x.s.a.sessions.put(x.tx, ref, &row)
 }
 
 func (x *accountTx) DeleteSession(_ context.Context, ref access.SessionRef) error {
-	ok, err := x.s.a.sessions.Delete(x.tx, ref)
+	ok, err := x.s.a.sessions.delete(x.tx, ref)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (x *accountTx) DeleteSessionByHash(_ context.Context, tokenHash access.Hash
 	if err != nil || !ok {
 		return err
 	}
-	_, err = x.s.a.sessions.Delete(x.tx, ref)
+	_, err = x.s.a.sessions.delete(x.tx, ref)
 	return err
 }
 
@@ -186,7 +186,7 @@ func (x *accountTx) DeleteSessionByHash(_ context.Context, tokenHash access.Hash
 // returns the IDs it deleted.
 func (x *accountTx) DeleteUserSessions(_ context.Context, userID int64, exceptID string) ([]string, error) {
 	var refs []access.SessionRef
-	err := x.s.a.sessions.Scan(x.tx.Read(), bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.SessionRef, _ *sessionRow) (bool, error) {
+	err := x.s.a.sessions.scan(x.tx.Read(), bolttable.Range{Prefix: idKeys.AppendKey(nil, userID)}, func(ref access.SessionRef, _ *sessionRow) (bool, error) {
 		if ref.ID != exceptID {
 			refs = append(refs, ref)
 		}
@@ -197,7 +197,7 @@ func (x *accountTx) DeleteUserSessions(_ context.Context, userID int64, exceptID
 	}
 	ids := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		if _, err := x.s.a.sessions.Delete(x.tx, ref); err != nil {
+		if _, err := x.s.a.sessions.delete(x.tx, ref); err != nil {
 			return nil, err
 		}
 		ids = append(ids, ref.ID)

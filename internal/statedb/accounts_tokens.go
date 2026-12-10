@@ -17,7 +17,7 @@ func tokenOf(hash string, r *tokenRow) access.OneTimeToken {
 }
 
 func (r authReader) token(hash access.Hash) (access.OneTimeToken, bool, error) {
-	row, ok, err := r.a.tokens.Get(r.r, hash.Reveal())
+	row, ok, err := r.a.tokens.get(r.r, hash.Reveal())
 	if err != nil || !ok {
 		return access.OneTimeToken{}, false, err
 	}
@@ -28,7 +28,7 @@ func (r authReader) token(hash access.Hash) (access.OneTimeToken, bool, error) {
 // ExpiresAt is after now (rule 7).
 func (r authReader) liveTokens(purposes []access.TokenPurpose, now time.Time) ([]access.OneTimeToken, error) {
 	out := []access.OneTimeToken{}
-	err := r.a.tokens.Scan(r.r, bolttable.Range{}, func(hash string, row *tokenRow) (bool, error) {
+	err := r.a.tokens.scan(r.r, bolttable.Range{}, func(hash string, row *tokenRow) (bool, error) {
 		if slices.Contains(purposes, access.TokenPurpose(row.Purpose)) && row.ExpiresAt.After(now) {
 			out = append(out, tokenOf(hash, row))
 		}
@@ -46,14 +46,14 @@ func (x *accountTx) CreateOneTimeToken(_ context.Context, tok access.OneTimeToke
 		return errNoHash
 	}
 	hash := tok.Hash.Reveal()
-	if _, ok, err := x.s.a.tokens.Get(x.tx.Read(), hash); err != nil || ok {
+	if _, ok, err := x.s.a.tokens.get(x.tx.Read(), hash); err != nil || ok {
 		return existsErr(ok, err)
 	}
 	row := tokenRow{
 		CreatedAt: tok.CreatedAt, ExpiresAt: tok.ExpiresAt, Purpose: string(tok.Purpose), Role: string(tok.Role),
 		IssuedByKey: tok.IssuedByKey,
 	}
-	if err := x.s.a.tokens.Put(x.tx, hash, &row); err != nil {
+	if err := x.s.a.tokens.put(x.tx, hash, &row); err != nil {
 		return err
 	}
 	x.tx.Mark(MarkAccounts)
@@ -71,7 +71,7 @@ func (x *accountTx) ConsumeOneTimeToken(_ context.Context, hash access.Hash, now
 	if err != nil || !ok {
 		return access.OneTimeToken{}, false, err
 	}
-	if _, err := x.s.a.tokens.Delete(x.tx, hash.Reveal()); err != nil {
+	if _, err := x.s.a.tokens.delete(x.tx, hash.Reveal()); err != nil {
 		return access.OneTimeToken{}, false, err
 	}
 	x.tx.Mark(MarkAccounts)
@@ -112,14 +112,14 @@ func (x *accountTx) DeleteOneTimeTokensIssuedBy(_ context.Context, keyIDs []int6
 // returns how many it deleted.
 func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.Range) (int, error) { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
 	var hashes []string
-	if err := ix.Scan(x.tx.Read(), rg, func(_ []byte, hash string, _ []byte) (bool, error) {
+	if err := ix.scan(x.tx.Read(), rg, func(_ []byte, hash string, _ []byte) (bool, error) {
 		hashes = append(hashes, hash)
 		return true, nil
 	}); err != nil {
 		return 0, err
 	}
 	for _, h := range hashes {
-		if _, err := x.s.a.tokens.Delete(x.tx, h); err != nil {
+		if _, err := x.s.a.tokens.delete(x.tx, h); err != nil {
 			return 0, err
 		}
 	}

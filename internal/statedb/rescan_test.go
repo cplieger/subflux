@@ -1167,7 +1167,7 @@ func (r *rescan) loadAuth() authState {
 	}
 	a := r.s.a
 	if err := r.s.db.view(r.t.Context(), func(rtx *bolttable.ReadTx) error {
-		n, err := a.userCount.Value(rtx)
+		n, err := a.userCount.value(rtx)
 		st.userCount = n
 		return errors.Join(err,
 			scanInto(rtx, a.users.t, st.users), scanInto(rtx, a.sessions.t, st.sessions), scanInto(rtx, a.activity.t, st.activity),

@@ -72,7 +72,7 @@ func methodStateOf(r *methodStateRow) AuthMethodState {
 }
 
 func (r authReader) methodState() (AuthMethodState, bool, error) {
-	row, ok, err := r.a.methodState.Get(r.r, constKey{})
+	row, ok, err := r.a.methodState.get(r.r, constKey{})
 	if err != nil || !ok {
 		return AuthMethodState{}, false, err
 	}
@@ -106,7 +106,7 @@ func guardAndWrite(ctx context.Context, x *accountTx, next *AuthMethodState, gua
 		return &guardError{err: err}
 	}
 	row := methodRowOf(next)
-	return x.s.a.methodState.Put(x.tx, constKey{}, &row)
+	return x.s.a.methodState.put(x.tx, constKey{}, &row)
 }
 
 // ActivateAuth is the auth half of a boot that is not Active: one Update

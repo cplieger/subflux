@@ -111,7 +111,7 @@ var drawID = func(tx *bolttable.Tx, next func(*bolttable.Tx) (uint64, error)) (u
 // lowers and a rollback returns, so no committed number is assigned twice
 // (rules 17 and 22).
 func newSeq[K, V any](tx *bolttable.Tx, t authTable[K, V]) (uint64, error) {
-	n, err := drawID(tx, t.NextID)
+	n, err := drawID(tx, t.nextID)
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +165,7 @@ func (a *AccountStore) CleanupExpiredSessions(ctx context.Context, now time.Time
 // refuses at now and returns their refs.
 func (x *accountTx) deleteExpiredSessions(now time.Time, timeouts access.SessionTimeouts, limit int) ([]access.SessionRef, error) {
 	refs := []access.SessionRef{}
-	err := x.s.a.sessions.Scan(x.tx.Read(), bolttable.Range{}, func(ref access.SessionRef, row *sessionRow) (bool, error) {
+	err := x.s.a.sessions.scan(x.tx.Read(), bolttable.Range{}, func(ref access.SessionRef, row *sessionRow) (bool, error) {
 		sess, err := x.read().session(ref, row)
 		if err != nil {
 			return false, err
@@ -179,7 +179,7 @@ func (x *accountTx) deleteExpiredSessions(now time.Time, timeouts access.Session
 		return nil, err
 	}
 	for _, ref := range refs {
-		if _, err := x.s.a.sessions.Delete(x.tx, ref); err != nil {
+		if _, err := x.s.a.sessions.delete(x.tx, ref); err != nil {
 			return nil, err
 		}
 	}
