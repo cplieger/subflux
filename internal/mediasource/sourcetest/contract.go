@@ -48,16 +48,8 @@ const contractID media.SourceID = "contract"
 // secretKey names a field that must be a Secret.
 var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 
-// Contract runs the suite through a Set over h's kind: the schema, New
-// making no request, Orders as h states it and honoured, Root agreeing
-// with Items, an unknown root answering false, the yield's error coming
-// back unchanged, UnreadRootContinuesWalk, Changes from the head naming
-// each mutated root once with its cursor's bytes round-tripping, Watch
-// naming each root mutated once it is ready, a deletion included, every
-// capable method answering, a refused credential answering Unauthorized,
-// Unsupported for each false capability, every reference method on a fresh
-// Set before any Items (FreshAdapter), and a rotated credential reading as
-// the old fails.
+// Contract runs the adapter suite through a Set over h's kind; each case
+// is a subtest named for the behaviour it pins.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()

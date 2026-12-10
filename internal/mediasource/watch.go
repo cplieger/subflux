@@ -16,9 +16,10 @@ const StreamConnect = 30 * time.Second
 // Watch holds the source's push stream open, passing on ready once and
 // each hint the adapter emits that names exactly one of a root or a gap,
 // the root by the identity rule. It answers nil when the stream ends or the
-// Set closes, ctx's error once ctx ends, and Protocol, ending the stream at
-// once, for any other hint. ready and emit are never called concurrently,
-// nor after Watch returns.
+// Set closes, Protocol, ending the stream at once, for any other hint, and
+// otherwise the adapter's error as every Set call maps it, ctx's
+// cancellation and a passed deadline's Unreachable included. ready and emit
+// are never called concurrently, nor after Watch returns.
 func (s *Set) Watch(ctx context.Context, id media.SourceID, ready func(), emit func(Hint)) error {
 	a, err := s.call(ctx, id, "Watch", func(c *Capabilities) bool { return c.Events })
 	if err != nil {
