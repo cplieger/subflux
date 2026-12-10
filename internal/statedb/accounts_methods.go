@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -102,7 +103,7 @@ func guardAndWrite(ctx context.Context, x *accountTx, next *AuthMethodState, gua
 		return nil
 	}
 	if err := guard(ctx, x, before, stored, *next); err != nil {
-		return err
+		return &guardRefusal{err: err}
 	}
 	row := methodRowOf(next)
 	return x.s.a.methodState.Put(x.tx, constKey{}, &row)
@@ -124,7 +125,23 @@ func (s *Store) ActivateAuth(ctx context.Context, auth AuthMethodState, guard Me
 	if stored && before == auth {
 		return nil
 	}
-	return s.accountWrite(ctx, "activate auth", s.db.Update, func(x *accountTx) error {
+	return guardsOwn(s.accountWrite(ctx, "activate auth", s.db.Update, func(x *accountTx) error {
 		return guardAndWrite(ctx, x, &auth, guard)
-	})
+	}))
+}
+
+// guardRefusal carries a MethodGuard's error out of the Update, whose
+// storeError would wrap one matching a store sentinel, so guardsOwn can
+// return it as MethodGuard promises.
+type guardRefusal struct{ err error }
+
+func (e *guardRefusal) Error() string { return e.err.Error() }
+func (e *guardRefusal) Unwrap() error { return e.err }
+
+// guardsOwn is the guard's own error when err is its refusal, else err.
+func guardsOwn(err error) error {
+	if r, ok := errors.AsType[*guardRefusal](err); ok {
+		return r.err
+	}
+	return err
 }

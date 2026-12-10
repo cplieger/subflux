@@ -62,9 +62,9 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 	recompute := s.active.Load() == nil || next.policy.Digest() != [32]byte(stored.Policy) || !slices.Equal(next.codecs, stored.Codecs)
 	authChanged := a.Auth != nil && (!authStored || authBefore != *a.Auth)
 	if changed || recompute || authChanged {
-		err := s.accountWrite(ctx, "activate", s.db.Update, func(x *accountTx) error {
+		err := guardsOwn(s.accountWrite(ctx, "activate", s.db.Update, func(x *accountTx) error {
 			return s.writeActivation(ctx, x, &a, &stored, next, changed, recompute)
-		})
+		}))
 		if err != nil {
 			return err
 		}
