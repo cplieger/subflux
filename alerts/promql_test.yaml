@@ -291,3 +291,146 @@ tests:
                 Scheduled backups are on, but none has succeeded for twice the
                 backup frequency. The subflux log names the error of each failed
                 run; check that the backup folder is writable and has space.
+
+  # A target that answers no scrape pages after 15m; while its up series
+  # exists, the absent rule stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="subflux",instance="a"}'
+        values: '0x30'
+      - series: 'up{job="subflux",instance="b"}'
+        values: '1x30'
+      - series: 'up{job="subflux2",instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxTargetDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a}
+            exp_annotations:
+              summary: subflux is not being scraped successfully
+              description: >
+                No successful scrape of subflux for 15m, so every rule in this group
+                is blind. The container may be down, or the port or network may be
+                wrong. Set the job matcher to your scrape job name.
+      - eval_time: 30m
+        alertname: SubfluxTargetAbsent
+        exp_alerts: []
+
+  # A job with no up series at all pages after 15m; another job's series,
+  # even a down one, counts for neither rule.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="other",instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxTargetAbsent
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTargetAbsent
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux}
+            exp_annotations:
+              summary: subflux has no scrape target at all
+              description: >
+                No up{job="subflux"} series exists, so subflux is no longer a
+                configured scrape target. Check for a dropped target, a removed scrape
+                config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
+                in this group is blind.
+      - eval_time: 30m
+        alertname: SubfluxTargetDown
+        exp_alerts: []
+
+  # A target that disappears pages 15m after its up series goes stale.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="subflux",instance="a"}'
+        values: '1x5 stale'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SubfluxTargetAbsent
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: SubfluxTargetAbsent
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux}
+            exp_annotations:
+              summary: subflux has no scrape target at all
+              description: >
+                No up{job="subflux"} series exists, so subflux is no longer a
+                configured scrape target. Check for a dropped target, a removed scrape
+                config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
+                in this group is blind.
+
+  # More than 5 server errors in 10m, held for 10m, pages; client errors
+  # never count.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="500"}'
+        values: '0x14 3+0.3x30'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+        values: '0x14 3+0.3x30'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+        values: '0+50x45'
+    alert_rule_test:
+      - eval_time: 24m
+        alertname: SubfluxHTTP5xx
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: SubfluxHTTP5xx
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: subflux is returning HTTP 5xx
+              description: >
+                subflux returned more than 5 server errors in 10m. The subflux log
+                names each failed request.
+  # A trickle of server errors stays under the threshold, and client errors
+  # still do not count.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+        values: '0+0.45x60'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+        values: '0+50x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SubfluxHTTP5xx
+        exp_alerts: []
+
+  # Just over 5 server errors in exactly 10m pages, summed over every job
+  # and every 5xx status, since the rule carries no job matcher; exactly 5
+  # never does.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="500"}'
+        values: '0+0.2505x40'
+      - series: 'subflux_http_requests_total{job="other",instance="a",status="520"}'
+        values: '0+0.2505x40'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+        values: '0+50x40'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: SubfluxHTTP5xx
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SubfluxHTTP5xx
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: subflux is returning HTTP 5xx
+              description: >
+                subflux returned more than 5 server errors in 10m. The subflux log
+                names each failed request.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+        values: '0+0.5x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: SubfluxHTTP5xx
+        exp_alerts: []
