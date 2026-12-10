@@ -9,9 +9,8 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// StreamConnect bounds a Watch's connection setup, from the call to ready:
-// Deps.Stream's dial, handshake and response headers, and the caller's wait
-// for ready.
+// StreamConnect bounds a Watch's connection setup, from the call to ready;
+// the open stream itself has no overall bound.
 const StreamConnect = 30 * time.Second
 
 // Watch holds the source's push stream open, passing on ready once and

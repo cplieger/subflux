@@ -157,7 +157,7 @@ func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 
 // Watch is never called: Sonarr pushes no changes, so the probe declares no
 // Events.
-func (a *Adapter) Watch(context.Context, func(), func(mediasource.Hint)) error {
+func (*Adapter) Watch(context.Context, func(), func(mediasource.Hint)) error {
 	return &mediasource.SourceError{Cause: mediasource.Unsupported}
 }
 

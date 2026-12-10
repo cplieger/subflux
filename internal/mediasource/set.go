@@ -34,9 +34,9 @@ type Adapter interface {
 	Items(ctx context.Context, kinds []media.Kind, yield func(Root, []Item) error, unread Unread) error
 	Root(context.Context, NativeRef) (Root, []Item, bool, error)
 	Changes(context.Context, Cursor) ([]Change, Cursor, error)
-	// Watch holds the instance's push stream open over Deps.Stream, calls
-	// ready once the remote side accepted the subscription and emit per
-	// Hint, and returns when the stream ends, ctx ends or nothing, event
+	// Watch holds the instance's push stream open, calls ready once the
+	// remote side accepted the subscription, within StreamConnect, and emit
+	// per Hint, and returns when the stream ends, ctx ends or nothing, event
 	// or keep-alive, arrived for the adapter's idle limit.
 	Watch(ctx context.Context, ready func(), emit func(Hint)) error
 	Tags(context.Context) (map[TagRef]string, error)
@@ -83,14 +83,11 @@ type Config struct {
 type PathMapping struct{ From, To string }
 
 // Deps is what an adapter's New may copy; a nil field takes the adapter's
-// default. Stream is Watch's client: it bounds connecting by StreamConnect
-// and sets no overall timeout, which would cut an open stream. StateDir is
-// the Set's alone: subflux's own state directory, which a source's folder
-// may not be or contain, so a source never makes it a media root; "" checks
-// none.
+// default. StateDir is the Set's alone: subflux's own state directory,
+// which a source's folder may not be or contain, so a source never makes
+// it a media root; "" checks none.
 type Deps struct {
 	HTTP     *http.Client
-	Stream   *http.Client
 	Logger   *slog.Logger
 	StateDir string
 }
