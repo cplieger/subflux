@@ -122,7 +122,7 @@ func normalize(a Activation) (*activation, error) {
 	slices.Sort(sources)
 	for i := 1; i < len(sources); i++ {
 		if sources[i-1] == sources[i] {
-			return nil, errtext.Errorf("statedb: activation names source %q twice", errtext.Own(string(sources[i])))
+			return nil, errtext.Errorf("the activation names media source %q twice", errtext.Own(string(sources[i])))
 		}
 	}
 	codecs := slices.Clone(a.IgnoredCodecs)

@@ -33,7 +33,7 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 		return err
 	})
 	if err != nil {
-		return mediasource.RootEvidence{}, false, errtext.Errorf("statedb: root evidence: %w", err)
+		return mediasource.RootEvidence{}, false, errtext.Errorf("could not read the root's evidence: %w", err)
 	}
 	return ev, found, nil
 }
@@ -54,7 +54,7 @@ func checkEvidence(root *mediasource.Root) error {
 	}
 	c := &ev.Bound.Catalogue
 	if id, _ := root.External.Of(root.Scheme); c.Scheme != root.Scheme || c.ID != id {
-		return errtext.Errorf("statedb: a root names %d in scheme %d, its evidence %d in scheme %d", id, root.Scheme, c.ID, c.Scheme)
+		return errtext.Errorf("a root names %d in scheme %d, its evidence %d in scheme %d", id, root.Scheme, c.ID, c.Scheme)
 	}
 	return nil
 }

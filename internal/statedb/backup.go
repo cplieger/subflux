@@ -18,10 +18,10 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	s.backupMu.Lock()
 	defer s.backupMu.Unlock()
 	if err := removeStrandedTemps(filepath.Dir(path)); err != nil {
-		return errtext.Errorf("statedb: backup: %w", err)
+		return errtext.Errorf("could not remove a crashed backup's temporary file: %w", err)
 	}
 	if err := s.db.backup(ctx, path); err != nil {
-		return errtext.Errorf("statedb: backup: %w", err)
+		return errtext.Errorf("could not copy the state store: %w", err)
 	}
 	return nil
 }

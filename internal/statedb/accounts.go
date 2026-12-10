@@ -92,16 +92,16 @@ func viewList[T any](ctx context.Context, a *AccountStore, read func(authReader)
 // The backend errors: a caller fault the account package has no sentinel
 // for (rule 12). account answers each as access.ErrAuthBackend.
 var (
-	errNoHash         = errtext.New("statedb: the record has no hash")
-	errNoSessionID    = errtext.New("statedb: the session has no id")
-	errNoCredentialID = errtext.New("statedb: the passkey has no credential id")
-	errNoUser         = errtext.New("statedb: the record names no user")
-	errRowExists      = errtext.New("statedb: the record is already stored")
-	errIDRange        = errtext.New("statedb: the next id is above 2^53 - 1")
-	errRotationRef    = errtext.New("statedb: a rotation's next session changes its id or user")
-	errCleanupLimit   = errtext.New("statedb: a cleanup limit below 1")
-	errListLimit      = errtext.New("statedb: a list limit below 1")
-	errCleanupTimeout = errtext.New("statedb: a cleanup with a timeout not above zero")
+	errNoHash         = errtext.New("the account record has no hash")
+	errNoSessionID    = errtext.New("the session has no id")
+	errNoCredentialID = errtext.New("the passkey has no credential id")
+	errNoUser         = errtext.New("the account record names no user")
+	errRowExists      = errtext.New("the account record is already stored")
+	errIDRange        = errtext.New("the next id is above 2^53 - 1")
+	errRotationRef    = errtext.New("a session rotation changes the session's id or user")
+	errCleanupLimit   = errtext.New("the cleanup limit is below 1")
+	errListLimit      = errtext.New("the list limit is below 1")
+	errCleanupTimeout = errtext.New("the session cleanup timeout is not above zero")
 )
 
 // drawID is the sequence an account ID or log Seq is drawn from; a test
@@ -145,7 +145,7 @@ func conflictErr(err error) error {
 	case ixCredential:
 		return errtext.Errorf("%w: %w", errDuplicateCredential, err)
 	}
-	return errtext.Errorf("statedb: %w", err)
+	return err
 }
 
 // CleanupExpiredSessions deletes, in one db.Batch, at most limit of the

@@ -321,7 +321,7 @@ func TestStoreFailureNamesNoBackupPath(t *testing.T) {
 		r.cfg = parse(t, "enabled: true\npath: "+dir+"\n", "/config")
 		r.start(t)
 		defer r.stop(t)
-		r.failedWithout(t, "MARKER", "statedb: backup: file already exists")
+		r.failedWithout(t, "MARKER", "could not copy the state store: file already exists")
 	})
 }
 

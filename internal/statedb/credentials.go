@@ -17,7 +17,7 @@ type CredentialDisable struct {
 	Reason      string
 }
 
-var errNoProvider = errtext.New("statedb: a credential-disable record names no provider")
+var errNoProvider = errtext.New("a credential-disable record names no provider")
 
 // CredentialDisable returns provider's record; found is false when the
 // provider has none.
@@ -32,7 +32,7 @@ func (s *Store) CredentialDisable(ctx context.Context, provider string) (Credent
 		return err
 	})
 	if err != nil {
-		return CredentialDisable{}, false, errtext.Errorf("statedb: credential disable: %w", err)
+		return CredentialDisable{}, false, errtext.Errorf("could not read the credential-disable record: %w", err)
 	}
 	return d, found, nil
 }
@@ -48,7 +48,7 @@ func (s *Store) PutCredentialDisable(ctx context.Context, d CredentialDisable) e
 		return s.t.credentials.Put(tx, d.Provider, &row)
 	})
 	if err != nil {
-		return errtext.Errorf("statedb: put credential disable: %w", err)
+		return errtext.Errorf("could not store the credential-disable record: %w", err)
 	}
 	return nil
 }
@@ -63,7 +63,7 @@ func (s *Store) DeleteCredentialDisable(ctx context.Context, provider string) er
 		return err
 	})
 	if err != nil {
-		return errtext.Errorf("statedb: delete credential disable: %w", err)
+		return errtext.Errorf("could not delete the credential-disable record: %w", err)
 	}
 	return nil
 }

@@ -220,7 +220,7 @@ func (s *fakeStore) RootEvidence(ctx context.Context, src media.SourceID, root m
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return mediasource.RootEvidence{}, false, fmt.Errorf("statedb: root evidence: %w", err)
+		return mediasource.RootEvidence{}, false, fmt.Errorf("could not read the root's evidence: %w", err)
 	}
 	if s.err != nil {
 		return mediasource.RootEvidence{}, false, s.err
@@ -439,7 +439,7 @@ func TestJoinStoreErrorIsTheStores(t *testing.T) {
 	r := newRig()
 	r.sky.record(t, firefly)
 	q := dvdQuery(t, r.sky, "sonarr", firefly)
-	r.store.err = errors.New("statedb: root evidence: disk gone")
+	r.store.err = errors.New("could not read the root's evidence: disk gone")
 	_, _, err := r.join(t, q)
 	if !errors.Is(err, r.store.err) || errors.Is(err, mediasource.ErrOrderUnavailable) {
 		t.Fatalf("Join error %v, want the store's", err)
