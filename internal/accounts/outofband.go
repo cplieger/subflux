@@ -167,7 +167,7 @@ func (s *Service) SetupToken(ctx context.Context) (string, error) {
 	n, err := s.users.UserCount(ctx)
 	switch {
 	case err != nil:
-		return "", errtext.Errorf("%w: %w", access.ErrAuthBackend, err)
+		return "", errtext.Errorf("%w: %w", errAuthBackend, err)
 	case n > 0:
 		return "", account.ErrSetupComplete
 	}
@@ -189,7 +189,7 @@ func (s *Service) lookup(ctx context.Context, username string) (*access.User, er
 	u, ok, err := s.users.UserByUsername(ctx, canonical)
 	switch {
 	case err != nil:
-		return nil, errtext.Errorf("%w: %w", access.ErrAuthBackend, err)
+		return nil, errtext.Errorf("%w: %w", errAuthBackend, err)
 	case !ok:
 		return nil, account.ErrNotFound
 	}

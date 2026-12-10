@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -56,6 +57,19 @@ type WriteHealth struct {
 	Last               error
 	LastFailed, LastOK time.Time
 	Failures           uint64
+}
+
+// Alert is the store alert's text and whether it is raised: raised while
+// the latest failure is newer than the latest commit, naming the failure
+// count and the latest failure's line.
+func (w WriteHealth) Alert() (text string, raised bool) {
+	if !w.LastFailed.After(w.LastOK) {
+		return "", false
+	}
+	if w.Last == nil {
+		return "", true
+	}
+	return fmt.Sprintf("the state store could not write (%d failed writes since start): %s", w.Failures, errtext.Line(w.Last)), true
 }
 
 // WriteHealth reports the outcomes of every write since Open. A refusal, a

@@ -9,7 +9,7 @@ import (
 
 func (r authReader) attributions() ([]access.KeyAttribution, error) {
 	out := []access.KeyAttribution{}
-	err := r.a.attributions.Scan(r.r, bolttable.Range{}, func(id int64, row *attributionRow) (bool, error) {
+	err := r.a.attributions.scan(r.r, bolttable.Range{}, func(id int64, row *attributionRow) (bool, error) {
 		out = append(out, access.KeyAttribution{
 			At: row.At, Action: access.AttributionAction(row.Action), KeyLineage: row.KeyLineage, ID: id, UserID: row.UserID,
 		})
@@ -26,7 +26,7 @@ func (x *accountTx) CreateKeyAttribution(_ context.Context, a *access.KeyAttribu
 		return err
 	}
 	row := attributionRow{At: a.At, Action: string(a.Action), KeyLineage: a.KeyLineage, UserID: a.UserID}
-	if err := x.s.a.attributions.Put(x.tx, id, &row); err != nil {
+	if err := x.s.a.attributions.put(x.tx, id, &row); err != nil {
 		return err
 	}
 	set(x, &a.ID, id)

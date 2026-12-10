@@ -31,7 +31,7 @@ func Classify(err error) *mediasource.SourceError {
 	)
 	switch {
 	case errors.Is(err, arrapi.ErrCommandOutcomeUnknown):
-		return sourceError(mediasource.Unreachable, errtext.Errorf("%w: %w", mediasource.ErrRescanOutcomeUnknown, arrError{err}))
+		return sourceError(mediasource.Unreachable, errtext.Errorf("%w: %w", mediasource.ErrRescanOutcomeUnknown, arrError(err)))
 	case errors.As(err, &changed):
 		return sourceError(mediasource.Unreachable, err)
 	case errors.As(err, &unsupported) && unsupported.Reason == arrapi.ReasonNotAPI && damaged(unsupported.Err):
@@ -41,7 +41,7 @@ func Classify(err error) *mediasource.SourceError {
 	case errors.As(err, &unsupported):
 		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &refused):
-		return sourceError(mediasource.Protocol, redirectError{loop: refused.Reason == arrapi.RedirectTooMany, err: err})
+		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &tooLarge), errors.As(err, &undecoded):
 		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &status):
@@ -67,7 +67,7 @@ func damaged(err error) bool {
 }
 
 func sourceError(c mediasource.Cause, err error) *mediasource.SourceError {
-	return &mediasource.SourceError{Cause: c, Err: arrError{err}}
+	return &mediasource.SourceError{Cause: c, Err: arrError(err)}
 }
 
 // statusCause partitions every status code: 401 and 403 the credential,
@@ -85,22 +85,3 @@ func statusCause(code int) mediasource.Cause {
 	}
 	return mediasource.Protocol
 }
-
-// redirectError renders a refused redirect as the fix the user makes: the
-// hop cap as a loop, any other refusal as another address to set url to.
-type redirectError struct {
-	err  error
-	loop bool
-}
-
-func (e redirectError) Error() string { return e.Said().String() }
-
-// Said never names the address: the server or a proxy chose it.
-func (e redirectError) Said() errtext.Said {
-	if e.loop {
-		return errtext.Say("redirects too many times; check url for a redirect loop")
-	}
-	return errtext.Say("redirects to another address; set url to the address it redirects to")
-}
-
-func (e redirectError) Unwrap() error { return e.err }

@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 var accountsAt = time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
@@ -81,7 +82,7 @@ func TestConsumeExpiredTokenAnswersNotFound(t *testing.T) {
 			if found && !got.Hash.Equal(tok.Hash) {
 				t.Error("the consumed token's hash differs from the stored one")
 			}
-			if _, ok := getRow(t, s, s.a.tokens, tok.Hash.Reveal()); ok {
+			if _, ok := getRow(t, s, s.a.tokens.t, tok.Hash.Reveal()); ok {
 				t.Error("the token row is still stored after the consume")
 			}
 		})
@@ -156,16 +157,16 @@ func TestHashFieldsRoundTrip(t *testing.T) {
 		t.Errorf("OneTimeTokenByHash(an equal NewHash) = found %v, %v", ok, err)
 	}
 	t.Run("rows hold the Reveal text", func(t *testing.T) {
-		if row, _ := getRow(t, s, s.a.users, u.ID); row.PasswordHash != u.PasswordHash.Reveal() {
+		if row, _ := getRow(t, s, s.a.users.t, u.ID); row.PasswordHash != u.PasswordHash.Reveal() {
 			t.Errorf("user row hash %q", row.PasswordHash)
 		}
-		if row, _ := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "s1"}); row.TokenHash != "session-s1" {
+		if row, _ := getRow(t, s, s.a.sessions.t, access.SessionRef{UserID: u.ID, ID: "s1"}); row.TokenHash != "session-s1" {
 			t.Errorf("session row hash %q", row.TokenHash)
 		}
-		if row, _ := getRow(t, s, s.a.keys, key.ID); row.KeyHash != "key-hash-1" {
+		if row, _ := getRow(t, s, s.a.keys.t, key.ID); row.KeyHash != "key-hash-1" {
 			t.Errorf("key row hash %q", row.KeyHash)
 		}
-		if _, ok := getRow(t, s, s.a.tokens, "token-hash-1"); !ok {
+		if _, ok := getRow(t, s, s.a.tokens.t, "token-hash-1"); !ok {
 			t.Error("no token row under the Reveal text")
 		}
 	})
@@ -211,10 +212,10 @@ func TestCleanupReturnsDeletedRefs(t *testing.T) {
 	if !slices.Equal(deleted, expired) {
 		t.Errorf("refs across the calls and a reopen %v, want %v", deleted, expired)
 	}
-	if _, ok := getRow(t, s, s.a.sessions, live); !ok {
+	if _, ok := getRow(t, s, s.a.sessions.t, live); !ok {
 		t.Error("the live session was deleted")
 	}
-	if n := countRows(t, s, s.a.sessions, nil); n != 1 {
+	if n := countRows(t, s, s.a.sessions.t, nil); n != 1 {
 		t.Errorf("%d sessions left, want the live one", n)
 	}
 }
@@ -230,7 +231,7 @@ func TestCleanupHonoursSessionCaps(t *testing.T) {
 	if err != nil || !slices.Equal(refs, []access.SessionRef{{UserID: u.ID, ID: "capped"}}) {
 		t.Fatalf("CleanupExpiredSessions = %v, %v; want the capped session alone", refs, err)
 	}
-	if _, ok := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "uncapped"}); !ok {
+	if _, ok := getRow(t, s, s.a.sessions.t, access.SessionRef{UserID: u.ID, ID: "uncapped"}); !ok {
 		t.Error("the uncapped session was deleted")
 	}
 }
@@ -355,7 +356,7 @@ func TestKeyLineageAndAttribution(t *testing.T) {
 				t.Errorf("DeleteOneTimeTokensIssuedBy(%v) = %d, %v; want %d", tc.keys, n, err, tc.want)
 			}
 		}
-		if n := countRows(t, s, s.a.tokens, nil); n != 1 {
+		if n := countRows(t, s, s.a.tokens.t, nil); n != 1 {
 			t.Errorf("%d tokens left, want the one no key issued", n)
 		}
 	})
@@ -446,7 +447,7 @@ func TestCreateNeverOverwrites(t *testing.T) {
 	if err := a.CreateOneTimeToken(ctx, again); err == nil {
 		t.Error("a second token of the same hash was stored")
 	}
-	if row, _ := getRow(t, s, s.a.tokens, "dup"); row.Purpose != string(access.PurposeInvite) {
+	if row, _ := getRow(t, s, s.a.tokens.t, "dup"); row.Purpose != string(access.PurposeInvite) {
 		t.Errorf("token purpose %q after the refused create, want invite", row.Purpose)
 	}
 	mustCreateSession(t, a, testSession(u.ID, "s1", accountsAt))
@@ -455,7 +456,7 @@ func TestCreateNeverOverwrites(t *testing.T) {
 	if err := a.CreateSession(ctx, dup); err == nil {
 		t.Error("a second session of the same user and ID was stored")
 	}
-	if row, _ := getRow(t, s, s.a.sessions, access.SessionRef{UserID: u.ID, ID: "s1"}); row.Label != "" || row.TokenHash != "session-s1" {
+	if row, _ := getRow(t, s, s.a.sessions.t, access.SessionRef{UserID: u.ID, ID: "s1"}); row.Label != "" || row.TokenHash != "session-s1" {
 		t.Errorf("session row %+v after the refused create, want the first", row)
 	}
 }
@@ -470,7 +471,7 @@ func TestSessionIDUniqueAcrossUsers(t *testing.T) {
 	if err == nil || errors.Is(err, account.ErrNotFound) {
 		t.Fatalf("CreateSession of another user's session ID = %v, want a backend error", err)
 	}
-	if n := countRows(t, s, s.a.sessions, nil); n != 1 {
+	if n := countRows(t, s, s.a.sessions.t, nil); n != 1 {
 		t.Errorf("%d sessions, want 1", n)
 	}
 }
@@ -506,7 +507,7 @@ func TestUpdateAbsentIsNotFound(t *testing.T) {
 		if err := a.TouchAPIKey(ctx, 99, access.NewHash("none"), accountsAt); err != nil {
 			t.Error(err)
 		}
-		if n, m := countRows(t, s, s.a.activity, nil), countRows(t, s, s.a.keyUse, nil); n != 0 || m != 0 {
+		if n, m := countRows(t, s, s.a.activity.t, nil), countRows(t, s, s.a.keyUse.t, nil); n != 0 || m != 0 {
 			t.Errorf("%d activity and %d key use rows, want none", n, m)
 		}
 	})
@@ -576,7 +577,7 @@ func TestNoOrphanCompanionRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	companions := func() (activity, passkeyUse, keyUse int) {
-		return countRows(t, s, s.a.activity, nil), countRows(t, s, s.a.passkeyUse, nil), countRows(t, s, s.a.keyUse, nil)
+		return countRows(t, s, s.a.activity.t, nil), countRows(t, s, s.a.passkeyUse.t, nil), countRows(t, s, s.a.keyUse.t, nil)
 	}
 	if err := a.DeleteSession(ctx, access.SessionRef{UserID: u.ID, ID: "deleted"}); err != nil {
 		t.Fatal(err)
@@ -687,6 +688,42 @@ func TestCorruptTokenRowHidesHash(t *testing.T) {
 	}
 }
 
+func TestCorruptRowInUpdateInOwnWords(t *testing.T) {
+	path := tempPath(t)
+	s := mustOpen(t, path, productionConfig())
+	const hash = "MARKER-token-hash"
+	mustCreateToken(t, s.Accounts(), testToken(hash, access.PurposeSetup, accountsAt.Add(time.Hour)))
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	corruptStored(t, path, `"purpose":"setup"`, `"purpose":9setup"`)
+	s = mustOpen(t, path, productionConfig())
+	for name, read := range map[string]func(context.Context, account.Tx) error{
+		"a by-key read": func(ctx context.Context, tx account.Tx) error {
+			_, _, err := tx.OneTimeTokenByHash(ctx, access.NewHash(hash))
+			return err
+		},
+		"a list read": func(ctx context.Context, tx account.Tx) error {
+			_, err := tx.LiveOneTimeTokens(ctx, []access.TokenPurpose{access.PurposeSetup}, accountsAt)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var inside error
+			err := s.Accounts().Update(t.Context(), func(tx account.Tx) error {
+				inside = read(t.Context(), tx)
+				return inside
+			})
+			if !errors.Is(inside, ErrCorrupt) || !errors.Is(err, ErrCorrupt) {
+				t.Fatalf("errors %v inside and %v after Update, want both ErrCorrupt", inside, err)
+			}
+			if got, want := errtext.Line(inside), "a stored row does not decode"; got != want {
+				t.Errorf("Line inside the callback = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestDeleteSession1KeepsSession10Activity(t *testing.T) {
 	s, a := newAccounts(t)
 	u := mustCreateUser(t, a, "ada")
@@ -695,7 +732,7 @@ func TestDeleteSession1KeepsSession10Activity(t *testing.T) {
 	if err := a.DeleteSession(t.Context(), access.SessionRef{UserID: u.ID, ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
-	act, ok := getRow(t, s, s.a.activity, access.SessionRef{UserID: u.ID, ID: "10"})
+	act, ok := getRow(t, s, s.a.activity.t, access.SessionRef{UserID: u.ID, ID: "10"})
 	if !ok || !act.LastActivity.Equal(accountsAt.Add(time.Minute)) {
 		t.Errorf("session 10's activity after deleting session 1: %+v, found %v", act, ok)
 	}
@@ -709,7 +746,7 @@ func TestCreateRotateWritesActivity(t *testing.T) {
 	sess.LastIP = "192.0.2.1"
 	mustCreateSession(t, a, sess)
 	ref := access.SessionRef{UserID: u.ID, ID: "s1"}
-	if act, _ := getRow(t, s, s.a.activity, ref); !act.LastActivity.Equal(accountsAt) || act.LastIP != "192.0.2.1" {
+	if act, _ := getRow(t, s, s.a.activity.t, ref); !act.LastActivity.Equal(accountsAt) || act.LastIP != "192.0.2.1" {
 		t.Errorf("activity after CreateSession %+v", act)
 	}
 	next := *sess

@@ -26,7 +26,7 @@ func userOf(id int64, r *userRow) *access.User {
 }
 
 func (r authReader) user(id int64) (*access.User, bool, error) {
-	row, ok, err := r.a.users.Get(r.r, id)
+	row, ok, err := r.a.users.get(r.r, id)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -34,8 +34,8 @@ func (r authReader) user(id int64) (*access.User, bool, error) {
 }
 
 // userBy reads the user a unique users index entry names.
-func (r authReader) userBy(ix *bolttable.Index[int64, userRow], key []byte) (*access.User, bool, error) {
-	id, _, ok, err := ix.Lookup(r.r, key)
+func (r authReader) userBy(ix authIndex[int64, userRow], key []byte) (*access.User, bool, error) {
+	id, ok, err := ix.lookup(r.r, key)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -62,7 +62,7 @@ func (r authReader) userByHandle(handle []byte) (*access.User, bool, error) {
 
 func (r authReader) users() ([]access.User, error) {
 	out := []access.User{}
-	err := r.a.users.Scan(r.r, bolttable.Range{}, func(id int64, row *userRow) (bool, error) {
+	err := r.a.users.scan(r.r, bolttable.Range{}, func(id int64, row *userRow) (bool, error) {
 		out = append(out, *userOf(id, row))
 		return true, nil
 	})
@@ -77,7 +77,7 @@ func (r authReader) usersWaiting(limit int) ([]access.User, error) {
 		return nil, errListLimit
 	}
 	out := []access.User{}
-	err := r.a.waiting.Scan(r.r, bolttable.Range{}, func(_ []byte, id int64, _ []byte) (bool, error) {
+	err := r.a.waiting.scan(r.r, bolttable.Range{}, func(_ []byte, id int64, _ []byte) (bool, error) {
 		u, ok, err := r.user(id)
 		if err != nil {
 			return false, err
@@ -91,7 +91,7 @@ func (r authReader) usersWaiting(limit int) ([]access.User, error) {
 }
 
 func (r authReader) userCount() (int, error) {
-	n, err := r.a.userCount.Value(r.r)
+	n, err := r.a.userCount.value(r.r)
 	return int(n), err
 }
 
@@ -102,7 +102,7 @@ func (x *accountTx) CreateUser(_ context.Context, user *access.User) error {
 		return err
 	}
 	row := userRowOf(user)
-	if err := x.s.a.users.Put(x.tx, id, &row); err != nil {
+	if err := x.s.a.users.put(x.tx, id, &row); err != nil {
 		return conflictErr(err)
 	}
 	set(x, &user.ID, id)
@@ -141,7 +141,7 @@ func (x *accountTx) UserByWebAuthnHandle(_ context.Context, handle []byte) (*acc
 func (x *accountTx) ListUsers(context.Context) ([]access.User, error) { return x.read().users() }
 
 func (x *accountTx) UpdateUser(_ context.Context, user *access.User) error {
-	_, ok, err := x.s.a.users.Get(x.tx.Read(), user.ID)
+	_, ok, err := x.s.a.users.get(x.tx.Read(), user.ID)
 	if err != nil {
 		return err
 	}
@@ -149,14 +149,14 @@ func (x *accountTx) UpdateUser(_ context.Context, user *access.User) error {
 		return account.ErrNotFound
 	}
 	row := userRowOf(user)
-	return conflictErr(x.s.a.users.Put(x.tx, user.ID, &row))
+	return conflictErr(x.s.a.users.put(x.tx, user.ID, &row))
 }
 
 // DeleteUser deletes the user; the cascades take its sessions, passkeys,
 // keys, key attributions, TOTP record, recovery code and temporary password
 // with it.
 func (x *accountTx) DeleteUser(_ context.Context, id int64) error {
-	ok, err := x.s.a.users.Delete(x.tx, id)
+	ok, err := x.s.a.users.delete(x.tx, id)
 	if err != nil {
 		return err
 	}

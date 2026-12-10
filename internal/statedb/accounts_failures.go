@@ -13,7 +13,7 @@ func failureOf(ref account.FailureRef, r *failureRow) account.FailureCount {
 }
 
 func (r authReader) failure(ref account.FailureRef) (account.FailureCount, bool, error) {
-	row, ok, err := r.a.failures.Get(r.r, ref)
+	row, ok, err := r.a.failures.get(r.r, ref)
 	if err != nil || !ok {
 		return account.FailureCount{}, false, err
 	}
@@ -24,7 +24,7 @@ func (r authReader) failure(ref account.FailureRef) (account.FailureCount, bool,
 // unreported index.
 func (r authReader) unreported() ([]account.FailureCount, error) {
 	out := []account.FailureCount{}
-	err := r.a.unreported.Scan(r.r, bolttable.Range{}, func(_ []byte, ref account.FailureRef, _ []byte) (bool, error) {
+	err := r.a.unreported.scan(r.r, bolttable.Range{}, func(_ []byte, ref account.FailureRef, _ []byte) (bool, error) {
 		f, ok, err := r.failure(ref)
 		if ok {
 			out = append(out, f)
@@ -41,7 +41,7 @@ func (x *accountTx) AuthFailure(_ context.Context, ref account.FailureRef) (acco
 // PutAuthFailure upserts f's record.
 func (x *accountTx) PutAuthFailure(_ context.Context, f account.FailureCount) error { //nolint:gocritic // hugeParam: account.FailureStore's signature
 	row := failureRow{LockedAt: f.LockedAt, Count: f.Count, Locked: f.Locked, Unreported: f.Unreported}
-	return x.s.a.failures.Put(x.tx, f.FailureRef, &row)
+	return x.s.a.failures.put(x.tx, f.FailureRef, &row)
 }
 
 func (x *accountTx) UnreportedLocks(context.Context) ([]account.FailureCount, error) {
@@ -50,7 +50,7 @@ func (x *accountTx) UnreportedLocks(context.Context) ([]account.FailureCount, er
 
 // DeleteAuthFailure deletes ref's one record, skipping an absent one.
 func (x *accountTx) DeleteAuthFailure(_ context.Context, ref account.FailureRef) error {
-	_, err := x.s.a.failures.Delete(x.tx, ref)
+	_, err := x.s.a.failures.delete(x.tx, ref)
 	return err
 }
 
@@ -59,7 +59,7 @@ func (x *accountTx) DeleteAuthFailure(_ context.Context, ref account.FailureRef)
 func (x *accountTx) DeleteAuthFailures(_ context.Context, name string, methods []access.Method) error {
 	for _, m := range methods {
 		for _, trusted := range []bool{false, true} {
-			if _, err := x.s.a.failures.Delete(x.tx, account.FailureRef{Name: name, Method: m, Trusted: trusted}); err != nil {
+			if _, err := x.s.a.failures.delete(x.tx, account.FailureRef{Name: name, Method: m, Trusted: trusted}); err != nil {
 				return err
 			}
 		}
@@ -75,7 +75,7 @@ func (x *accountTx) PruneAuthFailures(_ context.Context, keep []string) (int64, 
 		kept[name] = true
 	}
 	var drop []account.FailureRef
-	if err := x.s.a.failures.Scan(x.tx.Read(), bolttable.Range{}, func(ref account.FailureRef, _ *failureRow) (bool, error) {
+	if err := x.s.a.failures.scan(x.tx.Read(), bolttable.Range{}, func(ref account.FailureRef, _ *failureRow) (bool, error) {
 		if !kept[ref.Name] {
 			drop = append(drop, ref)
 		}
@@ -84,7 +84,7 @@ func (x *accountTx) PruneAuthFailures(_ context.Context, keep []string) (int64, 
 		return 0, err
 	}
 	for _, ref := range drop {
-		if _, err := x.s.a.failures.Delete(x.tx, ref); err != nil {
+		if _, err := x.s.a.failures.delete(x.tx, ref); err != nil {
 			return 0, err
 		}
 	}

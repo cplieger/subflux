@@ -224,7 +224,7 @@ func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	err := s.account.MigrateSSO(ctx, account.SSOForLinked)
 	s.grant.Store(nil)
 	if err != nil {
-		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", errtext.Line(accessError{err}))
+		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", errtext.Line(accessError(err)))
 		return nil
 	}
 	s.migrated.Store(true)

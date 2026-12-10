@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -183,9 +184,8 @@ var (
 
 // refusal is how an error is answered, logged at level; any other error is
 // logged and answered as internal. match reports whether it matches and the
-// message it answers: the matched sentinel's or typed error's own text,
-// which subflux or access builds from constants and closed reasons, never
-// the text of err's chain.
+// message it answers: fixed words for an access refusal, since access's
+// text is not subflux's, and subflux's own words for its own.
 type refusal struct {
 	match  func(error) (string, bool)
 	code   string
@@ -193,18 +193,74 @@ type refusal struct {
 	level  slog.Level
 }
 
-func sentinel(target error) func(error) (string, bool) {
-	return func(err error) (string, bool) { return target.Error(), errors.Is(err, target) }
+// refused answers words for an error matching target.
+func refused(target error, words string) func(error) (string, bool) {
+	return func(err error) (string, bool) { return words, errors.Is(err, target) }
 }
 
-func typed[E error]() func(error) (string, bool) {
-	return func(err error) (string, bool) {
-		e, ok := errors.AsType[E](err)
-		if !ok {
-			return "", false
-		}
-		return e.Error(), true
+// own answers the line of subflux's own sentinel target.
+func own(target error) func(error) (string, bool) {
+	return refused(target, errtext.Line(target))
+}
+
+func usernameRefused(err error) (string, bool) {
+	e, ok := errors.AsType[*account.UsernameError](err)
+	if !ok {
+		return "", false
 	}
+	return "the username " + textReason(e.Reason, "is refused"), true
+}
+
+func passwordRefused(err error) (string, bool) {
+	e, ok := errors.AsType[*access.PasswordError](err)
+	if !ok {
+		return "", false
+	}
+	switch e.Reason {
+	case access.PasswordTooShort:
+		return fmt.Sprintf("the password must be at least %d characters", e.Min), true
+	case access.PasswordTooLong:
+		return fmt.Sprintf("the password must be at most %d characters", e.Max), true
+	case access.PasswordContainsUsername:
+		return "the password contains the username", true
+	case access.PasswordContainsForbiddenWord:
+		return "the password contains a forbidden word", true
+	case access.PasswordCommon:
+		return "the password is too common", true
+	case access.PasswordBreached:
+		return "the password appears in a known breach", true
+	case access.PasswordIsTemporary:
+		return "the password is the temporary password", true
+	}
+	return "the password is refused", true
+}
+
+func textRefused(err error) (string, bool) {
+	e, ok := errors.AsType[*account.TextError](err)
+	if !ok {
+		return "", false
+	}
+	switch e.Field {
+	case account.TextFieldLabel:
+		return "the label " + textReason(e.Reason, "is refused"), true
+	case account.TextFieldDisplayName:
+		return "the display name " + textReason(e.Reason, "is refused"), true
+	}
+	return "a text is refused", true
+}
+
+// textReason is account's text refusal reason r in words, otherwise when r
+// is none of account's reasons.
+func textReason(r, otherwise string) string {
+	switch r {
+	case account.ReasonEmpty:
+		return "is empty"
+	case account.ReasonDisallowedCharacter:
+		return "holds a disallowed character"
+	case account.ReasonTooLong:
+		return "is too long"
+	}
+	return otherwise
 }
 
 // inspected answers an inspectError's line.
@@ -219,25 +275,25 @@ func inspected(err error) (string, bool) {
 const codeUsernameInvalid = "username_invalid"
 
 var refusals = []refusal{
-	{sentinel(errTooLarge), "body_too_large", http.StatusRequestEntityTooLarge, slog.LevelInfo},
-	{sentinel(errMalformed), "bad_request", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(errRepairNeedsVerify), "bad_request", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(account.ErrNotFound), "not_found", http.StatusNotFound, slog.LevelInfo},
-	{sentinel(access.ErrUsernameEmpty), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(access.ErrUsernameInvalid), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
-	{typed[*account.UsernameError](), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(account.ErrUsernameTaken), "username_taken", http.StatusConflict, slog.LevelInfo},
-	{typed[*access.PasswordError](), "password_rejected", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(access.ErrBreachCheckUnavailable), "breach_check_unavailable", http.StatusServiceUnavailable, slog.LevelInfo},
-	{sentinel(accounts.ErrUnknownRole), "role_invalid", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(account.ErrUnknownScope), "unknown_scope", http.StatusBadRequest, slog.LevelInfo},
-	{typed[*account.TextError](), "label_invalid", http.StatusBadRequest, slog.LevelInfo},
-	{sentinel(account.ErrKeyLabelTaken), "label_taken", http.StatusConflict, slog.LevelInfo},
-	{sentinel(account.ErrSetupComplete), "setup_complete", http.StatusConflict, slog.LevelInfo},
-	{sentinel(account.ErrSSOLinked), "sso_linked", http.StatusForbidden, slog.LevelInfo},
-	{sentinel(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{sentinel(account.ErrPolicyRefused), "forbidden", http.StatusForbidden, slog.LevelInfo},
+	{own(errTooLarge), "body_too_large", http.StatusRequestEntityTooLarge, slog.LevelInfo},
+	{own(errMalformed), "bad_request", http.StatusBadRequest, slog.LevelInfo},
+	{own(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
+	{own(errRepairNeedsVerify), "bad_request", http.StatusBadRequest, slog.LevelInfo},
+	{refused(account.ErrNotFound, "the user does not exist"), "not_found", http.StatusNotFound, slog.LevelInfo},
+	{refused(access.ErrUsernameEmpty, "the username is empty"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
+	{refused(access.ErrUsernameInvalid, "the username holds a disallowed character"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
+	{usernameRefused, codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
+	{refused(account.ErrUsernameTaken, "the username is taken"), "username_taken", http.StatusConflict, slog.LevelInfo},
+	{passwordRefused, "password_rejected", http.StatusBadRequest, slog.LevelInfo},
+	{refused(access.ErrBreachCheckUnavailable, "the breached-password check is unavailable"), "breach_check_unavailable", http.StatusServiceUnavailable, slog.LevelInfo},
+	{own(accounts.ErrUnknownRole), "role_invalid", http.StatusBadRequest, slog.LevelInfo},
+	{refused(account.ErrUnknownScope, "a key scope is unknown"), "unknown_scope", http.StatusBadRequest, slog.LevelInfo},
+	{textRefused, "label_invalid", http.StatusBadRequest, slog.LevelInfo},
+	{refused(account.ErrKeyLabelTaken, "a key with this label already exists"), "label_taken", http.StatusConflict, slog.LevelInfo},
+	{refused(account.ErrSetupComplete, "setup is already complete"), "setup_complete", http.StatusConflict, slog.LevelInfo},
+	{refused(account.ErrSSOLinked, "the user signs in only by single sign-on"), "sso_linked", http.StatusForbidden, slog.LevelInfo},
+	{own(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{refused(account.ErrPolicyRefused, "the account policy refuses it"), "forbidden", http.StatusForbidden, slog.LevelInfo},
 	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
 

@@ -50,7 +50,7 @@ func (x *accountTx) AppendLog(_ context.Context, e *account.LogEntry) error {
 		return err
 	}
 	row := logRowOf(e)
-	if err := x.s.a.log.Put(x.tx, seq, &row); err != nil {
+	if err := x.s.a.log.put(x.tx, seq, &row); err != nil {
 		return err
 	}
 	set(x, &e.Event.Seq, seq)
@@ -60,11 +60,11 @@ func (x *accountTx) AppendLog(_ context.Context, e *account.LogEntry) error {
 // ensureLogClass creates class's log_classes row, Evicted 0, when absent,
 // so LogStats lists every class that has ever held an entry.
 func (x *accountTx) ensureLogClass(class account.LogClass) error {
-	_, found, err := x.s.a.logClasses.Get(x.tx.Read(), class)
+	_, found, err := x.s.a.logClasses.get(x.tx.Read(), class)
 	if err != nil || found {
 		return err
 	}
-	return x.s.a.logClasses.Put(x.tx, class, &logClassRow{})
+	return x.s.a.logClasses.put(x.tx, class, &logClassRow{})
 }
 
 func (r authReader) log(lr account.LogRange) ([]account.LogEntry, error) {
@@ -79,7 +79,7 @@ func (r authReader) log(lr account.LogRange) ([]account.LogEntry, error) {
 	if lr.BeforeSeq != 0 {
 		rg.To = logSeqKeys.AppendKey(nil, lr.BeforeSeq)
 	}
-	err := r.a.log.Scan(r.r, rg, func(seq uint64, row *logRow) (bool, error) {
+	err := r.a.log.scan(r.r, rg, func(seq uint64, row *logRow) (bool, error) {
 		out = append(out, logEntryOf(seq, row))
 		return len(out) < lr.Limit, nil
 	})
@@ -89,7 +89,7 @@ func (r authReader) log(lr account.LogRange) ([]account.LogEntry, error) {
 func (r authReader) logStats() ([]account.LogClassStats, error) {
 	out := []account.LogClassStats{}
 	for _, class := range account.LogClasses() {
-		row, found, err := r.a.logClasses.Get(r.r, class)
+		row, found, err := r.a.logClasses.get(r.r, class)
 		if err != nil {
 			return nil, err
 		}
@@ -107,14 +107,14 @@ func (r authReader) logStats() ([]account.LogClassStats, error) {
 
 func (r authReader) logCount(class account.LogClass) (int64, error) {
 	logRead(logReadCounter)
-	return r.a.logCounts[class].Value(r.r)
+	return r.a.logCounts[class].value(r.r)
 }
 
 // classSeqs returns the Seqs of class's entries, lowest first, for which
 // keep holds of the entry's projected At, at most limit of them.
 func (r authReader) classSeqs(class account.LogClass, limit int, keep func(at []byte) bool) ([]uint64, error) {
 	var seqs []uint64
-	err := r.a.logByClass.Scan(r.r, bolttable.Range{Prefix: logClassKeys.AppendKey(nil, class)}, func(_ []byte, seq uint64, at []byte) (bool, error) {
+	err := r.a.logByClass.scan(r.r, bolttable.Range{Prefix: logClassKeys.AppendKey(nil, class)}, func(_ []byte, seq uint64, at []byte) (bool, error) {
 		logRead(logReadIndexKey)
 		if keep(at) {
 			seqs = append(seqs, seq)
@@ -162,17 +162,17 @@ func (x *accountTx) PruneLog(_ context.Context, p account.LogPrune) (int, error)
 		return 0, err
 	}
 	for _, seq := range seqs {
-		if _, err := x.s.a.log.Delete(x.tx, seq); err != nil {
+		if _, err := x.s.a.log.delete(x.tx, seq); err != nil {
 			return 0, err
 		}
 	}
 	if p.Keep > 0 && len(seqs) > 0 {
-		row, _, err := x.s.a.logClasses.Get(x.tx.Read(), p.Class)
+		row, _, err := x.s.a.logClasses.get(x.tx.Read(), p.Class)
 		if err != nil {
 			return 0, err
 		}
 		row.Evicted += uint64(len(seqs))
-		if err := x.s.a.logClasses.Put(x.tx, p.Class, &row); err != nil {
+		if err := x.s.a.logClasses.put(x.tx, p.Class, &row); err != nil {
 			return 0, err
 		}
 	}

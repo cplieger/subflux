@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -22,11 +23,15 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 	t.Run("a write", func(t *testing.T) {
 		s := faultyStore(t, syscall.ENOSPC)
 		err := s.write(markFailing(t.Context()), "put cursor", s.db.update, putCursor(s, "a"))
-		if got, want := errtext.Line(err), "the store write did not commit; no space left on device"; got != want {
+		if got, want := errtext.Line(err), "the store write did not commit: no space left on device"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 		if got, want := errtext.Line(fmt.Errorf("MARKER: %w", err)), "the store write did not commit: no space left on device"; got != want {
 			t.Errorf("Line of a caller's wrap = %q, want %q", got, want)
+		}
+		text, raised := s.WriteHealth().Alert()
+		if want := "the state store could not write (1 failed writes since start): the store write did not commit: no space left on device"; !raised || text != want {
+			t.Errorf("Alert = %q, %v; want %q raised", text, raised, want)
 		}
 	})
 	t.Run("a corrupt row", func(t *testing.T) {
@@ -44,7 +49,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := s.CredentialDisable(t.Context(), "MARKER")
-		if got, want := errtext.Line(err), "statedb: credential disable: the store is closed; *errors.errorString"; got != want {
+		if got, want := errtext.Line(err), "statedb: credential disable: the store is closed"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 	})
@@ -52,8 +57,8 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 		_, a := newAccounts(t)
 		mustCreateUser(t, a, "ada")
 		err := a.CreateUser(t.Context(), &access.User{Username: "ada"})
-		if got := errtext.Line(err); !strings.HasSuffix(got, ": a unique index conflict") {
-			t.Errorf("Line = %q, want it to end in the conflict's words", got)
+		if got, want := errtext.Line(err), "the username is taken: a unique index conflict"; got != want || !errors.Is(err, account.ErrUsernameTaken) {
+			t.Errorf("Line = %q, want %q matching ErrUsernameTaken", got, want)
 		}
 	})
 	t.Run("a placement check", func(t *testing.T) {
@@ -117,6 +122,9 @@ func TestNoBareStoreSentinelOperand(t *testing.T) {
 			for _, arg := range call.Args {
 				if id, ok := arg.(*ast.Ident); ok && (id.Name == "ErrCorrupt" || id.Name == "ErrCommit") || isSelector(arg, "bolttable", "") {
 					t.Errorf("%s: a bare store sentinel is an errtext.Errorf operand", fset.Position(arg.Pos()))
+				}
+				if isSelector(arg, "account", "") || isSelector(arg, "access", "") {
+					t.Errorf("%s: a bare access sentinel is an errtext.Errorf operand", fset.Position(arg.Pos()))
 				}
 			}
 			return true

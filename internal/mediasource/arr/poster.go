@@ -99,10 +99,14 @@ func (p *Poster) Fetch(ctx context.Context, rawURL, apiKey string) (body io.Read
 func arrLegError(err error, apiKey string) *mediasource.SourceError {
 	redacted := httpclient.RedactTransportError(err, "poster", httpclient.Secret(apiKey))
 	if refused, ok := errors.AsType[*httpclient.RedirectRefusedError](err); ok && refused.Reason == httpclient.RedirectTooMany {
-		return sourceError(mediasource.Protocol, redirectError{loop: true, err: redacted})
+		return sourceError(mediasource.Protocol, errtext.Wrap(redacted, posterLoopWords))
 	}
 	return Classify(redacted)
 }
+
+// posterLoopWords names the loop whatever redacted holds: a redacted
+// message keeps no chain to read the refusal from.
+func posterLoopWords(error) (errtext.Said, bool) { return redirectWords(true), true }
 
 // refetchPublic refetches a credentialed leg's cross-origin redirect through the
 // public leg, with no header, counting hops already followed and refusing any

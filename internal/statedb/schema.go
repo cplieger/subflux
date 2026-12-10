@@ -387,41 +387,41 @@ func ownedWeight(_ status.JobID, v *jobRow) int64 {
 // authTables is namespace auth (design sections 4 and 9): tables 0x20 to
 // 0x2B, the account store v7's account.Store runs on.
 type authTables struct {
-	users          *bolttable.Table[int64, userRow]
-	sessions       *bolttable.Table[access.SessionRef, sessionRow]
-	activity       *bolttable.Table[access.SessionRef, activityRow]
-	passkeys       *bolttable.Table[access.PasskeyRef, passkeyRow]
-	passkeyUse     *bolttable.Table[access.PasskeyRef, passkeyUseRow]
-	keys           *bolttable.Table[int64, keyRow]
-	keyUse         *bolttable.Table[int64, keyUseRow]
-	tokens         *bolttable.Table[string, tokenRow]
-	failures       *bolttable.Table[account.FailureRef, failureRow]
-	secrets        *bolttable.Table[constKey, secretsRow]
-	attributions   *bolttable.Table[int64, attributionRow]
-	methodState    *bolttable.Table[constKey, methodStateRow]
-	totp           *bolttable.Table[int64, totpRow]
-	recoveryCodes  *bolttable.Table[int64, recoveryCodeRow]
-	temporary      *bolttable.Table[int64, temporaryPasswordRow]
-	ssoMode        *bolttable.Table[constKey, ssoModeRow]
-	byUsername     *bolttable.Index[int64, userRow]
-	byOIDC         *bolttable.Index[int64, userRow]
-	byHandle       *bolttable.Index[int64, userRow]
-	waiting        *bolttable.Index[int64, userRow]
-	userCount      *bolttable.Counter[int64, userRow]
-	sessionByHash  *bolttable.Index[access.SessionRef, sessionRow]
-	sessionByID    *bolttable.Index[access.SessionRef, sessionRow]
-	byCredential   *bolttable.Index[access.PasskeyRef, passkeyRow]
-	keyByHash      *bolttable.Index[int64, keyRow]
-	keysByUser     *bolttable.Index[int64, keyRow]
-	tokensByPurp   *bolttable.Index[string, tokenRow]
-	tokensByExpiry *bolttable.Index[string, tokenRow]
-	tokensByIssuer *bolttable.Index[string, tokenRow]
-	unreported     *bolttable.Index[account.FailureRef, failureRow]
-	attrsByUser    *bolttable.Index[int64, attributionRow]
-	log            *bolttable.Table[uint64, logRow]
-	logClasses     *bolttable.Table[account.LogClass, logClassRow]
-	logByClass     *bolttable.Index[uint64, logRow]
-	logCounts      map[account.LogClass]*bolttable.Counter[uint64, logRow]
+	users          authTable[int64, userRow]
+	sessions       authTable[access.SessionRef, sessionRow]
+	activity       authTable[access.SessionRef, activityRow]
+	passkeys       authTable[access.PasskeyRef, passkeyRow]
+	passkeyUse     authTable[access.PasskeyRef, passkeyUseRow]
+	keys           authTable[int64, keyRow]
+	keyUse         authTable[int64, keyUseRow]
+	tokens         authTable[string, tokenRow]
+	failures       authTable[account.FailureRef, failureRow]
+	secrets        authTable[constKey, secretsRow]
+	attributions   authTable[int64, attributionRow]
+	methodState    authTable[constKey, methodStateRow]
+	totp           authTable[int64, totpRow]
+	recoveryCodes  authTable[int64, recoveryCodeRow]
+	temporary      authTable[int64, temporaryPasswordRow]
+	ssoMode        authTable[constKey, ssoModeRow]
+	byUsername     authIndex[int64, userRow]
+	byOIDC         authIndex[int64, userRow]
+	byHandle       authIndex[int64, userRow]
+	waiting        authIndex[int64, userRow]
+	userCount      authCounter[int64, userRow]
+	sessionByHash  authIndex[access.SessionRef, sessionRow]
+	sessionByID    authIndex[access.SessionRef, sessionRow]
+	byCredential   authIndex[access.PasskeyRef, passkeyRow]
+	keyByHash      authIndex[int64, keyRow]
+	keysByUser     authIndex[int64, keyRow]
+	tokensByPurp   authIndex[string, tokenRow]
+	tokensByExpiry authIndex[string, tokenRow]
+	tokensByIssuer authIndex[string, tokenRow]
+	unreported     authIndex[account.FailureRef, failureRow]
+	attrsByUser    authIndex[int64, attributionRow]
+	log            authTable[uint64, logRow]
+	logClasses     authTable[account.LogClass, logClassRow]
+	logByClass     authIndex[uint64, logRow]
+	logCounts      map[account.LogClass]authCounter[uint64, logRow]
 }
 
 // The auth table prefixes.
@@ -483,71 +483,81 @@ func defineAuthIn(ns *bolttable.Namespace) (*authTables, error) {
 	silent := bolttable.TableOptions{Silent: true}
 	live := bolttable.TableOptions{}
 	a := &authTables{
-		users:         define(&d, ns, pUsers, "users", idKeys, userCodec, live),
-		sessions:      define(&d, ns, pSessions, "sessions", sessionKeys, sessionCodec, live),
-		activity:      define(&d, ns, pActivity, "session_activity", sessionKeys, activityCodec, silent),
-		passkeys:      define(&d, ns, pPasskeys, "passkeys", passkeyKeys, passkeyCodec, live),
-		passkeyUse:    define(&d, ns, pPasskeyUse, "passkey_use", passkeyKeys, passkeyUseCodec, silent),
-		keys:          define(&d, ns, pKeys, "keys", idKeys, apiKeyCodec, live),
-		keyUse:        define(&d, ns, pKeyUse, "key_use", idKeys, keyUseCodec, silent),
-		tokens:        define(&d, ns, pTokens, "tokens", textKeys, tokenCodec, silent),
-		failures:      define(&d, ns, pFailures, "failures", failureKeys, failureCodec, silent),
-		secrets:       define(&d, ns, pSecrets, "secrets", constKeys, secretsCodec, silent),
-		attributions:  define(&d, ns, pAttributions, "key_attributions", idKeys, attributionCodec, live),
-		methodState:   define(&d, ns, pMethodState, "auth_method_state", constKeys, methodStateCodec, silent),
-		log:           define(&d, ns, pLog, "security_log", logSeqKeys, logCodec, silent),
-		logClasses:    define(&d, ns, pLogClasses, "log_classes", logClassKeys, logClassCodec, silent),
-		totp:          define(&d, ns, pTOTP, "totp", idKeys, totpCodec, live),
-		recoveryCodes: define(&d, ns, pRecovery, "recovery_codes", idKeys, recoveryCodec, live),
-		temporary:     define(&d, ns, pTemporary, "temporary_passwords", idKeys, temporaryCodec, live),
-		ssoMode:       define(&d, ns, pSSOMode, "sso_mode", constKeys, ssoModeCodec, live),
+		users:         authDefine(&d, ns, pUsers, "users", idKeys, userCodec, live),
+		sessions:      authDefine(&d, ns, pSessions, "sessions", sessionKeys, sessionCodec, live),
+		activity:      authDefine(&d, ns, pActivity, "session_activity", sessionKeys, activityCodec, silent),
+		passkeys:      authDefine(&d, ns, pPasskeys, "passkeys", passkeyKeys, passkeyCodec, live),
+		passkeyUse:    authDefine(&d, ns, pPasskeyUse, "passkey_use", passkeyKeys, passkeyUseCodec, silent),
+		keys:          authDefine(&d, ns, pKeys, "keys", idKeys, apiKeyCodec, live),
+		keyUse:        authDefine(&d, ns, pKeyUse, "key_use", idKeys, keyUseCodec, silent),
+		tokens:        authDefine(&d, ns, pTokens, "tokens", textKeys, tokenCodec, silent),
+		failures:      authDefine(&d, ns, pFailures, "failures", failureKeys, failureCodec, silent),
+		secrets:       authDefine(&d, ns, pSecrets, "secrets", constKeys, secretsCodec, silent),
+		attributions:  authDefine(&d, ns, pAttributions, "key_attributions", idKeys, attributionCodec, live),
+		methodState:   authDefine(&d, ns, pMethodState, "auth_method_state", constKeys, methodStateCodec, silent),
+		log:           authDefine(&d, ns, pLog, "security_log", logSeqKeys, logCodec, silent),
+		logClasses:    authDefine(&d, ns, pLogClasses, "log_classes", logClassKeys, logClassCodec, silent),
+		totp:          authDefine(&d, ns, pTOTP, "totp", idKeys, totpCodec, live),
+		recoveryCodes: authDefine(&d, ns, pRecovery, "recovery_codes", idKeys, recoveryCodec, live),
+		temporary:     authDefine(&d, ns, pTemporary, "temporary_passwords", idKeys, temporaryCodec, live),
+		ssoMode:       authDefine(&d, ns, pSSOMode, "sso_mode", constKeys, ssoModeCodec, live),
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
-	a.byUsername = index(&d, a.users, ixUsername, unique, usernameEntries)
-	a.byOIDC = index(&d, a.users, ixOIDC, unique, oidcEntries)
-	a.byHandle = index(&d, a.users, "handle", unique, handleEntries)
-	a.waiting = index(&d, a.users, "waiting", plain, waitingEntries)
-	a.sessionByHash = index(&d, a.sessions, "session_hash", unique, sessionHashEntries)
-	a.sessionByID = index(&d, a.sessions, "session_id", unique, sessionIDEntries)
-	a.byCredential = index(&d, a.passkeys, ixCredential, unique, credentialEntries)
-	a.keyByHash = index(&d, a.keys, "key_hash", bolttable.IndexOptions{Version: 2, Unique: true}, keyHashEntries)
-	a.keysByUser = index(&d, a.keys, "key_user", plain, keyUserEntries)
-	a.tokensByPurp = index(&d, a.tokens, "token_purpose", plain, tokenPurposeEntries)
-	a.tokensByExpiry = index(&d, a.tokens, "token_expires", plain, tokenExpiryEntries)
-	a.tokensByIssuer = index(&d, a.tokens, "token_issued_by", plain, tokenIssuerEntries)
-	a.unreported = index(&d, a.failures, "unreported", plain, unreportedEntries)
-	a.attrsByUser = index(&d, a.attributions, "attribution_user", plain, attributionUserEntries)
-	a.logByClass = index(&d, a.log, "class", plain, logClassEntries)
+	a.byUsername = authIndexOf(&d, a.users, ixUsername, unique, usernameEntries)
+	a.byOIDC = authIndexOf(&d, a.users, ixOIDC, unique, oidcEntries)
+	a.byHandle = authIndexOf(&d, a.users, "handle", unique, handleEntries)
+	a.waiting = authIndexOf(&d, a.users, "waiting", plain, waitingEntries)
+	a.sessionByHash = authIndexOf(&d, a.sessions, "session_hash", unique, sessionHashEntries)
+	a.sessionByID = authIndexOf(&d, a.sessions, "session_id", unique, sessionIDEntries)
+	a.byCredential = authIndexOf(&d, a.passkeys, ixCredential, unique, credentialEntries)
+	a.keyByHash = authIndexOf(&d, a.keys, "key_hash", bolttable.IndexOptions{Version: 2, Unique: true}, keyHashEntries)
+	a.keysByUser = authIndexOf(&d, a.keys, "key_user", plain, keyUserEntries)
+	a.tokensByPurp = authIndexOf(&d, a.tokens, "token_purpose", plain, tokenPurposeEntries)
+	a.tokensByExpiry = authIndexOf(&d, a.tokens, "token_expires", plain, tokenExpiryEntries)
+	a.tokensByIssuer = authIndexOf(&d, a.tokens, "token_issued_by", plain, tokenIssuerEntries)
+	a.unreported = authIndexOf(&d, a.failures, "unreported", plain, unreportedEntries)
+	a.attrsByUser = authIndexOf(&d, a.attributions, "attribution_user", plain, attributionUserEntries)
+	a.logByClass = authIndexOf(&d, a.log, "class", plain, logClassEntries)
 	if d.err == nil {
-		a.userCount, d.err = bolttable.DefineCounter(a.users, "user_count", 1, func(int64, *userRow) int64 { return 1 })
+		a.userCount.c, d.err = bolttable.DefineCounter(a.users.t, "user_count", 1, func(int64, *userRow) int64 { return 1 })
 	}
-	a.logCounts = make(map[account.LogClass]*bolttable.Counter[uint64, logRow], len(account.LogClasses()))
+	a.logCounts = make(map[account.LogClass]authCounter[uint64, logRow], len(account.LogClasses()))
 	for _, class := range account.LogClasses() {
 		if d.err == nil {
-			a.logCounts[class], d.err = bolttable.DefineCounter(a.log, "log_"+string(class), 1, func(_ uint64, v *logRow) int64 {
+			var c authCounter[uint64, logRow]
+			c.c, d.err = bolttable.DefineCounter(a.log.t, "log_"+string(class), 1, func(_ uint64, v *logRow) int64 {
 				if v.Class == string(class) {
 					return 1
 				}
 				return 0
 			})
+			a.logCounts[class] = c
 		}
 	}
 	byID := func(id int64) []byte { return idKeys.AppendKey(nil, id) }
-	cascade(&d, a.users, a.sessions, byID)
-	cascade(&d, a.users, a.passkeys, byID)
-	cascadeIndex(&d, a.users, a.keysByUser, byID)
-	cascade(&d, a.users, a.totp, byID)
-	cascade(&d, a.users, a.recoveryCodes, byID)
-	cascade(&d, a.users, a.temporary, byID)
-	cascadeIndex(&d, a.users, a.attrsByUser, byID)
-	cascade(&d, a.sessions, a.activity, func(r access.SessionRef) []byte { return sessionKeys.AppendKey(nil, r) })
-	cascade(&d, a.passkeys, a.passkeyUse, func(r access.PasskeyRef) []byte { return passkeyKeys.AppendKey(nil, r) })
-	cascade(&d, a.keys, a.keyUse, byID)
+	cascade(&d, a.users.t, a.sessions.t, byID)
+	cascade(&d, a.users.t, a.passkeys.t, byID)
+	cascadeIndex(&d, a.users.t, a.keysByUser.ix, byID)
+	cascade(&d, a.users.t, a.totp.t, byID)
+	cascade(&d, a.users.t, a.recoveryCodes.t, byID)
+	cascade(&d, a.users.t, a.temporary.t, byID)
+	cascadeIndex(&d, a.users.t, a.attrsByUser.ix, byID)
+	cascade(&d, a.sessions.t, a.activity.t, func(r access.SessionRef) []byte { return sessionKeys.AppendKey(nil, r) })
+	cascade(&d, a.passkeys.t, a.passkeyUse.t, func(r access.PasskeyRef) []byte { return passkeyKeys.AppendKey(nil, r) })
+	cascade(&d, a.keys.t, a.keyUse.t, byID)
 	if d.err != nil {
 		return nil, d.err
 	}
 	return a, nil
+}
+
+func authDefine[K, V any](d *declarer, ns *bolttable.Namespace, prefix byte, name string, k bolttable.KeyCodec[K], v bolttable.Codec[V], o bolttable.TableOptions) authTable[K, V] {
+	return authTable[K, V]{define(d, ns, prefix, name, k, v, o)}
+}
+
+func authIndexOf[K, V any](d *declarer, t authTable[K, V], name string, o bolttable.IndexOptions, entries func(K, *V) []bolttable.Entry) authIndex[K, V] {
+	return authIndex[K, V]{index(d, t.t, name, o, entries)}
 }
 
 func cascadeIndex[PK, PV, CK, CV any](d *declarer, parent *bolttable.Table[PK, PV], via *bolttable.Index[CK, CV], prefix func(PK) []byte) {

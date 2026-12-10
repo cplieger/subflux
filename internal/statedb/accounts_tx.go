@@ -42,3 +42,49 @@ type authReader struct {
 	a *authTables
 	r *bolttable.ReadTx
 }
+
+// authTable, authIndex and authCounter are auth's bolttable tables with
+// storeError over every error they return: an account.Tx method hands its
+// error to the Update callback before the write funnel words it.
+type authTable[K, V any] struct{ t *bolttable.Table[K, V] }
+
+func (w authTable[K, V]) get(r *bolttable.ReadTx, k K) (v V, found bool, err error) {
+	v, found, err = w.t.Get(r, k)
+	return v, found, storeError(err)
+}
+
+func (w authTable[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(K, *V) (bool, error)) error { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+	return storeError(w.t.Scan(r, rg, fn))
+}
+
+func (w authTable[K, V]) put(tx *bolttable.Tx, k K, v *V) error {
+	return storeError(w.t.Put(tx, k, v))
+}
+
+func (w authTable[K, V]) delete(tx *bolttable.Tx, k K) (bool, error) {
+	found, err := w.t.Delete(tx, k)
+	return found, storeError(err)
+}
+
+func (w authTable[K, V]) nextID(tx *bolttable.Tx) (uint64, error) {
+	n, err := w.t.NextID(tx)
+	return n, storeError(err)
+}
+
+type authIndex[K, V any] struct{ ix *bolttable.Index[K, V] }
+
+func (w authIndex[K, V]) lookup(r *bolttable.ReadTx, key []byte) (k K, found bool, err error) {
+	k, _, found, err = w.ix.Lookup(r, key)
+	return k, found, storeError(err)
+}
+
+func (w authIndex[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(ikey []byte, k K, proj []byte) (bool, error)) error { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+	return storeError(w.ix.Scan(r, rg, fn))
+}
+
+type authCounter[K, V any] struct{ c *bolttable.Counter[K, V] }
+
+func (w authCounter[K, V]) value(r *bolttable.ReadTx) (int64, error) {
+	n, err := w.c.Value(r)
+	return n, storeError(err)
+}

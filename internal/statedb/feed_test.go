@@ -395,16 +395,16 @@ func TestMarksAreExportedConstants(t *testing.T) {
 		}
 	})
 	for name, put := range map[string]func(*bolttable.Tx) error{
-		"user": func(tx *bolttable.Tx) error { return s.a.users.Put(tx, 1, &userRow{Username: "ada"}) },
+		"user": func(tx *bolttable.Tx) error { return s.a.users.put(tx, 1, &userRow{Username: "ada"}) },
 		"session": func(tx *bolttable.Tx) error {
-			return s.a.sessions.Put(tx, access.SessionRef{UserID: 1, ID: "s1"}, &sessionRow{TokenHash: "h1"})
+			return s.a.sessions.put(tx, access.SessionRef{UserID: 1, ID: "s1"}, &sessionRow{TokenHash: "h1"})
 		},
 		"passkey": func(tx *bolttable.Tx) error {
-			return s.a.passkeys.Put(tx, access.PasskeyRef{UserID: 1, ID: 1}, &passkeyRow{CredentialID: []byte{1}})
+			return s.a.passkeys.put(tx, access.PasskeyRef{UserID: 1, ID: 1}, &passkeyRow{CredentialID: []byte{1}})
 		},
-		"key": func(tx *bolttable.Tx) error { return s.a.keys.Put(tx, 1, &keyRow{KeyHash: "k1", UserID: 1}) },
+		"key": func(tx *bolttable.Tx) error { return s.a.keys.put(tx, 1, &keyRow{KeyHash: "k1", UserID: 1}) },
 		"key_attribution": func(tx *bolttable.Tx) error {
-			return s.a.attributions.Put(tx, 1, &attributionRow{Action: string(access.AttributionCreated), UserID: 1})
+			return s.a.attributions.put(tx, 1, &attributionRow{Action: string(access.AttributionCreated), UserID: 1})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

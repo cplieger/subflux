@@ -210,74 +210,74 @@ func authFixtures(t *testing.T) []fixture {
 	passkey := access.PasskeyRef{UserID: 3, ID: 4}
 	discoverable := true
 	fs := []fixture{
-		authFix(t, "users", func(a *authTables) *bolttable.Table[int64, userRow] { return a.users }, idKeys, userCodec,
+		authFix(t, "users", func(a *authTables) *bolttable.Table[int64, userRow] { return a.users.t }, idKeys, userCodec,
 			3, userRow{
 				CreatedAt: fixtureAt, UpdatedAt: fixtureAt.Add(time.Second), Username: "ada", Email: "ada@example.com", DisplayName: "Ada",
 				PasswordHash: fixturePasswordHash, Role: string(access.RoleAdmin), OIDCIssuer: "https://idp.example", OIDCSubject: "sub-1",
 				WebAuthnHandle: handle, RecoveryGen: 7, Enabled: true, Owner: true, WaitingApproval: true,
 			}, fixturePasswordHash, b64(handle)),
-		authFix(t, "sessions", func(a *authTables) *bolttable.Table[access.SessionRef, sessionRow] { return a.sessions }, sessionKeys, sessionCodec,
+		authFix(t, "sessions", func(a *authTables) *bolttable.Table[access.SessionRef, sessionRow] { return a.sessions.t }, sessionKeys, sessionCodec,
 			session, sessionRow{
 				CreatedAt: fixtureAt, AuthTime: fixtureAt.Add(time.Second), TokenHash: fixtureSessionHash, AuthMethod: string(access.MethodPasskey),
 				UserAgent: "Firefox", Label: "laptop",
 				IdleCap: int64(30 * time.Minute), AbsoluteCap: int64(12 * time.Hour),
 			}, fixtureSessionHash),
-		authFix(t, "session_activity", func(a *authTables) *bolttable.Table[access.SessionRef, activityRow] { return a.activity }, sessionKeys, activityCodec,
+		authFix(t, "session_activity", func(a *authTables) *bolttable.Table[access.SessionRef, activityRow] { return a.activity.t }, sessionKeys, activityCodec,
 			session, activityRow{LastActivity: fixtureAt.Add(time.Minute), LastIP: "2001:db8::1"}),
-		authFix(t, "passkeys", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyRow] { return a.passkeys }, passkeyKeys, passkeyCodec,
+		authFix(t, "passkeys", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyRow] { return a.passkeys.t }, passkeyKeys, passkeyCodec,
 			passkey, passkeyRow{
 				CreatedAt: fixtureAt, Discoverable: &discoverable, RPID: "subflux.example",
 				Transport: "internal", Name: "phone", Attachment: string(access.AttachmentPlatform),
 				CredentialID: credID, PublicKey: publicKey, AAGUID: aaguid,
 			}, b64(credID), b64(publicKey)),
-		authFix(t, "passkey_use", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyUseRow] { return a.passkeyUse }, passkeyKeys, passkeyUseCodec,
+		authFix(t, "passkey_use", func(a *authTables) *bolttable.Table[access.PasskeyRef, passkeyUseRow] { return a.passkeyUse.t }, passkeyKeys, passkeyUseCodec,
 			passkey, passkeyUseRow{At: fixtureAt.Add(time.Hour), SignCount: 7, RawFlags: 0x1D, CloneWarning: true}),
-		authFix(t, "keys", func(a *authTables) *bolttable.Table[int64, keyRow] { return a.keys }, idKeys, apiKeyCodec,
+		authFix(t, "keys", func(a *authTables) *bolttable.Table[int64, keyRow] { return a.keys.t }, idKeys, apiKeyCodec,
 			5, keyRow{
 				CreatedAt: fixtureAt, ExpiresAt: fixtureAt.Add(24 * time.Hour), PreviousUntil: fixtureAt.Add(time.Hour),
 				KeyHash: fixtureKeyHash, PreviousHash: fixturePreviousHash, KeyPrefix: "sfx_", KeySuffix: "a1b2",
 				Label: "backup", Scopes: []string{"read", "write"}, LineageIDs: []int64{1, 2, 5}, UserID: 3,
 			}, fixtureKeyHash, fixturePreviousHash),
-		authFix(t, "key_use", func(a *authTables) *bolttable.Table[int64, keyUseRow] { return a.keyUse }, idKeys, keyUseCodec,
+		authFix(t, "key_use", func(a *authTables) *bolttable.Table[int64, keyUseRow] { return a.keyUse.t }, idKeys, keyUseCodec,
 			5, keyUseRow{LastUsedAt: fixtureAt.Add(2 * time.Hour)}),
-		authFix(t, "tokens", func(a *authTables) *bolttable.Table[string, tokenRow] { return a.tokens }, textKeys, tokenCodec,
+		authFix(t, "tokens", func(a *authTables) *bolttable.Table[string, tokenRow] { return a.tokens.t }, textKeys, tokenCodec,
 			fixtureTokenHash, tokenRow{
 				CreatedAt: fixtureAt, ExpiresAt: fixtureAt.Add(time.Hour), Purpose: string(access.PurposeInvite), Role: string(access.RoleUser),
 				IssuedByKey: 5,
 			}, fixtureTokenHash),
-		authFix(t, "failures", func(a *authTables) *bolttable.Table[account.FailureRef, failureRow] { return a.failures }, failureKeys, failureCodec,
+		authFix(t, "failures", func(a *authTables) *bolttable.Table[account.FailureRef, failureRow] { return a.failures.t }, failureKeys, failureCodec,
 			account.FailureRef{Name: "name-hmac", Method: access.MethodPassword, Trusted: true},
 			failureRow{LockedAt: fixtureAt, Count: 10, Locked: true, Unreported: true}),
-		authFix(t, "secrets", func(a *authTables) *bolttable.Table[constKey, secretsRow] { return a.secrets }, constKeys, secretsCodec,
+		authFix(t, "secrets", func(a *authTables) *bolttable.Table[constKey, secretsRow] { return a.secrets.t }, constKeys, secretsCodec,
 			constKey{}, secretsRow{FailureKey: sum32{8}, DeviceKey: sum32{9}}),
 	}
 	for i, action := range []access.AttributionAction{
 		access.AttributionCreated, access.AttributionInviteAccepted, access.AttributionEnabled,
 		access.AttributionDisabled, access.AttributionTemporaryPasswordSet,
 	} {
-		f := authFix(t, "key_attributions", func(a *authTables) *bolttable.Table[int64, attributionRow] { return a.attributions }, idKeys, attributionCodec,
+		f := authFix(t, "key_attributions", func(a *authTables) *bolttable.Table[int64, attributionRow] { return a.attributions.t }, idKeys, attributionCodec,
 			int64(i+1), attributionRow{At: fixtureAt, Action: string(action), KeyLineage: []int64{1, 2, 5}, UserID: 3})
 		f.name = "key_attributions." + string(action)
 		fs = append(fs, f)
 	}
 	entry := fixtureLogEntry()
 	fs = append(fs,
-		authFix(t, "security_log", func(a *authTables) *bolttable.Table[uint64, logRow] { return a.log }, logSeqKeys, logCodec,
+		authFix(t, "security_log", func(a *authTables) *bolttable.Table[uint64, logRow] { return a.log.t }, logSeqKeys, logCodec,
 			entry.Event.Seq, logRowOf(&entry)),
-		authFix(t, "log_classes", func(a *authTables) *bolttable.Table[account.LogClass, logClassRow] { return a.logClasses }, logClassKeys, logClassCodec,
+		authFix(t, "log_classes", func(a *authTables) *bolttable.Table[account.LogClass, logClassRow] { return a.logClasses.t }, logClassKeys, logClassCodec,
 			account.LogClassChange, logClassRow{Evicted: 7}),
-		authFix(t, "totp", func(a *authTables) *bolttable.Table[int64, totpRow] { return a.totp }, idKeys, totpCodec,
+		authFix(t, "totp", func(a *authTables) *bolttable.Table[int64, totpRow] { return a.totp.t }, idKeys, totpCodec,
 			3, totpRow{CreatedAt: fixtureAt, Sealed: fixtureTOTPSealed, LastStep: 59}, fixtureTOTPSealed),
-		authFix(t, "recovery_codes", func(a *authTables) *bolttable.Table[int64, recoveryCodeRow] { return a.recoveryCodes }, idKeys, recoveryCodec,
+		authFix(t, "recovery_codes", func(a *authTables) *bolttable.Table[int64, recoveryCodeRow] { return a.recoveryCodes.t }, idKeys, recoveryCodec,
 			3, recoveryCodeRow{CreatedAt: fixtureAt, Hash: fixtureRecoveryHash}, fixtureRecoveryHash),
-		authFix(t, "temporary_passwords", func(a *authTables) *bolttable.Table[int64, temporaryPasswordRow] { return a.temporary }, idKeys, temporaryCodec,
+		authFix(t, "temporary_passwords", func(a *authTables) *bolttable.Table[int64, temporaryPasswordRow] { return a.temporary.t }, idKeys, temporaryCodec,
 			3, temporaryPasswordRow{
 				CreatedAt: fixtureAt, ExpiresAt: fixtureAt.Add(24 * time.Hour), Hash: fixtureTemporaryHash,
 				IssuedByUser: 4, IssuedByKey: 5, Dormant: true,
 			}, fixtureTemporaryHash),
-		authFix(t, "sso_mode", func(a *authTables) *bolttable.Table[constKey, ssoModeRow] { return a.ssoMode }, constKeys, ssoModeCodec,
+		authFix(t, "sso_mode", func(a *authTables) *bolttable.Table[constKey, ssoModeRow] { return a.ssoMode.t }, constKeys, ssoModeCodec,
 			constKey{}, ssoModeRow{Mode: uint8(account.SSOForLinked)}))
-	return append(fs, authFix(t, "auth_method_state", func(a *authTables) *bolttable.Table[constKey, methodStateRow] { return a.methodState }, constKeys, methodStateCodec,
+	return append(fs, authFix(t, "auth_method_state", func(a *authTables) *bolttable.Table[constKey, methodStateRow] { return a.methodState.t }, constKeys, methodStateCodec,
 		constKey{}, methodStateRow{
 			PasswordLogin: true, OIDCIssuer: "https://idp.example", RPID: "subflux.example",
 			SignIn: signInKeyRow{

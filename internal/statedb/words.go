@@ -5,6 +5,7 @@ import (
 	"errors"
 	"syscall"
 
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -33,6 +34,18 @@ func storeWords(err error) (errtext.Said, bool) {
 // errCorrupt is ErrCorrupt with storeWords, the operand of statedb's own
 // corrupt-store errors; TestNoBareStoreSentinelOperand holds them to it.
 var errCorrupt = storeError(ErrCorrupt)
+
+// The account sentinels conflictErr answers, with words: errtext.Line
+// cannot read access's sentinels.
+var (
+	errUsernameTaken       = errtext.Wrap(account.ErrUsernameTaken, fixedWords(errtext.Say("the username is taken")))
+	errOIDCIdentityTaken   = errtext.Wrap(account.ErrOIDCIdentityTaken, fixedWords(errtext.Say("the identity provider account is already linked")))
+	errDuplicateCredential = errtext.Wrap(account.ErrDuplicateCredential, fixedWords(errtext.Say("the passkey is already registered")))
+)
+
+func fixedWords(said errtext.Said) func(error) (errtext.Said, bool) {
+	return func(error) (errtext.Said, bool) { return said, true }
+}
 
 var sentinelWords = []struct {
 	err   error
