@@ -298,7 +298,10 @@ func policyRefused(err error) (string, bool) {
 	return "the account policy refuses the command", true
 }
 
-const codeUsernameInvalid = "username_invalid"
+const (
+	codeUsernameInvalid  = "username_invalid"
+	codeNoRecoveryMethod = "no_recovery_method"
+)
 
 var refusals = []refusal{
 	{own(errTooLarge), "body_too_large", http.StatusRequestEntityTooLarge, slog.LevelInfo},
@@ -316,12 +319,12 @@ var refusals = []refusal{
 	{refused(account.ErrKeyLabelTaken, "the user already has a key with that label"), "label_taken", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrSetupComplete, "setup is complete: a user exists, so create users with create-user"), "setup_complete", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrSSOLinked, "the account signs in only by single sign-on while it is linked; relink-oidc replaces the link with a temporary password"), "sso_linked", http.StatusForbidden, slog.LevelInfo},
-	{own(accounts.ErrOwnerNeedsPasswordLogin), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{own(accounts.ErrNoCredentialToSet), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{own(accounts.ErrAuthSectionUnloaded), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{own(accounts.ErrSSOOff), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{own(accounts.ErrSSOUnavailable), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
-	{own(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrOwnerNeedsPasswordLogin), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrNoCredentialToSet), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrAuthSectionUnloaded), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrSSOOff), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrSSOUnavailable), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrNoRecoveryMethod), codeNoRecoveryMethod, http.StatusConflict, slog.LevelInfo},
 	{own(accounts.ErrNoSecondFactor), "no_second_factor", http.StatusConflict, slog.LevelInfo},
 	{own(accounts.ErrNotLinked), "not_linked", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrOwnerNeedsBreakGlass, "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead"), "owner_needs_break_glass", http.StatusConflict, slog.LevelInfo},
