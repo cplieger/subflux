@@ -119,7 +119,7 @@ func coreFixtures(t *testing.T) []fixture {
 				AudioLangs: []rowTag{{t: en}, {t: fr}}, Tags: []mediasource.TagRef{"3"}, External: externalRow{TVDB: 349232},
 				AirDate: "2011-04-24", Numbering: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 2},
 				Series: numberingRow{Scheme: uint8(media.TVDB), Season: 1, Episode: 3}, SchemeEpisodeID: 349232, Absolute: 2,
-				Reason: uint8(mediasource.ReasonDuplicate), Conflict: true,
+				Reason: uint8(mediasource.ReasonDuplicate), Conflict: true, Fresh: true,
 			}),
 		fix(t, "stamps", func(c *coreTables) *bolttable.Table[itemRef, stampRow] { return c.stamps }, itemRefKeys, stampCodec,
 			item, stampRow{Pass: 5}),

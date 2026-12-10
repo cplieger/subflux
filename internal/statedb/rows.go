@@ -239,7 +239,9 @@ func checkReason(v uint8) error {
 // 0x05 sightings: the claimed key (nil while unidentified), the mapped
 // video path, the item's facts less Native and Variant, which the key
 // holds, and the source scope it was observed under (table 0x19). Reason
-// is the item's own, Conflict the claimant set's, which comes first.
+// is the item's own, Conflict the claimant set's, which comes first; Fresh
+// marks a sighting first stored while its root's claim was in conflict,
+// which has no state from before the conflict to go back to.
 type sightingRow struct {
 	Key             *rowKey              `json:"key,omitempty"`
 	OriginalLang    rowTag               `json:"original_lang"`
@@ -257,6 +259,7 @@ type sightingRow struct {
 	Scope           uint64               `json:"scope"`
 	Reason          uint8                `json:"reason"`
 	Conflict        bool                 `json:"conflict"`
+	Fresh           bool                 `json:"fresh"`
 	Excluded        bool                 `json:"excluded"`
 }
 

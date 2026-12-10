@@ -137,7 +137,9 @@ func (o *observation) block(rr rootRef) error {
 }
 
 // unblock stores rr's current-scope sightings again as last observed, with
-// no conflict mark, so they are keyed by the claim rules.
+// no conflict mark, so they are keyed by the claim rules. One first seen in
+// the conflict waits for the root's read in the open pass: before it, the
+// root's catalogue may still fail, and preserve admits no new sighting.
 func (o *observation) unblock(rr rootRef) error {
 	row, found, err := o.s.t.roots.Get(o.r, rr)
 	if err != nil || !found {
@@ -150,8 +152,19 @@ func (o *observation) unblock(rr rootRef) error {
 	if row.Preserved != 0 {
 		return o.restore(rr, &row, refs, rows)
 	}
+	read, err := o.readInPass(rr)
+	if err != nil {
+		return err
+	}
 	items := make([]mediasource.Item, 0, len(rows))
 	for i := range rows {
+		if rows[i].Fresh && !read {
+			if err := o.forget(refs[i]); err != nil {
+				return err
+			}
+			o.tx.Mark(MarkUnidentified)
+			continue
+		}
 		rows[i].Conflict = false
 		if mediasource.Reason(rows[i].Reason) == mediasource.ReasonDuplicate {
 			rows[i].Reason = uint8(mediasource.ReasonNone)
@@ -167,10 +180,11 @@ func (o *observation) unblock(rr rootRef) error {
 
 // restore is unblock for a preserved root, stored as row, whose keys no
 // join can derive: each sighting goes back to its state before the
-// conflict. One a read gave a reason keeps it; any other whose key block
-// held, by its hold, claims that key again; a duplicate keeps its mark.
-// Any other, first seen in the conflict or keyed under a key another
-// source now holds, is not stored until a read reaches the root.
+// conflict. One first seen in the conflict is not stored until a read
+// reaches the root. Of the rest, one a read gave a reason keeps it; any
+// other whose key block held, by its hold, claims that key again; a
+// duplicate keeps its mark; any other, keyed under a key another source
+// now holds, waits for a read too.
 func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []sightingRow) error {
 	if len(refs) > 0 {
 		o.tx.Mark(MarkUnidentified)
@@ -179,6 +193,12 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 	held := map[itemRef]media.Key{}
 	var items []mediasource.Item
 	for i, ref := range refs {
+		if rows[i].Fresh {
+			if err := o.forget(ref); err != nil {
+				return err
+			}
+			continue
+		}
 		rows[i].Conflict = false
 		reason := mediasource.Reason(rows[i].Reason)
 		if reason == mediasource.ReasonNone || reason == mediasource.ReasonDuplicate {
@@ -233,6 +253,12 @@ func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (
 		}
 	}
 	return media.Key{}, false, nil
+}
+
+// readInPass is whether the open pass read rr's root.
+func (o *observation) readInPass(rr rootRef) (bool, error) {
+	st, found, err := o.s.t.stamps.Get(o.r, itemRef{rootRef: rr})
+	return found && st.Pass == o.pass, err
 }
 
 // forget deletes the sighting at ref with its stamp.

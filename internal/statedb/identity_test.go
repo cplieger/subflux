@@ -314,6 +314,58 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	}
 }
 
+// TestFirstSeenInAConflict: an episode first reported while its series'
+// id is in conflict has no state from before it, so when the conflict
+// ends under a preserved root it is not stored, with or without a
+// reason, whichever root the pass reads first; a read of the root in that
+// pass admits it.
+func TestFirstSeenInAConflict(t *testing.T) {
+	a1 := episode("a1", 1, 1, "/tv/A/e1.mkv")
+	a3 := episode("a3", 1, 3, "/tv/A/e3.mkv")
+	a6 := unplaced(episode("a6", 0, 0, "/tv/A/x.mkv"))
+	a6.Unidentified = mediasource.ReasonNoNumber
+	listed := []mediasource.Item{a1, a3, a6}
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k1, k3 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 3)
+	preserved, read, gone := report{preservedOf(series("a", 100)), listed}, report{series("a", 100), listed}, report{series("b", 200), b}
+	for _, c := range []struct {
+		name     string
+		ending   []report
+		admitted bool
+	}{
+		{"preserved, read first", []report{preserved, gone}, false},
+		{"preserved, read last", []report{gone, preserved}, false},
+		{"read first", []report{read, gone}, true},
+		{"read last", []report{gone, read}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}}, report{series("b", 100), b})
+			passOver(t, s, "sonarr", report{series("a", 100), listed}, report{series("b", 100), b})
+			passOver(t, s, "sonarr", c.ending...)
+			if rec, _, found := holderOf(t, s, k1); !found || rec.Held || rec.Item != "a1" {
+				t.Errorf("a1's key %+v found %v, want a1 keyed again", rec, found)
+			}
+			sg3, found3 := sightingOf(t, s, "sonarr", series("a", 100), "a3")
+			sg6, found6 := sightingOf(t, s, "sonarr", series("a", 100), "a6")
+			rec3, _, keyed3 := holderOf(t, s, k3)
+			if !c.admitted {
+				if found3 || found6 || keyed3 {
+					t.Errorf("a3 %+v (%v), a6 %+v (%v), a3's record %+v (%v); want none stored", sg3, found3, sg6, found6, rec3, keyed3)
+				}
+				return
+			}
+			if !keyed3 || rec3.Held || rec3.Item != "a3" || !found3 || sg3.Key == nil {
+				t.Errorf("a3's record %+v found %v, sighting %+v; want a3 keyed", rec3, keyed3, sg3)
+			}
+			if !found6 || sg6.Conflict || mediasource.Reason(sg6.Reason) != mediasource.ReasonNoNumber {
+				t.Errorf("a6 %+v found %v, want it listed with no number", sg6, found6)
+			}
+		})
+	}
+}
+
 // TestUpgradeListedOnce: an upgrade of an episode the Unidentified page
 // lists shows it once during the scan that sees it, also when a conflict
 // ending in that scan replays the root.

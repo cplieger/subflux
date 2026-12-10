@@ -292,6 +292,7 @@ func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.It
 	}
 	next := sightingRowOf(it)
 	next.Scope, next.Conflict = o.scope, conflict
+	next.Fresh = conflict && (!had || old.Fresh)
 	key, identified := keyOf(it)
 	if identified && dup {
 		next.Reason = uint8(mediasource.ReasonDuplicate)
