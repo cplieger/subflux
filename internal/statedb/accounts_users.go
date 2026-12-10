@@ -34,7 +34,7 @@ func (r authReader) user(id int64) (*access.User, bool, error) {
 }
 
 // userBy reads the user a unique users index entry names.
-func (r authReader) userBy(ix *bolttable.Index[int64, userRow], key []byte) (*access.User, bool, error) {
+func (r authReader) userBy(ix authIndex[int64, userRow], key []byte) (*access.User, bool, error) {
 	id, _, ok, err := ix.Lookup(r.r, key)
 	if err != nil || !ok {
 		return nil, false, err

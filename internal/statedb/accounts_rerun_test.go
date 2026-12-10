@@ -273,9 +273,9 @@ func wantLineage(t *testing.T, a *AccountStore, k *access.Key) {
 func authRows(t *testing.T, s *Store) []int {
 	t.Helper()
 	return []int{
-		countRows(t, s, s.a.users, nil), countRows(t, s, s.a.keys, nil), countRows(t, s, s.a.passkeys, nil),
-		countRows(t, s, s.a.sessions, nil), countRows(t, s, s.a.tokens, nil), countRows(t, s, s.a.failures, nil),
-		countRows(t, s, s.a.attributions, nil), countRows(t, s, s.a.log, nil), countRows(t, s, s.a.logClasses, nil),
+		countRows(t, s, s.a.users.t, nil), countRows(t, s, s.a.keys.t, nil), countRows(t, s, s.a.passkeys.t, nil),
+		countRows(t, s, s.a.sessions.t, nil), countRows(t, s, s.a.tokens.t, nil), countRows(t, s, s.a.failures.t, nil),
+		countRows(t, s, s.a.attributions.t, nil), countRows(t, s, s.a.log.t, nil), countRows(t, s, s.a.logClasses.t, nil),
 	}
 }
 

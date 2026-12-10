@@ -73,7 +73,7 @@ func (r authReader) ssoMode() (account.SSOMode, bool, error) {
 
 // putUserRow writes row under userID in t, refusing a record that names no
 // user or a user that is not stored.
-func putUserRow[V any](x *accountTx, t *bolttable.Table[int64, V], userID int64, row *V) error {
+func putUserRow[V any](x *accountTx, t authTable[int64, V], userID int64, row *V) error {
 	if userID < 1 {
 		return errNoUser
 	}
@@ -86,7 +86,7 @@ func putUserRow[V any](x *accountTx, t *bolttable.Table[int64, V], userID int64,
 	return t.Put(x.tx, userID, row)
 }
 
-func deleteUserRow[V any](x *accountTx, t *bolttable.Table[int64, V], userID int64) error {
+func deleteUserRow[V any](x *accountTx, t authTable[int64, V], userID int64) error {
 	_, err := t.Delete(x.tx, userID)
 	return err
 }

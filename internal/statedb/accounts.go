@@ -110,7 +110,7 @@ var drawID = func(tx *bolttable.Tx, next func(*bolttable.Tx) (uint64, error)) (u
 // newSeq assigns the next number of t's sequence, which a delete never
 // lowers and a rollback returns, so no committed number is assigned twice
 // (rules 17 and 22).
-func newSeq[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V]) (uint64, error) {
+func newSeq[K, V any](tx *bolttable.Tx, t authTable[K, V]) (uint64, error) {
 	n, err := drawID(tx, t.NextID)
 	if err != nil {
 		return 0, err
@@ -122,7 +122,7 @@ func newSeq[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V]) (uint64, error
 }
 
 // newID is newSeq as the int64 ID an account record carries.
-func newID[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V]) (int64, error) {
+func newID[K, V any](tx *bolttable.Tx, t authTable[K, V]) (int64, error) {
 	n, err := newSeq(tx, t)
 	return int64(n), err //nolint:gosec // G115: newSeq bounds n to 2^53 - 1
 }

@@ -62,13 +62,13 @@ func TestNoCrossNamespaceDeclaration(t *testing.T) {
 		t.Fatalf("defineSchema: %v", err)
 	}
 	t.Run("a cascade from core into auth is refused", func(t *testing.T) {
-		err := bolttable.CascadePrefix(ts.core.instances, ts.auth.users, 1, func(id InstanceID) []byte { return appendUint64(nil, uint64(id)) })
+		err := bolttable.CascadePrefix(ts.core.instances, ts.auth.users.t, 1, func(id InstanceID) []byte { return appendUint64(nil, uint64(id)) })
 		if err == nil {
 			t.Error("CascadePrefix(core.instances, auth.users) succeeded")
 		}
 	})
 	t.Run("a cascade from auth into core is refused", func(t *testing.T) {
-		err := bolttable.CascadePrefix(ts.auth.users, ts.core.cursors, 1, func(id int64) []byte { return idKeys.AppendKey(nil, id) })
+		err := bolttable.CascadePrefix(ts.auth.users.t, ts.core.cursors, 1, func(id int64) []byte { return idKeys.AppendKey(nil, id) })
 		if err == nil {
 			t.Error("CascadePrefix(auth.users, core.cursors) succeeded")
 		}

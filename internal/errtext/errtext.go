@@ -151,9 +151,10 @@ func (e *library) Error() string { return e.err.Error() }
 func (e *library) Unwrap() error { return e.err }
 
 // Wrap is err with words, which Line reads err with before its typed facts;
-// of nested Wraps the innermost wins, in each branch of a join on its own. words reads a chain through errors.Is
-// and errors.As only. Wrap changes neither err's text nor what it matches,
-// and is err itself when words names nothing in it, nil included.
+// of nested Wraps the innermost wins, in each branch of a join on its own.
+// words reads a chain through errors.Is and errors.As only. Wrap changes
+// neither err's text nor what it matches, and is err itself when words
+// names nothing in it, nil included.
 func Wrap(err error, words func(error) (Said, bool)) error {
 	if err == nil {
 		return nil

@@ -110,7 +110,7 @@ func (x *accountTx) DeleteOneTimeTokensIssuedBy(_ context.Context, keyIDs []int6
 
 // deleteTokensIn deletes every token holding an entry of ix in rg and
 // returns how many it deleted.
-func (x *accountTx) deleteTokensIn(ix *bolttable.Index[string, tokenRow], rg bolttable.Range) (int, error) { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.Range) (int, error) { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
 	var hashes []string
 	if err := ix.Scan(x.tx.Read(), rg, func(_ []byte, hash string, _ []byte) (bool, error) {
 		hashes = append(hashes, hash)
