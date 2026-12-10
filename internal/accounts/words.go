@@ -21,7 +21,8 @@ func accessError(err error) error { return errtext.Wrap(err, accessWords) }
 var errAuthBackend = accessError(access.ErrAuthBackend)
 
 // accessWords is the words for the first access fact in err's chain, then
-// the transport cause it holds if any.
+// the HTTP status a discovery answered or the transport cause it holds, if
+// any.
 func accessWords(err error) (errtext.Said, bool) {
 	if e, ok := errors.AsType[*webauthn.OriginsError](err); ok {
 		reason := access.OriginRejection("unknown")
@@ -33,6 +34,9 @@ func accessWords(err error) (errtext.Said, bool) {
 	for _, s := range sentinelWords {
 		if !errors.Is(err, s.err) {
 			continue
+		}
+		if d, ok := errors.AsType[*access.OIDCDiscoveryError](err); ok && d.Status != 0 {
+			return errtext.Say("%s: HTTP %d", s.words, d.Status), true
 		}
 		if cause, ok := errtext.Transport(err); ok {
 			return errtext.Say("%s: %s", s.words, cause), true

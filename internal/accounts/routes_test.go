@@ -295,15 +295,18 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 		}
 		return w
 	}
-	pending := func(b *browser) {
+	pending := func(b *browser) string {
 		code, loc := b.startSignIn(t, st)
 		locations = append(locations, loc)
 		if code != http.StatusFound {
 			t.Fatalf("start = %d", code)
 		}
 		record(b.send(st, http.MethodGet, authorize(t, idp, loc), ""))
+		return b.attempt(t, st)
 	}
-	link := func(b *browser) *httptest.ResponseRecorder { return record(b.call(t, st, "authOIDCLinkPending", nil)) }
+	link := func(b *browser, attempt string) *httptest.ResponseRecorder {
+		return record(b.call(t, st, "authOIDCLinkPending", accesshttp.PendingAttemptRequest{Attempt: attempt}))
+	}
 	notFound := func(what string, w *httptest.ResponseRecorder) {
 		t.Helper()
 		if w.Code != http.StatusNotFound || codeOf(t, w) != string(access.CodeNotFound) {
@@ -312,32 +315,32 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	}
 
 	a := newBrowser(t, siteOrigin, "192.0.2.10")
-	pending(a)
+	attempt := pending(a)
 	a.signInPassword(t, st, "carol")
-	notFound("the link after a sign-in in the browser that found the identity", link(a))
+	notFound("the link after a sign-in in the browser that found the identity", link(a, attempt))
 	other := newBrowser(t, siteOrigin, "192.0.2.11")
 	other.signInPassword(t, st, "carol")
-	notFound("another browser's link", link(other))
+	notFound("another browser's link", link(other, attempt))
 
-	pending(a)
-	if a := answerOf(t, link(a)); a.Code != string(access.CodeOIDCFailed) || a.Reason != string(accesshttp.ReasonConfirmRequired) {
+	attempt = pending(a)
+	if a := answerOf(t, link(a, attempt)); a.Code != string(access.CodeOIDCFailed) || a.Reason != string(accesshttp.ReasonConfirmRequired) {
 		t.Errorf("carol's session's link before a confirm = %+v, want %s %s", a, access.CodeOIDCFailed, accesshttp.ReasonConfirmRequired)
 	}
-	a.confirm(t, st, idp)
+	attempt = a.confirm(t, st, idp, attempt)
 	i := slices.IndexFunc(a.jar.Cookies(a.origin), func(c *http.Cookie) bool { return strings.HasSuffix(c.Name, "_oidc_pending") })
 	if i < 0 {
 		t.Fatal("the confirm left no pending cookie in carol's browser")
 	}
 	other.jar.SetCookies(other.origin, a.jar.Cookies(a.origin)[i:i+1])
 	before := storedSessions(t, db.Accounts())
-	notFound("another session's link with the confirmed pending cookie", link(other))
+	notFound("another session's link with the confirmed pending cookie", link(other, attempt))
 	if got := storedSessions(t, db.Accounts()); !maps.Equal(got, before) {
 		t.Errorf("another session's refused link changed the stored sessions (%d, want the %d before it)", len(got), len(before))
 	}
 	if u := mustUserIn(t, db, "carol"); !u.OIDC.IsZero() {
 		t.Errorf("carol links %+v after another session's refused link, want no link", u.OIDC)
 	}
-	if w := link(a); w.Code != http.StatusOK {
+	if w := link(a, attempt); w.Code != http.StatusOK {
 		t.Fatalf("carol's session's link once confirmed = %d %s, want 200", w.Code, w.Body)
 	}
 	if u, ok, err := db.Accounts().UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject}); err != nil || !ok || u.ID != carol.ID {

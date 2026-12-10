@@ -104,10 +104,10 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 }
 
 // linkable refuses a dormant issue for u that single sign-on, its only way
-// back, could not finish under c: a linked u, OIDC off, auto-provisioning
-// on, since a sign-in it provisions makes another account instead of
-// offering the link, or an identity provider that does
-// not answer discovery now, a cached provider not counting.
+// back, could not finish under c: a linked u, OIDC off, or an identity
+// provider that does not answer discovery now, a cached provider not
+// counting. Auto-provisioning does not refuse it: the user recovers through
+// the recovery start, whose callback never creates an account.
 func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error {
 	cfg := c.get()
 	switch {
@@ -115,8 +115,6 @@ func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error 
 		return account.ErrSSOLinked
 	case !cfg.oidcEnabled:
 		return errtext.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
-	case cfg.autoProvision:
-		return errtext.Errorf("%w: the account links single sign-on with it, and auth.oidc_auto_provision could create a new account instead; turn it off first", ErrNoRecoveryMethod)
 	case !s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil:
 		return errtext.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
 	}

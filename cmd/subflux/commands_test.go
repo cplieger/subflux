@@ -166,7 +166,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		}{
 			{"ordinary", accounts.IssuedPassword{ExpiresAt: at}, []string{"then sets a password or passkey", "use it over HTTPS\n"}, []string{"identity provider", "plain HTTP"}},
 			{"with its address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "use it over HTTPS, at https://subflux.example\n"}, []string{"plain HTTP"}},
-			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"signs in at the identity provider, then links this account with their user name and this password", "their own password is kept", "use it over HTTPS\n"}, []string{"sets a password", "plain HTTP"}},
+			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"starts account recovery by single sign-on, then links this account with their user name and this password", "their own password is kept", "use it over HTTPS\n"}, []string{"sets a password", "plain HTTP"}},
 		} {
 			f.issued = c.issued
 			code, out, errOut := cli(t, "temporary-password", "alice")

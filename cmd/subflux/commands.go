@@ -138,7 +138,7 @@ func issuedNote(stderr io.Writer, user string, created bool, in *adminsock.Issue
 		if in.PasswordKept {
 			revoked += "; their own password is kept, and single sign-on stays their only way in"
 		}
-		_, _ = fmt.Fprintf(stderr, "%s signs in at the identity provider, then links this account with their user name and this password, once, before %s%s\n", user, expiry, revoked)
+		_, _ = fmt.Fprintf(stderr, "%s starts account recovery by single sign-on, then links this account with their user name and this password, once, before %s%s\n", user, expiry, revoked)
 	} else {
 		if !created {
 			revoked = "; their password, sessions and API keys are revoked"

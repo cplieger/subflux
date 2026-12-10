@@ -196,6 +196,18 @@ func answerOf(t *testing.T, w *httptest.ResponseRecorder) answer {
 	return a
 }
 
+// attempt is the attempt naming the pending identity b holds, which every
+// write on that identity sends back.
+func (b *browser) attempt(t *testing.T, st *site) string {
+	t.Helper()
+	w := b.call(t, st, "authOIDCPending", nil)
+	var p accesshttp.PendingLinkResponse
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &p) != nil || p.Attempt == "" {
+		t.Fatalf("pending = %d %s, want an identity waiting", w.Code, w.Body)
+	}
+	return p.Attempt
+}
+
 // signInPassword signs name in from b with testPassword.
 func (b *browser) signInPassword(t *testing.T, st *site, name string) {
 	t.Helper()

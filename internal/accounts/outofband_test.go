@@ -380,8 +380,8 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		}
 		const chosen = "a new password of alice's own 7"
 		set, err := s.account.SetCredentialPassword(t.Context(), clientAt("127.0.0.1"), got.Pending.Ticket, access.NewSecret(chosen))
-		if err != nil || set.Pending != nil || set.SignedIn.Token.Reveal() == "" {
-			t.Fatalf("SetCredentialPassword = %+v, %v; want a session", set, err)
+		if err != nil || set.CredentialSet == nil || set.CredentialSet.User.ID != alice.ID || set.SignedIn.Token.Reveal() != "" {
+			t.Fatalf("SetCredentialPassword = %+v, %v; want alice's credential set and no session", set, err)
 		}
 		if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: "alice", Password: access.NewSecret(chosen)}); err != nil {
 			t.Errorf("the chosen password's sign-in: %v", err)
@@ -551,7 +551,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("TemporaryPassword(alice) once the IdP answers = %+v, %v; want a dormant issue", issued, err)
 		}
 	})
-	t.Run("a dormant user while auto-provisioning is on, then linked once it is off", func(t *testing.T) {
+	t.Run("a dormant user while auto-provisioning is on links through the recovery start", func(t *testing.T) {
 		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
 		e := newEnv()
 		e.auth = oidcSection(t, idp, siteCallback, nil)
@@ -563,28 +563,19 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
 			t.Fatal(err)
 		}
-		_, err := st.s.TemporaryPassword(t.Context(), "alice")
-		if !errors.Is(err, ErrNoRecoveryMethod) || !strings.Contains(err.Error(), keyAutoProvision) {
-			t.Errorf("TemporaryPassword(alice) with auto-provisioning on = %v, want ErrNoRecoveryMethod naming %s", err, keyAutoProvision)
-		}
-		untouched(t, store, alice, 1)
-		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, linkOnly) })
 		issued, err := st.s.TemporaryPassword(t.Context(), "alice")
 		if err != nil || !issued.Dormant {
-			t.Fatalf("TemporaryPassword(alice) with auto-provisioning off = %+v, %v; want a dormant issue", issued, err)
+			t.Fatalf("TemporaryPassword(alice) with auto-provisioning on = %+v, %v; want a dormant issue", issued, err)
 		}
 		b := newBrowser(t, siteOrigin, "192.0.2.60")
-		if _, loc := b.signInOIDC(t, st, idp); hasSession(b) {
-			t.Fatalf("the callback signed someone in (%q), want a pending link", loc)
+		w := b.call(t, st, "authOIDCStartRecover", nil)
+		cb := b.send(st, http.MethodGet, authorize(t, idp, flowURL(t, w.Result(), w.Body.Bytes())), "")
+		if n, err := store.UserCount(t.Context()); hasSession(b) || err != nil || n != 2 {
+			t.Fatalf("the recovery callback = %d %q, session %v, users %d, %v; want a pending link, no one signed in or created", cb.Code, cb.Header().Get("Location"), hasSession(b), n, err)
 		}
-		linkReq := accesshttp.PendingLinkByAdminRequest{Username: "alice", TemporaryPassword: issued.Secret}
-		w := b.call(t, st, "authOIDCLinkByAdmin", linkReq)
-		if a := answerOf(t, w); w.Code != http.StatusUnauthorized || a.Code != string(access.CodeOIDCFailed) || a.Reason != string(accesshttp.ReasonConfirmRequired) {
-			t.Fatalf("the admin link before a confirm = %d %s, want 401 %s %s", w.Code, w.Body, access.CodeOIDCFailed, accesshttp.ReasonConfirmRequired)
-		}
-		b.confirm(t, st, idp)
+		linkReq := accesshttp.PendingLinkByAdminRequest{Attempt: b.attempt(t, st), Username: "alice", TemporaryPassword: issued.Secret}
 		if w := b.call(t, st, "authOIDCLinkByAdmin", linkReq); w.Code != http.StatusOK {
-			t.Fatalf("the admin link once confirmed = %d %s, want 200", w.Code, w.Body)
+			t.Fatalf("the admin link after the recovery callback = %d %s, want 200: the recovery start forces a fresh proof", w.Code, w.Body)
 		}
 		u, ok, err := store.UserByOIDC(t.Context(), access.OIDCIdentity{Issuer: idp.Issuer(), Subject: accesstest.DefaultIdPSubject})
 		if err != nil || !ok || u.ID != alice.ID {
