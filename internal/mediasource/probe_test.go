@@ -29,6 +29,10 @@ func TestBeforeFirstGoodProbeCallsAnswerItsClass(t *testing.T) {
 			if got := causeOf(t, err); got != want {
 				t.Errorf("Root before a good probe: %v, want %v", got, want)
 			}
+			err = set.Watch(t.Context(), "src", func() {}, func(mediasource.Hint) {})
+			if got := causeOf(t, err); got != want {
+				t.Errorf("Watch before a good probe: %v, want %v", got, want)
+			}
 			snap, err := set.Snapshot("src")
 			if err != nil || snap.Probed || snap.Err == nil {
 				t.Errorf("Snapshot = %+v %v, want unprobed with the probe's error", snap, err)

@@ -118,7 +118,7 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 			if !st.fetchWarned {
 				st.fetchWarned = true
 				s.log.Warn("no new SkyHook reading for a series",
-					"source", q.Source, "root", q.Root.ID, "series", q.ID, "err", errtext.Line(err))
+					"source", q.Source, "series", q.ID, "err", errtext.Line(err))
 			}
 		})
 		return s.choose(&l, kept, false, err)

@@ -15,7 +15,9 @@ import (
 // one Event naming its root, which Changes must then report. Its zero value
 // is empty and ready.
 type Library struct {
-	tags    map[mediasource.TagRef]string
+	tags map[mediasource.TagRef]string
+	// notify is closed and dropped at the next event; nil until watch.
+	notify  chan struct{}
 	roots   []LibRoot
 	folders []string
 	events  []Event
@@ -95,6 +97,20 @@ func (l *Library) index(ref mediasource.NativeRef) int {
 
 func (l *Library) record(ref mediasource.NativeRef) {
 	l.events = append(l.events, Event{Root: ref, Seq: uint64(len(l.events)) + 1})
+	if l.notify != nil {
+		close(l.notify)
+		l.notify = nil
+	}
+}
+
+// watch answers the events so far and a channel closed at the next one.
+func (l *Library) watch() (events []Event, next <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.notify == nil {
+		l.notify = make(chan struct{})
+	}
+	return slices.Clone(l.events), l.notify
 }
 
 func cloneLibRoot(r LibRoot) LibRoot { //nolint:gocritic // hugeParam: the copy is the result

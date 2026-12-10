@@ -4,9 +4,9 @@
 package mediasource
 
 import (
+	"log/slog"
 	"maps"
 
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -16,8 +16,12 @@ import (
 // identity; media.Key is.
 type NativeID string
 
-// Shown is id as an errtext operand: shown only when it is a number.
-func (id NativeID) Shown() errtext.Value { return errtext.Numeric(string(id)) }
+// LogValue is a fixed marker, never id: a source chooses its ids and can
+// echo anything in one, its credential included, so no log line prints
+// one. errtext refuses a NativeID operand as a string for the same reason.
+//
+//deadset:ignore DS1102 -- a backstop for an id reaching slog through an interface value, which testrig's TestNativeIDsUnprinted cannot see; no typed call passes one.
+func (NativeID) LogValue() slog.Value { return slog.StringValue("[native id]") }
 
 // NativeRef names a root in its source.
 type NativeRef struct {
@@ -155,11 +159,21 @@ type Item struct {
 // Change names a root whose items may have changed, a deletion included.
 type Change struct{ Root NativeRef }
 
+// Hint is one Watch report: Root names a root whose items may have
+// changed, a deletion included, or Gap says the stream lost events and
+// names no root. Exactly one of them is set.
+type Hint struct {
+	Root *NativeRef
+	Gap  bool
+}
+
 // Capabilities split what a source instance can do from what it can do for
 // one kind, since one app can rescan films and not series.
 type Capabilities struct {
 	// Kinds are the kinds the instance serves, each with its own abilities.
 	Kinds map[media.Kind]KindCapabilities
+	// Events is the instance pushing its changes through Watch.
+	Events bool
 	// Tags applies to every kind the instance serves.
 	Tags bool
 	// Folders is the instance listing the folders its files live under.

@@ -27,7 +27,7 @@ func External(id int) uint64 {
 func ID(ref mediasource.NativeRef, kind media.Kind) (int, error) {
 	id, err := strconv.Atoi(string(ref.ID))
 	if ref.Kind != kind || err != nil || id < 1 || Native(id) != ref.ID {
-		return 0, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("root %s of kind %d is not an arr id of kind %d", ref.ID.Shown(), ref.Kind, kind)}
+		return 0, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("a root of kind %d is not an arr id of kind %d", ref.Kind, kind)}
 	}
 	return id, nil
 }

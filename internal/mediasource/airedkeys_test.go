@@ -163,11 +163,11 @@ func TestSetJoinUnavailablePreserved(t *testing.T) {
 	for i := range 4 {
 		r := roots[mediasource.NativeID(fmt.Sprint("r", i))]
 		wantPreserved(t, &r)
-		if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](r.Outcome.Cause); !ok || ae.Root != r.Native.ID || ae.Err.Error() != errListedOtherwise.Error() {
-			t.Errorf("cause %v, want an OrderUnavailableError with the root and the join's reason", r.Outcome.Cause)
+		if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](r.Outcome.Cause); !ok || ae.Err.Error() != errListedOtherwise.Error() {
+			t.Errorf("cause %v, want an OrderUnavailableError with the join's reason", r.Outcome.Cause)
 		}
-		if text := r.Outcome.Cause.Error(); !strings.Contains(text, "the episode order of root ? cannot be read now") || strings.Contains(text, "Show") {
-			t.Errorf("cause %q, want it naming the root by its shown id, never the series' title", text)
+		if text := r.Outcome.Cause.Error(); !strings.Contains(text, "the episode order of a root cannot be read now") || strings.Contains(text, "Show") {
+			t.Errorf("cause %q, want it naming neither the root's id nor the series' title", text)
 		}
 	}
 	r4 := roots["r4"]

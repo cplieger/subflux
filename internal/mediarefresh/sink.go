@@ -267,11 +267,11 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 		return false
 	case err == nil:
 	case errors.Is(err, mediasource.ErrRescanOutcomeUnknown):
-		s.log.Warn("mediarefresh: the source may have run the rescan, so it is not sent again", "root", ref.ID, "error", errtext.Line(err))
+		s.log.Warn("mediarefresh: the source may have run the rescan, so it is not sent again", "error", errtext.Line(err))
 	case !transient(err):
-		s.log.Warn("mediarefresh: the rescan failed", "root", ref.ID, "error", errtext.Line(err))
+		s.log.Warn("mediarefresh: the rescan failed", "error", errtext.Line(err))
 	default:
-		skip, ok := s.unanswered(ctx, src, ref, err)
+		skip, ok := s.unanswered(ctx, src, err)
 		if !ok || !skip {
 			return ok
 		}
@@ -282,24 +282,24 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	return true
 }
 
-// unanswered pings the source after ref's transient failure. A failed ping
-// is an outage, counting nothing; an answered one counts one of ref's
-// attempts, the last skipping it. Unless skipping, it waits the backoff. ok
+// unanswered pings the source after the current root's transient failure,
+// err. A failed ping is an outage, counting nothing; an answered one counts
+// one of the root's attempts, the last skipping it. Unless skipping, it waits the backoff. ok
 // is false once ctx ends.
-func (s *sink) unanswered(ctx context.Context, src sources, ref mediasource.NativeRef, err error) (skip, ok bool) {
+func (s *sink) unanswered(ctx context.Context, src sources, err error) (skip, ok bool) {
 	perr := within(ctx, pingTimeout, func(c context.Context) error { _, perr := src.Probe(c, s.id); return perr })
 	switch {
 	case ctx.Err() != nil:
 		return false, false
 	case perr != nil:
-		return false, s.backOff(ctx, "the rescan of root "+string(ref.ID)+" failed and the source does not answer", err)
+		return false, s.backOff(ctx, "a root's rescan failed and the source does not answer", err)
 	}
 	s.attempts++
 	if s.attempts == maxAttempts {
-		s.log.Warn("mediarefresh: the rescan failed on every attempt while the source answered; the root is skipped", "root", ref.ID, "attempts", s.attempts, "error", errtext.Line(err))
+		s.log.Warn("mediarefresh: the rescan failed on every attempt while the source answered; the root is skipped", "attempts", s.attempts, "error", errtext.Line(err))
 		return true, true
 	}
-	return false, s.backOff(ctx, "the rescan of root "+string(ref.ID)+" failed while the source answered", err)
+	return false, s.backOff(ctx, "a root's rescan failed while the source answered", err)
 }
 
 // backOff logs what failed and waits the next retry delay; false once ctx

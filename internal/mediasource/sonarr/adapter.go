@@ -155,6 +155,12 @@ func (a *Adapter) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 	return nil
 }
 
+// Watch is never called: Sonarr pushes no changes, so the probe declares no
+// Events.
+func (*Adapter) Watch(context.Context, func(), func(mediasource.Hint)) error {
+	return &mediasource.SourceError{Cause: mediasource.Unsupported}
+}
+
 // Poster fetches the URL MediaCoverURL builds for poster.jpg through
 // arr.Poster.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {

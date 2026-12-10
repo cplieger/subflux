@@ -153,8 +153,8 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
 		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
-		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root 4") {
-			t.Errorf("Items = %v, want the third unread root 4's error", err)
+		if causeOf(t, err) != mediasource.Protocol {
+			t.Errorf("Items = %v, want protocol at the third unread root", err)
 		}
 		if joined(w.unread) != "2,3" || joined(w.yielded) != "1" {
 			t.Errorf("unread %s yielded %s, want 2,3 and 1", joined(w.unread), joined(w.yielded))
@@ -169,8 +169,8 @@ func TestItemsRootViolationReportsUnread(t *testing.T) {
 		set, _ := oneSet(t, walkOf(l), mediasource.Config{})
 		var w walkLog
 		err := set.Items(t.Context(), "src", allKinds, w.yield, w.reports())
-		if causeOf(t, err) != mediasource.Protocol || !strings.Contains(err.Error(), "root 1032") {
-			t.Errorf("Items = %v, want the 33rd unread root's error", err)
+		if causeOf(t, err) != mediasource.Protocol {
+			t.Errorf("Items = %v, want protocol at the 33rd unread root", err)
 		}
 		if len(w.unread) != 32 || len(w.yielded) != 32 {
 			t.Errorf("unread %d yielded %d, want 32 and 32", len(w.unread), len(w.yielded))
@@ -516,6 +516,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		"Rescan":  func(id media.SourceID) error { return set.Rescan(ctx, id, series("1")) },
 		"Poster":  func(id media.SourceID) error { _, _, _, err := set.Poster(ctx, id, series("1")); return err },
 		"Folders": func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
+		"Watch":   func(id media.SourceID) error { return set.Watch(ctx, id, func() {}, func(mediasource.Hint) {}) },
 	}
 	for name, call := range calls {
 		if got := causeOf(t, call("src")); got != mediasource.Unsupported {
@@ -529,6 +530,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		"Snapshot":  func(id media.SourceID) error { _, err := set.Snapshot(id); return err },
 		"Folders":   func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
 		"LocalPath": func(id media.SourceID) error { _, err := set.LocalPath(id, "/tv"); return err },
+		"Watch":     func(id media.SourceID) error { return set.Watch(ctx, id, func() {}, func(mediasource.Hint) {}) },
 	}
 	for name, call := range unknown {
 		if got := causeOf(t, call("other")); got != mediasource.UnknownSource {

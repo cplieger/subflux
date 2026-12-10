@@ -38,11 +38,13 @@ var daily = mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour
 type yieldFunc = func(mediasource.Root, []mediasource.Item) error
 
 // call is one adapter call the rig saw: its op, when it started, and the
-// cursor bytes it read from (Changes) or the root it read (Root).
+// cursor bytes it read from (Changes), the root it read (Root) or the kinds
+// it walked (Items).
 type call struct {
 	at     time.Time
 	op     string
 	cursor []byte
+	kinds  []media.Kind
 	root   mediasource.NativeRef
 }
 
@@ -51,8 +53,10 @@ type call struct {
 type adapter struct {
 	*sourcetest.Fake
 	items func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error
-	// onRoot, when set, runs at each Root call before the read.
-	onRoot func(mediasource.NativeRef)
+	// onRoot, when set, runs at each Root call before the read; onChanges
+	// at each Changes call.
+	onRoot    func(mediasource.NativeRef)
+	onChanges func()
 	// folders, when set, replaces the Folders answer; probe, when set,
 	// runs before each Probe and fails it with a non-nil error.
 	folders func(context.Context) ([]string, error)
@@ -94,7 +98,7 @@ var bothKinds = []media.Kind{media.Episode, media.Movie}
 // Items hands the walk to the items hook, which sees no kinds, else to the
 // Fake.
 func (a *adapter) Items(ctx context.Context, kinds []media.Kind, y func(mediasource.Root, []mediasource.Item) error, u mediasource.Unread) error {
-	a.record(call{op: "Items"})
+	a.record(call{op: "Items", kinds: slices.Clone(kinds)})
 	defer a.enter()()
 	a.mu.Lock()
 	f := a.items
@@ -120,7 +124,18 @@ func (a *adapter) Root(ctx context.Context, ref mediasource.NativeRef) (mediasou
 func (a *adapter) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediasource.Change, mediasource.Cursor, error) {
 	b, _ := cur.MarshalBinary()
 	a.record(call{op: "Changes", cursor: b})
+	a.mu.Lock()
+	hook := a.onChanges
+	a.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return a.Fake.Changes(ctx, cur)
+}
+
+func (a *adapter) Watch(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
+	a.record(call{op: "Watch"})
+	return a.Fake.Watch(ctx, ready, emit)
 }
 
 func (a *adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
@@ -163,6 +178,12 @@ func (a *adapter) setOnRoot(f func(mediasource.NativeRef)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.onRoot = f
+}
+
+func (a *adapter) setOnChanges(f func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.onChanges = f
 }
 
 func (a *adapter) setItems(f func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error) {

@@ -78,6 +78,14 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 			arrange: func(s *script) { s.rescan = func(context.Context, mediasource.NativeRef) error { boom(); return nil } },
 			call:    func(ctx context.Context, set *mediasource.Set) error { return set.Rescan(ctx, "src", ref) },
 		},
+		"watch": {
+			arrange: func(s *script) {
+				s.watch = func(context.Context, func(), func(mediasource.Hint)) error { boom(); return nil }
+			},
+			call: func(ctx context.Context, set *mediasource.Set) error {
+				return set.Watch(ctx, "src", func() {}, func(mediasource.Hint) {})
+			},
+		},
 		"poster": {
 			arrange: func(s *script) {
 				s.poster = func(context.Context, mediasource.NativeRef) (io.ReadCloser, string, bool, error) {

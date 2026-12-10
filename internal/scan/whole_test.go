@@ -471,13 +471,13 @@ func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 		if !ok {
 			t.Fatal("no source alert names the unread roots")
 		}
-		if !strings.Contains(a.Text, "root 13") {
-			t.Errorf("the alert reads %q, want the first unread root in ref order, 13", a.Text)
+		if !strings.Contains(a.Text, "video path") {
+			t.Errorf("the alert reads %q, want the first unread root in ref order, 13, and its video path refusal", a.Text)
 		}
 		for range 6 {
 			advance(daily.Change)
-			if b, _ := r.alert(status.SourceAlert(string(src))); !strings.Contains(b.Text, "root 13") {
-				t.Fatalf("the alert moved to %q while both roots stay unread, want it on root 13", b.Text)
+			if b, _ := r.alert(status.SourceAlert(string(src))); !strings.Contains(b.Text, "video path") {
+				t.Fatalf("the alert moved to %q while both roots stay unread, want it on root 13's video path", b.Text)
 			}
 		}
 	})

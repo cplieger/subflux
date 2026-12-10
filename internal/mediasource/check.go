@@ -107,7 +107,7 @@ func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config)
 	if log == nil {
 		log = slog.Default()
 	}
-	a := &answer{src: &source{id: cfg.ID}, log: log, op: opProbe}
+	a := &answer{src: &source{id: cfg.ID, schema: kinds[k].Schema, cfg: cfg}, log: log, op: opProbe}
 	var p Probe
 	err = a.guard(func() (err error) { p, err = ad.Probe(ctx); return err })
 	if err != nil {

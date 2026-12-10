@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -47,15 +48,8 @@ const contractID media.SourceID = "contract"
 // secretKey names a field that must be a Secret.
 var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 
-// Contract runs the suite through a Set over h's kind: the schema, New
-// making no request, Orders as h states it and honoured, Root agreeing
-// with Items, an unknown root answering false, the yield's error coming
-// back unchanged, UnreadRootContinuesWalk, Changes from the head naming
-// each mutated root once with its cursor's bytes round-tripping, every
-// capable method answering, a refused credential answering Unauthorized,
-// Unsupported for each false capability, every reference method on a fresh
-// Set before any Items (FreshAdapter), and a rotated credential reading as
-// the old fails.
+// Contract runs the adapter suite through a Set over h's kind; each case
+// is a subtest named for the behaviour it pins.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
@@ -90,6 +84,9 @@ func Contract(t *testing.T, h Harness) {
 	}
 	if len(caps.Served()) > 1 {
 		t.Run("one id under both kinds", c.oneIDBothKinds)
+	}
+	if caps.Events {
+		t.Run("Events", c.events)
 	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
 	t.Run("FreshAdapter", func(t *testing.T) { c.freshAdapter(t, kind, &cfg) })
@@ -161,7 +158,7 @@ func fill(lib *Library, h Harness, kinds []media.Kind) {
 					r.Items = append(r.Items, mediasource.Item{
 						Native:          id,
 						SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e},
-						VideoPath:       fmt.Sprintf("/library/%s/s01e%02d.mkv", ref.ID, e),
+						VideoPath:       "/library/" + string(ref.ID) + fmt.Sprintf("/s01e%02d.mkv", e),
 					})
 				}
 			}
@@ -362,6 +359,102 @@ func (c *contract) oneIDBothKinds(t *testing.T) {
 	}
 }
 
+// watchWait bounds each wait of the Events case on a real upstream.
+const watchWait = 10 * time.Second
+
+// events puts a root before Watch, opens it and waits for ready, then puts
+// a second root and removes the first: the stream names the put root, then
+// the removed one, and no other root; a repeat of a root it named already
+// is allowed. Watch ends with its context.
+func (c *contract) events(t *testing.T) {
+	kind := c.caps.Served()[0]
+	gone := mediasource.NativeRef{ID: c.h.NativeID(9002), Kind: kind}
+	c.lib.Put(LibRoot{Root: mediasource.Root{Native: gone, Title: "Removed", Unidentified: mediasource.ReasonNoID}})
+	removed := false
+	defer func() {
+		if !removed {
+			c.lib.Remove(gone)
+		}
+	}()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready := make(chan struct{})
+	hints := make(chan mediasource.Hint, 64)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.set.Watch(ctx, contractID, func() { close(ready) }, func(h mediasource.Hint) { hints <- h })
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("Watch = %v before ready", err)
+	case <-time.After(watchWait):
+		t.Fatal("Watch did not reach ready")
+	}
+	put := mediasource.NativeRef{ID: c.h.NativeID(9001), Kind: kind}
+	c.lib.Put(LibRoot{Root: mediasource.Root{Native: put, Title: "Pushed", Unidentified: mediasource.ReasonNoID}})
+	defer c.lib.Remove(put)
+	c.hinted(t, hints, put, nil, "a put")
+	c.lib.Remove(gone)
+	removed = true
+	c.hinted(t, hints, gone, []mediasource.NativeRef{put}, "a deletion")
+	c.settled(t, hints, []mediasource.NativeRef{put, gone})
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("Watch = %v once its context ended, want nil or the cancellation", err)
+		}
+	case <-time.After(watchWait):
+		t.Error("Watch did not return once its context ended")
+	}
+}
+
+// hinted waits for a hint naming ref, failing at any hint before it that
+// names no root of seen.
+func (*contract) hinted(t *testing.T, hints <-chan mediasource.Hint, ref mediasource.NativeRef, seen []mediasource.NativeRef, what string) {
+	t.Helper()
+	timeout := time.After(watchWait)
+	for {
+		select {
+		case h := <-hints:
+			switch {
+			case h.Gap || h.Root == nil:
+				t.Errorf("after %s the stream sent %+v, want a hint naming %v", what, h, ref)
+				return
+			case *h.Root == ref:
+				return
+			case !slices.Contains(seen, *h.Root):
+				t.Errorf("after %s the stream named %v, want %v", what, *h.Root, ref)
+				return
+			}
+		case <-timeout:
+			t.Errorf("no hint after %s", what)
+			return
+		}
+	}
+}
+
+// settleWait is how long the Events case listens for a stray hint once
+// every mutation was named.
+const settleWait = time.Second
+
+// settled fails at any hint within settleWait naming no root of seen.
+func (*contract) settled(t *testing.T, hints <-chan mediasource.Hint, seen []mediasource.NativeRef) {
+	t.Helper()
+	timeout := time.After(settleWait)
+	for {
+		select {
+		case h := <-hints:
+			if h.Gap || h.Root == nil || !slices.Contains(seen, *h.Root) {
+				t.Errorf("once every mutation was named the stream sent %+v", h)
+			}
+		case <-timeout:
+			return
+		}
+	}
+}
+
 func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
 	ctx := t.Context()
 	_, tags, folders, _ := c.lib.Snapshot()
@@ -479,6 +572,7 @@ func (c *contract) unsupported(t *testing.T) {
 		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
 		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
 		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
+		"Watch":   {func() error { return c.set.Watch(ctx, contractID, func() {}, func(mediasource.Hint) {}) }, c.caps.Events},
 	}
 	for name, m := range calls {
 		if !m.has && cause(m.call()) != mediasource.Unsupported {

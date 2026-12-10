@@ -17,18 +17,25 @@ import (
 
 // Fake serves a Library as an adapter. Fail makes an operation's calls
 // answer an error, FailRoot makes one root's read fail and FailKind makes a
-// kind's enumeration fail, each until cleared with a nil error. Its ids
-// may be any NativeID text, decimal or UUID-shaped, so Set and scan tests
-// cover both. Safe for concurrent use.
+// kind's enumeration fail, each until cleared with a nil error; Fail("Watch")
+// fails a stream's connect. Its ids may be any NativeID text, decimal or
+// UUID-shaped, so Set and scan tests cover both. Safe for concurrent use.
 type Fake struct {
 	lib      *Library
 	fail     map[string]*mediasource.SourceError
 	failRoot map[mediasource.NativeRef]*mediasource.SourceError
 	failKind map[media.Kind]*mediasource.SourceError
 	between  func()
+	// connect, wake, sent, ends and silent are the stream's; wake is
+	// closed and dropped at each change to them.
+	connect  func(context.Context) error
+	wake     chan struct{}
 	probe    mediasource.Probe
+	sent     []mediasource.Hint
 	pageSize int
+	ends     uint64
 	mu       sync.Mutex
+	silent   bool
 }
 
 var _ mediasource.Adapter = (*Fake)(nil)
@@ -349,6 +356,125 @@ func seqCursor(seq uint64) mediasource.Cursor {
 	var c mediasource.Cursor
 	_ = c.UnmarshalBinary(binary.BigEndian.AppendUint64([]byte{cursorVersion}, seq))
 	return c
+}
+
+// SetConnect makes each later Watch run connect before it subscribes; an
+// error from it fails that connect.
+func (f *Fake) SetConnect(connect func(context.Context) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.connect = connect
+}
+
+// SetSilent makes open streams send no event while on, as an upstream
+// whose stream stays open but delivers nothing.
+func (f *Fake) SetSilent(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.silent = on
+	f.wakeLocked()
+}
+
+// Send has the next stream to deliver send h as it is, checked or not.
+func (f *Fake) Send(h mediasource.Hint) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, h)
+	f.wakeLocked()
+}
+
+// EndStream ends every open stream, each Watch returning nil.
+func (f *Fake) EndStream() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ends++
+	f.wakeLocked()
+}
+
+func (f *Fake) wakeLocked() {
+	if f.wake != nil {
+		close(f.wake)
+		f.wake = nil
+	}
+}
+
+// Watch subscribes to the library, calls ready, then sends a hint naming
+// the root of each later event of a kind the probe serves, unless silent,
+// and each Send, until ctx ends or EndStream.
+func (f *Fake) Watch(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
+	if err := f.failed(ctx, "Watch"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	connect := f.connect
+	f.mu.Unlock()
+	if connect != nil {
+		if err := connect(ctx); err != nil {
+			return err
+		}
+	}
+	events, _ := f.lib.watch()
+	f.mu.Lock()
+	ends := f.ends
+	f.mu.Unlock()
+	ready()
+	return f.stream(ctx, ends, len(events), emit)
+}
+
+// stream sends from the library's event next until the stream ends.
+func (f *Fake) stream(ctx context.Context, ends uint64, next int, emit func(mediasource.Hint)) error {
+	for {
+		out, wake, ended := f.take(ends)
+		if ended {
+			return nil
+		}
+		events, changed := f.lib.watch()
+		out = append(out, f.hints(events[next:])...)
+		next = len(events)
+		for _, h := range out {
+			emit(h)
+		}
+		if err := f.await(ctx, wake, changed); err != nil {
+			return err
+		}
+	}
+}
+
+// take answers and drops the sent hints, with the stream's wake channel and
+// whether EndStream was called since ends.
+func (f *Fake) take(ends uint64) (sent []mediasource.Hint, wake <-chan struct{}, ended bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.wake == nil {
+		f.wake = make(chan struct{})
+	}
+	sent, f.sent = f.sent, nil
+	return sent, f.wake, f.ends != ends
+}
+
+// hints names the roots of events of a kind the probe serves, none while
+// silent.
+func (f *Fake) hints(events []Event) []mediasource.Hint {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []mediasource.Hint
+	for _, e := range events {
+		if _, ok := f.probe.Capabilities.Kinds[e.Root.Kind]; ok && !f.silent {
+			out = append(out, mediasource.Hint{Root: &e.Root})
+		}
+	}
+	return out
+}
+
+// await waits for a change to the stream or the library.
+func (*Fake) await(ctx context.Context, wake, changed <-chan struct{}) error {
+	select {
+	case <-ctx.Done():
+		return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
+	case <-wake:
+	case <-changed:
+	}
+	return nil
 }
 
 // Tags answers the library's tags.

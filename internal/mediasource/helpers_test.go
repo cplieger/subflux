@@ -29,6 +29,7 @@ type script struct {
 	answer  func(context.Context) (mediasource.Probe, error)
 	rescan  func(context.Context, mediasource.NativeRef) error
 	poster  func(context.Context, mediasource.NativeRef) (io.ReadCloser, string, bool, error)
+	watch   func(context.Context, func(), func(mediasource.Hint)) error
 	caps    mediasource.Capabilities
 	calls   atomic.Int64
 }
@@ -74,6 +75,14 @@ func (s *script) Changes(ctx context.Context, cur mediasource.Cursor) ([]mediaso
 	return s.changes(ctx, cur)
 }
 
+func (s *script) Watch(ctx context.Context, ready func(), emit func(mediasource.Hint)) error {
+	s.calls.Add(1)
+	if s.watch == nil {
+		return nil
+	}
+	return s.watch(ctx, ready, emit)
+}
+
 func (s *script) Tags(ctx context.Context) (map[mediasource.TagRef]string, error) {
 	s.calls.Add(1)
 	if s.tags == nil {
@@ -108,8 +117,8 @@ func (s *script) Poster(ctx context.Context, ref mediasource.NativeRef) (io.Read
 
 // allCaps lists both kinds and every capability, Orders for episodes.
 var allCaps = mediasource.Capabilities{
-	Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: allEpisode, media.Movie: allKind},
-	Tags:  true, Folders: true,
+	Kinds:  map[media.Kind]mediasource.KindCapabilities{media.Episode: allEpisode, media.Movie: allKind},
+	Events: true, Tags: true, Folders: true,
 }
 
 var (

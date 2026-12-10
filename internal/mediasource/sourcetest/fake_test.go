@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -195,7 +196,7 @@ func TestContractOverFake(t *testing.T) {
 	for kn, k := range kinds {
 		for idn, id := range ids {
 			t.Run(kn+" "+idn, func(t *testing.T) {
-				caps := mediasource.Capabilities{Kinds: k, Tags: true, Folders: true}
+				caps := mediasource.Capabilities{Kinds: k, Events: kn == "both", Tags: true, Folders: true}
 				sourcetest.Contract(t, &fakeHarness{caps: caps, id: id})
 			})
 		}
@@ -354,4 +355,102 @@ func TestChangesCoverDeclaredKinds(t *testing.T) {
 	if err != nil || len(changes) != 1 || changes[0].Root != show {
 		t.Errorf("Changes = %+v (%v), want the show alone", changes, err)
 	}
+}
+
+// fakeStream runs f's Watch, counting ready and collecting hints, until
+// it returns.
+type fakeStream struct {
+	done  chan error
+	hints chan mediasource.Hint
+	ready atomic.Int32
+}
+
+func openStream(ctx context.Context, f *sourcetest.Fake) *fakeStream {
+	s := &fakeStream{done: make(chan error, 1), hints: make(chan mediasource.Hint, 16)}
+	go func() { s.done <- f.Watch(ctx, func() { s.ready.Add(1) }, func(h mediasource.Hint) { s.hints <- h }) }()
+	synctest.Wait()
+	return s
+}
+
+func (s *fakeStream) ended() (error, bool) {
+	select {
+	case err := <-s.done:
+		return err, true
+	default:
+		return nil, false
+	}
+}
+
+// The Fake's stream sends only what happens after ready, of the kinds it
+// serves, and ends at EndStream, at a failed connect and with its context.
+func TestFakeStream(t *testing.T) {
+	caps := mediasource.Capabilities{Kinds: movieOnly, Events: true}
+	film := mediasource.NativeRef{ID: "1", Kind: media.Movie}
+	show := mediasource.NativeRef{ID: "1", Kind: media.Episode}
+	root := func(ref mediasource.NativeRef) sourcetest.LibRoot {
+		return sourcetest.LibRoot{Root: mediasource.Root{Native: ref, Unidentified: mediasource.ReasonNoID}}
+	}
+	t.Run("after ready, served kinds", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			lib := &sourcetest.Library{}
+			lib.Put(root(film))
+			f := sourcetest.NewFake(lib, caps)
+			s := openStream(t.Context(), f)
+			lib.Put(root(show))
+			lib.Remove(film)
+			synctest.Wait()
+			f.SetSilent(true)
+			lib.Put(root(film))
+			f.Send(mediasource.Hint{Gap: true})
+			synctest.Wait()
+			if s.ready.Load() != 1 {
+				t.Errorf("ready %d times, want once", s.ready.Load())
+			}
+			if h := <-s.hints; h.Root == nil || *h.Root != film {
+				t.Errorf("first hint %+v, want the film's removal", h)
+			}
+			if h := <-s.hints; !h.Gap {
+				t.Errorf("second hint %+v, want the sent gap and nothing while silent", h)
+			}
+			select {
+			case h := <-s.hints:
+				t.Errorf("a third hint %+v, want nothing while silent", h)
+			default:
+			}
+		})
+	})
+	t.Run("EndStream", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := sourcetest.NewFake(&sourcetest.Library{}, caps)
+			s := openStream(t.Context(), f)
+			f.EndStream()
+			synctest.Wait()
+			if err, ok := s.ended(); !ok || err != nil {
+				t.Errorf("EndStream: the stream answered %v %v, want nil", ok, err)
+			}
+		})
+	})
+	t.Run("failed connect", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := sourcetest.NewFake(&sourcetest.Library{}, caps)
+			refused := &mediasource.SourceError{Cause: mediasource.Unauthorized}
+			f.SetConnect(func(context.Context) error { return refused })
+			s := openStream(t.Context(), f)
+			if err, ok := s.ended(); !ok || !errors.Is(err, refused) || s.ready.Load() != 0 {
+				t.Errorf("failed connect: %v %v with ready %d, want the refusal before ready", ok, err, s.ready.Load())
+			}
+		})
+	})
+	t.Run("context ends", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := sourcetest.NewFake(&sourcetest.Library{}, caps)
+			ctx, cancel := context.WithCancel(t.Context())
+			s := openStream(ctx, f)
+			cancel()
+			synctest.Wait()
+			if err, ok := s.ended(); !ok || err == nil {
+				t.Errorf("after its context ended the stream answered %v %v, want an error", ok, err)
+			}
+		})
+	})
 }

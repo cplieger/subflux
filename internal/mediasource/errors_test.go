@@ -47,8 +47,8 @@ func TestSourceErrorText(t *testing.T) {
 }
 
 func TestOrderUnavailableErrorText(t *testing.T) {
-	err := &OrderUnavailableError{Root: "7", Err: fmt.Errorf("MARKER: %w", ErrOrderUnavailable)}
-	if got, want := err.Error(), "the episode order of root 7 cannot be read now: order unavailable"; got != want {
+	err := &OrderUnavailableError{Err: fmt.Errorf("MARKER: %w", ErrOrderUnavailable)}
+	if got, want := err.Error(), "the episode order of a root cannot be read now: order unavailable"; got != want {
 		t.Errorf("Error() = %q; want %q", got, want)
 	}
 }

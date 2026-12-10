@@ -16,10 +16,10 @@ type passJobs struct {
 }
 
 // beginJobs records the pass's SystemOwner job when anything but requests
-// made it due, takes the queued whole requests, and marks every job
-// Running. false when Begin failed or every request it was due for has
+// made it due, takes the queued whole requests when whole, and marks every
+// job Running. false when Begin failed or every request it was due for has
 // ended: the pass waits for the next tick, its queue untouched.
-func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc) (*passJobs, bool) {
+func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc, whole bool) (*passJobs, bool) {
 	pj := &passJobs{l: l}
 	if d.system() {
 		j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Scan, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
@@ -29,7 +29,9 @@ func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc) 
 		}
 		pj.system = j.ID
 	}
-	pj.ids = l.q.startWhole(&running{cancel: cancel, live: map[status.JobID]bool{}, requested: !d.system()})
+	if whole {
+		pj.ids = l.q.startWhole(&running{cancel: cancel, live: map[status.JobID]bool{}, requested: !d.system()})
+	}
 	if pj.system == "" && len(pj.ids) == 0 {
 		l.q.endWhole()
 		return nil, false

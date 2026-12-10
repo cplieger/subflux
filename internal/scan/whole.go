@@ -39,37 +39,57 @@ func (s *Scanner) Rewalk(ids []media.SourceID) {
 	}
 }
 
-// whole runs one whole pass made due by d, moves the loop's facts by how it
-// ended, and answers what failed it.
-func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, d due) error {
+// whole runs one walk made due by d, of every served kind when kinds is
+// nil, a whole pass, else of kinds alone, moves the loop's facts by how it
+// ended, and answers what failed it. A walk of kinds alone carries no
+// queued request and keeps the whole-pass schedule and retry: its failure
+// retries it alone.
+func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, d due, kinds []media.Kind) error {
 	passCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	pj, ok := l.beginJobs(ctx, d, cancel)
+	pj, ok := l.beginJobs(ctx, d, cancel, kinds == nil)
 	if !ok {
 		return errNoVerdict
 	}
-	l.s.log.Info("scan: whole pass started", "source", l.src)
-	w := l.walk(passCtx, set, probe, pj)
+	what := "whole pass"
+	if kinds != nil {
+		what = "walk of the kinds without a change cursor"
+	}
+	start, walkedBefore := time.Now(), l.gapWalked
+	if d.reconcile {
+		l.gapWalked = start
+	}
+	l.s.log.Info("scan: "+what+" started", "source", l.src)
+	w := l.walk(passCtx, set, probe, pj, kinds)
 	end := time.Now()
 	switch {
 	case w.err == nil:
-		l.completed(&w, end)
+		l.completed(&w, end, kinds == nil)
+		if !start.Before(l.gapAt) {
+			l.gapAt = time.Time{}
+		}
 		pj.end(status.Succeeded, status.Cause{})
-		l.s.log.Info("scan: whole pass complete", "source", l.src, "roots", w.roots)
+		l.s.log.Info("scan: "+what+" complete", "source", l.src, "roots", w.roots)
 		return nil
 	case ctx.Err() != nil:
 		pj.end(status.Interrupted, status.Cause{})
-		l.s.log.Info("scan: whole pass interrupted", "source", l.src)
+		l.s.log.Info("scan: "+what+" interrupted", "source", l.src)
 		return errNoVerdict
 	case passCtx.Err() != nil:
 		l.cancelled(d, end)
 		pj.end(status.Cancelled, status.Cause{})
-		l.s.log.Info("scan: whole pass cancelled", "source", l.src)
+		l.s.log.Info("scan: "+what+" cancelled", "source", l.src)
 		return errNoVerdict
+	case kinds != nil:
+		l.gapWalked = walkedBefore
+		l.gapFailed(w.err, end)
+		pj.end(status.Failed, errtext.Of(w.err))
+		l.s.log.Warn("scan: "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.gapBackoff)
+		return w.err
 	default:
 		l.failed(&w, end)
 		pj.end(status.Failed, errtext.Of(w.err))
-		l.s.log.Warn("scan: whole pass failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.backoff)
+		l.s.log.Warn("scan: "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.backoff)
 		return w.err
 	}
 }
@@ -104,27 +124,25 @@ type unreadRoot struct {
 	ref mediasource.NativeRef
 }
 
-// walk takes the head before the pass opens, so changes made during the
-// walk replay afterwards, then observes every root Items yields over the
-// served kinds, the pass's scope, and collects every unread one and
-// unfinished kind. A walk with unread roots or an unfinished kind
-// probes the source again: a failed probe fails the pass as an outage, else
-// the pass completes keeping the unread roots and unfinished kinds, with
-// that head when every kind finished. A failed walk closes the pass
-// incomplete. Either way an invalid cursor not replaced is deleted.
-func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, pj *passJobs) walked {
+// walk observes every root Items yields over kinds, every served kind when
+// nil, collecting each unread root and unfinished kind; a walk of every
+// kind takes the head first, so changes made meanwhile replay. Unread roots
+// or an unfinished kind probe the source again: a failed probe fails the
+// pass as an outage, else it completes keeping them, with that head when
+// every kind finished. A failed walk closes the pass incomplete. Either way
+// an invalid cursor not replaced is deleted.
+func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, pj *passJobs, kinds []media.Kind) walked {
 	var w walked
 	caps := &probe.Capabilities
-	if len(caps.CursorKinds()) > 0 {
-		cctx, cancel := context.WithTimeout(ctx, changesTimeout)
-		_, w.head, w.err = set.Changes(cctx, l.src, mediasource.Cursor{})
-		cancel()
-		if w.err != nil {
+	if kinds == nil {
+		if w.err = l.takeHead(ctx, set, &probe, &w); w.err != nil {
 			return w
 		}
-		w.tookHead, w.instance, w.kinds = true, probe.Instance, caps.CursorKinds()
 	}
 	w.served = caps.Served()
+	if kinds != nil {
+		w.served = slices.Clone(kinds)
+	}
 	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: w.served})
 	if err != nil {
 		w.err = err
@@ -144,7 +162,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		pj.progress(w.roots, 0)
 		return nil
 	}
-	err = set.Items(ctx, l.src, caps.Served(), observe, w.reports())
+	err = set.Items(ctx, l.src, w.served, observe, w.reports())
 	if err == nil {
 		err = l.confirm(ctx, set, caps, pass, &w, observe)
 	}
@@ -161,12 +179,28 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	return w
 }
 
-// confirm reads with Root every root of a finished ListBestEffort kind the
-// walk did not list and did not report unread, so one an offset page
-// skipped is observed rather than retired.
+// takeHead reads the head of a source declaring Changes into w.
+func (l *loop) takeHead(ctx context.Context, set sources, probe *mediasource.Probe, w *walked) error {
+	kinds := probe.Capabilities.CursorKinds()
+	if len(kinds) == 0 {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	defer cancel()
+	_, head, err := set.Changes(cctx, l.src, mediasource.Cursor{})
+	if err != nil {
+		return err
+	}
+	w.head, w.tookHead, w.instance, w.kinds = head, true, probe.Instance, kinds
+	return nil
+}
+
+// confirm reads with Root every root of a finished ListBestEffort kind of
+// the walk that it did not list and did not report unread, so one an
+// offset page skipped is observed rather than retired.
 func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capabilities, pass statedb.PassID, w *walked, observe func(mediasource.Root, []mediasource.Item) error) error {
 	var kinds []media.Kind
-	for _, k := range caps.Served() {
+	for _, k := range w.served {
 		if caps.Kinds[k].Listing == mediasource.ListBestEffort && !slices.Contains(w.unfinished, k) {
 			kinds = append(kinds, k)
 		}
@@ -259,12 +293,17 @@ func (l *loop) abandon(ctx context.Context, pass statedb.PassID, cu statedb.Curs
 	}
 }
 
-func (l *loop) completed(w *walked, end time.Time) {
-	l.wholeFrom = end
-	l.s.metrics.mark(l.src, end)
-	l.backoff, l.backoffUntil = 0, time.Time{}
-	l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil
-	l.headless = !w.tookHead
+// completed moves the loop's facts after a complete walk; only a whole
+// pass, every kind, moves the whole-pass schedule, retry and headless mark.
+func (l *loop) completed(w *walked, end time.Time, whole bool) {
+	if whole {
+		l.wholeFrom = end
+		l.s.metrics.mark(l.src, end)
+		l.headless = !w.tookHead
+		l.backoff, l.backoffUntil = 0, time.Time{}
+		l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil
+	}
+	l.gapBackoff, l.gapRetryAt, l.gapErr = 0, time.Time{}, nil
 	if w.tookHead {
 		l.holdHead(w)
 		l.provisional = false
@@ -304,6 +343,16 @@ func (l *loop) failed(w *walked, end time.Time) {
 	if !l.haveCur && w.tookHead {
 		l.holdHead(w)
 		l.provisional = true
+	}
+}
+
+// gapFailed sets a failed walk of the walk-only kinds' own retry; only a
+// source's failure moves gapErr.
+func (l *loop) gapFailed(err error, end time.Time) {
+	l.gapBackoff = min(max(2*l.gapBackoff, retryFloor), retryMax)
+	l.gapRetryAt = end.Add(l.gapBackoff)
+	if se, ok := errors.AsType[*mediasource.SourceError](err); ok {
+		l.gapErr = se
 	}
 }
 

@@ -34,6 +34,11 @@ type Adapter interface {
 	Items(ctx context.Context, kinds []media.Kind, yield func(Root, []Item) error, unread Unread) error
 	Root(context.Context, NativeRef) (Root, []Item, bool, error)
 	Changes(context.Context, Cursor) ([]Change, Cursor, error)
+	// Watch holds the instance's push stream open, calls ready once the
+	// remote side accepted the subscription, within StreamConnect, and emit
+	// per Hint, and returns when the stream ends, ctx ends or nothing, event
+	// or keep-alive, arrived for the adapter's idle limit.
+	Watch(ctx context.Context, ready func(), emit func(Hint)) error
 	Tags(context.Context) (map[TagRef]string, error)
 	Folders(context.Context) ([]string, error)
 	Rescan(context.Context, NativeRef) error
@@ -347,7 +352,7 @@ func (w *walk) adapterUnread(ref NativeRef, se *SourceError) error {
 		return w.stop(bad)
 	}
 	if se == nil {
-		return w.skip(ref, w.a.refuse(errtext.Errorf("root %s reported unread with no error", ref.ID.Shown())))
+		return w.skip(ref, w.a.refuse(errtext.New("a root was reported unread with no error")))
 	}
 	mapped := w.a.adapterError(se)
 	w.a.note(mapped)
@@ -383,10 +388,10 @@ func (w *walk) identity(ref NativeRef) *SourceError {
 		return se
 	}
 	if !slices.Contains(w.kinds, ref.Kind) {
-		return w.a.refuse(errtext.Errorf("root %s: kind %d is not one the walk asked for", ref.ID.Shown(), ref.Kind))
+		return w.a.refuse(errtext.Errorf("a root's kind %d is not one the walk asked for", ref.Kind))
 	}
 	if _, dup := w.seen[ref]; dup {
-		return w.a.refuse(errtext.Errorf("root %s is listed twice", ref.ID.Shown()))
+		return w.a.refuse(errtext.New("a root is listed twice"))
 	}
 	w.seen[ref] = struct{}{}
 	return nil
@@ -444,12 +449,12 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 	a.note(nil)
 	if !ok {
 		if len(items) > 0 || !reflect.ValueOf(r).IsZero() {
-			return Root{}, nil, false, a.refuse(errtext.Errorf("root %s: answered absent with a root or items", ref.ID.Shown()))
+			return Root{}, nil, false, a.refuse(errtext.New("the root answered absent with a root or items"))
 		}
 		return Root{}, nil, false, nil
 	}
 	if r.Native != ref {
-		return Root{}, nil, false, a.refuse(errtext.Errorf("root %s: answered another root", ref.ID.Shown()))
+		return Root{}, nil, false, a.refuse(errtext.New("the root read answered another root"))
 	}
 	out, se := a.items(&r, items, excluded)
 	if se != nil {
@@ -487,7 +492,7 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 	w := &walk{a: a, unread: Unread{Root: unread}, kinds: kinds, seen: map[NativeRef]struct{}{}, total: unreadSoFar}
 	for _, ref := range refs {
 		if !slices.Contains(kinds, ref.Kind) {
-			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: errtext.Errorf("root %s: kind %d is not one this source lists best effort", ref.ID.Shown(), ref.Kind)}
+			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: errtext.Errorf("kind %d is not one this source lists best effort", ref.Kind)}
 		}
 		if err := s.confirmOne(ctx, w, ref, excluded, yield); err != nil {
 			return err
@@ -541,10 +546,10 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 			return nil, Cursor{}, se
 		}
 		if _, dup := seen[c.Root]; dup {
-			return nil, Cursor{}, a.refuse(errtext.Errorf("change root %s is named twice", c.Root.ID.Shown()))
+			return nil, Cursor{}, a.refuse(errtext.New("a change root is named twice"))
 		}
 		if !a.caps.Kinds[c.Root.Kind].Changes {
-			return nil, Cursor{}, a.refuse(errtext.Errorf("change root %s: kind %d has no change cursor", c.Root.ID.Shown(), c.Root.Kind))
+			return nil, Cursor{}, a.refuse(errtext.Errorf("a change root's kind %d has no change cursor", c.Root.Kind))
 		}
 		seen[c.Root] = struct{}{}
 	}
@@ -586,11 +591,11 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 		return nil, "", false, fail(ctx, a, err)
 	case !ok && body != nil:
 		_ = body.Close()
-		return nil, "", false, a.refuse(errtext.Errorf("root %s: answered no poster with a body", ref.ID.Shown()))
+		return nil, "", false, a.refuse(errtext.New("the root answered no poster with a body"))
 	case !ok:
 		return nil, "", false, nil
 	case body == nil:
-		return nil, "", false, a.refuse(errtext.Errorf("root %s: answered a poster with no body", ref.ID.Shown()))
+		return nil, "", false, a.refuse(errtext.New("the root answered a poster with no body"))
 	}
 	return body, line(ctype, maxTitleBytes), true, nil
 }
@@ -652,22 +657,31 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 // holdingSecret counts the folders holding one of the entry's Secret
 // values, which must never reach a root, an alert or a metric label.
 func (src *source) holdingSecret(folders []string) int {
+	secrets := src.secrets()
 	n := 0
 	for _, f := range folders {
-		for _, field := range src.schema.Fields {
-			if field.Kind != formschema.Secret {
-				continue
-			}
-			if _, ok := src.cfg.Values[field.Key]; !ok {
-				continue
-			}
-			if v := src.cfg.Values.Secret(field.Key); v != "" && strings.Contains(f, v) {
-				n++
-				break
-			}
+		if slices.ContainsFunc(secrets, func(v string) bool { return strings.Contains(f, v) }) {
+			n++
 		}
 	}
 	return n
+}
+
+// secrets answers the entry's non-empty Secret values.
+func (src *source) secrets() []string {
+	var out []string
+	for _, field := range src.schema.Fields {
+		if field.Kind != formschema.Secret {
+			continue
+		}
+		if _, ok := src.cfg.Values[field.Key]; !ok {
+			continue
+		}
+		if v := src.cfg.Values.Secret(field.Key); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // holdsState reports whether folder is the state directory or a parent

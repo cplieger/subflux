@@ -54,7 +54,7 @@ func checkEvidence(root *mediasource.Root) error {
 	}
 	c := &ev.Bound.Catalogue
 	if id, _ := root.External.Of(root.Scheme); c.Scheme != root.Scheme || c.ID != id {
-		return errtext.Errorf("statedb: root %s names %d in scheme %d, its evidence %d in scheme %d", root.Native.ID.Shown(), id, root.Scheme, c.ID, c.Scheme)
+		return errtext.Errorf("statedb: a root names %d in scheme %d, its evidence %d in scheme %d", id, root.Scheme, c.ID, c.Scheme)
 	}
 	return nil
 }

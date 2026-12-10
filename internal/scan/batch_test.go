@@ -578,7 +578,7 @@ func TestWholePassPreservedRootRetried(t *testing.T) {
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
 			t.Errorf("listed %v, want the second show alone", got)
 		}
-		want := "src lists root 1 in another episode order, and the episode list that places it cannot be read now: 2 episodes are listed otherwise"
+		want := "src lists a root in another episode order, and the episode list that places it cannot be read now: 2 episodes are listed otherwise"
 		if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 		}

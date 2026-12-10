@@ -4,18 +4,31 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 // retryRoot is a root of the retry set: re-read as a one-root pass once due,
-// and left out of every batch until then.
+// and left out of every batch until then. pushed marks a root only a hint
+// named: the set holds at most maxHints of them, so a stream naming ever
+// new roots whose reads fail cannot grow it.
 type retryRoot struct {
 	due, at time.Time
 	err     *mediasource.SourceError
 	backoff time.Duration
+	pushed  bool
+}
+
+// pushedRetries counts the retry set's pushed roots.
+func (l *loop) pushedRetries() int {
+	n := 0
+	for _, r := range l.retry {
+		if r.pushed {
+			n++
+		}
+	}
+	return n
 }
 
 // retryLater puts ref in the retry set after a failed read, or doubles its
@@ -53,7 +66,7 @@ func sortedRefs[V any](m map[mediasource.NativeRef]V) []mediasource.NativeRef {
 }
 
 func compareRefs(a, b mediasource.NativeRef) int {
-	return cmp.Or(cmp.Compare(a.Kind, b.Kind), strings.Compare(string(a.ID), string(b.ID)))
+	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
 }
 
 // waiting reports whether ref is in the retry set and not yet due.
