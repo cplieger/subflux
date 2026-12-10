@@ -76,7 +76,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		s = mustOpen(t, path, productionConfig())
-		err = s.BeginDeliver(t.Context(), pendingDeliver(t, inst, managedName, 1, k))
+		err = s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, managedName, 1, k))
 		if got := errtext.Line(err); !strings.HasSuffix(got, ": a stored row does not decode") {
 			t.Errorf("Line = %q, want it to end in the corrupt row's words", got)
 		}

@@ -39,7 +39,7 @@ func crashDeliver(t *testing.T, l *lib, point string) {
 
 func beginDelete(t *testing.T, l *lib, rec *statedb.FileRecord) {
 	t.Helper()
-	if err := l.store.BeginDelete(t.Context(), rec.Inst, rec.Name, rec.Identity.SHA256); err != nil {
+	if err := l.store.BeginDelete(t.Context(), videoOf(t, l.store, rec.Inst), rec.Inst, rec.Name, rec.Identity.SHA256); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -412,7 +412,7 @@ func TestSnapshotGainedNewIntent(t *testing.T) {
 			if err := l.store.EndDeliver(t.Context(), l.insts[0], ep1, false); err != nil {
 				t.Error(err)
 			}
-			if err := l.store.BeginDeliver(t.Context(), newer); err != nil {
+			if err := l.store.BeginDeliver(t.Context(), videoOf(t, l.store, newer.Record.Inst), newer); err != nil {
 				t.Error(err)
 			}
 		}

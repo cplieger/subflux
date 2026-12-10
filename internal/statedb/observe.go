@@ -290,8 +290,7 @@ func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.It
 	if err != nil {
 		return err
 	}
-	next := sightingRowOf(it)
-	next.Scope, next.Conflict = o.scope, conflict
+	next := o.nextSighting(it, &old, had, conflict)
 	key, identified := keyOf(it)
 	if identified && dup {
 		next.Reason = uint8(mediasource.ReasonDuplicate)
@@ -318,6 +317,19 @@ func (o *observation) observeItem(ref itemRef, keyOf keyFunc, it *mediasource.It
 		o.tx.Mark(MarkUnidentified)
 	}
 	return o.s.t.sightings.Put(o.tx, ref, &next)
+}
+
+// nextSighting is the sighting it stores under this scope, replacing old
+// when had. In a conflict it is fresh unless a sighting from before the
+// conflict precedes it, and it keeps the key block took.
+func (o *observation) nextSighting(it *mediasource.Item, old *sightingRow, had, conflict bool) sightingRow {
+	next := sightingRowOf(it)
+	next.Scope, next.Conflict = o.scope, conflict
+	next.Fresh = conflict && (!had || old.Fresh)
+	if conflict && had {
+		next.Blocked = old.Blocked
+	}
+	return next
 }
 
 // releaseChanged releases old's claim when next, the sighting at ref
@@ -547,7 +559,7 @@ func (o *observation) attachOrOverlap(ref itemRef, k media.Key, p string) (keyed
 		return false, err
 	}
 	if owner != "" {
-		return true, o.overlap(ref, owner, byKey)
+		return true, o.overlap(ref, owner, k, byKey)
 	}
 	if held && !rec.names(ref) && rec.Source == o.src {
 		taken, terr := o.heldElsewhere(&rec)
@@ -718,8 +730,8 @@ func (o *observation) expire(id InstanceID) error {
 
 // overlap is rules 3 and 4: the sighting attaches nothing and names the
 // live source owning its path or key.
-func (o *observation) overlap(ref itemRef, owner media.SourceID, byKey bool) error {
-	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, ByKey: byKey})
+func (o *observation) overlap(ref itemRef, owner media.SourceID, k media.Key, byKey bool) error {
+	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, Key: rowKey{k: k}, ByKey: byKey})
 }
 
 // settle holds every lost key its still-reported item released, deletes

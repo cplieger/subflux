@@ -34,13 +34,15 @@ func sameFile(a, b file) bool {
 type followed struct{ keyed, renamed bool }
 
 // keyMove carries from's state to to, whose record becomes rec; a reclaim
-// ends to's own hold.
+// is to's own hold, which the claim rules end. left is the instance of a
+// hold the item, now with no video, leaves to settle.
 type keyMove struct {
 	path    string
 	ref     itemRef
 	rec     itemRow
 	from    media.Key
 	to      media.Key
+	left    InstanceID
 	reclaim bool
 }
 
@@ -57,6 +59,7 @@ func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, 
 		return err
 	}
 	var moves []keyMove
+	retired := o.holdableByItem()
 	for i := range items {
 		it := &items[i]
 		key, identified := keyOf(it)
@@ -64,7 +67,7 @@ func (o *observation) plan(rr rootRef, keyOf keyFunc, items []mediasource.Item, 
 			continue
 		}
 		ref := itemRef{rootRef: rr, Item: it.Native, Variant: it.Variant}
-		m, found, err := o.source(ref, key, it.VideoPath)
+		m, found, err := o.source(ref, key, it.VideoPath, retired[nativeItem{it.Native, rr}])
 		if err != nil {
 			return err
 		}
@@ -118,10 +121,31 @@ func (o *observation) retireSuperseded(rr rootRef, items []mediasource.Item) err
 	return nil
 }
 
+// nativeItem is one native item of a root.
+type nativeItem struct {
+	item mediasource.NativeID
+	rr   rootRef
+}
+
+// holdableByItem is the keys this write made holdable, by native item and
+// in key order, so the plan looks up each item's once.
+func (o *observation) holdableByItem() map[nativeItem][]media.Key {
+	out := map[nativeItem][]media.Key{}
+	for k, h := range o.holdable {
+		ni := nativeItem{h.Item, rootRef{Source: h.Source, Root: h.Root.ref()}}
+		out[ni] = append(out[ni], k)
+	}
+	for _, keys := range out {
+		slices.SortFunc(keys, func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
+	}
+	return out
+}
+
 // source is the state the item ref reports at p, under key, carries: its
 // current-scope sighting's claim on the same file, else a current-scope
-// hold of its native item on the same file, which key itself reclaims.
-func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, bool, error) {
+// hold of its native item on the same file, which key itself reclaims;
+// retired are the keys this write made holdable for the native item.
+func (o *observation) source(ref itemRef, key media.Key, p string, retired []media.Key) (keyMove, bool, error) {
 	m := keyMove{ref: ref, to: key, path: p}
 	sg, had, err := o.s.t.sightings.Get(o.r, ref)
 	if err != nil {
@@ -135,32 +159,28 @@ func (o *observation) source(ref itemRef, key media.Key, p string) (keyMove, boo
 		m.from, m.rec = sg.Key.k, recordOf(ref, InstanceID(rec.Inst))
 		return m, true, nil
 	}
-	return o.fromHold(&m)
+	return o.fromHold(&m, retired)
 }
 
 // fromHold is m from a current-scope hold of m's native item on the same
-// file: a stored one, else one this write's retirement of the item's other
-// Variants made, so a source that starts or stops giving Variants keeps the
-// file's state by its path.
-func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
+// file: m's key's own, else one this write's retirement of the item's
+// other Variants made, else an older stored one, so a source that starts
+// or stops giving Variants keeps the state the file held last.
+func (o *observation) fromHold(m *keyMove, retired []media.Key) (keyMove, bool, error) {
 	ref, key, p := m.ref, m.to, m.path
-	var keys []media.Key
+	keys := slices.Clone(retired)
 	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
 		keys = append(keys, k)
 		return true, nil
 	}); err != nil {
 		return *m, false, err
 	}
-	n := len(keys)
-	for k, h := range o.holdable {
-		if h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item {
-			keys = append(keys, k)
-		}
+	if i := slices.Index(keys, key); i > 0 {
+		keys = slices.Insert(slices.Delete(keys, i, i+1), 0, key)
 	}
-	slices.SortFunc(keys[n:], func(x, y media.Key) int { return bytes.Compare(x.Bytes(), y.Bytes()) })
-	for i, from := range keys {
+	for _, from := range keys {
 		h, found := o.holdable[from]
-		if i < n {
+		if !found {
 			var err error
 			if h, found, err = o.s.t.holds.Get(o.r, from); err != nil {
 				return *m, false, err
@@ -168,6 +188,9 @@ func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 		}
 		if found && h.Scope == o.scope && sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, p}) {
 			m.from, m.rec, m.reclaim = from, recordOf(ref, InstanceID(h.Inst)), from == key
+			if p == "" {
+				m.rec.Inst, m.left = 0, InstanceID(h.Inst)
+			}
 			return *m, true, nil
 		}
 	}
@@ -175,15 +198,15 @@ func (o *observation) fromHold(m *keyMove) (keyMove, bool, error) {
 }
 
 // accept drops each move the plan cannot make: to a key two items want,
-// from one another live sighting still claims (another source's at a
-// video, any with none), or to a key with a record no accepted move takes
-// away. Each drop can occupy another move's
-// key, so it repeats until none changes.
+// from a key two items would take, from one another live sighting still
+// claims (another source's at a video, any with none), or to a key with a
+// record no accepted move takes away.
 func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
-	wanted := map[media.Key]int{}
+	wanted, taken := map[media.Key]int{}, map[media.Key]int{}
 	var froms []media.Key
 	for i := range moves {
 		wanted[moves[i].to]++
+		taken[moves[i].from]++
 		if moves[i].from != moves[i].to {
 			froms = append(froms, moves[i].from)
 		}
@@ -200,16 +223,15 @@ func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 			ok[i] = m.reclaim || wanted[m.to] == 1
 			continue
 		}
-		_, taken := claimed[m.from]
-		ok[i] = wanted[m.to] == 1 && !taken
+		_, live := claimed[m.from]
+		ok[i] = wanted[m.to] == 1 && taken[m.from] == 1 && !live
 		_, found, err := o.s.t.items.Get(o.r, m.to)
 		if err != nil {
 			return nil, err
 		}
 		occupied[m.to] = found
 	}
-	for dropOccupied(moves, ok, occupied) {
-	}
+	dropOccupied(moves, ok, occupied)
 	out := moves[:0:0]
 	for i := range moves {
 		if ok[i] {
@@ -220,21 +242,36 @@ func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 }
 
 // dropOccupied clears ok for each accepted move into an occupied key no
-// accepted move leaves, answering whether it cleared any.
-func dropOccupied(moves []keyMove, ok []bool, occupied map[media.Key]bool) bool {
+// accepted move leaves. A dropped move keeps its own key occupied, so the
+// accepted move into that key is dropped next.
+func dropOccupied(moves []keyMove, ok []bool, occupied map[media.Key]bool) {
 	leaving := map[media.Key]bool{}
+	into := map[media.Key]int{}
 	for i := range moves {
 		if ok[i] && moves[i].from != moves[i].to {
 			leaving[moves[i].from] = true
+			into[moves[i].to] = i
 		}
 	}
-	changed := false
+	var queue []int
 	for i := range moves {
 		if ok[i] && moves[i].from != moves[i].to && occupied[moves[i].to] && !leaving[moves[i].to] {
-			ok[i], changed = false, true
+			queue = append(queue, i)
 		}
 	}
-	return changed
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		if !ok[i] {
+			continue
+		}
+		ok[i] = false
+		from := moves[i].from
+		delete(leaving, from)
+		if j, waiting := into[from]; waiting && ok[j] && occupied[from] {
+			queue = append(queue, j)
+		}
+	}
 }
 
 // liveClaims is otherClaims of keys with every live no-video claim added.
@@ -268,38 +305,33 @@ type claim struct {
 // overlap row naming this source as the key's or path's owner.
 func (o *observation) otherClaims(keys []media.Key) (map[media.Key]claim, error) {
 	out := map[media.Key]claim{}
-	if len(keys) == 0 {
-		return out, nil
-	}
-	var refs []itemRef
-	if err := o.s.t.overlaps.Scan(o.r, bolttable.Range{}, func(ref itemRef, v *overlapRow) (bool, error) {
-		if v.Owner == o.src {
+	for _, k := range keys {
+		var refs []itemRef
+		if err := o.s.t.overlapsBy.Scan(o.r, bolttable.Range{Prefix: overlapPrefix(o.src, k)}, func(_ []byte, ref itemRef, _ []byte) (bool, error) {
 			refs = append(refs, ref)
-		}
-		return true, nil
-	}); err != nil {
-		return nil, err
-	}
-	for _, ref := range refs {
-		c, ok, err := o.liveClaim(ref, keys)
-		if err != nil {
+			return true, nil
+		}); err != nil {
 			return nil, err
 		}
-		if !ok {
-			continue
-		}
-		if _, seen := out[c.sg.Key.k]; !seen {
-			out[c.sg.Key.k] = c
+		for _, ref := range refs {
+			c, ok, err := o.liveClaim(ref, k)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out[k] = c
+				break
+			}
 		}
 	}
 	return out, nil
 }
 
-// liveClaim is ref's sighting when it claims one of keys at a video under
-// its source's current scope.
-func (o *observation) liveClaim(ref itemRef, keys []media.Key) (claim, bool, error) {
+// liveClaim is ref's sighting when it claims k at a video under its
+// source's current scope.
+func (o *observation) liveClaim(ref itemRef, k media.Key) (claim, bool, error) {
 	sg, found, err := o.s.t.sightings.Get(o.r, ref)
-	if err != nil || !found || sg.Key == nil || sg.VideoPath == "" || !slices.Contains(keys, sg.Key.k) {
+	if err != nil || !found || sg.Key == nil || sg.VideoPath == "" || sg.Key.k != k {
 		return claim{}, false, err
 	}
 	scope, err := o.s.scopeOf(o.r, ref.Source)
@@ -462,13 +494,14 @@ func (o *observation) endMovedHolds(moves []keyMove) (to map[media.Key]media.Key
 
 // moveKeys makes every move in one step: each old key's record, place on
 // its instance, coverage, locks, no-result memory and member in every
-// download row, whose indexes follow, go to its new key, and each reclaim
-// ends its hold. All rows are read and removed before any is put back, so
-// keys trading or chaining in one report land as the report says. An
-// instance a pending write pins refuses the observation, which the next
-// pass repeats.
+// download row, whose indexes follow, go to its new key. A reclaim is left
+// to the claim rules, which end its hold only once they store a record
+// the instance agrees with. All rows are read and removed before any is
+// put back, so keys trading or chaining in one report land as the report
+// says. An instance a pending write pins refuses the observation, which
+// the next pass repeats.
 func (o *observation) moveKeys(moves []keyMove) error {
-	moves = slices.DeleteFunc(slices.Clone(moves), func(m keyMove) bool { return m.from == m.to && !m.reclaim })
+	moves = slices.DeleteFunc(slices.Clone(moves), func(m keyMove) bool { return m.from == m.to })
 	to, prefixes, err := o.endMovedHolds(moves)
 	if err != nil {
 		return err
@@ -489,13 +522,8 @@ func (o *observation) moveKeys(moves []keyMove) error {
 			return err
 		}
 	}
-	for i := range moves {
-		if err := o.s.t.items.Put(o.tx, moves[i].to, &moves[i].rec); err != nil {
-			return err
-		}
-		f := o.followed[moves[i].ref]
-		f.keyed = true
-		o.followed[moves[i].ref] = f
+	if err := o.putMoved(moves); err != nil {
+		return err
 	}
 	if err := putAll(o.tx, o.s.t.noResults, noResults, func(k noResultKey) noResultKey { k.Key = rekey(k.Key); return k }); err != nil {
 		return err
@@ -509,6 +537,24 @@ func (o *observation) moveKeys(moves []keyMove) error {
 	for from, n := range to {
 		delete(o.touched, from)
 		o.touched[n] = struct{}{}
+	}
+	return nil
+}
+
+// putMoved puts each move's record at its new key, leaves the instance a
+// move left to settle, and notes the item's key as followed.
+func (o *observation) putMoved(moves []keyMove) error {
+	for i := range moves {
+		if err := o.s.t.items.Put(o.tx, moves[i].to, &moves[i].rec); err != nil {
+			return err
+		}
+		if id := moves[i].left; id != 0 {
+			o.emptied[id] = append(o.emptied[id], moves[i].from)
+			o.leaving[id] = append(o.leaving[id], moves[i].ref)
+		}
+		f := o.followed[moves[i].ref]
+		f.keyed = true
+		o.followed[moves[i].ref] = f
 	}
 	return nil
 }
@@ -564,16 +610,9 @@ func (o *observation) rekeyInstances(moves []keyMove, rekey func(media.Key) medi
 }
 
 func (o *observation) rekeyHistory(prefixes [][]byte, rekey func(media.Key) media.Key) error {
-	var seqs []uint64
-	for _, p := range prefixes {
-		if err := o.s.t.itemHistory.Scan(o.r, bolttable.Range{Prefix: p}, func(_ []byte, seq uint64, _ []byte) (bool, error) {
-			if !slices.Contains(seqs, seq) {
-				seqs = append(seqs, seq)
-			}
-			return true, nil
-		}); err != nil {
-			return err
-		}
+	seqs, err := o.historyUnder(prefixes)
+	if err != nil {
+		return err
 	}
 	for _, seq := range seqs {
 		row, found, err := o.s.t.downloads.Get(o.r, seq)
@@ -589,6 +628,24 @@ func (o *observation) rekeyHistory(prefixes [][]byte, rekey func(media.Key) medi
 		}
 	}
 	return nil
+}
+
+// historyUnder is the downloads of the keys under prefixes, each once.
+func (o *observation) historyUnder(prefixes [][]byte) ([]uint64, error) {
+	var seqs []uint64
+	seen := map[uint64]bool{}
+	for _, p := range prefixes {
+		if err := o.s.t.itemHistory.Scan(o.r, bolttable.Range{Prefix: p}, func(_ []byte, seq uint64, _ []byte) (bool, error) {
+			if !seen[seq] {
+				seen[seq] = true
+				seqs = append(seqs, seq)
+			}
+			return true, nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return seqs, nil
 }
 
 type kv[K, V any] struct {

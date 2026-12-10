@@ -32,7 +32,7 @@ func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) er
 		return w.refused(ref.inst, err)
 	}
 	defer s.close()
-	if err := w.store.BeginDelete(ctx, ref.inst, ref.name, t.sum); err != nil {
+	if err := w.store.BeginDelete(ctx, t.b.video, ref.inst, ref.name, t.sum); err != nil {
 		return w.refused(ref.inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")

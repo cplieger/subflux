@@ -74,13 +74,19 @@ var ErrRootPreserved = errtext.New("statedb: the instance's root is preserved")
 // again. An intent already admitted still settles.
 var ErrKeyHeld = errtext.New("statedb: the instance's key is held")
 
-// BeginDeliver stages d under its record's name: nothing live changes until
-// EndDeliver. It refuses, writing nothing, a name with a pending intent, an
-// unknown instance, one a held key keeps (ErrKeyHeld), one under a
+// ErrVideoMoved is a Begin* or MoveRecord refusal for an instance whose
+// stored video path is not the one the caller read its directory under: a
+// scan moved the video meanwhile, so the directory read is another's.
+var ErrVideoMoved = errtext.New("statedb: the instance's video moved since its directory was read")
+
+// BeginDeliver stages d under its record's name, beside the instance's
+// video at video: nothing live changes until EndDeliver. It refuses,
+// writing nothing, a name with a pending intent, an unknown instance, one
+// whose video is no longer at video (ErrVideoMoved), one a held key keeps (ErrKeyHeld), one under a
 // preserved root (ErrRootPreserved), a Timing Validate refuses, the zero baseline, no attempt, an attempt for another
 // instance, and a delivered attempt naming an item the instance does not
 // hold or one no read serves (current).
-func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
+func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
 	if d.Baseline.Format() == 0 {
 		return errNoBaseline
 	}
@@ -104,7 +110,7 @@ func (s *Store) BeginDeliver(ctx context.Context, d PendingDeliver) error { //no
 		Op: uint8(Deliver), Record: &rec, Baseline: timing.AppendCues(nil, d.Baseline), Attempts: attempts, Removes: removes,
 		SHA256: rec.Identity.SHA256,
 	}
-	return s.begin(ctx, "begin deliver", fileKey{Inst: d.Record.Inst, Name: d.Record.Name}, &row, func(r *bolttable.ReadTx, inst *instanceRow) error {
+	return s.begin(ctx, "begin deliver", fileKey{Inst: d.Record.Inst, Name: d.Record.Name}, video, &row, func(r *bolttable.ReadTx, inst *instanceRow) error {
 		if err := checkAttempts(d.Attempts, d.Record.Inst, inst.Items); err != nil {
 			return err
 		}
@@ -133,13 +139,14 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 	return nil
 }
 
-// BeginRetime stages rec, the retimed record of a managed file, or with
-// adopt the baseline of an unmanaged file rec adopts. It refuses, writing
-// nothing, a name with a pending intent, an unknown instance, one a held
+// BeginRetime stages rec, the retimed record of a managed file beside the
+// video at video, or with adopt the baseline of an unmanaged file rec
+// adopts. It refuses, writing nothing, a name with a pending intent, an
+// unknown instance, one whose video moved (ErrVideoMoved), one a held
 // key keeps (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a
 // Timing Validate refuses, a retime of a name with no record, and an
 // adoption of one that has a record or of the zero baseline.
-func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
+func (s *Store) BeginRetime(ctx context.Context, video string, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
 	if adopt != nil && adopt.Format() == 0 {
 		return errNoBaseline
 	}
@@ -152,7 +159,7 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 		row.Baseline = timing.AppendCues(nil, *adopt)
 	}
 	fk := fileKey{Inst: rec.Inst, Name: rec.Name}
-	return s.begin(ctx, "begin retime", fk, &row, func(r *bolttable.ReadTx, _ *instanceRow) error {
+	return s.begin(ctx, "begin retime", fk, video, &row, func(r *bolttable.ReadTx, _ *instanceRow) error {
 		_, managed, err := s.t.files.Get(r, fk)
 		switch {
 		case err != nil:
@@ -166,25 +173,27 @@ func (s *Store) BeginRetime(ctx context.Context, rec FileRecord, adopt *timing.C
 	})
 }
 
-// BeginDelete stages the removal of name, which must hold removed when the
-// removal lands. It refuses, writing nothing, a name with a pending
-// intent, an unknown instance, one a held key keeps (ErrKeyHeld) and one
-// under a preserved root (ErrRootPreserved).
-func (s *Store) BeginDelete(ctx context.Context, inst InstanceID, name string, removed [32]byte) error {
+// BeginDelete stages the removal of name beside the video at video, which
+// must hold removed when the removal lands. It refuses, writing nothing, a
+// name with a pending intent, an unknown instance, one whose video moved
+// (ErrVideoMoved), one a held key keeps (ErrKeyHeld) and one under a
+// preserved root (ErrRootPreserved).
+func (s *Store) BeginDelete(ctx context.Context, video string, inst InstanceID, name string, removed [32]byte) error {
 	row := intentRow{Op: uint8(Delete), SHA256: removed}
-	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, &row, nil)
+	return s.begin(ctx, "begin delete", fileKey{Inst: inst, Name: name}, video, &row, nil)
 }
 
 // MoveRecord renames inst's record from and its baseline to the name to, in
-// one write, for the file the app moved there: at holds the moved file's
-// identity, whose size and hash must equal the record's. It refuses,
-// writing nothing, an unknown or pinned instance, one a held key keeps
+// one write, for the file the app moved there beside the video at video:
+// at holds the moved file's identity, whose size and hash must equal the
+// record's. It refuses, writing nothing, an unknown or pinned instance,
+// one whose video moved (ErrVideoMoved), one a held key keeps
 // (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a from with
 // no record or another identity, and a to that has a record.
-func (s *Store) MoveRecord(ctx context.Context, inst InstanceID, from, to string, at Identity) error {
+func (s *Store) MoveRecord(ctx context.Context, video string, inst InstanceID, from, to string, at Identity) error {
 	src, dst := fileKey{Inst: inst, Name: from}, fileKey{Inst: inst, Name: to}
 	return s.write(ctx, "move record", s.db.update, func(tx *bolttable.Tx) error {
-		row, err := s.movable(tx.Read(), src, dst, at)
+		row, err := s.movable(tx.Read(), video, src, dst, at)
 		if err != nil {
 			return err
 		}
@@ -210,8 +219,8 @@ func (s *Store) MoveRecord(ctx context.Context, inst InstanceID, from, to string
 }
 
 // movable is src's record when MoveRecord may move it to dst.
-func (s *Store) movable(r *bolttable.ReadTx, src, dst fileKey, at Identity) (fileRow, error) {
-	if _, err := s.placed(r, "move record", src.Inst); err != nil {
+func (s *Store) movable(r *bolttable.ReadTx, video string, src, dst fileKey, at Identity) (fileRow, error) {
+	if _, err := s.placed(r, "move record", src.Inst, video); err != nil {
 		return fileRow{}, err
 	}
 	if err := s.checkUnpinned(r, src.Inst); err != nil {
@@ -233,13 +242,13 @@ func (s *Store) movable(r *bolttable.ReadTx, src, dst fileKey, at Identity) (fil
 
 // begin stores row as fk's intent after check, which reads under the same
 // write; only the silent intents table changes.
-func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow, check func(*bolttable.ReadTx, *instanceRow) error) error {
+func (s *Store) begin(ctx context.Context, op string, fk fileKey, video string, row *intentRow, check func(*bolttable.ReadTx, *instanceRow) error) error {
 	if fk.Name == "" {
 		return errtext.Errorf("statedb: %s: no file name", errtext.Own(op))
 	}
 	return s.write(ctx, op, s.db.update, func(tx *bolttable.Tx) error {
 		r := tx.Read()
-		inst, err := s.admitted(r, op, fk)
+		inst, err := s.admitted(r, op, fk, video)
 		if err != nil {
 			return err
 		}
@@ -254,8 +263,8 @@ func (s *Store) begin(ctx context.Context, op string, fk fileKey, row *intentRow
 
 // admitted is fk's instance when a new intent may name fk: placed, and fk
 // has no pending intent.
-func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRow, error) {
-	inst, err := s.placed(r, op, fk.Inst)
+func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey, video string) (instanceRow, error) {
+	inst, err := s.placed(r, op, fk.Inst, video)
 	if err != nil {
 		return instanceRow{}, err
 	}
@@ -270,15 +279,18 @@ func (s *Store) admitted(r *bolttable.ReadTx, op string, fk fileKey) (instanceRo
 }
 
 // placed is instance id when a write may change its files: the instance
-// is known, no hold keeps it (ErrKeyHeld) and no root of its items is
-// preserved (ErrRootPreserved).
-func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID) (instanceRow, error) {
+// is known, its video is at video (ErrVideoMoved), no hold keeps it
+// (ErrKeyHeld) and no root of its items is preserved (ErrRootPreserved).
+func (s *Store) placed(r *bolttable.ReadTx, op string, id InstanceID, video string) (instanceRow, error) {
 	inst, known, err := s.t.instances.Get(r, id)
 	if err != nil {
 		return instanceRow{}, err
 	}
 	if !known {
 		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), id)
+	}
+	if inst.VideoPath != video {
+		return instanceRow{}, errtext.Errorf("statedb: %s: instance %d: %w", errtext.Own(op), id, ErrVideoMoved)
 	}
 	if len(inst.Items) == 0 {
 		held, herr := s.instanceHeld(r, id)

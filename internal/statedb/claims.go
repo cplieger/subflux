@@ -113,7 +113,8 @@ func (o *observation) leaveRoot(rr rootRef) error {
 }
 
 // block stores every current-scope sighting under rr keyless with the
-// conflict mark; each key it releases is held, as its item is reported.
+// conflict mark and the key it took; each key it releases is held, as its
+// item is reported.
 func (o *observation) block(rr rootRef) error {
 	refs, rows, err := o.currentUnder(rr)
 	if err != nil {
@@ -127,7 +128,7 @@ func (o *observation) block(rr rootRef) error {
 		if err := o.release(refs[i], sg, true); err != nil {
 			return err
 		}
-		sg.Key, sg.Conflict = nil, true
+		sg.Blocked, sg.Key, sg.Conflict = sg.Key, nil, true
 		o.tx.Mark(MarkUnidentified)
 		if err := o.s.t.sightings.Put(o.tx, refs[i], sg); err != nil {
 			return err
@@ -137,7 +138,9 @@ func (o *observation) block(rr rootRef) error {
 }
 
 // unblock stores rr's current-scope sightings again as last observed, with
-// no conflict mark, so they are keyed by the claim rules.
+// no conflict mark, so they are keyed by the claim rules. One first seen in
+// the conflict waits for the root's read in the open pass: before it, the
+// root's catalogue may still fail, and preserve admits no new sighting.
 func (o *observation) unblock(rr rootRef) error {
 	row, found, err := o.s.t.roots.Get(o.r, rr)
 	if err != nil || !found {
@@ -150,8 +153,19 @@ func (o *observation) unblock(rr rootRef) error {
 	if row.Preserved != 0 {
 		return o.restore(rr, &row, refs, rows)
 	}
+	read, err := o.readInPass(rr)
+	if err != nil {
+		return err
+	}
 	items := make([]mediasource.Item, 0, len(rows))
 	for i := range rows {
+		if rows[i].Fresh && !read {
+			if err := o.forget(refs[i]); err != nil {
+				return err
+			}
+			o.tx.Mark(MarkUnidentified)
+			continue
+		}
 		rows[i].Conflict = false
 		if mediasource.Reason(rows[i].Reason) == mediasource.ReasonDuplicate {
 			rows[i].Reason = uint8(mediasource.ReasonNone)
@@ -167,10 +181,11 @@ func (o *observation) unblock(rr rootRef) error {
 
 // restore is unblock for a preserved root, stored as row, whose keys no
 // join can derive: each sighting goes back to its state before the
-// conflict. One a read gave a reason keeps it; any other whose key block
-// held, by its hold, claims that key again; a duplicate keeps its mark.
-// Any other, first seen in the conflict or keyed under a key another
-// source now holds, is not stored until a read reaches the root.
+// conflict. One first seen in the conflict is not stored until a read
+// reaches the root. Of the rest, one a read gave a reason keeps it; any
+// other whose key block held, by its hold, claims that key again, and one
+// whose key block handed to another source's claim is keyed beside it as a
+// read keys it; a duplicate keeps its mark; any other waits for a read too.
 func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []sightingRow) error {
 	if len(refs) > 0 {
 		o.tx.Mark(MarkUnidentified)
@@ -179,22 +194,20 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 	held := map[itemRef]media.Key{}
 	var items []mediasource.Item
 	for i, ref := range refs {
-		rows[i].Conflict = false
-		reason := mediasource.Reason(rows[i].Reason)
-		if reason == mediasource.ReasonNone || reason == mediasource.ReasonDuplicate {
-			k, ok, err := o.blockedKey(claim, ref, &rows[i])
-			switch {
-			case err != nil:
+		k, keyed, kept, err := o.restored(claim, ref, &rows[i])
+		if err != nil {
+			return err
+		}
+		if !kept {
+			if err := o.forget(ref); err != nil {
 				return err
-			case ok:
-				held[ref] = k
-				rows[i].Reason = uint8(mediasource.ReasonNone)
-			case reason == mediasource.ReasonNone:
-				if err := o.forget(ref); err != nil {
-					return err
-				}
-				continue
 			}
+			continue
+		}
+		rows[i].Conflict = false
+		if keyed {
+			held[ref] = k
+			rows[i].Reason = uint8(mediasource.ReasonNone)
 		}
 		items = append(items, rows[i].item(ref))
 	}
@@ -208,31 +221,59 @@ func (o *observation) restore(rr rootRef, row *rootRow, refs []itemRef, rows []s
 	return o.storeItems(rr, keyOf, items, false, false)
 }
 
-// blockedKey is the key a current-scope hold under claim's id keeps for
-// the sighting sg at ref: one of its native item and Variant at its path,
-// or on its file. A hold an earlier id correction left is not it.
+// restored is restore's answer for the sighting sg at ref: whether it is
+// stored again, and the key it claims again when keyed.
+func (o *observation) restored(claim claimKey, ref itemRef, sg *sightingRow) (k media.Key, keyed, kept bool, err error) {
+	if sg.Fresh {
+		return media.Key{}, false, false, nil
+	}
+	reason := mediasource.Reason(sg.Reason)
+	if reason != mediasource.ReasonNone && reason != mediasource.ReasonDuplicate {
+		return media.Key{}, false, true, nil
+	}
+	k, keyed, err = o.blockedKey(claim, ref, sg)
+	if err != nil || keyed {
+		return k, keyed, true, err
+	}
+	return media.Key{}, false, reason == mediasource.ReasonDuplicate, nil
+}
+
+// blockedKey is the key block took from the sighting sg at ref, while a
+// current-scope hold of that item on the same file under claim's id keeps
+// it, or another source's claim does. A hold an earlier id correction or
+// renumbering left is not it.
 func (o *observation) blockedKey(claim claimKey, ref itemRef, sg *sightingRow) (media.Key, bool, error) {
-	var keys []media.Key
-	if err := o.s.t.holdsByItem.Scan(o.r, bolttable.Range{Prefix: holdItemPrefix(ref.rootRef, ref.Item)}, func(_ []byte, k media.Key, _ []byte) (bool, error) {
-		keys = append(keys, k)
-		return true, nil
-	}); err != nil {
+	if sg.Blocked == nil {
+		return media.Key{}, false, nil
+	}
+	k := sg.Blocked.k
+	if k.Root().Scheme() != claim.Scheme || k.Root().ID() != claim.ID {
+		return media.Key{}, false, nil
+	}
+	h, found, err := o.s.t.holds.Get(o.r, k)
+	if err != nil {
 		return media.Key{}, false, err
 	}
-	for _, k := range keys {
-		if k.Root().Scheme() != claim.Scheme || k.Root().ID() != claim.ID {
-			continue
-		}
-		h, found, err := o.s.t.holds.Get(o.r, k)
-		if err != nil {
-			return media.Key{}, false, err
-		}
-		same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
-		if found && h.Scope == o.scope && same {
-			return k, true, nil
-		}
+	if !found {
+		handed, err := o.claimedByOther(k, ref.Source)
+		return k, handed, err
 	}
-	return media.Key{}, false, nil
+	same := h.Variant == ref.Variant && h.VideoPath == sg.VideoPath || sameFile(file{h.Variant, h.VideoPath}, file{ref.Variant, sg.VideoPath})
+	mine := h.Source == ref.Source && h.Root.ref() == ref.Root && h.Item == ref.Item
+	return k, h.Scope == o.scope && mine && same, nil
+}
+
+// claimedByOther is whether k's record is a claim of another source than
+// src.
+func (o *observation) claimedByOther(k media.Key, src media.SourceID) (bool, error) {
+	rec, found, err := o.s.t.items.Get(o.r, k)
+	return found && !rec.Held && rec.Source != src, err
+}
+
+// readInPass is whether the open pass read rr's root.
+func (o *observation) readInPass(rr rootRef) (bool, error) {
+	st, found, err := o.s.t.stamps.Get(o.r, itemRef{rootRef: rr})
+	return found && st.Pass == o.pass, err
 }
 
 // forget deletes the sighting at ref with its stamp.

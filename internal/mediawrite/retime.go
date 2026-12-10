@@ -31,7 +31,7 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 	rec := retimed(t, tm, outcome)
 	if bytes.Equal(rendered, t.bytes) {
 		rec.Identity = statedb.Identity{Size: t.info.Size(), MtimeNs: t.info.ModTime().UnixNano(), SHA256: t.sum}
-		return w.retimeRecord(ctx, &rec, adopt)
+		return w.retimeRecord(ctx, t.b.video, &rec, adopt)
 	}
 	s := staged{l: t.l, name: t.name, bytes: rendered, sum: sha256.Sum256(rendered), mtimeNs: time.Now().Truncate(time.Second).UnixNano(), op: statedb.Retime}
 	if err = w.openStaged(&s); err != nil {
@@ -39,7 +39,7 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 	}
 	defer s.close()
 	rec.Identity = statedb.Identity{Size: int64(len(rendered)), MtimeNs: s.mtimeNs, SHA256: s.sum}
-	if err = w.store.BeginRetime(ctx, rec, adopt); err != nil {
+	if err = w.store.BeginRetime(ctx, t.b.video, rec, adopt); err != nil {
 		return statedb.FileRecord{}, w.refused(ref.inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")
@@ -112,8 +112,8 @@ func (w *Writer) retimeBaseline(ctx context.Context, t *target) (baseline timing
 
 // retimeRecord settles a retime whose bytes are already on disk: only the
 // record changes.
-func (w *Writer) retimeRecord(ctx context.Context, rec *statedb.FileRecord, adopt *timing.Cues) (statedb.FileRecord, error) {
-	if err := w.store.BeginRetime(ctx, *rec, adopt); err != nil {
+func (w *Writer) retimeRecord(ctx context.Context, video string, rec *statedb.FileRecord, adopt *timing.Cues) (statedb.FileRecord, error) {
+	if err := w.store.BeginRetime(ctx, video, *rec, adopt); err != nil {
 		return statedb.FileRecord{}, w.refused(rec.Inst, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	if err := w.fs.End(context.WithoutCancel(ctx), statedb.Retime, rec.Inst, rec.Name, true); err != nil {

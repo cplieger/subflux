@@ -160,13 +160,18 @@ func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) err
 	return nil
 }
 
-// confirmManaged is confirm for t's record.
+// confirmManaged is confirm for t's record. A drop the store refuses
+// because the scan moved the video is ErrExpectation: the next List reads
+// the new directory.
 func (w *Writer) confirmManaged(ctx context.Context, t *target, expect Expectation) error {
 	if !t.present || t.sum != t.rec.Identity.SHA256 {
 		if t.l.displaced(w, t.rec) {
 			return errtext.Errorf("%w: the subtitle moved or changed outside subflux", ErrExpectation)
 		}
-		if err := w.dropRecords(ctx, t.l.inst, []*statedb.FileRecord{t.rec}); err != nil {
+		if err := w.dropRecords(ctx, t.l, []*statedb.FileRecord{t.rec}); err != nil {
+			if errors.Is(err, statedb.ErrVideoMoved) {
+				return errtext.Errorf("%w: %w", ErrExpectation, err)
+			}
 			return err
 		}
 		return errtext.Errorf("%w: the subtitle changed outside subflux", ErrExpectation)

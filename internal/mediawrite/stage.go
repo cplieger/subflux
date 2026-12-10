@@ -255,10 +255,12 @@ var errBegin = errtext.New("mediawrite: stage the intent")
 func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 	var level slog.Level
 	switch {
-	case errors.Is(cause, ErrOrderUnavailable):
+	case errors.Is(cause, ErrOrderUnavailable), errors.Is(cause, ErrExpectation):
 		return cause
 	case errors.Is(cause, statedb.ErrKeyHeld):
 		return errtext.Errorf("%w: %w", ErrInvalidRef, cause)
+	case errors.Is(cause, statedb.ErrVideoMoved):
+		return errtext.Errorf("%w: %w", ErrExpectation, cause)
 	case errors.Is(cause, errInvalidDelivery), errors.Is(cause, errBegin):
 		level = slog.LevelError
 	case errors.Is(cause, ErrNameContended):

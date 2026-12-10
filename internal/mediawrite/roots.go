@@ -43,12 +43,14 @@ type rootHandle struct {
 }
 
 // borrowed is one operation's hold on its video's root: rel is the video's
-// path inside it.
+// path inside it, and video the instance's video path as the store read it,
+// which each write names so a video the scan moved since is refused.
 type borrowed struct {
 	w     *Writer
 	state *rootState
 	h     *rootHandle
 	rel   string
+	video string
 }
 
 func (b *borrowed) release() {
@@ -178,6 +180,9 @@ func (w *Writer) borrow(ctx context.Context, in *statedb.Instance) (*borrowed, e
 			return nil, err
 		}
 		if b, held, err := w.hold(rs, rel); held || err != nil {
+			if b != nil {
+				b.video = in.VideoPath
+			}
 			return b, err
 		}
 	}

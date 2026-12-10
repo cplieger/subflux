@@ -1,0 +1,190 @@
+package statedb
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/cplieger/bolttable"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+)
+
+// linear fails t unless cost at eight times base takes at most twice
+// eight times as long as at base. Each size keeps the best of three runs,
+// which bounds host load more tightly than one sample.
+func linear(t *testing.T, base int, cost func(t *testing.T, n int) time.Duration) {
+	t.Helper()
+	best := func(n int) time.Duration {
+		var b time.Duration
+		for i := range 3 {
+			if d := cost(t, n); i == 0 || d < b {
+				b = d
+			}
+		}
+		return b
+	}
+	small, large := best(base), best(8*base)
+	if ratio := float64(large) / float64(small); ratio > 16 {
+		t.Errorf("%d took %v, %.0f times the %v of %d; want about 8", 8*base, large, ratio, small, base)
+	}
+}
+
+// inWrite runs fn ten times on one observing write of sonarr in s,
+// answering how long the runs took; ten keep a sample long enough to time.
+// fn must leave the write as it found it.
+func inWrite(t *testing.T, s *Store, prepare, fn func(o *observation) error) time.Duration {
+	t.Helper()
+	var took time.Duration
+	update(t, s, func(tx *bolttable.Tx) error {
+		o, err := s.newObservation(tx, "sonarr", 0)
+		if err != nil {
+			return err
+		}
+		if err := prepare(o); err != nil {
+			return err
+		}
+		start := time.Now()
+		for range 10 {
+			if err := fn(o); err != nil {
+				return err
+			}
+		}
+		took = time.Since(start)
+		return nil
+	})
+	return took
+}
+
+// packPlanTime is how long the plan takes for one series' n episodes, each
+// reported with a new file id, after the write retired each one's old
+// file at the same path. No old file is the new one, so the plan moves
+// nothing.
+func packPlanTime(t *testing.T, n int) time.Duration {
+	t.Helper()
+	s, _ := newLibrary(t, "sonarr")
+	root := series("x", 300)
+	items := make([]mediasource.Item, 0, n)
+	for e := 1; e <= n; e++ {
+		items = append(items, withVariant(episode(fmt.Sprintf("e%d", e), 1, e, fmt.Sprintf("/tv/x/e%d.mkv", e)), fmt.Sprintf("new%d", e)))
+	}
+	keyOf := keyedBy(&root)
+	dup := duplicates(keyOf, items)
+	return inWrite(t, s, func(o *observation) error {
+		for i := range items {
+			o.holdable[epKey(t, 300, 1, i+1)] = holdRow{
+				Source: "sonarr", Item: items[i].Native, Variant: mediasource.NativeID(fmt.Sprintf("old%d", i+1)), VideoPath: items[i].VideoPath,
+				Root: nativeRefRow{ID: root.Native.ID, Kind: uint8(root.Native.Kind)}, Scope: o.scope,
+			}
+		}
+		return nil
+	}, func(o *observation) error {
+		return o.plan(rootRef{Source: "sonarr", Root: root.Native}, keyOf, items, false, dup)
+	})
+}
+
+// TestSeasonPackPlanCostIsLinear: planning a season pack or a bulk upgrade
+// of a large series, where every episode's old file was retired in the
+// same write, costs in proportion to the episodes, not their square.
+func TestSeasonPackPlanCostIsLinear(t *testing.T) {
+	linear(t, 1000, packPlanTime)
+}
+
+// sharedTime is how long sonarr's pass takes renumbering every episode of
+// roots series of ten, which sonarr2 also lists at the same paths.
+func sharedTime(t *testing.T, roots int) time.Duration {
+	t.Helper()
+	s, _ := newLibrary(t, "sonarr", "sonarr2")
+	rs := make([]report, 0, roots)
+	for r := range roots {
+		items := make([]mediasource.Item, 0, 10)
+		for e := 1; e <= 10; e++ {
+			items = append(items, episode(fmt.Sprintf("r%de%d", r, e), 1, e, fmt.Sprintf("/tv/S%d/e%d.mkv", r, e)))
+		}
+		rs = append(rs, report{series(fmt.Sprintf("s%d", r), uint64(1000+r)), items})
+	}
+	passOver(t, s, "sonarr", rs...)
+	passOver(t, s, "sonarr2", rs...)
+	for i := range rs {
+		for j := range rs[i].items {
+			rs[i].items[j].Numbering.Episode += 10
+		}
+	}
+	start := time.Now()
+	passOver(t, s, "sonarr", rs...)
+	return time.Since(start)
+}
+
+// TestSharedLibraryCostIsLinear: renumbering a library a second source
+// also lists costs in proportion to the library, not its square.
+func TestSharedLibraryCostIsLinear(t *testing.T) {
+	linear(t, 50, sharedTime)
+}
+
+// chainTime is how long accepting n moves takes in which each key moves
+// to the next one's key and the top key's record stays, so each move is
+// refused only once the one above it is.
+func chainTime(t *testing.T, n int) time.Duration {
+	t.Helper()
+	s, _ := newLibrary(t, "sonarr")
+	keys := make([]media.Key, 0, n+1)
+	for e := 1; e <= n+1; e++ {
+		keys = append(keys, epKey(t, 300, 1, e))
+	}
+	update(t, s, func(tx *bolttable.Tx) error {
+		for i, k := range keys {
+			if err := s.t.items.Put(tx, k, &itemRow{Source: "sonarr", Item: mediasource.NativeID(fmt.Sprintf("e%d", i+1)), Root: nativeRefRow{ID: "x", Kind: uint8(media.Episode)}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	moves := make([]keyMove, 0, n)
+	for i := range n {
+		moves = append(moves, keyMove{from: keys[i], to: keys[i+1]})
+	}
+	return inWrite(t, s, func(*observation) error { return nil }, func(o *observation) error {
+		out, err := o.accept(moves)
+		if err == nil && len(out) != 0 {
+			t.Errorf("accept kept %d moves of a blocked chain of %d; want none", len(out), n)
+		}
+		return err
+	})
+}
+
+// TestBlockedChainCostIsLinear: a chain of key moves, each blocked by the
+// one above it, is refused in time proportional to its length.
+func TestBlockedChainCostIsLinear(t *testing.T) {
+	linear(t, 1000, chainTime)
+}
+
+// historyTime is how long finding the download history of n moving keys
+// takes, each key with one download of its own.
+func historyTime(t *testing.T, n int) time.Duration {
+	t.Helper()
+	s, _ := newLibrary(t, "sonarr")
+	prefixes := make([][]byte, 0, n)
+	update(t, s, func(tx *bolttable.Tx) error {
+		for e := 1; e <= n; e++ {
+			k := epKey(t, 300, 1, e)
+			prefixes = append(prefixes, k.Bytes())
+			if err := putDownload(s, uint64(e), 0, k)(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return inWrite(t, s, func(*observation) error { return nil }, func(o *observation) error {
+		seqs, err := o.historyUnder(prefixes)
+		if err == nil && len(seqs) != n {
+			t.Errorf("found %d downloads of %d keys with one each", len(seqs), n)
+		}
+		return err
+	})
+}
+
+// TestHistoryMoveCostIsLinear: finding the history of many moving keys
+// costs in proportion to their downloads, not their square.
+func TestHistoryMoveCostIsLinear(t *testing.T) {
+	linear(t, 2000, historyTime)
+}

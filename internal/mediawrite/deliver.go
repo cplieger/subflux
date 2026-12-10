@@ -86,7 +86,7 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)
 	}
 	defer unlockPaths()
-	if err := w.store.BeginDeliver(ctx, p.pending()); err != nil {
+	if err := w.store.BeginDeliver(ctx, b.video, p.pending()); err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, errtext.Errorf("%w of the subtitle: %w", errBegin, err))
 	}
 	w.fs.Step("begin")

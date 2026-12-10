@@ -741,7 +741,7 @@ func TestDeliveryWriterRefusals(t *testing.T) {
 				At: time.Now(), Target: rec.Tag, Variant: language.Standard, Items: []media.Key{keyOf(r.t, show, ep1)},
 				Inst: inst, Run: statedb.RunID{2}, Attempt: 1, Candidate: [32]byte{7}, Delivered: true,
 			}
-			return r.db.BeginDeliver(r.t.Context(), statedb.PendingDeliver{Record: rec, Baseline: cues, Attempts: []statedb.Download{row}})
+			return r.db.BeginDeliver(r.t.Context(), videoOf(r.t, r.db, inst), statedb.PendingDeliver{Record: rec, Baseline: cues, Attempts: []statedb.Download{row}})
 		}},
 	}
 	for _, c := range cases {

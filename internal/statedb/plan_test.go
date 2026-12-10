@@ -239,7 +239,7 @@ func TestIDLossWithUpgrade(t *testing.T) {
 	if _, found := holdOf(t, s, k1); !found {
 		t.Error("the key is not held mid-walk")
 	}
-	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "e1.fr.srt", 2, k1)); !errors.Is(err, ErrKeyHeld) {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "e1.fr.srt", 2, k1)); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginDeliver to the old file mid-walk = %v, want ErrKeyHeld", err)
 	}
 	finish(t, s, "sonarr", p)

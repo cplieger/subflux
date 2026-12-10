@@ -53,7 +53,7 @@ func pendingDeliver(t *testing.T, inst InstanceID, name string, sum byte, keys .
 
 func beginDeliver(t *testing.T, s *Store, d PendingDeliver) {
 	t.Helper()
-	if err := s.BeginDeliver(t.Context(), d); err != nil {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, d.Record.Inst), d); err != nil {
 		t.Fatalf("BeginDeliver(%s): %v", d.Record.Name, err)
 	}
 }
@@ -106,7 +106,7 @@ var pinOps = []pinOp{
 		begin: func(t *testing.T, s *Store, inst InstanceID, _ media.Key) {
 			rec := recordAt(inst, managedName, enTag, 3)
 			rec.Timing = timing.Shift{Ms: 500}
-			if err := s.BeginRetime(t.Context(), rec, nil); err != nil {
+			if err := s.BeginRetime(t.Context(), videoOf(t, s, rec.Inst), rec, nil); err != nil {
 				t.Fatalf("BeginRetime: %v", err)
 			}
 		},
@@ -117,7 +117,7 @@ var pinOps = []pinOp{
 	{
 		name: "delete",
 		begin: func(t *testing.T, s *Store, inst InstanceID, _ media.Key) {
-			if err := s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}); err != nil {
+			if err := s.BeginDelete(t.Context(), videoOf(t, s, inst), inst, managedName, [32]byte{1}); err != nil {
 				t.Fatalf("BeginDelete: %v", err)
 			}
 		},
@@ -484,7 +484,7 @@ func TestEndDeleteRemovesUnmanagedName(t *testing.T) {
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, inst, local(t, "x.en.srt", "en"), local(t, "y.fr.srt", "fr"))
 	wantCoverage(t, s, k, "en", Exact)
-	if err := s.BeginDelete(t.Context(), inst, "x.en.srt", [32]byte{4}); err != nil {
+	if err := s.BeginDelete(t.Context(), videoOf(t, s, inst), inst, "x.en.srt", [32]byte{4}); err != nil {
 		t.Fatal(err)
 	}
 	before := headRev(t, s)
@@ -508,48 +508,50 @@ func TestBeginRefusals(t *testing.T) {
 	beginDeliver(t, s, pendingDeliver(t, inst, "pending.en.srt", 2, k))
 	other := epKey(t, showTVDB, 5, 5)
 	cases := map[string]func() error{
-		"a pending name": func() error { return s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "pending.en.srt", 3, k)) },
+		"a pending name": func() error {
+			return s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "pending.en.srt", 3, k))
+		},
 		"an unknown instance": func() error {
-			return s.BeginDeliver(t.Context(), pendingDeliver(t, 99, "a.en.srt", 3, k))
+			return s.BeginDeliver(t.Context(), videoOf(t, s, 99), pendingDeliver(t, 99, "a.en.srt", 3, k))
 		},
 		"an invalid timing": func() error {
 			d := pendingDeliver(t, inst, "a.en.srt", 3, k)
 			d.Record.Timing = timing.Shift{Ms: 0}
-			return s.BeginDeliver(t.Context(), d)
+			return s.BeginDeliver(t.Context(), videoOf(t, s, d.Record.Inst), d)
 		},
 		"the zero baseline": func() error {
 			d := pendingDeliver(t, inst, "a.en.srt", 3, k)
 			d.Baseline = timing.Cues{}
-			return s.BeginDeliver(t.Context(), d)
+			return s.BeginDeliver(t.Context(), videoOf(t, s, d.Record.Inst), d)
 		},
 		"no attempt": func() error {
 			d := pendingDeliver(t, inst, "a.en.srt", 3, k)
 			d.Attempts = nil
-			return s.BeginDeliver(t.Context(), d)
+			return s.BeginDeliver(t.Context(), videoOf(t, s, d.Record.Inst), d)
 		},
 		"an attempt naming no item": func() error {
-			return s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "a.en.srt", 3))
+			return s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "a.en.srt", 3))
 		},
 		"an attempt for another instance": func() error {
 			d := pendingDeliver(t, inst, "a.en.srt", 3, k)
 			d.Attempts = append(d.Attempts, attemptOf(inst+1, false, k))
-			return s.BeginDeliver(t.Context(), d)
+			return s.BeginDeliver(t.Context(), videoOf(t, s, d.Record.Inst), d)
 		},
 		"a delivered attempt naming an item the instance does not hold": func() error {
-			return s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "a.en.srt", 3, other))
+			return s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "a.en.srt", 3, other))
 		},
-		"no file name": func() error { return s.BeginDelete(t.Context(), inst, "", [32]byte{1}) },
+		"no file name": func() error { return s.BeginDelete(t.Context(), videoOf(t, s, inst), inst, "", [32]byte{1}) },
 		"a retime of an unmanaged name": func() error {
-			return s.BeginRetime(t.Context(), recordAt(inst, "x.en.srt", enTag, 3), nil)
+			return s.BeginRetime(t.Context(), videoOf(t, s, inst), recordAt(inst, "x.en.srt", enTag, 3), nil)
 		},
 		"an adoption of a managed name": func() error {
 			c := cuesOf(t, "Hi")
-			return s.BeginRetime(t.Context(), recordAt(inst, managedName, enTag, 3), &c)
+			return s.BeginRetime(t.Context(), videoOf(t, s, inst), recordAt(inst, managedName, enTag, 3), &c)
 		},
 		"an adoption of the zero baseline": func() error {
-			return s.BeginRetime(t.Context(), recordAt(inst, "x.en.srt", enTag, 3), &timing.Cues{})
+			return s.BeginRetime(t.Context(), videoOf(t, s, inst), recordAt(inst, "x.en.srt", enTag, 3), &timing.Cues{})
 		},
-		"a delete on an unknown instance": func() error { return s.BeginDelete(t.Context(), 99, managedName, [32]byte{1}) },
+		"a delete on an unknown instance": func() error { return s.BeginDelete(t.Context(), videoOf(t, s, 99), 99, managedName, [32]byte{1}) },
 		"an End of another op":            func() error { return s.EndRetime(t.Context(), inst, "pending.en.srt", true) },
 		"a delivered attempt recorded undelivered": func() error {
 			return s.RecordAttempts(t.Context(), []Download{attemptOf(inst, true, k)})
@@ -707,7 +709,7 @@ func TestAdoptionLocksServablePairs(t *testing.T) {
 	rec := recordAt(inst, "x.en.srt", enTag, 5)
 	rec.Provenance = nil
 	c := cuesOf(t, "Hi")
-	if err := s.BeginRetime(t.Context(), rec, &c); err != nil {
+	if err := s.BeginRetime(t.Context(), videoOf(t, s, rec.Inst), rec, &c); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.EndRetime(t.Context(), inst, "x.en.srt", true); err != nil {
@@ -780,6 +782,34 @@ func TestReserveOrdinalBounds(t *testing.T) {
 
 // MoveRecord moves a record and its baseline to the name holding its
 // bytes, and refuses, writing nothing, any other move.
+// TestWritesRefuseAMovedVideo: each write names the video path its caller
+// read the directory under, and one the scan has since moved is refused
+// with nothing written.
+func TestWritesRefuseAMovedVideo(t *testing.T) {
+	s, _ := newLibrary(t, "sonarr")
+	k, inst := showEpisode(t, s, "sonarr", epPath)
+	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
+	const read = "/tv/Elsewhere/S01E01.mkv"
+	ours := Identity{Size: 10, MtimeNs: 5, SHA256: [32]byte{1}}
+	cases := map[string]func() error{
+		"a delivery": func() error { return s.BeginDeliver(t.Context(), read, pendingDeliver(t, inst, "a.en.srt", 2, k)) },
+		"a retime":   func() error { return s.BeginRetime(t.Context(), read, recordAt(inst, managedName, enTag, 2), nil) },
+		"a delete":   func() error { return s.BeginDelete(t.Context(), read, inst, managedName, [32]byte{1}) },
+		"a move":     func() error { return s.MoveRecord(t.Context(), read, inst, managedName, "c.srt", ours) },
+	}
+	for name, call := range cases {
+		t.Run(name, func(t *testing.T) {
+			before, pending := headRev(t, s), pendingCount(t, s)
+			if err := call(); !errors.Is(err, ErrVideoMoved) {
+				t.Errorf("= %v, want ErrVideoMoved", err)
+			}
+			if headRev(t, s) != before || pendingCount(t, s) != pending {
+				t.Error("the refusal wrote")
+			}
+		})
+	}
+}
+
 func TestMoveRecord(t *testing.T) {
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
@@ -801,11 +831,11 @@ func TestMoveRecord(t *testing.T) {
 	}
 	before := names()
 	for name, err := range map[string]error{
-		"another hash":        s.MoveRecord(t.Context(), inst, managedName, "c.srt", Identity{Size: 10, SHA256: [32]byte{2}}),
-		"another size":        s.MoveRecord(t.Context(), inst, managedName, "c.srt", Identity{Size: 11, SHA256: [32]byte{1}}),
-		"no record":           s.MoveRecord(t.Context(), inst, "none.srt", "c.srt", ours),
-		"a recorded name":     s.MoveRecord(t.Context(), inst, managedName, "b.en.srt", ours),
-		"an unknown instance": s.MoveRecord(t.Context(), 99, managedName, "c.srt", ours),
+		"another hash":        s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "c.srt", Identity{Size: 10, SHA256: [32]byte{2}}),
+		"another size":        s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "c.srt", Identity{Size: 11, SHA256: [32]byte{1}}),
+		"no record":           s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, "none.srt", "c.srt", ours),
+		"a recorded name":     s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "b.en.srt", ours),
+		"an unknown instance": s.MoveRecord(t.Context(), videoOf(t, s, 99), 99, managedName, "c.srt", ours),
 	} {
 		if err == nil {
 			t.Errorf("%s: MoveRecord = nil, want a refusal", name)
@@ -815,7 +845,7 @@ func TestMoveRecord(t *testing.T) {
 		t.Errorf("records %q after the refusals, want %q", got, before)
 	}
 
-	if err := s.MoveRecord(t.Context(), inst, managedName, "c.srt", ours); err != nil {
+	if err := s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "c.srt", ours); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := s.Files(t.Context(), inst)
@@ -834,7 +864,14 @@ func TestMoveRecord(t *testing.T) {
 	}
 
 	beginDeliver(t, s, pendingDeliver(t, inst, "pending.en.srt", 3, k))
-	if err := s.MoveRecord(t.Context(), inst, "c.srt", "d.srt", ours); err == nil {
+	if err := s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, "c.srt", "d.srt", ours); err == nil {
 		t.Error("MoveRecord of a pinned instance = nil, want a refusal")
 	}
+}
+
+// videoOf is instance id's stored video path, "" for an unknown one.
+func videoOf(t *testing.T, s *Store, id InstanceID) string {
+	t.Helper()
+	inst, _ := getRow(t, s, s.t.instances, id)
+	return inst.VideoPath
 }

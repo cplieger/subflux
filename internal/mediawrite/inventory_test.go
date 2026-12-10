@@ -355,7 +355,7 @@ func TestReconcileSkipsPendingIntent(t *testing.T) {
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
 	run(t, w)
 	// Begun after the boot recovery, the intent waits for the next probe's.
-	if err := store.BeginDelete(t.Context(), insts[0], rec.Name, rec.Identity.SHA256); err != nil {
+	if err := store.BeginDelete(t.Context(), video, insts[0], rec.Name, rec.Identity.SHA256); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(dir, rec.Name)); err != nil {
@@ -772,7 +772,7 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 		}},
 		{name: "a pending write", records: []string{"E01.en.srt"}, change: func(t *testing.T, s *setup) {
 			rename(t, s.dir, s.rec.Name, "E01.zh.srt")
-			if err := s.store.BeginDelete(t.Context(), s.inst, "E01.de.srt", [32]byte{1}); err != nil {
+			if err := s.store.BeginDelete(t.Context(), videoOf(t, s.store, s.inst), s.inst, "E01.de.srt", [32]byte{1}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -821,6 +821,122 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 			}
 			if got := recordNames(t, s.store, s.inst); !slices.Equal(got, tc.records) {
 				t.Errorf("records after the refused Delete = %q, want %q", got, tc.records)
+			}
+		})
+	}
+}
+
+// TestWriteAfterTheVideoMoved: the app moves a video and its subtitle to
+// another directory while a List or a Deliver reads the old one, and the
+// scan stores the new path before the write: the record of the moved
+// subtitle is neither dropped, renamed nor overwritten, and the next
+// listing finds it managed beside the video.
+func TestWriteAfterTheVideoMoved(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		before func(t *testing.T, from, to string)
+		write  func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord)
+		name   string
+	}{
+		{name: "a dropped record", before: func(t *testing.T, from, to string) {
+			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "a followed rename", before: func(t *testing.T, from, to string) {
+			if err := os.Link(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(from, "E01.en.2.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "a delivery", before: func(t *testing.T, from, to string) {
+			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}, write: func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord) {
+			if _, err := w.Deliver(t.Context(), delivery(t, rec.Inst, "another")); !errors.Is(err, mediawrite.ErrExpectation) {
+				t.Errorf("Deliver = %v, want ErrExpectation", err)
+			}
+		}},
+		{name: "a read for sync", before: func(t *testing.T, from, to string) {
+			if err := os.Rename(filepath.Join(from, "E01.en.srt"), filepath.Join(to, "E01.en.srt")); err != nil {
+				t.Fatal(err)
+			}
+		}, write: func(t *testing.T, w *mediawrite.Writer, rec statedb.FileRecord) {
+			if _, err := w.Current(t.Context(), mediawrite.RefOf(rec), expectOf(rec)); !errors.Is(err, mediawrite.ErrExpectation) {
+				t.Errorf("Current = %v, want ErrExpectation", err)
+			}
+		}},
+	}
+	// filePass is a complete pass seeing the one episode's file, by its
+	// file id, at video.
+	filePass := func(t *testing.T, s *statedb.Store, video string) {
+		t.Helper()
+		p, err := s.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := episodes([]string{video})
+		items[0].Variant = "f1"
+		if err := s.ObserveItems(t.Context(), "sonarr", p, showRoot, items); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := filepath.Join(t.TempDir(), "b")
+			from, to := filepath.Join(b, "Show"), filepath.Join(b, "Moved")
+			if err := os.MkdirAll(to, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			store := openStore(t)
+			writeFile(t, filepath.Join(from, "E01.mkv"), "video")
+			filePass(t, store, filepath.Join(from, "E01.mkv"))
+			key := episodeKey(t, 1)
+			row, found, err := store.ItemRow(t.Context(), key)
+			if err != nil || !found {
+				t.Fatalf("ItemRow = found %v, %v", found, err)
+			}
+			insts := []statedb.InstanceID{row.Inst}
+			rec := landRecord(t, store, insts[0], key, filepath.Join(from, "E01.en.srt"), srtOf("ours"))
+			var moved atomic.Bool
+			w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, func(f *mediawrite.Faults) {
+				read := f.ReadDir
+				f.ReadDir = func(dir *os.Root) ([]fs.DirEntry, error) {
+					if moved.Swap(true) {
+						return read(dir)
+					}
+					tc.before(t, from, to)
+					entries, err := read(dir)
+					if err := os.Rename(filepath.Join(from, "E01.mkv"), filepath.Join(to, "E01.mkv")); err != nil {
+						t.Fatal(err)
+					}
+					filePass(t, store, filepath.Join(to, "E01.mkv"))
+					return entries, err
+				}
+			})
+			run(t, w)
+			if tc.write != nil {
+				tc.write(t, w, rec)
+			}
+			inv, err := w.List(t.Context(), insts[0], mediawrite.ListOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := recordNames(t, store, insts[0]); !slices.Equal(got, []string{"E01.en.srt"}) {
+				t.Errorf("records = %q, want the moved E01.en.srt's", got)
+			}
+			if _, found, err := store.Baseline(t.Context(), insts[0], "E01.en.srt"); err != nil || !found {
+				t.Errorf("baseline of E01.en.srt found %v (%v), want it kept", found, err)
+			}
+			if len(inv.Files) != 1 || !inv.Files[0].Managed || inv.Files[0].Name != "E01.en.srt" || inv.Files[0].Expect.SHA256 != rec.Identity.SHA256 {
+				t.Errorf("List = %+v, want E01.en.srt managed with its own bytes", inv.Files)
 			}
 		})
 	}

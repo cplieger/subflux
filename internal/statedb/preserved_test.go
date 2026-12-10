@@ -145,11 +145,15 @@ func TestPreservedRootRefusesNewIntents(t *testing.T) {
 	observe(t, s, "sonarr", p, preservedOf(show), unplaced(episode("e1", 1, 1, epPath)))
 	finish(t, s, "sonarr", p)
 	for name, call := range map[string]func() error{
-		"a delivery": func() error { return s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "a.en.srt", 3, k)) },
-		"a retime":   func() error { return s.BeginRetime(t.Context(), recordAt(inst, managedName, enTag, 3), nil) },
-		"a delete":   func() error { return s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}) },
+		"a delivery": func() error {
+			return s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "a.en.srt", 3, k))
+		},
+		"a retime": func() error {
+			return s.BeginRetime(t.Context(), videoOf(t, s, inst), recordAt(inst, managedName, enTag, 3), nil)
+		},
+		"a delete": func() error { return s.BeginDelete(t.Context(), videoOf(t, s, inst), inst, managedName, [32]byte{1}) },
 		"a record move": func() error {
-			return s.MoveRecord(t.Context(), inst, managedName, "S01E01.en.moved.srt", Identity{})
+			return s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "S01E01.en.moved.srt", Identity{})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

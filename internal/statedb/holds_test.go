@@ -139,16 +139,16 @@ func TestHeldKeyIsInert(t *testing.T) {
 	if ts, err := s.RootTargets(t.Context(), k1.Root()); err != nil || len(ts) != 0 {
 		t.Errorf("RootTargets = %+v (%v), want none", ts, err)
 	}
-	if err := s.BeginDeliver(t.Context(), pendingDeliver(t, inst, "S01E01.fr.srt", 2, k1)); !errors.Is(err, ErrKeyHeld) {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, inst), pendingDeliver(t, inst, "S01E01.fr.srt", 2, k1)); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginDeliver to a held key = %v, want ErrKeyHeld", err)
 	}
-	if err := s.BeginRetime(t.Context(), recordAt(inst, managedName, enTag, 2), nil); !errors.Is(err, ErrKeyHeld) {
+	if err := s.BeginRetime(t.Context(), videoOf(t, s, inst), recordAt(inst, managedName, enTag, 2), nil); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginRetime of a held key's file = %v, want ErrKeyHeld", err)
 	}
-	if err := s.BeginDelete(t.Context(), inst, managedName, [32]byte{1}); !errors.Is(err, ErrKeyHeld) {
+	if err := s.BeginDelete(t.Context(), videoOf(t, s, inst), inst, managedName, [32]byte{1}); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("BeginDelete of a held key's file = %v, want ErrKeyHeld", err)
 	}
-	if err := s.MoveRecord(t.Context(), inst, managedName, "S01E01.en.moved.srt", Identity{}); !errors.Is(err, ErrKeyHeld) {
+	if err := s.MoveRecord(t.Context(), videoOf(t, s, inst), inst, managedName, "S01E01.en.moved.srt", Identity{}); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("MoveRecord of a held key's file = %v, want ErrKeyHeld", err)
 	}
 	if rows, err := s.NoResults(t.Context(), k1.Root(), 1); err != nil || len(rows) != 0 {

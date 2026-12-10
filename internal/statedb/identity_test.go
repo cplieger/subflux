@@ -125,7 +125,7 @@ func TestConflictClaimantSet(t *testing.T) {
 	if !hasLock(t, s, k) {
 		t.Error("the conflict dropped the disputed key's lock")
 	}
-	if err := s.BeginDeliver(t.Context(), planned); err == nil {
+	if err := s.BeginDeliver(t.Context(), videoOf(t, s, planned.Record.Inst), planned); err == nil {
 		t.Error("BeginDeliver staged a write planned before the conflict")
 	}
 
@@ -248,8 +248,9 @@ func TestReasonPrecedence(t *testing.T) {
 // claimant is preserved, its items go back to their state before the
 // conflict: a keyed one is keyed again with its lock and managed file
 // under the id its root claims, one the conflict's reads gave a reason or
-// an unidentified one keeps its reason, and no row shows a reason outside
-// the seven, whichever of the two roots the pass reads first.
+// an unidentified one keeps its reason, one first seen during the
+// conflict is not stored, and no row shows a reason outside the seven,
+// whichever of the two roots the pass reads first.
 func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
 	a1b := at(withVariant(a1, "f2"), "/tv/A/e1b.mkv")
@@ -261,7 +262,7 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 	a5lost := unplaced(a5)
 	a5lost.Unidentified = mediasource.ReasonNoNumber
 	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
-	k, k4, k5, stale4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 4), epKey(t, 100, 1, 5), epKey(t, 50, 1, 4)
+	k, k3, k4, k5, stale4 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 3), epKey(t, 100, 1, 4), epKey(t, 100, 1, 5), epKey(t, 50, 1, 4)
 	for _, bFirst := range []bool{false, true} {
 		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
 			s, _ := newLibrary(t, "sonarr")
@@ -274,6 +275,7 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 			inst := InstanceID(rec.Inst)
 			deliver(t, s, pendingDeliver(t, inst, "e1.en.srt", 1, k))
 			update(t, s, putLock(s, k, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a4, a5lost}}, report{series("b", 100), b})
 			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 100), b})
 
 			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{a1, a1b, a2, a3, a4, a5lost}}, report{series("b", 200), b}
@@ -310,8 +312,151 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 			if rec, _, found := holderOf(t, s, k5); !found || !rec.Held {
 				t.Errorf("a5's key %+v found %v, want it held while a5 has no number", rec, found)
 			}
+			if sg, found := sightingOf(t, s, "sonarr", series("a", 100), "a3"); found {
+				t.Errorf("a3, first seen during the conflict, is stored: %+v", sg)
+			}
+			if rec, _, found := holderOf(t, s, k3); found {
+				t.Errorf("a3's key has record %+v, want none before a read reaches a", rec)
+			}
 		})
 	}
+}
+
+// TestFirstSeenInAConflict: an episode first reported while its series'
+// id is in conflict has no state from before it, so when the conflict
+// ends under a preserved root it is not stored, with or without a
+// reason, whichever root the pass reads first; a read of the root in that
+// pass admits it.
+func TestFirstSeenInAConflict(t *testing.T) {
+	a1 := episode("a1", 1, 1, "/tv/A/e1.mkv")
+	a3 := episode("a3", 1, 3, "/tv/A/e3.mkv")
+	a6 := unplaced(episode("a6", 0, 0, "/tv/A/x.mkv"))
+	a6.Unidentified = mediasource.ReasonNoNumber
+	listed := []mediasource.Item{a1, a3, a6}
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k1, k3 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 3)
+	preserved, read, gone := report{preservedOf(series("a", 100)), listed}, report{series("a", 100), listed}, report{series("b", 200), b}
+	for _, c := range []struct {
+		name     string
+		ending   []report
+		admitted bool
+	}{
+		{"preserved, read first", []report{preserved, gone}, false},
+		{"preserved, read last", []report{gone, preserved}, false},
+		{"read first", []report{read, gone}, true},
+		{"read last", []report{gone, read}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}}, report{series("b", 100), b})
+			passOver(t, s, "sonarr", report{series("a", 100), listed}, report{series("b", 100), b})
+			passOver(t, s, "sonarr", c.ending...)
+			if rec, _, found := holderOf(t, s, k1); !found || rec.Held || rec.Item != "a1" {
+				t.Errorf("a1's key %+v found %v, want a1 keyed again", rec, found)
+			}
+			sg3, found3 := sightingOf(t, s, "sonarr", series("a", 100), "a3")
+			sg6, found6 := sightingOf(t, s, "sonarr", series("a", 100), "a6")
+			rec3, _, keyed3 := holderOf(t, s, k3)
+			if !c.admitted {
+				if found3 || found6 || keyed3 {
+					t.Errorf("a3 %+v (%v), a6 %+v (%v), a3's record %+v (%v); want none stored", sg3, found3, sg6, found6, rec3, keyed3)
+				}
+				return
+			}
+			if !keyed3 || rec3.Held || rec3.Item != "a3" || !found3 || sg3.Key == nil {
+				t.Errorf("a3's record %+v found %v, sighting %+v; want a3 keyed", rec3, keyed3, sg3)
+			}
+			if !found6 || sg6.Conflict || mediasource.Reason(sg6.Reason) != mediasource.ReasonNoNumber {
+				t.Errorf("a6 %+v found %v, want it listed with no number", sg6, found6)
+			}
+		})
+	}
+}
+
+// TestConflictRestoresTheKeyItHeld: an episode with no file renumbered
+// before a conflict leaves its old key held beside the one the conflict
+// holds; when the conflict ends under a preserved root it claims the key
+// the conflict took from it, whichever root the pass reads first.
+func TestConflictRestoresTheKeyItHeld(t *testing.T) {
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
+	for _, bFirst := range []bool{false, true} {
+		t.Run("b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 1, "")}})
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 2, "")}})
+			if _, held := holdOf(t, s, k1); !held {
+				t.Fatal("the renumbering left no hold of the old key")
+			}
+			update(t, s, putLock(s, k2, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{episode("a4", 1, 2, "")}}, report{series("b", 100), b})
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(episode("a4", 1, 2, ""))}}, report{series("b", 200), b}
+			if bFirst {
+				ra, rb = rb, ra
+			}
+			passOver(t, s, "sonarr", ra, rb)
+			if rec, _, found := holderOf(t, s, k2); !found || rec.Held || rec.Item != "a4" {
+				t.Errorf("S01E02 %+v found %v, want a4's record again", rec, found)
+			}
+			if _, held := holdOf(t, s, k2); held || !hasLock(t, s, k2) {
+				t.Errorf("S01E02 held %v, lock %v; want its hold ended and its lock kept", held, hasLock(t, s, k2))
+			}
+			if rec, _, found := holderOf(t, s, k1); !found || !rec.Held {
+				t.Errorf("S01E01 %+v found %v, want it still held", rec, found)
+			}
+		})
+	}
+}
+
+// TestConflictEndsOnAFileWithNoPath: a held key a claim takes back names
+// an instance only when its key is on it. When an episode's file id comes
+// with no video path, the key is a no-video record again; when another
+// source took the held file through another episode, the key stays held.
+func TestConflictEndsOnAFileWithNoPath(t *testing.T) {
+	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
+	k := epKey(t, 100, 1, 1)
+	for _, bFirst := range []bool{false, true} {
+		t.Run("no video path, b read first "+strconv.FormatBool(bFirst), func(t *testing.T) {
+			s, _ := newLibrary(t, "sonarr")
+			a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}})
+			update(t, s, putLock(s, k, lockedAt))
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{a1}}, report{series("b", 100), b})
+			pathless := at(a1, "")
+			passOver(t, s, "sonarr", report{series("a", 100), []mediasource.Item{pathless}}, report{series("b", 100), b})
+			ra, rb := report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(pathless)}}, report{series("b", 200), b}
+			if bFirst {
+				ra, rb = rb, ra
+			}
+			passOver(t, s, "sonarr", ra, rb)
+			checkInjective(t, s, nil)
+			if rec, _, found := holderOf(t, s, k); !found || rec.Held || rec.Item != "a1" || rec.Inst != 0 {
+				t.Errorf("record %+v found %v, want a1's record with no video", rec, found)
+			}
+			if _, held := holdOf(t, s, k); held || !hasLock(t, s, k) {
+				t.Errorf("held %v, lock %v; want the hold ended and the lock kept", held, hasLock(t, s, k))
+			}
+		})
+	}
+	t.Run("a file another source took", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr", "sonarr-4k")
+		p := "/tv/A/e1e2.mkv"
+		ea := []mediasource.Item{withVariant(episode("a1", 1, 1, p), "f1"), withVariant(episode("a2", 1, 2, p), "f1")}
+		k2 := epKey(t, 100, 1, 2)
+		passOver(t, s, "sonarr", report{series("a", 100), ea})
+		passOver(t, s, "sonarr-4k", report{series("u", 100), []mediasource.Item{withVariant(episode("u1", 1, 1, p), "g1")}})
+		update(t, s, putLock(s, k2, lockedAt))
+		passOver(t, s, "sonarr", report{series("a", 100), ea}, report{series("b", 100), b})
+		passOver(t, s, "sonarr", report{preservedOf(series("a", 100)), []mediasource.Item{unplaced(ea[0]), unplaced(ea[1])}}, report{series("b", 200), b})
+		checkInjective(t, s, nil)
+		if rec, _, found := holderOf(t, s, k2); !found || !rec.Held {
+			t.Errorf("S01E02 %+v found %v, want it held", rec, found)
+		}
+		if _, held := holdOf(t, s, k2); !held || !hasLock(t, s, k2) {
+			t.Errorf("S01E02 hold %v, lock %v; want both kept", held, hasLock(t, s, k2))
+		}
+	})
 }
 
 // TestUpgradeListedOnce: an upgrade of an episode the Unidentified page
@@ -365,18 +510,22 @@ func TestClaimantChangeMarks(t *testing.T) {
 		}
 	}
 	step("unchanged", false, report{a, ea}, report{b, eb})
-	a.Title = "Renamed"
-	step("a claimant renamed", true, report{a, ea}, report{b, eb})
 	step("a claimant with no items joins", true, report{a, ea}, report{b, eb}, report{c, nil})
-	step("a claimant with no items leaves", true, report{a, ea}, report{b, eb})
+	c.Title = "Renamed"
+	step("a claimant with no items renamed", true, report{a, ea}, report{b, eb}, report{c, nil})
 	for _, r := range unidentifiedOf(t, s) {
 		if r.Root.Native.ID != "b" {
 			continue
 		}
-		if len(r.Others) != 1 || r.Others[0].Title != "Renamed" {
-			t.Errorf("b's others %+v, want a as Renamed", r.Others)
+		var others []string
+		for _, o := range r.Others {
+			others = append(others, o.Title)
+		}
+		if !slices.Equal(others, []string{a.Title, "Renamed"}) {
+			t.Errorf("b's others %v, want a and c as Renamed", others)
 		}
 	}
+	step("a claimant with no items leaves", true, report{a, ea}, report{b, eb})
 }
 
 // TestClaimantsGoWithTheSource: removing a source drops its claimant sets.
