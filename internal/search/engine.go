@@ -109,7 +109,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	if err := cfg.check(p); err != nil {
 		return nil, errtext.Errorf("%w: %w", errRegistry, err)
 	}
-	enabled, err := build(entries, cfgs, deps.Funnel.Robots())
+	enabled, err := build(entries, cfgs, deps.Funnel)
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +159,8 @@ func checkDeps(d *Deps) error {
 }
 
 // build checks each entry and each config's provider, then builds every
-// enabled one, by priority then id.
-func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Robots) ([]bound, error) {
+// enabled one over f's robots.txt state and proxy, by priority then id.
+func build(entries []provider.Entry, cfgs []provider.Config, f *providercalls.Funnel) ([]bound, error) {
 	for i := range entries {
 		if err := checkEntry(&entries[i]); err != nil {
 			return nil, err
@@ -182,7 +182,7 @@ func build(entries []provider.Entry, cfgs []provider.Config, robots *provider.Ro
 		if !c.Enabled {
 			continue
 		}
-		a, err := provider.Build(entries[j], c, robots)
+		a, err := provider.Build(entries[j], c, f.Robots(), f.Proxy())
 		if err != nil {
 			return nil, errtext.Errorf("%w: %w", errRegistry, err)
 		}

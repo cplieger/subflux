@@ -73,7 +73,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	r.st = st
-	r.f = NewFunnel(r.db, r.h, st)
+	r.f = NewFunnel(r.db, r.h, st, nil)
 	return r
 }
 
@@ -260,7 +260,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 			if err := r.db.PutCredentialDisable(t.Context(), old); err != nil {
 				t.Fatal(err)
 			}
-			f := NewFunnel(r.db, r.h, r.st)
+			f := NewFunnel(r.db, r.h, r.st, nil)
 			if called, err := ran(t, f.Bind(prov, "key-a", 0), Search, Interactive); called || !errors.Is(err, ErrCredentialDisabled) {
 				t.Fatalf("the stored record's key: ran %v, err %v; want ErrCredentialDisabled", called, err)
 			}
@@ -281,7 +281,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)
 			disable(t, r.f.Bind(prov, "key-a", 0))
-			f := NewFunnel(r.db, r.h, r.st)
+			f := NewFunnel(r.db, r.h, r.st, nil)
 			r.f = f
 			if called, err := ran(t, f.Bind(prov, "key-a", 0), Search, Interactive); called || !errors.Is(err, ErrCredentialDisabled) {
 				t.Fatalf("after a restart: ran %v, err %v; want ErrCredentialDisabled", called, err)
@@ -297,7 +297,7 @@ func TestFirstCallReadsRecord(t *testing.T) {
 	restarted := func(t *testing.T) (*rig, *Funnel) {
 		r := newRig(t)
 		disable(t, r.f.Bind(prov, "key-a", 0))
-		return r, NewFunnel(r.db, r.h, r.st)
+		return r, NewFunnel(r.db, r.h, r.st, nil)
 	}
 	inBubble(t, "matching", func(t *testing.T) {
 		_, f := restarted(t)
@@ -783,9 +783,9 @@ func TestCallRefusesBadArguments(t *testing.T) {
 func TestNewFunnelRequiresEveryArgument(t *testing.T) {
 	r := newRig(t)
 	for name, build := range map[string]func(){
-		"store":  func() { NewFunnel(nil, r.h, r.st) },
-		"hasher": func() { NewFunnel(r.db, nil, r.st) },
-		"status": func() { NewFunnel(r.db, r.h, nil) },
+		"store":  func() { NewFunnel(nil, r.h, r.st, nil) },
+		"hasher": func() { NewFunnel(r.db, nil, r.st, nil) },
+		"status": func() { NewFunnel(r.db, r.h, nil, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

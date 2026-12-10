@@ -193,7 +193,7 @@ func named(err error, words func(error) (Said, bool)) (string, bool) {
 			return line, true
 		}
 	}
-	for _, find := range []func(error) (string, bool){ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
 			return line, true
 		}
@@ -294,6 +294,16 @@ func contextFacts(err error) (string, bool) {
 		return "deadline exceeded", true
 	}
 	return "", false
+}
+
+// proxyFacts is ssrf's failure at a proxy, before transportFacts, which
+// would read the network cause it unwraps to as the target's.
+func proxyFacts(err error) (string, bool) {
+	e, ok := errors.AsType[*ssrf.ProxyError](err)
+	if !ok {
+		return "", false
+	}
+	return proxyWords(e.Reason), true
 }
 
 func ssrfFacts(err error) (string, bool) {
@@ -420,6 +430,30 @@ func transportWords(c httpclient.Cause) string {
 // TooLarge is the words for an answer over its limit of limit bytes.
 func TooLarge(limit int64) string {
 	return "the answer is over its " + strconv.FormatInt(limit, 10) + "-byte limit"
+}
+
+func proxyWords(r ssrf.ProxyReason) string {
+	switch r {
+	case ssrf.ProxyFuncFailed, ssrf.ProxyInvalidURL, ssrf.ProxySchemeRefused, ssrf.ProxyFixedHostInvalid:
+		return "the proxy setting is refused (" + r.String() + ")"
+	case ssrf.ProxyLookupFailed:
+		return "the proxy's host name did not resolve"
+	case ssrf.ProxyDialFailed:
+		return "the proxy did not take the connection"
+	case ssrf.ProxyTLSFailed:
+		return "the TLS handshake with the proxy failed"
+	case ssrf.ProxyTimeout:
+		return "the proxy timed out"
+	case ssrf.ProxyAuthRequired:
+		return "the proxy asked for credentials or refused them"
+	case ssrf.ProxyRefused:
+		return "the proxy refused the tunnel"
+	case ssrf.ProxyClosed:
+		return "the proxy closed the connection"
+	case ssrf.ProxyBadResponse:
+		return "the proxy's answer is malformed"
+	}
+	return "the proxy failed (" + r.String() + ")"
 }
 
 func ssrfWords(k ssrf.ErrorKind) string {

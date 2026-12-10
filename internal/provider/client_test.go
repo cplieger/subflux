@@ -312,7 +312,7 @@ func TestClientOwnsUserAgent(t *testing.T) {
 	}
 	e := entry(&scripted{}, []string{host})
 	e.UserAgent = "Mozilla/5.0"
-	if _, err := provider.Build(e, providertest.Config(t, e, ""), new(provider.Robots)); err == nil {
+	if _, err := provider.Build(e, providertest.Config(t, e, ""), new(provider.Robots), nil); err == nil {
 		t.Error("built an entry that is no Exception with its own User-Agent")
 	}
 }

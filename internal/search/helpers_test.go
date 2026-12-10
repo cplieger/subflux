@@ -59,7 +59,7 @@ func newDeps(t *testing.T) search.Deps {
 	return search.Deps{
 		Starts:   search.NewStarts(),
 		Store:    db,
-		Funnel:   providercalls.NewFunnel(db, plainHasher{}, st),
+		Funnel:   providercalls.NewFunnel(db, plainHasher{}, st, nil),
 		Writer:   mediawrite.New(mediawrite.Deps{Store: db, Roots: noRoots{}, Alerts: st, Policy: db.Policy}),
 		Prober:   embedded.New(db),
 		Aligner:  searchtest.NewAligner(),
