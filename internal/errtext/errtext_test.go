@@ -94,6 +94,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a bare errno":               {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device"},
 		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
+		"a withheld JSON position":   {&json.SyntaxError{Offset: 0}, "invalid JSON"},
 		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
 		"an ssrf refusal":            {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindNonPublicIP, "MARKER", marker)), "the address is refused (not a public host)"},
 		"an ssrf refusal's host":     {ssrfRefusal(t, "https://MARKER/", true), "the address is refused (not a public host)"},

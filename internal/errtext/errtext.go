@@ -292,8 +292,14 @@ func osFacts(err error) (string, bool) {
 	return "", false
 }
 
+// decodeFacts names a JSON decode failure. A syntax error's Offset of 0 is no
+// position: encoding/json reports at least 1, and a library that withholds the
+// position (arrapi does, since the answer's bytes choose it) zeroes it.
 func decodeFacts(err error) (string, bool) {
 	if e, ok := errors.AsType[*json.SyntaxError](err); ok {
+		if e.Offset <= 0 {
+			return "invalid JSON", true
+		}
 		return "invalid JSON at byte " + strconv.FormatInt(e.Offset, 10), true
 	}
 	if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
