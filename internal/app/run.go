@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/go/slogx"
@@ -223,7 +224,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if cfg.Settings != nil {
 		cfg.Settings(svc)
 	}
-	if accts, err = newAccounts(ctx, store, svc, m); err != nil {
+	if accts, err = newAccounts(ctx, store, svc, m, p.proxy); err != nil {
 		slog.Error("app: could not build the account service", "error", errtext.Line(err))
 		return nil, errtext.Errorf("app: %w", err)
 	}
@@ -425,9 +426,15 @@ func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 // authHTTPTimeout bounds each breached-password and OIDC call.
 const authHTTPTimeout = 10 * time.Second
 
+// authClient is the client for the breached-password and OIDC calls; a nil
+// proxy dials direct.
+func authClient(proxy proxyFunc) *http.Client {
+	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
+}
+
 // newAccounts builds the account service over store, its getters reading
 // svc's snapshot in force and disable_auth svc's booted one.
-func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Service, m *obs.Metrics) (*accounts.Service, error) {
+func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Service, m *obs.Metrics, proxy proxyFunc) (*accounts.Service, error) {
 	secrets, err := store.AuthSecrets(ctx)
 	if err != nil {
 		return nil, err
@@ -447,8 +454,8 @@ func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Servic
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(server().TrustedProxies()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
 		Metrics:   m,
-		Breach:    &http.Client{Timeout: authHTTPTimeout},
-		OIDC:      &http.Client{Timeout: authHTTPTimeout},
+		Breach:    authClient(proxy),
+		OIDC:      authClient(proxy),
 		Logger:    slog.Default(),
 		Boot: func() accounts.Config {
 			c, _ := svc.Booted().Auth()

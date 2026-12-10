@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -193,7 +194,7 @@ func named(err error, words func(error) (Said, bool)) (string, bool) {
 			return line, true
 		}
 	}
-	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, contextFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, contextFacts, proxyConnectFacts, osFacts, decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
 		if line, ok := find(err); ok {
 			return line, true
 		}
@@ -304,6 +305,27 @@ func proxyFacts(err error) (string, bool) {
 		return "", false
 	}
 	return proxyWords(e.Reason), true
+}
+
+// proxyConnectFacts is net/http's failure to reach or set up its proxy, a
+// "proxyconnect" *net.OpError (golang/go#16997), before the facts that would
+// read its cause as the target's.
+func proxyConnectFacts(err error) (string, bool) {
+	e, ok := errors.AsType[*net.OpError](err)
+	if !ok || e.Op != "proxyconnect" {
+		return "", false
+	}
+	switch httpclient.CauseOf(e.Err) {
+	case httpclient.CauseDNS:
+		return proxyWords(ssrf.ProxyLookupFailed), true
+	case httpclient.CauseTimeout:
+		return proxyWords(ssrf.ProxyTimeout), true
+	case httpclient.CauseTLS:
+		return proxyWords(ssrf.ProxyTLSFailed), true
+	case httpclient.CauseReset:
+		return proxyWords(ssrf.ProxyClosed), true
+	}
+	return proxyWords(ssrf.ProxyDialFailed), true
 }
 
 func ssrfFacts(err error) (string, bool) {
