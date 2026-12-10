@@ -155,11 +155,21 @@ type Item struct {
 // Change names a root whose items may have changed, a deletion included.
 type Change struct{ Root NativeRef }
 
+// Hint is one Watch report: Root names a root whose items may have
+// changed, a deletion included, or Gap says the stream lost events and
+// names no root. Exactly one of them is set.
+type Hint struct {
+	Root *NativeRef
+	Gap  bool
+}
+
 // Capabilities split what a source instance can do from what it can do for
 // one kind, since one app can rescan films and not series.
 type Capabilities struct {
 	// Kinds are the kinds the instance serves, each with its own abilities.
 	Kinds map[media.Kind]KindCapabilities
+	// Events is the instance pushing its changes through Watch.
+	Events bool
 	// Tags applies to every kind the instance serves.
 	Tags bool
 	// Folders is the instance listing the folders its files live under.

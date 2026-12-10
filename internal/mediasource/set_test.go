@@ -516,6 +516,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		"Rescan":  func(id media.SourceID) error { return set.Rescan(ctx, id, series("1")) },
 		"Poster":  func(id media.SourceID) error { _, _, _, err := set.Poster(ctx, id, series("1")); return err },
 		"Folders": func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
+		"Watch":   func(id media.SourceID) error { return set.Watch(ctx, id, func() {}, func(mediasource.Hint) {}) },
 	}
 	for name, call := range calls {
 		if got := causeOf(t, call("src")); got != mediasource.Unsupported {
@@ -529,6 +530,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 		"Snapshot":  func(id media.SourceID) error { _, err := set.Snapshot(id); return err },
 		"Folders":   func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
 		"LocalPath": func(id media.SourceID) error { _, err := set.LocalPath(id, "/tv"); return err },
+		"Watch":     func(id media.SourceID) error { return set.Watch(ctx, id, func() {}, func(mediasource.Hint) {}) },
 	}
 	for name, call := range unknown {
 		if got := causeOf(t, call("other")); got != mediasource.UnknownSource {

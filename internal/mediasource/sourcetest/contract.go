@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -51,7 +52,8 @@ var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
 // making no request, Orders as h states it and honoured, Root agreeing
 // with Items, an unknown root answering false, the yield's error coming
 // back unchanged, UnreadRootContinuesWalk, Changes from the head naming
-// each mutated root once with its cursor's bytes round-tripping, every
+// each mutated root once with its cursor's bytes round-tripping, Watch
+// naming each root mutated once it is ready, a deletion included, every
 // capable method answering, a refused credential answering Unauthorized,
 // Unsupported for each false capability, every reference method on a fresh
 // Set before any Items (FreshAdapter), and a rotated credential reading as
@@ -90,6 +92,9 @@ func Contract(t *testing.T, h Harness) {
 	}
 	if len(caps.Served()) > 1 {
 		t.Run("one id under both kinds", c.oneIDBothKinds)
+	}
+	if caps.Events {
+		t.Run("Events", c.events)
 	}
 	t.Run("capable methods answer", func(t *testing.T) { c.capableMethods(t, kind, &cfg) })
 	t.Run("FreshAdapter", func(t *testing.T) { c.freshAdapter(t, kind, &cfg) })
@@ -362,6 +367,56 @@ func (c *contract) oneIDBothKinds(t *testing.T) {
 	}
 }
 
+// watchWait bounds each wait of the Events case on a real upstream.
+const watchWait = 10 * time.Second
+
+// events opens Watch, waits for ready, then puts a new root and removes it:
+// each mutation is a hint naming that root. Watch ends with its context.
+func (c *contract) events(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready := make(chan struct{})
+	hints := make(chan mediasource.Hint, 64)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.set.Watch(ctx, contractID, func() { close(ready) }, func(h mediasource.Hint) { hints <- h })
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("Watch = %v before ready", err)
+	case <-time.After(watchWait):
+		t.Fatal("Watch did not reach ready")
+	}
+	ref := mediasource.NativeRef{ID: c.h.NativeID(9001), Kind: c.caps.Served()[0]}
+	c.lib.Put(LibRoot{Root: mediasource.Root{Native: ref, Title: "Pushed", Unidentified: mediasource.ReasonNoID}})
+	c.hinted(t, hints, ref, "a put")
+	c.lib.Remove(ref)
+	c.hinted(t, hints, ref, "a deletion")
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("Watch = %v once its context ended, want nil or the cancellation", err)
+		}
+	case <-time.After(watchWait):
+		t.Error("Watch did not return once its context ended")
+	}
+}
+
+// hinted waits for a hint naming ref, the first one the stream sends.
+func (*contract) hinted(t *testing.T, hints <-chan mediasource.Hint, ref mediasource.NativeRef, what string) {
+	t.Helper()
+	select {
+	case h := <-hints:
+		if h.Gap || h.Root == nil || *h.Root != ref {
+			t.Errorf("after %s the stream sent %+v, want a hint naming %v", what, h, ref)
+		}
+	case <-time.After(watchWait):
+		t.Errorf("no hint after %s", what)
+	}
+}
+
 func (c *contract) capableMethods(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) {
 	ctx := t.Context()
 	_, tags, folders, _ := c.lib.Snapshot()
@@ -479,6 +534,7 @@ func (c *contract) unsupported(t *testing.T) {
 		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
 		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
 		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
+		"Watch":   {func() error { return c.set.Watch(ctx, contractID, func() {}, func(mediasource.Hint) {}) }, c.caps.Events},
 	}
 	for name, m := range calls {
 		if !m.has && cause(m.call()) != mediasource.Unsupported {
