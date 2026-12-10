@@ -283,7 +283,8 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 // TestOIDCLinkBoundToBrowser pins a pending identity to the browser session
 // its callback ran in: one found while signed out ends at that browser's
 // next sign-in, another browser holds none, and one found while signed in as
-// carol links to carol once confirmed in that session.
+// carol links to carol once confirmed in that session. No redirect carries
+// any cookie value either browser held or was set at any hop.
 func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 	st, db := storeSite(t, idp, oidcSection(t, idp, siteCallback, linkOnly))
@@ -347,9 +348,11 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 		t.Errorf("the link is stored on %+v, %v, %v; want carol's account, ID %d", u, ok, err, carol.ID)
 	}
 	for _, loc := range locations {
-		for _, c := range a.jar.Cookies(a.origin) {
-			if len(c.Value) >= 16 && strings.Contains(loc, c.Value) {
-				t.Errorf("redirect %q carries cookie %s", loc, c.Name)
+		for _, b := range []*browser{a, other} {
+			for value, name := range b.seen {
+				if len(value) >= 16 && strings.Contains(loc, value) {
+					t.Errorf("redirect %q carries cookie %s", loc, name)
+				}
 			}
 		}
 		if strings.Contains(strings.ToLower(loc), "token") {

@@ -97,7 +97,9 @@ func (st *site) path(t *testing.T, name string) string {
 type browser struct {
 	jar    *cookiejar.Jar
 	origin *url.URL
-	peer   string
+	// seen maps every cookie value b sent or was set, to its name.
+	seen map[string]string
+	peer string
 }
 
 func newBrowser(t *testing.T, origin, peer string) *browser {
@@ -110,7 +112,7 @@ func newBrowser(t *testing.T, origin, peer string) *browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &browser{jar: jar, origin: u, peer: peer}
+	return &browser{jar: jar, origin: u, peer: peer, seen: map[string]string{}}
 }
 
 // send serves one same-origin request on st with the browser's cookies, and
@@ -136,9 +138,13 @@ func (b *browser) sendWith(st *site, method, target, body string, hdr http.Heade
 	maps.Copy(r.Header, hdr)
 	for _, c := range b.jar.Cookies(r.URL) {
 		r.AddCookie(c)
+		b.seen[c.Value] = c.Name
 	}
 	w := httptest.NewRecorder()
 	st.h.ServeHTTP(w, r)
+	for _, c := range w.Result().Cookies() {
+		b.seen[c.Value] = c.Name
+	}
 	b.jar.SetCookies(r.URL, w.Result().Cookies())
 	return w
 }

@@ -3,6 +3,9 @@ package accounts
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -139,6 +142,70 @@ func authenticates(s *Service, with func(*http.Request)) bool {
 	return err == nil
 }
 
+// factorRefs are the failure records seedFactors writes: each counted
+// method in both trust contexts.
+func factorRefs(username string) []account.FailureRef {
+	key := newEnv().deps().Secrets.FailureKey
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte(username))
+	name := hex.EncodeToString(mac.Sum(nil))
+	var refs []account.FailureRef
+	for _, m := range []access.Method{access.MethodPassword, access.MethodTOTP, access.MethodRecoveryCode} {
+		for _, trusted := range []bool{false, true} {
+			refs = append(refs, account.FailureRef{Name: name, Method: m, Trusted: trusted})
+		}
+	}
+	return refs
+}
+
+// seedFactors gives u an authenticator app, a recovery code and a locked
+// failure record for each of factorRefs, and checks that a wrong password
+// is counted under the name factorRefs computes.
+func seedFactors(t *testing.T, s *Service, store *recordingStore, u *access.User) {
+	t.Helper()
+	hash, err := s.hasher.Hash(t.Context(), "recovery-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetTOTP(t.Context(), access.TOTP{UserID: u.ID, Sealed: "sealed", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetRecoveryCode(t.Context(), access.RecoveryCode{UserID: u.ID, Hash: access.NewHash(hash), CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	refs := factorRefs(u.Username)
+	if _, err := s.account.PasswordLogin(t.Context(), clientAt("127.0.0.1"), account.Credentials{Username: u.Username, Password: access.NewSecret("not the password")}); err == nil {
+		t.Fatal("a wrong password signed in")
+	}
+	if len(store.failures) == 0 || store.failures[len(store.failures)-1].Name != refs[0].Name {
+		t.Fatalf("the wrong password's record = %v, want it under %s", store.failures, refs[0].Name)
+	}
+	for _, ref := range refs {
+		locked := account.FailureCount{FailureRef: ref, Count: 100, Locked: true, LockedAt: time.Now()}
+		if err := store.MemStore.Update(t.Context(), func(tx account.Tx) error { return tx.PutAuthFailure(t.Context(), locked) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// factorsHeld fails unless u's authenticator app and recovery code are
+// present as want says, and each failure record of factorRefs is present
+// as kept says of its method.
+func factorsHeld(t *testing.T, store *recordingStore, u *access.User, want bool, kept func(access.Method) bool) {
+	t.Helper()
+	if _, found, err := store.TOTPByUserID(t.Context(), u.ID); err != nil || found != want {
+		t.Errorf("%s's authenticator app: found %v, %v; want %v", u.Username, found, err, want)
+	}
+	if _, found, err := store.RecoveryCodeByUserID(t.Context(), u.ID); err != nil || found != want {
+		t.Errorf("%s's recovery code: found %v, %v; want %v", u.Username, found, err, want)
+	}
+	for _, ref := range factorRefs(u.Username) {
+		if _, found, err := store.AuthFailure(t.Context(), ref); err != nil || found != kept(ref.Method) {
+			t.Errorf("%s's %s failure record (trusted %v): found %v, %v; want %v", u.Username, ref.Method, ref.Trusted, found, err, kept(ref.Method))
+		}
+	}
+}
+
 func TestCommandsActAsAdminSocket(t *testing.T) {
 	t.Run("temporary-password clears the password and ends sessions, keys and locks in one transaction", func(t *testing.T) {
 		s, store, events := eventService(t, newEnv())
@@ -257,14 +324,15 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Errorf("alice's passkeys = %d, %v; want the one enrolled", len(n), err)
 		}
 	})
-	t.Run("temporary-password under SSOOnly keeps a regular user's password and links", func(t *testing.T) {
+	t.Run("temporary-password under SSOOnly keeps a regular user's password, factors and locks, and links", func(t *testing.T) {
 		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 		e := newEnv()
 		e.auth = oidcSection(t, idp, siteCallback, linkOnly)
-		store := accesstest.NewMemStore()
+		store := &recordingStore{MemStore: accesstest.NewMemStore()}
 		s := newSite(t, e, store, func(d *Deps) { d.OIDC = idp.Client() }).s
 		createOwner(t, s, "root")
-		createUser(t, s, "alice", access.RoleUser, testPassword)
+		alice := createUser(t, s, "alice", access.RoleUser, testPassword)
+		seedFactors(t, s, store, alice)
 		if err := store.SetSSOMode(t.Context(), account.SSOOnly); err != nil {
 			t.Fatal(err)
 		}
@@ -275,6 +343,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		if u, _, _ := store.UserByUsername(t.Context(), "alice"); u == nil || u.PasswordHash.IsZero() {
 			t.Error("the issue cleared the dormant user's password")
 		}
+		factorsHeld(t, store, alice, true, func(access.Method) bool { return true })
 	})
 	t.Run("create-user normalises the name, takes the role and issues a temporary password", func(t *testing.T) {
 		s, store, events := eventService(t, newEnv())
@@ -323,18 +392,12 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Errorf("unknown scope: %v, want ErrUnknownScope", err)
 		}
 	})
-	t.Run("reset-second-factor deletes the recovery code and ends sessions, keeping the password and keys", func(t *testing.T) {
+	t.Run("reset-second-factor deletes both factors and their locks and ends sessions, keeping the password, its locks and keys", func(t *testing.T) {
 		s, store, events := eventService(t, newEnv())
 		createOwner(t, s, "root")
 		alice := createUser(t, s, "alice", access.RoleUser, testPassword)
-		hash, err := s.hasher.Hash(t.Context(), "recovery-code")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := store.SetRecoveryCode(t.Context(), access.RecoveryCode{UserID: alice.ID, Hash: access.NewHash(hash), CreatedAt: time.Now()}); err != nil {
-			t.Fatal(err)
-		}
 		signIn(t, s, "alice")
+		seedFactors(t, s, store, alice)
 		key, err := s.CreateKey(t.Context(), "alice", "ci", []string{scopeRead})
 		if err != nil {
 			t.Fatal(err)
@@ -344,8 +407,9 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Fatalf("ResetSecondFactor = %d, %v; want alice's ID", id, err)
 		}
 		actedAsSocket(t, events(), account.EventSecondFactorReset)
-		if _, found, err := store.RecoveryCodeByUserID(t.Context(), alice.ID); err != nil || found {
-			t.Errorf("the recovery code after the reset: found %v, %v; want it deleted", found, err)
+		factorsHeld(t, store, alice, false, func(m access.Method) bool { return m == access.MethodPassword })
+		if u, _, err := store.UserByID(t.Context(), alice.ID); err != nil || u == nil || !u.PasswordHash.Equal(alice.PasswordHash) {
+			t.Errorf("alice after the reset = %+v, %v; want her password kept", u, err)
 		}
 		if got, err := store.SessionsByUserID(t.Context(), alice.ID); err != nil || len(got) != 0 {
 			t.Errorf("alice's sessions after the reset = %d, %v; want none", len(got), err)
@@ -353,7 +417,6 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		if bearer(t, s, access.NewSecret(key.Secret)).User == nil {
 			t.Error("alice's key no longer authenticates after the reset")
 		}
-		signIn(t, s, "alice")
 		if _, err := s.ResetSecondFactor(t.Context(), "alice"); !errors.Is(err, ErrNoSecondFactor) {
 			t.Errorf("a second reset = %v, want ErrNoSecondFactor", err)
 		}
