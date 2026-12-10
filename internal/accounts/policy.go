@@ -27,6 +27,24 @@ const (
 // which no sign-in redeems it for.
 const reasonTargetDisabled = "account_disabled"
 
+// PolicyWords is what the admin does about a refusal for one of the reasons
+// above; false for any other reason.
+func PolicyWords(reason string) (string, bool) {
+	switch reason {
+	case reasonFirstAccountAdmin:
+		return "the first account must be an admin, which becomes the owner", true
+	case reasonFirstOwnerSettings:
+		return "the auth section of config.yaml failed to load; repair it, then create the first admin", true
+	case reasonFirstOwnerPassword:
+		return "the first admin becomes the owner, whose temporary password only a password replaces; run `subflux enable-password-login` first", true
+	case reasonFirstOwnerUnmarked:
+		return "an admin created earlier is still to become the owner; restart subflux, which marks it, then retry", true
+	case reasonTargetDisabled:
+		return "the account is disabled, so no sign-in could spend a temporary password", true
+	}
+	return "", false
+}
+
 // policy is account.RolePolicy with KeysAdminOnly, which also applies the
 // refusals above, on the user set read inside the operation's Update. auth
 // is the auth section in force and whether it parsed, as Deps.Config.

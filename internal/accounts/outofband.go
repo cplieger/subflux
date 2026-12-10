@@ -23,6 +23,23 @@ var ErrUnknownRole = errtext.New("accounts: the role must be admin or user")
 // the settings in force; its message names the setting that would let one.
 var ErrNoRecoveryMethod = errtext.New("accounts: no sign-in could finish a temporary password")
 
+// The cases of ErrNoRecoveryMethod, each naming its remedy.
+var (
+	// ErrOwnerNeedsPasswordLogin is an owner's issue with password sign-in
+	// off, since only a password replaces an owner's temporary password.
+	ErrOwnerNeedsPasswordLogin = errtext.Errorf("%w: an owner replaces a temporary password only with a password; run `subflux enable-password-login` first", ErrNoRecoveryMethod)
+	// ErrNoCredentialToSet is an issue no credential could follow.
+	ErrNoCredentialToSet = errtext.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
+	// ErrAuthSectionUnloaded is a linked account's issue while the auth
+	// section failed to load.
+	ErrAuthSectionUnloaded = errtext.Errorf("%w: the auth section failed to load and the account links single sign-on; repair config.yaml first", ErrNoRecoveryMethod)
+	// ErrSSOOff is a dormant issue with single sign-on off.
+	ErrSSOOff = errtext.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
+	// ErrSSOUnavailable is a dormant issue while the identity provider does
+	// not answer.
+	ErrSSOUnavailable = errtext.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
+)
+
 // ErrNoSecondFactor is a second-factor reset for a user holding neither an
 // authenticator app nor a recovery code.
 var ErrNoSecondFactor = errtext.New("accounts: the user has no authenticator app or recovery code")
@@ -39,6 +56,8 @@ type IssuedPassword struct {
 	// HTTPSOrigin is the HTTPS address to sign in at, empty when the
 	// settings name none.
 	HTTPSOrigin string
+	// UserID is the account it was issued to.
+	UserID int64
 	// Dormant is an account the SSO mode keeps on single sign-on: the
 	// password's one use links the user's identity provider sign-in.
 	Dormant bool
@@ -62,7 +81,7 @@ func (s *Service) TemporaryPassword(ctx context.Context, username string) (Issue
 		return IssuedPassword{}, err
 	}
 	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
-	return issuedPassword(issued, isOwner(*u), err)
+	return issuedPassword(issued, u.ID, isOwner(*u), err)
 }
 
 // RelinkOIDC removes username's single sign-on link and issues a temporary
@@ -75,22 +94,25 @@ func (s *Service) RelinkOIDC(ctx context.Context, username string) (IssuedPasswo
 		return IssuedPassword{}, err
 	}
 	issued, err := s.account.AdminRelinkOIDC(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
-	return issuedPassword(issued, isOwner(*u), err)
+	return issuedPassword(issued, u.ID, isOwner(*u), err)
 }
 
 // ResetSecondFactor deletes username's authenticator app and recovery code
-// and ends their sessions; their password, passkeys and API keys stay. A
-// user holding neither is ErrNoSecondFactor.
-func (s *Service) ResetSecondFactor(ctx context.Context, username string) error {
+// and ends their sessions, answering the user's ID; their password,
+// passkeys and API keys stay. A user holding neither is ErrNoSecondFactor.
+func (s *Service) ResetSecondFactor(ctx context.Context, username string) (int64, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	err = s.account.ResetSecondFactor(ctx, account.OutOfBand(adminSocket), u.ID)
-	if errors.Is(err, account.ErrNotFound) {
-		return ErrNoSecondFactor
+	switch {
+	case errors.Is(err, account.ErrNotFound):
+		return 0, ErrNoSecondFactor
+	case err != nil:
+		return 0, err
 	}
-	return err
+	return u.ID, nil
 }
 
 // issuable is username's account once a temporary password could be issued
@@ -114,19 +136,20 @@ func (s *Service) issuable(ctx context.Context, username string, unlink bool) (*
 	return u, nil
 }
 
-func issuedPassword(issued account.IssuedTemporaryPassword, owner bool, err error) (IssuedPassword, error) {
+func issuedPassword(issued account.IssuedTemporaryPassword, userID int64, owner bool, err error) (IssuedPassword, error) {
 	if err != nil {
 		return IssuedPassword{}, err
 	}
 	return IssuedPassword{
-		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), HTTPSOrigin: issued.HTTPSOrigin,
+		ExpiresAt: issued.ExpiresAt, Secret: issued.Password.Reveal(), UserID: userID, HTTPSOrigin: issued.HTTPSOrigin,
 		Dormant: issued.Dormant, PasswordKept: issued.PasswordKept, Owner: owner,
 	}, nil
 }
 
 // recoverable refuses a temporary password u could not spend under the
-// settings in force and the stored SSO mode: ErrNoRecoveryMethod, or
-// account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
+// settings in force and the stored SSO mode: ErrNoRecoveryMethod (for an
+// owner, password sign-in off, since only a password replaces an owner's),
+// or account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
 // With single sign-on on and no mode stored, u is judged under SSOForLinked,
 // since access reads the unset mode as SSOAlongside. With
 // the auth section unparsed and no mode stored, a linked non-owner is
@@ -147,13 +170,17 @@ func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	}
 	switch {
 	case !set && !parsed && dormant(account.SSOForLinked, u):
-		return errtext.Errorf("%w: the auth section failed to load and the account links single sign-on; repair config.yaml first", ErrNoRecoveryMethod)
+		return ErrAuthSectionUnloaded
 	case dormant(mode, u):
 		return s.linkable(ctx, c, u)
-	case cfg.passwordLogin, s.passkeys.id(c) != "":
+	case cfg.passwordLogin:
+		return nil
+	case isOwner(*u):
+		return ErrOwnerNeedsPasswordLogin
+	case s.passkeys.id(c) != "":
 		return nil
 	}
-	return errtext.Errorf("%w: run `subflux enable-password-login`, or list an https passkey origin in auth.passkey_origins, so the user can set a credential", ErrNoRecoveryMethod)
+	return ErrNoCredentialToSet
 }
 
 // linkable refuses a dormant issue for u that single sign-on, its only way
@@ -167,9 +194,9 @@ func (s *Service) linkable(ctx context.Context, c Config, u *access.User) error 
 	case !u.OIDC.IsZero():
 		return account.ErrSSOLinked
 	case !cfg.oidcEnabled:
-		return errtext.Errorf("%w: the account links single sign-on with it, which needs auth.oidc_enabled", ErrNoRecoveryMethod)
+		return ErrSSOOff
 	case !s.oidc.refresh(ctx, c) || s.currentOIDC(ctx) == nil:
-		return errtext.Errorf("%w: the account links single sign-on with it, and the identity provider is unavailable; the server log names why", ErrNoRecoveryMethod)
+		return ErrSSOUnavailable
 	}
 	return nil
 }
@@ -198,24 +225,31 @@ func (s *Service) CreateUser(ctx context.Context, username, role string) (Issued
 	}
 	issued, err := s.account.SetTemporaryPassword(ctx, account.OutOfBand(adminSocket), u.ID, account.TemporaryPasswordOptions{})
 	if err != nil || owned.Load() || r != access.RoleAdmin {
-		return issuedPassword(issued, false, err)
+		return issuedPassword(issued, u.ID, false, err)
 	}
 	_, err = s.account.SetOwner(ctx, account.OutOfBand(adminSocket), u.ID, true)
-	return issuedPassword(issued, true, err)
+	return issuedPassword(issued, u.ID, true, err)
 }
 
-// CreateKey mints a key for username and answers its plaintext, shown once.
-// No scope is the owner's full access.
-func (s *Service) CreateKey(ctx context.Context, username, label string, scopes []string) (string, error) {
+// IssuedKey is a minted API key.
+type IssuedKey struct {
+	// Secret is the key's plaintext, shown once.
+	Secret string
+	UserID int64
+	KeyID  int64
+}
+
+// CreateKey mints a key for username. No scope is the owner's full access.
+func (s *Service) CreateKey(ctx context.Context, username, label string, scopes []string) (IssuedKey, error) {
 	u, err := s.lookup(ctx, username)
 	if err != nil {
-		return "", err
+		return IssuedKey{}, err
 	}
 	k, err := s.account.CreateAPIKey(ctx, account.OutOfBand(adminSocket), u.ID, account.NewKey{Label: label, Scopes: scopes})
 	if err != nil {
-		return "", err
+		return IssuedKey{}, err
 	}
-	return k.Plaintext.Reveal(), nil
+	return IssuedKey{Secret: k.Plaintext.Reveal(), UserID: u.ID, KeyID: k.Key.ID}, nil
 }
 
 // SetupToken mints a setup token, voiding earlier ones; account's

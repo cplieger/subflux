@@ -8,12 +8,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/httpserver/v2"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -31,10 +32,10 @@ const (
 
 type accountActions interface {
 	TemporaryPassword(ctx context.Context, username string) (accounts.IssuedPassword, error)
-	ResetSecondFactor(ctx context.Context, username string) error
+	ResetSecondFactor(ctx context.Context, username string) (int64, error)
 	RelinkOIDC(ctx context.Context, username string) (accounts.IssuedPassword, error)
 	CreateUser(ctx context.Context, username, role string) (accounts.IssuedPassword, error)
-	CreateKey(ctx context.Context, username, label string, scopes []string) (string, error)
+	CreateKey(ctx context.Context, username, label string, scopes []string) (accounts.IssuedKey, error)
 	SetupToken(ctx context.Context) (string, error)
 }
 
@@ -80,14 +81,16 @@ func New(d Deps) *Server {
 	return &Server{deps: d}
 }
 
-// Serve answers on ln until ctx ends, then shuts down within httpserver's
-// default grace, waiting for the requests in flight; it returns a serve
-// error at once.
+// Serve answers on ln, a Listen listener, until ctx ends, then shuts down
+// within httpserver's default grace, waiting for the requests in flight; it
+// returns a serve error at once. A request on a connection Listen did not
+// peer-check is refused.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	srv := httpserver.New(s.handler())
 	srv.ReadTimeout = readTimeout
 	srv.ReadHeaderTimeout = readHeaderTimeout
 	srv.MaxHeaderBytes = maxHeaderBytes
+	srv.ConnContext = ownersock.ConnContext
 	srv.ErrorLog = slog.NewLogLogger(s.deps.Logger.Handler(), slog.LevelWarn)
 	return httpserver.Run(ctx, srv, ln)
 }
@@ -100,18 +103,36 @@ func (s *Server) handler() http.Handler {
 	return httpserver.Recoverer(httpserver.WithRecoverLogger(s.deps.Logger))(mux)
 }
 
+// target is what a command acted on, for its log line: IDs the store
+// resolved, never the username the request named, which can hold anything
+// pasted into it.
+type target struct{ user, key int64 }
+
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	uid, ok := ownersock.Peer(r.Context())
+	if !ok {
+		s.deps.Logger.Warn("adminsock: a request on an unverified connection was refused")
+		writeJSON(w, http.StatusForbidden, &Error{Code: "peer_unverified", Message: "the admin socket answers only connections whose peer it verified"})
+		return
+	}
 	req, err := decode(w, r)
 	if err != nil {
-		s.fail(w, r, &req, err)
+		s.fail(w, r, uid, &req, err)
 		return
 	}
-	reply, err := s.run(r.Context(), &req)
+	reply, t, err := s.run(r.Context(), &req)
 	if err != nil {
-		s.fail(w, r, &req, err)
+		s.fail(w, r, uid, &req, err)
 		return
 	}
-	s.deps.Logger.Info("adminsock: command", "command", req.Command.String(), "username", textsafe.SanitizeSingleLine(req.Username))
+	attrs := []any{"command", req.Command.String(), "peer_uid", uid}
+	if t.user != 0 {
+		attrs = append(attrs, "user", t.user)
+	}
+	if t.key != 0 {
+		attrs = append(attrs, "key", t.key)
+	}
+	s.deps.Logger.Info("adminsock: command", attrs...)
 	writeJSON(w, http.StatusOK, reply)
 }
 
@@ -132,46 +153,47 @@ func decode(w http.ResponseWriter, r *http.Request) (Request, error) {
 	return req, nil
 }
 
-func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
+func (s *Server) run(ctx context.Context, req *Request) (Reply, target, error) {
 	a := s.deps.Accounts
 	switch req.Command {
 	case TemporaryPassword:
 		return issuedReply(a.TemporaryPassword(ctx, req.Username))
 	case ResetSecondFactor:
-		return Reply{}, a.ResetSecondFactor(ctx, req.Username)
+		user, err := a.ResetSecondFactor(ctx, req.Username)
+		return Reply{}, target{user: user}, err
 	case RelinkOIDC:
 		return issuedReply(a.RelinkOIDC(ctx, req.Username))
 	case CreateUser:
 		return issuedReply(a.CreateUser(ctx, req.Username, req.Role))
 	case CreateKey:
 		key, err := a.CreateKey(ctx, req.Username, req.Label, req.Scopes)
-		return Reply{Secret: key}, err
+		return Reply{Secret: key.Secret}, target{user: key.UserID, key: key.KeyID}, err
 	case SetupToken:
 		tok, err := a.SetupToken(ctx)
-		return Reply{Secret: tok}, err
+		return Reply{Secret: tok}, target{}, err
 	case EnablePasswordLogin:
 		out, err := s.deps.Settings.EnablePasswordLogin(ctx)
-		return Reply{Fields: out.Fields, AlreadyOn: out.AlreadyOn}, err
+		return Reply{Fields: out.Fields, AlreadyOn: out.AlreadyOn}, target{}, err
 	case Store:
 		if req.Repair && !req.Verify {
-			return Reply{}, errRepairNeedsVerify
+			return Reply{}, target{}, errRepairNeedsVerify
 		}
 		in, err := s.deps.Store.Inspect(ctx, statedb.InspectOptions{Verify: req.Verify, Repair: req.Repair})
 		if err != nil {
-			return Reply{}, &inspectError{err}
+			return Reply{}, target{}, &inspectError{err}
 		}
-		return Reply{Inspection: &in}, nil
+		return Reply{Inspection: &in}, target{}, nil
 	}
-	return Reply{}, errUnknownCommand
+	return Reply{}, target{}, errUnknownCommand
 }
 
-func issuedReply(pw accounts.IssuedPassword, err error) (Reply, error) {
+func issuedReply(pw accounts.IssuedPassword, err error) (Reply, target, error) {
 	if err != nil {
-		return Reply{}, err
+		return Reply{}, target{}, err
 	}
 	return Reply{Secret: pw.Secret, Issued: &Issued{
 		ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept, Owner: pw.Owner,
-	}}, nil
+	}}, target{user: pw.UserID}, nil
 }
 
 // errRepairNeedsVerify is a Store request asking for Repair without Verify.
@@ -192,8 +214,9 @@ var (
 
 // refusal is how an error is answered, logged at level; any other error is
 // logged and answered as internal. match reports whether it matches and the
-// message it answers: fixed words for an access refusal, since access's
-// text is not subflux's, and subflux's own words for its own.
+// fixed words it answers, never an error's text: a sentence of subflux's
+// for an access refusal, and the line of subflux's own sentinel, which
+// names the remedy.
 type refusal struct {
 	match  func(error) (string, bool)
 	code   string
@@ -226,7 +249,7 @@ func textRefused(err error) (string, bool) {
 	}
 	switch e.Field {
 	case account.TextFieldLabel:
-		return "the label " + textReason(e.Reason, "is refused"), true
+		return "the key label " + textReason(e.Reason, "is refused"), true
 	case account.TextFieldDisplayName:
 		return "the display name " + textReason(e.Reason, "is refused"), true
 	}
@@ -256,6 +279,25 @@ func inspected(err error) (string, bool) {
 	return errtext.Line(e), true
 }
 
+// policyRefused answers subflux's words for its own policy reasons, else
+// an access reason as its code word.
+func policyRefused(err error) (string, bool) {
+	if !errors.Is(err, account.ErrPolicyRefused) {
+		return "", false
+	}
+	e, ok := errors.AsType[*account.PolicyError](err)
+	if !ok {
+		return "the account policy refuses the command", true
+	}
+	if words, own := accounts.PolicyWords(e.Reason); own {
+		return words, true
+	}
+	if slices.Contains(account.PolicyReasons(), e.Reason) {
+		return "the account policy refuses the command: " + e.Reason, true
+	}
+	return "the account policy refuses the command", true
+}
+
 const codeUsernameInvalid = "username_invalid"
 
 var refusals = []refusal{
@@ -263,7 +305,7 @@ var refusals = []refusal{
 	{own(errMalformed), "bad_request", http.StatusBadRequest, slog.LevelInfo},
 	{own(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
 	{own(errRepairNeedsVerify), "bad_request", http.StatusBadRequest, slog.LevelInfo},
-	{refused(account.ErrNotFound, "the user does not exist"), "not_found", http.StatusNotFound, slog.LevelInfo},
+	{refused(account.ErrNotFound, "no user has that username"), "not_found", http.StatusNotFound, slog.LevelInfo},
 	{refused(access.ErrUsernameEmpty, "the username is empty"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
 	{refused(access.ErrUsernameInvalid, "the username holds a disallowed character"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
 	{usernameRefused, codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
@@ -271,26 +313,34 @@ var refusals = []refusal{
 	{own(accounts.ErrUnknownRole), "role_invalid", http.StatusBadRequest, slog.LevelInfo},
 	{refused(account.ErrUnknownScope, "a key scope is unknown"), "unknown_scope", http.StatusBadRequest, slog.LevelInfo},
 	{textRefused, "label_invalid", http.StatusBadRequest, slog.LevelInfo},
-	{refused(account.ErrKeyLabelTaken, "a key with this label already exists"), "label_taken", http.StatusConflict, slog.LevelInfo},
-	{refused(account.ErrSetupComplete, "setup is already complete"), "setup_complete", http.StatusConflict, slog.LevelInfo},
-	{refused(account.ErrSSOLinked, "the user signs in only by single sign-on"), "sso_linked", http.StatusForbidden, slog.LevelInfo},
+	{refused(account.ErrKeyLabelTaken, "the user already has a key with that label"), "label_taken", http.StatusConflict, slog.LevelInfo},
+	{refused(account.ErrSetupComplete, "setup is complete: a user exists, so create users with create-user"), "setup_complete", http.StatusConflict, slog.LevelInfo},
+	{refused(account.ErrSSOLinked, "the account signs in only by single sign-on while it is linked; relink-oidc replaces the link with a temporary password"), "sso_linked", http.StatusForbidden, slog.LevelInfo},
+	{own(accounts.ErrOwnerNeedsPasswordLogin), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrNoCredentialToSet), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrAuthSectionUnloaded), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrSSOOff), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
+	{own(accounts.ErrSSOUnavailable), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
 	{own(accounts.ErrNoRecoveryMethod), "no_recovery_method", http.StatusConflict, slog.LevelInfo},
 	{own(accounts.ErrNoSecondFactor), "no_second_factor", http.StatusConflict, slog.LevelInfo},
 	{own(accounts.ErrNotLinked), "not_linked", http.StatusConflict, slog.LevelInfo},
-	{refused(account.ErrPolicyRefused, "the account policy refuses it"), "forbidden", http.StatusForbidden, slog.LevelInfo},
+	{refused(account.ErrOwnerNeedsBreakGlass, "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead"), "owner_needs_break_glass", http.StatusConflict, slog.LevelInfo},
+	{policyRefused, "forbidden", http.StatusForbidden, slog.LevelInfo},
 	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
 
-func (s *Server) fail(w http.ResponseWriter, r *http.Request, req *Request, err error) {
+// fail answers err. Its log names the command, the peer and the refusal,
+// never the request's username.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, uid int, req *Request, err error) {
 	for _, f := range refusals {
 		if msg, ok := f.match(err); ok {
-			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "username", textsafe.SanitizeSingleLine(req.Username), "code", f.code, "error", msg)
+			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg)
 			writeJSON(w, f.status, &Error{Code: f.code, Message: msg})
 			return
 		}
 	}
 	if r.Context().Err() == nil {
-		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "error", errtext.Line(err))
+		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err))
 	}
 	writeJSON(w, http.StatusInternalServerError, &Error{Code: "internal_error", Message: "the command failed; the server log names why"})
 }

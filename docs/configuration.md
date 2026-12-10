@@ -191,7 +191,7 @@ Only `SUBFLUX_*` names are read, so a file cannot read the container's other var
 
 With no arguments, `subflux` runs the server. `subflux health` is the probe the image's `HEALTHCHECK` runs: it GETs `/healthz` from the server on `127.0.0.1` at `OPS_LISTEN_ADDR`'s port, 8375 by default, and exits 0 on a `2xx` answer and 1 otherwise, writing the reason to stderr. `subflux --help` prints the usage line.
 
-The other commands ask the running server to act, through a socket only processes inside the container can open. Run each with `docker exec subflux /subflux <command>`. Each acts as the admin socket, which the security log names as the actor. A refused command prints a one-line JSON error and exits 1, and a command line that is not one of these exits 2 after printing its usage.
+The other commands ask the running server to act, through a socket that answers only processes inside the container running as subflux's own user. Run each with `docker exec subflux /subflux <command>`, without `--user`: a command run as another user, root included, is refused. Each acts as the admin socket, which the security log names as the actor. A refused command prints a one-line JSON error and exits 1, and a command line that is not one of these exits 2 after printing its usage.
 
 | Command | What it does |
 | --- | --- |

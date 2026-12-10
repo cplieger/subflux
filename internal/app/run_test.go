@@ -141,7 +141,7 @@ func testPaths(t *testing.T, dir string) Paths {
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
 		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
-		SocketDir: sock, Socket: filepath.Join(sock, "admin.sock"),
+		Socket: filepath.Join(sock, "admin.sock"),
 	}
 }
 
@@ -994,7 +994,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		b := boot(t, "", func(c *Config) {
 			c.LogOutput = logs
 			// Group and other access: Listen refuses the directory.
-			if err := os.Chmod(c.Paths.SocketDir, 0o755); err != nil {
+			if err := os.Chmod(filepath.Dir(c.Paths.Socket), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -1154,7 +1154,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	backups := backup.New(backup.Deps{Store: store, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
 	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store})
 	paths := testPaths(t, dir)
-	ln, err := adminsock.Listen(t.Context(), paths.SocketDir, paths.Socket)
+	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

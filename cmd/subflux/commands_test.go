@@ -21,6 +21,7 @@ import (
 )
 
 // socketFake answers the admin socket's commands and records each call.
+// The socket's goroutines read it, so a test changes it only through set.
 type socketFake struct {
 	err     error
 	issued  accounts.IssuedPassword
@@ -28,6 +29,13 @@ type socketFake struct {
 	calls   []string
 	options []statedb.InspectOptions
 	mu      sync.Mutex
+}
+
+// set changes f under its lock.
+func (f *socketFake) set(change func(f *socketFake)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f)
 }
 
 func (f *socketFake) record(format string, a ...any) error {
@@ -45,30 +53,34 @@ func (f *socketFake) take() ([]string, []statedb.InspectOptions) {
 	return calls, opts
 }
 
-func (f *socketFake) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
+// issue records the call and answers the set issue with its secret.
+func (f *socketFake) issue(format string, a ...any) (accounts.IssuedPassword, error) {
+	err := f.record(format, a...)
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	issued := f.issued
 	issued.Secret = "temp-pw"
-	return issued, f.record("temporary %s", u)
+	return issued, err
 }
 
-func (f *socketFake) ResetSecondFactor(_ context.Context, u string) error {
-	return f.record("reset %s", u)
+func (f *socketFake) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
+	return f.issue("temporary %s", u)
+}
+
+func (f *socketFake) ResetSecondFactor(_ context.Context, u string) (int64, error) {
+	return 1, f.record("reset %s", u)
 }
 
 func (f *socketFake) RelinkOIDC(_ context.Context, u string) (accounts.IssuedPassword, error) {
-	issued := f.issued
-	issued.Secret = "temp-pw"
-	return issued, f.record("relink %s", u)
+	return f.issue("relink %s", u)
 }
 
 func (f *socketFake) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
-	issued := f.issued
-	issued.Secret = "temp-pw"
-	return issued, f.record("create %s %s", u, r)
+	return f.issue("create %s %s", u, r)
 }
 
-func (f *socketFake) CreateKey(_ context.Context, u, l string, s []string) (string, error) {
-	return "sfx_key", f.record("key %s %s %v", u, l, s)
+func (f *socketFake) CreateKey(_ context.Context, u, l string, s []string) (accounts.IssuedKey, error) {
+	return accounts.IssuedKey{Secret: "sfx_key", UserID: 1, KeyID: 1}, f.record("key %s %s %v", u, l, s)
 }
 
 func (f *socketFake) SetupToken(context.Context) (string, error) {
@@ -76,13 +88,16 @@ func (f *socketFake) SetupToken(context.Context) (string, error) {
 }
 
 func (f *socketFake) EnablePasswordLogin(context.Context) (adminsock.PasswordLogin, error) {
-	return f.login, f.record("enable")
+	err := f.record("enable")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.login, err
 }
 
 func (f *socketFake) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.options = append(f.options, o)
-	f.mu.Unlock()
 	return statedb.Inspection{Rev: 9, Commits: 3, FileBytes: 8192, Mismatches: []statedb.Mismatch{{Name: "media.items", Missing: 1}}}, f.err
 }
 
@@ -96,7 +111,7 @@ func serveSocket(t *testing.T, d adminsock.Deps) {
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	dir := filepath.Join(root, "d")
 	sock := filepath.Join(dir, "s.sock")
-	ln, err := adminsock.Listen(t.Context(), dir, sock)
+	ln, err := adminsock.Listen(sock, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +183,8 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		})
 	}
 	t.Run("temporary-password names its transport and its use, and stdout holds the secret alone", func(t *testing.T) {
-		at := f.issued.ExpiresAt
-		defer func() { f.issued = accounts.IssuedPassword{ExpiresAt: at} }()
+		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
 		for _, c := range []struct {
 			name   string
 			issued accounts.IssuedPassword
@@ -181,7 +196,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 			{"an owner's", accounts.IssuedPassword{ExpiresAt: at, Owner: true}, []string{"then sets a password;", "use it over HTTPS\n"}, []string{"passkey"}},
 			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"starts account recovery by single sign-on, then links this account with their user name and this password", "their own password is kept", "use it over HTTPS\n"}, []string{"sets a password", "plain HTTP"}},
 		} {
-			f.issued = c.issued
+			f.set(func(f *socketFake) { f.issued = c.issued })
 			code, out, errOut := cli(t, "temporary-password", "alice")
 			f.take()
 			if code != 0 || out != "temp-pw\n" {
@@ -200,9 +215,9 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		}
 	})
 	t.Run("a dormant relink-oidc names the recovery start and the removed link", func(t *testing.T) {
-		at := f.issued.ExpiresAt
-		defer func() { f.issued = accounts.IssuedPassword{ExpiresAt: at} }()
-		f.issued = accounts.IssuedPassword{ExpiresAt: at, Dormant: true}
+		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
+		f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at, Dormant: true} })
 		code, out, errOut := cli(t, "relink-oidc", "alice")
 		f.take()
 		want := "alice starts account recovery by single sign-on, then links this account with their user name and this password, once, before 2026-12-02T09:00:00Z; their single sign-on link is removed, and their sessions and API keys are revoked\n"
@@ -211,10 +226,10 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		}
 	})
 	t.Run("create-user's note revokes nothing", func(t *testing.T) {
-		at := f.issued.ExpiresAt
-		defer func() { f.issued = accounts.IssuedPassword{ExpiresAt: at} }()
+		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
 		for _, issued := range []accounts.IssuedPassword{{ExpiresAt: at}, {ExpiresAt: at, Dormant: true}} {
-			f.issued = issued
+			f.set(func(f *socketFake) { f.issued = issued })
 			code, out, errOut := cli(t, "create-user", "carol")
 			f.take()
 			if code != 0 || out != "temp-pw\n" || strings.Contains(errOut, "revoked") {
@@ -223,7 +238,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		}
 	})
 	t.Run("enable-password-login with no file", func(t *testing.T) {
-		f.login = adminsock.PasswordLogin{AlreadyOn: true}
+		f.set(func(f *socketFake) { f.login = adminsock.PasswordLogin{AlreadyOn: true} })
 		code, out, _ := cli(t, "enable-password-login")
 		if code != 0 || !strings.Contains(out, "already on") {
 			t.Errorf("exit %d, stdout %q", code, out)
@@ -231,8 +246,8 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		f.take()
 	})
 	t.Run("an unknown user is a JSON error and exit 1", func(t *testing.T) {
-		f.err = account.ErrNotFound
-		defer func() { f.err = nil }()
+		f.set(func(f *socketFake) { f.err = account.ErrNotFound })
+		defer f.set(func(f *socketFake) { f.err = nil })
 		code, out, errOut := cli(t, "temporary-password", "nobody")
 		if e := jsonError(t, errOut); code != 1 || e.Code != "not_found" || out != "" {
 			t.Errorf("exit %d, stdout %q, error %+v", code, out, e)

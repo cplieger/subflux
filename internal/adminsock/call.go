@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
-	"net"
 	"net/http"
 
+	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -37,20 +38,14 @@ func Call(ctx context.Context, path string, r *Request) (Reply, error) {
 	if err != nil {
 		return Reply{}, errtext.Errorf("adminsock: %w", err)
 	}
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", path)
-		},
-	}}
-	defer client.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://admin-socket/", bytes.NewReader(body))
 	if err != nil {
 		return Reply{}, errtext.Errorf("adminsock: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
+	resp, err := ownersock.Client(path).Do(req)
 	if err != nil {
-		return Reply{}, errtext.Errorf("adminsock: is subflux running? %w", err)
+		return Reply{}, dialError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	dec := json.NewDecoder(io.LimitReader(resp.Body, maxReply))
@@ -67,4 +62,21 @@ func Call(ctx context.Context, path string, r *Request) (Reply, error) {
 		return Reply{}, errtext.Errorf("adminsock: read the reply: %w", err)
 	}
 	return reply, nil
+}
+
+// dialError is a failed call in words the person at the command line acts
+// on.
+func dialError(err error) error {
+	e, ok := errors.AsType[*ownersock.Error](err)
+	switch {
+	case !ok:
+		return errtext.Errorf("adminsock: is subflux running? %w", err)
+	case e.Code == ownersock.CodePeerRefused:
+		return errtext.Errorf("adminsock: subflux answers only its own user; run the command as that user, which docker exec does unless --user names another")
+	case e.Code == ownersock.CodeDenied:
+		return errtext.Errorf("adminsock: this user may not open the admin socket; run the command as subflux's own user")
+	case e.Code == ownersock.CodeUnavailable:
+		return errtext.Errorf("adminsock: nothing answers on the admin socket; is subflux running?")
+	}
+	return errtext.Errorf("adminsock: the admin socket could not be dialled: %w", err)
 }

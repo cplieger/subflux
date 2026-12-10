@@ -95,7 +95,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
-	paths := app.Paths{Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"), SocketDir: sock, Socket: filepath.Join(sock, "admin.sock")}
+	paths := app.Paths{Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"), Socket: filepath.Join(sock, "admin.sock")}
 	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.Start(t) + "', api_key: " + arrtest.Key + "}\n"
 	if err := os.WriteFile(paths.Config, []byte(mediaLanguages+unmapped), 0o600); err != nil {
 		t.Fatal(err)

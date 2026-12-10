@@ -155,7 +155,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		cookie := func(r *http.Request) {
 			r.AddCookie(&http.Cookie{Name: cfg.CookieName(), Value: in.SignedIn.Token.Reveal()})
 		}
-		keyed := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+key) }
+		keyed := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+key.Secret) }
 		if !authenticates(s, cookie) || !authenticates(s, keyed) {
 			t.Fatal("the session or key does not authenticate before the issue")
 		}
@@ -316,7 +316,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Fatal(err)
 		}
 		actedAsSocket(t, events(), account.EventKeyMinted)
-		if p := bearer(t, s, access.NewSecret(key)); !slices.Equal(p.Scopes, []string{scopeRead}) {
+		if p := bearer(t, s, access.NewSecret(key.Secret)); !slices.Equal(p.Scopes, []string{scopeRead}) {
 			t.Errorf("key scopes = %v, want [read]", p.Scopes)
 		}
 		if _, err := s.CreateKey(t.Context(), "alice", "x", []string{"everything"}); !errors.Is(err, account.ErrUnknownScope) {
@@ -340,8 +340,8 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 			t.Fatal(err)
 		}
 		events()
-		if err := s.ResetSecondFactor(t.Context(), "Alice"); err != nil {
-			t.Fatalf("ResetSecondFactor: %v", err)
+		if id, err := s.ResetSecondFactor(t.Context(), "Alice"); err != nil || id != alice.ID {
+			t.Fatalf("ResetSecondFactor = %d, %v; want alice's ID", id, err)
 		}
 		actedAsSocket(t, events(), account.EventSecondFactorReset)
 		if _, found, err := store.RecoveryCodeByUserID(t.Context(), alice.ID); err != nil || found {
@@ -350,11 +350,11 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		if got, err := store.SessionsByUserID(t.Context(), alice.ID); err != nil || len(got) != 0 {
 			t.Errorf("alice's sessions after the reset = %d, %v; want none", len(got), err)
 		}
-		if bearer(t, s, access.NewSecret(key)).User == nil {
+		if bearer(t, s, access.NewSecret(key.Secret)).User == nil {
 			t.Error("alice's key no longer authenticates after the reset")
 		}
 		signIn(t, s, "alice")
-		if err := s.ResetSecondFactor(t.Context(), "alice"); !errors.Is(err, ErrNoSecondFactor) {
+		if _, err := s.ResetSecondFactor(t.Context(), "alice"); !errors.Is(err, ErrNoSecondFactor) {
 			t.Errorf("a second reset = %v, want ErrNoSecondFactor", err)
 		}
 	})
@@ -465,7 +465,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		s, _, _ := eventService(t, newEnv())
 		for name, call := range map[string]func() error{
 			"temporary-password":  func() error { _, err := s.TemporaryPassword(t.Context(), "nobody"); return err },
-			"reset-second-factor": func() error { return s.ResetSecondFactor(t.Context(), "nobody") },
+			"reset-second-factor": func() error { _, err := s.ResetSecondFactor(t.Context(), "nobody"); return err },
 			"relink-oidc":         func() error { _, err := s.RelinkOIDC(t.Context(), "nobody"); return err },
 			"create-key":          func() error { _, err := s.CreateKey(t.Context(), "nobody", "", nil); return err },
 		} {
@@ -527,6 +527,24 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("the chosen password's sign-in: %v", err)
 		}
 	})
+	t.Run("an owner with password sign-in off and a passkey origin", func(t *testing.T) {
+		e := newEnv()
+		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
+		s, store, _ := eventService(t, e)
+		root := createOwner(t, s, "root")
+		key, err := s.CreateKey(t.Context(), "root", "ci", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.TemporaryPassword(t.Context(), "root")
+		if !errors.Is(err, ErrNoRecoveryMethod) || !strings.Contains(err.Error(), "enable-password-login") {
+			t.Errorf("TemporaryPassword = %v, want ErrNoRecoveryMethod naming enable-password-login", err)
+		}
+		untouched(t, store, root, 0)
+		if bearer(t, s, access.NewSecret(key.Secret)).User == nil {
+			t.Error("the refused issue revoked the owner's key")
+		}
+	})
 	t.Run("a linked user while setting the mode fails", func(t *testing.T) {
 		idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com"})
 		e := newEnv()
@@ -581,7 +599,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("TemporaryPassword(carol) = %v, want ErrNoRecoveryMethod naming config.yaml", err)
 		}
 		untouched(t, store, carol, 1)
-		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+		if bearer(t, st.s, access.NewSecret(key.Secret)).User == nil {
 			t.Error("carol's key no longer authenticates after the refusal")
 		}
 		// The file repaired with single sign-on on: SSOForLinked keeps her
@@ -682,7 +700,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("TemporaryPassword(alice) with the cached provider's IdP down = %v, want ErrNoRecoveryMethod", err)
 		}
 		untouched(t, store, alice, 1)
-		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+		if bearer(t, st.s, access.NewSecret(key.Secret)).User == nil {
 			t.Error("alice's key no longer authenticates after the refusal")
 		}
 		disc.set(false)
@@ -783,7 +801,7 @@ func TestTemporaryPasswordRefusedBeforeClearing(t *testing.T) {
 			t.Errorf("TemporaryPassword(carol) across the repair = %v, want ErrNoRecoveryMethod", err)
 		}
 		untouched(t, store, carol, 1)
-		if bearer(t, st.s, access.NewSecret(key)).User == nil {
+		if bearer(t, st.s, access.NewSecret(key.Secret)).User == nil {
 			t.Error("carol's key no longer authenticates after the refusal")
 		}
 	})

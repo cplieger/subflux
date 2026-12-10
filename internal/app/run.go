@@ -40,14 +40,15 @@ type Paths struct {
 	Config string
 	// Store is the state file; statedb locks Store + ".lock" beside it.
 	Store string
-	// SocketDir holds Socket, the admin socket the local commands call.
-	SocketDir, Socket string
+	// Socket is the admin socket the local commands call, in a directory
+	// of its own.
+	Socket string
 }
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
 	Config: "/config/config.yaml", Store: "/config/subflux.bolt",
-	SocketDir: adminsock.Dir, Socket: adminsock.Path,
+	Socket: adminsock.Path,
 }
 
 // Config is what Run boots from. Every field but Paths is optional.
@@ -274,7 +275,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
 	}
-	if sockLn, ok := bindAdminSocket(ctx, cfg.Paths.SocketDir, cfg.Paths.Socket, st); ok {
+	if sockLn, ok := bindAdminSocket(cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
 	}
 	slog.Info("HTTP server listening", "addr", ln.Addr().String(), "ops_listener", ops.Addr() != nil)
@@ -402,11 +403,10 @@ func checkListenAddrs(ln net.Listener, opsAddr string) error {
 	return errtext.Errorf(OpsAddrSetting+" and the HTTP listener would listen on one socket at port %s: give "+OpsAddrSetting+" another port", errtext.Numeric(port))
 }
 
-// bindAdminSocket binds the admin socket at path in dir. A failure logs
-// ERROR and raises admin_socket, and boot continues without the local
-// commands.
-func bindAdminSocket(ctx context.Context, dir, path string, st *status.Store) (net.Listener, bool) {
-	ln, err := adminsock.Listen(ctx, dir, path)
+// bindAdminSocket binds the admin socket at path. A failure logs ERROR and
+// raises admin_socket, and boot continues without the local commands.
+func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
+	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
 		slog.Error("app: could not bind the admin socket; the local commands are unavailable", "path", path, "error", errtext.Line(err))
 		st.Reconcile(status.AlertAdminSocket, true, "the admin socket could not bind, so the local commands are unavailable: "+errtext.Line(err))
