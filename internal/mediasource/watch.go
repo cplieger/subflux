@@ -2,7 +2,6 @@ package mediasource
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -38,35 +37,8 @@ func (s *Set) Watch(ctx context.Context, id media.SourceID, ready func(), emit f
 	case err == nil, ctx.Err() == nil && s.ctx.Err() != nil:
 		return nil
 	}
-	return a.src.redacted(fail(ctx, a, err))
+	return fail(ctx, a, err)
 }
-
-// redacted is err with each of the entry's Secret values replaced in its
-// Err's line before the line is cut, so no echo of a credential an
-// upstream put in a stream's last frame reaches a log.
-func (src *source) redacted(err error) error {
-	se, ok := errors.AsType[*SourceError](err)
-	secrets := src.secrets()
-	if !ok || se.Err == nil || len(secrets) == 0 {
-		return err
-	}
-	out := *se
-	out.Err = &sealed{err: se.Err, said: errtext.Redact(errtext.Say("%w", se.Err), maxErrLine, cutMarker, secrets...)}
-	return &out
-}
-
-// maxErrLine bounds a redacted error's line, in bytes: errtext.Line's cap.
-const maxErrLine = 256
-
-// sealed is err rendered as said, its redacted line.
-type sealed struct {
-	err  error
-	said errtext.Said
-}
-
-func (e *sealed) Error() string      { return e.said.String() }
-func (e *sealed) Said() errtext.Said { return e.said }
-func (e *sealed) Unwrap() error      { return e.err }
 
 // stream is one Watch call's gate between the adapter and the caller.
 type stream struct {

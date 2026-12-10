@@ -44,12 +44,12 @@ func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue
 	case errors.Is(err, ErrOrderUnknown), errors.Is(err, ErrOrderUnavailable) && r.Order.KeyOrder:
 		return nil
 	case errors.Is(err, ErrOrderUnavailable):
-		preserve(r, items, &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &OrderUnavailableError{Root: r.Native.ID, Err: err}})
+		preserve(r, items, &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &OrderUnavailableError{Err: err}})
 		return nil
 	case err != nil:
-		return errtext.Errorf("mediasource: source %s: catalogue join of root %s: %w", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), err)
+		return errtext.Errorf("mediasource: source %s: a root's catalogue join: %w", errtext.Own(string(a.src.id)), err)
 	case len(joined) != len(listed):
-		return errtext.Errorf("mediasource: source %s: catalogue join of root %s answered %d episodes for %d", errtext.Own(string(a.src.id)), r.Native.ID.Shown(), len(joined), len(listed))
+		return errtext.Errorf("mediasource: source %s: a root's catalogue join answered %d episodes for %d", errtext.Own(string(a.src.id)), len(joined), len(listed))
 	}
 	r.Evidence = ev
 	if r.Order.KeyOrder {

@@ -508,7 +508,7 @@ func (r *rootRow) root(native mediasource.NativeRef) mediasource.Root {
 	}
 	if r.Preserved != 0 {
 		root.Outcome = mediasource.Outcome{Preserved: true, Cause: &mediasource.SourceError{
-			Cause: mediasource.Cause(r.Preserved), Err: &mediasource.OrderUnavailableError{Root: native.ID, Err: mediasource.ErrOrderUnavailable},
+			Cause: mediasource.Cause(r.Preserved), Err: &mediasource.OrderUnavailableError{Err: mediasource.ErrOrderUnavailable},
 		}}
 	}
 	return root

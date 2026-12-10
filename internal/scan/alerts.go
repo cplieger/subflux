@@ -20,10 +20,9 @@ var errNoVerdict = errtext.New("scan: the tick reached no verdict")
 // reconcileSource sets source:<id> after a tick: raised while the tick ended
 // on a *SourceError other than Expired, while the latest whole pass, or walk
 // of the walk-only kinds, failed on one and none has completed since, while
-// a root waits in the retry
-// set, or while the last tick's snapshot showed a setting the source no
-// longer serves. A tick ending on a storage error or a cancel neither raises nor
-// clears it.
+// a root waits in the retry set, or while the last tick's snapshot showed a
+// setting the source no longer serves. A tick ending on a storage error or a
+// cancel neither raises nor clears it.
 func (l *loop) reconcileSource(tickErr error) {
 	var cause *mediasource.SourceError
 	if tickErr != nil {
@@ -76,7 +75,7 @@ func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
 		return ue.Text.String()
 	}
 	if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
-		return errtext.Say("%s lists root %s in another episode order, and the episode list that places it cannot be read now: %w", id, ae.Root.Shown(), ae.Err).String()
+		return errtext.Say("%s lists a root in another episode order, and the episode list that places it cannot be read now: %w", id, ae.Err).String()
 	}
 	var words string
 	switch se.Cause {

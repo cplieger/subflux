@@ -82,19 +82,18 @@ func (e *AliasedPathError) Said() errtext.Said {
 	return errtext.Say("lies under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path", e.Mapping)
 }
 
-// OrderUnavailableError is series root Root whose catalogue cannot place
-// its order now; Err is the join's error, which wraps ErrOrderUnavailable
-// and whose Line is the reason.
+// OrderUnavailableError is a series root whose catalogue cannot place its
+// order now; Err is the join's error, which wraps ErrOrderUnavailable and
+// whose Line is the reason.
 type OrderUnavailableError struct {
-	Err  error
-	Root NativeID
+	Err error
 }
 
 func (e *OrderUnavailableError) Error() string { return e.Said().String() }
 
-// Said names the root by its id, never its title, the server's text.
+// Said names no root: its id and title are the server's text.
 func (e *OrderUnavailableError) Said() errtext.Said {
-	return errtext.Say("the episode order of root %s cannot be read now: %w", e.Root.Shown(), e.Err)
+	return errtext.Say("the episode order of a root cannot be read now: %w", e.Err)
 }
 
 // Unwrap returns Err, so errors.Is sees ErrOrderUnavailable.

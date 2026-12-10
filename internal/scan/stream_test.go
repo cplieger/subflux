@@ -623,6 +623,29 @@ func TestStreamFollowsInstance(t *testing.T) {
 	})
 }
 
+// A root the old instance pushed, still queued when the source answers as
+// another, is never read: the whole pass the change asks reads it instead.
+func TestStreamInstanceChangeDropsQueuedRoots(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, streamCaps, daily, 2)
+		r.ad.took("Watch")
+		release := r.ad.holdRoot(movieRef(1))
+		r.ad.Send(rootHint(movieRef(1)))
+		synctest.Wait()
+		r.ad.Send(rootHint(movieRef(2)))
+		r.reprobe("b", streamCaps)
+		r.ad.took("Root")
+		release()
+		synctest.Wait()
+		if got := readRoots(r.ad.took("Root")); slices.Contains(got, movieRef(2)) {
+			t.Errorf("read %v after the instance changed, want no read of the old instance's queued movie 2", got)
+		}
+		if n := len(r.ad.took("Items")); n == 0 {
+			t.Error("no whole pass read the new instance")
+		}
+	})
+}
+
 // A root only a hint named, read inside a tick whose cursor is ahead of the
 // stored one, stores no cursor.
 func TestStreamHintInTickKeepsCursor(t *testing.T) {

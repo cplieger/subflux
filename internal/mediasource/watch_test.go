@@ -69,9 +69,9 @@ func TestWatchPassesCheckedHints(t *testing.T) {
 	}
 }
 
-// streamKey is the entry's credential in the Watch tests, all digits so an
-// id may echo it.
-const streamKey = "12345678"
+// echoedKey is the entry's credential in the tests whose source echoes it,
+// all digits so an id may.
+const echoedKey = "12345678"
 
 // A hint the Set cannot vouch for ends the stream as Protocol, its text
 // naming no root id: the adapter's context ends at once and neither it nor
@@ -81,7 +81,7 @@ func TestWatchRefusesBadHint(t *testing.T) {
 	ep := series("1")
 	for name, c := range map[string]mediasource.Hint{
 		"an id outside the rule":         {Root: &bad},
-		"a kind the source cannot serve": {Root: new(movie(streamKey))},
+		"a kind the source cannot serve": {Root: new(movie(echoedKey))},
 		"a root and a gap":               {Root: &ep, Gap: true},
 		"neither a root nor a gap":       {},
 	} {
@@ -97,14 +97,14 @@ func TestWatchRefusesBadHint(t *testing.T) {
 				<-ctx.Done()
 				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 			}
-			set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+streamKey+"'")})
+			set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+echoedKey+"'")})
 			var h heard
 			err := h.watch(t.Context(), set)
 			se, ok := errors.AsType[*mediasource.SourceError](err)
 			if !ok || se.Cause != mediasource.Protocol || se.Op != "Watch" || se.Source != "src" {
 				t.Fatalf("Watch = %v, want the source's Protocol answer to Watch", err)
 			}
-			if line := errtext.Line(err); strings.Contains(line, streamKey) {
+			if line := errtext.Line(err); strings.Contains(line, echoedKey) {
 				t.Errorf("the refusal reads %q, naming the hint's id", line)
 			}
 			if !cut.Load() {
@@ -201,12 +201,12 @@ func TestWatchEnds(t *testing.T) {
 	})
 	t.Run("the source's error echoes the credential", func(t *testing.T) {
 		s := &script{caps: allCaps, watch: func(context.Context, func(), func(mediasource.Hint)) error {
-			return &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("frame for root %s refused", errtext.Numeric(streamKey))}
+			return &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("frame for root %s refused", errtext.Numeric(echoedKey))}
 		}}
-		set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+streamKey+"'")})
+		set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+echoedKey+"'")})
 		err := set.Watch(t.Context(), "src", func() {}, func(mediasource.Hint) {})
 		line := errtext.Line(err)
-		if se, ok := errors.AsType[*mediasource.SourceError](err); !ok || se.Cause != mediasource.Protocol || strings.Contains(line, streamKey) || !strings.Contains(line, "[redacted]") {
+		if se, ok := errors.AsType[*mediasource.SourceError](err); !ok || se.Cause != mediasource.Protocol || strings.Contains(line, echoedKey) || !strings.Contains(line, "[redacted]") {
 			t.Errorf("Watch = %q, want the source's Protocol answer with the credential redacted", line)
 		}
 	})
