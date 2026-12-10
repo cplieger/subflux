@@ -115,21 +115,23 @@ func assertDeclared(t *testing.T, path string) {
 	}
 }
 
-func coreRows(t *testing.T, s *Store) int {
+// namespaceRows counts the tables the store's stats list in the namespace
+// name and the rows they hold.
+func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
 	t.Helper()
 	st, err := s.db.stats(t.Context())
 	if err != nil {
 		t.Fatalf("Stats: %v", err)
 	}
-	n := 0
 	for _, ns := range st.Namespaces {
-		if ns.Name == "core" {
+		if ns.Name == name {
 			for _, tb := range ns.Tables {
-				n += tb.Rows
+				tables++
+				rows += tb.Rows
 			}
 		}
 	}
-	return n
+	return tables, rows
 }
 
 func TestTodaysFileResetsToCore(t *testing.T) {
@@ -273,7 +275,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 	if got, err := os.ReadFile(olds[0]); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (read error %v)", err)
 	}
-	if n := coreRows(t, s); n != 0 {
+	if _, n := namespaceRows(t, s, "core"); n != 0 {
 		t.Errorf("core holds %d rows after the reset, want 0", n)
 	}
 	if err := s.Close(); err != nil {
@@ -671,40 +673,25 @@ func TestBaseFileResetsAuth(t *testing.T) {
 	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (%v)", err)
 	}
-	st, err := s.db.stats(t.Context())
-	if err != nil {
-		t.Fatalf("Stats: %v", err)
-	}
-	authTables := 0
-	for _, ns := range st.Namespaces {
-		for _, tb := range ns.Tables {
-			if ns.Name == "auth" {
-				authTables++
-				if tb.Rows != 0 {
-					t.Errorf("auth table %s holds %d rows, want none", tb.Name, tb.Rows)
-				}
-			}
-		}
-	}
-	if authTables == 0 {
-		t.Error("the store's stats list no auth table")
+	if tables, rows := namespaceRows(t, s, "auth"); tables == 0 || rows != 0 {
+		t.Errorf("auth lists %d tables holding %d rows, want its tables and no row", tables, rows)
 	}
 	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); held {
 		t.Errorf("core item = %+v after core's reset, want none", got)
 	}
 }
 
-// TestPreviousFormatResetsCore opens a store the release before the
-// stored scheme and identity rules wrote (testdata/base-c458ae2f.md):
-// core's rows changed shape under bumped codecs, so core resets with the
-// whole file kept as a .old copy, auth keeps its account, and no read
-// fails to decode.
-func TestPreviousFormatResetsCore(t *testing.T) {
-	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
+// TestSessionFormatResetsAuth opens a store the code on access
+// v1.0.0-dev.24 wrote (testdata/base-73079f0d.md): the session, token,
+// temporary-password and log codecs changed, so auth is recreated empty,
+// which ends every session and voids every unused temporary password, and
+// core is kept.
+func TestSessionFormatResetsAuth(t *testing.T) {
+	path, fixture := copyFixture(t, "base-73079f0d.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.db.OpenReport()
-	if len(r.Reset) != 1 || r.Reset[0].Name != "core" {
-		t.Errorf("reset %v, want core alone", r.Reset)
+	if len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
+		t.Errorf("reset %v, want auth alone", r.Reset)
 	}
 	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
 		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
@@ -712,10 +699,36 @@ func TestPreviousFormatResetsCore(t *testing.T) {
 	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (%v)", err)
 	}
-	if u, found, err := s.Accounts().UserByUsername(t.Context(), "owner"); err != nil || !found || u.Role != access.RoleAdmin {
-		t.Errorf("UserByUsername(owner) = %+v, %v, %v; want the kept admin", u, found, err)
+	if tables, rows := namespaceRows(t, s, "auth"); tables == 0 || rows != 0 {
+		t.Errorf("auth lists %d tables holding %d rows, want its tables and no row", tables, rows)
 	}
-	if n := coreRows(t, s); n != 0 {
+	if _, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); !held {
+		t.Error("core item tmdb-603 is gone, want core kept")
+	}
+}
+
+// TestPreviousFormatResetsCore opens a store the release before the
+// stored scheme and identity rules wrote (testdata/base-c458ae2f.md):
+// core's rows changed shape under bumped codecs, so core resets with the
+// whole file kept as a .old copy, and no read fails to decode. auth resets
+// too, since the session codec changed after it.
+func TestPreviousFormatResetsCore(t *testing.T) {
+	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
+	s := mustOpen(t, path, productionConfig())
+	r := s.db.db.OpenReport()
+	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
+		t.Errorf("reset %v, want auth and core", r.Reset)
+	}
+	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
+		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
+	}
+	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
+		t.Errorf("kept copy differs from the fixture (%v)", err)
+	}
+	if _, n := namespaceRows(t, s, "auth"); n != 0 {
+		t.Errorf("auth holds %d rows after its reset, want none", n)
+	}
+	if _, n := namespaceRows(t, s, "core"); n != 0 {
 		t.Errorf("core holds %d rows after its reset, want none", n)
 	}
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})

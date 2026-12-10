@@ -19,7 +19,7 @@ The copy is complete before anything is recreated, and a reset that fails leaves
 
 ### When the accounts reset
 
-A reset of the accounts part removes users, sessions, passkeys, single sign-on links, API keys, invite and setup tokens and the security log, and keeps media, subtitle and job data. To come back from one:
+A reset of the accounts part removes users, sessions, temporary passwords, passkeys, TOTP and recovery codes, single sign-on links, API keys, invite and setup tokens and the security log, and keeps media, subtitle and job data. To come back from one:
 
 1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
 2. Fix what the new release refuses in `config.yaml`, as its release notes list.
