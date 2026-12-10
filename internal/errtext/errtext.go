@@ -13,10 +13,12 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+	"testing"
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
@@ -171,12 +173,25 @@ func Wrap(err error, words func(error) (Said, bool)) error {
 }
 
 // facts is Line's text, words being the words of the Wrap above err, if any.
+// Under a test it panics on a text opening with a package prefix, so every
+// package's tests hold each line, each join part and each Errorf error
+// operand to subflux's words.
 func facts(err error, words func(error) (Said, bool)) string {
-	if line, ok := named(err, words); ok {
-		return line
+	line, ok := named(err, words)
+	if !ok {
+		line = fmt.Sprintf("%T", chainLast(err))
 	}
-	return fmt.Sprintf("%T", chainLast(err))
+	if testing.Testing() {
+		if p := packagePrefix.FindString(line); p != "" {
+			panic(fmt.Sprintf("the line %q opens with the package prefix %q; drop it and say what failed in subflux's words", line, p))
+		}
+	}
+	return line
 }
+
+// packagePrefix is a text opening with a Go identifier, or a dotted path of
+// them, and a colon: code text, never subflux's words.
+var packagePrefix = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*: `)
 
 // named is err's line from own words, a Wrap's words or typed facts, and
 // false when err holds none of them.
