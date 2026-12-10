@@ -283,9 +283,10 @@ type stampRow struct {
 func (*stampRow) check() error { return nil }
 
 // 0x07 overlaps: the live source owning the path or key this sighting
-// reported.
+// reported, and the key it reported.
 type overlapRow struct {
 	Owner media.SourceID `json:"owner"`
+	Key   rowKey         `json:"key"`
 	ByKey bool           `json:"by_key"`
 }
 

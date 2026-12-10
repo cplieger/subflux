@@ -200,8 +200,7 @@ func (o *observation) fromHold(m *keyMove, retired []media.Key) (keyMove, bool, 
 // accept drops each move the plan cannot make: to a key two items want,
 // from a key two items would take, from one another live sighting still
 // claims (another source's at a video, any with none), or to a key with a
-// record no accepted move takes away. Each drop can occupy another move's
-// key, so it repeats until none changes.
+// record no accepted move takes away.
 func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 	wanted, taken := map[media.Key]int{}, map[media.Key]int{}
 	var froms []media.Key
@@ -232,8 +231,7 @@ func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 		}
 		occupied[m.to] = found
 	}
-	for dropOccupied(moves, ok, occupied) {
-	}
+	dropOccupied(moves, ok, occupied)
 	out := moves[:0:0]
 	for i := range moves {
 		if ok[i] {
@@ -244,21 +242,36 @@ func (o *observation) accept(moves []keyMove) ([]keyMove, error) {
 }
 
 // dropOccupied clears ok for each accepted move into an occupied key no
-// accepted move leaves, answering whether it cleared any.
-func dropOccupied(moves []keyMove, ok []bool, occupied map[media.Key]bool) bool {
+// accepted move leaves. A dropped move keeps its own key occupied, so the
+// accepted move into that key is dropped next.
+func dropOccupied(moves []keyMove, ok []bool, occupied map[media.Key]bool) {
 	leaving := map[media.Key]bool{}
+	into := map[media.Key]int{}
 	for i := range moves {
 		if ok[i] && moves[i].from != moves[i].to {
 			leaving[moves[i].from] = true
+			into[moves[i].to] = i
 		}
 	}
-	changed := false
+	var queue []int
 	for i := range moves {
 		if ok[i] && moves[i].from != moves[i].to && occupied[moves[i].to] && !leaving[moves[i].to] {
-			ok[i], changed = false, true
+			queue = append(queue, i)
 		}
 	}
-	return changed
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		if !ok[i] {
+			continue
+		}
+		ok[i] = false
+		from := moves[i].from
+		delete(leaving, from)
+		if j, waiting := into[from]; waiting && ok[j] && occupied[from] {
+			queue = append(queue, j)
+		}
+	}
 }
 
 // liveClaims is otherClaims of keys with every live no-video claim added.
@@ -292,38 +305,33 @@ type claim struct {
 // overlap row naming this source as the key's or path's owner.
 func (o *observation) otherClaims(keys []media.Key) (map[media.Key]claim, error) {
 	out := map[media.Key]claim{}
-	if len(keys) == 0 {
-		return out, nil
-	}
-	var refs []itemRef
-	if err := o.s.t.overlaps.Scan(o.r, bolttable.Range{}, func(ref itemRef, v *overlapRow) (bool, error) {
-		if v.Owner == o.src {
+	for _, k := range keys {
+		var refs []itemRef
+		if err := o.s.t.overlapsBy.Scan(o.r, bolttable.Range{Prefix: overlapPrefix(o.src, k)}, func(_ []byte, ref itemRef, _ []byte) (bool, error) {
 			refs = append(refs, ref)
-		}
-		return true, nil
-	}); err != nil {
-		return nil, err
-	}
-	for _, ref := range refs {
-		c, ok, err := o.liveClaim(ref, keys)
-		if err != nil {
+			return true, nil
+		}); err != nil {
 			return nil, err
 		}
-		if !ok {
-			continue
-		}
-		if _, seen := out[c.sg.Key.k]; !seen {
-			out[c.sg.Key.k] = c
+		for _, ref := range refs {
+			c, ok, err := o.liveClaim(ref, k)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out[k] = c
+				break
+			}
 		}
 	}
 	return out, nil
 }
 
-// liveClaim is ref's sighting when it claims one of keys at a video under
-// its source's current scope.
-func (o *observation) liveClaim(ref itemRef, keys []media.Key) (claim, bool, error) {
+// liveClaim is ref's sighting when it claims k at a video under its
+// source's current scope.
+func (o *observation) liveClaim(ref itemRef, k media.Key) (claim, bool, error) {
 	sg, found, err := o.s.t.sightings.Get(o.r, ref)
-	if err != nil || !found || sg.Key == nil || sg.VideoPath == "" || !slices.Contains(keys, sg.Key.k) {
+	if err != nil || !found || sg.Key == nil || sg.VideoPath == "" || sg.Key.k != k {
 		return claim{}, false, err
 	}
 	scope, err := o.s.scopeOf(o.r, ref.Source)
@@ -593,16 +601,9 @@ func (o *observation) rekeyInstances(moves []keyMove, rekey func(media.Key) medi
 }
 
 func (o *observation) rekeyHistory(prefixes [][]byte, rekey func(media.Key) media.Key) error {
-	var seqs []uint64
-	for _, p := range prefixes {
-		if err := o.s.t.itemHistory.Scan(o.r, bolttable.Range{Prefix: p}, func(_ []byte, seq uint64, _ []byte) (bool, error) {
-			if !slices.Contains(seqs, seq) {
-				seqs = append(seqs, seq)
-			}
-			return true, nil
-		}); err != nil {
-			return err
-		}
+	seqs, err := o.historyUnder(prefixes)
+	if err != nil {
+		return err
 	}
 	for _, seq := range seqs {
 		row, found, err := o.s.t.downloads.Get(o.r, seq)
@@ -618,6 +619,24 @@ func (o *observation) rekeyHistory(prefixes [][]byte, rekey func(media.Key) medi
 		}
 	}
 	return nil
+}
+
+// historyUnder is the downloads of the keys under prefixes, each once.
+func (o *observation) historyUnder(prefixes [][]byte) ([]uint64, error) {
+	var seqs []uint64
+	seen := map[uint64]bool{}
+	for _, p := range prefixes {
+		if err := o.s.t.itemHistory.Scan(o.r, bolttable.Range{Prefix: p}, func(_ []byte, seq uint64, _ []byte) (bool, error) {
+			if !seen[seq] {
+				seen[seq] = true
+				seqs = append(seqs, seq)
+			}
+			return true, nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return seqs, nil
 }
 
 type kv[K, V any] struct {

@@ -223,6 +223,7 @@ func formatLines(t *testing.T) []goldenLine {
 		}{
 			{"sightings.unidentified", entriesOf(c.unidentified)},
 			{"sightings.no_video", entriesOf(c.noVideo)},
+			{"overlaps.owner_key", entriesOf(c.overlapsBy)},
 			{"holds.hold_item", entriesOf(c.holdsByItem)},
 			{"holds.hold_inst", entriesOf(c.holdsByInst)},
 			{"instances.path", entriesOf(c.byPath)},

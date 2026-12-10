@@ -551,7 +551,7 @@ func (o *observation) attachOrOverlap(ref itemRef, k media.Key, p string) (keyed
 		return false, err
 	}
 	if owner != "" {
-		return true, o.overlap(ref, owner, byKey)
+		return true, o.overlap(ref, owner, k, byKey)
 	}
 	if held && !rec.names(ref) && rec.Source == o.src {
 		taken, terr := o.heldElsewhere(&rec)
@@ -722,8 +722,8 @@ func (o *observation) expire(id InstanceID) error {
 
 // overlap is rules 3 and 4: the sighting attaches nothing and names the
 // live source owning its path or key.
-func (o *observation) overlap(ref itemRef, owner media.SourceID, byKey bool) error {
-	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, ByKey: byKey})
+func (o *observation) overlap(ref itemRef, owner media.SourceID, k media.Key, byKey bool) error {
+	return o.s.t.overlaps.Put(o.tx, ref, &overlapRow{Owner: owner, Key: rowKey{k: k}, ByKey: byKey})
 }
 
 // settle holds every lost key its still-reported item released, deletes

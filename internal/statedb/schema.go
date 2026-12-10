@@ -55,6 +55,7 @@ type coreTables struct {
 
 	unidentified *bolttable.Index[itemRef, sightingRow]
 	noVideo      *bolttable.Index[itemRef, sightingRow]
+	overlapsBy   *bolttable.Index[itemRef, overlapRow]
 	holdsByItem  *bolttable.Index[media.Key, holdRow]
 	holdsByInst  *bolttable.Index[media.Key, holdRow]
 	byPath       *bolttable.Index[InstanceID, instanceRow]
@@ -109,7 +110,7 @@ var (
 	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(4)}
 	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(4)}
 	stampCodec       = rowCodec[stampRow, *stampRow]{version: 1}
-	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 1}
+	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 2}
 	itemCodec        = rowCodec[itemRow, *itemRow]{version: 2}
 	instanceCodec    = rowCodec[instanceRow, *instanceRow]{version: 2}
 	coverageCodec    = rowCodec[coverageRow, *coverageRow]{version: taggedVersion(2)}
@@ -206,6 +207,7 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
 	c.unidentified = index(&d, c.sightings, "unidentified", plain, unidentifiedEntries)
 	c.noVideo = index(&d, c.sightings, "no_video", plain, noVideoEntries)
+	c.overlapsBy = index(&d, c.overlaps, "owner_key", plain, overlapEntries)
 	c.holdsByItem = index(&d, c.holds, "hold_item", plain, holdItemEntries)
 	c.holdsByInst = index(&d, c.holds, "hold_inst", plain, holdInstEntries)
 	c.byPath = index(&d, c.instances, "path", unique, pathEntries)
@@ -282,6 +284,16 @@ func noVideoEntries(_ itemRef, v *sightingRow) []bolttable.Entry {
 		return nil
 	}
 	return one(v.Key.k.Bytes())
+}
+
+// overlapEntries keys an overlap by its owner and key, so a write finds
+// the sightings another source's claim of a key overlaps.
+func overlapEntries(_ itemRef, v *overlapRow) []bolttable.Entry {
+	return one(overlapPrefix(v.Owner, v.Key.k))
+}
+
+func overlapPrefix(owner media.SourceID, k media.Key) []byte {
+	return append(appendText(nil, string(owner)), k.Bytes()...)
 }
 
 // holdItemEntries keys a hold by its source, root and native item, so an

@@ -124,7 +124,7 @@ func coreFixtures(t *testing.T) []fixture {
 		fix(t, "stamps", func(c *coreTables) *bolttable.Table[itemRef, stampRow] { return c.stamps }, itemRefKeys, stampCodec,
 			item, stampRow{Pass: 5}),
 		fix(t, "overlaps", func(c *coreTables) *bolttable.Table[itemRef, overlapRow] { return c.overlaps }, itemRefKeys, overlapCodec,
-			item, overlapRow{Owner: "radarr", ByKey: true}),
+			item, overlapRow{Owner: "radarr", Key: rowKey{k: ep}, ByKey: true}),
 		fix(t, "items", func(c *coreTables) *bolttable.Table[media.Key, itemRow] { return c.items }, mediaKeys, itemCodec,
 			ep, itemRow{Source: src, Item: item.Item, Variant: item.Variant, Root: nativeRefRow{ID: root.ID, Kind: uint8(root.Kind)}, Inst: 7, Held: true}),
 		fix(t, "instances", func(c *coreTables) *bolttable.Table[InstanceID, instanceRow] { return c.instances }, instKeys, instanceCodec,

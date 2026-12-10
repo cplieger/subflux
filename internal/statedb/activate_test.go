@@ -232,7 +232,7 @@ func writeRemovalFixture(t *testing.T, s *Store) removalFixture {
 			s.t.sightings.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "2"}, &sightingRow{Key: &rowKey{k: f.k2}}),
 			s.t.sightings.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "3"}, &sightingRow{Key: &rowKey{k: f.k3}}),
 			s.t.stamps.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "1"}, &stampRow{Pass: 1}),
-			s.t.overlaps.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "4"}, &overlapRow{Owner: "radarr"}),
+			s.t.overlaps.Put(tx, itemRef{rootRef: f.sonarrRoot, Item: "4"}, &overlapRow{Owner: "radarr", Key: rowKey{k: f.k1}}),
 			s.t.cursors.Put(tx, "sonarr", &cursorRow{Cursor: []byte("c"), Kinds: []media.Kind{media.Episode}}),
 			s.t.passes.Put(tx, "sonarr", &passRow{Pass: 1}),
 			s.t.instances.Put(tx, f.sonarrInst, &instanceRow{Owner: "sonarr", VideoPath: "/movies/a.mkv", Items: []rowKey{{k: f.k1}}}),
@@ -245,8 +245,8 @@ func writeRemovalFixture(t *testing.T, s *Store) removalFixture {
 			s.t.items.Put(tx, f.k3, &itemRow{Source: "sonarr", Item: "3", Root: sonarrRef}),
 			s.t.sightings.Put(tx, itemRef{rootRef: f.radarrRoot, Item: "29"}, &sightingRow{Key: &rowKey{k: f.k3}, VideoPath: "/movies/c.mkv"}),
 			s.t.sightings.Put(tx, itemRef{rootRef: f.radarrRoot, Item: "30"}, &sightingRow{Key: &rowKey{k: f.k3}}),
-			s.t.overlaps.Put(tx, f.overlapSonarr, &overlapRow{Owner: "sonarr"}),
-			s.t.overlaps.Put(tx, f.overlapOther, &overlapRow{Owner: "plex"}),
+			s.t.overlaps.Put(tx, f.overlapSonarr, &overlapRow{Owner: "sonarr", Key: rowKey{k: f.k3}}),
+			s.t.overlaps.Put(tx, f.overlapOther, &overlapRow{Owner: "plex", Key: rowKey{k: f.k3}}),
 			s.t.instances.Put(tx, f.radarrInst, &instanceRow{Owner: "radarr", VideoPath: "/movies/b.mkv"}),
 		)
 	})
