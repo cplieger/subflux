@@ -326,3 +326,54 @@ func TestOlderScopeHoldOfAnotherFile(t *testing.T) {
 		t.Error("the released key kept its record or lock")
 	}
 }
+
+// TestRenumberIntoOccupiedOrSharedKey: a chain whose last link moves into
+// a key that stays occupied, and two items wanting one key, move no key,
+// so each key keeps its own lock whatever the listing order.
+func TestRenumberIntoOccupiedOrSharedKey(t *testing.T) {
+	var four []mediasource.Item
+	for i, n := range []string{"a", "b", "c", "d"} {
+		four = append(four, withVariant(episode("e"+n, 1, i+1, "/tv/X/"+n+".mkv"), "f"+n))
+	}
+	const shared = "/tv/X/ab.mkv"
+	two := []mediasource.Item{episode("e1", 1, 1, shared), episode("e3", 1, 3, shared)}
+	cases := []struct {
+		name   string
+		base   []mediasource.Item
+		report []mediasource.Item
+		// locked[i] is the lock time key i+1 keeps, 0 for none.
+		locked []int
+	}{
+		{"chain of three into an occupied key", four, []mediasource.Item{numbered(four[0], 2), numbered(four[1], 3), numbered(four[2], 4), unplaced(four[3])}, []int{1, 2, 3, 4}},
+		{"two items wanting one key", two, []mediasource.Item{numbered(two[0], 2), numbered(two[1], 2)}, []int{1, 0, 3}},
+	}
+	for _, c := range cases {
+		for _, reversed := range []bool{false, true} {
+			name := c.name
+			if reversed {
+				name += " listed in reverse"
+			}
+			t.Run(name, func(t *testing.T) {
+				s, _ := newLibrary(t, "sonarr")
+				passOver(t, s, "sonarr", report{series("x", 300), c.base})
+				for i, at := range c.locked {
+					if at != 0 {
+						update(t, s, putLock(s, epKey(t, 300, 1, i+1), lockedAt.Add(time.Duration(at))))
+					}
+				}
+				items := slices.Clone(c.report)
+				if reversed {
+					slices.Reverse(items)
+				}
+				passOver(t, s, "sonarr", report{series("x", 300), items})
+				for i, at := range c.locked {
+					k := epKey(t, 300, 1, i+1)
+					lk, ok := getRow(t, s, s.t.locks, lockKey{Key: k, Tag: enTag, Variant: language.Standard})
+					if ok != (at != 0) || ok && lk.At != lockedAt.Add(time.Duration(at)) {
+						t.Errorf("%s lock %v at %v, want key %d's own lock (%d)", k, ok, lk.At.Sub(lockedAt), i+1, at)
+					}
+				}
+			})
+		}
+	}
+}

@@ -8,8 +8,8 @@ import (
 
 // hold holds every key of lost whose release left a hold to take and no
 // live sighting to hand it on: a no-video one, left to handOn, or another
-// source's at a video, which takes it here (handTo); it answers the keys
-// for handOn. A held key
+// source's at the held file's path, which takes it here (handTo); it
+// answers the keys for handOn. A held key
 // keeps its coverage, locks and history and its file's instance; its
 // record names no sighting, so no read, plan or write reaches it.
 func (o *observation) hold(lost []media.Key) ([]media.Key, error) {
@@ -38,7 +38,7 @@ func (o *observation) hold(lost []media.Key) ([]media.Key, error) {
 		switch {
 		case !ok || heir:
 			rest = append(rest, k)
-		case taken:
+		case taken && c.sg.VideoPath == h.VideoPath:
 			err = o.handTo(k, &h, &c)
 		default:
 			err = o.putHold(k, &h)
@@ -69,20 +69,20 @@ func (o *observation) putHold(k media.Key, h *holdRow) error {
 	return o.s.t.items.Put(o.tx, k, &itemRow{Source: h.Source, Item: h.Item, Variant: h.Variant, Root: h.Root, Held: true})
 }
 
-// handTo gives k's record to c, another source's live claim of k at a
-// video, instead of holding it: at the held file's path its instance, with
-// the managed files, goes to c's source when no key is left on it; else
-// c's next observation attaches the key. Title state stays with k.
+// handTo gives k's record to c, another source's live claim of k at the
+// held file's path, instead of holding it: the file's instance, with the
+// managed files, becomes c's file when no key is left on it; else c's
+// next observation attaches the key. Title state stays with k.
 func (o *observation) handTo(k media.Key, h *holdRow, c *claim) error {
 	id := InstanceID(0)
-	if h.Inst != 0 && c.sg.VideoPath == h.VideoPath {
+	if h.Inst != 0 {
 		inst, found, err := o.s.t.instances.Get(o.r, InstanceID(h.Inst))
 		if err != nil {
 			return err
 		}
 		if found && len(inst.Items) == 0 {
 			id = InstanceID(h.Inst)
-			inst.Owner, inst.Items = c.ref.Source, []rowKey{{k: k}}
+			inst.Owner, inst.Items, inst.Variant, inst.ReleaseName = c.ref.Source, []rowKey{{k: k}}, c.ref.Variant, c.sg.ReleaseName
 			if err := o.s.t.instances.Put(o.tx, id, &inst); err != nil {
 				return err
 			}
@@ -128,7 +128,9 @@ func (o *observation) releaseHold(k media.Key, h *holdRow) error {
 // is still empty.
 func (o *observation) dropHeldInstance(k media.Key, h *holdRow) {
 	if h.Inst != 0 {
-		o.emptied[InstanceID(h.Inst)] = append(o.emptied[InstanceID(h.Inst)], k)
+		id := InstanceID(h.Inst)
+		o.emptied[id] = append(o.emptied[id], k)
+		o.leaving[id] = append(o.leaving[id], itemRef{Source: h.Source, Root: h.Root.ref(), Item: h.Item, Variant: h.Variant})
 	}
 }
 

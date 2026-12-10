@@ -49,7 +49,8 @@ type keyMove struct {
 // Variant to its new path and each key whose item passes the file test
 // to its new key. A move to a key two items want, to one still occupied
 // after every other move, or from one another source still claims is not
-// made, so the item starts clean under its new key.
+// made: the file keeps its managed files under the new key, and the old
+// key's title state stays.
 func (o *observation) plan(rr rootRef, root *mediasource.Root, items []mediasource.Item, conflict bool, dup []bool) error {
 	if err := o.retireSuperseded(rr, items); err != nil {
 		return err
@@ -70,11 +71,13 @@ func (o *observation) plan(rr rootRef, root *mediasource.Root, items []mediasour
 			moves = append(moves, m)
 		}
 	}
-	moves, err := o.accept(moves)
-	if err != nil {
+	// Renames follow the file test alone, so a refused key move still
+	// takes its file's instance to the new path.
+	if err := o.renameAll(moves); err != nil {
 		return err
 	}
-	if err := o.renameAll(moves); err != nil {
+	moves, err := o.accept(moves)
+	if err != nil {
 		return err
 	}
 	return o.moveKeys(moves)
@@ -223,6 +226,9 @@ func dropOccupied(moves []keyMove, ok []bool, occupied map[media.Key]bool) bool 
 
 // liveClaims is otherClaims of keys with every live no-video claim added.
 func (o *observation) liveClaims(keys []media.Key) (map[media.Key]claim, error) {
+	if len(keys) == 0 {
+		return map[media.Key]claim{}, nil
+	}
 	claimed, err := o.otherClaims(keys)
 	if err != nil {
 		return nil, err
@@ -237,7 +243,8 @@ func (o *observation) liveClaims(keys []media.Key) (map[media.Key]claim, error) 
 	return claimed, nil
 }
 
-// claim is another source's live sighting with a video claiming a key.
+// claim is a live sighting that keeps a key from moving: another
+// source's at a video, or any with no video.
 type claim struct {
 	ref itemRef
 	sg  sightingRow
@@ -265,7 +272,10 @@ func (o *observation) otherClaims(keys []media.Key) (map[media.Key]claim, error)
 		if err != nil {
 			return nil, err
 		}
-		if _, seen := out[c.sg.Key.k]; ok && !seen {
+		if !ok {
+			continue
+		}
+		if _, seen := out[c.sg.Key.k]; !seen {
 			out[c.sg.Key.k] = c
 		}
 	}
@@ -291,8 +301,8 @@ type rename struct {
 	id   InstanceID
 }
 
-// renameAll moves to its item's path every instance of this source an
-// accepted move names whose Variant the item keeps at a new path. All
+// renameAll moves to its item's path every instance of this source a
+// move names whose Variant the item keeps at a new path. All
 // leave their paths before any takes its new one, so files trading or
 // chaining paths in one report keep their state; an instance of this
 // source at a new path that no rename frees holds another file and is
@@ -633,18 +643,34 @@ func (o *observation) follow(ref itemRef, old *sightingRow, had bool, key media.
 
 // carries is whether k, attaching at this source's or an emptied
 // instance id at its path without being on it, takes its managed files:
-// a current item shares the file, k was on it or its record names it, or
-// k or the same native item held it at this scope. Anything else, a
-// recycled file id after a scope change included, is another file.
+// a current item shares the file, ref's stored sighting had its key on it
+// at this path, k was on it or its record names it, or k or the same
+// native item held it at this scope. Anything else, a recycled file id
+// after a scope change included, is another file.
 func (o *observation) carries(id InstanceID, inst *instanceRow, ref itemRef, k media.Key) (bool, error) {
 	if shared, err := o.anyCurrent(inst); err != nil || shared {
 		return shared, err
+	}
+	if was, err := o.wasHere(id, inst, ref); err != nil || was {
+		return was, err
 	}
 	rec, found, err := o.s.t.items.Get(o.r, k)
 	if err != nil || found && !rec.Held && InstanceID(rec.Inst) == id || slices.Contains(o.emptied[id], k) {
 		return err == nil, err
 	}
 	return o.heldHere(id, ref, k)
+}
+
+// wasHere is whether ref's stored current-scope sighting claimed a key
+// this write took off instance id, at its path or the one the plan
+// renamed it from: the same file of the same
+// item, whichever claim of this report reached it first.
+func (o *observation) wasHere(id InstanceID, inst *instanceRow, ref itemRef) (bool, error) {
+	sg, had, err := o.s.t.sightings.Get(o.r, ref)
+	if err != nil || !had || sg.Scope != o.scope || sg.Key == nil || sg.VideoPath != inst.VideoPath && !o.followed[ref].renamed {
+		return false, err
+	}
+	return slices.Contains(o.emptied[id], sg.Key.k), nil
 }
 
 // heldHere is whether k or ref's native item held instance id at this

@@ -111,7 +111,10 @@ type observation struct {
 	// emptied holds the instances a release left with no item, with the
 	// keys they held; settle deletes those still empty, so a renumbered
 	// episode at an unchanged path keeps its instance and managed files.
-	emptied  map[InstanceID][]media.Key
+	emptied map[InstanceID][]media.Key
+	// leaving holds, for each emptied instance, the sightings whose claim
+	// left it; one still reporting its file keeps it, ownerless.
+	leaving  map[InstanceID][]itemRef
 	attached map[InstanceID]struct{}
 	// touched holds every key observed or released; settle recomputes the
 	// coverage of each one still recorded.
@@ -137,7 +140,7 @@ func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64
 	}
 	return &observation{
 		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
-		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, attached: map[InstanceID]struct{}{},
+		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, leaving: map[InstanceID][]itemRef{}, attached: map[InstanceID]struct{}{},
 		touched: map[media.Key]struct{}{}, scene: map[string]string{}, holdable: map[media.Key]holdRow{},
 		followed: map[itemRef]followed{},
 	}, nil
@@ -369,7 +372,7 @@ func (o *observation) release(ref itemRef, old *sightingRow, holdable bool) erro
 		o.holdable[k] = holdRow{Source: ref.Source, Item: ref.Item, Variant: ref.Variant, VideoPath: old.VideoPath, Root: rec.Root, Scope: old.Scope, Inst: rec.Inst}
 	}
 	if rec.Inst != 0 {
-		if err := o.detach(InstanceID(rec.Inst), k); err != nil {
+		if err := o.detach(InstanceID(rec.Inst), k, ref); err != nil {
 			return err
 		}
 		rec.Inst = 0
@@ -382,8 +385,9 @@ func (o *observation) release(ref itemRef, old *sightingRow, holdable bool) erro
 	return nil
 }
 
-// detach removes k from instance id; settle deletes it if it stays empty.
-func (o *observation) detach(id InstanceID, k media.Key) error {
+// detach removes k, which ref's claim held, from instance id; settle
+// deletes it if it stays empty.
+func (o *observation) detach(id InstanceID, k media.Key, ref itemRef) error {
 	inst, found, err := o.s.t.instances.Get(o.r, id)
 	if err != nil || !found {
 		return err
@@ -399,6 +403,7 @@ func (o *observation) detach(id InstanceID, k media.Key) error {
 		delete(o.attached, id)
 	}
 	o.emptied[id] = append(o.emptied[id], k)
+	o.leaving[id] = append(o.leaving[id], ref)
 	inst.Items = keep
 	return o.s.t.instances.Put(o.tx, id, &inst)
 }
@@ -416,7 +421,9 @@ func (o *observation) dropEmptied() error {
 }
 
 // dropIfEmpty deletes instance id, which held keys, unless it has an item
-// or a hold names it.
+// or a hold names it. One whose file a sighting that left it still
+// reports is orphaned instead, so its managed files wait for a claim at
+// its path.
 func (o *observation) dropIfEmpty(id InstanceID, keys []media.Key) error {
 	inst, found, err := o.s.t.instances.Get(o.r, id)
 	if err != nil || !found || len(inst.Items) > 0 {
@@ -426,11 +433,41 @@ func (o *observation) dropIfEmpty(id InstanceID, keys []media.Key) error {
 	if err != nil || held {
 		return err
 	}
+	reported, err := o.stillReported(id, &inst)
+	if err != nil {
+		return err
+	}
+	if reported {
+		if inst.Owner == "" {
+			return nil
+		}
+		inst.Owner, inst.Orphaned = "", o.now
+		return o.s.t.instances.Put(o.tx, id, &inst)
+	}
 	for _, k := range keys {
 		o.tx.Touch(rootSubject(subjectWritten, k.Root()))
 	}
 	_, _, err = o.s.deleteInstance(o.tx, id)
 	return err
+}
+
+// stillReported is whether a sighting whose claim left instance id still
+// reports its file under its source's current scope.
+func (o *observation) stillReported(id InstanceID, inst *instanceRow) (bool, error) {
+	for _, ref := range o.leaving[id] {
+		sg, had, err := o.s.t.sightings.Get(o.r, ref)
+		if err != nil {
+			return false, err
+		}
+		if !had || sg.VideoPath != inst.VideoPath || !sameFile(file{inst.Variant, inst.VideoPath}, file{ref.Variant, sg.VideoPath}) {
+			continue
+		}
+		scope, err := o.s.scopeOf(o.r, ref.Source)
+		if err != nil || sg.Scope == scope {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // noVideo is rule 2: the sighting provides k's item record unless the
@@ -515,7 +552,7 @@ func (o *observation) attachKey(ref itemRef, k media.Key, p string, at InstanceI
 		return err
 	}
 	if held && InstanceID(rec.Inst) != id {
-		if err := o.detach(InstanceID(rec.Inst), k); err != nil {
+		if err := o.detach(InstanceID(rec.Inst), k, rec.ref()); err != nil {
 			return err
 		}
 	}
