@@ -108,7 +108,7 @@ type probeDir struct{ kids string }
 
 func newProbeDir(t testing.TB) probeDir { return probeDir{kids: t.TempDir()} }
 
-func (d probeDir) ReadDir(name string) ([]fs.DirEntry, error) { return mediaserver.OSDir.ReadDir(name) }
+func (probeDir) ReadDir(name string) ([]fs.DirEntry, error) { return mediaserver.OSDir.ReadDir(name) }
 
 func (d probeDir) Stat(name string) (fs.FileInfo, error) {
 	if name == localMedia+"/movies/Kids" {

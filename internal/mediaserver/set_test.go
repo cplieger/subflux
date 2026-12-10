@@ -159,7 +159,7 @@ func newStepDeadline(parent context.Context) *stepDeadline {
 
 func (c *stepDeadline) pass() { c.once.Do(func() { close(c.done) }) }
 
-func (c *stepDeadline) Deadline() (time.Time, bool) { return time.Now().Add(time.Hour), true }
+func (*stepDeadline) Deadline() (time.Time, bool) { return time.Now().Add(time.Hour), true }
 
 func (c *stepDeadline) Done() <-chan struct{} { return c.done }
 

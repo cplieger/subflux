@@ -79,8 +79,8 @@ func DirectClient() (*http.Client, error) {
 	return httpclient.NewRetry(base, httpclient.RefuseAllRedirects, httpclient.TransportConfig{BaseDelay: retryBaseDelay}), nil
 }
 
-// attemptHeaderTimeout and retryBaseDelay are plexapi's and jellyapi's own
-// built-in values.
+// attemptHeaderTimeout and retryBaseDelay are the values each adapter's
+// library builds its own transport with.
 const (
 	attemptHeaderTimeout = 15 * time.Second
 	retryBaseDelay       = 200 * time.Millisecond

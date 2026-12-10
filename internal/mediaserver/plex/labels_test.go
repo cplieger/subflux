@@ -2,6 +2,7 @@ package plex
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -79,10 +80,7 @@ func TestLabelsVersionsInTwoMedia(t *testing.T) {
 				st["languageTag"], st["displayTitle"] = "de", "Deutsch"
 			}
 		}
-		second := map[string]any{}
-		for k, v := range media {
-			second[k] = v
-		}
+		second := maps.Clone(media)
 		media["Part"], second["Part"] = parts[:1], parts[1:]
 		item["Media"] = []any{media, second}
 	})
