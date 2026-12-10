@@ -41,15 +41,15 @@ func registries(t *providers.Table, storePath string) settings.Registries {
 	return settings.Registries{StoreDir: filepath.Dir(storePath), Sources: sourceKinds, Providers: t.Entries}
 }
 
-// sourceHTTPTimeout bounds a request on the client every source and SkyHook
-// share; it sits above the longest per-request budget, Root's 60 s, so that
-// budget's own error is the one a slow arr reports.
-const sourceHTTPTimeout = 90 * time.Second
+// skyhookTimeout bounds a request on SkyHook's client; it sits above the
+// longest per-request budget, Root's 60 s, so that budget's own error is the
+// one a slow SkyHook reports.
+const skyhookTimeout = 90 * time.Second
 
-// sourceDeps are the one client and logger every source and SkyHook share,
-// and the store's directory at storePath, which no source folder may hold.
-func sourceDeps(log *slog.Logger, storePath string) mediasource.Deps {
-	return mediasource.Deps{HTTP: &http.Client{Timeout: sourceHTTPTimeout}, Logger: log, StateDir: filepath.Dir(storePath)}
+// sourceDeps are the proxy and logger every source shares, and the store's
+// directory at storePath, which no source folder may hold.
+func sourceDeps(log *slog.Logger, storePath string, proxy proxyFunc) mediasource.Deps {
+	return mediasource.Deps{Proxy: proxy, Logger: log, StateDir: filepath.Dir(storePath)}
 }
 
 // saveCheck is Save's check: media sources refuse added or reconnected
@@ -502,10 +502,10 @@ type sourcesLoop struct {
 	prev        settings.Active
 }
 
-// catalogues are the Set's order catalogues: TVDB's over SkyHook with
-// deps' client, store serving the evidence and the policy in force.
+// catalogues are the Set's order catalogues: TVDB's over SkyHook, store
+// serving the evidence and the policy in force.
 func catalogues(deps mediasource.Deps, store *statedb.Store) []mediasource.OrderCatalogue {
-	return []mediasource.OrderCatalogue{seriesorder.New(skyhook.New(deps.HTTP, deps.Logger), store, deps.Logger)}
+	return []mediasource.OrderCatalogue{seriesorder.New(skyhook.New(&http.Client{Timeout: skyhookTimeout}, deps.Logger), store, deps.Logger)}
 }
 
 // sourcesWiring is what the sources loop builds over and feeds. built, when

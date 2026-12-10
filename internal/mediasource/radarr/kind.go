@@ -36,7 +36,8 @@ var _ mediasource.Adapter = (*Adapter)(nil)
 var errClient = errtext.New("the Radarr client refuses url or api_key")
 
 // newAdapter is Kind.New: it validates the entry and builds the client,
-// making no request. A nil Deps field leaves arrapi's default.
+// making no request. With no Deps.HTTP, arrapi's own client sends through
+// Deps.Proxy; a nil Deps field otherwise leaves arrapi's default.
 func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adapter, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	v, err := arr.ReadValues(cfg.Values)
 	if err != nil {
@@ -45,6 +46,8 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	opts := []arrradarr.Option{arrradarr.WithTimeout(30 * time.Second), arrradarr.WithMaxAttempts(3)}
 	if deps.HTTP != nil {
 		opts = append(opts, arrradarr.WithHTTPClient(deps.HTTP))
+	} else {
+		opts = append(opts, arrradarr.WithProxy(deps.Proxy))
 	}
 	log := slog.Default()
 	if deps.Logger != nil {

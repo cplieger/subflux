@@ -4,9 +4,14 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/subflux/internal/proxytest"
 )
 
 // clearProxyEnv unsets every proxy key for the test, so the ambient
@@ -83,5 +88,26 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 				t.Errorf("the store exists after the refusal (%v); it is refused before any boot work", statErr)
 			}
 		})
+	}
+}
+
+// pinEmptyEnvironmentProxy has net/http read the environment's proxy now,
+// with every key unset: it reads it once per process, so a client that
+// follows the environment then dials direct whatever a test sets later.
+func pinEmptyEnvironmentProxy(t *testing.T) {
+	t.Helper()
+	clearProxyEnv(t)
+	if _, err := http.ProxyFromEnvironment(httptest.NewRequest(http.MethodGet, "https://203.0.113.1/", http.NoBody)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunSendsSourceRequestsThroughTheConfiguredProxy(t *testing.T) {
+	pinEmptyEnvironmentProxy(t)
+	rig := proxytest.New(t, nil)
+	t.Setenv("HTTPS_PROXY", rig.URL)
+	boot(t, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'https://"+rig.Target+"', api_key: tv-key}\n", nil)
+	if !eventually(func() bool { return slices.Contains(rig.Proxied(), rig.Target) }) || rig.Direct() != 0 {
+		t.Errorf("proxy asked for %q and the target dialed %d times, want the Sonarr probe through the proxy only", rig.Proxied(), rig.Direct())
 	}
 }

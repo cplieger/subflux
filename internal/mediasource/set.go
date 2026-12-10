@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -83,11 +84,15 @@ type Config struct {
 type PathMapping struct{ From, To string }
 
 // Deps is what an adapter's New may copy; a nil field takes the adapter's
-// default. StateDir is the Set's alone: subflux's own state directory,
-// which a source's folder may not be or contain, so a source never makes
-// it a media root; "" checks none.
+// default. Proxy picks the proxy of each request an adapter's own client
+// sends; nil, or a nil URL, dials direct, never the environment's proxy.
+// HTTP, when set, is a client whose transport the caller owns, which
+// Proxy does not reach. StateDir is the Set's alone: subflux's own state
+// directory, which a source's folder may not be or contain, so a source
+// never makes it a media root; "" checks none.
 type Deps struct {
 	HTTP     *http.Client
+	Proxy    func(*http.Request) (*url.URL, error)
 	Logger   *slog.Logger
 	StateDir string
 }

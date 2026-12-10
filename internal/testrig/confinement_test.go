@@ -37,6 +37,7 @@ var importRules = []importRule{
 	releaseRule(modulePath),
 	dialhookRule(modulePath),
 	providertestRule(modulePath),
+	proxytestRule(modulePath),
 	execRule(modulePath),
 	sysRule(modulePath),
 	{imported: "go.etcd.io/bbolt/...", allowed: []string{"go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/..."}, everyPackage: true},
@@ -101,6 +102,11 @@ func dialhookRule(module string) importRule {
 	}
 }
 
+// proxytestRule keeps the proxy test rig out of every production build.
+func proxytestRule(module string) importRule {
+	return importRule{imported: module + "/internal/proxytest", production: true}
+}
+
 // providertestRule keeps the in-memory provider server out of every
 // production build.
 func providertestRule(module string) importRule {
@@ -111,9 +117,11 @@ func providertestRule(module string) importRule {
 // runner, which owns their deadlines and output caps and discards their
 // stderr.
 // release-patterns, which the image never ships, runs the go toolchain to
-// re-record labels.json against regenerated patterns.
+// re-record labels.json against regenerated patterns. proxytest, kept out
+// of every production build, restarts the test binary under a proxy
+// environment.
 func execRule(module string) importRule {
-	return importRule{imported: "os/exec", allowed: []string{module + "/internal/subsync/ffmpeg", module + "/cmd/release-patterns"}, production: true}
+	return importRule{imported: "os/exec", allowed: []string{module + "/internal/subsync/ffmpeg", module + "/cmd/release-patterns", module + "/internal/proxytest"}, production: true}
 }
 
 // sysRule keeps raw system calls in the one writer of files beside videos,
