@@ -65,6 +65,12 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 			t.Errorf("Line = %q", got)
 		}
 	})
+	t.Run("a stalled discovery", func(t *testing.T) {
+		err := fmt.Errorf("%w: %w", access.ErrOIDCDiscovery, fmt.Errorf("%w: %w", errors.New("discovery: fetch failed"), context.DeadlineExceeded))
+		if got := errtext.Line(accessError(err)); got != "the OIDC provider's discovery failed: timed out" {
+			t.Errorf("Line = %q", got)
+		}
+	})
 	t.Run("the error itself", func(t *testing.T) {
 		err := fmt.Errorf("%w: %q", access.ErrHTTPSRequired, marker)
 		wrapped := accessError(err)

@@ -152,6 +152,7 @@ func TestOneLineWhereverWrapped(t *testing.T) {
 	}{
 		"an untyped error":              {marker, "*errors.errorString"},
 		"an untyped join":               {errors.Join(marker, nil), "*errors.errorString"},
+		"two untyped errors":            {errors.Join(marker, errors.New("MARKER")), "*errors.errorString"},
 		"two library errors":            {errors.Join(&fs.PathError{Op: "write", Path: "/MARKER", Err: syscall.ENOSPC}, context.Canceled), "write: no space left on device; canceled"},
 		"a library's join":              {fmt.Errorf("%w: %w", marker, syscall.ENOSPC), "no space left on device"},
 		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "the connection was refused"},
