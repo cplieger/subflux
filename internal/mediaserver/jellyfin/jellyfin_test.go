@@ -41,7 +41,7 @@ func recordedServer(t *testing.T, folders string) (*fakeJellyfin, *mediaserver.S
 	t.Helper()
 	f := newFake(t)
 	f.serveEvery(loadAnswer(t, "answers/"+folders))
-	s, _ := setOver(t, inProcess(t, f), probeRoots...)
+	s := setOver(t, inProcess(t, f), probeRoots...)
 	return f, s
 }
 
@@ -95,11 +95,12 @@ func TestLabelsNameMiss(t *testing.T) {
 
 // pingServer runs the connection test over the adapter a, as the settings
 // form would through the registry.
-func pingServer(t *testing.T, a *adapter, roots ...string) (mediaserver.MappingReport, error) {
+func pingServer(t *testing.T, a *adapter, roots ...string) error {
 	t.Helper()
 	kind := mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return roots, nil }
-	return mediaserver.PingServer(t.Context(), []mediaserver.AdapterKind{kind}, mediasource.Deps{}, mediaserver.Config{ID: serverID, Type: "jellyfin"}, read, mediaserver.OSDir)
+	_, err := mediaserver.PingServer(t.Context(), []mediaserver.AdapterKind{kind}, mediasource.Deps{}, mediaserver.Config{ID: serverID, Type: "jellyfin"}, read, mediaserver.OSDir)
+	return err
 }
 
 // TestEmbyFoldersRefused: an Emby server's library list, whose ids aren't
@@ -112,8 +113,8 @@ func TestEmbyFoldersRefused(t *testing.T) {
 	f := newFake(t)
 	f.serveEvery(loadAnswer(t, "answers/emby-virtual-folders").as(foldersLine))
 	a := inProcess(t, f)
-	s, _ := setOver(t, a, probeRoots...)
-	if _, err := pingServer(t, a, probeRoots...); err == nil || err.Error() != unusable {
+	s := setOver(t, a, probeRoots...)
+	if err := pingServer(t, a, probeRoots...); err == nil || err.Error() != unusable {
 		t.Errorf("PingServer = %v, want %q", err, unusable)
 	}
 	if err := s.Ping(t.Context(), serverID); err == nil || err.Error() != unusable {
@@ -159,7 +160,7 @@ func TestFoldersVideoLibrariesOnly(t *testing.T) {
 	}
 	t.Run("ping logs no warning", func(t *testing.T) {
 		logs := captureWarnings(t)
-		s, _ := setOver(t, inProcess(t, f), append(slices.Clone(probeRoots), "/local/mixed")...)
+		s := setOver(t, inProcess(t, f), append(slices.Clone(probeRoots), "/local/mixed")...)
 		if err := s.Ping(t.Context(), serverID); err != nil {
 			t.Errorf("Ping = %v", err)
 		}
@@ -241,7 +242,7 @@ func TestErrorClasses(t *testing.T) {
 		vf.Body = "{}"
 		f := newFake(t)
 		f.serveEvery(vf)
-		s, _ := setOver(t, inProcess(t, f), probeRoots...)
+		s := setOver(t, inProcess(t, f), probeRoots...)
 		wantFailure(t, s.Refresh(t.Context(), serverID, localProbe), mediaserver.CauseUnknownAnswer, 0, true, false)
 	})
 	t.Run("short search with no match", func(t *testing.T) {

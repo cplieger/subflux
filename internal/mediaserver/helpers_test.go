@@ -42,7 +42,6 @@ type fake struct {
 	mu        sync.Mutex
 	libs      []mediaserver.Folder
 	refreshed []string
-	asked     []string
 	reads     int
 }
 
@@ -83,9 +82,6 @@ func (f *fake) Refresh(ctx context.Context, t mediaserver.Target) error {
 }
 
 func (f *fake) Labels(ctx context.Context, t mediaserver.Target) ([]mediaserver.Label, error) {
-	f.mu.Lock()
-	f.asked = append(f.asked, t.Path)
-	f.mu.Unlock()
 	if f.labels != nil {
 		return f.labels(ctx, t)
 	}
@@ -97,13 +93,6 @@ func (f *fake) calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.refreshed)
-}
-
-// labelCalls lists the server paths Labels was asked for.
-func (f *fake) labelCalls() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.asked)
 }
 
 // folderReads counts the Folders reads.
@@ -242,7 +231,7 @@ func (d errDir) ReadDir(name string) ([]fs.DirEntry, error) {
 	return mediaserver.OSDir.ReadDir(name)
 }
 
-func (d errDir) Stat(name string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat(name) }
+func (errDir) Stat(name string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat(name) }
 
 func parseYAML(t testing.TB, doc string) *yaml.Node {
 	t.Helper()

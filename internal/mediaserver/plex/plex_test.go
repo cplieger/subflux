@@ -24,8 +24,7 @@ import (
 const (
 	probeMovie = "/data/plexmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv"
 	localProbe = "/media/movies/Probe Movie (2020)/Probe Movie (2020).mkv"
-	// twoEpisodes is the file Plex holds as two episodes, keys 11 and 12.
-	twoEpisodes      = "/data/plexmedia/tv/Probe Show/Season 01/Probe Show - S01E03-E04.mkv"
+	// localTwoEpisodes is the file Plex holds as two episodes, keys 11 and 12.
 	localTwoEpisodes = "/media/tv/Probe Show/Season 01/Probe Show - S01E03-E04.mkv"
 	localEpisode     = "/media/tv/Probe Show/Season 01/Probe Show - S01E01.mkv"
 	localNoSuchMovie = "/media/movies/No Such Movie (1999)/No Such Movie (1999).mkv"

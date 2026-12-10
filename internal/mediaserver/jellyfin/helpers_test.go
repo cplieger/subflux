@@ -199,7 +199,7 @@ const serverID = "living-room"
 
 // setOver is an active server Set holding a under serverID, over
 // subflux's roots.
-func setOver(t testing.TB, a *adapter, roots ...string) (*mediaserver.Set, *status.Store) {
+func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
@@ -213,7 +213,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) (*mediaserver.Set, *stat
 	}
 	s.Activate()
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
-	return s, st
+	return s
 }
 
 func jellyfinConfig(id, url, key string) mediaserver.Config {

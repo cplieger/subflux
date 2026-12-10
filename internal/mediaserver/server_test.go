@@ -560,7 +560,8 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.asked = append(f.asked, asked)
 	fail := f.fail
-	a, ok := recording{}, false
+	var a recording
+	var ok bool
 	if q := f.lines[line]; len(q) > 0 {
 		a, ok, f.lines[line] = q[0], true, q[1:]
 	} else {

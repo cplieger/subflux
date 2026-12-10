@@ -15,7 +15,7 @@ import (
 // server or proxy wrote, and it says whether a retry may help.
 type libError struct{ transient bool }
 
-func (e *libError) Error() string {
+func (*libError) Error() string {
 	return "GET http://media.local:32400/library/sections/1/all?file=%2Fm%2Fa.mkv&X-Plex-Token=SECRET-SENTINEL: 401 SECRET-SENTINEL"
 }
 func (e *libError) IsTransient() bool { return e.transient }
