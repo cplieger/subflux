@@ -149,7 +149,7 @@ func (s *Service) restore() {
 	if err == nil {
 		return
 	}
-	slog.Error("settings: config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err))
+	slog.Error("settings: config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	s.seen = readFile(s.path)
 	s.diverged.Store(true)
 	s.signal()

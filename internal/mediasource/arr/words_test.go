@@ -20,7 +20,7 @@ func TestClassifiedTextIsTypedFactsOnly(t *testing.T) {
 		err  error
 		want string
 	}{
-		"an untyped error":           {marker, "*errors.errorString"},
+		"an untyped error":           {marker, "an unexpected error"},
 		"a status":                   {fmt.Errorf("MARKER: %w", status), "HTTP 500"},
 		"a status in a join":         {errors.Join(marker, status), "HTTP 500"},
 		"a cap":                      {&arrapi.ResponseTooLargeError{Path: "/MARKER", Limit: 1024}, "the answer is over its 1024-byte limit"},

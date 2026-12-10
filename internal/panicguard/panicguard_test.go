@@ -18,8 +18,8 @@ func TestRunKeepsTheValueOut(t *testing.T) {
 		t.Errorf("Run = %v, want the call's own error", err)
 	}
 	err := panicguard.Run(log, "it panicked", func() error { panic(errors.New("GET /?apikey=" + marker)) }, "source", "sonarr")
-	if err == nil || err.Error() != "panicked: *errors.errorString" {
-		t.Errorf("Run = %v, want the panic's type", err)
+	if !errors.Is(err, panicguard.ErrPanicked) || err.Error() != "an unexpected panic" {
+		t.Errorf("Run = %v, want ErrPanicked, without the panic's type", err)
 	}
 	if v, ok := rec.AttrValue("it panicked", "source"); !ok || v != "sonarr" {
 		t.Errorf("source = %q, %v; want the caller's attribute", v, ok)

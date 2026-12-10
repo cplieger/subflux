@@ -146,7 +146,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 		}
 		return Job{}, false, ErrJobCapacity
 	case err != nil:
-		slog.Error("status: could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err))
+		slog.Error("status: could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 
@@ -169,7 +169,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 func (s *Store) Keyed(ctx context.Context, owner int64, k JobKey) (Job, bool, error) {
 	j, ok, err := s.p.JobByKey(ctx, owner, k.Key)
 	if err != nil {
-		slog.Error("status: could not read a keyed job", "error", errtext.Line(err))
+		slog.Error("status: could not read a keyed job", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 	if !ok {

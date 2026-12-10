@@ -133,7 +133,7 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	defer cancel()
 	j, _, err := r.d.Status.Begin(ctx, status.Job{Kind: status.Backup, Owner: status.SystemOwner}, cancel)
 	if err != nil {
-		r.d.Logger.Warn("backup: cannot record the backup job; it waits for the next tick", "error", errtext.Line(err))
+		r.d.Logger.Warn("backup: cannot record the backup job; it waits for the next tick", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return
 	}
 	r.d.Status.Update(j.ID, func(j *status.Job) { j.State = status.Running })
@@ -156,7 +156,7 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 		r.d.Metrics.IncBackupFailure()
 		r.d.Status.Reconcile(status.AlertBackup, true, "the backup failed: "+errtext.Line(err))
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
-		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", errtext.Line(err))
+		r.d.Logger.Error("backup: run failed; it retries in 15 minutes", "job", string(j.ID), "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 }
 

@@ -67,7 +67,7 @@ func supervise(ctx context.Context, sv *supervision) error {
 	case <-ctx.Done():
 	case e := <-exits:
 		cause = e.err
-		slog.Error("app: a component stopped; shutting down", "component", e.name, "error", errtext.Line(e.err))
+		slog.Error("app: a component stopped; shutting down", "component", e.name, "error", errtext.Line(e.err), "error_type", errtext.Type(e.err))
 	}
 
 	deadline := time.Now().Add(sv.drainBudget)
@@ -92,7 +92,7 @@ func supervise(ctx context.Context, sv *supervision) error {
 	}
 	if len(drainErrs) > 0 {
 		err := errors.Join(drainErrs...)
-		slog.Error("app: the drain did not finish cleanly; leaving the store open", "error", errtext.Line(err))
+		slog.Error("app: the drain did not finish cleanly; leaving the store open", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return errors.Join(cause, err)
 	}
 	if sv.closeStore != nil {

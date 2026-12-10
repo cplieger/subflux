@@ -3,7 +3,6 @@ package syncsched
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -17,6 +16,9 @@ import (
 	"github.com/cplieger/subflux/internal/subsync/vad"
 	"github.com/cplieger/subflux/internal/timing"
 )
+
+// errAlignPanicked is a pass that panicked: its type goes to the log only.
+var errAlignPanicked = errtext.New("the alignment panicked")
 
 // Aligned is Align's result: the parsed candidate, the timing to deliver it
 // at and the pass's outcome.
@@ -111,7 +113,7 @@ func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err 
 		if v := recover(); v != nil {
 			a.log.LogAttrs(ctx, slog.LevelError, "syncsched: alignment panicked", append([]slog.Attr{slog.Any("instance", p.inst)}, slogx.PanicAttrs(v)...)...)
 			a.m.failures.Inc(string(stagePanic))
-			r, err = unverified(errtext.Errorf("alignment panicked: %s", errtext.Own(fmt.Sprintf("%T", v)))), nil
+			r, err = unverified(errAlignPanicked), nil
 		}
 		a.m.ran(p.origin, &r, err, time.Since(start))
 		a.logPass(p, &r, err)
@@ -124,7 +126,7 @@ func (a *Aligner) logPass(p *pass, r *result, err error) {
 	case errors.Is(err, ErrDifferentCut):
 		a.log.Info("syncsched: the subtitle is for a different cut of the video", "instance", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
 	case err == nil && r.failure != nil:
-		a.log.Warn("syncsched: sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure))
+		a.log.Warn("syncsched: sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "error_type", errtext.Type(r.failure))
 	}
 }
 

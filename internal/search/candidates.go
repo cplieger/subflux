@@ -192,7 +192,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	}
 	video, err := e.deps.Writer.OpenVideo(ctx, inst)
 	if err != nil {
-		e.log.Warn("search: video cannot be opened, searching without its hash", "instance", inst, "err", errtext.Line(err))
+		e.log.Warn("search: video cannot be opened, searching without its hash", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return r, variants, nil
 	}
 	defer func() { _ = video.Close() }()

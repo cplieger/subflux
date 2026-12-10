@@ -116,7 +116,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause))
+		e.log.Info("search: upload refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

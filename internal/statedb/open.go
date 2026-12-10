@@ -115,7 +115,7 @@ func logOpenReport(r *bolttable.OpenReport) {
 		slog.Info("statedb: store compacted")
 	}
 	if r.CompactErr != nil {
-		slog.Warn("statedb: store compaction failed", "error", errtext.Line(storeError(r.CompactErr)))
+		slog.Warn("statedb: store compaction failed", "error", errtext.Line(storeError(r.CompactErr)), "error_type", errtext.Type(storeError(r.CompactErr)))
 	}
 }
 

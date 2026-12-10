@@ -318,7 +318,7 @@ func TestOpenReportLogs(t *testing.T) {
 			if got != tc.want || rec.Len() != tc.want.info+tc.want.warn {
 				t.Errorf("logged %d records (%+v), want %+v", rec.Len(), got, tc.want)
 			}
-			if tc.r.CompactErr != nil && (!rec.AttrContains("compaction failed", "error", "fsync: input/output error") || rec.AttrContains("compaction failed", "error", "MARKER")) {
+			if tc.r.CompactErr != nil && (!rec.AttrContains("compaction failed", "error", "could not flush the file to disk: input/output error") || rec.AttrContains("compaction failed", "error", "MARKER")) {
 				t.Error("compaction WARN does not carry the error's op and errno alone")
 			}
 			if len(tc.r.Reset) > 0 {

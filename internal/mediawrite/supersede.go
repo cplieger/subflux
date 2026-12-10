@@ -60,7 +60,7 @@ func (w *Writer) confirmed(p *prepared, s Superseded) *statedb.FileRecord {
 	}
 	sum, _, err := w.hashFile(p.l.dir, rec.Name)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errTooLarge) {
-		w.log.Warn("mediawrite: hashing a superseded subtitle failed; it stays", "instance", p.d.Inst, "err", errtext.Line(err))
+		w.log.Warn("mediawrite: hashing a superseded subtitle failed; it stays", "instance", p.d.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	if err != nil || sum != s.Expect.SHA256 {
 		return nil

@@ -117,7 +117,7 @@ func (p *providerState) setDisabled(digest *[32]byte, reason string) {
 func (f *Funnel) firstCall(ctx context.Context, p *providerState, c *credState, credential string) error {
 	rec, found, err := f.db.CredentialDisable(ctx, string(p.id))
 	if err != nil {
-		slog.Error("provider credential record unreadable", "provider", p.id, "err", errtext.Line(err))
+		slog.Error("provider credential record unreadable", "provider", p.id, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return &BackoffError{Provider: p.id, Until: time.Now().Add(busyWait)}
 	}
 	if !found {
@@ -137,7 +137,7 @@ func (f *Funnel) firstCall(ctx context.Context, p *providerState, c *credState, 
 		}
 	case c.digest == p.latest:
 		if err := f.db.DeleteCredentialDisable(ctx, string(p.id)); err != nil {
-			slog.Error("provider credential record delete failed", "provider", p.id, "err", errtext.Line(err))
+			slog.Error("provider credential record delete failed", "provider", p.id, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			return nil
 		}
 		p.setDisabled(nil, "")
@@ -208,7 +208,7 @@ func (f *Funnel) writeRecord(ctx context.Context, p *providerState, credential, 
 		err = f.db.PutCredentialDisable(ctx, statedb.CredentialDisable{At: time.Now(), Provider: string(p.id), Fingerprint: fp, Reason: reason})
 	}
 	if err != nil {
-		slog.Error("provider credential record write failed", "provider", p.id, "err", errtext.Line(err))
+		slog.Error("provider credential record write failed", "provider", p.id, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return false
 	}
 	return true

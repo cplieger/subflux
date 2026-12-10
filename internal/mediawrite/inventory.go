@@ -417,7 +417,7 @@ func (l *listing) recordState(w *Writer, name string, info fs.FileInfo, rec *sta
 		return recordGone, sum, false
 	}
 	w.log.Warn("mediawrite: a managed subtitle could not be read; its record stays",
-		"instance", l.inst, "err", errtext.Line(err))
+		"instance", l.inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	return recordUnread, sum, false
 }
 
@@ -436,7 +436,7 @@ func (l *listing) expect(w *Writer, f *Found, info fs.FileInfo, sum [32]byte, ha
 		return false
 	case !errors.Is(err, errTooLarge):
 		w.log.Warn("mediawrite: a subtitle could not be read; it is listed with no expectation",
-			"instance", l.inst, "err", errtext.Line(err))
+			"instance", l.inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return true
 }

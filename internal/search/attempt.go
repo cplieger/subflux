@@ -158,7 +158,7 @@ func (e *Engine) attempt(ctx context.Context, t *trial, p *pick) (string, error)
 		o, err := e.try(ctx, t, j)
 		switch {
 		case errors.Is(err, mediawrite.ErrNameContended), errors.Is(err, mediawrite.ErrOutsideRoot):
-			e.log.Warn("search: delivery refused, pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", errtext.Line(err))
+			e.log.Warn("search: delivery refused, pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			return t.skipped(writeSkip(err)), nil
 		case err != nil:
 			return "", err
@@ -203,7 +203,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	case err != nil:
 		row.Refusal = fetchRefusal(err)
-		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err))
+		e.log.Info("search: fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}
@@ -218,7 +218,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 	row.Provenance.Facts = a.facts
 	if a.refusal != refusalNone {
 		row.Refusal = a.refusal
-		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(a.cause))
+		e.log.Info("search: attempt refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}

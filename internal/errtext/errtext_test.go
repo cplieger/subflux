@@ -97,15 +97,17 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		want string
 	}{
 		"nil":                        {nil, ""},
-		"an untyped error":           {marker, "*errors.errorString"},
-		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "*errors.errorString"},
+		"an untyped error":           {marker, "an unexpected error"},
+		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "an unexpected error"},
 		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
 		"a cancel":                   {fmt.Errorf("MARKER: %w", context.Canceled), "canceled"},
 		"a deadline":                 {fmt.Errorf("MARKER: %w", context.DeadlineExceeded), "deadline exceeded"},
-		"a path error":               {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}, "open: no such file or directory"},
-		"a path error without errno": {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: marker}, "open: *errors.errorString"},
-		"a link error":               {&os.LinkError{Op: "rename", Old: "/MARKER", New: "/MARKER2", Err: syscall.EXDEV}, "rename: invalid cross-device link"},
-		"a syscall error":            {os.NewSyscallError("fsync", syscall.EIO), "fsync: input/output error"},
+		"a path error":               {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}, "could not open the file: no such file or directory"},
+		"a path error without errno": {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: marker}, "could not open the file: an unexpected error"},
+		"a link error":               {&os.LinkError{Op: "rename", Old: "/MARKER", New: "/MARKER2", Err: syscall.EXDEV}, "could not rename the file: invalid cross-device link"},
+		"a syscall error":            {os.NewSyscallError("fsync", syscall.EIO), "could not flush the file to disk: input/output error"},
+		"an unknown path operation":  {&fs.PathError{Op: "MARKER", Path: "/srv/MARKER", Err: syscall.EIO}, "a file operation failed: input/output error"},
+		"an unknown syscall":         {os.NewSyscallError("MARKER", syscall.EIO), "a system call failed: input/output error"},
 		"a bare errno":               {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device"},
 		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
@@ -125,9 +127,9 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
 		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
-		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; *errors.errorString; open: no such file or directory"},
+		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; an unexpected error; could not open the file: no such file or directory"},
 		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
-		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "*errors.errorString"},
+		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "an unexpected error"},
 		"a wrapped sentinel":         {errtext.Wrap(fmt.Errorf("MARKER: %w", errNamed), namedWords), "the named thing failed"},
 		"a wrapped errno":            {errtext.Wrap(namedErrno{syscall.ENOSPC}, namedWords), "the named thing failed: no space left on device"},
 		"a wrapped two-%w wrap":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.EIO), namedWords), "the named thing failed: input/output error"},
@@ -156,10 +158,10 @@ func TestOneLineWhereverWrapped(t *testing.T) {
 		err  error
 		want string
 	}{
-		"an untyped error":              {marker, "*errors.errorString"},
-		"an untyped join":               {errors.Join(marker, nil), "*errors.errorString"},
-		"two untyped errors":            {errors.Join(marker, errors.New("MARKER")), "*errors.errorString"},
-		"two library errors":            {errors.Join(&fs.PathError{Op: "write", Path: "/MARKER", Err: syscall.ENOSPC}, context.Canceled), "write: no space left on device; canceled"},
+		"an untyped error":              {marker, "an unexpected error"},
+		"an untyped join":               {errors.Join(marker, nil), "an unexpected error"},
+		"two untyped errors":            {errors.Join(marker, errors.New("MARKER")), "an unexpected error"},
+		"two library errors":            {errors.Join(&fs.PathError{Op: "write", Path: "/MARKER", Err: syscall.ENOSPC}, context.Canceled), "could not write the file: no space left on device; canceled"},
 		"a library's join":              {fmt.Errorf("%w: %w", marker, syscall.ENOSPC), "no space left on device"},
 		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "the connection was refused"},
 		"own words in a join":           {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
@@ -198,7 +200,7 @@ func TestOwnSentences(t *testing.T) {
 	opened := &fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}
 	sentinel := errtext.New("the folder is not served")
 	err := errtext.Errorf("root %s: %w, then %v", "r1", opened, sentinel)
-	if got, want := errtext.Line(err), "root r1: open: no such file or directory, then the folder is not served"; got != want {
+	if got, want := errtext.Line(err), "root r1: could not open the file: no such file or directory, then the folder is not served"; got != want {
 		t.Errorf("Line(Errorf) = %q, want %q", got, want)
 	}
 	if got := err.Error(); strings.Contains(got, "MARKER") {
@@ -234,8 +236,8 @@ func TestText(t *testing.T) {
 		}
 	})
 	t.Run("an error", func(t *testing.T) {
-		if got := errtext.Of(errors.New("MARKER")).String(); got != "*errors.errorString" {
-			t.Errorf("Of = %q, want the type name", got)
+		if got := errtext.Of(errors.New("MARKER")).String(); got != "an unexpected error" {
+			t.Errorf("Of = %q, want the fallback words", got)
 		}
 		if got := errtext.Of(nil); got != (errtext.Text{}) {
 			t.Errorf("Of(nil) = %q, want the zero Text", got)

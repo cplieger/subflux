@@ -228,7 +228,7 @@ func (w *Writer) abandon(ctx context.Context, s *staged, stage string, cause err
 	if errors.Is(cause, ErrNameContended) {
 		level = slog.LevelInfo
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write is settled not landed", "instance", s.l.inst, "err", errtext.Line(cause))
+	w.log.Log(context.Background(), level, "mediawrite: a write is settled not landed", "instance", s.l.inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return cause
 }
 
@@ -239,7 +239,7 @@ func (w *Writer) leave(s *staged, cause error) error {
 	if errors.Is(cause, errSettle) {
 		level = slog.LevelError
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write is left for recovery", "instance", s.l.inst, "err", errtext.Line(cause))
+	w.log.Log(context.Background(), level, "mediawrite: a write is left for recovery", "instance", s.l.inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return errtext.Errorf("mediawrite: the write of the subtitle beside instance %d's video is left for recovery: %w", s.l.inst, cause)
 }
 
@@ -270,7 +270,7 @@ func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 	default:
 		return cause
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write failed before its intent", "instance", inst, "err", errtext.Line(cause))
+	w.log.Log(context.Background(), level, "mediawrite: a write failed before its intent", "instance", inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return cause
 }
 

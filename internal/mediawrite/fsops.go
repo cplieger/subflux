@@ -100,7 +100,7 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return errtext.Errorf("write probe: %s: %w", errtext.Own(res.Phase.String()), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", errtext.Line(err))
+		log.Warn("mediawrite: sweeping the write probe's temps failed", "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return nil
 }

@@ -337,13 +337,13 @@ var refusals = []refusal{
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, uid int, req *Request, err error) {
 	for _, f := range refusals {
 		if msg, ok := f.match(err); ok {
-			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg)
+			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "error_type", errtext.Type(err))
 			writeJSON(w, f.status, &Error{Code: f.code, Message: msg})
 			return
 		}
 	}
 	if r.Context().Err() == nil {
-		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err))
+		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	writeJSON(w, http.StatusInternalServerError, &Error{Code: "internal_error", Message: "the command failed; the server log names why"})
 }

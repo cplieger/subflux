@@ -34,8 +34,8 @@ func TestSourceErrorText(t *testing.T) {
 		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "source Ping: unauthorized"},
 		"cause alone":  {&SourceError{Cause: Expired}, "source: expired"},
 		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr: cause(0): canceled"},
-		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr Items: unreachable: *errors.errorString"},
-		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr: protocol: *errors.errorString"},
+		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr Items: unreachable: an unexpected error"},
+		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr: protocol: an unexpected error"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
