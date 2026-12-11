@@ -190,7 +190,7 @@ subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the sub
 
 Each variable is also read in lowercase, `https_proxy`, `http_proxy` and `no_proxy`, and the lowercase form wins when both are set.
 
-A proxy is an `http://` or `https://` URL with a host, an optional port and no path, query or fragment. A SOCKS proxy, `socks5://` or `socks5h://`, is not supported. A value that breaks one of these rules stops subflux at start with an error naming the variable and the rule, such as `could not use the outbound proxy settings: environment variable HTTPS_PROXY: unsupported_scheme`, and never the value.
+A proxy is an `http://`, `https://` or `socks5://` URL with a host, an optional port and no path, query or fragment. Through a `socks5://` proxy, subflux still looks up the address of a subtitle site, SkyHook, TMDB or a poster image itself and refuses one on your LAN before the proxy sees it. `socks5h://`, which has the proxy look up the name, is refused, because that check could not run. A SOCKS login's user name and password are at most 255 bytes each. A value that breaks one of these rules stops subflux at start with an error naming the variable and the rule, such as `could not use the outbound proxy settings: environment variable HTTPS_PROXY: scheme_refused`, and never the value.
 
 For a proxy that asks for a login, put it in the URL, such as `http://user:password@proxy.lan:3128`. The URL is then a secret, so subflux never writes it to the log, an alert or an error. At start it logs only which of the variables are set.
 

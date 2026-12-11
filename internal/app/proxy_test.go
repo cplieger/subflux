@@ -46,6 +46,16 @@ func TestBootLogsTheSetProxyKeysAndNoValue(t *testing.T) {
 	}
 }
 
+func TestBootTakesASOCKS5Proxy(t *testing.T) {
+	clearProxyEnv(t)
+	t.Setenv("HTTPS_PROXY", "socks5://owner:PROXYSECRET@proxy.example:1080")
+	var logs syncBuffer
+	boot(t, "", func(c *Config) { c.LogOutput = &logs })
+	if out := logs.String(); !strings.Contains(out, `"set":"HTTPS_PROXY"`) {
+		t.Errorf("logs %q, want the outbound proxy line naming HTTPS_PROXY", out)
+	}
+}
+
 func TestBootLogsNoProxyKeySet(t *testing.T) {
 	clearProxyEnv(t)
 	var logs syncBuffer
@@ -62,6 +72,8 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 		{name: "no_scheme", value: "owner:PROXYSECRET@proxy.example:3128", reason: "no_scheme"},
 		{name: "path", value: "http://owner:PROXYSECRET@proxy.example:3128/PROXYPATH", reason: "has_path"},
 		{name: "ftp", value: "ftp://owner:PROXYSECRET@proxy.example:21", reason: "unsupported_scheme"},
+		{name: "socks5h", value: "socks5h://owner:PROXYSECRET@proxy.example:1080", reason: "scheme_refused"},
+		{name: "socks5_long_login", value: "socks5://" + strings.Repeat("o", 256) + ":PROXYSECRET@proxy.example:1080", reason: "invalid_url"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
