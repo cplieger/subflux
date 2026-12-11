@@ -213,9 +213,6 @@ func (a *adapter) torrentList(ctx context.Context, lookup map[string]any, key st
 // subtitles reads every torrent's list. A refused account or a rate limit
 // ends the search, since every later list would answer the same; any other
 // failed list is returned, after the others are read, beside what they gave.
-// A film's candidates carry its torrent's film; an episode's carry none,
-// since what a series torrent's imdb object names is unrecorded and a wrong
-// title would contradict the identifying TVDB match.
 func (a *adapter) subtitles(ctx context.Context, ts []torrent, q *provider.Query) ([]provider.Candidate, error) {
 	var (
 		mu    sync.Mutex
@@ -228,12 +225,7 @@ func (a *adapter) subtitles(ctx context.Context, ts []torrent, q *provider.Query
 	for _, t := range ts {
 		g.Go(func() error {
 			var got []provider.Candidate
-			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, t.ID, q.Langs, q.Titles); return err })
-			if q.Kind == media.Movie {
-				for i := range got {
-					got[i].Title, got[i].Year = t.IMDb.title(q.Titles), t.IMDb.Year
-				}
-			}
+			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, t, q); return err })
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -272,25 +264,33 @@ type subtitle struct {
 // list is one torrent's subtitles in an asked language, commentary, extras,
 // lyrics and files of another kind left out. A file whose title is empty
 // takes its file name's stem as its release, since the recorded lists name
-// each file after its release (551609's title plus ".ass").
-func (a *adapter) list(ctx context.Context, pace *rate.Limiter, torrent int, want []language.Tag, titles []string) ([]provider.Candidate, error) {
-	subs, err := a.lists.GetOrFetch(ctx, strconv.Itoa(torrent), func(ctx context.Context) ([]subtitle, error) {
+// each file after its release (551609's title plus ".ass"). A film's
+// candidates carry its torrent's film; an episode's carry none, since what a
+// series torrent's imdb object names is unrecorded and a wrong title would
+// contradict the identifying TVDB match.
+func (a *adapter) list(ctx context.Context, pace *rate.Limiter, t torrent, q *provider.Query) ([]provider.Candidate, error) {
+	subs, err := a.lists.GetOrFetch(ctx, strconv.Itoa(t.ID), func(ctx context.Context) ([]subtitle, error) {
 		if err := pace.Wait(ctx); err != nil {
 			return nil, err
 		}
 		var r struct {
 			Data []subtitle `json:"data"`
 		}
-		err := a.post(ctx, "/subtitles", map[string]any{keyUsername: a.user, keyPasskey: a.passkey, "torrent_id": torrent}, &r)
+		err := a.post(ctx, "/subtitles", map[string]any{keyUsername: a.user, keyPasskey: a.passkey, "torrent_id": t.ID}, &r)
 		return r.Data, err
 	})
 	if err != nil {
 		return nil, err
 	}
+	var title string
+	var year int
+	if q.Kind == media.Movie {
+		title, year = t.IMDb.title(q.Titles), t.IMDb.Year
+	}
 	var out []provider.Candidate
 	for _, s := range subs {
 		tag, ok := languages.Tag(s.Language)
-		if !ok || !slices.Contains(want, tag) || !keep(s) {
+		if !ok || !slices.Contains(q.Langs, tag) || !keep(s) {
 			continue
 		}
 		release := s.Title
@@ -301,7 +301,9 @@ func (a *adapter) list(ctx context.Context, pace *rate.Limiter, torrent int, wan
 			Ref:       provider.NewRef(strconv.Itoa(int(s.ID))),
 			Lang:      tag,
 			Release:   release,
-			Flags:     provider.Flags(language.Flags{}, titles, s.Title, s.Filename),
+			Title:     title,
+			Year:      year,
+			Flags:     provider.Flags(language.Flags{}, q.Titles, s.Title, s.Filename),
 			MatchedBy: rank.ID,
 		})
 	}

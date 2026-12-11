@@ -280,7 +280,7 @@ func undisambiguated(t string) []string {
 	out := []string{t}
 	for {
 		m := trailingGroup.FindStringIndex(t)
-		if m == nil || m[0] == 0 {
+		if len(m) == 0 || m[0] == 0 {
 			return out
 		}
 		t = t[:m[0]]
