@@ -176,7 +176,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 			return nil, a.refuse(errtext.New("an item's air date is not YYYY-MM-DD"))
 		}
 		it.Title = line(it.Title, maxTitleBytes)
-		it.SceneName = line(it.SceneName, maxTitleBytes)
+		it.ReleaseName = line(it.ReleaseName, maxTitleBytes)
 		it.AudioLangs = a.langs(it.AudioLangs)
 		// Read before the cut: an excluded tag past maxItemTags still excludes.
 		it.Excluded = slices.ContainsFunc(it.Tags, func(t TagRef) bool {

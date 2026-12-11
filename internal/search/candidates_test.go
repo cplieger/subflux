@@ -353,13 +353,13 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 		External: media.ExternalIDs{TMDB: 194}, Year: 2001,
 		Scheme: media.TMDB,
 	}
-	amelieFilm := mediasource.Item{Native: "m1", Title: "Amélie", VideoPath: filepath.Join("Amelie (2001)", "Amelie.2001.1080p.BluRay.x264-GRP.mkv"), SceneName: "Amelie.2001.1080p.BluRay.x264-GRP"}
+	amelieFilm := mediasource.Item{Native: "m1", Title: "Amélie", VideoPath: filepath.Join("Amelie (2001)", "Amelie.2001.1080p.BluRay.x264-GRP.mkv"), ReleaseName: "Amelie.2001.1080p.BluRay.x264-GRP"}
 	scream := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "646385", Kind: media.Movie}, Title: "Scream",
 		External: media.ExternalIDs{TMDB: 646385}, Year: 2022,
 		Scheme: media.TMDB,
 	}
-	screamFilm := mediasource.Item{Native: "m2", Title: "Scream", VideoPath: filepath.Join("Scream (2022)", "Scream.2022.1080p.WEB-DL.x264-GRP.mkv"), SceneName: "Scream.2022.1080p.WEB-DL.x264-GRP"}
+	screamFilm := mediasource.Item{Native: "m2", Title: "Scream", VideoPath: filepath.Join("Scream (2022)", "Scream.2022.1080p.WEB-DL.x264-GRP.mkv"), ReleaseName: "Scream.2022.1080p.WEB-DL.x264-GRP"}
 	series := func(id, title string) mediasource.Root {
 		return mediasource.Root{
 			Native: mediasource.NativeRef{ID: mediasource.NativeID(id), Kind: media.Episode}, Title: title,
@@ -440,6 +440,6 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 
 // withScene is it with its video named scene.
 func withScene(it mediasource.Item, scene string) mediasource.Item {
-	it.SceneName, it.VideoPath = scene, filepath.Join(filepath.Dir(it.VideoPath), scene+".mkv")
+	it.ReleaseName, it.VideoPath = scene, filepath.Join(filepath.Dir(it.VideoPath), scene+".mkv")
 	return it
 }

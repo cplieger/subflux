@@ -126,10 +126,13 @@ type Item struct {
 	// Title is the app's text, kept for display even when TitleUnknown.
 	Title string
 	// AirDate is YYYY-MM-DD as the source lists it; "" while unaired.
-	AirDate              string
-	VideoPath, SceneName string
-	OriginalLang         language.Tag
-	External             media.ExternalIDs
+	AirDate   string
+	VideoPath string
+	// ReleaseName is the release name the file was imported under, "" when
+	// the source has none.
+	ReleaseName  string
+	OriginalLang language.Tag
+	External     media.ExternalIDs
 	// Numbering is the key's, in Root.Scheme's key order; the Set sets it,
 	// overwriting any adapter's value.
 	Numbering media.Numbering

@@ -208,7 +208,7 @@ func observe(t *testing.T, s *statedb.Store, root string, videos []string) []sta
 	items := make([]mediasource.Item, len(videos))
 	for i, v := range videos {
 		items[i] = mediasource.Item{
-			Native: mediasource.NativeID("e" + strconv.Itoa(i+1)), Title: v, VideoPath: filepath.Join(root, v), SceneName: filepath.Base(v),
+			Native: mediasource.NativeID("e" + strconv.Itoa(i+1)), Title: v, VideoPath: filepath.Join(root, v), ReleaseName: filepath.Base(v),
 			Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: i + 1},
 		}
 	}

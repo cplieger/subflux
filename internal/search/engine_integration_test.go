@@ -122,7 +122,7 @@ func siteEntry() provider.Entry {
 func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		listed, unlisted := episode(1), episode(2)
-		s := &site{subs: map[string][]siteSub{"S01E01": {{ID: "sub-1", Release: listed.SceneName}}}}
+		s := &site{subs: map[string][]siteSub{"S01E01": {{ID: "sub-1", Release: listed.ReleaseName}}}}
 		ctx := providertest.Serve(t, t.Context(), s, siteHost)
 		entry := siteEntry()
 		r.entries = append(r.entries, entry)
@@ -151,8 +151,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if rec.Ordinal != 0 || rec.Locked || p.Manual {
 			t.Errorf("record %+v, want an automatic delivery: no ordinal, unlocked", rec)
 		}
-		if p.Provider != string(entry.ID) || p.Release != listed.SceneName || p.MatchedBy != rank.ID || p.Fit != rank.SameRelease {
-			t.Errorf("provenance %+v, want the site's %s matched by id at same_release", p, listed.SceneName)
+		if p.Provider != string(entry.ID) || p.Release != listed.ReleaseName || p.MatchedBy != rank.ID || p.Fit != rank.SameRelease {
+			t.Errorf("provenance %+v, want the site's %s matched by id at same_release", p, listed.ReleaseName)
 		}
 		if p.Facts.Source != rank.Same || p.Facts.Group != rank.Same {
 			t.Errorf("facts %+v, want the source and the group the video's", p.Facts)

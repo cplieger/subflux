@@ -91,7 +91,7 @@ func (r *rig) seedSeries(s *series, aired int) statedb.InstanceID {
 		name := fmt.Sprintf("%s.S%02dE%02d.1080p.WEB-DL.DDP5.1.H.264-FLUX", s.name, s.season, own)
 		items = append(items, mediasource.Item{
 			Native: mediasource.NativeID(fmt.Sprintf("e%02d", i+1)), Title: title,
-			VideoPath: filepath.Join(s.name, name+".mkv"), SceneName: name,
+			VideoPath: filepath.Join(s.name, name+".mkv"), ReleaseName: name,
 			Numbering:       media.Numbering{Scheme: media.TVDB, Season: s.season, Episode: i + 1},
 			SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: s.season, Episode: own},
 		})

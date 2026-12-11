@@ -17,7 +17,7 @@ import (
 func TestIdentityReadsIDCovers(t *testing.T) {
 	anime := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Episode}, Title: "Anime", External: media.ExternalIDs{TVDB: 267440}, Scheme: media.TVDB}
 	item := mediasource.Item{
-		Native: "s3e17", VideoPath: "Anime/Anime.S03E17.1080p.WEB-DL.x264-GRP.mkv", SceneName: "Anime.S03E17.1080p.WEB-DL.x264-GRP",
+		Native: "s3e17", VideoPath: "Anime/Anime.S03E17.1080p.WEB-DL.x264-GRP.mkv", ReleaseName: "Anime.S03E17.1080p.WEB-DL.x264-GRP",
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 3, Episode: 17},
 	}
 	name := "[Group] Anime S2 - 05 [1080p]"
@@ -179,7 +179,7 @@ func TestConflictNeverAutomatic(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, movieCand("en", func(m *provider.Candidate) { m.Release = c.sub }))
 				item := movie()
-				item.SceneName = c.video
+				item.ReleaseName = c.video
 				got := pickOf(t, r.pick(r.seed(film, nil, item)[0], statedb.Scan), "en", language.Standard)
 				if len(got.Ranked) != 0 || got.Skip != c.skip {
 					t.Errorf("only a conflict: ranked %v, skip %d; want none, skip %d", releases(got), got.Skip, c.skip)

@@ -55,8 +55,8 @@ func TestItemsOneRootPerMovie(t *testing.T) {
 		if it.Native != m.root.Native.ID || it.External != want || !slices.Equal(it.Tags, []mediasource.TagRef{"5"}) {
 			t.Errorf("Scrapper item = %+v, want the movie id, its ids and tag 5", it)
 		}
-		if it.VideoPath != "/media/movies/Scrapper (2023) {imdb-tt8649252}/Scrapper (2023) {imdb-tt8649252} - [Bluray-1080p][EAC3 5.1][x264]-SbR.mkv" || it.SceneName != "Scrapper.2023.1080p.BluRay.DD+5.1.x264-SbR" {
-			t.Errorf("Scrapper file = %q %q, want the recorded path and scene name", it.VideoPath, it.SceneName)
+		if it.VideoPath != "/media/movies/Scrapper (2023) {imdb-tt8649252}/Scrapper (2023) {imdb-tt8649252} - [Bluray-1080p][EAC3 5.1][x264]-SbR.mkv" || it.ReleaseName != "Scrapper.2023.1080p.BluRay.DD+5.1.x264-SbR" {
+			t.Errorf("Scrapper file = %q %q, want the recorded path and scene name", it.VideoPath, it.ReleaseName)
 		}
 		if ff := got[fastForever].items[0]; ff.VideoPath != "" || ff.AudioLangs != nil {
 			t.Errorf("fileless Fast Forever item = %+v, want no video", ff)

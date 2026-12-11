@@ -132,10 +132,10 @@ type observation struct {
 	holdable map[media.Key]holdRow
 	// followed is what plan carried for each reported item.
 	followed map[itemRef]followed
-	// scene is the scene name of the first item reported at each path.
-	scene map[string]string
-	src   media.SourceID
-	pass  uint64
+	// releaseName is the release name of the first item reported at each path.
+	releaseName map[string]string
+	src         media.SourceID
+	pass        uint64
 	// scope is src's current scope, which every row this write stores
 	// carries.
 	scope uint64
@@ -149,7 +149,7 @@ func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64
 	return &observation{
 		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
 		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, leaving: map[InstanceID][]itemRef{}, attached: map[InstanceID]struct{}{},
-		touched: map[media.Key]struct{}{}, scene: map[string]string{}, holdable: map[media.Key]holdRow{},
+		touched: map[media.Key]struct{}{}, releaseName: map[string]string{}, holdable: map[media.Key]holdRow{},
 		followed: map[itemRef]followed{},
 	}, nil
 }
@@ -180,8 +180,8 @@ func (o *observation) observe(root *mediasource.Root, items []mediasource.Item) 
 func (o *observation) storeItems(rr rootRef, keyOf keyFunc, items []mediasource.Item, conflict, stamp bool) error {
 	for i := range items {
 		if p := items[i].VideoPath; p != "" {
-			if _, ok := o.scene[p]; !ok {
-				o.scene[p] = items[i].SceneName
+			if _, ok := o.releaseName[p]; !ok {
+				o.releaseName[p] = items[i].ReleaseName
 			}
 		}
 	}
@@ -681,7 +681,7 @@ func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k me
 
 // takeFile puts k on instance id at f for this source.
 func (o *observation) takeFile(id InstanceID, inst *instanceRow, k media.Key, f file) error {
-	inst.Owner, inst.ReleaseName, inst.Variant = o.src, o.scene[f.path], f.variant
+	inst.Owner, inst.ReleaseName, inst.Variant = o.src, o.releaseName[f.path], f.variant
 	if !slices.ContainsFunc(inst.Items, func(x rowKey) bool { return x.k == k }) {
 		inst.Items = append(inst.Items, rowKey{k: k})
 	}

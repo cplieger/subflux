@@ -132,7 +132,7 @@ func (h *harness) movieOf(r *sourcetest.LibRoot) map[string]any {
 				path = strings.TrimPrefix(path, "/")
 			}
 			f := clone(h.movie["movieFile"].(map[string]any))
-			f["id"], f["movieId"], f["path"], f["sceneName"] = id, id, path, it.SceneName
+			f["id"], f["movieId"], f["path"], f["sceneName"] = id, id, path, it.ReleaseName
 			m["movieFile"], m["hasFile"] = f, true
 		}
 	}

@@ -24,7 +24,7 @@ func numbered(it mediasource.Item, ep int) mediasource.Item {
 }
 
 func at(it mediasource.Item, path string) mediasource.Item {
-	it.VideoPath, it.SceneName = path, filepath.Base(path)
+	it.VideoPath, it.ReleaseName = path, filepath.Base(path)
 	return it
 }
 

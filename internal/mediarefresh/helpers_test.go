@@ -437,7 +437,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 		for _, n := range sh.episodes {
 			v := path(sh, n)
 			items = append(items, mediasource.Item{
-				Native: mediasource.NativeID(fmt.Sprintf("e%d-%d", sh.tvdb, n)), Title: "Episode", VideoPath: v, SceneName: filepath.Base(v),
+				Native: mediasource.NativeID(fmt.Sprintf("e%d-%d", sh.tvdb, n)), Title: "Episode", VideoPath: v, ReleaseName: filepath.Base(v),
 				Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: n},
 			})
 		}

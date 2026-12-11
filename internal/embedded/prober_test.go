@@ -64,7 +64,7 @@ func newRig(t *testing.T) *rig {
 		Scheme:   media.TVDB,
 	}
 	item := mediasource.Item{
-		Native: "e1", Title: "Episode", VideoPath: path, SceneName: filepath.Base(path),
+		Native: "e1", Title: "Episode", VideoPath: path, ReleaseName: filepath.Base(path),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
 	if err := s.ObserveItems(ctx, "sonarr", pass, root, []mediasource.Item{item}); err != nil {

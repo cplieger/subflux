@@ -60,7 +60,7 @@ func episode(native string, season, ep int, path string) mediasource.Item {
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: season, Episode: ep},
 	}
 	if path != "" {
-		it.SceneName = filepath.Base(path)
+		it.ReleaseName = filepath.Base(path)
 	}
 	return it
 }

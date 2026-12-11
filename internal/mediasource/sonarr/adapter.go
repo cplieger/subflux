@@ -248,7 +248,7 @@ func items(r *mediasource.Root, s *arrsonarr.Series, eps []arrsonarr.Episode) []
 			it.Variant = arr.Native(e.FileID)
 		}
 		if e.File != nil {
-			it.VideoPath, it.SceneName = e.File.Path, e.File.SceneName
+			it.VideoPath, it.ReleaseName = e.File.Path, e.File.SceneName
 			it.AudioLangs = arr.AudioLangs(e.File.MediaInfo)
 		}
 		out[i] = it
