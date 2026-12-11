@@ -756,3 +756,44 @@ func TestManualPlacedSingleMember(t *testing.T) {
 		})
 	}
 }
+
+// TestOtherSchemeCoversMember pins U6 on a one-member archive: an anime
+// site's TVDB placement of "S02E05" on an episode numbered by TMDB, with no
+// mapping between the two, is never written automatically, but is offered
+// unconfirmed and its member taken on a manual download.
+func TestOtherSchemeCoversMember(t *testing.T) {
+	root := show
+	root.External.TMDB, root.Scheme = 1399, media.TMDB
+	at := media.Numbering{Scheme: media.TMDB, Season: 2, Episode: 5}
+	item := episode(5)
+	item.Numbering, item.SeriesNumbering = at, at
+	c := packCand("[Grp] Show S02E05 [1080p]")
+	c.Title, c.Covers = "Show", []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 5}}
+	payload := zipOf(t, "[Grp] Show S02E05 [1080p].ass")
+	t.Run("automatic", func(t *testing.T) {
+		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, payload)
+			inst := r.seed(root, textTrack, item)[0]
+			r.script(alignedAs(t, timing.Verified))
+			r.mustRun(inst, statedb.Scan)
+			if subs := r.subtitles(inst); len(subs) != 0 {
+				t.Errorf("subtitles %q, want none written", subs)
+			}
+		})
+	})
+	t.Run("manual", func(t *testing.T) {
+		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, payload)
+			inst := r.seed(root, textTrack, item)[0]
+			e := r.engine()
+			got := r.candidates(e, inst, "en")
+			if len(got.Candidates) != 1 || got.Candidates[0].Automatic || got.Candidates[0].WhyNot != search.IdentityUnconfirmed {
+				t.Fatalf("candidates %+v, want it offered unconfirmed", got.Candidates)
+			}
+			r.script(alignedAs(t, timing.Verified))
+			if j := r.downloaded(e, handleOf(t, got), language.Standard); j.Outcome != status.Succeeded {
+				t.Fatalf("job %+v, want Succeeded", j)
+			}
+		})
+	})
+}

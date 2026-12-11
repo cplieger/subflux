@@ -80,3 +80,25 @@ func TestKeyed(t *testing.T) {
 		})
 	}
 }
+
+// TestLandsMarker: a marker claim lands only through its TVDB place, never
+// by the episode number its marker carries, so "S02E05" is not AniDB episode
+// 5 placed on S01E05, while a bare "05" is.
+func TestLandsMarker(t *testing.T) {
+	x := index(t, mapread.Anime{
+		AniDBID: 1, Type: "TV", TVDBID: 10, Last: mapread.Last{Regular: 12},
+		Episodes: []mapread.Run{{Kind: mapread.Regular, Start: 1, End: 12, TVDB: targets(mapread.Target{Season: 1, Episode: 1})}},
+	})
+	q := &provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 10}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 5}}
+	ls := animemap.Landings(x, q)
+	if len(ls) != 1 || ls[0].Number != 5 {
+		t.Fatalf("landings %+v; want AniDB episode 5", ls)
+	}
+	claims := animemap.ReadEntry([]string{"[Grp] Show S02E05.mkv", "[Grp] Show S01E05.mkv"}, true)
+	claims = append(claims, animemap.ReadEntry([]string{"[Grp] Show - 05.mkv"}, true)...)
+	for i, want := range []bool{false, true, true} {
+		if got := claims[i].Lands(x, q, &ls[0]); got != want {
+			t.Errorf("claim %+v lands %v; want %v", claims[i], got, want)
+		}
+	}
+}

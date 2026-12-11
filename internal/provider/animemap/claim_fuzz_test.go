@@ -28,6 +28,10 @@ func FuzzReadClaim_bounded(f *testing.F) {
 		c := animemap.ReadEntry([]string{name}, bare)[0]
 		base := name[strings.LastIndexAny(name, `/\`)+1:]
 		switch c.Step {
+		case animemap.ByMarker:
+			if (c.Markers == nil) == (c.Episodes == nil) {
+				t.Fatalf("%q: marker claim %+v carries both or neither of markers and seasonless numbers", name, c)
+			}
 		case animemap.ByLabel:
 			if c.Episodes != nil || c.Markers != nil {
 				t.Fatalf("%q: label claim %+v carries numbers", name, c)

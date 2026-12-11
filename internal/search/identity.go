@@ -54,7 +54,8 @@ type subject struct {
 // title-matched movie needing both years, then for an episode the episodes
 // it claims: its Covers when they place it (readsCovers), whatever its name
 // says, else its release name read by 8.11's steps over both numberings and
-// the titles. A candidate its adapter marks Unconfirmed, or matched by an id
+// the titles. Covers in none of the items' schemes place nothing, so they
+// leave c unconfirmed: no mapping between schemes is known. A candidate its adapter marks Unconfirmed, or matched by an id
 // other than the root's identifying one with no matching title (a secondary
 // id is the source's unchecked claim), is unconfirmed whatever its name.
 // byNumber reports a name only its numbers place on the item, on a series
@@ -81,6 +82,9 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 	}
 	var fits, covered int
 	if readsCovers(c) {
+		if !s.sharesScheme(c.Covers) {
+			return identityUnconfirmed, false
+		}
 		covered = coveredBy(s, c.Covers)
 		fits = covered
 	} else if !otherSeason(s, c.Release) {
@@ -166,6 +170,13 @@ func otherSeason(s *subject, name string) bool {
 	}
 	season, ok := epmarker.Season(name)
 	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+}
+
+// sharesScheme reports whether a claim is in the scheme of one of s's items.
+func (s *subject) sharesScheme(claims []media.Numbering) bool {
+	return slices.ContainsFunc(claims, func(m media.Numbering) bool {
+		return slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Scheme == m.Scheme })
+	})
 }
 
 // coveredBy is how many of s's items claims hold, place by place.

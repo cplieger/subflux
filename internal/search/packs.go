@@ -178,7 +178,8 @@ var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
 // single decides an episode's one-member archive as a single name (8.3):
 // c named as its member passes identify as a bare file would (OK on an
 // automatic trial, not contradicted on a manual one), its Covers or name
-// place it on the trial's item, and the member's flags serve the pair and
+// place it on the trial's item (Covers in another scheme only on a manual
+// trial, identify leaving them unconfirmed), and the member's flags serve the pair and
 // its name no other language. The
 // count rule, which reads packs of two or more members, never applies: a
 // one-episode ZIP would fail it.
@@ -193,7 +194,7 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		return noMember
 	}
 	if readsCovers(c) {
-		if !holds(c.Covers, s.numbers[t.item]) {
+		if s.sharesScheme(c.Covers) && !holds(c.Covers, s.numbers[t.item]) {
 			return noMember
 		}
 		return episodematch.Choice{Member: 0}

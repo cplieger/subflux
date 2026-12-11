@@ -27,10 +27,13 @@ const (
 // against.
 type Claim struct {
 	Kind mapread.Kind
-	// Markers are a ByMarker claim's seasons and episodes, nil for a bare
-	// leading number, which states no season.
+	// Markers are a ByMarker claim's seasons and episodes, in TVDB's
+	// numbering as anime releases write them; nil for a bare leading number,
+	// which states no season.
 	Markers []epmarker.Marker
-	// Episodes are the claimed numbers of Kind, ascending.
+	// Episodes are the claimed numbers of Kind no season states, ascending:
+	// a bare or one-number form's. A marker claim has none, since its
+	// numbers count only in its season's scheme.
 	Episodes []int
 	Step     Step
 }
@@ -59,14 +62,15 @@ func readClaim(base string, n *episodematch.Name) Claim {
 	}
 	if len(n.Claims) > 0 {
 		c := Claim{Step: ByMarker, Kind: kind}
+		if !n.Bare {
+			c.Markers = n.Claims
+			return c
+		}
 		for _, m := range n.Claims {
 			c.Episodes = append(c.Episodes, m.Episode)
 		}
 		slices.Sort(c.Episodes)
 		c.Episodes = slices.Compact(c.Episodes)
-		if !n.Bare {
-			c.Markers = n.Claims
-		}
 		return c
 	}
 	if epmarker.Present(base) {
