@@ -48,8 +48,6 @@ const (
 	no  = "false"
 )
 
-// sessionLimitHelp is how a saved session timeout reaches the sessions
-// already signed in.
 const sessionLimitHelp = "Lowering it shortens every signed-in session to it and signs out at once those already past it; raising it applies only to sign-ins after the save."
 
 // Schema is the auth section's form.

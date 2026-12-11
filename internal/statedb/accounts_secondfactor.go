@@ -240,7 +240,7 @@ func (a *AccountStore) SessionPolicy(ctx context.Context) (account.SessionPolicy
 	return viewFound(ctx, a, authReader.sessionPolicy)
 }
 
-// SetSessionPolicy stores p.
+// SetSessionPolicy writes p in its own batched write; a zero p still reads back set.
 func (a *AccountStore) SetSessionPolicy(ctx context.Context, p account.SessionPolicy) error {
 	return a.single(ctx, "set session policy", func(x *accountTx) error { return x.SetSessionPolicy(ctx, p) })
 }

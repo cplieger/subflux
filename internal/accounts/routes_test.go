@@ -66,14 +66,14 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 func TestDescriptorsMatchRoutes(t *testing.T) {
 	s, _ := memService(t, newEnv())
 	type shape struct {
-		name, method, path, class, scope, kind, codes, types string
-		fullSignIn, passive, array                           bool
+		name, method, path, class, scope, kind, doc, codes, types string
+		fullSignIn, passive, array                                bool
 	}
 	of := func(ds []accesshttp.Descriptor) []shape {
 		out := make([]shape, len(ds))
 		for i, d := range ds {
 			out[i] = shape{
-				d.Name, d.Method, d.Path, string(d.Class), d.Scope, string(d.Kind), fmt.Sprint(d.Codes), fmt.Sprint(d.Request, d.Query, d.Response),
+				d.Name, d.Method, d.Path, string(d.Class), d.Scope, string(d.Kind), d.Doc, fmt.Sprint(d.Codes), fmt.Sprint(d.Request, d.Query, d.Response),
 				d.FullSignIn, d.Passive, d.Array,
 			}
 		}
