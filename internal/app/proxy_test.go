@@ -61,7 +61,7 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 	}{
 		{name: "no_scheme", value: "owner:PROXYSECRET@proxy.example:3128", reason: "no_scheme"},
 		{name: "path", value: "http://owner:PROXYSECRET@proxy.example:3128/PROXYPATH", reason: "has_path"},
-		{name: "socks5h", value: "socks5h://owner:PROXYSECRET@proxy.example:1080", reason: "bad_scheme"},
+		{name: "ftp", value: "ftp://owner:PROXYSECRET@proxy.example:21", reason: "unsupported_scheme"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
