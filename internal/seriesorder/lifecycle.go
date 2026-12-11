@@ -90,10 +90,14 @@ func (s *Service) with(id rootID, f func(*rootState)) {
 	f(st)
 }
 
-// dueFetch is the fetch rule: a last successful fetch freshFor old, or a
-// list no kept reading agrees with that the list fact does not hold (no
-// reading kept included).
+// dueFetch is the fetch rule: a root in another order than the key order
+// while the credential is not proven, a last successful fetch freshFor old,
+// or a list no kept reading agrees with that the list fact does not hold
+// (no reading kept included).
 func (s *Service) dueFetch(id rootID, l *listing, kept []mediasource.SeriesEvidence, now time.Time) bool {
+	if !l.q.Order.KeyOrder && !s.isProven() {
+		return true
+	}
 	var fact *listFact
 	s.with(id, func(st *rootState) { fact = st.fact })
 	var last time.Time

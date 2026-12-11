@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -26,20 +27,43 @@ import (
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
-// tokenCatalogue is TMDB's catalogue as its token decides: goodToken places
-// each episode at its own place, any other token is refused.
-type tokenCatalogue struct{ token string }
+// tokenReader is TMDB as its token decides: goodToken lists two episodes of
+// season 1 for any series, in its own order and in the DVD group, both
+// placing each episode at its own place; any other token is refused.
+type tokenReader struct{ token string }
 
 const goodToken = "good-token"
 
-func (tokenCatalogue) Scheme() media.Scheme { return media.TMDB }
+func (tokenReader) Scheme() media.Scheme { return media.TMDB }
+func (tokenReader) Name() string         { return "TMDB" }
+func (tokenReader) Credentialed() bool   { return true }
 
-func (c tokenCatalogue) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
-	if c.token != goodToken {
-		return nil, nil, fmt.Errorf("%w: TMDB: %w", mediasource.ErrOrderUnavailable, mediasource.ErrCatalogueRefused)
+func (r tokenReader) Read(ctx context.Context, id uint64) (seriesorder.Reading, error) {
+	eps, _, err := r.Titles(ctx, id, "eng")
+	if err != nil {
+		return seriesorder.Reading{}, err
 	}
-	return sourcetest.OwnPlaces{Of: media.TMDB}.Join(ctx, q)
+	key := make([]mediasource.CatalogueEpisode, len(eps))
+	placed := make([]seriesorder.OrderEpisode, len(eps))
+	for i, e := range eps {
+		key[i] = e.CatalogueEpisode
+		placed[i] = seriesorder.OrderEpisode{ID: e.ID, Season: e.Season, Episode: e.Episode}
+	}
+	return seriesorder.Reading{Episodes: eps, Orders: []mediasource.CatalogueOrder{seriesorder.PlaceOrder(dvdGroup, "DVD", key, placed)}}, nil
 }
+
+func (r tokenReader) Titles(_ context.Context, id uint64, _ string) ([]seriesorder.Titled, bool, error) {
+	if r.token != goodToken {
+		return nil, false, fmt.Errorf("TMDB: %w", mediasource.ErrCatalogueRefused)
+	}
+	var eps []seriesorder.Titled
+	for e := 1; e <= 2; e++ {
+		eps = append(eps, seriesorder.Titled{Title: fmt.Sprint("Episode ", e), ID: id*10 + uint64(e), Season: 1, Episode: e})
+	}
+	return eps, true, nil
+}
+
+const dvdGroup = "5acf93ef"
 
 var (
 	dvdRoot   = mediasource.NativeRef{ID: "dvd", Kind: media.Episode}
@@ -79,7 +103,7 @@ type tokenRig struct {
 func newTokenRig(t *testing.T) *tokenRig {
 	t.Helper()
 	lib := &sourcetest.Library{}
-	lib.Put(tmdbSeries(dvdRoot, 1399, mediasource.Order{ID: "dvd", Label: "DVD", Catalogue: "5acf93ef"}, 2))
+	lib.Put(tmdbSeries(dvdRoot, 1399, mediasource.Order{ID: "dvd", Label: "DVD", Catalogue: dvdGroup}, 2))
 	lib.Put(tmdbSeries(airedRoot, 2000, mediasource.Order{ID: "aired", Label: "Aired", KeyOrder: true}, 1))
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}})
 	r := &tokenRig{kinds: []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}}
@@ -110,7 +134,7 @@ func (r *tokenRig) catalogues(md tmdbcatalogue.Config) []mediasource.OrderCatalo
 	if md.Token() == "" {
 		return sourcetest.TVDBPlaces()
 	}
-	return append(sourcetest.TVDBPlaces(), tokenCatalogue{md.Token()})
+	return append(sourcetest.TVDBPlaces(), seriesorder.New(tokenReader{md.Token()}, r.db, slog.New(slog.DiscardHandler)))
 }
 
 func (r *tokenRig) built() []string {

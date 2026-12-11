@@ -40,6 +40,12 @@ type Service struct {
 	errHung, outOfTime error
 	name               errtext.Value
 	mu                 sync.Mutex
+	// proven is a fetch having answered since the Service's start or the
+	// last refusal, always true for a reader with no credential: until it
+	// holds, a root in another order than the key order fetches at each
+	// Join, so a refused credential preserves every such root at its next
+	// read, not when its kept reading ages. Guarded by mu.
+	proven bool
 }
 
 type rootID struct {
@@ -56,7 +62,7 @@ func New(rd Reader, store Store, log *slog.Logger) *Service {
 	}
 	name := errtext.Own(rd.Name())
 	return &Service{
-		rd: rd, store: store, log: log.With("catalogue", rd.Name()), roots: map[rootID]*rootState{}, name: name,
+		rd: rd, store: store, log: log.With("catalogue", rd.Name()), roots: map[rootID]*rootState{}, name: name, proven: !rd.Credentialed(),
 		errHung: errtext.Errorf("%s's episode list did not answer within %d seconds; it is asked again %d minutes later",
 			name, joinBudget/time.Second, hungFor/time.Minute),
 		outOfTime: errtext.Errorf("%s's episode list was not asked, since the scan ran out of time reading the root; it is asked again at the next pass", name),
@@ -70,11 +76,10 @@ func (s *Service) Scheme() media.Scheme { return s.rd.Scheme() }
 // reading q's list agrees with, and the root's evidence after it, fetching
 // first when dueFetch says to. Under another order than the key order, a
 // series the catalogue lacks with no kept reading agreeing, or a newest
-// reading without q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a
-// list agreeing with no reading wraps ErrOrderUnavailable, as does ctx's
-// deadline passing in the root's read; neither carries evidence. A store
-// failure or cancelled ctx is its own error; a deadline passing while the
-// catalogue is asked is a failed fetch.
+// reading without q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a list
+// agreeing with no reading, a refused credential, or ctx's deadline passing in
+// the root's read wraps ErrOrderUnavailable, with no evidence. A store failure
+// or cancelled ctx is its own error; a deadline while asking is a failed fetch.
 func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
 	l := newListing(&q)
 	kept, err := s.kept(ctx, &q)
@@ -97,6 +102,7 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 	var r mediasource.SeriesEvidence
 	if due {
 		r, err = s.refresh(cctx, &q, kept, langs, hung)
+		s.prove(err)
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return nil, nil, ctx.Err()
@@ -113,17 +119,28 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 	case !due:
 		return s.choose(&l, kept, false, nil)
 	case err != nil:
-		s.with(idOf(&q), func(st *rootState) {
-			if !st.fetchWarned {
-				st.fetchWarned = true
-				s.log.Warn("no new reading of a series' episode list",
-					"source", q.Source, "series", q.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
-			}
-		})
-		return s.choose(&l, kept, false, err)
+		return s.failedFetch(&l, kept, err)
 	}
 	s.with(idOf(&q), func(st *rootState) { st.fetchWarned = false })
 	return s.choose(&l, append(slices.Clone(kept), r), true, nil)
+}
+
+// failedFetch answers a root from kept after a fetch failed with err, warned
+// once per streak; a refused credential answers a root in another order
+// than the key order unavailable, whatever kept agrees with.
+func (s *Service) failedFetch(l *listing, kept []mediasource.SeriesEvidence, err error) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
+	s.with(idOf(l.q), func(st *rootState) {
+		if !st.fetchWarned {
+			st.fetchWarned = true
+			s.log.Warn("no new reading of a series' episode list",
+				"source", l.q.Source, "series", l.q.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		}
+	})
+	if errors.Is(err, mediasource.ErrCatalogueRefused) && !l.q.Order.KeyOrder {
+		s.prune(idOf(l.q), kept)
+		return nil, nil, s.unavailable(l, kept, err)
+	}
+	return s.choose(l, kept, false, err)
 }
 
 // fetchFailure is a failed fetch's error in the words its reason shows.
@@ -164,6 +181,25 @@ func (s *Service) refresh(ctx context.Context, q *mediasource.JoinQuery, kept []
 		s.complete(ctx, q, &r, langs)
 	}
 	return r, err
+}
+
+func (s *Service) isProven() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proven
+}
+
+// prove records a fetch's outcome in proven: an answer proves the
+// credential, a refusal unproves it, and an outage tells nothing.
+func (s *Service) prove(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case err == nil, errors.Is(err, ErrNoSeries):
+		s.proven = true
+	case errors.Is(err, mediasource.ErrCatalogueRefused):
+		s.proven = false
+	}
 }
 
 // hung reports whether the catalogue is barred at now.

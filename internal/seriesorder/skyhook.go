@@ -31,6 +31,7 @@ type skyReader struct{ sky shows }
 
 func (skyReader) Scheme() media.Scheme { return media.TVDB }
 func (skyReader) Name() string         { return "TVDB" }
+func (skyReader) Credentialed() bool   { return false }
 
 // Read asks the aired order, then every other order SkyHook lists, each in
 // English; an order answering 404 is left out, so the join answers it

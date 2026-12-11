@@ -12,14 +12,17 @@ import (
 
 // Reader is one catalogue's reads of a series, over which the Service
 // keeps each root's readings. A failure wrapping
-// mediasource.ErrCatalogueRefused is a refused credential, which a root no
-// kept reading answers is preserved for; any other but ErrNoSeries is an
-// outage.
+// mediasource.ErrCatalogueRefused is a refused credential, which preserves
+// a root in another order than the key order; any other but ErrNoSeries is
+// an outage.
 type Reader interface {
 	// Scheme is the scheme the catalogue numbers.
 	Scheme() media.Scheme
 	// Name is the catalogue as its texts name it, such as "TVDB".
 	Name() string
+	// Credentialed reports whether the reads carry a credential the
+	// catalogue can refuse.
+	Credentialed() bool
 	// Read is a new reading of series id, its titles in English; an error
 	// wrapping ErrNoSeries when the catalogue lists no such series.
 	Read(ctx context.Context, id uint64) (Reading, error)

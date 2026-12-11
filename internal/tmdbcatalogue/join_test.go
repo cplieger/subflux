@@ -172,10 +172,10 @@ func TestJoinOutcomes(t *testing.T) {
 	})
 }
 
-// A refused token never moves a key: the kept reading answers a list it
-// agrees with for as long as the refusal lasts, and a list it disagrees with
-// is unavailable, the stored evidence standing.
-func TestJoinKeepsEvidenceThroughRefusal(t *testing.T) {
+// A refused token never moves a key: from the first join TMDB refuses, each
+// join of a root in a group's order asks TMDB and is unavailable, its stored
+// evidence standing, until a join answers.
+func TestJoinRefusalPreservesRoots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newJoinRig()
 		q := dvdQuery(dvdGroup)
@@ -184,22 +184,73 @@ func TestJoinKeepsEvidenceThroughRefusal(t *testing.T) {
 		}
 		first, _, _ := r.store.RootEvidence(t.Context(), q.Source, q.Root)
 		r.f.Set(func(f *tmdbcatalogue.FakeTMDB) { f.Status = http.StatusUnauthorized })
-		for _, after := range []time.Duration{8 * 24 * time.Hour, 400 * 24 * time.Hour} {
-			time.Sleep(after)
-			joined, ev, err := r.join(t, &q)
-			if err != nil || !slices.Equal(joined, keyPlaces) || ev == nil || !ev.Bound.Catalogue.Fetched.Equal(first.Bound.Catalogue.Fetched) {
-				t.Errorf("after %v refused: Join = %+v, %v; want the first reading's places", after, joined, err)
-			}
-			if seen := r.f.Set(func(*tmdbcatalogue.FakeTMDB) {}); len(seen) == 0 {
-				t.Errorf("after %v: TMDB not asked; want a new reading asked", after)
-			}
-		}
 		swapped := dvdQuery(dvdGroup)
 		swapped.Episodes[1].ID, swapped.Episodes[2].ID = 11, 12
-		_, ev, err := r.join(t, &swapped)
-		wantRefused(t, err)
-		if stored, found, _ := r.store.RootEvidence(t.Context(), q.Source, q.Root); ev != nil || !found || !stored.Bound.Catalogue.Fetched.Equal(first.Bound.Catalogue.Fetched) {
-			t.Errorf("evidence %+v answered, %v stored; want none answered and the first reading kept", ev, stored.Bound.Catalogue.Fetched)
+		other := dvdQuery(dvdGroup)
+		other.Root.ID = "other"
+		for _, step := range []struct {
+			q     *mediasource.JoinQuery
+			name  string
+			after time.Duration
+		}{
+			{&swapped, "a list the kept reading disagrees with", time.Hour},
+			{&other, "another root's list the kept reading agrees with", time.Hour},
+			{&q, "an agreeing list 400 days on", 400 * 24 * time.Hour},
+		} {
+			time.Sleep(step.after)
+			_, ev, err := r.join(t, step.q)
+			wantRefused(t, err)
+			if stored, found, _ := r.store.RootEvidence(t.Context(), q.Source, q.Root); ev != nil || !found || !stored.Bound.Catalogue.Fetched.Equal(first.Bound.Catalogue.Fetched) {
+				t.Errorf("%s: evidence %+v answered, %v stored; want none answered and the first reading kept", step.name, ev, stored.Bound.Catalogue.Fetched)
+			}
+			if seen := r.f.Set(func(*tmdbcatalogue.FakeTMDB) {}); len(seen) == 0 {
+				t.Errorf("%s: TMDB not asked; want a new reading asked", step.name)
+			}
+		}
+		r.f.Set(func(f *tmdbcatalogue.FakeTMDB) { f.Status = 0 })
+		joined, ev, err := r.join(t, &other)
+		if err != nil || !slices.Equal(joined, keyPlaces) || ev == nil || !ev.Bound.Catalogue.Fetched.After(first.Bound.Catalogue.Fetched) {
+			t.Errorf("token accepted again: Join = %+v, %v; want a new reading's places", joined, err)
 		}
 	})
+}
+
+// A Service built for a token asks TMDB at its first join of a root in a
+// group's order however fresh the kept reading, so a token edit TMDB refuses
+// preserves the root at once; an answer proves the token for later joins.
+func TestNewTokenAskedAtFirstJoin(t *testing.T) {
+	r := newJoinRig()
+	q := dvdQuery(dvdGroup)
+	if _, _, err := r.join(t, &q); err != nil {
+		t.Fatal(err)
+	}
+	other := dvdQuery(dvdGroup)
+	other.Root.ID = "other"
+	rebuild := func() {
+		r.svc = seriesorder.New(tmdbcatalogue.NewOver(r.f, "new-token"), r.store, slog.New(slog.DiscardHandler))
+		r.f.Set(func(*tmdbcatalogue.FakeTMDB) {})
+	}
+	rebuild()
+	for _, step := range []struct {
+		q    *mediasource.JoinQuery
+		name string
+		asks bool
+	}{
+		{&q, "the first join", true},
+		{&other, "a join after an answer", false},
+	} {
+		if _, _, err := r.join(t, step.q); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if asked := len(r.f.Set(func(*tmdbcatalogue.FakeTMDB) {})) > 0; asked != step.asks {
+			t.Errorf("%s: TMDB asked %v; want %v", step.name, asked, step.asks)
+		}
+	}
+	rebuild()
+	r.f.Set(func(f *tmdbcatalogue.FakeTMDB) { f.Status = http.StatusUnauthorized })
+	_, ev, err := r.join(t, &q)
+	wantRefused(t, err)
+	if ev != nil {
+		t.Errorf("evidence %+v answered for a refused token; want none", ev)
+	}
 }

@@ -48,6 +48,9 @@ func (*Reader) Scheme() media.Scheme { return media.TMDB }
 // Name is "TMDB".
 func (*Reader) Name() string { return "TMDB" }
 
+// Credentialed is true: TMDB can refuse the token.
+func (*Reader) Credentialed() bool { return true }
+
 // Read asks the series with its episode groups, its seasons, then each
 // group; a group answering 404 is left out, so the join answers its order
 // unknown.
