@@ -41,8 +41,12 @@ type Sentence interface {
 	Said() Said
 }
 
-// Said is a sentence only New, Errorf and Say build.
-type Said struct{ s string }
+// Said is a sentence only New, Errorf and Say build, with the Go types its
+// error and Said operands' lines fell back on, which Type gives for the line.
+type Said struct {
+	s     string
+	types []string
+}
 
 // String is the sentence.
 func (s Said) String() string { return s.s }
@@ -105,16 +109,21 @@ func Say(format string, args ...any) Said {
 
 func say(format string, args []any) (Said, []error) {
 	var errs []error
+	var fb fallback
 	shown := make([]any, len(args))
 	for i, a := range args {
 		if err, ok := a.(error); ok {
 			errs = append(errs, err)
-			shown[i] = Uncut(err)
+			shown[i] = facts(err, nil, &fb)
+			continue
+		}
+		if said, ok := a.(Said); ok {
+			shown[i] = fb.said(said)
 			continue
 		}
 		shown[i] = a
 	}
-	return Said{s: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...)}, errs
+	return Said{s: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...), types: fb.types}, errs
 }
 
 // Redact is s with every non-empty secret replaced, then cleaned to one
@@ -122,7 +131,7 @@ func say(format string, args []any) (Said, []error) {
 // the cut leaves no prefix of a secret the cut split.
 func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 	t, _ := textsafe.RedactSingleLineCapped(s.s, limit, cut, secrets...)
-	return Said{s: t}
+	return Said{s: t, types: s.types}
 }
 
 // Line is err as one line of at most 256 bytes, the same under any plain
@@ -178,24 +187,17 @@ func (fb *fallback) unexpected(err error) string {
 	return unexpected
 }
 
-// operands gathers the fallen-back types of the errors s unwraps to, which
-// s's text renders as operands.
-func (fb *fallback) operands(s error) {
-	if fb == nil {
-		return
-	}
-	var errs []error
-	switch e := s.(type) {
-	case interface{ Unwrap() []error }:
-		errs = e.Unwrap()
-	case interface{ Unwrap() error }:
-		errs = []error{e.Unwrap()}
-	}
-	for _, e := range errs {
-		if e != nil {
-			facts(e, nil, fb)
+// said is s's text, keeping the types its operands fell back on: a
+// Sentence's line names what its Said printed, never what it only unwraps.
+func (fb *fallback) said(s Said) string {
+	if fb != nil {
+		for _, t := range s.types {
+			if !slices.Contains(fb.types, t) {
+				fb.types = append(fb.types, t)
+			}
 		}
 	}
+	return s.s
 }
 
 // Uncut is Line's text before its cleaning and cap, for a caller that
@@ -260,7 +262,7 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 	}
 	if end.words != nil {
 		if said, ok := end.words(err); ok {
-			return said.String(), true
+			return fb.said(said), true
 		}
 	}
 	if j, ok := end.last.(interface{ Unwrap() []error }); ok {
@@ -335,8 +337,7 @@ func walk(err error, words func(error) (Said, bool), fb *fallback) chainEnd {
 			words, link = e.words, e.err
 			continue
 		case Sentence:
-			fb.operands(link)
-			return chainEnd{last: link, words: words, line: e.Said().String(), said: true}
+			return chainEnd{last: link, words: words, line: fb.said(e.Said()), said: true}
 		case interface{ Unwrap() []error }:
 			if holdsOwnWords(link) {
 				return chainEnd{last: link, words: words, line: partFacts(e.Unwrap(), words, fb), said: true}

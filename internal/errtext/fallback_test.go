@@ -28,6 +28,9 @@ func TestTypeFallback(t *testing.T) {
 		"a path error without errno": {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: marker}, "could not open the file: an unexpected error", "*errors.errorString"},
 		"an errno":                   {fmt.Errorf("MARKER: %w", syscall.ENOSPC), "no space left on device", ""},
 		"own words":                  {errtext.New("the store is closed"), "the store is closed", ""},
+		"an unprinted unwrap":        {&quiet{said: errtext.Say("the store is closed"), err: marker}, "the store is closed", ""},
+		"a Said operand":             {errtext.Errorf("the search was skipped: %s", errtext.Say("%w", marker)), "the search was skipped: an unexpected error", "*errors.errorString"},
+		"a printed unwrap":           {&quiet{said: errtext.Say("the store is closed: %w", marker), err: marker}, "the store is closed: an unexpected error", "*errors.errorString"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -57,3 +60,13 @@ func TestTypeFallback(t *testing.T) {
 		})
 	}
 }
+
+// quiet is a Sentence whose Said need not print the error it unwraps.
+type quiet struct {
+	err  error
+	said errtext.Said
+}
+
+func (e *quiet) Error() string      { return e.said.String() }
+func (e *quiet) Said() errtext.Said { return e.said }
+func (e *quiet) Unwrap() error      { return e.err }
