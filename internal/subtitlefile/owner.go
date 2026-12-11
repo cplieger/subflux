@@ -10,11 +10,9 @@ func Stem(videoName string) string {
 	return strings.TrimSuffix(videoName, filepath.Ext(videoName))
 }
 
-// videoExts and the excluded prefixes are what Sonarr imports as a media
-// file, so a sibling the arr manages is a video here and an AppleDouble
-// ._Movie.mkv beside Movie.mkv is not:
-// https://github.com/Sonarr/Sonarr/blob/ad661cc76cf097295f88652a4e04258f8e8b0b86/src/NzbDrone.Core/MediaFiles/MediaFileExtensions.cs
-// https://github.com/Sonarr/Sonarr/blob/ad661cc76cf097295f88652a4e04258f8e8b0b86/src/NzbDrone.Core/MediaFiles/DiskScanService.cs#L75
+// videoExts and IsVideo's excluded prefixes are subflux's definition of a
+// video file, so an AppleDouble ._Movie.mkv beside Movie.mkv is not one;
+// THIRD_PARTY_NOTICES.md names the list's source.
 var videoExts = map[string]bool{
 	".3gp": true, ".asf": true, ".asx": true, ".avc": true, ".avi": true, ".bin": true,
 	".bivx": true, ".dat": true, ".divx": true, ".dv": true, ".dvr-ms": true, ".fli": true,

@@ -871,6 +871,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Sonarr
+
+<https://github.com/Sonarr/Sonarr> at commit `ad661cc76cf097295f88652a4e04258f8e8b0b86`
+
+### Code included
+
+`internal/subtitlefile/owner.go` carries the video-file extension list of `src/NzbDrone.Core/MediaFiles/MediaFileExtensions.cs` and the file-name prefixes `src/NzbDrone.Core/MediaFiles/DiskScanService.cs` leaves out (`._` and `.unmanic`), as subflux's definition of a video file. Sonarr is licensed under the GNU General Public License version 3, whose text is reproduced in the alass section above.
+
+### Design followed, no code included
+
+`internal/seriesorder/language.go` (`english`) asks SkyHook in English for a series whose metadata language has no code, as `src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs` does (`IsoLanguages.Get(language) ?? IsoLanguages.Get(Language.English)`).
+
 ## Bazarr+ provider catalog
 
 <https://github.com/LavX/bazarr-provider-catalog> at commit `242b97605fc99d8a838bedcf8d623388fbb432bf`

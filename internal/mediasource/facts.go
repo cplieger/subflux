@@ -149,8 +149,8 @@ type Item struct {
 	// Numbering, or on an item read back the store's (ReasonConflict,
 	// ReasonDuplicate).
 	Unidentified Reason
-	// TitleUnknown marks a title the app uses as a placeholder (Sonarr's
-	// "TBA"), which the join reads as missing.
+	// TitleUnknown marks a title the source uses as a placeholder for none,
+	// which the join reads as missing.
 	TitleUnknown bool
 	// Unplaced marks an episode listed with no season or episode number at
 	// all, as zero is a legal season and number.
