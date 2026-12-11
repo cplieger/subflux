@@ -102,6 +102,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Schemes:   []media.Scheme{media.TVDB},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{
 				c: c, pace: rate.NewLimiter(freeRate, 1),

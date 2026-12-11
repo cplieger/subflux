@@ -53,6 +53,10 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if len(q.Titles) == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no title and no AniDB episode")}
 	}
+	// Release names number seasons as TVDB does.
+	if q.Kind == media.Episode && q.Numbering.Scheme != media.TVDB {
+		return nil, &provider.Skipped{Cause: errtext.Say("no AniDB episode, and its title search takes TVDB-numbered seasons only")}
+	}
 	query := q.Titles[0]
 	if q.Kind == media.Episode {
 		query = fmt.Sprintf("%s S%02d", query, q.Numbering.Season)

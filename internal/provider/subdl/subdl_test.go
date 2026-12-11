@@ -361,12 +361,13 @@ func TestForcedKept(t *testing.T) {
 	}
 }
 
-// TestEntryDeclares: testdata/README.md records why the capture does not
-// tell which order the episode numbers take, so Schemes stays nil.
+// TestEntryDeclares: every episode query sends numbers, which
+// testdata/README.md records no capture places in an order, so the entry
+// takes TVDB-numbered episodes only.
 func TestEntryDeclares(t *testing.T) {
 	e := subdl.NewEntry()
-	if e.Schemes != nil {
-		t.Errorf("Schemes %v, want nil", e.Schemes)
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
 	}
 	if e.Kinds != nil {
 		t.Errorf("Kinds %v, want nil", e.Kinds)

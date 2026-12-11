@@ -98,6 +98,7 @@ func NewEntry() provider.Entry {
 			{Key: keyPasskey, Label: "Passkey", Help: "From your hdbits.org user settings", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
+		Schemes:   []media.Scheme{media.TVDB},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{
 				c: c, user: v.String(keyUsername), passkey: v.Secret(keyPasskey),

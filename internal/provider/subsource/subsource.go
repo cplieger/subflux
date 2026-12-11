@@ -93,6 +93,7 @@ func NewEntry() provider.Entry {
 			{Key: keyAPIKey, Label: "API key", Help: "From subsource.net API registration", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
+		Schemes:   []media.Scheme{media.TVDB},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey), titles: cache.New(func(h titleHit) bool { return h.MovieID > 0 })}, nil
 		},

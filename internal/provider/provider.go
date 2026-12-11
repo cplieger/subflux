@@ -48,11 +48,11 @@ type Entry struct {
 	// Credit is the credit line and link the provider's terms ask for
 	// wherever its results show, the zero Credit for none.
 	Credit Credit
-	// Schemes, nil for any and never empty, are the numbering schemes the
-	// provider's episode query takes; search asks it for no episode numbered
-	// in another. A provider whose query paths take different schemes, or
-	// whose capture does not tell, leaves it nil and gates each path in its
-	// adapter.
+	// Schemes, nil for any and never empty, are the numbering schemes every
+	// episode query of the provider sends numbers in; search asks it for no
+	// episode numbered in another. A provider with a query sending no number,
+	// or whose queries take different schemes, leaves it nil and gates each
+	// query in its adapter: a query sending numbers runs only in its schemes.
 	Schemes []media.Scheme
 	// Kinds, nil for every kind and never empty, are the media kinds the
 	// provider searches; search asks it for no other.
