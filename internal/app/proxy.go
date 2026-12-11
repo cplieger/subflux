@@ -24,7 +24,7 @@ var proxyKeys = [...]string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PR
 func outboundProxy() (proxyFunc, error) {
 	proxy, err := envx.Proxy(httpclient.ProxyFunc)
 	if err != nil {
-		return nil, errtext.Errorf("app: %s", errtext.Own(err.Error()))
+		return nil, errtext.Errorf("could not use the outbound proxy settings: %s", errtext.Own(err.Error()))
 	}
 	set := make([]string, 0, len(proxyKeys))
 	for _, k := range proxyKeys {
