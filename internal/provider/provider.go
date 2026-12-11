@@ -106,9 +106,7 @@ type Closer interface {
 // OSHash is the video's OpenSubtitles hash, zero when unknown; Video is the
 // video's release name, else its file's base name less its extension, "" when
 // neither is known. EpisodeTitle is the first item's episode title as its
-// source lists it, "" when unknown or for a film. Identifying is the scheme
-// whose id in External identifies the root; a site taking several ids tries
-// that one first.
+// source lists it, "" when unknown or for a film.
 type Query struct {
 	Video        string
 	EpisodeTitle string
@@ -120,7 +118,9 @@ type Query struct {
 	Year         int
 	Absolute     int
 	Kind         media.Kind
-	Identifying  media.Scheme
+	// Identifying is the scheme whose id in External identifies the root; a
+	// site taking several ids tries that one first (IDOrder).
+	Identifying media.Scheme
 }
 
 // IDOrder is each of schemes whose id q.External holds, q.Identifying first

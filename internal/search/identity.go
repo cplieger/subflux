@@ -52,14 +52,11 @@ type subject struct {
 
 // identify checks c against s: its title and year when it names them, a
 // title-matched movie needing both years, then for an episode the episodes
-// it claims: its Covers when they place it (readsCovers), whatever its name
-// says, else its release name read by 8.11's steps over both numberings and
-// the titles. Covers in none of the items' schemes place nothing, so they
-// leave c unconfirmed: no mapping between schemes is known. A candidate its adapter marks Unconfirmed, or matched by an id
-// other than the root's identifying one with no matching title (a secondary
-// id is the source's unchecked claim), is unconfirmed whatever its name.
-// byNumber reports a name only its numbers place on the item, on a series
-// whose numbers may follow another order.
+// it claims (places). A candidate its adapter marks Unconfirmed, or matched
+// by an id other than the root's identifying one with no matching title (a
+// secondary id is the source's unchecked claim), is unconfirmed whatever its
+// name. byNumber reports a name only its numbers place on the item, on a
+// series whose numbers may follow another order.
 func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	if namesOther(s, c) {
 		return identityContradicted, false
@@ -72,7 +69,10 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 }
 
 // places is identify's verdict on c's media and episodes once nothing it
-// names contradicts s.
+// names contradicts s: its Covers when they place it (readsCovers), whatever
+// its name says, else its release name read by 8.11's steps over both
+// numberings and the titles. Covers in none of the items' schemes leave c
+// unconfirmed: no mapping between schemes is known.
 func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 	if s.kind == media.Movie {
 		if c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) || c.Unconfirmed {
@@ -200,7 +200,7 @@ func holds(claims []media.Numbering, item media.Numbering) bool {
 // namesTitle reports whether title, known, is one of titles: positive
 // evidence, where anyTitleMatches only finds no contradiction.
 func namesTitle(titles []string, title string) bool {
-	return title != "" && slices.ContainsFunc(titles, func(t string) bool { return t != "" && normalizeTitle(t) == normalizeTitle(title) })
+	return title != "" && slices.ContainsFunc(titles, func(t string) bool { return t != "" && sameTitle(normalizeTitle(t), normalizeTitle(title)) })
 }
 
 // anyTitleMatches reports whether candidate is one of titles after
@@ -218,9 +218,9 @@ func anyReleaseNameMatches(titles []string, release string) bool {
 }
 
 // releaseNamesTitle reports whether bare's title part is title: the text
-// before its first episode marker when it has one, else title found at a
-// word start of cleaned and not followed by a sequel indicator, so "Dragon
-// Ball" never names "Dragon Ball Z". An empty title or name names anything.
+// before its first episode marker when it has one, else title or its
+// undisambiguated forms as startsTitle finds them in cleaned. An empty title
+// or name names anything.
 func releaseNamesTitle(title, bare, cleaned string) bool {
 	if i := epmarker.FirstIndex(bare); i >= 0 {
 		return titlesMatch(title, bare[:i])
@@ -228,7 +228,12 @@ func releaseNamesTitle(title, bare, cleaned string) bool {
 	if title == "" || bare == "" {
 		return true
 	}
-	t := normalizeTitle(title)
+	return slices.ContainsFunc(undisambiguated(normalizeTitle(title)), func(t string) bool { return startsTitle(cleaned, t) })
+}
+
+// startsTitle reports whether t is found at a word start of cleaned and not
+// followed by a sequel indicator, so "Dragon Ball" never names "Dragon Ball Z".
+func startsTitle(cleaned, t string) bool {
 	i := strings.Index(cleaned, t)
 	if i < 0 || i > 0 && cleaned[i-1] != ' ' {
 		return false
@@ -253,10 +258,34 @@ var sequelWords = map[string]bool{
 	"zero": true, "next": true, "go": true,
 }
 
-// titlesMatch compares two titles after normalization; an empty side
-// matches anything, a side that normalizes to "" only another such side.
+// titlesMatch compares two titles after normalization (sameTitle); an empty
+// side matches anything, a side that normalizes to "" only another such side.
 func titlesMatch(a, b string) bool {
-	return a == "" || b == "" || normalizeTitle(a) == normalizeTitle(b)
+	return a == "" || b == "" || sameTitle(normalizeTitle(a), normalizeTitle(b))
+}
+
+// sameTitle reports whether normalized titles a and b are one, either side
+// read also without its trailing parenthesized groups: a source
+// disambiguates a title ("Doctor Who (2005)", "The Office (US)") that sites
+// often state bare. Only one side drops them, so "(US)" never matches "(UK)".
+func sameTitle(a, b string) bool {
+	return slices.Contains(undisambiguated(a), b) || slices.Contains(undisambiguated(b), a)
+}
+
+var trailingGroup = regexp.MustCompile(` ?\([^()]*\)$`)
+
+// undisambiguated is normalized title t, then t less each of its trailing
+// parenthesized groups in turn while something is left.
+func undisambiguated(t string) []string {
+	out := []string{t}
+	for {
+		m := trailingGroup.FindStringIndex(t)
+		if m == nil || m[0] == 0 {
+			return out
+		}
+		t = t[:m[0]]
+		out = append(out, t)
+	}
 }
 
 var titleSeparators = strings.NewReplacer(".", " ", "-", " ", "_", " ", ":", " ")

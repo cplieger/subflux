@@ -107,6 +107,15 @@ func TestSecondaryID(t *testing.T) {
 	by := func(s media.Scheme, title string, year int) provider.Candidate {
 		return provider.Candidate{Release: "Dune.S01E01", Title: title, Year: year, MatchedBy: rank.ID, MatchedID: s}
 	}
+	who := episodes([]string{"Doctor Who (2005)"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	who.identifying = media.TVDB
+	office := episodes([]string{"The Office (US)"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	office.identifying = media.TVDB
+	bare := episodes([]string{"The Office"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	bare.identifying = media.TVDB
+	byTitle := func(s media.Scheme, title string) provider.Candidate {
+		return provider.Candidate{Release: "S01E01.srt", Title: title, MatchedBy: rank.ID, MatchedID: s}
+	}
 	cases := []struct {
 		s    *subject
 		c    provider.Candidate
@@ -125,6 +134,13 @@ func TestSecondaryID(t *testing.T) {
 		{ep, provider.Candidate{Release: "Show.S01E01", Title: "Show", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with its title", identityOK},
 		{ep, provider.Candidate{Release: "Show.S01E01", Year: 2020, MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with a year alone", identityUnconfirmed},
 		{ep, provider.Candidate{Release: "Show.S01E02", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id naming another episode", identityContradicted},
+		{who, byTitle(media.TVDB, "Doctor Who"), "the identifying id, the source's title disambiguated", identityOK},
+		{who, byTitle(media.IMDb, "Doctor Who"), "a secondary id, the source's title disambiguated", identityOK},
+		{who, byTitle(media.IMDb, "Doctor Who (1963)"), "a secondary id naming the other show of that title", identityContradicted},
+		{who, provider.Candidate{Release: "Doctor.Who.S01E01", Year: 2005, MatchedBy: rank.ID, MatchedID: media.IMDb}, "a secondary id with the disambiguating year alone", identityUnconfirmed},
+		{office, byTitle(media.IMDb, "The Office"), "a secondary id, the source's title regional", identityOK},
+		{office, byTitle(media.IMDb, "The Office (UK)"), "a secondary id naming another region's show", identityContradicted},
+		{bare, byTitle(media.TVDB, "The Office (US)"), "the identifying id, the site's title disambiguated", identityOK},
 	}
 	for _, c := range cases {
 		if got, _ := identify(c.s, &c.c); got != c.want {
@@ -151,6 +167,9 @@ func TestReleaseNamesTitle(t *testing.T) {
 		{"Bob's Burgers", "Bobs.Burgers.S01E01.720p.srt", true},
 		{"Breaking Bad", "S01E01.en.srt", true},
 		{"Breaking Bad", "…", false},
+		{"Doctor Who (2005)", "Doctor.Who.S01E01.720p.srt", true},
+		{"Doctor Who (2005)", "Doctor.Who.720p.srt", true},
+		{"The Office (US)", "The.Office.US.720p.srt", true},
 	}
 	for _, c := range cases {
 		if got := anyReleaseNameMatches([]string{c.title}, c.release); got != c.want {
@@ -171,6 +190,13 @@ func TestTitlesMatch(t *testing.T) {
 		{"Breaking Bad", "…", false},
 		{"Breaking Bad", "́", false},
 		{"…", "́", true},
+		{"Doctor Who (2005)", "Doctor Who", true},
+		{"The Office (US) (2005)", "The Office (US)", true},
+		{"The Office (US) (2005)", "the.office", true},
+		{"The Office (US)", "The Office (UK)", false},
+		{"Doctor Who (2005)", "Doctor Who (1963)", false},
+		{"(2005)", "", true},
+		{"(2005)", "…", false},
 	}
 	for _, c := range cases {
 		if got := titlesMatch(c.a, c.b); got != c.want {
