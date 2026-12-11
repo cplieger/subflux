@@ -1,10 +1,8 @@
 package seriesorder
 
 import (
-	"cmp"
 	"context"
 	"math"
-	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -54,7 +52,7 @@ func (r skyReader) Read(ctx context.Context, id uint64) (Reading, error) {
 		case err != nil:
 			return Reading{}, err
 		case found:
-			out.Orders = append(out.Orders, joinOrder(o, aired, show.Episodes))
+			out.Orders = append(out.Orders, PlaceOrder(o.Type, o.Name, aired, orderEpisodes(show.Episodes)))
 		}
 	}
 	return out, nil
@@ -110,24 +108,11 @@ func titledEpisodes(eps []skyhook.Episode) []Titled {
 	return out
 }
 
-// joinOrder places an order's episodes against the aired list by TVDB
-// episode id; an episode the aired list lacks, or a second place of an aired
-// one, goes to Extra.
-func joinOrder(o skyhook.Order, aired []mediasource.CatalogueEpisode, eps []skyhook.Episode) mediasource.CatalogueOrder {
-	at := make(map[uint64]int, len(aired))
-	for i, e := range aired {
-		at[e.ID] = i
+// orderEpisodes are an order's episodes at its places.
+func orderEpisodes(eps []skyhook.Episode) []OrderEpisode {
+	out := make([]OrderEpisode, len(eps))
+	for i, e := range eps {
+		out[i] = OrderEpisode{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Number}
 	}
-	out := mediasource.CatalogueOrder{ID: o.Type, Label: o.Name, Places: make([]mediasource.Place, len(aired))}
-	for _, e := range eps {
-		if i, ok := at[e.ID]; ok && !out.Places[i].Listed {
-			out.Places[i] = mediasource.Place{Season: e.Season, Episode: e.Number, Listed: true}
-			continue
-		}
-		out.Extra = append(out.Extra, mediasource.ExtraPlace{AirDate: e.AirDate, Season: e.Season, Episode: e.Number})
-	}
-	slices.SortStableFunc(out.Extra, func(a, b mediasource.ExtraPlace) int {
-		return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode))
-	})
 	return out
 }

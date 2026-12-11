@@ -1,7 +1,9 @@
 package seriesorder
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -43,3 +45,33 @@ type Titled struct {
 // ErrNoSeries is wrapped by a Read the catalogue answered for no such
 // series.
 var ErrNoSeries = errtext.New("the episode list lists no such series")
+
+// OrderEpisode is an episode where an order other than the key order places
+// it, ID its id in the reader's scheme.
+type OrderEpisode struct {
+	AirDate         string
+	ID              uint64
+	Season, Episode int
+}
+
+// PlaceOrder is order id, labelled label, placing eps against key, a
+// reading's key-order episodes, by episode id; an episode key lacks, or a
+// second place of a key episode, goes to Extra.
+func PlaceOrder(id, label string, key []mediasource.CatalogueEpisode, eps []OrderEpisode) mediasource.CatalogueOrder {
+	at := make(map[uint64]int, len(key))
+	for i, e := range key {
+		at[e.ID] = i
+	}
+	out := mediasource.CatalogueOrder{ID: id, Label: label, Places: make([]mediasource.Place, len(key))}
+	for _, e := range eps {
+		if i, ok := at[e.ID]; ok && !out.Places[i].Listed {
+			out.Places[i] = mediasource.Place{Season: e.Season, Episode: e.Episode, Listed: true}
+			continue
+		}
+		out.Extra = append(out.Extra, mediasource.ExtraPlace{AirDate: e.AirDate, Season: e.Season, Episode: e.Episode})
+	}
+	slices.SortStableFunc(out.Extra, func(a, b mediasource.ExtraPlace) int {
+		return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode))
+	})
+	return out
+}
