@@ -2,6 +2,7 @@ package scan_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -90,6 +91,26 @@ func TestRestartRaisesStoredConditionsBeforeAnyRead(t *testing.T) {
 				t.Errorf("before any read the alert is %q, %v; want %q", a.Text, ok, want)
 			}
 		})
+	})
+}
+
+// TestPreservedRootFailingAgainKeepsItsCondition pins that a stored
+// preserved root whose next read fails for another reason still counts.
+func TestPreservedRootFailingAgainKeepsItsCondition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := &failJoin{fail: map[mediasource.NativeID]bool{}}
+		r := newRig(t, showCaps, daily, joinedBy(j))
+		preserving(t, r, j)
+		r.ad.FailRoot(dvdShow(3).Root.Native, unreachable("timed out"))
+		r.ad.took("Root")
+		advance(time.Minute)
+		if len(r.ad.took("Root")) == 0 {
+			t.Fatal("the preserved root's retry read nothing once due")
+		}
+		a, ok := r.alert(sourceAlert)
+		if !ok || !strings.Contains(a.Text, "timed out") || !strings.HasSuffix(a.Text, " (and 1 more condition)") {
+			t.Errorf("with the preserved root's read failing the alert is %q, %v; want the read's failure and 1 more condition", a.Text, ok)
+		}
 	})
 }
 

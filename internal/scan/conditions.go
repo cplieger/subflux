@@ -65,19 +65,20 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	return condition{kind: kind, text: mediasource.PublicText(se).String()}
 }
 
-// preservedCondition is the condition of a root preserved for cause, with
-// the reason the latest read gave or, read back from the store, none: a
-// refused catalogue, or an order its catalogue cannot place now.
+// preservedCondition is the condition of a root preserved for cause: a
+// refused catalogue, in the same words live or read back from the store, or
+// an order its catalogue cannot place now, with the reason the latest read
+// gave or, read back from the store, none.
 func preservedCondition(src media.SourceID, ref mediasource.NativeRef, cause *mediasource.SourceError) condition {
 	c := condition{kind: condPreserved, root: ref}
 	if cause.Cause == mediasource.Unauthorized {
 		c.kind = condCatalogue
 	}
 	switch {
-	case cause.Err != nil:
-		c.text = mediasource.PublicText(cause).String()
 	case c.kind == condCatalogue:
 		c.text = string(src) + " lists a root in another episode order, and the catalogue that places it refused the token in subflux's settings: check it there"
+	case cause.Err != nil:
+		c.text = mediasource.PublicText(cause).String()
 	default:
 		c.text = string(src) + " lists a root in another episode order, and the episode list that places it cannot be read now"
 	}
@@ -156,7 +157,7 @@ func (l *loop) heldConditions() []condition {
 		}
 	}
 	for _, c := range l.stored {
-		if _, read := l.retry[c.root]; c.root == (mediasource.NativeRef{}) || !read {
+		if r, read := l.retry[c.root]; c.root == (mediasource.NativeRef{}) || !read || !isOrderUnavailable(r.err) {
 			out = append(out, c)
 		}
 	}
