@@ -106,7 +106,7 @@ func (e *FieldError) Error() string {
 	return e.Path + ": " + e.Message
 }
 
-// Said renders Error's text, so a wrapped FieldError reads as its message.
+// Said renders the path and the message, as Error does.
 func (e *FieldError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.Error())) }
 
 // PlainTag marks a value a schema decoded as safe to show; UnchangedTag is

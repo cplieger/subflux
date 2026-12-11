@@ -373,7 +373,7 @@ func TestImportRefusesDrift(t *testing.T) {
 		}, "update override overrideGroup"},
 		{"override unused", func(f *fixture) { f.extra = "overrideGone" }, "overrideGone: serves no manifest entry"},
 		{"override missing", func(f *fixture) { setSymbol(f, 1, "override", "overrideNone") }, "no override overrideNone in overrides.go"},
-		{"a format upstream with no kind's enum", func(f *fixture) { setSymbol(f, 2, "id", "source-enum/other") }, `streaming/amzn: no source-enum/episode or source-enum/movie symbol from "sonarr"`},
+		{"a format upstream with no kind's enum", func(f *fixture) { setSymbol(f, 2, "id", "source-enum/other") }, `format streaming/amzn has no source-enum/episode or source-enum/movie symbol from "sonarr"`},
 		{"override declares groups", func(f *fixture) { setSymbol(f, 1, "captures", []string{"releasegroup"}) }, "an override's groups are pinned by its hash, not declared"},
 		{"unsupported pattern", func(f *fixture) {
 			f.files[fixtureRepo+"/"+parserPath] = strings.Replace(fixtureParser, `(?<bluray>BluRay|Blu-Ray)`, `(?<bluray>(?>BluRay)|Blu-Ray)`, 1)

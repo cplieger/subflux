@@ -239,7 +239,7 @@ func (m *manifest) validate() error {
 		seen[f.ID] = true
 		for upstream := range f.Files {
 			if m.formatKind(upstream) == "" {
-				return fmt.Errorf("%s: no source-enum/episode or source-enum/movie symbol from %q", f.ID, upstream)
+				return fmt.Errorf("format %s has no source-enum/episode or source-enum/movie symbol from %q", f.ID, upstream)
 			}
 		}
 	}
