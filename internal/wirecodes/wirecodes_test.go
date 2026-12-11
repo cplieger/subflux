@@ -2,15 +2,19 @@ package wirecodes_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 // subfluxCodes is each code subflux answers beyond httpwire's and
 // httpserver's, with its status and remediation.
-var subfluxCodes = map[string]struct {
+var subfluxCodes = map[errcode.Code]struct {
 	status      int
 	remediation string
 }{
@@ -23,7 +27,7 @@ var subfluxCodes = map[string]struct {
 	"root_unknown":           {http.StatusNotFound, "List roots at /api/library/roots."},
 	"item_unknown":           {http.StatusNotFound, "List a root's items at /api/library/roots/{root}/items."},
 	"instance_unknown":       {http.StatusNotFound, "Read the item document for its current instance id."},
-	"write_pending":          {http.StatusConflict, "Retry after the Retry-After delay; a write to this file is finishing."},
+	"write_pending":          {http.StatusConflict, "Retry in a few seconds; a write to this file is finishing."},
 	"media_root_unavailable": {http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root alert names it."},
 	"outside_root":           {http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."},
 	"not_lockable":           {http.StatusConflict, "Lock a configured target and variant that a file of this item serves."},
@@ -37,7 +41,7 @@ var subfluxCodes = map[string]struct {
 	"target_unconfigured":    {http.StatusUnprocessableEntity, "Pick a target listed at /api/languages."},
 	"variant_unserved":       {http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."},
 	"candidate_unknown":      {http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."},
-	"search_capacity":        {http.StatusTooManyRequests, "Retry after the Retry-After delay; too many candidate searches are held."},
+	"search_capacity":        {http.StatusTooManyRequests, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."},
 	"order_unavailable":      {http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."},
 	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources."},
 	"source_ambiguous":       {http.StatusConflict, "Name one of the sources fields lists in the source query parameter."},
@@ -55,7 +59,7 @@ func TestCatalog(t *testing.T) {
 		t.Errorf("subflux adds %d codes, want %d", len(own), len(subfluxCodes))
 	}
 	for code, want := range subfluxCodes {
-		t.Run(code, func(t *testing.T) {
+		t.Run(string(code), func(t *testing.T) {
 			if !slices.Contains(own, code) {
 				t.Errorf("Own lacks %s", code)
 			}
@@ -75,5 +79,32 @@ func TestCatalog(t *testing.T) {
 	host, ok := wirecodes.Catalog.Lookup("host_not_allowed")
 	if want := "Open subflux at a host server.allowed_hosts lists, or add this host to it."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
 		t.Errorf("host_not_allowed = %+v, %v; want 403 with %q", host, ok, want)
+	}
+}
+
+// TestJobUnrecordedRetryAfter: job_unrecorded's remediation names the
+// Retry-After delay, so every answer of it carries one.
+func TestJobUnrecordedRetryAfter(t *testing.T) {
+	rec := httptest.NewRecorder()
+	wirecodes.Catalog.WriteError(rec, httptest.NewRequest(http.MethodPost, "/api/jobs", nil), &httpwire.Error{Code: "job_unrecorded", Message: "the job record could not be stored"})
+	if got := rec.Header().Get("Retry-After"); got != "5" {
+		t.Errorf("Retry-After %q, want 5", got)
+	}
+}
+
+// TestCatalogCodesUsed: every code subflux adds is in some row's union.
+func TestCatalogCodesUsed(t *testing.T) {
+	tbl, err := httpwire.Derive(wirespec.Table(), nil)
+	if err != nil {
+		t.Fatalf("Derive: %v", err)
+	}
+	var used []errcode.Code
+	for _, ep := range tbl.Endpoints {
+		used = append(used, ep.Errors...)
+	}
+	for _, code := range wirecodes.Own() {
+		if !slices.Contains(used, code) {
+			t.Errorf("no row's union holds %s", code)
+		}
 	}
 }

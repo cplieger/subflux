@@ -162,7 +162,7 @@ func causeOf(err error) string {
 	}
 	for _, c := range passedCodes {
 		if errors.Is(err, c.Err) {
-			return c.Code
+			return string(c.Code)
 		}
 	}
 	return causeSyncFailed

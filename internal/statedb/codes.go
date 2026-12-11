@@ -19,6 +19,7 @@ var Owner = &httpwire.Owner{
 		"ErrVideoMoved":     ErrVideoMoved,
 	},
 	Outside: map[string]string{
+		"ErrCursorInvalid":  "the API pages by httpwire's sealed cursor, so statedb's own cursor never reaches the wire",
 		"ErrCommit":         "a write the store failed to commit is subflux's own failure, never a client's code",
 		"ErrCorrupt":        "a store that does not decode is subflux's own failure, never a client's code",
 		"ErrKeyHeld":        "only the Begin* writes return it, which mediawrite answers as its ErrInvalidRef",
@@ -29,7 +30,6 @@ var Owner = &httpwire.Owner{
 		"ErrVideoMoved":     "only the Begin* writes and MoveRecord return it, which mediawrite answers as its ErrExpectation",
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrCursorInvalid, Code: "cursor_invalid"},
 		{Err: ErrNotLockable, Code: "not_lockable"},
 	},
 }

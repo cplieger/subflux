@@ -3,17 +3,15 @@ package app
 import (
 	"context"
 	_ "embed"
-	"fmt"
+	"io"
 	"net"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -29,8 +27,8 @@ const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 
 // address middleware is outermost, so the access log and every later reader
 // see one client address; the headers are set before anything below answers,
 // so a refused host and a recovered panic carry them; the host gate is inside
-// the logger, so a refusal is logged and counted. /healthz and /metrics are
-// the ops listener's (opsConfig).
+// the logger, so a refusal is logged and counted. /healthz, /readyz and
+// /metrics are the ops listener's (opsConfig).
 func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
@@ -51,7 +49,7 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
 		httpserver.SecurityHeaders(httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")),
 		httpserver.NoStore(),
-		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
+		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(httpserver.ErrorResponder(wirecodes.Catalog.Responder()))),
 		hostGate(snapshot),
 		httpserver.Gzip(),
 	)
@@ -66,15 +64,16 @@ func clientIP(r *http.Request) string {
 	return a.IP().String()
 }
 
-// opsConfig is the ops listener on addr: GET /healthz over checks and GET
-// /metrics. Its empty Hosts runs no host check, since neither route holds a
-// secret, and its requests stay out of http_requests_total, which counts the
-// product listener's alone.
-func opsConfig(addr string, m *obs.Metrics, checks []health.Check) httpserver.OpsConfig {
+// opsConfig is the ops listener on addr: GET /healthz over healthz, GET
+// /readyz over readyz and GET /metrics. Its empty Hosts runs no host check,
+// since no route holds a secret, and its requests stay out of
+// http_requests_total, which counts the product listener's alone.
+func opsConfig(addr string, m *obs.Metrics, healthz, readyz []health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
 		Metrics: m.Handler(),
-		Healthz: health.CheckHandler(checks...),
-		Errors:  wirecodes.Catalog.Responder(),
+		Healthz: health.CheckHandler(healthz...),
+		Readyz:  health.CheckHandler(readyz...),
+		Errors:  httpserver.ErrorResponder(wirecodes.Catalog.Responder()),
 		Setting: OpsAddrSetting,
 		Addr:    addr,
 	}
@@ -98,46 +97,54 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 }
 
 // httpProducer serves srv on ln, and ops beside it, through
-// httpserver.RunWithOps, whose shutdown on ctx's end waits for the product
-// requests in flight within httpGrace while /healthz keeps answering, then
-// stops the ops listener within that listener's own shutdown grace. Its stop
-// waits for RunWithOps, so the product overrun is Run's own
-// ErrShutdownGraceExpired. Run returns a serve error (a failed Accept) at once,
-// the drain's cause, and shuts nothing down on that path, so the stop then
-// waits for the requests still running on the connections Serve accepted.
-func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops) component {
+// httpserver.RunWithOps: on ctx's end it waits within httpGrace for the
+// product requests in flight while /healthz keeps answering, then stops ops
+// within that listener's own grace. Serve returning first (a failed Accept)
+// drains the same way before Run returns that error, so drain runs as either
+// shutdown starts and the verdict turns unhealthy before the requests in
+// flight finish. Its stop waits for RunWithOps, so a product overrun is Run's
+// own ErrShutdownGraceExpired.
+func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain func()) component {
+	srv.RegisterOnShutdown(drain)
 	returned := make(chan struct{})
-	var serveExited bool
 	return component{
 		name: "http server",
 		run: func(ctx context.Context) error {
 			defer close(returned)
 			return httpserver.RunWithOps(ctx, ops, httpserver.Served{Server: srv, Listener: ln, Options: []httpserver.RunOption{
 				httpserver.WithShutdownGrace(httpGrace),
-				httpserver.WithServeExit(func(context.Context) { serveExited = true }),
 			}})
 		},
-		stop: func(ctx context.Context) error {
+		stop: func(context.Context) error {
 			<-returned
-			if !serveExited {
-				return nil
-			}
-			if err := srv.Shutdown(ctx); err != nil {
-				return errtext.Errorf("shutdown: %w", err)
-			}
 			return nil
 		},
 	}
 }
 
-// healthChecks are the verdict GET /healthz answers: the process past
-// its start and not draining, and a settings file that loaded. Each reason
-// is a fixed sentence, since the endpoint answers with no sign-in.
+// servingCheck is the process's own verdict: Run sets it once the store is
+// open and the product listener is bound, so the listener serves from the
+// first request the kernel queues, and the drain clears it before the product
+// listener stops serving. Its reason is a fixed sentence, since the ops
+// routes answer with no sign-in.
+func servingCheck(verdict *health.Status) health.Check {
+	return health.Check{Signal: verdict, Reason: "subflux is starting or shutting down"}
+}
+
+// healthChecks are the verdict GET /healthz answers: the process serving,
+// and a settings file that loaded.
 func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
 	return []health.Check{
-		{Signal: verdict, Reason: "subflux is starting or shutting down"},
+		servingCheck(verdict),
 		{Signal: health.SignalFunc(func() bool { return svc.Snapshot().Mode() != settings.Failed }), Reason: "The settings file did not load."},
 	}
+}
+
+// readyChecks are the verdict GET /readyz answers: the process serving
+// alone. A settings file that did not load still leaves subflux serving the
+// page whose save fixes it, so it stays ready.
+func readyChecks(verdict *health.Status) []health.Check {
+	return []health.Check{servingCheck(verdict)}
 }
 
 // healthProbeTimeout is the health subcommand's budget, below the image's
@@ -156,14 +163,8 @@ const (
 func OpsAddr(value string) string { return httpserver.ListenAddr(value, defaultOpsAddr) }
 
 // ProbeHealth is the health subcommand: it GETs /healthz on addr, the ops
-// listener's address, over loopback and exits 0 on a 2xx answer, 1
-// otherwise, writing the failure to stderr. A refused addr is named by its
-// setting alone: the library's error quotes the value.
-func ProbeHealth(addr string) {
-	u, err := probe.LocalURL(addr, "/healthz")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "health: %s is not a listen address\n", OpsAddrSetting)
-		os.Exit(1)
-	}
-	probe.Run(healthProbeTimeout, u)
+// listener's address, over loopback, answers 0 on a 2xx and 1 otherwise, and
+// writes a failure to w naming OPS_LISTEN_ADDR, never its value.
+func ProbeHealth(w io.Writer, addr string) int {
+	return probe.CheckSetting(w, healthProbeTimeout, OpsAddrSetting, addr, "/healthz")
 }

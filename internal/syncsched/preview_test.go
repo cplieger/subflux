@@ -132,7 +132,7 @@ func codeOf(err error) (string, bool) {
 	for _, o := range []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner} {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return c.Code, true
+				return string(c.Code), true
 			}
 		}
 	}

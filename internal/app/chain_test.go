@@ -9,11 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -60,25 +63,39 @@ func envelope(t *testing.T, h http.Header, body []byte) httpwire.Envelope {
 	return e
 }
 
-// markRemediation gives code a marker remediation for t's span.
-func markRemediation(t *testing.T, code string) string {
+// markRemediations swaps wirecodes.Catalog for t's span with one giving each
+// code a marker remediation, and answers the markers by code. The catalog
+// never changes once built, so the swap is the only way to tell its words
+// from a writer's own.
+func markRemediations(t *testing.T, codes ...errcode.Code) map[errcode.Code]string {
 	t.Helper()
-	was, ok := wirecodes.Catalog.Lookup(code)
-	if !ok {
-		t.Fatalf("%s is not in the catalog", code)
+	set := map[errcode.Code]httpwire.Spec{}
+	markers := map[errcode.Code]string{}
+	for _, code := range codes {
+		was, ok := wirecodes.Catalog.Lookup(code)
+		if !ok {
+			t.Fatalf("%s is not in the catalog", code)
+		}
+		markers[code] = "marker for " + string(code)
+		set[code] = httpwire.Spec{Status: was.Status, NoEffect: was.NoEffect, PreLookup: wirecodes.Catalog.PreLookup(code), Remediation: markers[code]}
 	}
-	marker := "marker for " + code
-	if err := wirecodes.Catalog.SetRemediation(code, marker); err != nil {
+	c, err := httpwire.NewCatalog(set)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = wirecodes.Catalog.SetRemediation(code, was.Remediation) })
-	return marker
+	was := wirecodes.Catalog
+	wirecodes.Catalog = c
+	t.Cleanup(func() { wirecodes.Catalog = was })
+	return markers
 }
 
+// up is a check that always passes.
+var up = []health.Check{{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}}
+
 // serveOps runs opsConfig's listener on a loopback port until t ends.
-func serveOps(t *testing.T) string {
+func serveOps(t *testing.T, healthz, readyz []health.Check) string {
 	t.Helper()
-	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), []health.Check{{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}}))
+	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), healthz, readyz))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +111,24 @@ func serveOps(t *testing.T) string {
 	return ops.Addr().String()
 }
 
+// statusOf answers the status GET path gets from addr.
+func statusOf(t *testing.T, addr, path string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
 func TestRefusalsUseCatalog(t *testing.T) {
-	hostMarker := markRemediation(t, "host_not_allowed")
-	internalMarker := markRemediation(t, "internal_error")
-	notFoundMarker := markRemediation(t, "not_found")
+	markers := markRemediations(t, "host_not_allowed", "internal_error", "not_found")
+	hostMarker, internalMarker, notFoundMarker := markers["host_not_allowed"], markers["internal_error"], markers["not_found"]
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 
 	t.Run("a refused host", func(t *testing.T) {
@@ -113,7 +144,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 		}
 	})
 	t.Run("an unknown path on the ops listener", func(t *testing.T) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t)+"/nothing", http.NoBody)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t, up, up)+"/nothing", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,5 +240,49 @@ func TestGzipSkipsStreams(t *testing.T) {
 		if got := rec.Header().Get("Content-Encoding"); got != want {
 			t.Errorf("%s Content-Encoding %q, want %q", path, got, want)
 		}
+	}
+}
+
+// TestReadyzAnswersVerdict pins /readyz over readyChecks through a verdict's
+// life: 503 before Run sets it, 200 once set, 503 again from the drain on.
+// Run serves the ops listener before it sets the verdict, so the boot gap
+// answers the first state.
+func TestReadyzAnswersVerdict(t *testing.T) {
+	verdict := health.NewStatus()
+	addr := serveOps(t, up, readyChecks(verdict))
+	get := func() int { return statusOf(t, addr, "/readyz") }
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("before the verdict is set = %d, want 503", code)
+	}
+	verdict.Set(true)
+	if code := get(); code != http.StatusOK {
+		t.Errorf("once the verdict is set = %d, want 200", code)
+	}
+	verdict.BeginDrain()
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("once the drain begins = %d, want 503", code)
+	}
+}
+
+// TestReadyzIgnoresFailedSettings pins the split between the two verdicts: a
+// settings file that did not load fails /healthz and leaves /readyz at 200.
+func TestReadyzIgnoresFailedSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("languages: 7\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snap := settings.Load(path, settings.Registries{})
+	if snap.Mode() != settings.Failed {
+		t.Fatal("the fixture did not load Failed")
+	}
+	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
+	verdict := health.NewStatus()
+	verdict.Set(true)
+	addr := serveOps(t, healthChecks(verdict, svc), readyChecks(verdict))
+	if code := statusOf(t, addr, "/healthz"); code != http.StatusServiceUnavailable {
+		t.Errorf("/healthz = %d, want 503", code)
+	}
+	if code := statusOf(t, addr, "/readyz"); code != http.StatusOK {
+		t.Errorf("/readyz = %d, want 200", code)
 	}
 }

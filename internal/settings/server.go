@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"go.yaml.in/yaml/v4"
@@ -176,7 +176,7 @@ func parseProxy(e string) (netip.Prefix, bool) {
 // the keys its policy matches, a port dropped.
 func hostPolicy(entries []string, loopbackExempt bool) (policy *httpserver.HostPolicy, allowed []string) {
 	policy, _ = httpserver.ParseHostList(entries,
-		httpserver.WithHostResponder(wirecodes.Catalog.Responder()),
+		httpserver.WithHostResponder(httpserver.ErrorResponder(wirecodes.Catalog.Responder())),
 		httpserver.WithLoopbackExempt(loopbackExempt))
 	for _, e := range entries {
 		if h := httpserver.CanonicalHost(strings.TrimSpace(e)); h != "" && !slices.Contains(allowed, h) {

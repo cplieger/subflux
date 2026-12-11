@@ -21,11 +21,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
@@ -194,12 +195,23 @@ func TestRunReturnsBindError(t *testing.T) {
 	}
 	defer held.Close()
 	shorten(t, &listenAddr, held.Addr().String())
+	_, port, _ := net.SplitHostPort(held.Addr().String())
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, LogOutput: io.Discard})
-	if err == nil || !strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming %s", err, held.Addr())
+	err = Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
+	if !errors.Is(err, syscall.EADDRINUSE) {
+		t.Errorf("Run = %v, want an error holding EADDRINUSE", err)
+	}
+	if err != nil && strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %q, want no address or port", err)
+	}
+	if !strings.Contains(logs.String(), "could not bind the HTTP port") {
+		t.Errorf("logs = %q, want the bind failure logged", logs.String())
+	}
+	if strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want no address or port", logs.String())
 	}
 	storeReleased(t, paths)
 }
@@ -249,10 +261,15 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	}
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
+	_, port, _ := net.SplitHostPort(held.Addr().String())
+	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: io.Discard, OpsAddr: held.Addr().String()})
-	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not %s", err, held.Addr())
+	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: &logs, OpsAddr: held.Addr().String()})
+	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
+	}
+	if !strings.Contains(logs.String(), "could not bind the ops port") || strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
@@ -383,6 +400,69 @@ func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan st
 	}()
 	<-entered
 	return b, release
+}
+
+// readyzOn makes mutate also run the ops listener on a loopback port and
+// returns a GET /readyz on it, answering the status code, or 0 when the ops
+// listener has stopped.
+func readyzOn(t *testing.T, mutate func(*Config)) (func() int, func(*Config)) {
+	t.Helper()
+	addr := make(chan string, 1)
+	get := func() int {
+		a := <-addr
+		addr <- a
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+a+"/readyz", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			return 0
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	return get, func(c *Config) {
+		c.OpsAddr, c.Ops = "127.0.0.1:0", func(a net.Addr) { addr <- a.String() }
+		if mutate != nil {
+			mutate(c)
+		}
+	}
+}
+
+// TestReadyzFollowsServing pins that GET /readyz answers 200 once the store
+// is open and the product listener serves, and 503 as soon as a drain
+// starts, while the ops listener still answers.
+func TestReadyzFollowsServing(t *testing.T) {
+	t.Run("termination", func(t *testing.T) {
+		readyz, use := readyzOn(t, nil)
+		b, release := holdRequest(t, use)
+		defer close(release)
+		if code := readyz(); code != http.StatusOK {
+			t.Fatalf("GET /readyz while serving = %d, want 200", code)
+		}
+		b.cancel()
+		if !eventually(func() bool { return readyz() == http.StatusServiceUnavailable }) {
+			t.Error("GET /readyz stayed 200 while the drain waited on a request")
+		}
+	})
+	t.Run("listener_failure", func(t *testing.T) {
+		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl := &failingListener{Listener: ln, fail: make(chan struct{})}
+		readyz, use := readyzOn(t, func(c *Config) { c.Listener = fl })
+		_, release := holdRequest(t, use)
+		defer close(release)
+		if code := readyz(); code != http.StatusOK {
+			t.Fatalf("GET /readyz while serving = %d, want 200", code)
+		}
+		close(fl.fail)
+		if !eventually(func() bool { return readyz() == http.StatusServiceUnavailable }) {
+			t.Error("GET /readyz stayed 200 after the product listener failed")
+		}
+	})
 }
 
 // TestBootLogsNoOpsAddress pins that the listening line says whether the

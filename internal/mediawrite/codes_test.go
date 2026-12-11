@@ -113,7 +113,7 @@ func failureArms(t *testing.T) []failureArm {
 func codeOf(err error) string {
 	for _, c := range slices.Concat(mediawrite.Owner.Codes, timing.Owner.Codes) {
 		if errors.Is(err, c.Err) {
-			return c.Code
+			return string(c.Code)
 		}
 	}
 	return ""

@@ -44,12 +44,12 @@ var Owner = &httpwire.Owner{
 		"ErrPreviewRange":    ErrPreviewRange,
 	},
 	Outside: map[string]string{
-		"ErrSyncFailed":   "only Align returns it, only search calls Align, and jobs report causes instead",
-		"ErrDifferentCut": "only Align returns it; jobs report the different_cut cause",
+		"ErrSyncFailed":    "only Align returns it, only search calls Align, and jobs report causes instead",
+		"ErrDifferentCut":  "only Align returns it; jobs report the different_cut cause",
+		"ErrBatchTooLarge": "the resyncs.start row bounds its files to MaxBatch, so the binder refuses a larger batch before Resync runs",
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrSyncCapacity, Code: "sync_capacity"},
-		{Err: ErrBatchTooLarge, Code: "bad_body"},
 		{Err: ErrPreviewCapacity, Code: "preview_capacity"},
 		{Err: ErrPreviewRange, Code: "preview_range"},
 	},
@@ -81,7 +81,7 @@ var Causes = append([]string{
 func codesOf(codes []httpwire.OwnerCode) []string {
 	out := make([]string, len(codes))
 	for i, c := range codes {
-		out[i] = c.Code
+		out[i] = string(c.Code)
 	}
 	return out
 }

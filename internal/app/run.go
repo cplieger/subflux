@@ -15,7 +15,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -265,7 +265,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	loop.server, loop.serverOK = svc.Snapshot().Server()
 	loop.reconcileRestart(svc.Snapshot())
 
-	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, healthChecks(p.health, svc)))
+	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, healthChecks(p.health, svc), readyChecks(p.health)))
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	srv.WriteTimeout = writeTimeout
 	srv.MaxHeaderBytes = maxHeaderBytes
 	producers := []component{
-		httpProducer(srv, ln, ops),
+		httpProducer(srv, ln, ops, p.health.BeginDrain),
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},
@@ -356,15 +356,19 @@ func bootSettings(ctx context.Context, svc *settings.Service, sources *sourcesLo
 	return nil
 }
 
+// httpListener names the HTTP port in httpserver's listener calls, since
+// no setting holds its address.
+const httpListener = "the HTTP port"
+
 // listen is ln, or the HTTP port bound when ln is nil.
 func listen(ctx context.Context, ln net.Listener) (net.Listener, error) {
 	if ln != nil {
 		return ln, nil
 	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listenAddr)
+	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: httpListener, Addr: listenAddr})
 	if err != nil {
-		slog.Error("app: could not bind the HTTP port", "addr", listenAddr, "error", errtext.Line(err))
-		return nil, errtext.Errorf("app: listen on %s: %w", errtext.Own(listenAddr), err)
+		slog.Error("could not bind the HTTP port", "error", errtext.Line(err))
+		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
 	}
 	return ln, nil
 }
@@ -396,7 +400,7 @@ func checkListenAddrs(ln net.Listener, opsAddr string) error {
 		addr = ln.Addr().String()
 	}
 	if httpserver.CheckListenAddrs(
-		httpserver.ListenSetting{Name: "the HTTP listener", Addr: addr},
+		httpserver.ListenSetting{Name: httpListener, Addr: addr},
 		httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
 	) == nil {
 		return nil

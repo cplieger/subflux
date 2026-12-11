@@ -26,7 +26,7 @@ func (s *Scope) UnmarshalText(b []byte) error { return unmarshalName(s, scopeNam
 // marshalName answers names[v], refusing a v with no name.
 func marshalName(names []string, typ string, v uint8) ([]byte, error) {
 	if int(v) >= len(names) || names[v] == "" {
-		return nil, errtext.Errorf("wirespec: %s %d has no name", errtext.Own(typ), v)
+		return nil, errtext.Errorf("the %s %d has no name", errtext.Own(typ), v)
 	}
 	return []byte(names[v]), nil
 }
@@ -39,5 +39,5 @@ func unmarshalName[T ~uint8](dst *T, names []string, typ string, b []byte) error
 			return nil
 		}
 	}
-	return errtext.Errorf("wirespec: unknown %s of %d bytes", errtext.Own(typ), len(b))
+	return errtext.Errorf("an unknown %s of %d bytes", errtext.Own(typ), len(b))
 }

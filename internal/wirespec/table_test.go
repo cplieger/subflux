@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -45,9 +45,9 @@ func TestTableDerives(t *testing.T) {
 func TestTableHasUpload(t *testing.T) {
 	ep := row(t, wirespec.Table(), "files.upload")
 	switch {
-	case ep.Method != http.MethodPost || ep.Path != "/api/instances/{instance}/files":
+	case ep.Method != http.MethodPost || ep.Path != "/instances/{instance}/files":
 		t.Errorf("files.upload is %s %s", ep.Method, ep.Path)
-	case ep.Access != (httpwire.Access{Class: httpwire.Scoped, Scope: "operate"}):
+	case ep.Access.Class != httpwire.Scoped || ep.Access.Scope != "operate":
 		t.Errorf("files.upload access %+v, want Scoped at operate", ep.Access)
 	case !ep.Keyed || ep.Status != http.StatusAccepted || ep.Response != reflect.TypeFor[wirespec.JobDoc]():
 		t.Errorf("files.upload keyed %v at %d answering %v, want a Keyed 202 JobDoc", ep.Keyed, ep.Status, ep.Response)
@@ -59,8 +59,8 @@ func TestTableHasUpload(t *testing.T) {
 	if !strings.Contains(ep.Description, "at most 10,000,000 bytes") {
 		t.Errorf("files.upload's description does not state its decoded cap: %q", ep.Description)
 	}
-	if got := wirespec.UploadBytes(nil).MaxBytes(); got != 13_333_336 {
-		t.Errorf("UploadBytes.MaxBytes = %d, want 13,333,336", got)
+	if lo, hi := wirespec.UploadBytes(nil).Bytes(); lo != 4 || hi != 13_333_336 {
+		t.Errorf("UploadBytes.Bytes = %d, %d, want 4, 13,333,336", lo, hi)
 	}
 	var u wirespec.UploadBytes
 	if err := u.UnmarshalText(base64.StdEncoding.AppendEncode(nil, make([]byte, 10_000_000))); err != nil {
@@ -90,9 +90,9 @@ func TestJobStarts(t *testing.T) {
 				return
 			}
 			if !ep.Keyed || ep.Method != http.MethodPost || ep.Status != http.StatusAccepted ||
-				ep.Response != reflect.TypeFor[wirespec.JobDoc]() || ep.MaxKept != 1000 {
-				t.Errorf("keyed %v, %s at %d answering %v, MaxKept %d; want a Keyed POST 202 JobDoc keeping 1000",
-					ep.Keyed, ep.Method, ep.Status, ep.Response, ep.MaxKept)
+				ep.Response != reflect.TypeFor[wirespec.JobDoc]() {
+				t.Errorf("keyed %v, %s at %d answering %v; want a Keyed POST 202 JobDoc",
+					ep.Keyed, ep.Method, ep.Status, ep.Response)
 			}
 		})
 	}
@@ -114,7 +114,7 @@ func TestAdminSetPinned(t *testing.T) {
 
 func TestOwnerCodesListed(t *testing.T) {
 	tbl := derived(t)
-	for name, code := range map[string]string{
+	for name, code := range map[string]errcode.Code{
 		"instances.preview":    "media_root_unavailable",
 		"files.delete":         "stale_version",
 		"instances.search":     "instance_unknown",
@@ -148,12 +148,12 @@ func TestJobNotOwnedOnCancelOnly(t *testing.T) {
 // through the jobs.cancel row's own owners, to the code that row answers.
 func TestCancelRowMapsCancelRefusals(t *testing.T) {
 	owners := row(t, wirespec.Table(), "jobs.cancel").Owners
-	for err, want := range map[error]string{
+	for err, want := range map[error]errcode.Code{
 		status.ErrJobNotOwned:    "job_not_owned",
 		status.ErrUnknownJob:     "job_unknown",
 		status.ErrNotCancellable: "job_not_cancellable",
 	} {
-		got := ""
+		var got errcode.Code
 		for _, o := range owners {
 			if i := slices.IndexFunc(o.Codes, func(c httpwire.OwnerCode) bool { return errors.Is(err, c.Err) }); i >= 0 {
 				got = o.Codes[i].Code
@@ -197,7 +197,7 @@ func TestFileWritesTakeIfMatch(t *testing.T) {
 				if f.Name == "Expect" {
 					t.Errorf("%s reaches a field Expect of type %v", ep.Name, f.Type)
 				}
-				if f.Type == reflect.TypeFor[httpwire.Tag]() && !slices.Contains(withVersion, ep.Name) {
+				if f.Type == reflect.TypeFor[wirespec.Version]() && !slices.Contains(withVersion, ep.Name) {
 					withVersion = append(withVersion, ep.Name)
 				}
 			})
@@ -235,18 +235,6 @@ func TestBodyCaps(t *testing.T) {
 	} {
 		if got := cmp.Or(row(t, tbl, name).MaxBody, tbl.MaxBody); got != want {
 			t.Errorf("%s MaxBody %d, want %d", name, got, want)
-		}
-	}
-}
-
-func TestCatalogCodesUsed(t *testing.T) {
-	var used []string
-	for _, ep := range derived(t).Endpoints {
-		used = append(used, ep.Errors...)
-	}
-	for _, code := range wirecodes.Own() {
-		if !slices.Contains(used, code) {
-			t.Errorf("no row's union holds %s", code)
 		}
 	}
 }

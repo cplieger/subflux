@@ -1,5 +1,5 @@
 // Package wirespec holds subflux's wire types and their bounds. A bounded
-// type declares its bound by method (Range, MaxBytes, Count).
+// type declares its bound by method (Range, Bytes, Count).
 package wirespec
 
 import (
@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -38,11 +37,11 @@ func hexText(b []byte) []byte { return hex.AppendEncode(nil, b) }
 // alone admits uppercase, which would give one value two spellings.
 func unhexText(dst []byte, typ string, b []byte) error {
 	if len(b) != 2*len(dst) {
-		return errtext.Errorf("wirespec: %s of %d characters, want %d", errtext.Own(typ), len(b), 2*len(dst))
+		return errtext.Errorf("the %s is %d characters, want %d", errtext.Own(typ), len(b), 2*len(dst))
 	}
 	for _, c := range b {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return errtext.Errorf("wirespec: %s of %d characters is not lowercase hex", errtext.Own(typ), len(b))
+			return errtext.Errorf("the %s of %d characters is not lowercase hex", errtext.Own(typ), len(b))
 		}
 	}
 	_, err := hex.Decode(dst, b)
@@ -119,7 +118,7 @@ type DownloadRequest struct {
 
 // UploadRequest is files.upload's body: Bytes is the file or
 // archive in base64, 1 byte to UploadMax decoded; Name is one line of 1 to
-// 255 bytes. Either refused is bad_body at its field.
+// 255 bytes. Either refused is invalid_body at its field.
 type UploadRequest struct {
 	Name    UploadName       `json:"name"`
 	Target  language.Tag     `json:"target"`
@@ -138,21 +137,21 @@ type TimingRequest struct {
 // RenderRequest renders a timing preview. FromMs is the overlaid
 // preview's from_ms: RenderVTT renders that window shifted to start at 0, as the preview's timestamps do.
 type RenderRequest struct {
-	Timing  TimingWire   `json:"timing"`
-	FromMs  FromMs       `json:"from_ms,omitempty"`
-	Version httpwire.Tag `json:"version"`
+	Version Version    `json:"version"`
+	Timing  TimingWire `json:"timing"`
+	FromMs  FromMs     `json:"from_ms,omitempty"`
 }
 
 // SyncRequest proposes a timing for one file by Method.
 type SyncRequest struct {
+	Version Version       `json:"version"`
 	Method  timing.Method `json:"method"` // reference or audio
-	Version httpwire.Tag  `json:"version"`
 }
 
 // ResyncFile is one file of a resync batch with the state the caller saw.
 type ResyncFile struct {
-	Ref     FileRefDoc   `json:"ref"`
-	Version httpwire.Tag `json:"version"`
+	Version Version    `json:"version"`
+	Ref     FileRefDoc `json:"ref"`
 }
 
 // ResyncRequest syncs a batch of files by Method.
@@ -323,10 +322,10 @@ type ProvenanceDoc struct {
 type FileDoc struct {
 	Provenance *ProvenanceDoc `json:"provenance"` // null: not downloaded by subflux
 	Timing     *TimingWire    `json:"timing,omitempty"`
+	Version    Version        `json:"version"`
 	Ref        FileRefDoc     `json:"ref"`
 	TagName    string         `json:"tag_name"`
 	Tag        language.Tag   `json:"tag"`
-	Version    httpwire.Tag   `json:"version"`
 	Ordinal    int            `json:"ordinal,omitempty"`
 	Flags      FlagsDoc       `json:"flags"`
 	Managed    bool           `json:"managed"`
@@ -378,10 +377,10 @@ type ItemDoc struct {
 
 // ProposalDoc is a finished sync job's proposed timing for one file.
 type ProposalDoc struct {
+	Version Version      `json:"version"`
 	File    FileRefDoc   `json:"file"`
 	Job     status.JobID `json:"job"`
 	Timing  TimingWire   `json:"timing"`
-	Version httpwire.Tag `json:"version"`
 	Outcome OutcomeDoc   `json:"outcome"`
 }
 
