@@ -97,14 +97,13 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 }
 
 // httpProducer serves srv on ln, and ops beside it, through
-// httpserver.RunWithOps, whose shutdown on ctx's end waits for the product
-// requests in flight within httpGrace while /healthz keeps answering, then
-// stops the ops listener within that listener's own shutdown grace. Run drains
-// the same way when Serve returns first (a failed Accept), before returning
-// that error as the drain's cause, so drain runs as either shutdown starts:
-// the verdict turns unhealthy before the requests in flight finish. Its stop
-// waits for RunWithOps, so the product overrun is Run's own
-// ErrShutdownGraceExpired.
+// httpserver.RunWithOps: on ctx's end it waits within httpGrace for the
+// product requests in flight while /healthz keeps answering, then stops ops
+// within that listener's own grace. Serve returning first (a failed Accept)
+// drains the same way before Run returns that error, so drain runs as either
+// shutdown starts and the verdict turns unhealthy before the requests in
+// flight finish. Its stop waits for RunWithOps, so a product overrun is Run's
+// own ErrShutdownGraceExpired.
 func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain func()) component {
 	srv.RegisterOnShutdown(drain)
 	returned := make(chan struct{})

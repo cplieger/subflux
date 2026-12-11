@@ -21,8 +21,8 @@ func refused(status int, remediation string) httpwire.Spec {
 	return httpwire.Spec{Status: status, Remediation: remediation, NoEffect: true}
 }
 
-// jobUnrecordedDelay is job_unrecorded's Retry-After: the job store failing
-// a write is the store reopening, which takes seconds.
+// jobUnrecordedDelay is job_unrecorded's Retry-After: a short pause before
+// retrying a job record the store failed to write.
 const jobUnrecordedDelay = 5 * time.Second
 
 // codes are subflux's own codes, and host_not_allowed in subflux's words with

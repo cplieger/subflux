@@ -75,15 +75,15 @@ func (n UploadName) MarshalText() ([]byte, error) { return []byte(n), nil }
 func (n *UploadName) UnmarshalText(b []byte) error {
 	switch {
 	case len(b) == 0:
-		return errtext.New("wirespec: empty upload name")
+		return errtext.New("the upload name is empty")
 	case len(b) > nameMax:
 		return errtext.Errorf("the upload name is %d bytes, over %d", len(b), nameMax)
 	case !utf8.Valid(b):
-		return errtext.New("wirespec: upload name is not valid UTF-8")
+		return errtext.New("the upload name is not valid UTF-8")
 	}
 	for _, r := range string(b) {
 		if unicode.IsControl(r) {
-			return errtext.Errorf("wirespec: upload name holds control character %U", r)
+			return errtext.Errorf("the upload name holds control character %U", r)
 		}
 	}
 	*n = UploadName(b)
@@ -104,13 +104,13 @@ func (u *UploadBytes) UnmarshalText(b []byte) error {
 	out := make([]byte, base64.StdEncoding.DecodedLen(len(b)))
 	n, err := base64.StdEncoding.Strict().Decode(out, b)
 	if err != nil {
-		return errtext.Errorf("wirespec: upload is not standard base64: %w", err)
+		return errtext.Errorf("the upload is not standard base64: %w", err)
 	}
 	switch {
 	case n == 0:
-		return errtext.New("wirespec: empty upload")
+		return errtext.New("the upload is empty")
 	case n > UploadMax:
-		return errtext.Errorf("wirespec: upload of %d bytes, over %d", n, UploadMax)
+		return errtext.Errorf("the upload is %d bytes, over %d", n, UploadMax)
 	}
 	*u = UploadBytes(out[:n])
 	return nil

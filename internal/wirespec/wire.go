@@ -37,11 +37,11 @@ func hexText(b []byte) []byte { return hex.AppendEncode(nil, b) }
 // alone admits uppercase, which would give one value two spellings.
 func unhexText(dst []byte, typ string, b []byte) error {
 	if len(b) != 2*len(dst) {
-		return errtext.Errorf("wirespec: %s of %d characters, want %d", errtext.Own(typ), len(b), 2*len(dst))
+		return errtext.Errorf("the %s is %d characters, want %d", errtext.Own(typ), len(b), 2*len(dst))
 	}
 	for _, c := range b {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return errtext.Errorf("wirespec: %s of %d characters is not lowercase hex", errtext.Own(typ), len(b))
+			return errtext.Errorf("the %s of %d characters is not lowercase hex", errtext.Own(typ), len(b))
 		}
 	}
 	_, err := hex.Decode(dst, b)
@@ -118,7 +118,7 @@ type DownloadRequest struct {
 
 // UploadRequest is files.upload's body: Bytes is the file or
 // archive in base64, 1 byte to UploadMax decoded; Name is one line of 1 to
-// 255 bytes. Either refused is bad_body at its field.
+// 255 bytes. Either refused is invalid_body at its field.
 type UploadRequest struct {
 	Name    UploadName       `json:"name"`
 	Target  language.Tag     `json:"target"`
