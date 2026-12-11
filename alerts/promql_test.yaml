@@ -133,6 +133,8 @@ tests:
         values: '1x70'
       - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="sonarr"}'
         values: '1x70'
+      - series: 'subflux_source_reachable{job="subflux",instance="a",id="sonarr"}'
+        values: '0x70'
       - series: 'subflux_alerts_active{job="subflux",instance="a",kind="store"}'
         values: '1x70'
       - series: 'subflux_alerts_active{job="subflux",instance="a",kind="config"}'
@@ -160,12 +162,12 @@ tests:
       - eval_time: 15m
         alertname: SubfluxSourceUnreachable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: sonarr}
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: sonarr}
             exp_annotations:
               summary: subflux cannot reach the media source sonarr
               description: >
-                subflux has not reached this Sonarr or Radarr instance for 15m.
-                Check its address, its API key and the network.
+                subflux has not reached this media source for 15m.
+                Check its address, its credentials and the network.
       - eval_time: 4m
         alertname: SubfluxStoreWriteFailing
         exp_alerts: []
@@ -194,6 +196,82 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a, kind: config}
             exp_annotations: {summary: subflux reports a problem of kind config, description: *condition}
+
+  # SubfluxSourceUnreachable reads subflux_source_reachable alone: conflict
+  # answers and stays reachable with its source alert raised, which pages as
+  # a condition; outage fails from 0, its alert raised, and pages once;
+  # recovered fails for 20m then answers, its conflict still raised, so its
+  # page resolves and the condition pages 15m later;
+  # booting has failed since its first probe, its series starting at 0;
+  # wrongpath answers a 404 at its address, which the scan loop sets 0.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_source_reachable{job="subflux",instance="a",id="conflict"}'
+        values: '1x40'
+      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="conflict"}'
+        values: '1x40'
+      - series: 'subflux_source_reachable{job="subflux",instance="a",id="outage"}'
+        values: '0x40'
+      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="outage"}'
+        values: '1x40'
+      - series: 'subflux_source_reachable{job="subflux",instance="a",id="recovered"}'
+        values: '0x19 1x20'
+      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="recovered"}'
+        values: '1x40'
+      - series: 'subflux_source_reachable{job="subflux",instance="b",id="booting"}'
+        values: '_x2 0x38'
+      - series: 'subflux_source_reachable{job="subflux",instance="a",id="wrongpath"}'
+        values: '1x4 0x35'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxSourceUnreachable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxSourceUnreachable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: outage}
+            exp_annotations:
+              summary: subflux cannot reach the media source outage
+              description: &unreachable >
+                subflux has not reached this media source for 15m.
+                Check its address, its credentials and the network.
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: recovered}
+            exp_annotations: {summary: subflux cannot reach the media source recovered, description: *unreachable}
+      - eval_time: 17m
+        alertname: SubfluxSourceUnreachable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: outage}
+            exp_annotations: {summary: subflux cannot reach the media source outage, description: *unreachable}
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: recovered}
+            exp_annotations: {summary: subflux cannot reach the media source recovered, description: *unreachable}
+          - exp_labels: {severity: warning, job: subflux, instance: b, id: booting}
+            exp_annotations: {summary: subflux cannot reach the media source booting, description: *unreachable}
+      - eval_time: 20m
+        alertname: SubfluxSourceUnreachable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: outage}
+            exp_annotations: {summary: subflux cannot reach the media source outage, description: *unreachable}
+          - exp_labels: {severity: warning, job: subflux, instance: b, id: booting}
+            exp_annotations: {summary: subflux cannot reach the media source booting, description: *unreachable}
+          - exp_labels: {severity: warning, job: subflux, instance: a, id: wrongpath}
+            exp_annotations: {summary: subflux cannot reach the media source wrongpath, description: *unreachable}
+      - eval_time: 15m
+        alertname: SubfluxConditionActive
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
+            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+      - eval_time: 34m
+        alertname: SubfluxConditionActive
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
+            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+      - eval_time: 35m
+        alertname: SubfluxConditionActive
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
+            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: recovered}
+            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
 
   # With whole_interval 24h, a source whose loop started at 0 and never
   # completed (tv) and one whose last completion was at 0 (films) stay silent
