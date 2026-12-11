@@ -67,7 +67,7 @@ func supervise(ctx context.Context, sv *supervision) error {
 	case <-ctx.Done():
 	case e := <-exits:
 		cause = e.err
-		slog.Error("app: a component stopped; shutting down", "component", e.name, "error", errtext.Line(e.err), "error_type", errtext.Type(e.err))
+		slog.Error("a component stopped; shutting down", "component", e.name, "error", errtext.Line(e.err), "error_type", errtext.Type(e.err))
 	}
 
 	deadline := time.Now().Add(sv.drainBudget)
@@ -79,12 +79,12 @@ func supervise(ctx context.Context, sv *supervision) error {
 	defer cancel2()
 	if !awaitAll(phase2, sinks) {
 		if held := stillRunning(sv.sinks, sinks, sv.secrets); len(held) > 0 {
-			drainErrs = append(drainErrs, errtext.Errorf("app: sinks overran the drain budget: %s", errtext.Own(strings.Join(held, "; "))))
+			drainErrs = append(drainErrs, errtext.Errorf("the sinks overran the drain budget: %s", errtext.Own(strings.Join(held, "; "))))
 		}
 	}
 	if sv.closeProviders != nil {
 		if err := sv.closeProviders(phase2); err != nil {
-			drainErrs = append(drainErrs, errtext.Errorf("app: the providers' goroutines overran the drain budget: %w", err))
+			drainErrs = append(drainErrs, errtext.Errorf("the providers' goroutines overran the drain budget: %w", err))
 		}
 	}
 	for len(exits) > 0 {
@@ -92,12 +92,12 @@ func supervise(ctx context.Context, sv *supervision) error {
 	}
 	if len(drainErrs) > 0 {
 		err := errors.Join(drainErrs...)
-		slog.Error("app: the drain did not finish cleanly; leaving the store open", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the drain did not finish cleanly; leaving the store open", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return errors.Join(cause, err)
 	}
 	if sv.closeStore != nil {
 		if err := sv.closeStore(); err != nil {
-			return errors.Join(cause, errtext.Errorf("app: close store: %w", err))
+			return errors.Join(cause, errtext.Errorf("could not close the store: %w", err))
 		}
 	}
 	return cause
@@ -117,10 +117,10 @@ func (sv *supervision) phaseOne(producers []<-chan struct{}) []error {
 		<-producers[i]
 	}
 	if !awaitAll(ctx, producers) {
-		errs = append(errs, errtext.New("app: producers overran the HTTP grace"))
+		errs = append(errs, errtext.New("the producers overran the HTTP grace"))
 	}
 	if err := sv.shutdownSettings(ctx); err != nil {
-		errs = append(errs, errtext.Errorf("app: a settings save overran the HTTP grace: %w", err))
+		errs = append(errs, errtext.Errorf("a settings save overran the HTTP grace: %w", err))
 	}
 	return errs
 }

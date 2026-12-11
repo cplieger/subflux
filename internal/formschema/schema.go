@@ -26,7 +26,7 @@ const (
 
 var kindNames = []string{"string", "secret", "bool", "int", "duration_ms", "enum", "string_list"}
 
-var errUnknownKind = errtext.New("formschema: unknown field kind")
+var errUnknownKind = errtext.New("the field kind is unknown")
 
 // MarshalText answers the kind's snake_case name and refuses the zero Kind.
 func (k Kind) MarshalText() ([]byte, error) {

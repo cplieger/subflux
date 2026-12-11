@@ -15,9 +15,9 @@ func (t *Tag) UnmarshalText(b []byte) error {
 	tag, ok := Parse(s)
 	switch {
 	case !ok:
-		return errtext.Errorf("language: a %d-byte value is not a language tag", len(s))
+		return errtext.Errorf("a %d-byte value is not a language tag", len(s))
 	case tag.String() != s:
-		return errtext.Errorf("language: the tag is not canonical; use %q", errtext.Own(tag.String()))
+		return errtext.Errorf("the tag is not canonical; use %q", errtext.Own(tag.String()))
 	}
 	*t = tag
 	return nil
@@ -52,7 +52,7 @@ func (c *Class) UnmarshalText(b []byte) error { return unmarshalEnum(classNames,
 
 func marshalEnum[E ~uint8](names []string, kind string, v E) ([]byte, error) {
 	if v == 0 || int(v) > len(names) {
-		return nil, errtext.Errorf("language: invalid %s %d", errtext.Own(kind), uint8(v))
+		return nil, errtext.Errorf("the %s %d is invalid", errtext.Own(kind), uint8(v))
 	}
 	return []byte(names[v-1]), nil
 }
@@ -64,5 +64,5 @@ func unmarshalEnum[E ~uint8](names []string, kind string, b []byte, v *E) error 
 			return nil
 		}
 	}
-	return errtext.Errorf("language: a %d-byte %s is none known", len(b), errtext.Own(kind))
+	return errtext.Errorf("a %d-byte %s is none known", len(b), errtext.Own(kind))
 }

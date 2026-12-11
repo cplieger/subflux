@@ -1081,7 +1081,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		if !hasAlert(b.status, status.AlertAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
-		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"app: could not bind the admin socket`) {
+		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
 		}
 	})

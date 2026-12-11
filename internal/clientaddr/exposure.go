@@ -34,7 +34,7 @@ func (r Reason) MarshalText() ([]byte, error) {
 	case NoTrustedProxies:
 		return []byte("no_trusted_proxies"), nil
 	}
-	return nil, errtext.Errorf("clientaddr: unknown exposure reason %d", uint8(r))
+	return nil, errtext.Errorf("exposure reason %d is unknown", uint8(r))
 }
 
 // UnmarshalText reads MarshalText's spellings and refuses every other text.
@@ -45,7 +45,7 @@ func (r *Reason) UnmarshalText(b []byte) error {
 	case "no_trusted_proxies":
 		*r = NoTrustedProxies
 	default:
-		return errtext.Errorf("clientaddr: an exposure reason of %d bytes is none known", len(b))
+		return errtext.Errorf("an exposure reason of %d bytes is none known", len(b))
 	}
 	return nil
 }
@@ -159,7 +159,7 @@ func (d *Detector) record(now time.Time, r Reason, client netip.Addr) {
 	}
 	d.warned[r-1] = now
 	reason, _ := r.MarshalText()
-	slog.Warn("clientaddr: a public client reached subflux; see docs/hardening.md",
+	slog.Warn("a public client reached subflux; see docs/hardening.md",
 		"reason", string(reason), "client", client.String())
 }
 
@@ -178,6 +178,6 @@ func (d *Detector) warnPeer(now time.Time, peer netip.Addr) {
 		}
 	}
 	d.peers[peer] = now
-	slog.Warn("clientaddr: ignored forwarding headers from a peer not in trusted_proxies",
+	slog.Warn("ignored forwarding headers from a peer not in trusted_proxies",
 		"peer", peer.String())
 }

@@ -115,13 +115,13 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 	defer cancel()
 	defer context.AfterFunc(s.stop, cancel)()
 	if err := writeFile(sctx, s.path, next.p.file.data); err != nil {
-		return cur, nil, errtext.Errorf("settings: write config.yaml: %w", err)
+		return cur, nil, errtext.Errorf("could not write config.yaml: %w", err)
 	}
 	if s.activate != nil {
 		if err := s.activate(sctx, *active); err != nil {
 			s.restore()
 			if refused, ok := errors.AsType[*formschema.RefusedError](err); ok {
-				slog.Warn("settings: the save was refused on activation; config.yaml is restored", "path", s.path, "fields", fieldText(refused.Fields))
+				slog.Warn("the save was refused on activation; config.yaml is restored", "path", s.path, "fields", fieldText(refused.Fields))
 				return cur, refused.Fields, nil
 			}
 			return cur, nil, errtext.Errorf("%w: %w", ErrActivation, err)
@@ -149,7 +149,7 @@ func (s *Service) restore() {
 	if err == nil {
 		return
 	}
-	slog.Error("settings: config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err), "error_type", errtext.Type(err))
+	slog.Error("config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	s.seen = readFile(s.path)
 	s.diverged.Store(true)
 	s.signal()
@@ -212,13 +212,13 @@ func encode(n *yaml.Node) ([]byte, error) {
 	var b bytes.Buffer
 	d, err := yaml.NewDumper(&b, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
 	if err != nil {
-		return nil, errtext.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("could not encode the settings document: %w", err)
 	}
 	if err := d.Dump(deepCopy(n)); err != nil {
-		return nil, errtext.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("could not encode the settings document: %w", err)
 	}
 	if err := d.Close(); err != nil {
-		return nil, errtext.Errorf("settings: encode the document: %w", err)
+		return nil, errtext.Errorf("could not encode the settings document: %w", err)
 	}
 	return b.Bytes(), nil
 }
@@ -232,7 +232,7 @@ func reread(n *yaml.Node) (*yaml.Node, error) {
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, errtext.Errorf("settings: reread the document: %w", err)
+		return nil, errtext.Errorf("could not reread the settings document: %w", err)
 	}
 	return doc.Content[0], nil
 }

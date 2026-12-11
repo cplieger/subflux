@@ -294,7 +294,7 @@ func TestSuperviseFirstCause(t *testing.T) {
 		}}
 		done := superviseAsync(ctx, sv)
 		cancel()
-		const want = "app: sinks overran the drain budget: job records; media writer (on /mnt/a, /mnt/[redacted]/b)"
+		const want = "the sinks overran the drain budget: job records; media writer (on /mnt/a, /mnt/[redacted]/b)"
 		if err := result(t, done); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("supervise = %v, want an overrun naming the held sinks alone, each with what it waits for", err)
 		}

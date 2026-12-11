@@ -35,27 +35,27 @@ func New(store *statedb.Store) *Prober { return &Prober{store: store} }
 func (p *Prober) Probe(ctx context.Context, inst statedb.InstanceID, video *os.File) (statedb.VideoProbe, error) {
 	info, err := video.Stat()
 	if err != nil {
-		return statedb.VideoProbe{}, errtext.Errorf("embedded: probe: %w", err)
+		return statedb.VideoProbe{}, errtext.Errorf("could not probe the video: %w", err)
 	}
 	stamp := statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
 	stored, found, err := p.store.Embedded(ctx, inst)
 	if err != nil {
-		return statedb.VideoProbe{}, errtext.Errorf("embedded: probe: %w", err)
+		return statedb.VideoProbe{}, errtext.Errorf("could not read the stored probe: %w", err)
 	}
 	if found && stamp != (statedb.VideoStamp{}) && stored.Stamp == stamp {
 		return stored, nil
 	}
 	streams, err := p.run.Probe(ctx, video)
 	if err != nil {
-		err = errtext.Errorf("embedded: probe: %w", err)
+		err = errtext.Errorf("could not probe the video: %w", err)
 		if perr := p.store.PutEmbedded(ctx, inst, statedb.VideoProbe{}); perr != nil {
-			err = errors.Join(err, errtext.Errorf("embedded: store the failed probe: %w", perr))
+			err = errors.Join(err, errtext.Errorf("could not store the failed probe: %w", perr))
 		}
 		return statedb.VideoProbe{}, err
 	}
 	probe := probeOf(streams, stamp)
 	if err := p.store.PutEmbedded(ctx, inst, probe); err != nil {
-		return statedb.VideoProbe{}, errtext.Errorf("embedded: probe: %w", err)
+		return statedb.VideoProbe{}, errtext.Errorf("could not store the probe: %w", err)
 	}
 	return probe, nil
 }

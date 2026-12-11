@@ -140,12 +140,12 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 	level, format := setupLogging(snap, cfg.LogOutput)
 	logLoad(snap)
 	if err := checkListenAddrs(cfg.Listener, cfg.OpsAddr); err != nil {
-		slog.Error("app: refused the listener addresses", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return errtext.Errorf("app: %w", err)
+		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return err
 	}
 	proxy, err := outboundProxy()
 	if err != nil {
-		slog.Error("app: refused the outbound proxy settings", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
 	verdict := health.NewStatus()
@@ -155,8 +155,8 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 
 	store, err := statedb.Open(cfg.Paths.Store)
 	if err != nil {
-		slog.Error("app: could not open the state store", "path", cfg.Paths.Store, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return errtext.Errorf("app: %w", err)
+		slog.Error("could not open the state store", "path", cfg.Paths.Store, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return err
 	}
 	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, health: verdict, level: level, format: format, proxy: proxy})
 	if err != nil {
@@ -189,8 +189,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	store := p.store
 	st, err := status.New(ctx, statusPersister(store))
 	if err != nil {
-		slog.Error("app: could not open the job records", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return nil, errtext.Errorf("app: %w", err)
+		slog.Error("could not open the job records", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, err
 	}
 	if cfg.Status != nil {
 		cfg.Status(st)
@@ -225,8 +225,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		cfg.Settings(svc)
 	}
 	if accts, err = newAccounts(ctx, store, svc, m, p.proxy); err != nil {
-		slog.Error("app: could not build the account service", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return nil, errtext.Errorf("app: %w", err)
+		slog.Error("could not build the account service", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, err
 	}
 	if cfg.Accounts != nil {
 		cfg.Accounts(accts)
@@ -343,15 +343,15 @@ func appendSecrets(out []string, schema formschema.Schema, vals formschema.Value
 // settings then in force when they are Active; either error fails boot.
 func bootSettings(ctx context.Context, svc *settings.Service, sources *sourcesLoop) error {
 	if err := svc.Boot(ctx); err != nil {
-		slog.Error("app: could not activate the loaded settings", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return errtext.Errorf("app: activate the loaded settings: %w", err)
+		slog.Error("could not activate the loaded settings", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return errtext.Errorf("could not activate the loaded settings: %w", err)
 	}
 	if _, ok := svc.Snapshot().Active(); !ok {
 		return nil
 	}
 	if err := sources.apply(ctx); err != nil {
-		slog.Error("app: could not build the media sources", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return errtext.Errorf("app: build the media sources: %w", err)
+		slog.Error("could not build the media sources", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return errtext.Errorf("could not build the media sources: %w", err)
 	}
 	return nil
 }
@@ -382,8 +382,8 @@ func bindListeners(ctx context.Context, cfg *Config, oc httpserver.OpsConfig) (n
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
-		slog.Error("app: could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return nil, nil, errors.Join(errtext.Errorf("app: the ops listener (%s): %w", OpsAddrSetting, err), ln.Close())
+		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, nil, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), ln.Close())
 	}
 	if cfg.Ops != nil {
 		cfg.Ops(ops.Addr())
@@ -420,7 +420,7 @@ func checkListenAddrs(ln net.Listener, opsAddr string) error {
 func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
-		slog.Error("app: could not bind the admin socket; the local commands are unavailable", "path", path, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not bind the admin socket; the local commands are unavailable", "path", path, "error", errtext.Line(err), "error_type", errtext.Type(err))
 		st.Reconcile(status.AlertAdminSocket, true, "the admin socket could not bind, so the local commands are unavailable: "+errtext.Line(err))
 		return nil, false
 	}

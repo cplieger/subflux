@@ -18,11 +18,11 @@ import (
 var (
 	// ErrActivation is Save's answer when activate failed: the file is
 	// restored and the previous settings stay live.
-	ErrActivation = errtext.New("settings: the saved settings could not be activated")
+	ErrActivation = errtext.New("the saved settings could not be activated")
 	// ErrClosed is Save's answer once Shutdown has begun.
-	ErrClosed = errtext.New("settings: shutting down")
+	ErrClosed = errtext.New("the settings are shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
-	ErrConflict = errtext.New("settings: saved from an older revision")
+	ErrConflict = errtext.New("the settings were saved from an older revision")
 )
 
 // SaveCheck is app's save-time check: Save runs it after the parse and before
@@ -77,7 +77,7 @@ func NewService(path string, r Registries, s Snapshot, activate func(context.Con
 		r:            r,
 	}
 	if s.p == nil {
-		s = rootFailure("settings: no snapshot was loaded", fileState{})
+		s = rootFailure("no settings snapshot was loaded", fileState{})
 	}
 	svc.seen = s.p.file
 	svc.cur.Store(s.p)
@@ -167,7 +167,7 @@ func (s *Service) Boot(ctx context.Context) error {
 	refused, isRefusal := errors.AsType[*formschema.RefusedError](err)
 	switch {
 	case isRefusal:
-		slog.Warn("settings: the sign-in settings in force are refused; sign-in keeps the stored ones until a Save repairs them",
+		slog.Warn("the sign-in settings in force are refused; sign-in keeps the stored ones until a Save repairs them",
 			"path", s.path, "fields", fieldText(refused.Fields))
 		cur = cur.refuseAuth(refused.Fields)
 		s.cur.Store(cur)

@@ -32,7 +32,7 @@ The users table keeps counting across the reset, so no recreated account takes a
 
 ## When the database cannot be opened
 
-Every failure to open the database stops the boot, with an `app: could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.
+Every failure to open the database stops the boot, with a `could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.
 
 - `statedb: the store is held by another process`: another program has the file open, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
 - `bolttable: invalid database file`: the file is damaged or is not a database. Recover it as below.
