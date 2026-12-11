@@ -149,8 +149,8 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | Key | Default | Description |
 | --- | --- | --- |
 | `auth.password_login` | `true` | Password sign-in. While it is off, only a temporary password from `subflux temporary-password` signs in by password. A save that would leave a user with no way to sign in, such as turning this off while an admin has only a password, is refused. So is turning it off while the owner has no live temporary password, because the owner would be left without a password to sign in with if their other sign-in methods stop working |
-| `auth.session_idle_timeout` | `24h` | Sign a session out after this long without use, from `5m` to 30 days |
-| `auth.session_absolute_timeout` | `168h` | Sign a session out after this long in any case, from the idle timeout to 90 days |
+| `auth.session_idle_timeout` | `24h` | Sign a session out after this long without use, from `5m` to 30 days. Lowering it shortens every signed-in session to it and signs out at once those already past it; raising it applies only to sign-ins after the save |
+| `auth.session_absolute_timeout` | `168h` | Sign a session out after this long in any case, from the idle timeout to 90 days. Lowering it shortens every signed-in session to it and signs out at once those already past it; raising it applies only to sign-ins after the save |
 | `auth.check_breached_passwords` | `false` | Refuse a new password found in known data breaches. When the check cannot be reached, the password is accepted |
 | `auth.disable_auth` | `false` | Turn login off and treat every HTTPS request as an admin; a plain HTTP request is still refused. Read only at start: edit `config.yaml` and restart, since a settings save cannot change it |
 | `auth.passkey_origins` | `[]` | The addresses passkeys sign in from, such as `https://subflux.example.com`: each an `https` origin with a host name, `https://localhost` included, and no path. Passkeys never run over plain `http`, so an `http` entry is refused. Empty turns passkeys off. See [Security](hardening.md#passkeys) |

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"net/url"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -66,11 +65,17 @@ func TestRoutesDropsUnmountedDescriptors(t *testing.T) {
 
 func TestDescriptorsMatchRoutes(t *testing.T) {
 	s, _ := memService(t, newEnv())
-	type shape struct{ name, method, path, class, scope, codes string }
+	type shape struct {
+		name, method, path, class, scope, kind, codes, types string
+		fullSignIn, passive, array                           bool
+	}
 	of := func(ds []accesshttp.Descriptor) []shape {
 		out := make([]shape, len(ds))
 		for i, d := range ds {
-			out[i] = shape{d.Name, d.Method, d.Path, string(d.Class), d.Scope, fmt.Sprint(d.Codes)}
+			out[i] = shape{
+				d.Name, d.Method, d.Path, string(d.Class), d.Scope, string(d.Kind), fmt.Sprint(d.Codes), fmt.Sprint(d.Request, d.Query, d.Response),
+				d.FullSignIn, d.Passive, d.Array,
+			}
 		}
 		return out
 	}
@@ -246,8 +251,8 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 	before := commits(t, db)
 	for i := range 1_000 {
 		peer := "10.1." + strconv.Itoa(i/250) + "." + strconv.Itoa(i%250+1)
-		if code, _ := newBrowser(t, siteOrigin, peer).startSignIn(t, st); code != http.StatusFound {
-			t.Fatalf("start %d = %d, want 302", i, code)
+		if code, _ := newBrowser(t, siteOrigin, peer).startSignIn(t, st); code != http.StatusOK {
+			t.Fatalf("start %d = %d, want 200", i, code)
 		}
 	}
 	if after := commits(t, db); after != before {
@@ -255,19 +260,12 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 	}
 
 	t.Run("a sign-in start with a 3 KiB redirect", func(t *testing.T) {
-		b := newBrowser(t, siteOrigin, "192.0.2.10")
-		w := b.send(st, http.MethodGet, st.path(t, "authOIDCStartSignIn")+"?redirect="+url.QueryEscape(long), "")
-		if w.Code != http.StatusFound {
-			t.Fatalf("start = %d %s, want 302", w.Code, w.Body)
+		w := newBrowser(t, siteOrigin, "192.0.2.10").call(t, st, "authOIDCStartSignIn", accesshttp.RedirectRequest{Redirect: long})
+		if a := answerOf(t, w); w.Code != http.StatusBadRequest || a.Code != string(access.CodeBadRequest) || a.Reason != "redirect_too_long" {
+			t.Errorf("sign-in start = %d %s, want 400 %s redirect_too_long", w.Code, w.Body, access.CodeBadRequest)
 		}
-		for _, c := range w.Result().Cookies() {
-			if len(c.Value) > 1<<10 {
-				t.Errorf("flow cookie %s is %d bytes: the redirect was sealed into it", c.Name, len(c.Value))
-			}
-		}
-		cb := b.send(st, http.MethodGet, authorize(t, idp, w.Header().Get("Location")), "")
-		if loc := cb.Header().Get("Location"); cb.Code != http.StatusFound || loc != "/" {
-			t.Errorf("callback = %d %q, want a redirect to /", cb.Code, loc)
+		if len(w.Result().Cookies()) != 0 {
+			t.Errorf("a refused start set cookies %v", w.Result().Cookies())
 		}
 	})
 	t.Run("a step-up start with a 3 KiB redirect", func(t *testing.T) {
@@ -299,7 +297,7 @@ func TestOIDCLinkBoundToBrowser(t *testing.T) {
 	pending := func(b *browser) string {
 		code, loc := b.startSignIn(t, st)
 		locations = append(locations, loc)
-		if code != http.StatusFound {
+		if code != http.StatusOK {
 			t.Fatalf("start = %d", code)
 		}
 		record(b.send(st, http.MethodGet, authorize(t, idp, loc), ""))

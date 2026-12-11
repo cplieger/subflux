@@ -48,17 +48,22 @@ const (
 	no  = "false"
 )
 
+// sessionLimitHelp is how a saved session timeout reaches the sessions
+// already signed in.
+const sessionLimitHelp = "Lowering it shortens every signed-in session to it and signs out at once those already past it; raising it applies only to sign-ins after the save."
+
 // Schema is the auth section's form.
 var Schema = formschema.Schema{Fields: []formschema.Field{
 	{Key: keyPasswordLogin, Label: "Password sign-in", Kind: formschema.Bool, Default: yes},
 	{
 		Key: keyIdleTimeout, Label: "Session idle timeout", Kind: formschema.DurationMs, Default: "24h",
 		Min: (5 * time.Minute).Milliseconds(), Max: (30 * 24 * time.Hour).Milliseconds(),
+		Help: sessionLimitHelp,
 	},
 	{
 		Key: keyAbsoluteTimeout, Label: "Session absolute timeout", Kind: formschema.DurationMs, Default: "168h",
 		Min: (5 * time.Minute).Milliseconds(), Max: (90 * 24 * time.Hour).Milliseconds(),
-		Help: "At least the idle timeout.",
+		Help: "At least the idle timeout. " + sessionLimitHelp,
 	},
 	{Key: keyBreached, Label: "Refuse breached passwords", Kind: formschema.Bool, Default: no},
 	{

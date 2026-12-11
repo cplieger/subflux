@@ -276,7 +276,9 @@ func authFixtures(t *testing.T) []fixture {
 				Dormant: true,
 			}, fixtureTemporaryHash),
 		authFix(t, "sso_mode", func(a *authTables) *bolttable.Table[constKey, ssoModeRow] { return a.ssoMode.t }, constKeys, ssoModeCodec,
-			constKey{}, ssoModeRow{Mode: uint8(account.SSOForLinked)}))
+			constKey{}, ssoModeRow{Mode: uint8(account.SSOForLinked)}),
+		authFix(t, "session_policy", func(a *authTables) *bolttable.Table[constKey, sessionPolicyRow] { return a.sessionPolicy.t }, constKeys, sessionPolicyCodec,
+			constKey{}, sessionPolicyRow{Idle: int64(30 * time.Minute), Absolute: int64(12 * time.Hour), RequireSecondFactor: true}))
 	return append(fs, authFix(t, "auth_method_state", func(a *authTables) *bolttable.Table[constKey, methodStateRow] { return a.methodState.t }, constKeys, methodStateCodec,
 		constKey{}, methodStateRow{
 			PasswordLogin: true, OIDCIssuer: "https://idp.example", RPID: "subflux.example",

@@ -396,7 +396,7 @@ func ownedWeight(_ status.JobID, v *jobRow) int64 {
 	return 0
 }
 
-// authTables is namespace auth: tables 0x20 to 0x2B, the account store
+// authTables is namespace auth: tables 0x20 to 0x32, the account store
 // v7's account.Store runs on.
 type authTables struct {
 	users          authTable[int64, userRow]
@@ -415,6 +415,7 @@ type authTables struct {
 	recoveryCodes  authTable[int64, recoveryCodeRow]
 	temporary      authTable[int64, temporaryPasswordRow]
 	ssoMode        authTable[constKey, ssoModeRow]
+	sessionPolicy  authTable[constKey, sessionPolicyRow]
 	byUsername     authIndex[int64, userRow]
 	byOIDC         authIndex[int64, userRow]
 	byHandle       authIndex[int64, userRow]
@@ -438,24 +439,25 @@ type authTables struct {
 
 // The auth table prefixes.
 const (
-	pUsers        byte = 0x20
-	pSessions     byte = 0x21
-	pActivity     byte = 0x22
-	pPasskeys     byte = 0x23
-	pPasskeyUse   byte = 0x24
-	pKeys         byte = 0x25
-	pKeyUse       byte = 0x26
-	pTokens       byte = 0x27
-	pFailures     byte = 0x28
-	pSecrets      byte = 0x29
-	pAttributions byte = 0x2A
-	pMethodState  byte = 0x2B
-	pLog          byte = 0x2C
-	pLogClasses   byte = 0x2D
-	pTOTP         byte = 0x2E
-	pRecovery     byte = 0x2F
-	pTemporary    byte = 0x30
-	pSSOMode      byte = 0x31
+	pUsers         byte = 0x20
+	pSessions      byte = 0x21
+	pActivity      byte = 0x22
+	pPasskeys      byte = 0x23
+	pPasskeyUse    byte = 0x24
+	pKeys          byte = 0x25
+	pKeyUse        byte = 0x26
+	pTokens        byte = 0x27
+	pFailures      byte = 0x28
+	pSecrets       byte = 0x29
+	pAttributions  byte = 0x2A
+	pMethodState   byte = 0x2B
+	pLog           byte = 0x2C
+	pLogClasses    byte = 0x2D
+	pTOTP          byte = 0x2E
+	pRecovery      byte = 0x2F
+	pTemporary     byte = 0x30
+	pSSOMode       byte = 0x31
+	pSessionPolicy byte = 0x32
 )
 
 // The unique indexes whose conflict answers an account sentinel (rule 4).
@@ -467,25 +469,26 @@ const (
 
 // The auth value codecs' own versions; auth holds no tag or timing data.
 var (
-	userCodec        = rowCodec[userRow, *userRow]{version: 3}
-	sessionCodec     = rowCodec[sessionRow, *sessionRow]{version: 4}
-	activityCodec    = rowCodec[activityRow, *activityRow]{version: 1}
-	passkeyCodec     = rowCodec[passkeyRow, *passkeyRow]{version: 2}
-	passkeyUseCodec  = rowCodec[passkeyUseRow, *passkeyUseRow]{version: 1}
-	apiKeyCodec      = rowCodec[keyRow, *keyRow]{version: 2}
-	keyUseCodec      = rowCodec[keyUseRow, *keyUseRow]{version: 1}
-	tokenCodec       = rowCodec[tokenRow, *tokenRow]{version: 3}
-	failureCodec     = rowCodec[failureRow, *failureRow]{version: 1}
-	secretsCodec     = rowCodec[secretsRow, *secretsRow]{version: 1}
-	attributionCodec = rowCodec[attributionRow, *attributionRow]{version: 1}
-	methodStateCodec = rowCodec[methodStateRow, *methodStateRow]{version: 1}
-	logCodec         = rowCodec[logRow, *logRow]{version: 4}
-	logClassCodec    = rowCodec[logClassRow, *logClassRow]{version: 1}
-	totpCodec        = rowCodec[totpRow, *totpRow]{version: 1}
-	recoveryCodec    = rowCodec[recoveryCodeRow, *recoveryCodeRow]{version: 1}
-	temporaryCodec   = rowCodec[temporaryPasswordRow, *temporaryPasswordRow]{version: 2}
-	ssoModeCodec     = rowCodec[ssoModeRow, *ssoModeRow]{version: 1}
-	logSeqKeys       bolttable.Uint64Key
+	userCodec          = rowCodec[userRow, *userRow]{version: 3}
+	sessionCodec       = rowCodec[sessionRow, *sessionRow]{version: 4}
+	activityCodec      = rowCodec[activityRow, *activityRow]{version: 1}
+	passkeyCodec       = rowCodec[passkeyRow, *passkeyRow]{version: 2}
+	passkeyUseCodec    = rowCodec[passkeyUseRow, *passkeyUseRow]{version: 1}
+	apiKeyCodec        = rowCodec[keyRow, *keyRow]{version: 2}
+	keyUseCodec        = rowCodec[keyUseRow, *keyUseRow]{version: 1}
+	tokenCodec         = rowCodec[tokenRow, *tokenRow]{version: 3}
+	failureCodec       = rowCodec[failureRow, *failureRow]{version: 1}
+	secretsCodec       = rowCodec[secretsRow, *secretsRow]{version: 1}
+	attributionCodec   = rowCodec[attributionRow, *attributionRow]{version: 1}
+	methodStateCodec   = rowCodec[methodStateRow, *methodStateRow]{version: 1}
+	logCodec           = rowCodec[logRow, *logRow]{version: 4}
+	logClassCodec      = rowCodec[logClassRow, *logClassRow]{version: 1}
+	totpCodec          = rowCodec[totpRow, *totpRow]{version: 1}
+	recoveryCodec      = rowCodec[recoveryCodeRow, *recoveryCodeRow]{version: 1}
+	temporaryCodec     = rowCodec[temporaryPasswordRow, *temporaryPasswordRow]{version: 2}
+	ssoModeCodec       = rowCodec[ssoModeRow, *ssoModeRow]{version: 1}
+	sessionPolicyCodec = rowCodec[sessionPolicyRow, *sessionPolicyRow]{version: 1}
+	logSeqKeys         bolttable.Uint64Key
 )
 
 // defineAuthIn declares auth's tables in ns, so a test can declare one more
@@ -513,6 +516,7 @@ func defineAuthIn(ns *bolttable.Namespace) (*authTables, error) {
 		recoveryCodes: authDefine(&d, ns, pRecovery, "recovery_codes", idKeys, recoveryCodec, live),
 		temporary:     authDefine(&d, ns, pTemporary, "temporary_passwords", idKeys, temporaryCodec, live),
 		ssoMode:       authDefine(&d, ns, pSSOMode, "sso_mode", constKeys, ssoModeCodec, live),
+		sessionPolicy: authDefine(&d, ns, pSessionPolicy, "session_policy", constKeys, sessionPolicyCodec, silent),
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}

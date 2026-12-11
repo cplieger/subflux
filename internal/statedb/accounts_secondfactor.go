@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"context"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
@@ -10,7 +11,8 @@ import (
 
 // A user's TOTP record, recovery code and temporary password are each one
 // row keyed by the user's ID, which users' cascade deletes with the user
-// (rule 24). The stored SSO mode is table 0x31's one row (rule 26).
+// (rule 24). The stored SSO mode is table 0x31's one row (rule 26), the
+// session policy table 0x32's (rule 27).
 
 func totpOf(userID int64, r *totpRow) access.TOTP {
 	return access.TOTP{CreatedAt: r.CreatedAt, Sealed: r.Sealed, UserID: userID, LastStep: r.LastStep}
@@ -69,6 +71,18 @@ func (r authReader) ssoMode() (account.SSOMode, bool, error) {
 		return account.SSOAlongside, false, err
 	}
 	return account.SSOMode(row.Mode), true, nil
+}
+
+// sessionPolicy answers the zero policy and set false while none is stored.
+func (r authReader) sessionPolicy() (account.SessionPolicy, bool, error) {
+	row, ok, err := r.a.sessionPolicy.get(r.r, constKey{})
+	if err != nil || !ok {
+		return account.SessionPolicy{}, false, err
+	}
+	return account.SessionPolicy{
+		Timeouts:            access.SessionTimeouts{Idle: time.Duration(row.Idle), Absolute: time.Duration(row.Absolute)},
+		RequireSecondFactor: row.RequireSecondFactor,
+	}, true, nil
 }
 
 // putUserRow writes row under userID in t, refusing a record that names no
@@ -152,6 +166,15 @@ func (x *accountTx) SetSSOMode(_ context.Context, mode account.SSOMode) error {
 	return x.s.a.ssoMode.put(x.tx, constKey{}, &ssoModeRow{Mode: ssoModeByte(mode)})
 }
 
+func (x *accountTx) SessionPolicy(context.Context) (account.SessionPolicy, bool, error) {
+	return x.read().sessionPolicy()
+}
+
+func (x *accountTx) SetSessionPolicy(_ context.Context, p account.SessionPolicy) error {
+	row := sessionPolicyRow{Idle: int64(p.Timeouts.Idle), Absolute: int64(p.Timeouts.Absolute), RequireSecondFactor: p.RequireSecondFactor}
+	return x.s.a.sessionPolicy.put(x.tx, constKey{}, &row)
+}
+
 // TOTPByUserID reads userID's TOTP record in its own View.
 func (a *AccountStore) TOTPByUserID(ctx context.Context, userID int64) (access.TOTP, bool, error) {
 	return viewFound(ctx, a, func(r authReader) (access.TOTP, bool, error) { return r.totp(userID) })
@@ -210,4 +233,14 @@ func (a *AccountStore) SSOMode(ctx context.Context) (account.SSOMode, bool, erro
 // SetSSOMode stores mode.
 func (a *AccountStore) SetSSOMode(ctx context.Context, mode account.SSOMode) error {
 	return a.single(ctx, "set sso mode", func(x *accountTx) error { return x.SetSSOMode(ctx, mode) })
+}
+
+// SessionPolicy reads the stored session policy in its own View.
+func (a *AccountStore) SessionPolicy(ctx context.Context) (account.SessionPolicy, bool, error) {
+	return viewFound(ctx, a, authReader.sessionPolicy)
+}
+
+// SetSessionPolicy stores p.
+func (a *AccountStore) SetSessionPolicy(ctx context.Context, p account.SessionPolicy) error {
+	return a.single(ctx, "set session policy", func(x *accountTx) error { return x.SetSessionPolicy(ctx, p) })
 }
