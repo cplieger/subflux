@@ -60,8 +60,8 @@ func TestSourceConditions(t *testing.T) {
 		}
 		k := epKey(t, 400, 1, 1)
 		_, root, found, err := s.Item(t.Context(), k)
-		if ue, ok := errors.AsType[*mediasource.OrderUnavailableError](root.Outcome.Cause); err != nil || !found || !ok || ue.Scheme != media.TMDB {
-			t.Errorf("Item(%s) = %v %v, outcome %+v; want its root preserved by TMDB's catalogue", k, found, err, root.Outcome)
+		if err != nil || !found || !root.Outcome.Preserved || root.Outcome.Cause == nil || root.Outcome.Cause.Cause != mediasource.Unauthorized || !errors.Is(root.Outcome.Cause, mediasource.ErrOrderUnavailable) {
+			t.Errorf("Item(%s) = %v %v, outcome %+v; want its root preserved, its token refused", k, found, err, root.Outcome)
 		}
 	})
 	t.Run("another scope", func(t *testing.T) {
