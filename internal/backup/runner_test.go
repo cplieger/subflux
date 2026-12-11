@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -143,7 +144,7 @@ func (r *rig) backups(t *testing.T) []string {
 
 func (r *rig) alerted() bool {
 	snap, _ := r.st.Snapshot()
-	return slices.ContainsFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.AlertBackup })
+	return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(status.CodeBackup) })
 }
 
 // outcomes are the Backup jobs' outcomes, oldest first.
@@ -325,19 +326,15 @@ func TestStoreFailureNamesNoBackupPath(t *testing.T) {
 	})
 }
 
-// failedWithout requires one backup alert, one failed backup job and one
-// failure log, each naming words and none holding marker.
+// failedWithout requires one backup condition, one failed backup job
+// naming words and one failure log, the job and the log holding no marker.
 func (r *rig) failedWithout(t *testing.T, marker, words string) {
 	t.Helper()
 	snap, _ := r.st.Snapshot()
 	alerts := 0
-	for _, a := range snap.Alerts {
-		if a.Source != status.AlertBackup {
-			continue
-		}
-		alerts++
-		if strings.Contains(a.Text, marker) || !strings.Contains(a.Text, words) {
-			t.Errorf("backup alert %q, want the failure in words and no backup path", a.Text)
+	for _, c := range snap.Conditions {
+		if c.Code == string(status.CodeBackup) {
+			alerts++
 		}
 	}
 	jobs := 0

@@ -1,8 +1,7 @@
 // Package scan runs one loop per configured source: the whole passes and
 // change batches that bring a source's library into statedb through its pass
-// protocol. It is the one owner of the source:<id> and
-// source_overlap:<id> alerts, so no other reader can disagree about a
-// source's health.
+// protocol. It is the one owner of the source and source_overlap
+// conditions, so no other reader can disagree about a source's health.
 package scan
 
 import (
@@ -11,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -49,7 +49,7 @@ type jobs interface {
 	Keyed(ctx context.Context, owner int64, k status.JobKey) (status.Job, bool, error)
 	Begin(context.Context, status.Job, func()) (status.Job, bool, error)
 	Update(status.JobID, func(*status.Job))
-	Reconcile(status.AlertSource, bool, string)
+	Report(status.ConditionCode, string, bool, health.Facts)
 }
 
 var (

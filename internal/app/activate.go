@@ -13,8 +13,7 @@ import (
 
 // newActivate makes a parsed configuration live: the store's activation,
 // its auth record judged by guard's method guard, recorded in retired, then
-// the alerts each configuration-keyed kind retains, then the writer's
-// section.
+// the condition subjects it configures, then the writer's section.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		act := activationOf(&a)
@@ -46,17 +45,15 @@ func activationOf(a *settings.Active) statedb.Activation {
 	return statedb.Activation{Auth: &auth, Languages: a.Languages, Sources: sourceIDs(a), IgnoredCodecs: a.Embedded.Ignored()}
 }
 
-// retainProviders keeps the provider and provider-data alerts of the
-// enabled providers in cfgs and clears the rest, so a disabled or removed
-// provider's alert never outlives it and a later raise of it is dropped.
+// retainProviders configures the enabled providers in cfgs as the
+// provider subject, so a disabled or removed provider's conditions never
+// outlive it and a later raise of one is dropped.
 func retainProviders(st *status.Store, cfgs []provider.Config) {
-	var calls, data []status.AlertSource
+	var ids []string
 	for i := range cfgs {
-		if id := string(cfgs[i].ID); cfgs[i].Enabled {
-			calls = append(calls, status.ProviderAlert(id))
-			data = append(data, status.ProviderDataAlert(id))
+		if cfgs[i].Enabled {
+			ids = append(ids, string(cfgs[i].ID))
 		}
 	}
-	st.RetainAlerts(status.ProviderAlerts, calls)
-	st.RetainAlerts(status.ProviderDataAlerts, data)
+	st.Configure(status.SubjectProvider, ids)
 }

@@ -73,16 +73,14 @@ func sourceIDs(a *settings.Active) []media.SourceID {
 	return ids
 }
 
-// retainSources keeps the source and overlap alerts of ids and clears the
-// rest, so a removed source's alert never outlives it.
+// retainSources configures ids as the source subject, so a removed
+// source's conditions never outlive it.
 func retainSources(st *status.Store, ids []media.SourceID) {
-	srcs := make([]status.AlertSource, len(ids))
-	overlaps := make([]status.AlertSource, len(ids))
+	s := make([]string, len(ids))
 	for i, id := range ids {
-		srcs[i], overlaps[i] = status.SourceAlert(string(id)), status.SourceOverlapAlert(string(id))
+		s[i] = string(id)
 	}
-	st.RetainAlerts(status.SourceAlerts, srcs)
-	st.RetainAlerts(status.SourceOverlapAlerts, overlaps)
+	st.Configure(status.SubjectSource, s)
 }
 
 // liveSources is the source Set in force, from boot: the writer's media

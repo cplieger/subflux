@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // tree makes each directory under a fresh temporary root and answers the
@@ -226,7 +227,7 @@ func TestPartialRootsWait(t *testing.T) {
 
 // TestRoundTwoReadFails: a root the second round can't read leaves the
 // mapping undecided, holding an uncertain record as it was; an absent or
-// empty root is uncertain instead, the empty one named in the text.
+// empty root is uncertain instead, the empty one named in the report.
 func TestRoundTwoReadFails(t *testing.T) {
 	base := tree(t, "a/Movies", "b")
 	b := base + "/b"
@@ -237,14 +238,12 @@ func TestRoundTwoReadFails(t *testing.T) {
 	f := &fake{}
 	f.setLibs("/data/Movies", "/data/TV")
 	s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
-	empty := "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server; " +
-		"subflux's folder " + b + " holds no folders; if it is a mount that is offline, it clears once the mount is back"
 
 	if err := s.Refresh(t.Context(), "plex", video); serverErr(t, err).Cause != mediaserver.CauseUncertain {
 		t.Fatalf("Refresh over an empty root = %v, want uncertain", err)
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != empty {
-		t.Fatalf("alert %q %v, want %q", text, raised, empty)
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
+		t.Fatalf("alert %q %v, want %q", text, raised, status.StateUnusable)
 	}
 	rep, err := pingServer(t, e, f, cfg("plex", "http://a"))
 	if !mediaserver.IsAmbiguous(err) || !slices.Contains(rep.Unmatched, b) {
@@ -263,7 +262,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	if err := s.Ping(t.Context(), "plex"); err != nil {
 		t.Errorf("Ping = %v, want the read's success", err)
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != empty {
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
 		t.Errorf("alert %q %v, want the held uncertain record untouched", text, raised)
 	}
 	rep, err = pingServer(t, e, f, cfg("plex", "http://a"))

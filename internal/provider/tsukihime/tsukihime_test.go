@@ -269,13 +269,13 @@ func TestTsukiHimeSharesAnimeMap(t *testing.T) {
 		at, th := animetosho.NewEntry(m), tsukihime.NewEntry(m)
 		ctx := providertest.Serve(t, t.Context(), both(gh, recorded(t)), slices.Concat(at.Hosts, th.Hosts[:2])...)
 		var mu sync.Mutex
-		reports := map[string]string{}
+		reports := map[string]time.Time{}
 		for _, e := range []provider.Entry{at, th} {
-			e.Data(func(text string, active bool) {
+			e.Data(func(failing bool, refreshed time.Time) {
 				mu.Lock()
 				defer mu.Unlock()
-				if active {
-					reports[string(e.ID)] = text
+				if failing {
+					reports[string(e.ID)] = refreshed
 				} else {
 					delete(reports, string(e.ID))
 				}
@@ -299,9 +299,9 @@ func TestTsukiHimeSharesAnimeMap(t *testing.T) {
 		_, _ = thA.Search(ctx, q)
 		mu.Lock()
 		defer mu.Unlock()
-		for id, name := range map[string]string{"animetosho": "AnimeTosho", "tsukihime": "TsukiHime"} {
-			if !strings.HasPrefix(reports[id], name+"'s anime map has not refreshed since ") {
-				t.Errorf("%s's report %q, want its own stale-map alert", id, reports[id])
+		for _, id := range []string{"animetosho", "tsukihime"} {
+			if at, ok := reports[id]; !ok || at.IsZero() {
+				t.Errorf("%s's report %v, %v; want it failing since a good refresh", id, at, ok)
 			}
 		}
 	})

@@ -20,7 +20,7 @@ const (
 	// holdOff is the wait after a failed attempt, of either class.
 	holdOff = 30 * time.Minute
 	// staleAfter is the age of the last good refresh at which a failed
-	// attempt raises the alert.
+	// attempt raises the provider_data condition.
 	staleAfter = 24 * time.Hour
 	// refreshTimeout bounds one attempt: the file is about 13 MB.
 	refreshTimeout = 2 * time.Minute
@@ -162,10 +162,10 @@ func (m *Map) finish(o *outcome) {
 	} else {
 		m.holdUntil = now.Add(holdOff)
 		m.logFailure(o)
-		m.cond = condition{since: m.good, cause: o.err, active: m.index == nil || now.Sub(m.good) >= staleAfter}
+		m.cond = condition{since: m.good, active: m.index == nil || now.Sub(m.good) >= staleAfter}
 	}
-	for name, report := range m.reports {
-		report(m.cond.text(name))
+	for _, report := range m.reports {
+		report(m.cond.active, m.cond.since)
 	}
 }
 

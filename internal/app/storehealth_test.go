@@ -2,15 +2,13 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -41,13 +39,12 @@ func TestStoreAlertClears(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := obs.New()
+		m := conditionMetrics(t, st)
 		h := &fakeHealth{}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go func() { _ = storeHealth(ctx, h, st) }()
-		go func() { _ = alertMetrics(ctx, st, m) }()
-		storeSeries := `subflux_alerts_active{id="",kind="store"} 1`
+		raised, cleared := `subflux_condition{code="store",id=""} 1`, `subflux_condition{code="store",id=""} 0`
 		tick := func(w statedb.WriteHealth) {
 			h.set(w)
 			time.Sleep(storeHealthTick)
@@ -56,27 +53,33 @@ func TestStoreAlertClears(t *testing.T) {
 		start := time.Now()
 
 		tick(statedb.WriteHealth{LastOK: start})
-		if hasAlert(st, status.AlertStore) {
+		if hasCondition(st, status.CodeStore) {
 			t.Error("store raised while every write committed")
 		}
-		h.set(statedb.WriteHealth{Failures: 3, Last: fmt.Errorf("bbolt MARKER: %w", syscall.ENOSPC), LastFailed: start.Add(time.Second), LastOK: start})
+		h.set(statedb.WriteHealth{Failures: 3, LastFailed: start.Add(time.Second), LastOK: start})
 		time.Sleep(storeHealthTick / 2)
 		synctest.Wait()
-		if hasAlert(st, status.AlertStore) {
+		if hasCondition(st, status.CodeStore) {
 			t.Error("store raised before the tick read the failure")
 		}
 		time.Sleep(storeHealthTick / 2)
 		synctest.Wait()
-		if !hasAlert(st, status.AlertStore) || !slices.Contains(alertLines(m), storeSeries) {
-			t.Errorf("a failure newer than the last commit: store %v, alerts_active %q; want %s", hasAlert(st, status.AlertStore), alertLines(m), storeSeries)
+		if !hasCondition(st, status.CodeStore) || !slices.Contains(conditionLines(m), raised) {
+			t.Errorf("a failure newer than the last commit: store %v, subflux_condition %q; want %s", hasCondition(st, status.CodeStore), conditionLines(m), raised)
 		}
-		wantText, _ := h.WriteHealth().Alert()
-		if snap, _ := st.Snapshot(); !slices.ContainsFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.AlertStore && a.Text == wantText }) {
-			t.Errorf("store alert %+v; want its text %q", snap.Alerts, wantText)
+		snap, _ := st.Snapshot()
+		i := slices.IndexFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(status.CodeStore) })
+		if i < 0 {
+			t.Fatal("no store condition in the snapshot")
 		}
-		tick(statedb.WriteHealth{Failures: 1, Last: fmt.Errorf("bbolt MARKER: %w", syscall.ENOSPC), LastFailed: start.Add(time.Second), LastOK: start.Add(2 * time.Second)})
-		if hasAlert(st, status.AlertStore) || len(alertLines(m)) != 0 {
-			t.Errorf("a commit after the failure: store %v, alerts_active %q; want cleared and the series deleted", hasAlert(st, status.AlertStore), alertLines(m))
+		n, _ := snap.Conditions[i].Facts.Number(status.FactFailedCount)
+		ok, _ := snap.Conditions[i].Facts.Instant(status.FactLastOKAt)
+		if n != 3 || !ok.Equal(start.UTC().Truncate(time.Second)) {
+			t.Errorf("store facts %s; want failed_count 3 and last_ok_at %v", snap.Conditions[i].Facts, start)
+		}
+		tick(statedb.WriteHealth{Failures: 1, LastFailed: start.Add(time.Second), LastOK: start.Add(2 * time.Second)})
+		if hasCondition(st, status.CodeStore) || !slices.Contains(conditionLines(m), cleared) {
+			t.Errorf("a commit after the failure: store %v, subflux_condition %q; want cleared and the series at 0", hasCondition(st, status.CodeStore), conditionLines(m))
 		}
 		cancel()
 	})

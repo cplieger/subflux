@@ -5,7 +5,6 @@
 package obs
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -13,7 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -31,7 +30,6 @@ type Metrics struct {
 	httpDuration *measure.Histogram
 	panics       *measure.Counter
 	configMode   *measure.StateSet
-	alertsActive *measure.LabeledGauge
 	authDropped  *measure.Counter
 	backup       backupSeries
 }
@@ -54,7 +52,6 @@ func New() *Metrics {
 		httpDuration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 		panics:       measure.NewCounter("panics_total", "HTTP handler panics recovered.", measure.UnitCount),
 		configMode:   measure.NewStateSet("config_mode", "1 for the configuration's current mode, 0 for the others.", []string{"mode"}, configModes),
-		alertsActive: measure.NewLabeledGauge("alerts_active", "1 for each active alert, by its kind and id.", measure.UnitNone, []string{"kind", "id"}),
 		authDropped:  measure.NewCounter("auth_events_dropped_total", "Sign-in audit events dropped because the audit log queue was full.", measure.UnitCount),
 		backup: backupSeries{
 			enabled:     measure.NewGauge("backup_enabled", "1 while scheduled backups are on, else 0.", measure.UnitNone),
@@ -64,7 +61,7 @@ func New() *Metrics {
 		},
 	}
 	buildInfo := measure.NewInfo("build_info", "The running version.", []string{"version"})
-	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, m.configMode, m.alertsActive, m.authDropped,
+	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, m.configMode, m.authDropped,
 		m.backup.enabled, m.backup.interval, m.backup.lastSuccess, m.backup.failures, buildInfo)
 	buildInfo.Set(buildinfo.Version())
 	return m
@@ -81,11 +78,8 @@ func (m *Metrics) Register(ms ...Metric) error {
 	return nil
 }
 
-// Gather reads every registered family, a declared family with no series
-// yet included, as measure's Registry.Gather does.
-func (m *Metrics) Gather(ctx context.Context) ([]measure.Family, error) {
-	return m.registry.Gather(ctx)
-}
+// Registry is the registry Handler serves.
+func (m *Metrics) Registry() *measure.Registry { return m.registry }
 
 // Handler serves the exposition.
 func (m *Metrics) Handler() http.HandlerFunc { return m.registry.Handler() }
@@ -109,12 +103,6 @@ func (m *Metrics) SetConfigMode(mode string) {
 	}
 	m.configMode.Set(mode)
 }
-
-// SetAlertActive sets the alerts_active series of one active alert.
-func (m *Metrics) SetAlertActive(kind, id string) { m.alertsActive.Set(1, kind, id) }
-
-// DeleteAlertActive removes a cleared alert's alerts_active series.
-func (m *Metrics) DeleteAlertActive(kind, id string) { m.alertsActive.Delete(kind, id) }
 
 // IncAuthEventsDropped counts one sign-in audit event the full audit queue
 // dropped.

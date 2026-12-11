@@ -99,7 +99,7 @@ func TestWriteHealthCountsContractFault(t *testing.T) {
 	if !errors.Is(err, bolttable.ErrCommit) || !errors.Is(err, errInjected) {
 		t.Fatalf("PutAuthFailure under an armed fault: %v, want the injected commit failure", err)
 	}
-	if h := s.WriteHealth(); h.Failures != 1 || !errors.Is(h.Last, errInjected) {
+	if h := s.WriteHealth(); h.Failures != 1 || !h.Failing() {
 		t.Errorf("WriteHealth %+v, want the fault counted once", h)
 	}
 	if _, ok, err := s.Accounts().AuthFailure(t.Context(), account.FailureRef{Name: "n", Method: "password"}); err != nil || ok {

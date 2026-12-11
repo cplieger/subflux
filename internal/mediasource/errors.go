@@ -33,8 +33,7 @@ var causeNames = [...]string{
 	Expired:       "expired",
 }
 
-// String is the snake_case value name, the spelling api's error codes and the
-// source alert's text use; an undefined value is cause(<n>).
+// String is the snake_case value name; an undefined value is cause(<n>).
 func (c Cause) String() string {
 	if c == 0 || int(c) >= len(causeNames) {
 		return fmt.Sprintf("cause(%d)", uint8(c))
@@ -74,7 +73,7 @@ func (e *SourceError) Said() errtext.Said {
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.
 func (e *SourceError) Unwrap() error { return e.Err }
 
-// PublicText is err as job causes, alerts and settings field errors show
+// PublicText is err as job causes and settings field errors show
 // it. A *SourceError is "<source> <cause in words>: <Detail>", or the line
 // of the core's own refusal it carries (an aliased path, an unserved
 // setting, an unplaceable order), and never its Err's text, which can be an
@@ -166,7 +165,7 @@ var ErrRescanOutcomeUnknown = errtext.New("rescan outcome unknown")
 
 // UnservedSettingError is a saved setting the source's capabilities no
 // longer serve, so the Set does not read the source rather than read it
-// against the user's setting. Text is the source:<id> alert's line.
+// against the user's setting. Text is the refusal's line, as job causes show it.
 type UnservedSettingError struct{ Text errtext.Said }
 
 func (e *UnservedSettingError) Error() string { return e.Text.String() }

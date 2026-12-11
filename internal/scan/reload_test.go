@@ -2,7 +2,6 @@ package scan_test
 
 import (
 	"context"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -210,7 +209,7 @@ func TestSecretOnlyEditRetriesFailedPassAtOnce(t *testing.T) {
 		for _, d := range backoffs[:4] {
 			advance(d)
 		}
-		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused subflux's credentials") {
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CauseCredentials {
 			t.Fatalf("after the refused passes the alert is %+v, %v", a, ok)
 		}
 		fixed := newAdapter(r.lib, movieCaps)

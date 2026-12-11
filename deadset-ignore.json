@@ -56,10 +56,10 @@
       "reason": "Retained until AP-1 (internal/status#Snapshot.Boot): its first reader lands there."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/status#MaxAlertSource",
-      "path": "internal/status/sources.go",
-      "reason": "The bound every constructed alert source keeps, declared in the architecture's status contract (C10) for its callers."
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/status#Snapshot.Conditions",
+      "path": "internal/status/snapshot.go",
+      "reason": "Retained until AP-1 (internal/status#Snapshot.Conditions): its first reader, the status document api serves, lands there."
     },
     {
       "code": "DS1301",
@@ -509,7 +509,7 @@
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/provider/internal/dialhook#With",
       "path": "internal/provider/internal/dialhook/dialhook.go",
-      "reason": "The test dial seam: providertest, which only tests import, sets it, and dialhookRule (internal/testrig) keeps every other production importer out."
+      "reason": "The test dial seam: providertest, which only tests import, sets it, and TestImportConfinement (internal/testrig) keeps every other production importer out."
     },
     {
       "code": "DS1501",
@@ -570,12 +570,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/status#Snapshot.Unfinished",
       "path": "internal/status/snapshot.go",
       "reason": "Retained until AP-1 (internal/status#Snapshot.Unfinished): its first reader, the status document api serves, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/status#MediaServerAlerts",
-      "path": "internal/status/sources.go",
-      "reason": "Retained until MS-3b (internal/status#MediaServerAlerts): its first caller outside the package, the media server alerts, lands there."
     },
     {
       "code": "DS1301",

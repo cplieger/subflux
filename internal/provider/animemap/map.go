@@ -1,7 +1,7 @@
 // Package animemap is what the anime adapters share: animap's anime map,
-// read through mapread and refreshed on demand once per process, its alert,
-// the landing lookups over it, and the one reader of what an anime release's
-// file name claims.
+// read through mapread and refreshed on demand once per process, its failing
+// state, the landing lookups over it, and the one reader of what an anime
+// release's file name claims.
 package animemap
 
 import (
@@ -22,7 +22,7 @@ type Map struct {
 	holdUntil time.Time
 	index     *mapread.Index
 	refused   map[string]error // a tag whose Fetch failed permanently, and why
-	reports   map[string]func(text string, active bool)
+	reports   map[string]func(failing bool, refreshed time.Time)
 	flight    chan struct{}      // closed when the refresh in flight ends
 	cancel    context.CancelFunc // ends the refresh in flight
 	cond      condition
@@ -32,17 +32,16 @@ type Map struct {
 	closed    bool
 }
 
-// condition is the map's alert state as of the last attempt.
+// condition is the map's failing state as of the last attempt.
 type condition struct {
 	since  time.Time // the last good refresh, zero when none
-	cause  error
 	active bool
 }
 
 // New is an empty Map, which downloads nothing until an adapter asks for its
 // index.
 func New() *Map {
-	return &Map{refused: map[string]error{}, reports: map[string]func(string, bool){}}
+	return &Map{refused: map[string]error{}, reports: map[string]func(bool, time.Time){}}
 }
 
 // Hosts are the hosts a refresh reaches: GitHub's release pages and its two
@@ -112,20 +111,9 @@ func (m *Map) Close(ctx context.Context) error {
 // calls it at once with the current one. The Map calls it again when each
 // refresh attempt ends, from the refresh's goroutine, until a later Report
 // for name replaces it. report must not call back into the Map.
-func (m *Map) Report(name string, report func(text string, active bool)) {
+func (m *Map) Report(name string, report func(failing bool, refreshed time.Time)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.reports[name] = report
-	report(m.cond.text(name))
-}
-
-// text is the condition as entry name's alert says it.
-func (c condition) text(name string) (string, bool) {
-	switch {
-	case !c.active:
-		return "", false
-	case c.since.IsZero():
-		return name + "'s anime map could not be downloaded: " + causeLine(c.cause), true
-	}
-	return name + "'s anime map has not refreshed since " + c.since.UTC().Format(time.RFC3339) + ": " + causeLine(c.cause), true
+	report(m.cond.active, m.cond.since)
 }

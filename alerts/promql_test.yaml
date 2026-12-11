@@ -2,111 +2,172 @@
 rule_files: [promql.yaml]
 evaluation_interval: 1m
 tests:
-  # Each kind with no rule of its own pages once it has stood for 15m.
+  # Each condition rule pages once its code has stood for 15m.
   - interval: 1m
     input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="config"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="config"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="admin_socket"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="admin_socket"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source_overlap",id="sonarr"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="source_overlap",id="sonarr"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="provider_data",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="provider_data",id="opensubtitles"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="media_server",id="plex"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 14m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxConfigNotLive
         exp_alerts: []
       - eval_time: 15m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxConfigNotLive
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: config}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
             exp_annotations:
-              summary: subflux reports a problem of kind config
-              description: &condition >
-                subflux has reported this problem for 15m. The id label, when set,
-                names what it is about; docs/monitoring.md describes each kind.
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: admin_socket}
-            exp_annotations: {summary: subflux reports a problem of kind admin_socket, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source_overlap, id: sonarr}
-            exp_annotations: {summary: subflux reports a problem of kind source_overlap, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: provider_data, id: opensubtitles}
-            exp_annotations: {summary: subflux reports a problem of kind provider_data, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: media_server, id: plex}
-            exp_annotations: {summary: subflux reports a problem of kind media_server, description: *condition}
-
-  # A restart request, a deliberate setting and a kind with its own rule
-  # never reach the catch-all.
-  - interval: 1m
-    input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="restart_pending"}'
-        values: '1x90'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="auth_disabled"}'
-        values: '1x90'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="backup"}'
-        values: '1x90'
-    alert_rule_test:
-      - eval_time: 90m
-        alertname: SubfluxConditionActive
+              summary: subflux's config.yaml holds settings that are not live
+              description: &config >
+                A settings change failed and config.yaml could not be restored, so
+                the file and the running settings differ. Save the settings to
+                replace the file.
+      - eval_time: 14m
+        alertname: SubfluxAdminSocketFailed
         exp_alerts: []
-
-  # job_records and pending_writes page alone, and stay silent while their
-  # cause is active on the same instance.
-  - interval: 1m
-    input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="job_records"}'
-        values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="b",kind="pending_writes"}'
-        values: '1x30'
-    alert_rule_test:
       - eval_time: 15m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxAdminSocketFailed
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: job_records}
-            exp_annotations: {summary: subflux reports a problem of kind job_records, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: b, kind: pending_writes}
-            exp_annotations: {summary: subflux reports a problem of kind pending_writes, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: admin_socket}
+            exp_annotations:
+              summary: subflux could not open its admin socket
+              description: >
+                The admin socket did not bind at start, so the local admin commands
+                are unavailable until subflux restarts. The subflux log names the
+                error.
+      - eval_time: 14m
+        alertname: SubfluxSourceOverlapping
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxSourceOverlapping
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: source_overlap, id: sonarr}
+            exp_annotations:
+              summary: the media source sonarr overlaps another source
+              description: >
+                This source reports videos or episodes another source already
+                owns, so subflux attaches nothing for them. Point each source at
+                its own folders.
+      - eval_time: 14m
+        alertname: SubfluxProviderDataStale
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxProviderDataStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider_data, id: opensubtitles}
+            exp_annotations:
+              summary: subflux cannot refresh the data opensubtitles needs
+              description: >
+                Data this subtitle site needs, such as AnimeTosho's anime map, has
+                failed to refresh for 15m. The subflux log names the error.
+      - eval_time: 14m
+        alertname: SubfluxMediaServerUnusable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxMediaServerUnusable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: media_server, id: plex}
+            exp_annotations:
+              summary: subflux cannot use the media server plex
+              description: >
+                For 15m the media server could not be set up, could not be
+                reached, could not be used with subflux's folders, or failed a
+                refresh. Check its address, its credentials and its library paths.
+
+  # job_records and pending_writes page beside their cause's series at 0,
+  # and stay silent while their cause is active on the same instance.
   - interval: 1m
     input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+        values: '0x30'
+      - series: 'subflux_condition{job="subflux",instance="b",code="pending_writes"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="b",code="media_root",id="/media/tv"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxJobRecordsUnsaved
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxJobRecordsUnsaved
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: job_records}
+            exp_annotations:
+              summary: subflux cannot store its finished jobs
+              description: &jobrecords >
+                Finished jobs have waited 15m to be written to the database, and
+                subflux keeps retrying. The subflux log names the error.
+      - eval_time: 14m
+        alertname: SubfluxSubtitleWritesWaiting
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxSubtitleWritesWaiting
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: b, code: pending_writes}
+            exp_annotations:
+              summary: &writessummary subflux has subtitle writes waiting for their media folders
+              description: &writes >
+                Subtitle writes have waited 15m for media folders subflux cannot
+                write now. Check that the folders are mounted and writable by the
+                container user.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
         values: '1x60'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="job_records"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
         values: '1x60'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="media_root",id="/media/tv"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="media_root",id="/media/tv"}'
         values: '1x60'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="pending_writes"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="pending_writes"}'
         values: '1x60'
     alert_rule_test:
       - eval_time: 60m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxJobRecordsUnsaved
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: SubfluxSubtitleWritesWaiting
         exp_alerts: []
 
   # A cause on one instance never silences another instance's alert.
   - interval: 1m
     input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="b",kind="job_records"}'
+      - series: 'subflux_condition{job="subflux",instance="b",code="store"}'
+        values: '0x30'
+      - series: 'subflux_condition{job="subflux",instance="b",code="job_records"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="media_root",id="/media/tv"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="media_root",id="/media/tv"}'
         values: '1x30'
-      - series: 'subflux_alerts_active{job="subflux",instance="b",kind="pending_writes"}'
+      - series: 'subflux_condition{job="subflux",instance="b",code="media_root",id="/media/tv"}'
+        values: '0x30'
+      - series: 'subflux_condition{job="subflux",instance="b",code="pending_writes"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 15m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxJobRecordsUnsaved
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: b, kind: job_records}
-            exp_annotations: {summary: subflux reports a problem of kind job_records, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: b, kind: pending_writes}
-            exp_annotations: {summary: subflux reports a problem of kind pending_writes, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: b, code: job_records}
+            exp_annotations: {summary: subflux cannot store its finished jobs, description: *jobrecords}
+      - eval_time: 15m
+        alertname: SubfluxSubtitleWritesWaiting
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: b, code: pending_writes}
+            exp_annotations: {summary: *writessummary, description: *writes}
 
   # A provider pages only once it outlasts one cooldown.
   - interval: 1m
     input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="provider",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="provider",id="opensubtitles"}'
         values: '1x70'
     alert_rule_test:
       - eval_time: 64m
@@ -115,7 +176,7 @@ tests:
       - eval_time: 65m
         alertname: SubfluxProviderUnusable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: provider, id: opensubtitles}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider, id: opensubtitles}
             exp_annotations:
               summary: subflux cannot use the subtitle site opensubtitles
               description: >
@@ -123,25 +184,25 @@ tests:
                 an hour. Check its credentials in the settings, and whether the
                 site is up.
 
-  # Each kind rule fires on its own kind only, and the catch-all on none of
-  # theirs nor on what follows from them.
+  # Each rule fires on its own code only, and job_records, pending_writes and
+  # an unreachable source's problem page nobody beside their cause.
   - interval: 1m
     input_series:
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="provider",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="provider",id="opensubtitles"}'
         values: '1x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="media_root",id="/media/tv"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="media_root",id="/media/tv"}'
         values: '1x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="sonarr"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="source",id="sonarr"}'
         values: '1x70'
       - series: 'subflux_source_reachable{job="subflux",instance="a",id="sonarr"}'
         values: '0x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
         values: '1x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="config"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="config"}'
         values: '1x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="job_records"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
         values: '1x70'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="pending_writes"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="pending_writes"}'
         values: '1x70'
     alert_rule_test:
       - eval_time: 4m
@@ -150,7 +211,7 @@ tests:
       - eval_time: 5m
         alertname: SubfluxMediaUnavailable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: media_root, id: /media/tv}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: media_root, id: /media/tv}
             exp_annotations:
               summary: subflux cannot read the media under /media/tv
               description: >
@@ -174,7 +235,7 @@ tests:
       - eval_time: 5m
         alertname: SubfluxStoreWriteFailing
         exp_alerts:
-          - exp_labels: {severity: critical, job: subflux, instance: a, kind: store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
             exp_annotations:
               summary: subflux cannot write its database
               description: >
@@ -184,7 +245,7 @@ tests:
       - eval_time: 65m
         alertname: SubfluxProviderUnusable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: provider, id: opensubtitles}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider, id: opensubtitles}
             exp_annotations:
               summary: subflux cannot use the subtitle site opensubtitles
               description: >
@@ -192,31 +253,40 @@ tests:
                 an hour. Check its credentials in the settings, and whether the
                 site is up.
       - eval_time: 65m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxConfigNotLive
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: config}
-            exp_annotations: {summary: subflux reports a problem of kind config, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
+            exp_annotations: {summary: subflux's config.yaml holds settings that are not live, description: *config}
+      - eval_time: 65m
+        alertname: SubfluxJobRecordsUnsaved
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: SubfluxSubtitleWritesWaiting
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: SubfluxSourceDegraded
+        exp_alerts: []
 
   # SubfluxSourceUnreachable reads subflux_source_reachable alone: conflict
-  # answers and stays reachable with its source alert raised, which pages as
-  # a condition; outage fails from 0, its alert raised, and pages once;
-  # recovered fails for 20m then answers, its conflict still raised, so its
-  # page resolves and the condition pages 15m later;
+  # answers and stays reachable with its source condition raised, which pages
+  # as SubfluxSourceDegraded; outage fails from 0, its condition raised, and
+  # pages once; recovered fails for 20m then answers, its conflict still
+  # raised, so its page resolves and SubfluxSourceDegraded pages 15m later;
   # booting has failed since its first probe, its series starting at 0;
   # wrongpath answers a 404 at its address, which the scan loop sets 0.
   - interval: 1m
     input_series:
       - series: 'subflux_source_reachable{job="subflux",instance="a",id="conflict"}'
         values: '1x40'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="conflict"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="source",id="conflict"}'
         values: '1x40'
       - series: 'subflux_source_reachable{job="subflux",instance="a",id="outage"}'
         values: '0x40'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="outage"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="source",id="outage"}'
         values: '1x40'
       - series: 'subflux_source_reachable{job="subflux",instance="a",id="recovered"}'
         values: '0x19 1x20'
-      - series: 'subflux_alerts_active{job="subflux",instance="a",kind="source",id="recovered"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="source",id="recovered"}'
         values: '1x40'
       - series: 'subflux_source_reachable{job="subflux",instance="b",id="booting"}'
         values: '_x2 0x38'
@@ -256,22 +326,27 @@ tests:
           - exp_labels: {severity: warning, job: subflux, instance: a, id: wrongpath}
             exp_annotations: {summary: subflux cannot reach the media source wrongpath, description: *unreachable}
       - eval_time: 15m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxSourceDegraded
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
-            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: source, id: conflict}
+            exp_annotations:
+              summary: subflux reports a problem with the media source conflict
+              description: &degraded >
+                subflux reaches this media source but has reported a problem with
+                it for 15m, such as a folder it could not scan, a setting the
+                source no longer serves or two items claiming one id.
       - eval_time: 34m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxSourceDegraded
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
-            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: source, id: conflict}
+            exp_annotations: {summary: subflux reports a problem with the media source conflict, description: *degraded}
       - eval_time: 35m
-        alertname: SubfluxConditionActive
+        alertname: SubfluxSourceDegraded
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: conflict}
-            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
-          - exp_labels: {severity: warning, job: subflux, instance: a, kind: source, id: recovered}
-            exp_annotations: {summary: subflux reports a problem of kind source, description: *condition}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: source, id: conflict}
+            exp_annotations: {summary: subflux reports a problem with the media source conflict, description: *degraded}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: source, id: recovered}
+            exp_annotations: {summary: subflux reports a problem with the media source recovered, description: *degraded}
 
   # With whole_interval 24h, a source whose loop started at 0 and never
   # completed (tv) and one whose last completion was at 0 (films) stay silent

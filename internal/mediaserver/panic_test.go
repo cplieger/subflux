@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // TestAdapterPanicFailsTheCall pins that a panic in a server adapter's call
@@ -42,7 +43,7 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 	if err := s.Ping(t.Context(), "plex"); err == nil || strings.Contains(err.Error(), marker) {
 		t.Errorf("ping: %v, want a failure without the panic value", err)
 	}
-	if text, ok := alert(st, "plex"); !ok || text != "media server plex can't be reached: the request failed" {
+	if text, ok := alert(st, "plex"); !ok || text != status.StateUnreachable {
 		t.Errorf("alert %q raised %v, want the failed read", text, ok)
 	}
 	if v, ok := rec.AttrValue("a media server adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {

@@ -4,6 +4,8 @@
 package tsukihime
 
 import (
+	"time"
+
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -13,7 +15,7 @@ import (
 // ID is TsukiHime's provider id.
 const ID provider.ProviderID = "tsukihime"
 
-// name is how the map's alert names this provider.
+// name keys this provider's report in the shared map.
 const name = "TsukiHime"
 
 const (
@@ -37,7 +39,7 @@ func NewEntry(m *animemap.Map) provider.Entry {
 		Schema:    formschema.Schema{},
 		Languages: languages(),
 		Schemes:   []media.Scheme{media.TVDB},
-		Data:      func(report func(text string, active bool)) { m.Report(name, report) },
+		Data:      func(report func(bool, time.Time)) { m.Report(name, report) },
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, m: m}, nil
 		},

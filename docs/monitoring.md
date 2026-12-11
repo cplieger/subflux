@@ -14,7 +14,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_http_request_duration_seconds` | web server | how long each request took, in buckets up to 30 seconds |
 | `subflux_panics_total` | web server | request handlers that crashed and were answered with a 500 |
 | `subflux_config_mode{mode}` | settings | 1 for the current state of `config.yaml` (`unconfigured`, `failed` or `active`), 0 for the others |
-| `subflux_alerts_active{kind,id}` | alerts | 1 for each problem subflux reports, labelled with its kind and id; a cleared problem's series goes away |
+| `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_auth_events_dropped_total` | accounts | sign-in audit lines (failed sign-ins, refusals and rate limits) dropped because their log queue was full; a rising count means a burst of refused requests outran the log |
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
@@ -27,11 +27,11 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
-The `id` label of `subflux_alerts_active` names what a problem is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. `subflux_source_reachable` carries the media source's name in its `id` label too. Anyone who can reach `/metrics` can read those names and ids.
+The `id` label of `subflux_condition` names what a condition is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. `subflux_source_reachable` carries the media source's name in its `id` label too. Anyone who can reach `/metrics` can read those names and ids.
 
 ## Logs
 
-subflux writes structured logs to the container log, with UTC timestamps. `server.log_format` picks JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` problem. `server.log_level` takes effect as soon as it is saved.
+subflux writes structured logs to the container log, with UTC timestamps. `server.log_format` picks JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. `server.log_level` takes effect as soon as it is saved.
 
 ## Knowing the app is alive
 
@@ -52,31 +52,38 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
-| `SubfluxConditionActive` | any other problem has stood for 15m | warning |
+| `SubfluxConfigNotLive` | `config.yaml` has held settings that are not live for 15m | warning |
+| `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
+| `SubfluxJobRecordsUnsaved` | finished jobs have waited 15m to be stored, while the database itself is writable | warning |
+| `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
+| `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
+| `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
+| `SubfluxSourceOverlapping` | a media source has reported videos another source owns for 15m | warning |
+| `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
 
 `SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
 
 The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher, so add one if you run more than one instance.
 
-### Kinds of problem
+### Condition codes
 
-Each problem subflux reports is one `subflux_alerts_active` series. Its `kind` decides which rule pages for it:
+Each condition subflux reports is one `subflux_condition` series for each subject it can be about. Its `code` decides which rule pages for it:
 
-| Kind | What it means | Rule |
+| Code | What it means | Rule |
 | --- | --- | --- |
-| `config` | `config.yaml` holds settings that are not live | `SubfluxConditionActive` |
+| `config` | `config.yaml` holds settings that are not live | `SubfluxConfigNotLive` |
 | `restart_pending` | a saved log format waits for a restart, or `config.yaml` sets `auth.disable_auth: true` while login is on | none |
-| `job_records` | finished jobs are not yet stored | `SubfluxConditionActive`, unless `store` is active on the same instance |
+| `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a write to the database failed | `SubfluxStoreWriteFailing` |
 | `backup` | a scheduled backup failed | none; `SubfluxBackupStale` pages when no backup succeeds for two backup intervals |
 | `auth_disabled` | login is turned off by `auth.disable_auth` | none |
-| `admin_socket` | the admin socket could not be opened | `SubfluxConditionActive` |
-| `pending_writes` | subtitle changes wait to be written | `SubfluxConditionActive`, unless `media_root` is active on the same instance |
+| `admin_socket` | the admin socket could not be opened | `SubfluxAdminSocketFailed` |
+| `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
-| `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxConditionActive` |
-| `source` | a media source cannot be reached or needs attention | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxConditionActive` |
-| `source_overlap` | a media source's folders overlap another source's | `SubfluxConditionActive` |
-| `media_server` | a media server cannot be reached or refuses subflux | `SubfluxConditionActive` |
+| `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
+| `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings or cannot place a root's episode order, the condition's `catalogue` fact names it, `tvdb` or `tmdb`, so you know which token to fix | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
+| `source_overlap` | a media source reports videos or episodes another source already owns | `SubfluxSourceOverlapping` |
+| `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 
-`SubfluxConditionActive` covers every kind not named in its exclusion list, so a kind added in a later release pages with no new rule. It leaves out `restart_pending` and `auth_disabled`, since one is a restart request and the other a setting you chose, and `backup`, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. On `dev`, today's build raises every kind but `media_server`, which returns with media server support.
+`restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.

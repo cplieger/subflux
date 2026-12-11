@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 func TestRefreshResolvesTheServerPath(t *testing.T) {
@@ -77,7 +78,7 @@ func TestRefreshResolvesTheServerPath(t *testing.T) {
 		if !errors.As(err, new(*mediasource.AliasedPathError)) {
 			t.Errorf("Refresh = %v, want it to wrap the AliasedPathError", err)
 		}
-		if text, raised := alert(st, "mapped"); !raised || text != "media server mapped: a refresh failed: subflux refused the request before sending it" {
+		if text, raised := alert(st, "mapped"); !raised || text != status.StateRefreshFailed {
 			t.Errorf("alert %q raised %v, want the refresh failure", text, raised)
 		}
 	})
@@ -252,7 +253,7 @@ func TestFailedConstructorRecovers(t *testing.T) {
 		t.Errorf("alert %q raised before Activate", text)
 	}
 	s.Activate()
-	if text, raised := alert(e.st, "broken"); !raised || text != "media server broken could not be set up: its settings could not be used" {
+	if text, raised := alert(e.st, "broken"); !raised || text != status.StateSetupFailed {
 		t.Errorf("alert %q %v, want media_server:broken raised for its setup", text, raised)
 	}
 	if got := s.Servers(); !slices.Equal(got, []string{"good"}) {
@@ -338,7 +339,7 @@ func TestSetPing(t *testing.T) {
 		if se := serverErr(t, err); se.Cause != mediaserver.CauseUnreachable || se.Op != "folder read" || !errors.Is(err, down) {
 			t.Errorf("Ping = %v, want the unreachable folder read wrapping the adapter's error", err)
 		}
-		if text, raised := alert(st, "plex"); !raised || text != "media server plex can't be reached: the server could not be reached" {
+		if text, raised := alert(st, "plex"); !raised || text != status.StateUnreachable {
 			t.Errorf("alert %q %v, want the failed read", text, raised)
 		}
 		f.folders = nil

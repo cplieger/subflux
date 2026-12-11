@@ -58,7 +58,17 @@ func statFault(path string, down *atomic.Bool) func(*mediawrite.Faults) {
 	}
 }
 
-func (l *lib) pendingAlert() (string, bool) { return l.alerts.text(status.AlertPendingWrites) }
+// pending is the pending_writes condition's counts.
+type pending struct{ waiting, removed, unread float64 }
+
+func (l *lib) pendingAlert() (pending, bool) {
+	f, ok := l.alerts.facts(status.CodePendingWrites, "")
+	var p pending
+	p.waiting, _ = f.Number(status.FactWaitingCount)
+	p.removed, _ = f.Number(status.FactRemovedRootCount)
+	p.unread, _ = f.Number(status.FactUnreadableCount)
+	return p, ok
+}
 
 func TestNestedMountDownAtRecovery(t *testing.T) {
 	t.Parallel()
@@ -90,8 +100,8 @@ func TestNestedMountDownAtRecovery(t *testing.T) {
 		t.Fatalf("%d intents while the mount is down, want both kept", n)
 	}
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-	if text, _ := l.pendingAlert(); !strings.Contains(text, "2 under media root "+mediawrite.RootID(l.root)+" (sonarr path mapping 1)") {
-		t.Errorf("pending_writes = %q, want the count and the root with its origin", text)
+	if p, _ := l.pendingAlert(); p != (pending{waiting: 2}) {
+		t.Errorf("pending_writes = %+v, want both writes under a configured root", p)
 	}
 	if _, found := l.record(l.insts[1], "E02.en.srt"); !found {
 		t.Error("the pending delete settled landed while its file exists")
@@ -302,8 +312,8 @@ func TestRootUnmountedDuringDeliver(t *testing.T) {
 	if n := pendingCount(t, l.store); n != 1 {
 		t.Fatalf("%d intents while the root is unmounted, want 1", n)
 	}
-	if _, on := l.alerts.text(status.MediaRootAlert(mediawrite.RootID(l.root))); !on {
-		t.Error("no media_root alert for the unmounted root")
+	if !l.alerts.rootDown(l.root) {
+		t.Error("no media_root condition for the unmounted root")
 	}
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
 
@@ -442,9 +452,8 @@ func TestPendingWritesAlert(t *testing.T) {
 	l.start(statFault(l.root, &down))
 
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-	text, _ := l.pendingAlert()
-	if !strings.Contains(text, "2 subtitle writes") || !strings.Contains(text, "2 under media root "+mediawrite.RootID(l.root)) || strings.Contains(text, other) {
-		t.Errorf("pending_writes = %q, want two writes under %s only", text, l.root)
+	if p, _ := l.pendingAlert(); p != (pending{waiting: 2}) {
+		t.Errorf("pending_writes = %+v, want the two writes under %s only", p, l.root)
 	}
 
 	down.Store(false)
@@ -477,9 +486,8 @@ func TestUnreadInstanceCountedOnce(t *testing.T) {
 	})
 
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-	if text, _ := l.pendingAlert(); !strings.HasPrefix(text, "1 subtitle writes") || !strings.Contains(text, "1 whose video cannot be looked up") ||
-		strings.Contains(text, l.root) || strings.Contains(text, other) {
-		t.Errorf("pending_writes = %q, want the one write counted once, under no root", text)
+	if p, _ := l.pendingAlert(); p != (pending{waiting: 1, unread: 1}) {
+		t.Errorf("pending_writes = %+v, want the one write counted once, as unreadable", p)
 	}
 	if n := len(l.logs.messages(slog.LevelWarn)); n == 0 {
 		t.Error("no WARN for the instance that cannot be read")
@@ -543,10 +551,10 @@ func TestAlertHoldsUntilTheOwningRootRecovers(t *testing.T) {
 			t.Fatalf("timed out waiting for %s", wait.what)
 		}
 	}
-	text, on := l.pendingAlert()
+	p, on := l.pendingAlert()
 	close(release)
-	if !on || !strings.HasPrefix(text, "1 subtitle writes") || !strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root)) {
-		t.Errorf("pending_writes = %q (on %v) while the root's recovery has not run, want the write counted under its root", text, on)
+	if !on || p != (pending{waiting: 1}) {
+		t.Errorf("pending_writes = %+v (on %v) while the root's recovery has not run, want the write counted under its root", p, on)
 	}
 	eventually(t, "the alert to clear", func() bool { _, on := l.pendingAlert(); return !on })
 	if n := pendingCount(t, l.store); n != 0 {
@@ -576,16 +584,16 @@ func TestAlertHoldsWhenTheInstanceTurnsUnreadable(t *testing.T) {
 		}
 	})
 	eventually(t, "the write counted under its root", func() bool {
-		text, on := l.pendingAlert()
-		return on && strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root))
+		p, on := l.pendingAlert()
+		return on && p == (pending{waiting: 1})
 	})
 
 	instDown.Store(true)
 	if !mediawrite.RecoverNow(t.Context(), l.w, l.root) {
 		t.Fatal("a recovery attempt was already running")
 	}
-	if text, on := l.pendingAlert(); !on || !strings.HasPrefix(text, "1 subtitle writes") || !strings.Contains(text, "1 whose video cannot be looked up") {
-		t.Errorf("pending_writes = %q (on %v) after a recovery that cannot read the instance, want the write still counted once", text, on)
+	if p, on := l.pendingAlert(); !on || p != (pending{waiting: 1, unread: 1}) {
+		t.Errorf("pending_writes = %+v (on %v) after a recovery that cannot read the instance, want the write still counted once", p, on)
 	}
 	if n := pendingCount(t, l.store); n != 1 {
 		t.Errorf("%d intents, want the delete still pending", n)
@@ -630,8 +638,8 @@ func TestCountKeepsAnIntentKeptAfterItsRead(t *testing.T) {
 	}
 	close(release)
 	eventually(t, "the delete counted under its root", func() bool {
-		text, on := l.pendingAlert()
-		return on && strings.Contains(text, "1 under media root "+mediawrite.RootID(l.root))
+		p, on := l.pendingAlert()
+		return on && p == (pending{waiting: 1})
 	})
 }
 

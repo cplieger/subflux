@@ -8,25 +8,30 @@ import (
 
 func TestActivateRetainsProviderAlerts(t *testing.T) {
 	b := boot(t, validLanguages+"providers: {animetosho: {}, gestdown: {}}\n", nil)
-	sources := []status.AlertSource{
-		status.ProviderAlert("animetosho"), status.ProviderDataAlert("animetosho"),
-		status.ProviderAlert("gestdown"), status.ProviderDataAlert("gestdown"),
+	type cond struct {
+		code status.ConditionCode
+		id   string
 	}
-	for _, src := range sources {
-		b.status.Reconcile(src, true, "test")
+	conds := []cond{
+		{status.CodeProvider, "animetosho"},
+		{status.CodeProviderData, "animetosho"},
+		{status.CodeProvider, "gestdown"},
+		{status.CodeProviderData, "gestdown"},
+	}
+	for _, c := range conds {
+		b.status.Report(c.code, c.id, true, nil)
 	}
 	saveText(t, b.svc, validLanguages+"providers: {animetosho: {enabled: false}, gestdown: {}}\n")
-	want := map[status.AlertSource]bool{sources[0]: false, sources[1]: false, sources[2]: true, sources[3]: true}
-	for src, raised := range want {
-		if got := hasAlert(b.status, src); got != raised {
-			t.Errorf("after AnimeTosho's disabling, %s raised = %v, want %v", src, got, raised)
+	want := map[cond]bool{conds[0]: false, conds[1]: false, conds[2]: true, conds[3]: true}
+	for c, raised := range want {
+		if got := hasCondition(b.status, c.code, c.id); got != raised {
+			t.Errorf("after AnimeTosho's disabling, %v raised = %v, want %v", c, got, raised)
 		}
 	}
-	b.status.Reconcile(sources[0], true, "later")
-	b.status.Reconcile(sources[1], true, "later")
-	for _, src := range sources[:2] {
-		if hasAlert(b.status, src) {
-			t.Errorf("a later raise of %s was kept", src)
+	for _, c := range conds[:2] {
+		b.status.Report(c.code, c.id, true, nil)
+		if hasCondition(b.status, c.code, c.id) {
+			t.Errorf("a later raise of %v was kept", c)
 		}
 	}
 }

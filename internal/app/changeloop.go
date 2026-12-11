@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 	"log/slog"
-	"strings"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -30,7 +30,7 @@ var _ exposure = (*clientaddr.Detector)(nil)
 
 // changeLoop is settings.Service.Changed's one reader. Per commit, and per
 // Diverged change, it applies the live snapshot: the log level, the
-// config_mode gauge, the config alert while the file holds settings that are
+// config_mode gauge, the config condition while the file holds settings that are
 // not live, restart_pending (reconcileRestart) and an exposure reset when the
 // server section differs from server, the one last applied (boot's, before
 // run). Last it calls applied, which must not block; a nil applied is skipped.
@@ -63,7 +63,7 @@ func (l *changeLoop) run(ctx context.Context) error {
 				l.server, l.serverOK = srv, ok
 			}
 			l.metrics.SetConfigMode(modeName(snap))
-			l.alerts.Reconcile(status.AlertConfig, l.svc.Diverged(), "config.yaml holds settings that are not live; save the settings to replace it")
+			l.alerts.Report(status.CodeConfig, "", l.svc.Diverged(), nil)
 			l.reconcileRestart(snap)
 			if l.applied != nil {
 				l.applied()
@@ -72,19 +72,22 @@ func (l *changeLoop) run(ctx context.Context) error {
 	}
 }
 
-// reconcileRestart raises restart_pending, one alert naming each pending
+// formatNames are the log_format fact's values.
+var formatNames = map[slogx.Format]health.Text{slogx.JSON: "json", slogx.Text: "text"}
+
+// reconcileRestart raises restart_pending, with a fact for each pending
 // change, while snap asks for a log format other than the running handler's
 // or config.yaml's auth section carries disable_auth: true with the booted
 // bypass off. A booted bypass that is on came from a stored true, which
 // BootOnly holds every Save to, so the arm has one direction. A section that
 // failed to parse carries no value until a Save commits one.
 func (l *changeLoop) reconcileRestart(snap settings.Snapshot) {
-	var pending []string
-	if logFormat(snap) != l.running {
-		pending = append(pending, "the log format changes at the next restart")
+	var pending health.Facts
+	if f := logFormat(snap); f != l.running {
+		pending.SetText(status.FactLogFormat, formatNames[f])
 	}
 	if accounts.BypassEnabled(snap.FileAuth()) && !l.bootBypass {
-		pending = append(pending, "config.yaml's auth.disable_auth: true turns authentication off at a restart that accepts the auth section")
+		pending.SetText(status.FactAuth, status.AuthDisabled)
 	}
-	l.alerts.Reconcile(status.AlertRestartPending, len(pending) > 0, strings.Join(pending, "; "))
+	l.alerts.Report(status.CodeRestartPending, "", len(pending) > 0, pending)
 }

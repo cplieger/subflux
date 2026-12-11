@@ -29,7 +29,7 @@ import (
 const (
 	// maxLine bounds a Line, in bytes.
 	maxLine = 256
-	// maxText bounds a Text, in bytes: an alert's bound.
+	// maxText bounds a Text, in bytes.
 	maxText = 512
 	// maxCode bounds a Code word, in bytes.
 	maxCode = 64
@@ -160,7 +160,7 @@ const unexpected = "an unexpected error"
 // error" (the chain's end, a join's first part standing for the join), as
 // the value of the "error_type" log attribute, comma-separated; an empty group,
 // which a handler drops, when Line names everything. It goes to a log only,
-// never to an alert, a job cause or an API answer.
+// never to a condition, a job cause or an API answer.
 func Type(err error) slog.Value {
 	if err == nil {
 		return slog.GroupValue()

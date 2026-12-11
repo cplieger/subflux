@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
@@ -133,7 +134,7 @@ func (f *Funnel) firstCall(ctx context.Context, p *providerState, c *credState, 
 		reason := storedReason(rec.Reason)
 		p.setDisabled(&c.digest, reason)
 		if c.digest == p.latest {
-			f.raise(p, disabledText(p.id, reason))
+			f.raise(p, refusedFacts[reason])
 		}
 	case c.digest == p.latest:
 		if err := f.db.DeleteCredentialDisable(ctx, string(p.id)); err != nil {
@@ -164,7 +165,7 @@ func (f *Funnel) authFailure(ctx context.Context, p *providerState, b *Binding, 
 		}
 		p.setDisabled(&c.digest, reason)
 		c.failures, c.authUntil, c.checked = 0, time.Time{}, true
-		f.raise(p, disabledText(p.id, reason))
+		f.raise(p, refusedFacts[reason])
 	}
 	f.publish(p)
 }
@@ -239,7 +240,7 @@ func (f *Funnel) transient(p *providerState, fail *provider.Failure) {
 	if len(p.window) >= healthThreshold {
 		p.coolUntil, p.window = now.Add(healthCooldown), p.window[:0]
 		if p.cause == httpclient.CauseDNS || p.cause == httpclient.CauseRefused || p.cause == httpclient.CauseTLS {
-			f.raise(p, string(p.id)+": "+p.healthReason())
+			f.raise(p, causeFacts[p.cause])
 		}
 	}
 	f.publish(p)
@@ -318,19 +319,36 @@ func (f *Funnel) publish(p *providerState) {
 	slog.Log(context.Background(), level, "provider state changed", "provider", p.id, "health", healthNames[s.Health], "until", s.Until, "reason", s.Reason)
 }
 
-func disabledText(id provider.ProviderID, reason string) string {
-	return string(id) + ": the credential was " + reason + "; a passing connection test re-enables it"
+// refusedFacts and causeFacts are the provider condition's facts for a
+// disable reason and for a Transient cause that raises it.
+var (
+	refusedFacts = map[string]health.Facts{
+		disableReasons[0]: reasonFacts(status.ReasonRefused),
+		disableReasons[1]: reasonFacts(status.ReasonRefused401),
+		disableReasons[2]: reasonFacts(status.ReasonRefused403),
+	}
+	causeFacts = map[httpclient.Cause]health.Facts{
+		httpclient.CauseDNS:     reasonFacts(status.ReasonDNS),
+		httpclient.CauseRefused: reasonFacts(status.ReasonRefusedTCP),
+		httpclient.CauseTLS:     reasonFacts(status.ReasonTLS),
+	}
+)
+
+func reasonFacts(reason health.Text) health.Facts {
+	var f health.Facts
+	f.SetText(status.FactReason, reason)
+	return f
 }
 
-// raise and clear set the provider's alert; p.mu is held.
-func (f *Funnel) raise(p *providerState, text string) {
+// raise and clear set the provider's condition; p.mu is held.
+func (f *Funnel) raise(p *providerState, facts health.Facts) {
 	p.alert = true
-	f.status.Reconcile(status.ProviderAlert(string(p.id)), true, text)
+	f.status.Report(status.CodeProvider, string(p.id), true, facts)
 }
 
 func (f *Funnel) clear(p *providerState) {
 	if p.alert {
 		p.alert = false
-		f.status.Reconcile(status.ProviderAlert(string(p.id)), false, "")
+		f.status.Report(status.CodeProvider, string(p.id), false, nil)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -555,21 +555,25 @@ func sourcesBoot(t *testing.T, text string) (*booted, func(context.Context) ([]m
 	return b, gather, built
 }
 
-func TestRetainsSourceAlerts(t *testing.T) {
+// TestRetainsSourceConditions raises source_overlap, which a loop reports
+// only after a whole pass it finished: each loop's start reports source from
+// the store, so a source condition raised here races it, while neither
+// source's host resolves, so no pass finishes.
+func TestRetainsSourceConditions(t *testing.T) {
 	cfg := validLanguages + "sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n  - {id: films, type: radarr, url: 'http://radarr.invalid', api_key: k2}\n"
 	b := boot(t, cfg, func(c *Config) { c.Orders = tvdbOnly })
-	for _, src := range []status.AlertSource{status.SourceAlert("tv"), status.SourceAlert("films"), status.SourceOverlapAlert("films"), status.SourceAlert("gone"), status.SourceOverlapAlert("gone")} {
-		b.status.Reconcile(src, true, "test")
+	for _, id := range []string{"tv", "films", "gone"} {
+		b.status.Report(status.CodeSourceOverlap, id, true, nil)
 	}
-	for src, want := range map[status.AlertSource]bool{status.SourceAlert("tv"): true, status.SourceAlert("films"): true, status.SourceOverlapAlert("films"): true, status.SourceAlert("gone"): false, status.SourceOverlapAlert("gone"): false} {
-		if got := hasAlert(b.status, src); got != want {
-			t.Errorf("after boot, %s raised = %v, want %v", src, got, want)
+	for id, want := range map[string]bool{"tv": true, "films": true, "gone": false} {
+		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
+			t.Errorf("after boot, source_overlap %s raised = %v, want %v", id, got, want)
 		}
 	}
 	saveText(t, b.svc, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n")
-	for src, want := range map[status.AlertSource]bool{status.SourceAlert("tv"): true, status.SourceAlert("films"): false, status.SourceOverlapAlert("films"): false} {
-		if got := hasAlert(b.status, src); got != want {
-			t.Errorf("after films' removal, %s raised = %v, want %v", src, got, want)
+	for id, want := range map[string]bool{"tv": true, "films": false} {
+		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
+			t.Errorf("after films' removal, source_overlap %s raised = %v, want %v", id, got, want)
 		}
 	}
 }

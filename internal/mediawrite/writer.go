@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -37,8 +38,8 @@ const (
 // them. complete is false when a root may be missing because the list
 // behind it is not known yet, so an intent under no listed root may still
 // be under a configured one. RootOrigins names, in the owner's own
-// configuration words, what makes path a root: an alert or log line names
-// the root by them, never by its path.
+// configuration words, what makes path a root: a log line names the root
+// by them, never by its path.
 type Roots interface {
 	MediaRoots(ctx context.Context) (roots []string, complete bool)
 	RootOrigins(path string) []string
@@ -46,8 +47,8 @@ type Roots interface {
 
 // Alerts is declared here, its caller; status.Store implements it.
 type Alerts interface {
-	Reconcile(source status.AlertSource, active bool, text string)
-	RetainAlerts(kind status.AlertKind, live []status.AlertSource)
+	Report(code status.ConditionCode, id string, active bool, facts health.Facts)
+	Configure(subject status.Subject, ids []string)
 }
 
 var _ Alerts = (*status.Store)(nil)

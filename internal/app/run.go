@@ -16,7 +16,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
@@ -184,6 +184,25 @@ type process struct {
 	format     slogx.Format
 }
 
+// newMetrics builds the registry serve serves, read as its condition
+// family's read; the sources loop adds each Scanner's series to it.
+func newMetrics(read func(context.Context) ([]health.Condition, map[string][]string, error)) (*obs.Metrics, error) {
+	m := obs.New()
+	if err := m.Register(obs.ConditionCollector(status.Codes, read)); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// conditionRead is st's derive read in the collector's shape; the in-memory
+// store has no read that can fail.
+func conditionRead(st *status.Store) func(context.Context) ([]health.Condition, map[string][]string, error) {
+	return func(context.Context) ([]health.Condition, map[string][]string, error) {
+		active, configured := st.Conditions()
+		return active, configured, nil
+	}
+}
+
 // serve builds every component over the open store and binds the HTTP port
 // and the ops listener, returning the supervision Run drains; on an error
 // nothing is running.
@@ -197,10 +216,13 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if cfg.Status != nil {
 		cfg.Status(st)
 	}
-	m := obs.New()
+	m, err := newMetrics(conditionRead(st))
+	if err != nil {
+		return nil, err
+	}
 	det := clientaddr.NewDetector()
 	if cfg.Gather != nil {
-		cfg.Gather(m.Gather)
+		cfg.Gather(m.Registry().Gather)
 	}
 	if cfg.Store != nil {
 		cfg.Store(store)
@@ -259,7 +281,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	m.SetConfigMode(modeName(svc.Snapshot()))
 	bootAuth, _ := svc.Booted().Auth()
-	st.Reconcile(status.AlertAuthDisabled, accounts.BypassEnabled(bootAuth), "authentication is disabled by auth.disable_auth: every request acts as the admin")
+	st.Report(status.CodeAuthDisabled, "", accounts.BypassEnabled(bootAuth), nil)
 	loop := &changeLoop{
 		svc: svc, level: p.level, metrics: m, alerts: st, exposure: det, applied: sources.signal,
 		running: p.format, bootBypass: accounts.BypassEnabled(bootAuth),
@@ -281,7 +303,6 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},
-		{name: "alert metrics", run: func(ctx context.Context) error { return alertMetrics(ctx, st, m) }},
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
 	}
@@ -426,7 +447,7 @@ func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
 		slog.Error("could not bind the admin socket; the local commands are unavailable", "path", path, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		st.Reconcile(status.AlertAdminSocket, true, "the admin socket could not bind, so the local commands are unavailable: "+errtext.Line(err))
+		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}
 	return ln, true

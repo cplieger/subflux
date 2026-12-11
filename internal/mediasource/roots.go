@@ -179,7 +179,7 @@ func lostFolders(src *source) bool {
 }
 
 // Unserved answers the condition a read of id does not end, for the
-// source:<id> alert: a source with no mappings whose probe lists no
+// source condition: a source with no mappings whose probe lists no
 // folders, so the writer knows none of its roots, or an explicit exclude
 // list on a source whose probe lists no tags, so no root of it is read.
 // Nil otherwise, before a good probe, and for an unknown id.

@@ -70,7 +70,7 @@ func TestWriteHealth(t *testing.T) {
 		t.Fatalf("faulted write: %v, want ErrCommit and the injected error", err)
 	}
 	failed := s.WriteHealth()
-	if failed.Failures != 1 || !errors.Is(failed.Last, errInjected) || failed.LastFailed.IsZero() || !failed.LastOK.IsZero() {
+	if failed.Failures != 1 || !failed.Failing() || failed.LastFailed.IsZero() || !failed.LastOK.IsZero() {
 		t.Errorf("after one failed commit: %+v", failed)
 	}
 
@@ -78,7 +78,7 @@ func TestWriteHealth(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 	ok := s.WriteHealth()
-	if ok.Failures != 1 || !errors.Is(ok.Last, errInjected) || ok.LastFailed != failed.LastFailed || !ok.LastOK.After(ok.LastFailed) {
+	if ok.Failures != 1 || ok.Failing() || ok.LastFailed != failed.LastFailed || !ok.LastOK.After(ok.LastFailed) {
 		t.Errorf("after recovery: %+v; want the failure kept and LastOK after it", ok)
 	}
 

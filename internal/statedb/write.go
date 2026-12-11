@@ -3,7 +3,6 @@ package statedb
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -52,29 +51,19 @@ func commitCause(err error) string {
 }
 
 // WriteHealth is the store's write outcomes since Open: every failed commit
-// counted, the latest kept, and when a write last failed and last committed.
+// counted, and when a write last failed and last committed.
 type WriteHealth struct {
-	Last               error
 	LastFailed, LastOK time.Time
 	Failures           uint64
 }
 
-// Alert is the store alert's text and whether it is raised: raised while
-// the latest failure is newer than the latest commit, naming the failure
-// count and the latest failure's line.
-func (w WriteHealth) Alert() (text string, raised bool) {
-	if !w.LastFailed.After(w.LastOK) {
-		return "", false
-	}
-	if w.Last == nil {
-		return "", true
-	}
-	return fmt.Sprintf("the state store could not write (%d failed writes since start): %s", w.Failures, errtext.Line(w.Last)), true
-}
+// Failing reports whether the latest failure is newer than the latest
+// commit.
+func (w WriteHealth) Failing() bool { return w.LastFailed.After(w.LastOK) }
 
 // WriteHealth reports the outcomes of every write since Open. A refusal, a
 // unique-index conflict or a context error is not a failure.
 func (s *Store) WriteHealth() WriteHealth {
 	rec, _ := s.health.Class(healthClass)
-	return WriteHealth{Failures: rec.Failures, Last: rec.LastErr, LastFailed: rec.LastFailed, LastOK: rec.LastOK}
+	return WriteHealth{Failures: rec.Failures, LastFailed: rec.LastFailed, LastOK: rec.LastOK}
 }

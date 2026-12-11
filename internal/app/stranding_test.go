@@ -442,7 +442,7 @@ func hostPrivateAddr(t *testing.T) (netip.Addr, bool) {
 // raises auth_disabled, only from the auth section Boot left in force; while
 // config.yaml carries a true the booted bypass lacks, restart_pending names it.
 func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
-	const turnsOff = "config.yaml's auth.disable_auth: true turns authentication off at a restart that accepts the auth section"
+	const turnsOff = "auth=disabled"
 	defaults := accounts.MethodRecord(accounts.Config{})
 	anonymous := func(t *testing.T, s *signInSite) (access.Principal, error) {
 		t.Helper()
@@ -453,7 +453,7 @@ func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
 	pending := func(t *testing.T, s *signInSite, want string) {
 		t.Helper()
 		var got string
-		if !eventually(func() bool { got, _ = alertText(s.status, status.AlertRestartPending); return got == want }) {
+		if !eventually(func() bool { got = restartPending(s.status); return got == want }) {
 			t.Errorf("restart_pending %q, want %q", got, want)
 		}
 	}
@@ -463,7 +463,7 @@ func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
 		if p, err := anonymous(t, s); !errors.Is(err, access.ErrUnauthenticated) {
 			t.Errorf("an anonymous public request = %v (%v), want ErrUnauthenticated", p.Method, err)
 		}
-		if hasAlert(s.status, status.AlertAuthDisabled) {
+		if hasCondition(s.status, status.CodeAuthDisabled) {
 			t.Error("auth_disabled raised for a refused section")
 		}
 		pending(t, s, turnsOff)
@@ -487,10 +487,10 @@ func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
 		if p, err := anonymous(t, s); !errors.Is(err, access.ErrUnauthenticated) {
 			t.Errorf("an anonymous public request = %v (%v), want ErrUnauthenticated", p.Method, err)
 		}
-		if hasAlert(s.status, status.AlertAuthDisabled) {
+		if hasCondition(s.status, status.CodeAuthDisabled) {
 			t.Error("auth_disabled raised for a section that failed to parse")
 		}
-		if hasAlert(s.status, status.AlertRestartPending) {
+		if hasCondition(s.status, status.CodeRestartPending) {
 			t.Error("restart_pending raised for a section that failed to parse, which carries no disable_auth")
 		}
 		saveText(t, s.svc, validLanguages+"auth:\n  disable_auth: true\n")
@@ -504,11 +504,11 @@ func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
 		if p, err := anonymous(t, s); err != nil || p.Method != access.MethodBypass {
 			t.Errorf("an anonymous public request = %v (%v), want the bypass", p.Method, err)
 		}
-		if !hasAlert(s.status, status.AlertAuthDisabled) {
+		if !hasCondition(s.status, status.CodeAuthDisabled) {
 			t.Error("no auth_disabled for an accepted disable_auth: true")
 		}
 		saveText(t, s.svc, validLanguages+"server:\n  log_format: text\nauth:\n  disable_auth: true\n")
-		pending(t, s, "the log format changes at the next restart")
+		pending(t, s, "log_format=text")
 	})
 }
 

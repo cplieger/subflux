@@ -105,8 +105,8 @@ func (a *answer) adapterError(err error) *SourceError {
 
 // redact is err with each of the entry's Secret values replaced, in its
 // text and in that text cleaned to one line, before the text is cut, so no
-// credential an upstream echoed, in an id or a message, reaches a log or an
-// alert; err itself when the entry has none.
+// credential an upstream echoed, in an id or a message, reaches a log or a
+// condition; err itself when the entry has none.
 func (src *source) redact(err error) error {
 	secrets := src.secrets()
 	if err == nil || len(secrets) == 0 {

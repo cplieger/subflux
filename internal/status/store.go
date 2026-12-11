@@ -1,11 +1,13 @@
 // Package status holds what subflux is doing and what is wrong with it and
-// its providers: jobs, alerts as levels and provider states. Every mutation
+// its providers: jobs, conditions and provider states. Every mutation
 // bumps one sequence number and wakes every observer.
 package status
 
 import (
 	"crypto/rand"
 	"sync"
+
+	"github.com/cplieger/go/health/v2"
 )
 
 // Store is the process's one status store.
@@ -14,9 +16,11 @@ type Store struct {
 	live      map[JobID]*liveJob
 	unsaved   map[JobID]bool
 	retryWake chan struct{}
-	alerts    map[AlertSource]Alert
-	retained  map[string]map[AlertSource]bool
-	providers map[string]ProviderState
+	conds     map[condKey]health.Condition
+	// configured is each subject's Configure set; a subject never
+	// configured is absent.
+	configured map[Subject][]string
+	providers  map[string]ProviderState
 	// liveProviders is RetainProviders' last set, nil before its first call.
 	liveProviders map[string]bool
 	// gen is closed and replaced by each mutation, so every observer that
@@ -29,13 +33,13 @@ type Store struct {
 
 func newStore() *Store {
 	s := &Store{
-		live:      map[JobID]*liveJob{},
-		unsaved:   map[JobID]bool{},
-		retryWake: make(chan struct{}, 1),
-		alerts:    map[AlertSource]Alert{},
-		retained:  map[string]map[AlertSource]bool{},
-		providers: map[string]ProviderState{},
-		gen:       make(chan struct{}),
+		live:       map[JobID]*liveJob{},
+		unsaved:    map[JobID]bool{},
+		retryWake:  make(chan struct{}, 1),
+		conds:      map[condKey]health.Condition{},
+		configured: map[Subject][]string{},
+		providers:  map[string]ProviderState{},
+		gen:        make(chan struct{}),
 	}
 	_, _ = rand.Read(s.boot[:])
 	return s

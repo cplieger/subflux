@@ -44,7 +44,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"item_unknown":           refused(http.StatusNotFound, "List a root's items at /api/library/roots/{root}/items."),
 	"instance_unknown":       refused(http.StatusNotFound, "Read the item document for its current instance id."),
 	"write_pending":          refused(http.StatusConflict, "Retry in a few seconds; a write to this file is finishing."),
-	"media_root_unavailable": refused(http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root alert names it."),
+	"media_root_unavailable": refused(http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root condition names it."),
 	"outside_root":           refused(http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."),
 	"not_lockable":           refused(http.StatusConflict, "Lock a configured target and variant that a file of this item serves."),
 	"timing_invalid":         refused(http.StatusBadRequest, "Keep offsets within six hours, scale within 0.9 to 1.1, and segments contiguous from 0."),
@@ -67,7 +67,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
 	"scan_capacity":      refused(http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."),
 	"settings_invalid":   refused(http.StatusBadRequest, "Fix the settings listed in fields and save again."),
-	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store alert, then save again."),
+	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."),
 	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
 }
 

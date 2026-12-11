@@ -397,9 +397,9 @@ func closedURL(t *testing.T) string {
 func TestRigBootWithArrDown(t *testing.T) {
 	r, sc, _ := sourceRig(t, closedURL(t), "  change_interval: 10s\n")
 	sc.PassNow()
-	if !eventually(func() bool { return metric(t, r, `subflux_alerts_active{id="tv",kind="source"} 1`) }) {
+	if !eventually(func() bool { return metric(t, r, `subflux_condition{code="source",id="tv"} 1`) }) {
 		_, body := ops(t, r, "/metrics")
-		t.Errorf("an unreachable source raised no source alert:\n%s", body)
+		t.Errorf("an unreachable source raised no source condition:\n%s", body)
 	}
 	if code, _ := ops(t, r, "/healthz"); code != http.StatusOK {
 		t.Errorf("/healthz = %d with the source down, want 200", code)

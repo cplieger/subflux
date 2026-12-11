@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -434,14 +435,6 @@ type JobDoc struct {
 	Kind        status.Kind    `json:"kind"`
 }
 
-// AlertDoc is one open alert.
-type AlertDoc struct {
-	Since  time.Time `json:"since"`
-	Source string    `json:"source"`
-	Kind   string    `json:"kind"`
-	Text   string    `json:"text"`
-}
-
 // ProviderDoc is one provider's health.
 type ProviderDoc struct {
 	Until  time.Time     `json:"until,omitzero"`
@@ -455,13 +448,13 @@ type ProviderDoc struct {
 // seeing it move re-reads session.get. Jobs is a window of 50, unfinished
 // first (newest started first), then the latest ended.
 type StatusDoc struct {
-	Jobs        []JobDoc      `json:"jobs"`
-	Alerts      []AlertDoc    `json:"alerts"`
-	Providers   []ProviderDoc `json:"providers"`
-	Seq         uint64        `json:"seq"`
-	SettingsRev uint64        `json:"settings_rev"`
-	Unfinished  int           `json:"unfinished"` // every unfinished job, every owner
-	Boot        Hex16         `json:"boot"`
+	Jobs        []JobDoc           `json:"jobs"`
+	Conditions  []health.Condition `json:"conditions"`
+	Providers   []ProviderDoc      `json:"providers"`
+	Seq         uint64             `json:"seq"`
+	SettingsRev uint64             `json:"settings_rev"`
+	Unfinished  int                `json:"unfinished"` // every unfinished job, every owner
+	Boot        Hex16              `json:"boot"`
 }
 
 // HistoryDoc is one download attempt.
@@ -584,12 +577,13 @@ type CapabilitiesDoc struct {
 	Posters bool         `json:"posters"`
 }
 
-// SourceDoc is one configured media source and its open alert.
+// SourceDoc is one configured media source and its source condition, null
+// when none is active.
 type SourceDoc struct {
-	Alert        *AlertDoc       `json:"alert"`
-	ID           media.SourceID  `json:"id"`
-	Type         string          `json:"type"`
-	Capabilities CapabilitiesDoc `json:"capabilities"`
+	Condition    *health.Condition `json:"condition"`
+	ID           media.SourceID    `json:"id"`
+	Type         string            `json:"type"`
+	Capabilities CapabilitiesDoc   `json:"capabilities"`
 }
 
 // SourceHealthDoc is one connection check of a media source.
@@ -612,11 +606,12 @@ type RootFolderDoc struct {
 	State  mediawrite.FolderState `json:"state"`
 }
 
-// MediaServerDoc is one configured media server and its open alert.
+// MediaServerDoc is one configured media server and its media_server
+// condition, null when none is active.
 type MediaServerDoc struct {
-	Alert *AlertDoc `json:"alert"`
-	ID    string    `json:"id"`
-	Type  string    `json:"type"`
+	Condition *health.Condition `json:"condition"`
+	ID        string            `json:"id"`
+	Type      string            `json:"type"`
 }
 
 // SettingsDoc is the stored settings document and its state.

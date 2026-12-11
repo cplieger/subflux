@@ -147,7 +147,7 @@ The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and pa
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
 - An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in the source's app or the source's `path_mappings`.
 - An alert says a subtitle site was disabled. The site rejected your credentials three times. Save new ones or press the site's **Test** button.
-- A share is unmounted. subflux keeps its records, shows an alert naming the path and holds new imports there until the share returns.
+- A share is unmounted. subflux keeps its records, shows an alert naming the media root by a short id and holds new imports there until the share returns.
 
 [How subflux works](docs/how-it-works.md) explains each case in full.
 
@@ -160,7 +160,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [Configuration](docs/configuration.md) lists every setting and command, for anyone writing `config.yaml` by hand.
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
 - [Security](docs/hardening.md) covers the first admin account, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
-- [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the kinds of problem each rule pages for.
+- [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers format resets, a database that cannot be opened and compaction.
 
 ## Credits

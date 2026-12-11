@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -28,6 +27,7 @@ type rootState struct {
 	origins      []string // Roots.RootOrigins of path at the last probe pass naming it
 	isReady      bool
 	gone         bool // left the configuration
+	down         bool // its media_root condition is raised
 	recovered    bool // the handle in cur has had its recovery; calls wait or fail until then
 	wantRecovery bool // a probe settled since the last recovery attempt started
 	recovering   bool // a recovery attempt is running
@@ -82,7 +82,7 @@ func (rs *rootState) markReadyLocked() {
 
 // applyRootsLocked replaces the configured set with paths, cleaned and
 // deduplicated, records the origins of each path origins holds, and
-// retains the media_root alerts of exactly that set.
+// configures that set as the media_root subject.
 func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 	want := make(map[string]bool, len(paths))
 	for _, p := range paths {
@@ -101,7 +101,7 @@ func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 		rs.markReadyLocked()
 		delete(w.paths, p)
 	}
-	live := make([]status.AlertSource, 0, len(want))
+	live := make([]string, 0, len(want))
 	for p := range want {
 		if w.paths[p] == nil {
 			w.paths[p] = &rootState{path: p, id: rootID(p), ready: make(chan struct{}), check: make(chan struct{}, 1)}
@@ -109,10 +109,9 @@ func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 		if o, ok := origins[p]; ok {
 			w.paths[p].origins = o
 		}
-		live = append(live, status.MediaRootAlert(rootID(p)))
+		live = append(live, rootID(p))
 	}
-	slices.Sort(live)
-	w.alerts.RetainAlerts(status.MediaRootAlerts, live)
+	w.alerts.Configure(status.SubjectMediaRoot, live)
 }
 
 // rootID is path's 4-byte SHA-256 prefix in hex, stable across restarts,
@@ -121,15 +120,6 @@ func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 func rootID(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return hex.EncodeToString(sum[:4])
-}
-
-// labelLocked names rs to the owner: its id, then its origins in
-// parentheses when any are known, "3f2a9c1b (sonarr path mapping 2)".
-func (rs *rootState) labelLocked() string {
-	if len(rs.origins) == 0 {
-		return rs.id
-	}
-	return rs.id + " (" + strings.Join(rs.origins, ", ") + ")"
 }
 
 // logAttrsLocked are a log line's attributes naming rs: root, its id, and

@@ -587,15 +587,28 @@ func (r *rig) observeOther(t *testing.T, roots ...sourcetest.LibRoot) {
 	}
 }
 
-// alert answers the live alert of source, false when none.
-func (r *rig) alert(source status.AlertSource) (status.Alert, bool) {
+// condView is a source condition's facts.
+type condView struct {
+	Cause, Owner   string
+	Catalogue      string
+	Others, Owners float64
+}
+
+// alert answers the condition code holds for src, false when none.
+func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 	snap, _ := r.jobs.Snapshot()
-	for _, a := range snap.Alerts {
-		if a.Source == source {
-			return a, true
+	for _, c := range snap.Conditions {
+		if c.Code == string(code) && c.ID == string(src) {
+			var v condView
+			v.Cause, _ = c.Facts.Text(status.FactCause)
+			v.Owner, _ = c.Facts.Text(status.FactOwner)
+			v.Catalogue, _ = c.Facts.Text(status.FactCatalogue)
+			v.Others, _ = c.Facts.Number(status.FactOtherCount)
+			v.Owners, _ = c.Facts.Number(status.FactOwnerCount)
+			return v, true
 		}
 	}
-	return status.Alert{}, false
+	return condView{}, false
 }
 
 // scanWork drains and answers the queued Scan work's instances.

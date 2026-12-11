@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
@@ -127,13 +128,14 @@ func newEngine(t *testing.T, deps search.Deps, entries []provider.Entry, cfgs []
 	return err
 }
 
-// alertText is the text of src's alert in st, and whether it is raised.
-func alertText(st *status.Store, src status.AlertSource) (string, bool) {
+// providerData is the provider_data condition of id in st, and whether it
+// is raised.
+func providerData(st *status.Store, id string) (health.Condition, bool) {
 	snap, _ := st.Snapshot()
-	for _, a := range snap.Alerts {
-		if a.Source == src {
-			return a.Text, true
+	for _, c := range snap.Conditions {
+		if c.Code == string(status.CodeProviderData) && c.ID == id {
+			return c, true
 		}
 	}
-	return "", false
+	return health.Condition{}, false
 }

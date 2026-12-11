@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -73,8 +74,8 @@ func TestServerTextStaysOut(t *testing.T) {
 	if err := s.Ping(t.Context(), "plex"); err == nil || strings.Contains(err.Error(), "MARKER") {
 		t.Fatalf("Ping against a 503 = %v, want a failure without the server's text", err)
 	}
-	if text, raised := alert(st); !raised || text != "media server plex can't be reached: the server answered 503 Service Unavailable" {
-		t.Errorf("alert %q %v, want plex's naming 503 and no server text", text, raised)
+	if state, raised := alert(st); !raised || state != status.StateUnreachable {
+		t.Errorf("alert %q %v, want plex unreachable", state, raised)
 	}
 	labels, err := s.Labels(t.Context(), localProbe)
 	if err != nil || len(labels) != 1 || labels[0].Err != "media server plex: folder read failed: the server answered 503 Service Unavailable" {
@@ -87,11 +88,14 @@ func TestServerTextStaysOut(t *testing.T) {
 
 func alert(st *status.Store) (string, bool) {
 	snap, _ := st.Snapshot()
-	i := slices.IndexFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.MediaServerAlert("plex") })
+	i := slices.IndexFunc(snap.Conditions, func(c health.Condition) bool {
+		return c.Code == string(status.CodeMediaServer) && c.ID == "plex"
+	})
 	if i < 0 {
 		return "", false
 	}
-	return snap.Alerts[i].Text, true
+	state, _ := snap.Conditions[i].Facts.Text(status.FactState)
+	return state, true
 }
 
 // TestServerKeysStayOut: a section or rating key Plex answered never

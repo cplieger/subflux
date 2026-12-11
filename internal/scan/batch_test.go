@@ -578,9 +578,8 @@ func TestWholePassPreservedRootRetried(t *testing.T) {
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
 			t.Errorf("listed %v, want the second show alone", got)
 		}
-		want := "src lists a root in another episode order, and the episode list that places it cannot be read now: 2 episodes are listed otherwise"
-		if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
+			t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CausePreserved)
 		}
 		j.mu.Lock()
 		clear(j.fail)
@@ -621,7 +620,7 @@ func TestRetiredPreservedRootAlertEnds(t *testing.T) {
 			t.Errorf("listed %v, want the second show alone", got)
 		}
 		if a, ok := r.alert(sourceAlert); ok {
-			t.Errorf("alert %q stayed after the whole pass retired its show", a.Text)
+			t.Errorf("alert %+v stayed after the whole pass retired its show", a)
 		}
 	})
 }

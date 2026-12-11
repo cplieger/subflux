@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -445,7 +445,7 @@ func (w *Writer) outliveLocked(kept []statedb.Intent) {
 // writes lacks it: a pass that cannot claim an intent another pass kept
 // (an orphan pass for one under a configured root, a root's recovery for
 // one whose instance turned unreadable) must not end its count, or the
-// alert clears while the write still waits.
+// condition clears while the write still waits.
 func (w *Writer) countPending(ctx context.Context) {
 	w.countMu.Lock()
 	defer w.countMu.Unlock()
@@ -487,7 +487,7 @@ func (w *Writer) countPending(ctx context.Context) {
 			delete(w.outlived, it)
 		}
 	}
-	w.alerts.Reconcile(status.AlertPendingWrites, c.total() > 0, c.textLocked())
+	w.alerts.Report(status.CodePendingWrites, "", c.total() > 0, c.facts())
 }
 
 // pendingCount is where the intents of one count wait: under a removed
@@ -506,28 +506,13 @@ func (c *pendingCount) total() int {
 	return n
 }
 
-// textLocked names each configured root by its label, which reads the
-// root's state: the caller holds w.mu.
-func (c *pendingCount) textLocked() string {
-	total := c.total()
-	if total == 0 {
-		return ""
-	}
-	var parts []string
-	if c.removed > 0 {
-		parts = append(parts, fmt.Sprintf("%d under a removed media root", c.removed))
-	}
-	if c.unread > 0 {
-		parts = append(parts, fmt.Sprintf("%d whose video cannot be looked up", c.unread))
-	}
-	byLabel := make(map[string]int, len(c.under))
-	for rs, n := range c.under {
-		byLabel[rs.labelLocked()] += n
-	}
-	for _, l := range slices.Sorted(maps.Keys(byLabel)) {
-		parts = append(parts, fmt.Sprintf("%d under media root %s", byLabel[l], l))
-	}
-	return fmt.Sprintf("%d subtitle writes wait for their media folders: %s", total, strings.Join(parts, ", "))
+// facts are the pending_writes condition's counts.
+func (c *pendingCount) facts() health.Facts {
+	var f health.Facts
+	f.SetNumber(status.FactWaitingCount, float64(c.total()))
+	f.SetNumber(status.FactRemovedRootCount, float64(c.removed))
+	f.SetNumber(status.FactUnreadableCount, float64(c.unread))
+	return f
 }
 
 func opText(op statedb.Op) string {

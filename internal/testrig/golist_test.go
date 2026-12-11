@@ -17,8 +17,6 @@ const moduleRoot = "../.."
 // listedPackage is the part of `go list -json` the module checks read.
 type listedPackage struct {
 	ImportPath string
-	Standard   bool
-	Imports    []string
 	Module     *struct{ Path string }
 	Dir        string
 	GoFiles    []string
