@@ -18,10 +18,10 @@ var otherEnglishNames = map[string]string{
 	"bengali":          "bn",
 }
 
-// languageName reads a language Sonarr or Radarr names, in any case: a name
-// from their Language.cs, or what language.FromName reads (English names and
-// the ISO 639-2 codes older API generations send). It answers false for the
-// arr values Unknown, Any and Original and for what FromName refuses.
+// languageName reads a language Sonarr or Radarr names: a Language.cs name in
+// any ASCII case, else what language.FromName reads (audio tracks arrive as
+// ISO 639-2 codes). It answers false for Unknown, Any and Original and for
+// what FromName refuses.
 func languageName(name string) (language.Tag, bool) {
 	key := strings.ToLower(strings.TrimSpace(name))
 	if _, meta := metaNames[key]; meta {
