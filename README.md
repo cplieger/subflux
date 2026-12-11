@@ -9,7 +9,7 @@ subflux finds, downloads and times subtitles for the shows and movies in your So
 
 subflux is under active development and has not reached version 1.0. Any update can change the config format, the saved state, the API or the behavior. Pin a specific image tag instead of `latest`, and read the release notes before you upgrade.
 
-The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 8374 and `/healthz` and `/metrics` on port 8375, and does none of the work below until the rebuild lands. Run a released `main` tag.
+The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 8374 and `/healthz`, `/readyz` and `/metrics` on port 8375, and does none of the work below until the rebuild lands. Run a released `main` tag.
 
 ## What it does
 
@@ -71,7 +71,7 @@ services:
 
     ports:
       - "8374:8374"  # the web page and the API
-      # /healthz and /metrics, for an uptime prober and Prometheus. They answer
+      # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # every host name, so publish this port only where those reach it.
       - "8375:8375"
 
@@ -119,7 +119,7 @@ Every other setting, the command line and environment references in `config.yaml
 | Variable | Description | Default |
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
-| `OPS_LISTEN_ADDR` | The address `/healthz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8374 | `:8375` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8374 | `:8375` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
@@ -130,7 +130,7 @@ Every other setting, the command line and environment references in `config.yaml
 | Port | Description |
 | --- | --- |
 | `8374` | The web page and the API |
-| `8375` | `/healthz` and `/metrics`, for an uptime prober and Prometheus |
+| `8375` | `/healthz`, `/readyz` and `/metrics`, for an uptime prober and Prometheus |
 
 ## Security
 

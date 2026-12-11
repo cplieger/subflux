@@ -87,10 +87,12 @@ func markRemediations(t *testing.T, codes ...errcode.Code) map[errcode.Code]stri
 	return markers
 }
 
-// serveOps runs opsConfig's listener on a loopback port until t ends.
-func serveOps(t *testing.T) string {
+// serveOps runs opsConfig's listener on a loopback port until t ends, its
+// /readyz over ready.
+func serveOps(t *testing.T, ready health.Signal) string {
 	t.Helper()
-	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), []health.Check{{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}}))
+	up := []health.Check{{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}}
+	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), up, []health.Check{{Signal: ready, Reason: "not ready"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +126,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 		}
 	})
 	t.Run("an unknown path on the ops listener", func(t *testing.T) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t)+"/nothing", http.NoBody)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t, health.SignalFunc(func() bool { return true }))+"/nothing", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,5 +222,38 @@ func TestGzipSkipsStreams(t *testing.T) {
 		if got := rec.Header().Get("Content-Encoding"); got != want {
 			t.Errorf("%s Content-Encoding %q, want %q", path, got, want)
 		}
+	}
+}
+
+// TestReadyzAnswersVerdict pins /readyz over readyChecks through a verdict's
+// life: 503 before Run sets it, 200 once set, 503 again from the drain on.
+// Run only serves the ops listener once the verdict is set, so the first
+// state shows here alone.
+func TestReadyzAnswersVerdict(t *testing.T) {
+	verdict := health.NewStatus()
+	ready := readyChecks(verdict)[0].Signal
+	addr := serveOps(t, ready)
+	get := func() int {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/readyz", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("before the verdict is set = %d, want 503", code)
+	}
+	verdict.Set(true)
+	if code := get(); code != http.StatusOK {
+		t.Errorf("once the verdict is set = %d, want 200", code)
+	}
+	verdict.BeginDrain()
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Errorf("once the drain begins = %d, want 503", code)
 	}
 }

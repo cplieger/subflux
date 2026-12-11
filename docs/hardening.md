@@ -49,7 +49,7 @@ List the proxy before you expose subflux. Through a proxy that is not listed, ev
 
 ## Blocking DNS rebinding
 
-`server.allowed_hosts` lists the exact host names or addresses subflux answers for, each with an optional port. A request whose `Host` header is not on the list is refused with 403 `host_not_allowed` before it reaches any page or API route. Port 8375, which serves only `/healthz` and `/metrics`, runs no `Host` check, since neither holds a secret; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
+`server.allowed_hosts` lists the exact host names or addresses subflux answers for, each with an optional port. A request whose `Host` header is not on the list is refused with 403 `host_not_allowed` before it reaches any page or API route. Port 8375, which serves only `/healthz`, `/readyz` and `/metrics`, runs no `Host` check, since none holds a secret; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
 
 ```yaml
 server:
@@ -90,7 +90,7 @@ subflux is built for your own network. If you expose it to the internet anyway:
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.
 - **Shorten the session timeouts**, such as `auth.session_idle_timeout: 1h` and `auth.session_absolute_timeout: 24h`, so a stolen session cookie stops working sooner.
-- **Know what answers without a login.** On port 8375, `/healthz` and `/metrics`; never route that port through the proxy. On port 8374, this build serves only a placeholder page, and no sign-in or account endpoint. The rate limits above apply to the sign-in endpoints once a build serves them.
+- **Know what answers without a login.** On port 8375, `/healthz`, `/readyz` and `/metrics`; never route that port through the proxy. On port 8374, this build serves only a placeholder page, and no sign-in or account endpoint. The rate limits above apply to the sign-in endpoints once a build serves them.
 
 subflux watches for exposure it can see. When a client with a public address reaches it over plain HTTP, through a proxy `server.trusted_proxies` does not list, or with that list empty, admins see a warning in Settings, under Access, for 24 hours after the last such request, and subflux logs it at most once an hour per reason. A save that changes the `server` section clears the warning, so it returns only if the cause remains.
 

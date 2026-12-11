@@ -385,6 +385,69 @@ func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan st
 	return b, release
 }
 
+// readyzOn makes mutate also run the ops listener on a loopback port and
+// returns a GET /readyz on it, answering the status code, or 0 when the ops
+// listener has stopped.
+func readyzOn(t *testing.T, mutate func(*Config)) (func() int, func(*Config)) {
+	t.Helper()
+	addr := make(chan string, 1)
+	get := func() int {
+		a := <-addr
+		addr <- a
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+a+"/readyz", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			return 0
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	return get, func(c *Config) {
+		c.OpsAddr, c.Ops = "127.0.0.1:0", func(a net.Addr) { addr <- a.String() }
+		if mutate != nil {
+			mutate(c)
+		}
+	}
+}
+
+// TestReadyzFollowsServing pins that GET /readyz answers 200 once the store
+// is open and the product listener serves, and 503 as soon as a drain
+// starts, while the ops listener still answers.
+func TestReadyzFollowsServing(t *testing.T) {
+	t.Run("termination", func(t *testing.T) {
+		readyz, use := readyzOn(t, nil)
+		b, release := holdRequest(t, use)
+		defer close(release)
+		if code := readyz(); code != http.StatusOK {
+			t.Fatalf("GET /readyz while serving = %d, want 200", code)
+		}
+		b.cancel()
+		if !eventually(func() bool { return readyz() == http.StatusServiceUnavailable }) {
+			t.Error("GET /readyz stayed 200 while the drain waited on a request")
+		}
+	})
+	t.Run("listener_failure", func(t *testing.T) {
+		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl := &failingListener{Listener: ln, fail: make(chan struct{})}
+		readyz, use := readyzOn(t, func(c *Config) { c.Listener = fl })
+		_, release := holdRequest(t, use)
+		defer close(release)
+		if code := readyz(); code != http.StatusOK {
+			t.Fatalf("GET /readyz while serving = %d, want 200", code)
+		}
+		close(fl.fail)
+		if !eventually(func() bool { return readyz() == http.StatusServiceUnavailable }) {
+			t.Error("GET /readyz stayed 200 after the product listener failed")
+		}
+	})
+}
+
 // TestBootLogsNoOpsAddress pins that the listening line says whether the
 // ops listener runs and never its address, OPS_LISTEN_ADDR's value.
 func TestBootLogsNoOpsAddress(t *testing.T) {

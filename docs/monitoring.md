@@ -4,7 +4,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 ## What you get
 
-subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics` and `/healthz` and answers every host name, `server.allowed_hosts` aside, since neither holds a secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz` and answers every host name, `server.allowed_hosts` aside, since none holds a secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
 
@@ -34,7 +34,7 @@ subflux writes structured logs to the container log, with UTC timestamps. `serve
 
 ## Knowing the app is alive
 
-The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on port 8375. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs with its settings loaded, and `503` listing a fixed reason for each failing check otherwise: "subflux is starting or shutting down", or "The settings file did not load." With no settings file at all, subflux runs on its defaults and answers `200`.
+The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on port 8375. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs with its settings loaded, and `503` listing a fixed reason for each failing check otherwise: "subflux is starting or shutting down", or "The settings file did not load." With no settings file at all, subflux runs on its defaults and answers `200`. `GET /readyz` on the same port, also without a login, answers `200` once the state store is open and port 8374 serves, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins, so a load balancer or orchestrator stops routing to subflux before it stops answering. A settings file that does not load leaves it at `200`, since port 8374 still serves the page that fixes it.
 
 ## Alerting
 

@@ -28,8 +28,8 @@ const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 
 // address middleware is outermost, so the access log and every later reader
 // see one client address; the headers are set before anything below answers,
 // so a refused host and a recovered panic carry them; the host gate is inside
-// the logger, so a refusal is logged and counted. /healthz and /metrics are
-// the ops listener's (opsConfig).
+// the logger, so a refusal is logged and counted. /healthz, /readyz and
+// /metrics are the ops listener's (opsConfig).
 func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
@@ -65,15 +65,15 @@ func clientIP(r *http.Request) string {
 	return a.IP().String()
 }
 
-// opsConfig is the ops listener on addr: GET /healthz over checks and GET
-// /metrics. Its empty Hosts runs no host check, since neither route holds a
-// secret, and its requests stay out of http_requests_total, which counts the
-// product listener's alone.
-func opsConfig(addr string, m *obs.Metrics, checks []health.Check) httpserver.OpsConfig {
+// opsConfig is the ops listener on addr: GET /healthz over healthz, GET
+// /readyz over readyz and GET /metrics. Its empty Hosts runs no host check,
+// since no route holds a secret, and its requests stay out of
+// http_requests_total, which counts the product listener's alone.
+func opsConfig(addr string, m *obs.Metrics, healthz, readyz []health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
 		Metrics: m.Handler(),
-		Healthz: health.CheckHandler(checks...),
-		Readyz:  http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+		Healthz: health.CheckHandler(healthz...),
+		Readyz:  health.CheckHandler(readyz...),
 		Errors:  httpserver.ErrorResponder(wirecodes.Catalog.Responder()),
 		Setting: OpsAddrSetting,
 		Addr:    addr,
@@ -124,14 +124,29 @@ func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain 
 	}
 }
 
-// healthChecks are the verdict GET /healthz answers: the process past
-// its start and not draining, and a settings file that loaded. Each reason
-// is a fixed sentence, since the endpoint answers with no sign-in.
+// servingCheck is the process's own verdict: Run sets it once the store is
+// open and the product listener is bound, so the listener serves from the
+// first request the kernel queues, and the drain clears it before the product
+// listener stops serving. Its reason is a fixed sentence, since the ops
+// routes answer with no sign-in.
+func servingCheck(verdict *health.Status) health.Check {
+	return health.Check{Signal: verdict, Reason: "subflux is starting or shutting down"}
+}
+
+// healthChecks are the verdict GET /healthz answers: the process serving,
+// and a settings file that loaded.
 func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
 	return []health.Check{
-		{Signal: verdict, Reason: "subflux is starting or shutting down"},
+		servingCheck(verdict),
 		{Signal: health.SignalFunc(func() bool { return svc.Snapshot().Mode() != settings.Failed }), Reason: "The settings file did not load."},
 	}
+}
+
+// readyChecks are the verdict GET /readyz answers: the process serving
+// alone. A settings file that did not load still leaves subflux serving the
+// page whose save fixes it, so it stays ready.
+func readyChecks(verdict *health.Status) []health.Check {
+	return []health.Check{servingCheck(verdict)}
 }
 
 // healthProbeTimeout is the health subcommand's budget, below the image's

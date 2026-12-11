@@ -265,7 +265,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	loop.server, loop.serverOK = svc.Snapshot().Server()
 	loop.reconcileRestart(svc.Snapshot())
 
-	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, healthChecks(p.health, svc)))
+	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, healthChecks(p.health, svc), readyChecks(p.health)))
 	if err != nil {
 		return nil, err
 	}
