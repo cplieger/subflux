@@ -7,6 +7,7 @@ package proxytest
 
 import (
 	"crypto/tls"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -23,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/testchild"
 )
 
@@ -176,6 +178,70 @@ func (r *Rig) RunWithEnvironmentProxy(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proxytest: child: %v\n%s", err, out)
 	}
+}
+
+// WantAddressCheckedBeforeSOCKS fails t unless the transport build makes
+// over a socks5:// proxy refuses a private target with ssrf's address check
+// before dialing the proxy, and sends a public one to the proxy. net/http's
+// own SOCKS dial would hand the proxy the target unchecked.
+func WantAddressCheckedBeforeSOCKS(t *testing.T, build func(proxy func(*http.Request) (*url.URL, error)) http.RoundTripper) {
+	t.Helper()
+	for _, tc := range []struct {
+		name, target string
+		private      bool
+	}{
+		{"a private target is refused before the proxy", "10.1.2.3", true},
+		{"a public target is sent to the proxy", "1.1.1.1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proxy, dialed := socks5(t)
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+tc.target+"/", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := build(proxy).RoundTrip(req)
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatal("the request succeeded, want it refused or failed at the proxy")
+			}
+			e, refused := errors.AsType[*ssrf.Error](err)
+			switch {
+			case tc.private && (!refused || e.Kind != ssrf.KindNonPublicIP || dialed() != 0):
+				t.Errorf("err = %v with the proxy dialed %d times, want ssrf's refusal of the private address and no dial", err, dialed())
+			case !tc.private && dialed() == 0:
+				t.Errorf("err = %v with the proxy never dialed, want the public target sent to the proxy", err)
+			}
+		})
+	}
+}
+
+// socks5 is the proxy function httpclient.ProxyFunc builds from a
+// socks5:// setting naming a loopback listener, which closes every
+// connection unanswered, and a count of the connections it accepted.
+func socks5(t *testing.T) (proxy func(*http.Request) (*url.URL, error), dialed func() int) {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("proxytest: listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	var n atomic.Int64
+	go func() {
+		for {
+			c, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			n.Add(1)
+			_ = c.Close()
+		}
+	}()
+	u := "socks5://" + ln.Addr().String()
+	fn, err := httpclient.ProxyFunc(u, u, "")
+	if err != nil {
+		t.Fatalf("proxytest: ProxyFunc: %v", err)
+	}
+	return fn, func() int { return int(n.Load()) }
 }
 
 // hostAddress is this host's first non-loopback, non-link-local IPv4
