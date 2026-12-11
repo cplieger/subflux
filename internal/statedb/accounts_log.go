@@ -11,9 +11,9 @@ import (
 )
 
 var (
-	errLogClass     = errtext.New("statedb: a log class outside account.LogClasses")
-	errLogLimit     = errtext.New("statedb: a log limit below 1")
-	errLogCriterion = errtext.New("statedb: a log prune needs exactly one of a positive Keep and a non-zero Before")
+	errLogClass     = errtext.New("the account log class is unknown")
+	errLogLimit     = errtext.New("the account log limit is below 1")
+	errLogCriterion = errtext.New("an account log prune needs exactly one of a positive keep count and a cutoff time")
 )
 
 // logReadKind is one read the log helpers report to logRead.

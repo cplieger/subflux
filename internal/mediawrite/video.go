@@ -26,12 +26,12 @@ func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.Fi
 	defer b.release()
 	dir, err := w.fs.OpenDir(b.h.root, filepath.Dir(b.rel))
 	if err != nil {
-		return nil, errtext.Errorf("mediawrite: open video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video directory of instance %d: %w", inst, err)
 	}
 	defer dir.Close()
 	f, err := w.fs.Open(dir, filepath.Base(b.rel))
 	if err != nil {
-		return nil, errtext.Errorf("mediawrite: open video of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video of instance %d: %w", inst, err)
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
@@ -39,7 +39,7 @@ func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.Fi
 	}
 	if err != nil {
 		_ = f.Close()
-		return nil, errtext.Errorf("mediawrite: open video of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video of instance %d: %w", inst, err)
 	}
 	return f, nil
 }
@@ -49,7 +49,7 @@ func (w *Writer) instance(ctx context.Context, inst statedb.InstanceID) (statedb
 	in, found, err := w.fs.Instance(ctx, inst)
 	switch {
 	case err != nil:
-		return statedb.Instance{}, errtext.Errorf("mediawrite: read instance %d: %w", inst, err)
+		return statedb.Instance{}, errtext.Errorf("could not read instance %d: %w", inst, err)
 	case !found:
 		return statedb.Instance{}, errtext.Errorf("%w: instance %d is unknown", ErrInvalidRef, inst)
 	}

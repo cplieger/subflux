@@ -81,7 +81,7 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 	if err := e.deps.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item); err != nil {
 		e.dropWaiter(inst, w)
 		e.settleWaiters([]*waiter{w}, status.Failed, status.Cause{})
-		return errtext.Errorf("search: enqueue instance %d's search: %w", inst, err)
+		return errtext.Errorf("could not queue instance %d's search: %w", inst, err)
 	}
 	switch ok, err := e.attached(ctx, inst); {
 	case drained:
@@ -97,7 +97,7 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 func (e *Engine) attached(ctx context.Context, inst statedb.InstanceID) (bool, error) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err != nil {
-		return false, errtext.Errorf("search: read instance %d: %w", inst, err)
+		return false, errtext.Errorf("could not read instance %d: %w", inst, err)
 	}
 	return found && len(in.Items) > 0, nil
 }

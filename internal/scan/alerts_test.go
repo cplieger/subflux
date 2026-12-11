@@ -200,10 +200,10 @@ func TestAlertWords(t *testing.T) {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused subflux's credentials; failing request: Probe: HTTP 401"},
-		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: HTTP 401"},
-		{mediasource.NotFound, "src does not answer at this address (a 404, or a web page): check the address in its settings; failing request: Probe: HTTP 401"},
-		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: HTTP 401"},
+		{mediasource.Unauthorized, "src refused subflux's credentials: HTTP 401"},
+		{mediasource.Unreachable, "src cannot be reached: HTTP 401"},
+		{mediasource.NotFound, "src does not answer at this address (a 404, or a web page): check the address in its settings: HTTP 401"},
+		{mediasource.Protocol, "src answered something subflux cannot read: HTTP 401"},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -370,10 +370,10 @@ func TestPrivateDiagnosticReachesNoPublicText(t *testing.T) {
 		}
 		advance(daily.Change)
 		a, ok := r.alert(sourceAlert)
-		if want := "src cannot be reached; failing request: Items"; !ok || a.Text != want {
+		if want := "src cannot be reached"; !ok || a.Text != want {
 			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 		}
-		if got := r.job(t, j.ID); got.Outcome != status.Failed || got.Cause.String() != "src cannot be reached; failing request: Items" {
+		if got := r.job(t, j.ID); got.Outcome != status.Failed || got.Cause.String() != "src cannot be reached" {
 			t.Errorf("the pass ended %v with cause %q, want Failed with the cause and Op alone", got.Outcome, got.Cause)
 		}
 		r.stop()
@@ -395,7 +395,7 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 		}
 		advance(daily.Change)
 		a, ok := r.alert(sourceAlert)
-		if want := "src cannot be reached; failing request: Items: HTTP 500"; !ok || a.Text != want {
+		if want := "src cannot be reached: HTTP 500"; !ok || a.Text != want {
 			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 		}
 		r.stop()

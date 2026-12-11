@@ -221,7 +221,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 				t.Errorf("candidates %v, want none", refs(got))
 			}
 		})
-		msg := capture.Message("tsukihime: no file of the torrent is the landing's episode")
+		msg := capture.Message("no file of the TsukiHime torrent is the landing's episode")
 		if n := logs.CountLevel(slog.LevelDebug, string(msg)); n != 1 {
 			t.Fatalf("%d DEBUG lines, want 1", n)
 		}

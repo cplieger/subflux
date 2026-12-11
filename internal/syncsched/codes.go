@@ -13,7 +13,7 @@ import (
 var (
 	// ErrSyncFailed wraps a tool, extraction or panic failure; Align still
 	// returns a usable Identity and Unverified result beside it.
-	ErrSyncFailed = errtext.New("syncsched: sync failed")
+	ErrSyncFailed = errtext.New("the sync failed")
 	// ErrDifferentCut is Align's answer for a candidate made for another cut
 	// of the video: it carries no result, and a proposal or batch file
 	// ending on it applies nothing.
@@ -21,13 +21,13 @@ var (
 	// ErrSyncCapacity is MaxQueuedPerOwner queued or running jobs for the
 	// owner or MaxQueued overall, or MaxProposalsPerOwner unexpired
 	// proposals for the owner or MaxProposals overall.
-	ErrSyncCapacity = errtext.New("syncsched: sync capacity")
+	ErrSyncCapacity = errtext.New("the sync capacity is reached")
 	// ErrBatchTooLarge is a Resync over more than MaxBatch files.
-	ErrBatchTooLarge = errtext.New("syncsched: batch too large")
+	ErrBatchTooLarge = errtext.New("the sync batch is too large")
 	// ErrPreviewCapacity is MaxPreviews previews streaming.
-	ErrPreviewCapacity = errtext.New("syncsched: preview capacity")
+	ErrPreviewCapacity = errtext.New("too many previews are streaming")
 	// ErrPreviewRange is a preview start outside 0 to 24 h.
-	ErrPreviewRange = errtext.New("syncsched: preview start out of range")
+	ErrPreviewRange = errtext.New("the preview start is out of range")
 )
 
 // Owner maps every sentinel the API-called exports (Propose, Proposal,

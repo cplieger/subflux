@@ -282,7 +282,7 @@ func TestFlightLifecycle(t *testing.T) {
 				wg.Wait()
 				synctest.Wait()
 				logged := logs.String()
-				if got := strings.Contains(logged, "cache: a fetch panicked after every caller left"); got != tc.allLeave {
+				if got := strings.Contains(logged, "a fetch panicked after every caller left"); got != tc.allLeave {
 					t.Errorf("unseen-panic log line written = %v; want %v (log %q)", got, tc.allLeave, logged)
 				}
 				if tc.allLeave && (!strings.Contains(logged, "panic_type=string") || !strings.Contains(logged, "TestFlightLifecycle")) {

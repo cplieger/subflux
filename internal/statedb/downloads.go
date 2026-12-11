@@ -47,7 +47,7 @@ type Download struct {
 	Delivered  bool
 }
 
-var errNoItems = errtext.New("statedb: a download names no item")
+var errNoItems = errtext.New("a download names no item")
 
 // RecordAttempts appends ds to the download log as undelivered attempts in
 // one write. A delivered attempt is EndDeliver's to record and is refused,
@@ -56,7 +56,7 @@ func (s *Store) RecordAttempts(ctx context.Context, ds []Download) error {
 	rows := make([]downloadRow, 0, len(ds))
 	for i := range ds {
 		if ds[i].Delivered {
-			return errtext.New("statedb: RecordAttempts records undelivered attempts only")
+			return errtext.New("a delivered attempt is recorded by its delivery, not as an attempt")
 		}
 		row, err := downloadRowOf(&ds[i])
 		if err != nil {
@@ -151,16 +151,16 @@ func (r *provenanceRow) provenance() Provenance {
 // inst holds.
 func checkAttempts(ds []Download, inst InstanceID, held []rowKey) error {
 	if len(ds) == 0 {
-		return errtext.New("statedb: a delivery stages at least its delivered attempt")
+		return errtext.New("a delivery stages at least its delivered attempt")
 	}
 	for i := range ds {
 		if ds[i].Inst != inst {
-			return errtext.Errorf("statedb: attempt %d is for instance %d, not %d", i, ds[i].Inst, inst)
+			return errtext.Errorf("attempt %d is for instance %d, not %d", i, ds[i].Inst, inst)
 		}
 	}
 	for _, k := range ds[0].Items {
 		if !slices.ContainsFunc(held, func(x rowKey) bool { return x.k == k }) {
-			return errtext.Errorf("statedb: the delivered attempt names %s, which instance %d does not hold", errtext.Own(k.String()), inst)
+			return errtext.Errorf("the delivered attempt names %s, which instance %d does not hold", errtext.Own(k.String()), inst)
 		}
 	}
 	return nil

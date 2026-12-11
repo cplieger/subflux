@@ -50,7 +50,7 @@ func (w *Writer) remove(ctx context.Context, t *target, s *staged) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle was removed outside subflux", ErrExpectation))
 	case err != nil:
-		return w.abandon(ctx, s, "", errtext.Errorf("mediawrite: re-hash the subtitle: %w", err))
+		return w.abandon(ctx, s, "", errtext.Errorf("could not re-hash the subtitle: %w", err))
 	case sum != t.sum:
 		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle changed before its removal", ErrExpectation))
 	}

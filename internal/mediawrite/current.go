@@ -48,7 +48,7 @@ func (w *Writer) Current(ctx context.Context, ref FileRef, expect Expectation) (
 		var cues timing.Cues
 		cues, err = timing.ParseCues(t.bytes)
 		if err != nil {
-			return Timed{}, errtext.Errorf("mediawrite: read the subtitle: %w", err)
+			return Timed{}, errtext.Errorf("could not read the subtitle: %w", err)
 		}
 		return Timed{Timing: timing.Identity{}, Cues: cues, Tag: t.parsed.Tag, Flags: t.parsed.Flags}, nil
 	}
@@ -155,7 +155,7 @@ func (w *Writer) confirm(ctx context.Context, t *target, expect Expectation) err
 		return w.confirmManaged(ctx, t, expect)
 	}
 	if !t.present || expect != (Expectation{SHA256: t.sum}) {
-		return errtext.Errorf("%w: the subtitle changed since it was listed", ErrExpectation)
+		return errtext.Errorf("%w: the subtitle on disk is not the one listed", ErrExpectation)
 	}
 	return nil
 }
@@ -191,13 +191,13 @@ func (w *Writer) read(t *target) error {
 		return nil
 	}
 	if err != nil {
-		return errtext.Errorf("mediawrite: open the subtitle of instance %d: %w", t.l.inst, err)
+		return errtext.Errorf("could not open the subtitle of instance %d: %w", t.l.inst, err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxSubtitleBytes+1))
 	switch {
 	case err != nil:
-		return errtext.Errorf("mediawrite: read the subtitle of instance %d: %w", t.l.inst, err)
+		return errtext.Errorf("could not read the subtitle of instance %d: %w", t.l.inst, err)
 	case len(b) > maxSubtitleBytes:
 		return nil
 	}
@@ -213,9 +213,9 @@ func (w *Writer) baseline(ctx context.Context, t *target) (timing.Cues, error) {
 	cues, found, err := w.store.Baseline(ctx, t.l.inst, t.name)
 	switch {
 	case err != nil:
-		return timing.Cues{}, errtext.Errorf("mediawrite: read the baseline of the subtitle: %w", err)
+		return timing.Cues{}, errtext.Errorf("could not read the baseline of the subtitle: %w", err)
 	case !found:
-		return timing.Cues{}, errtext.Errorf("mediawrite: the subtitle of instance %d has a record but no baseline", t.l.inst)
+		return timing.Cues{}, errtext.Errorf("the subtitle of instance %d has a record but no baseline", t.l.inst)
 	}
 	return cues, nil
 }

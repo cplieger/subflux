@@ -184,7 +184,7 @@ func TestPosterRefusesKeyReflectedIntoPublicAddress(t *testing.T) {
 type lookupFailed struct{}
 
 func (lookupFailed) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, ssrf.NewError(ssrf.KindDNSFailed, "dial: DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
+	return nil, ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
 }
 
 func TestPosterPublicLegLookupUnreachable(t *testing.T) {

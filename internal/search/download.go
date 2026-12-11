@@ -17,7 +17,7 @@ import (
 
 // ErrVariantUnserved is a variant the handle's target does not list or its
 // candidate's flags do not serve.
-var ErrVariantUnserved = errtext.New("search: variant not served by this candidate")
+var ErrVariantUnserved = errtext.New("this candidate does not serve that variant")
 
 // The Download job causes beyond the attempt refusals.
 const (
@@ -164,7 +164,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Succeeded, ""
 	case ctx.Err() != nil:
 		if err != nil && !errors.Is(err, ctx.Err()) {
-			e.log.Error("search: a drained download's attempt was not recorded", "instance", c.inst, "err", errtext.Line(err))
+			e.log.Error("a drained download's attempt was not recorded", "instance", c.inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		}
 		return status.Interrupted, causeSettingsChanged
 	case err != nil:
@@ -192,7 +192,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 		}
 	}
 	if err != nil && ctx.Err() == nil {
-		e.log.Error("search: a download could not read its instance", "instance", inst, "err", errtext.Line(err))
+		e.log.Error("a download could not read its instance", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return nil, false
 }
@@ -201,7 +201,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 // a fetch failure is the provider's, any other refusal its own spelling.
 func (e *Engine) refusedCause(ctx context.Context, t *trial) string {
 	if err := e.deps.Store.RecordAttempts(ctx, t.rows); err != nil {
-		e.log.Error("search: a download's attempt was not recorded", "instance", t.r.inst.ID, "err", errtext.Line(err))
+		e.log.Error("a download's attempt was not recorded", "instance", t.r.inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	switch refusal := t.rows[len(t.rows)-1].Refusal; refusal {
 	case RefusalFetchGone, RefusalFetchFailed:
@@ -221,6 +221,6 @@ func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 	case errors.Is(err, mediawrite.ErrOrderUnavailable):
 		return causeOrderUnavailable
 	}
-	e.log.Warn("search: a download was not written", "instance", inst, "err", errtext.Line(err))
+	e.log.Warn("a download was not written", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	return causeWriteFailed
 }

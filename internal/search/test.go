@@ -17,7 +17,7 @@ import (
 func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // hugeParam: an Entry is the registry's value
 	a, err := provider.Build(e, cfg, f.Robots(), f.Proxy())
 	if err != nil {
-		return false, "", errtext.Errorf("search: build %s: %w", errtext.Own(string(e.ID)), err)
+		return false, "", errtext.Errorf("could not build the %s provider: %w", errtext.Own(string(e.ID)), err)
 	}
 	defer func() {
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
@@ -45,5 +45,5 @@ func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg pr
 	case errors.As(err, &fail):
 		return false, "could not reach the service: " + fail.Msg.String(), nil
 	}
-	return false, "", errtext.Errorf("search: test %s: %w", errtext.Own(string(e.ID)), err)
+	return false, "", errtext.Errorf("could not test the %s provider: %w", errtext.Own(string(e.ID)), err)
 }

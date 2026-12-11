@@ -205,7 +205,7 @@ func (s *search) files(l *mapread.Landing, fs []file) []bool {
 		}
 	}
 	if !slices.Contains(keep, true) {
-		slog.Debug("tsukihime: no file of the torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
+		slog.Debug("no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
 	}
 	return keep
 }
@@ -251,7 +251,7 @@ func (s *search) get(ctx context.Context, path string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode TsukiHime answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the TsukiHime answer: %w", err))
 	}
 	return nil
 }

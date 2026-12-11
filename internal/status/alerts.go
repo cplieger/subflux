@@ -25,7 +25,7 @@ type Alert struct {
 func (s *Store) Reconcile(source AlertSource, active bool, text string) {
 	kind, _, ok := AlertKindID(source)
 	if !ok {
-		slog.Error("status: dropped an alert of an unknown kind", "source", string(source))
+		slog.Error("an alert of an unknown kind was dropped", "source", string(source))
 		return
 	}
 	s.mu.Lock()
@@ -60,13 +60,13 @@ func (s *Store) Reconcile(source AlertSource, active bool, text string) {
 // changes.
 func (s *Store) RetainAlerts(kind AlertKind, live []AlertSource) {
 	if !slices.Contains(entityKinds, kind) {
-		slog.Error("status: retained alerts of no kind")
+		slog.Error("alerts of no kind were retained")
 		return
 	}
 	set := make(map[AlertSource]bool, len(live))
 	for _, src := range live {
 		if k, _, ok := AlertKindID(src); !ok || k != kind.name {
-			slog.Error("status: a retained source is not of its kind", "kind", kind.String(), "source", string(src))
+			slog.Error("a retained alert source is not of its kind", "kind", kind.String(), "source", string(src))
 			return
 		}
 		set[src] = true

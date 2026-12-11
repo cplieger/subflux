@@ -1,7 +1,6 @@
 package timing
 
 import (
-	"fmt"
 	"math"
 	"reflect"
 
@@ -29,7 +28,7 @@ func Validate(t Timing) error {
 	}
 	// Canonical changes a value exactly when it changes its variant.
 	if c := Canonical(t); reflect.TypeOf(c) != reflect.TypeOf(t) {
-		return errtext.Errorf("%w: %s is not canonical, use %s", ErrTimingInvalid, errtext.Own(fmt.Sprintf("%T", t)), errtext.Own(fmt.Sprintf("%T", c)))
+		return errtext.Errorf("%w: %s is not in its simplest form; use %s", ErrTimingInvalid, errtext.Own(variantWords(t)), errtext.Own(variantWords(c)))
 	}
 	return nil
 }
@@ -39,32 +38,47 @@ func checkBounds(t Timing) error {
 	case Identity:
 		return nil
 	case Shift:
-		return checkOffset("Ms", v.Ms)
+		return checkOffset("the shift", v.Ms)
 	case Linear:
 		if err := checkScale(v.Scale); err != nil {
 			return err
 		}
-		return checkOffset("OffsetMs", v.OffsetMs)
+		return checkOffset("the offset", v.OffsetMs)
 	case Piecewise:
 		if err := checkScale(v.Scale); err != nil {
 			return err
 		}
 		return checkSegments(v.Segments)
 	default:
-		return errtext.Errorf("%w: unknown variant %s", ErrTimingInvalid, errtext.Own(fmt.Sprintf("%T", t)))
+		return errtext.Errorf("%w: the timing is missing or of no known kind", ErrTimingInvalid)
 	}
+}
+
+// variantWords names t's variant in a line.
+func variantWords(t Timing) string {
+	switch t.(type) {
+	case Identity:
+		return "no change"
+	case Shift:
+		return "a shift"
+	case Linear:
+		return "a linear timing"
+	case Piecewise:
+		return "a piecewise timing"
+	}
+	return "an unknown timing"
 }
 
 func checkOffset(field string, ms int64) error {
 	if ms < -maxOffsetMs || ms > maxOffsetMs {
-		return errtext.Errorf("%w: %s %d outside ±%d", ErrTimingInvalid, errtext.Own(field), ms, maxOffsetMs)
+		return errtext.Errorf("%w: %s of %d ms is outside ±%d ms", ErrTimingInvalid, errtext.Own(field), ms, maxOffsetMs)
 	}
 	return nil
 }
 
 func checkScale(s float64) error {
 	if math.IsNaN(s) || s < minScale || s > maxScale {
-		return errtext.Errorf("%w: Scale %v outside [%v, %v]", ErrTimingInvalid, s, minScale, maxScale)
+		return errtext.Errorf("%w: the scale %v is outside %v to %v", ErrTimingInvalid, s, minScale, maxScale)
 	}
 	return nil
 }

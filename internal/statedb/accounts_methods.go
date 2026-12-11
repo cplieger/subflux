@@ -43,8 +43,8 @@ type SetDigest struct {
 type MethodGuard func(ctx context.Context, tx account.Tx, before AuthMethodState, stored bool, next AuthMethodState) error
 
 var (
-	errForeignTx = errtext.New("statedb: MethodStateOf needs this package's account transaction or store")
-	errNoGuard   = errtext.New("statedb: an auth method state needs its guard")
+	errForeignTx = errtext.New("the sign-in method state is read only through the state store's account transaction or store")
+	errNoGuard   = errtext.New("a sign-in method state write needs its guard")
 )
 
 func methodRowOf(m *AuthMethodState) methodStateRow {

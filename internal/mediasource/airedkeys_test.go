@@ -249,7 +249,7 @@ func TestSetJoinQueryNamesSource(t *testing.T) {
 }
 
 func TestSetJoinStoreErrorFailsCall(t *testing.T) {
-	errDisk := errors.New("statedb: root evidence: disk gone")
+	errDisk := errors.New("could not read the root's evidence: disk gone")
 	for name, answer := range map[string]func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error){
 		"a store failure": func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 			return nil, nil, errDisk

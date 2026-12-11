@@ -73,12 +73,12 @@ func (s *Store) Inspect(ctx context.Context, o InspectOptions) (Inspection, erro
 	if o.Verify || o.Repair {
 		var err error
 		if in.Mismatches, err = s.verify(ctx, o.Repair); err != nil {
-			return Inspection{}, errtext.Errorf("statedb: inspect: %w", err)
+			return Inspection{}, errtext.Errorf("could not verify the state store: %w", err)
 		}
 		in.Verified = true
 	}
 	if err := s.inspectStats(ctx, &in); err != nil {
-		return Inspection{}, errtext.Errorf("statedb: inspect: %w", err)
+		return Inspection{}, errtext.Errorf("could not read the state store's sizes: %w", err)
 	}
 	return in, nil
 }

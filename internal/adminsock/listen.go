@@ -30,11 +30,11 @@ var listenSentinels = []struct {
 	err   error
 	words errtext.Said
 }{
-	{filesafe.ErrModeTooOpen, errtext.Say("adminsock: the socket directory grants group or other access")},
-	{filesafe.ErrNotOwned, errtext.Say("adminsock: another user owns the socket directory")},
-	{filesafe.ErrSymlinkTarget, errtext.Say("adminsock: the socket directory is a symlink")},
-	{filesafe.ErrNotDirectory, errtext.Say("adminsock: the socket directory is not a directory")},
-	{filesafe.ErrLeaseHeld, errtext.Say("adminsock: another start holds the socket's lock")},
+	{filesafe.ErrModeTooOpen, errtext.Say("the admin socket's directory grants group or other access")},
+	{filesafe.ErrNotOwned, errtext.Say("another user owns the admin socket's directory")},
+	{filesafe.ErrSymlinkTarget, errtext.Say("the admin socket's directory is a symlink")},
+	{filesafe.ErrNotDirectory, errtext.Say("the admin socket's directory is not a directory")},
+	{filesafe.ErrLeaseHeld, errtext.Say("another start holds the admin socket's lock")},
 }
 
 // listenWords is the words of a Listen refusal: a filesafe sentinel's, else
@@ -48,7 +48,7 @@ func listenWords(err error) (errtext.Said, bool) {
 		}
 	}
 	if e, ok := errors.AsType[syscall.Errno](err); ok {
-		return errtext.Say("adminsock: bind the socket: %s", errtext.Own(e.Error())), true
+		return errtext.Say("could not bind the admin socket: %s", errtext.Own(e.Error())), true
 	}
-	return errtext.Say("adminsock: the socket path is refused: a server already listens on it, it is a file that is no socket, or it is too long"), true
+	return errtext.Say("the admin socket's path is refused: a server already listens on it, it is a file that is no socket, or it is too long"), true
 }

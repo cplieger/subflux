@@ -322,7 +322,7 @@ func TestServerRefusals(t *testing.T) {
 		status int
 	}{
 		{fmt.Errorf("MARKER: %w", account.ErrSSOLinked), "an SSO-only linked user", "sso_linked", "the account signs in only by single sign-on while it is linked; relink-oidc replaces the link with a temporary password", http.StatusForbidden},
-		{fmt.Errorf("MARKER: %w", accounts.ErrOwnerNeedsPasswordLogin), "an owner with password sign-in off", "no_recovery_method", "accounts: no sign-in could finish a temporary password: an owner replaces a temporary password only with a password; run `subflux enable-password-login` first", http.StatusConflict},
+		{fmt.Errorf("MARKER: %w", accounts.ErrOwnerNeedsPasswordLogin), "an owner with password sign-in off", "no_recovery_method", "no sign-in could finish a temporary password: an owner replaces a temporary password only with a password; run `subflux enable-password-login` first", http.StatusConflict},
 		{fmt.Errorf("MARKER: %w", account.ErrOwnerNeedsBreakGlass), "an owner it would leave without a password", "owner_needs_break_glass", "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead", http.StatusConflict},
 		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_needs_password_login"}, "a refused first admin", "forbidden", "the first admin becomes the owner, whose temporary password only a password replaces; run `subflux enable-password-login` first", http.StatusForbidden},
 		{&account.PolicyError{Op: account.OpCreateUser, Reason: account.ReasonNotAdmin}, "an access policy reason", "forbidden", "the account policy refuses the command: " + account.ReasonNotAdmin, http.StatusForbidden},
@@ -370,7 +370,7 @@ func TestServerRefusals(t *testing.T) {
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "internal_error" || strings.Contains(e.Message, "disk") {
 			t.Errorf("Call: %v, want an internal Error naming no cause", err)
 		}
-		if !rec.AttrContains("adminsock: command failed", "error", "disk on fire") {
+		if !rec.AttrContains("an admin socket command failed", "error", "disk on fire") {
 			t.Error("the cause was not logged")
 		}
 	})
@@ -382,12 +382,12 @@ func TestServerRefusals(t *testing.T) {
 		}
 	})
 	t.Run("a store refusal is answered with its text", func(t *testing.T) {
-		path, rec := served(t, &fakes{err: errtext.New("statedb: inspect: no activation in force")})
+		path, rec := served(t, &fakes{err: errtext.New("could not verify the state store: no activation is in force yet")})
 		_, err := Call(t.Context(), path, &Request{Command: Store, Verify: true})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "inspect_failed" || !strings.Contains(e.Message, "no activation") {
 			t.Errorf("Call: %v, want inspect_failed naming the cause", err)
 		}
-		if rec.CountLevel(slog.LevelError, "adminsock: command refused") != 1 {
+		if rec.CountLevel(slog.LevelError, "an admin socket command was refused") != 1 {
 			t.Error("the store's refusal was not logged at ERROR")
 		}
 	})
@@ -470,15 +470,15 @@ func TestServerLogsNoUsername(t *testing.T) {
 // TestRefusalWords pins each refusal row's answer and log line: fixed
 // words, never the text of the error's chain, which MARKER stands for.
 func TestRefusalWords(t *testing.T) {
-	const noRecovery = "accounts: no sign-in could finish a temporary password: %s"
+	const noRecovery = "no sign-in could finish a temporary password: %s"
 	for _, c := range []struct {
 		err  error
 		want string
 	}{
-		{errTooLarge, "adminsock: the request is over 4 KiB"},
-		{errMalformed, "adminsock: the request is not one JSON object of known fields"},
+		{errTooLarge, "the admin socket request is over 4 KiB"},
+		{errMalformed, "the admin socket request is not one JSON object of known fields"},
 		{errUnknownCommand, errtext.Line(errUnknownCommand)},
-		{errRepairNeedsVerify, "adminsock: repair needs verify"},
+		{errRepairNeedsVerify, "a store repair needs a verify"},
 		{fmt.Errorf("store MARKER: %w", account.ErrNotFound), "no user has that username"},
 		{fmt.Errorf("MARKER: %w", access.ErrUsernameEmpty), "the username is empty"},
 		{fmt.Errorf("MARKER: %w", access.ErrUsernameInvalid), "the username holds a disallowed character"},
@@ -487,7 +487,7 @@ func TestRefusalWords(t *testing.T) {
 		{&account.UsernameError{Reason: account.ReasonTooLong}, "the username is too long"},
 		{&account.UsernameError{Reason: "MARKER"}, "the username is refused"},
 		{fmt.Errorf("MARKER: %w", account.ErrUsernameTaken), "the username is taken"},
-		{fmt.Errorf("MARKER: %w", accounts.ErrUnknownRole), "accounts: the role must be admin or user"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrUnknownRole), "the role must be admin or user"},
 		{fmt.Errorf("MARKER: %w", account.ErrUnknownScope), "a key scope is unknown"},
 		{&account.TextError{Field: account.TextFieldLabel, Reason: account.ReasonEmpty}, "the key label is empty"},
 		{&account.TextError{Field: account.TextFieldDisplayName, Reason: account.ReasonTooLong}, "the display name is too long"},
@@ -500,9 +500,9 @@ func TestRefusalWords(t *testing.T) {
 		{fmt.Errorf("MARKER: %w", accounts.ErrAuthSectionUnloaded), fmt.Sprintf(noRecovery, "the auth section failed to load and the account links single sign-on; repair config.yaml first")},
 		{fmt.Errorf("MARKER: %w", accounts.ErrSSOOff), fmt.Sprintf(noRecovery, "the account links single sign-on with it, which needs auth.oidc_enabled")},
 		{fmt.Errorf("MARKER: %w", accounts.ErrSSOUnavailable), fmt.Sprintf(noRecovery, "the account links single sign-on with it, and the identity provider is unavailable; the server log names why")},
-		{errtext.Errorf("%w: MARKER", accounts.ErrNoRecoveryMethod), "accounts: no sign-in could finish a temporary password"},
-		{fmt.Errorf("MARKER: %w", accounts.ErrNoSecondFactor), "accounts: the user has no authenticator app or recovery code"},
-		{fmt.Errorf("MARKER: %w", accounts.ErrNotLinked), "accounts: the user links no single sign-on identity"},
+		{errtext.Errorf("%w: MARKER", accounts.ErrNoRecoveryMethod), "no sign-in could finish a temporary password"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrNoSecondFactor), "the user has no authenticator app or recovery code"},
+		{fmt.Errorf("MARKER: %w", accounts.ErrNotLinked), "the user links no single sign-on identity"},
 		{fmt.Errorf("MARKER: %w", account.ErrOwnerNeedsBreakGlass), "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead"},
 		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_account_admin"}, "the first account must be an admin, which becomes the owner"},
 		{&account.PolicyError{Op: account.OpCreateUser, Reason: "first_owner_needs_auth_settings"}, "the auth section of config.yaml failed to load; repair it, then create the first admin"},
@@ -519,7 +519,7 @@ func TestRefusalWords(t *testing.T) {
 			if e, ok := errors.AsType[*Error](err); !ok || e.Message != c.want {
 				t.Errorf("Call: %v, want the message %q", err, c.want)
 			}
-			if !rec.AttrContains("adminsock: command refused", "error", c.want) {
+			if !rec.AttrContains("an admin socket command was refused", "error", c.want) {
 				t.Errorf("the refusal was not logged as %q", c.want)
 			}
 		})

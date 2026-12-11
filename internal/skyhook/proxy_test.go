@@ -99,7 +99,7 @@ func TestShowProxyFailureNamesNeitherTheProxyNorItsPassword(t *testing.T) {
 	c := New(nil, func(*http.Request) (*url.URL, error) { return proxyURL, nil },
 		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	_, _, err := c.Show(t.Context(), 78874, "eng", "official")
-	if got, want := errorText(err), "skyhook: series 78874: the proxy asked for credentials or refused them"; got != want {
+	if got, want := errorText(err), "SkyHook could not read series 78874: the proxy asked for credentials or refused them"; got != want {
 		t.Errorf("Show error %q, want %q", got, want)
 	}
 	for _, part := range []string{"owner", "hunter2", host} {

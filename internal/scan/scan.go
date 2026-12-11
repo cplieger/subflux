@@ -132,7 +132,7 @@ func (s *Scanner) Run(ctx context.Context) error {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
-		return errtext.New("scan: Run called twice")
+		return errtext.New("the scanner started twice")
 	}
 	s.running = true
 	changed, unsub := s.set.Subscribe()

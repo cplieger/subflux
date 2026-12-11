@@ -153,7 +153,7 @@ func (s *Scanner) rekeyLocked(r *reload) {
 // one kept.
 func (s *Scanner) SetSchedule(sched mediasource.Schedule) {
 	if sched.Change <= 0 || sched.Whole <= 0 {
-		s.log.Error("scan: refused a schedule whose intervals are not positive", "change", sched.Change, "whole", sched.Whole)
+		s.log.Error("refused a scan schedule whose intervals are not positive", "change", sched.Change, "whole", sched.Whole)
 		return
 	}
 	s.mu.Lock()

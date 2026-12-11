@@ -69,7 +69,7 @@ func (a *Aligner) referenceSpans(ctx context.Context, inst statedb.InstanceID, s
 	}
 	cues, err := timing.ParseCues(doc)
 	if err != nil {
-		return nil, errtext.Errorf("syncsched: reference stream %d: %w", track.Index, err)
+		return nil, errtext.Errorf("could not read reference subtitle stream %d: %w", track.Index, err)
 	}
 	spans := subsync.DialogueSpans(cues)
 	a.spans.put(key, spans)

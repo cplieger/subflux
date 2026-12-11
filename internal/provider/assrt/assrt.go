@@ -171,13 +171,13 @@ func decode(resp *http.Response, v any) error {
 	}
 	var s apiStatus
 	if err := json.Unmarshal(b, &s); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode Assrt answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the Assrt answer: %w", err))
 	}
 	if s.Status != 0 {
 		return statusFailure(s)
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode Assrt answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the Assrt answer: %w", err))
 	}
 	return nil
 }

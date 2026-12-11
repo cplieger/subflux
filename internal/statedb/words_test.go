@@ -49,7 +49,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := s.CredentialDisable(t.Context(), "MARKER")
-		if got, want := errtext.Line(err), "statedb: credential disable: the store is closed"; got != want {
+		if got, want := errtext.Line(err), "could not read the credential-disable record: the store is closed"; got != want {
 			t.Errorf("Line = %q, want %q", got, want)
 		}
 	})

@@ -109,7 +109,7 @@ func (a *adapter) search(ctx context.Context, v url.Values) ([]item, error) {
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, errtext.Say("decode SubX answer: %w", err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("could not decode the SubX answer: %w", err))
 	}
 	return r.Items, nil
 }

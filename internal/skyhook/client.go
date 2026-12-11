@@ -128,17 +128,17 @@ func (e *statusError) RetryAfterHint() time.Duration { return e.retryAfter }
 
 // showError names the series alone: Sonarr chose the order and language.
 func showError(tvdbID int, err error) error {
-	return errtext.Errorf("skyhook: series %d: %w", tvdbID, err)
+	return errtext.Errorf("SkyHook could not read series %d: %w", tvdbID, err)
 }
 
 func checkSegments(tvdbID int, lang, order string) error {
 	switch {
 	case tvdbID < 1 || tvdbID > maxTVDBID:
-		return errtext.Errorf("skyhook: series id %d is outside 1 to %d", tvdbID, maxTVDBID)
+		return errtext.Errorf("the SkyHook series id %d is outside 1 to %d", tvdbID, maxTVDBID)
 	case len(lang) != 3 || !segmentOK(lang, false):
-		return errtext.New("skyhook: the language is not three lowercase letters")
+		return errtext.New("the SkyHook language is not three lowercase letters")
 	case order == "" || len(order) > maxOrderLen || !segmentOK(order, true):
-		return errtext.Errorf("skyhook: the order is not 1 to %d bytes of [a-z0-9]", maxOrderLen)
+		return errtext.Errorf("the SkyHook order is not 1 to %d bytes of [a-z0-9]", maxOrderLen)
 	}
 	return nil
 }

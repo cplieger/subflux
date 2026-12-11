@@ -49,11 +49,11 @@ const (
 // never reads back as running.
 func New(ctx context.Context, p Persister) (*Store, error) {
 	if p == nil {
-		return nil, errtext.New("status: nil persister")
+		return nil, errtext.New("the job store has no persister")
 	}
 	recs, err := p.UnfinishedJobs(ctx)
 	if err != nil {
-		return nil, errtext.Errorf("status: read unfinished jobs: %w", err)
+		return nil, errtext.Errorf("could not read the unfinished jobs: %w", err)
 	}
 	s := newStore()
 	s.p = p
@@ -63,7 +63,7 @@ func New(ctx context.Context, p Persister) (*Store, error) {
 		j.State, j.Outcome, j.Cancellable, j.Ended = Done, Interrupted, false, now
 		j.Rev++
 		if err := p.PutJob(ctx, *j); err != nil {
-			return nil, errtext.Errorf("status: mark job %s interrupted: %w", errtext.Own(string(j.ID)), err)
+			return nil, errtext.Errorf("could not mark job %s interrupted: %w", errtext.Own(string(j.ID)), err)
 		}
 		s.live[j.ID] = &liveJob{job: *j, durable: true}
 	}
@@ -161,7 +161,7 @@ func (s *Store) persist(id JobID) {
 	l.saving = false
 	if err != nil {
 		s.mu.Unlock()
-		slog.Warn("status: could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err))
+		slog.Warn("could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err), "error_type", errtext.Type(err))
 		s.Reconcile(AlertJobRecords, true, "finished jobs are not yet stored")
 		select {
 		case s.retryWake <- struct{}{}:
@@ -182,13 +182,13 @@ func (s *Store) persist(id JobID) {
 }
 
 func (s *Store) sweepRecords() {
-	slog.Info("status: job record sweep started")
+	slog.Info("the job record sweep started")
 	ctx, cancel := context.WithTimeout(context.Background(), terminalBudget)
 	defer cancel()
 	n, err := s.p.DeleteJobsEndedBefore(ctx, time.Now().Add(-recordMaxAge))
 	if err != nil {
-		slog.Warn("status: job record sweep failed", "error", errtext.Line(err))
+		slog.Warn("the job record sweep failed", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return
 	}
-	slog.Info("status: job record sweep finished", "deleted", n)
+	slog.Info("the job record sweep finished", "deleted", n)
 }

@@ -338,7 +338,7 @@ func TestAdapterPanicFailsTheScanJob(t *testing.T) {
 			t.Errorf("job cause %q holds the panic value", got.Cause)
 		}
 		r.ad.setItems(nil)
-		if out := l.String(); !strings.Contains(out, "the adapter panicked") || strings.Contains(out, marker) {
+		if out := l.String(); !strings.Contains(out, "a media source adapter panicked") || strings.Contains(out, marker) {
 			t.Errorf("logs %q, want the panic logged without its value", out)
 		}
 	})

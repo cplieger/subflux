@@ -371,7 +371,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if r.Remaining*10 < (r.Requests+r.Remaining)*3 {
-		slog.Warn("opensubtitles: download quota low", "remaining", r.Remaining, "used", r.Requests)
+		slog.Warn("the OpenSubtitles download quota is low", "remaining", r.Remaining, "used", r.Requests)
 	}
 	link, err := url.Parse(r.Link)
 	if err != nil || r.Link == "" {
@@ -427,7 +427,7 @@ func (a *adapter) call(ctx context.Context, method, host, path string, params ur
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode OpenSubtitles answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the OpenSubtitles answer: %w", err))
 	}
 	return nil
 }

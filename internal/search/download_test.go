@@ -446,7 +446,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 				if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 					t.Errorf("job %+v, want Interrupted, settings_changed", j)
 				}
-				const unrecorded = "search: a drained download's attempt was not recorded"
+				const unrecorded = "a drained download's attempt was not recorded"
 				if failing {
 					if n := r.atLevel(slog.LevelError, unrecorded); n != 1 {
 						t.Errorf("%d ERROR lines, want one for the lost row", n)

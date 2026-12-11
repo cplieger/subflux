@@ -176,7 +176,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, limit int64, v any) err
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode Gestdown answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the Gestdown answer: %w", err))
 	}
 	return nil
 }

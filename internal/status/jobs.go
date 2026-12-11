@@ -56,12 +56,12 @@ const (
 
 // The sentinels the job calls return.
 var (
-	ErrJobUnrecorded  = errtext.New("status: job not recorded")
-	ErrKeyReused      = errtext.New("status: idempotency key reused with another request")
-	ErrJobCapacity    = errtext.New("status: job record capacity reached")
-	ErrNotCancellable = errtext.New("status: job is not cancellable")
-	ErrUnknownJob     = errtext.New("status: unknown job")
-	ErrJobNotOwned    = errtext.New("status: job is another owner's")
+	ErrJobUnrecorded  = errtext.New("the job was not recorded")
+	ErrKeyReused      = errtext.New("the idempotency key was already used for another request")
+	ErrJobCapacity    = errtext.New("the job records are full")
+	ErrNotCancellable = errtext.New("the job cannot be cancelled")
+	ErrUnknownJob     = errtext.New("the job is unknown")
+	ErrJobNotOwned    = errtext.New("the job belongs to another user")
 )
 
 // Cause is why a job ended as it did: a code word or an error's line, which
@@ -116,12 +116,12 @@ type liveJob struct {
 // ErrJobUnrecorded.
 func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replayed bool, _ error) { //nolint:gocritic // hugeParam: job is the caller's template, filled in and returned
 	if !validKind(job.Kind) {
-		slog.Error("status: refused a job of an invalid kind", "kind", int(job.Kind))
+		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
 		return Job{}, false, ErrJobUnrecorded
 	}
 	if job.Key != nil {
 		if job.Owner == SystemOwner || job.Key.Key == "" {
-			slog.Error("status: refused a keyed job with no owner or an empty key", "owner", job.Owner)
+			slog.Error("a keyed job with no owner or an empty key was refused", "owner", job.Owner)
 			return Job{}, false, ErrJobUnrecorded
 		}
 		job.Key = &JobKey{Key: job.Key.Key, Fingerprint: job.Key.Fingerprint}
@@ -142,11 +142,11 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 		return Job{}, false, ErrKeyReused
 	case errors.Is(err, ErrJobCapacity):
 		if job.Owner == SystemOwner {
-			slog.Error("status: the system's job records are full of unfinished jobs", "kind", job.Kind.String())
+			slog.Error("the system's job records are full of unfinished jobs", "kind", job.Kind.String())
 		}
 		return Job{}, false, ErrJobCapacity
 	case err != nil:
-		slog.Error("status: could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err))
+		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 
@@ -169,7 +169,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 func (s *Store) Keyed(ctx context.Context, owner int64, k JobKey) (Job, bool, error) {
 	j, ok, err := s.p.JobByKey(ctx, owner, k.Key)
 	if err != nil {
-		slog.Error("status: could not read a keyed job", "error", errtext.Line(err))
+		slog.Error("could not read a keyed job", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return Job{}, false, ErrJobUnrecorded
 	}
 	if !ok {
@@ -197,7 +197,7 @@ func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 	s.mu.Unlock()
 	j, ok, err := s.p.GetJob(ctx, id)
 	if err != nil {
-		return Job{}, false, errtext.Errorf("status: read job: %w", err)
+		return Job{}, false, errtext.Errorf("could not read the job: %w", err)
 	}
 	return j, ok, nil
 }
@@ -221,13 +221,13 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 	next.ID, next.Kind, next.Scope, next.Owner, next.Key, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Key, prev.Started
 	next.Rev = prev.Rev + 1
 	if !validState(next.State) {
-		slog.Error("status: an update set an invalid state", "job", string(id), "state", int(next.State))
+		slog.Error("a job update set an invalid state", "job", string(id), "state", int(next.State))
 		next.State = prev.State
 	}
 	terminal := next.State == Done
 	if terminal {
 		if next.Outcome == None || next.Outcome > Interrupted {
-			slog.Error("status: a job ended with no valid outcome", "job", string(id), "outcome", int(next.Outcome))
+			slog.Error("a job ended with no valid outcome", "job", string(id), "outcome", int(next.Outcome))
 			next.Outcome = Failed
 		}
 		next.Ended = time.Now()
@@ -355,7 +355,7 @@ func (h *Health) UnmarshalText(b []byte) error { return unmarshalName(healthName
 // error, so no id Begin did not assign reaches the wire.
 func (id JobID) MarshalText() ([]byte, error) {
 	if !validJobID(string(id)) {
-		return nil, errtext.New("status: invalid job id")
+		return nil, errtext.New("the job id is invalid")
 	}
 	return []byte(id), nil
 }
@@ -363,7 +363,7 @@ func (id JobID) MarshalText() ([]byte, error) {
 // UnmarshalText reads 32 lowercase hex digits, refusing every other text.
 func (id *JobID) UnmarshalText(b []byte) error {
 	if !validJobID(string(b)) {
-		return errtext.New("status: invalid job id")
+		return errtext.New("the job id is invalid")
 	}
 	*id = JobID(b)
 	return nil
@@ -386,7 +386,7 @@ func marshalName[T ~uint8](names []string, v T, what string) ([]byte, error) {
 	if int(v) < len(names) && names[v] != "" {
 		return []byte(names[v]), nil
 	}
-	return nil, errtext.Errorf("status: no %s named %d", errtext.Own(what), uint8(v))
+	return nil, errtext.Errorf("no %s is named %d", errtext.Own(what), uint8(v))
 }
 
 func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error {
@@ -394,5 +394,5 @@ func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error 
 		*v = T(i)
 		return nil
 	}
-	return errtext.Errorf("status: unknown %s", errtext.Own(what))
+	return errtext.Errorf("the %s is unknown", errtext.Own(what))
 }

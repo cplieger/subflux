@@ -77,7 +77,7 @@ func (s *Store) putInventory(ctx context.Context, op string, inst InstanceID, in
 			return err
 		}
 		if !found {
-			return errtext.Errorf("statedb: %s: instance %d is unknown", errtext.Own(op), inst)
+			return errtext.Errorf("the %s write names instance %d, which is unknown", errtext.Own(op), inst)
 		}
 		if err := put(tx); err != nil {
 			return err

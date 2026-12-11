@@ -21,5 +21,5 @@ func (r *RefusedError) Said() errtext.Said {
 	for _, f := range r.Fields {
 		paths = append(paths, cmp.Or(f.Path, "the entry"))
 	}
-	return errtext.Say("formschema: refused: %s", errtext.Own(strings.Join(paths, ", ")))
+	return errtext.Say("these fields are refused: %s", errtext.Own(strings.Join(paths, ", ")))
 }

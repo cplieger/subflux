@@ -15,7 +15,7 @@ import (
 // maxHints bounds a source's queue of pushed roots.
 const maxHints = 256
 
-var errConnectTimeout = errtext.New("scan: the push stream did not open in time")
+var errConnectTimeout = errtext.New("the source's push stream did not open in time")
 
 // hints is a source's queue of pushed changes: its stream pushes, its loop
 // takes. reconcile asks one reconciliation of the source; instance is the
@@ -186,7 +186,7 @@ func (l *loop) watch(ctx context.Context) {
 		backoff = min(max(2*backoff, retryFloor), retryMax)
 		wait := backoff + rand.N(backoff/4) //nolint:gosec // G404: retry jitter, no secret
 		if err != nil {
-			l.s.log.Warn("scan: the source's push stream failed; polling goes on", "source", l.src, "error", errtext.Line(err), "retry_in", wait)
+			l.s.log.Warn("the source's push stream failed; polling goes on", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err), "retry_in", wait)
 		}
 		if l.backOff(ctx, set, instance, wait) {
 			backoff = 0

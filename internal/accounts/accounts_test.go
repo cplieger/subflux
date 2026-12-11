@@ -445,8 +445,8 @@ func TestNewNamesMissingDependency(t *testing.T) {
 				_ = s.shutdown(context.Background())
 				t.Fatal("New accepted the missing dependency")
 			}
-			if !strings.Contains(err.Error(), "Deps."+field) {
-				t.Errorf("New = %v, want it to name Deps.%s", err, field)
+			if want := "needs its " + field + " dependency"; !strings.Contains(err.Error(), want) {
+				t.Errorf("New = %v, want it to name the %s dependency", err, field)
 			}
 		})
 	}

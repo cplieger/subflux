@@ -60,7 +60,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	case errors.Is(err, archive.ErrNotArchive) && sub.Filename == name:
 		return data, nil
 	case err != nil:
-		return nil, provider.Fail(provider.Permanent, errtext.Say("Assrt archive: %w", err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("could not read the Assrt archive: %w", err))
 	}
 	return member, nil
 }

@@ -86,11 +86,11 @@ func pingMessage(err error) string {
 func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return Probe{}, errtext.Errorf("mediasource: source %s: its type is not a known source type", errtext.Own(string(cfg.ID)))
+		return Probe{}, errtext.Errorf("source %s is of no known source type", errtext.Own(string(cfg.ID)))
 	}
 	ad, err := kinds[k].New(cfg, deps)
 	if err != nil {
-		return Probe{}, errtext.Errorf("mediasource: source %s: %w", errtext.Own(string(cfg.ID)), err)
+		return Probe{}, errtext.Errorf("could not build source %s: %w", errtext.Own(string(cfg.ID)), err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeBudget)
 	defer cancel()

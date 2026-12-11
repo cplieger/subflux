@@ -18,7 +18,7 @@ func Decompress(data []byte) ([]byte, error) {
 	case bytes.HasPrefix(data, gzipMagic):
 		gr, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
-			return nil, refuse(err, errtext.Say("gzip"))
+			return nil, refuse(err, errtext.Say("could not decompress the gzip"))
 		}
 		return readCapped("gzip", gr)
 	}
@@ -31,7 +31,7 @@ func readCapped(format string, r io.Reader) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(r, maxMember+1))
 	switch {
 	case err != nil:
-		return nil, refuse(err, errtext.Say("%s", errtext.Own(format)))
+		return nil, refuse(err, errtext.Say("could not decompress the %s", errtext.Own(format)))
 	case len(out) > maxMember:
 		return nil, refuse(nil, errtext.Say("%s output is above the %d-byte cap", errtext.Own(format), maxMember))
 	}

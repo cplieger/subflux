@@ -22,7 +22,7 @@ type Request struct {
 
 // ErrScanCapacity answers a request needing a new queue slot while its
 // source holds 16 or its owner 4 there.
-var ErrScanCapacity = errtext.New("scan: too many queued requests for this source or owner")
+var ErrScanCapacity = errtext.New("too many scans are queued for this source or user")
 
 // Start records a Queued job and hands it to the source's loop, which runs
 // it with the next pass of its scope. In order: a keyed request already

@@ -30,7 +30,7 @@ func zipMembers(data []byte) ([]member, error) {
 	}
 	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, refuse(err, errtext.Say("zip"))
+		return nil, refuse(err, errtext.Say("could not read the zip"))
 	}
 	if len(r.File) > maxEntries {
 		return nil, refuse(nil, errtext.Say("zip holds %d entries, above the %d cap", len(r.File), maxEntries))
@@ -60,7 +60,7 @@ func zipMember(f *zip.File) member {
 func readZipMember(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
-		return nil, refuse(err, errtext.Say("open the member"))
+		return nil, refuse(err, errtext.Say("could not open the member"))
 	}
 	defer rc.Close()
 	return readMember(rc)

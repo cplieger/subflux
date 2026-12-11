@@ -20,7 +20,7 @@ import (
 // integer a JSON number carries exactly to a browser.
 const maxID = 1<<53 - 1
 
-var errRowID = errtext.New("statedb: stored id out of range")
+var errRowID = errtext.New("a stored account id is out of range")
 
 // idKeys keys users, keys and key attributions by their int64 ID, big-endian
 // so byte order is ID order. AppendKey takes any int64, so a lookup of an ID
@@ -192,7 +192,7 @@ type failureRow struct {
 	Unreported bool      `json:"unreported"`
 }
 
-var errRowCount = errtext.New("statedb: stored failure count is negative")
+var errRowCount = errtext.New("a stored sign-in failure count is negative")
 
 func (r *failureRow) check() error {
 	if r.Count < 0 {
@@ -285,7 +285,7 @@ type setDigestRow struct {
 	SHA256 sum32 `json:"sha256"`
 }
 
-var errRowSetCount = errtext.New("statedb: stored set count is negative")
+var errRowSetCount = errtext.New("a stored sign-in list count is negative")
 
 func (r *methodStateRow) check() error {
 	if r.SignIn.OIDCAllowedGroups.Count < 0 || r.SignIn.PasskeyOrigins.Count < 0 {
@@ -342,7 +342,7 @@ type eventActorRow struct {
 	KeyID     int64  `json:"key_id"`
 }
 
-var errRowLogClass = errtext.New("statedb: stored log class is not one of account.LogClasses")
+var errRowLogClass = errtext.New("a stored account log class is unknown")
 
 func (r *logRow) check() error {
 	if !slices.Contains(account.LogClasses(), account.LogClass(r.Class)) {

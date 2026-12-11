@@ -52,7 +52,7 @@ type staged struct {
 func (w *Writer) openStaged(s *staged) error {
 	f, err := w.fs.Open(s.l.dir, ".")
 	if err != nil {
-		return errtext.Errorf("mediawrite: open the video directory of instance %d: %w", s.l.inst, err)
+		return errtext.Errorf("could not open the video directory of instance %d: %w", s.l.inst, err)
 	}
 	s.dirFile = f
 	if info, err := w.fs.DirStat(s.l.dir); err == nil {
@@ -70,7 +70,7 @@ func (s *staged) close() {
 func (s *staged) stageName() string { return stageName(s.l.inst, s.name, s.sum) }
 
 // errSettle marks a failed store write settling an intent.
-var errSettle = errtext.New("mediawrite: settle the intent")
+var errSettle = errtext.New("could not settle the intent")
 
 // end settles s's intent, landed or not.
 func (w *Writer) end(ctx context.Context, s *staged, landed bool) error {
@@ -129,9 +129,9 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	key := dirKey{root: b.state.path, dir: s.l.dirRel}
 	f, err := w.fs.CreateStage(s.l.dir, stage)
 	if errors.Is(err, fs.ErrExist) {
-		w.log.Warn("mediawrite: a leftover stage of an earlier write is removed", "instance", s.l.inst)
+		w.log.Warn("a leftover stage of an earlier write is removed", "instance", s.l.inst)
 		if rmErr := w.fs.Remove(s.l.dir, stage); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			return "", w.abandon(ctx, s, "", errtext.Errorf("mediawrite: remove the leftover stage of the subtitle: %w", w.writeErr(ctx, b, rmErr)))
+			return "", w.abandon(ctx, s, "", errtext.Errorf("could not remove the leftover stage of the subtitle: %w", w.writeErr(ctx, b, rmErr)))
 		}
 		f, err = w.fs.CreateStage(s.l.dir, stage)
 	}
@@ -140,11 +140,11 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 		if denied(err) && !errors.Is(err, ErrRootUnavailable) && s.haveDir {
 			w.unwritable.record(key, s.dirID, time.Now())
 		}
-		return "", w.abandon(ctx, s, "", errtext.Errorf("mediawrite: create the stage of the subtitle: %w", err))
+		return "", w.abandon(ctx, s, "", errtext.Errorf("could not create the stage of the subtitle: %w", err))
 	}
 	w.unwritable.clear(key)
 	if err := w.fill(s, f); err != nil {
-		return "", w.abandon(ctx, s, stage, errtext.Errorf("mediawrite: write the stage of the subtitle: %w", w.writeErr(ctx, b, err)))
+		return "", w.abandon(ctx, s, stage, errtext.Errorf("could not write the stage of the subtitle: %w", w.writeErr(ctx, b, err)))
 	}
 	w.fs.Step("stage")
 	return stage, nil
@@ -179,7 +179,7 @@ func (w *Writer) removeSameName(ctx context.Context, b *borrowed, p *prepared, s
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
-		return w.abandon(ctx, &p.staged, stage, errtext.Errorf("mediawrite: re-hash the superseded subtitle: %w", err))
+		return w.abandon(ctx, &p.staged, stage, errtext.Errorf("could not re-hash the superseded subtitle: %w", err))
 	case sum != want:
 		return w.abandon(ctx, &p.staged, stage, errtext.Errorf("%w: the superseded subtitle changed before its removal", ErrExpectation))
 	}
@@ -198,12 +198,12 @@ func (w *Writer) removeHolding(dir *os.Root, r statedb.Removal) error {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, errTooLarge):
 		return nil
 	case err != nil:
-		return errtext.Errorf("mediawrite: re-hash the superseded subtitle: %w", err)
+		return errtext.Errorf("could not re-hash the superseded subtitle: %w", err)
 	case sum != r.SHA256:
 		return nil
 	}
 	if err := w.fs.Remove(dir, r.Name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return errtext.Errorf("mediawrite: remove the superseded subtitle: %w", err)
+		return errtext.Errorf("could not remove the superseded subtitle: %w", err)
 	}
 	return nil
 }
@@ -215,7 +215,7 @@ func (w *Writer) removeHolding(dir *os.Root, r statedb.Removal) error {
 func (w *Writer) abandon(ctx context.Context, s *staged, stage string, cause error) error {
 	if stage != "" {
 		if err := w.fs.Remove(s.l.dir, stage); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return w.leave(s, errors.Join(cause, errtext.Errorf("mediawrite: remove the stage of the subtitle: %w", err)))
+			return w.leave(s, errors.Join(cause, errtext.Errorf("could not remove the stage of the subtitle: %w", err)))
 		}
 	}
 	if err := w.fs.FsyncDir(s.dirFile); err != nil {
@@ -228,7 +228,7 @@ func (w *Writer) abandon(ctx context.Context, s *staged, stage string, cause err
 	if errors.Is(cause, ErrNameContended) {
 		level = slog.LevelInfo
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write is settled not landed", "instance", s.l.inst, "err", errtext.Line(cause))
+	w.log.Log(context.Background(), level, "a write is settled not landed", "instance", s.l.inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return cause
 }
 
@@ -239,12 +239,12 @@ func (w *Writer) leave(s *staged, cause error) error {
 	if errors.Is(cause, errSettle) {
 		level = slog.LevelError
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write is left for recovery", "instance", s.l.inst, "err", errtext.Line(cause))
-	return errtext.Errorf("mediawrite: the write of the subtitle beside instance %d's video is left for recovery: %w", s.l.inst, cause)
+	w.log.Log(context.Background(), level, "a write is left for recovery", "instance", s.l.inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
+	return errtext.Errorf("the write of the subtitle beside instance %d's video is left for recovery: %w", s.l.inst, cause)
 }
 
 // errBegin marks a failed store write staging an intent.
-var errBegin = errtext.New("mediawrite: stage the intent")
+var errBegin = errtext.New("could not record the intent")
 
 // refused logs a write that failed before its intent at the level the
 // error table gives its cause, and returns cause: ERROR for an invalid
@@ -270,7 +270,7 @@ func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 	default:
 		return cause
 	}
-	w.log.Log(context.Background(), level, "mediawrite: a write failed before its intent", "instance", inst, "err", errtext.Line(cause))
+	w.log.Log(context.Background(), level, "a write failed before its intent", "instance", inst, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return cause
 }
 

@@ -9,7 +9,7 @@ A release that changes how subflux stores its data resets the database instead o
 1. keeps the whole old file beside the new one as `subflux.bolt.<8 hex digits>.<UTC time>.old`, such as `subflux.bolt.0a1b2c3d.20261103T120000.000000000Z.old`,
 2. deletes all but the two newest `.old` copies,
 3. recreates the parts of the database whose format changed, empty,
-4. logs one `statedb: store format changed, reset` warning naming each recreated part and the kept copy.
+4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy.
 
 The next scan refills the library from your sources and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
 
@@ -32,10 +32,10 @@ The users table keeps counting across the reset, so no recreated account takes a
 
 ## When the database cannot be opened
 
-Every failure to open the database stops the boot, with an `app: could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.
+Every failure to open the database stops the boot, with a `could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.
 
-- `statedb: the store is held by another process`: another program has the file open, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
-- `bolttable: invalid database file`: the file is damaged or is not a database. Recover it as below.
+- `the state store is held by another process`: another program has the file open, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
+- `the store file is not a valid database`: the file is damaged or is not a database. Recover it as below.
 
 To recover a damaged file:
 
@@ -46,14 +46,14 @@ To recover a damaged file:
 
 ## Compaction
 
-The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `statedb: store compacted`. A compaction that fails only logs a `statedb: store compaction failed` warning, and subflux starts on the uncompacted file. You never need to compact it by hand.
+The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux starts on the uncompacted file. You never need to compact it by hand.
 
 ## Inspecting the database
 
 `subflux store` asks the running subflux for the database's counts and sizes, through the admin socket inside the container. Run it with `docker exec subflux /subflux store`. It needs the container running, since only the running process can open the file.
 
 - `subflux store` reads the counts and sizes and changes nothing.
-- `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings in force: with no `config.yaml`, or one that does not load, it fails with `statedb: no activation in force`.
+- `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings in force: with no `config.yaml`, or one that does not load, it fails with `no activation is in force yet`.
 - `subflux store --verify --repair` rewrites each index entry, counter and derived row that `--verify` found different. It never rewrites a primary row: a media item, a download, a lock or an account stays as stored. `--repair` without `--verify` is refused.
 
 It prints one JSON object, holding no key, stored value or secret:
@@ -68,7 +68,7 @@ It prints one JSON object, holding no key, stored value or secret:
 | `FileBytes`, `FreeBytes` | the file's size and its free space, which compaction returns |
 | `Epoch` | a random identity for this run's open of the file, new at every start |
 
-A row that cannot be decoded during `--verify` stops the command with a `statedb: inspect` error naming its table; recover the file as in [When the database cannot be opened](#when-the-database-cannot-be-opened).
+A row that cannot be decoded during `--verify` stops the command with a `could not verify the state store` error naming its table; recover the file as in [When the database cannot be opened](#when-the-database-cannot-be-opened).
 
 ## Removing unused database files
 

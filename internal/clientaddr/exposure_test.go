@@ -17,8 +17,8 @@ import (
 
 const (
 	publicAddr   = "9.9.9.9"
-	exposureWarn = "clientaddr: a public client reached subflux; see docs/hardening.md"
-	peerWarn     = "clientaddr: ignored forwarding headers from a peer not in trusted_proxies"
+	exposureWarn = "a public client reached subflux; see docs/hardening.md"
+	peerWarn     = "ignored forwarding headers from a peer not in trusted_proxies"
 )
 
 // observeAll serves each request through Middleware over r and d.

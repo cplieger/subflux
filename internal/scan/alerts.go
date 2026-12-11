@@ -15,7 +15,7 @@ import (
 // cancelled or cut pass, a job that could not be recorded, a source the Set
 // no longer holds or whose first probe has not ended. source:<id> keeps the
 // last verdict's failure.
-var errNoVerdict = errtext.New("scan: the tick reached no verdict")
+var errNoVerdict = errtext.New("the scan tick reached no verdict")
 
 // reconcileSource sets source:<id> after a tick from its conditions: the
 // failure of the tick's verdict, else of the latest failed whole pass or

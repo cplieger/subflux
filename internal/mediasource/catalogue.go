@@ -126,19 +126,19 @@ func (c Catalogue) Reordered() bool { //nolint:gocritic // hugeParam: Catalogue 
 // series or fetched no later than Bound.
 func (r RootEvidence) Validate() error { //nolint:gocritic // hugeParam: RootEvidence is a value type, checked where it is decoded
 	if err := r.Bound.validate(); err != nil {
-		return refusal(errtext.Errorf("bound reading: %w", err))
+		return refusal(errtext.Errorf("the bound reading is invalid: %w", err))
 	}
 	if r.Held == nil {
 		return nil
 	}
 	if err := r.Held.validate(); err != nil {
-		return refusal(errtext.Errorf("held reading: %w", err))
+		return refusal(errtext.Errorf("the held reading is invalid: %w", err))
 	}
 	switch bound, held := r.Bound.Catalogue, r.Held.Catalogue; {
 	case held.Scheme != bound.Scheme || held.ID != bound.ID:
-		return refusal(errtext.Errorf("held reading is of series %d in scheme %d, bound of %d in scheme %d", held.ID, held.Scheme, bound.ID, bound.Scheme))
+		return refusal(errtext.Errorf("the held reading is of series %d in scheme %d, bound of %d in scheme %d", held.ID, held.Scheme, bound.ID, bound.Scheme))
 	case !held.Fetched.After(bound.Fetched):
-		return refusal(errtext.New("held reading was fetched no later than the bound one"))
+		return refusal(errtext.New("the held reading was fetched no later than the bound one"))
 	}
 	return nil
 }
@@ -147,7 +147,7 @@ func refusal(err error) error {
 	if err == nil {
 		return nil
 	}
-	return errtext.Errorf("mediasource: %w", err)
+	return errtext.Errorf("the root's evidence is invalid: %w", err)
 }
 
 func (c *Catalogue) validate() error {
@@ -200,7 +200,7 @@ func (o *CatalogueOrder) validate(episodes int) error {
 	for i, x := range o.Extra {
 		switch {
 		case !validPlace(x.Season, x.Episode):
-			return errtext.Errorf("extra place: %w", placeError(x.Season, x.Episode))
+			return errtext.Errorf("an extra place is invalid: %w", placeError(x.Season, x.Episode))
 		case !validAirDate(x.AirDate):
 			return errtext.Errorf("extra place S%02dE%02d: its air date is not YYYY-MM-DD", x.Season, x.Episode)
 		case i > 0 && cmpExtra(o.Extra[i-1], x) > 0:

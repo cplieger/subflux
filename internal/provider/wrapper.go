@@ -30,17 +30,17 @@ const redactMark = "[redacted]"
 // The wrapped adapter implements Tester exactly when e.New's does.
 func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
-		return nil, errtext.Errorf("provider: config for %s given to entry %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
+		return nil, errtext.Errorf("the settings of provider %s were given to provider %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
 	}
 	if e.UserAgent != "" && !e.Exception {
-		return nil, errtext.Errorf("provider: %s sets a User-Agent but is no Exception", errtext.Own(string(e.ID)))
+		return nil, errtext.Errorf("provider %s sets its own User-Agent but is not an exception", errtext.Own(string(e.ID)))
 	}
 	var secrets []string
 	credentialed := false
 	for i := range e.Schema.Fields {
 		f := &e.Schema.Fields[i]
 		if _, ok := cfg.Values[f.Key]; !ok {
-			return nil, errtext.Errorf("provider: %s config has no value for %s", errtext.Own(string(e.ID)), errtext.Own(f.Key))
+			return nil, errtext.Errorf("the settings of provider %s have no value for %s", errtext.Own(string(e.ID)), errtext.Own(f.Key))
 		}
 		if f.Kind == formschema.Secret {
 			credentialed = true
@@ -50,12 +50,12 @@ func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.
 		}
 	}
 	if len(cfg.Values) != len(e.Schema.Fields) {
-		return nil, errtext.Errorf("provider: %s config has %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
+		return nil, errtext.Errorf("the settings of provider %s have %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
 	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy), cfg.Values)
 	if err != nil {
 		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
-		return nil, errtext.Errorf("provider: %s: %s", errtext.Own(string(e.ID)), msg)
+		return nil, errtext.Errorf("provider %s could not start: %s", errtext.Own(string(e.ID)), msg)
 	}
 	w := &wrapped{inner: a, id: e.ID, secrets: secrets}
 	if t, ok := a.(Tester); ok {
@@ -131,7 +131,7 @@ func (w *wrapped) Fetch(ctx context.Context, ref Ref) ([]byte, error) {
 
 // guard runs call, one adapter call, under panicguard.
 func (w *wrapped) guard(call func() error) error {
-	return panicguard.Run(slog.Default(), "provider: the adapter panicked", call, "provider", w.id)
+	return panicguard.Run(slog.Default(), "the provider adapter panicked", call, "provider", w.id)
 }
 
 // fail is the one redaction point: every failure, whoever made it, leaves

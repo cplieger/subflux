@@ -140,7 +140,7 @@ func TestRefreshPanicFailsTheAttempt(t *testing.T) {
 	if flight != nil {
 		t.Error("the panicked attempt left its flight open")
 	}
-	if want := "animetosho's anime map could not be downloaded: panicked: *errors.errorString"; !active || text != want {
+	if want := "animetosho's anime map could not be downloaded: an unexpected panic"; !active || text != want {
 		t.Errorf("alert = %q, %v; want %q, active", text, active, want)
 	}
 	if !strings.Contains(logs.String(), "panic_type=*errors.errorString") {

@@ -505,7 +505,7 @@ func TestReloadSourcesKeepsSetOnRefusal(t *testing.T) {
 			t.Errorf("live sources %v, want [a b]", got)
 		}
 		recs := slices.DeleteFunc(r.logs.Records(), func(rec slog.Record) bool {
-			return rec.Message != "media sources: the rebuilt set was refused; the previous one stays live"
+			return rec.Message != "the rebuilt media source set was refused; the previous one stays live"
 		})
 		if len(recs) != 1 || recs[0].Level != slog.LevelError {
 			t.Errorf("logs %v, want one refusal at ERROR", r.logs.Messages())

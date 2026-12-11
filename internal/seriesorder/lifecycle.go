@@ -160,7 +160,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
 				s.log.Warn("SkyHook did not answer a series' titles; they are asked again in an hour",
-					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err))
+					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			}
 		})
 		return nil

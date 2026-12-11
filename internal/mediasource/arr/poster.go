@@ -156,7 +156,7 @@ func (p *Poster) refetchPublic(ctx context.Context, redirect *http.Response, hop
 	case errors.Is(err, errPosterKeyEcho):
 		return nil, sourceError(mediasource.Protocol, errPosterKeyEcho)
 	case errors.As(err, &serr) && serr.Kind == ssrf.KindDNSFailed:
-		return nil, sourceError(mediasource.Unreachable, errtext.Errorf("poster redirect: %w", serr))
+		return nil, sourceError(mediasource.Unreachable, errtext.Errorf("the poster redirect's host did not resolve: %w", serr))
 	case errors.As(err, &serr):
 		return nil, sourceError(mediasource.Protocol, errtext.Errorf("poster redirect refused: %w", serr))
 	case err != nil:
@@ -202,12 +202,12 @@ func readPoster(resp *http.Response) (body io.ReadCloser, contentType string, fo
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, "", false, nil
 	case resp.StatusCode != http.StatusOK:
-		return nil, "", false, sourceError(statusCause(resp.StatusCode), errtext.Errorf("poster: HTTP %d", resp.StatusCode))
+		return nil, "", false, sourceError(statusCause(resp.StatusCode), errtext.Errorf("the poster request answered HTTP %d", resp.StatusCode))
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPosterBytes+1))
 	switch {
 	case err != nil:
-		return nil, "", false, sourceError(mediasource.Unreachable, errtext.Errorf("poster read: %w", httpclient.LogSafeError(err)))
+		return nil, "", false, sourceError(mediasource.Unreachable, errtext.Errorf("could not read the poster: %w", httpclient.LogSafeError(err)))
 	case len(b) > maxPosterBytes:
 		return nil, "", false, sourceError(mediasource.Protocol, errPosterTooLarge)
 	}

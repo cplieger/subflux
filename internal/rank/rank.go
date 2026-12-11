@@ -143,7 +143,7 @@ func marshalName[T ~uint8](kind string, names []string, v T) ([]byte, error) {
 	if int(v) < len(names) && names[v] != "" {
 		return []byte(names[v]), nil
 	}
-	return nil, errtext.Errorf("rank: %s %d has no name", errtext.Own(kind), uint8(v))
+	return nil, errtext.Errorf("the %s %d has no name", errtext.Own(kind), uint8(v))
 }
 
 // unmarshalName reads one of names exactly.
@@ -154,7 +154,7 @@ func unmarshalName[T ~uint8](kind string, names []string, text []byte, v *T) err
 			return nil
 		}
 	}
-	return errtext.Errorf("rank: a %d-byte text is not a %s", len(text), errtext.Own(kind))
+	return errtext.Errorf("a %d-byte text is not a %s", len(text), errtext.Own(kind))
 }
 
 // MarshalText is unknown, same or differs.

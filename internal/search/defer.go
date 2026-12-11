@@ -34,16 +34,16 @@ func (e *Engine) deferRow(ctx context.Context, w statedb.Work, cause error) erro
 	first, deferred, err := e.deps.Store.DeferWork(ctx, w, now.Add(rescheduleAfter))
 	switch {
 	case err != nil:
-		return errtext.Errorf("search: defer instance %d's work: %w", w.Inst, err)
+		return errtext.Errorf("could not defer instance %d's search: %w", w.Inst, err)
 	case !deferred:
 		return nil
 	case now.Sub(first) < rescheduleFor:
-		e.log.Info("search: run deferred", "instance", w.Inst, "until", now.Add(rescheduleAfter), "cause", errtext.Line(cause))
+		e.log.Info("the search run is deferred", "instance", w.Inst, "until", now.Add(rescheduleAfter), "cause", errtext.Line(cause), "error_type", errtext.Type(cause))
 		return nil
 	}
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-		return errtext.Errorf("search: acknowledge instance %d's work: %w", w.Inst, err)
+		return errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
 	}
-	e.log.Info("search: run given up, deferred since its first deferral", "instance", w.Inst, "first_deferral", first, "cause", errtext.Line(cause))
+	e.log.Info("the search run is given up, deferred since its first deferral", "instance", w.Inst, "first_deferral", first, "cause", errtext.Line(cause), "error_type", errtext.Type(cause))
 	return nil
 }

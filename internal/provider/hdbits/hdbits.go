@@ -174,7 +174,7 @@ func (a *adapter) torrentIDs(ctx context.Context, lookup map[string]any, key str
 		return nil, err
 	}
 	if len(ids) > maxTorrents {
-		slog.Warn("hdbits: more torrents than a search reads", "found", len(ids), "read", maxTorrents)
+		slog.Warn("HDBits found more torrents than a search reads", "found", len(ids), "read", maxTorrents)
 		ids = ids[:maxTorrents]
 	}
 	return ids, nil
@@ -195,7 +195,7 @@ func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag,
 	for _, id := range ids {
 		g.Go(func() error {
 			var got []provider.Candidate
-			err := panicguard.Run(slog.Default(), "hdbits: reading a subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, id, want, titles); return err })
+			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, id, want, titles); return err })
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -348,7 +348,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 func recovered(fetch func() ([]byte, error)) func() (any, error) {
 	return func() (any, error) {
 		var b []byte
-		err := panicguard.Run(slog.Default(), "hdbits: a download panicked", func() (err error) { b, err = fetch(); return err })
+		err := panicguard.Run(slog.Default(), "an HDBits download panicked", func() (err error) { b, err = fetch(); return err })
 		return b, err
 	}
 }
@@ -375,7 +375,7 @@ func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("HDBits answered an empty download"))
 	}
 	a.downloads.put(id, b, func() {
-		slog.Warn("hdbits: a download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
+		slog.Warn("an HDBits download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
 	})
 	return b, nil
 }
@@ -440,7 +440,7 @@ func (a *adapter) post(ctx context.Context, endpoint string, body map[string]any
 		return err
 	}
 	if err := json.Unmarshal(answer, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode HDBits answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the HDBits answer: %w", err))
 	}
 	return nil
 }

@@ -48,7 +48,7 @@ func TestReloadWaitsForScopeWrite(t *testing.T) {
 		time.Sleep(10 * time.Second)
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
 		waits := slices.DeleteFunc(r.logs.Records(), func(rec slog.Record) bool {
-			return rec.Message != "media sources: cannot record the source's scope; the edit waits for the store"
+			return rec.Message != "could not record the media source's scope; the edit waits for the store"
 		})
 		if len(waits) != 2 {
 			t.Errorf("%d ERRORs naming the held edit, want 2", len(waits))

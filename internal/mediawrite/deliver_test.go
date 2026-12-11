@@ -249,7 +249,7 @@ func writeLogLevels(logs *logRecords) []slog.Level {
 	defer logs.mu.Unlock()
 	var out []slog.Level
 	for _, r := range logs.recs {
-		if strings.HasPrefix(r.Message, "mediawrite: a write ") {
+		if strings.HasPrefix(r.Message, "a write ") {
 			out = append(out, r.Level)
 		}
 	}

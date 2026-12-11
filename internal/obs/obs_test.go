@@ -86,7 +86,7 @@ func TestConfigModeGauge(t *testing.T) {
 	if body := scrape(t, m); strings.Contains(body, "bogus") || !strings.Contains(body, `subflux_config_mode{mode="failed"} 1`) {
 		t.Errorf("an unknown mode changed the gauge:\n%s", body)
 	}
-	if rec.CountLevel(slog.LevelError, "obs:") != 1 {
+	if rec.CountLevel(slog.LevelError, "the config mode is unknown") != 1 {
 		t.Errorf("logged %q, want one ERROR", rec.Messages())
 	}
 }

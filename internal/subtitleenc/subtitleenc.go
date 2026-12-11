@@ -71,4 +71,4 @@ func (e Encoding) String() string {
 }
 
 // errUndecodable reports Unknown, or bytes the encoding cannot read or write.
-var errUndecodable = errtext.New("subtitleenc: bytes not decodable in this encoding")
+var errUndecodable = errtext.New("the bytes do not decode in this encoding")

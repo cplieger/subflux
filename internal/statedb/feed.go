@@ -245,7 +245,7 @@ func (s *Store) mapSubject(tx *bolttable.Tx, out *subjects, sub bolttable.Subjec
 		tx.Mark(MarkAccounts)
 		return nil
 	}
-	return errtext.Errorf("statedb: table %#x has no change mapping", sub[0])
+	return errtext.Errorf("store table %#x has no change mapping", sub[0])
 }
 
 func addKeyRoot[K any](out *subjects, c keyCodec[K], b []byte, key func(K) media.Key) error {

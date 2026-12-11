@@ -15,7 +15,7 @@ Sign-in attempts are rate-limited. One client address may fail 10 times in 15 mi
 Until the first account exists, subflux logs this line at every start:
 
 ```text
-accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
+no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
 ```
 
 Run `docker exec subflux /subflux create-user <name> --role admin`. It prints a temporary password, valid for 24 hours and one sign-in, after which the owner sets a password of their own; it is spent at a build that serves a sign-in page. The command reaches subflux through a socket that answers only processes inside the container running as subflux's own user, so run it without `--user`, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on, since a password is the owner's way back in when its other methods fail: with `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.

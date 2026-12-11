@@ -53,7 +53,7 @@ func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, ho
 	for {
 		rows, next, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), cursor, historyPage)
 		if err != nil {
-			return itemHistory{}, errtext.Errorf("search: read %s's history: %w", errtext.Own(k.String()), err)
+			return itemHistory{}, errtext.Errorf("could not read %s's search history: %w", errtext.Own(k.String()), err)
 		}
 		for i := range rows {
 			if !h.add(&rows[i], now.Sub(rows[i].At), horizon) {

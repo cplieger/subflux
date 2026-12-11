@@ -125,7 +125,7 @@ func (r *run) readNoResults(ctx context.Context, e *Engine) error {
 			var err error
 			rows, err = e.deps.Store.NoResults(ctx, s.root, uint16(s.number)) //nolint:gosec // G115: a season passes media.ValidEpisodeNumber
 			if err != nil {
-				return errtext.Errorf("search: read the no-result rows of %s: %w", errtext.Own(it.key.String()), err)
+				return errtext.Errorf("could not read the no-result rows of %s: %w", errtext.Own(it.key.String()), err)
 			}
 			read[s] = rows
 		}

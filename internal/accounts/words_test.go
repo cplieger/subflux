@@ -45,8 +45,8 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 		}
 	})
 	t.Run("own words in the join", func(t *testing.T) {
-		err := fmt.Errorf("%w: %w", access.ErrAuthBackend, errtext.New("statedb: the store is closed"))
-		if got := errtext.Line(accessError(err)); got != "the account store failed; statedb: the store is closed" {
+		err := fmt.Errorf("%w: %w", access.ErrAuthBackend, errtext.New("the store is closed"))
+		if got := errtext.Line(accessError(err)); got != "the account store failed; the store is closed" {
 			t.Errorf("Line = %q", got)
 		}
 	})

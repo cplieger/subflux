@@ -191,7 +191,7 @@ func (a *adapter) details(ctx context.Context, es []entry) ([]answer, error) {
 	for i, e := range es {
 		g.Go(func() error {
 			var d detail
-			err := panicguard.Run(slog.Default(), "animetosho: reading an entry panicked", func() error {
+			err := panicguard.Run(slog.Default(), "reading an AnimeTosho entry panicked", func() error {
 				return a.getJSON(gctx, feedURL+"?"+url.Values{"show": {"torrent"}, "id": {strconv.Itoa(e.ID)}}.Encode(), &d)
 			})
 			if f, ok := errors.AsType[*provider.Failure](err); ok && f.Kind == provider.RateLimited {
@@ -262,7 +262,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode AnimeTosho answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the AnimeTosho answer: %w", err))
 	}
 	return nil
 }

@@ -45,7 +45,7 @@ var noFit = Result{Timing: timing.Identity{}, Method: timing.MethodNone}
 // before or during a stage returns its error and no result.
 func AlignReference(ctx context.Context, ref, inc []Span, upTo Model) (Result, error) {
 	if upTo < ModelShift || upTo > ModelPiecewise {
-		return Result{}, errtext.Errorf("subsync: AlignReference up to model %d", upTo)
+		return Result{}, errtext.Errorf("the reference alignment was given unknown model %d", upTo)
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err

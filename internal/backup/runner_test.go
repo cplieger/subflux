@@ -321,7 +321,7 @@ func TestStoreFailureNamesNoBackupPath(t *testing.T) {
 		r.cfg = parse(t, "enabled: true\npath: "+dir+"\n", "/config")
 		r.start(t)
 		defer r.stop(t)
-		r.failedWithout(t, "MARKER", "statedb: backup: file already exists")
+		r.failedWithout(t, "MARKER", "could not copy the state store: file already exists")
 	})
 }
 
@@ -354,7 +354,7 @@ func (r *rig) failedWithout(t *testing.T, marker, words string) {
 	for _, rec := range r.logs.Records() {
 		line := rec.Message
 		rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
-		if strings.HasPrefix(rec.Message, "backup: run failed") {
+		if strings.HasPrefix(rec.Message, "the backup failed") {
 			failures++
 		}
 		if strings.Contains(line, marker) {

@@ -80,7 +80,7 @@ func (f *Funnel) probePassed(ctx context.Context, p *providerState, credential s
 		}
 		if match {
 			if err := f.db.DeleteCredentialDisable(ctx, string(p.id)); err != nil {
-				slog.Error("provider credential record delete failed", "provider", p.id, "err", errtext.Line(err))
+				slog.Error("provider credential record delete failed", "provider", p.id, "err", errtext.Line(err), "error_type", errtext.Type(err))
 				return false, err
 			}
 			p.setDisabled(nil, "")

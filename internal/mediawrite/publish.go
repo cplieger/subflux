@@ -46,7 +46,7 @@ func (w *Writer) publish(p *staged, stage string) error {
 		w.modes.first(w.log, p, modeLink)
 		w.fs.Step("linked")
 		if rmErr := w.fs.Remove(p.l.dir, stage); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			return errtext.Errorf("mediawrite: remove the linked stage of the subtitle: %w", rmErr)
+			return errtext.Errorf("could not remove the linked stage of the subtitle: %w", rmErr)
 		}
 		return nil
 	case errors.Is(err, fs.ErrExist):
@@ -112,5 +112,5 @@ func (m *publishModes) first(log *slog.Logger, p *staged, mode publishMode) {
 	if mode == modeChecked {
 		level = slog.LevelWarn
 	}
-	log.Log(context.Background(), level, "mediawrite: publishing on this device by "+modeText[mode], "device", p.dirID.dev)
+	log.Log(context.Background(), level, "publishing on this device by "+modeText[mode], "device", p.dirID.dev)
 }

@@ -34,7 +34,7 @@ type Adapter interface {
 // ErrNotHeld is the answer that the server holds no item at a video's path:
 // an adapter's, only from a server answer that proves it, and the Set's,
 // with no request sent, for a video no library folder holds.
-var ErrNotHeld = errtext.New("mediaserver: the server holds no item at this path")
+var ErrNotHeld = errtext.New("the media server holds no item at this path")
 
 // AdapterKind registers one server type.
 type AdapterKind struct {

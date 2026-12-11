@@ -163,7 +163,7 @@ func (l *liveSources) position(ctx context.Context) mediarefresh.Position {
 		}
 	}
 	if ctx.Err() == nil {
-		l.log.Warn("media sources: cannot read the change feed position; new sources' rescans start from the next write", "err", errtext.Line(err))
+		l.log.Warn("could not read the change feed position for the media sources; new sources' rescans start from the next write", "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return mediarefresh.Position{}
 }
@@ -314,7 +314,7 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 	}
 	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, m.orders)
 	if err != nil {
-		m.log.Error("media sources: the rebuilt set was refused; the previous one stays live", "err", errtext.Line(err))
+		m.log.Error("the rebuilt media source set was refused; the previous one stays live", "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return false
 	}
 	prev := m.live.load()
@@ -387,10 +387,10 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 		case ctx.Err() != nil:
 			return false, ctx.Err()
 		case !errors.Is(err, statedb.ErrCommit):
-			m.log.Error("media sources: cannot judge the source's scope; it restarts under a new one", "source", cfg.ID, "err", errtext.Line(err))
+			m.log.Error("could not judge the media source's scope; it restarts under a new one", "source", cfg.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			return true, nil
 		}
-		m.log.Error("media sources: cannot record the source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err))
+		m.log.Error("could not record the media source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
 		if !sleepCtx(ctx, wait) {
 			return false, ctx.Err()
 		}

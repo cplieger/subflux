@@ -3,8 +3,6 @@ package mediasource
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -44,10 +42,11 @@ func (c Cause) String() string {
 	return causeNames[c]
 }
 
-// SourceError is every failure of a source call. Op is the method name.
-// Err is for the log; Detail is the short neutral sentence the adapter
-// writes when it classifies, the only part of the failure PublicText shows,
-// so it names no application, route or credential type.
+// SourceError is every failure of a source call. Op is the method name,
+// for callers that read the error with errors.As; no line shows it. Err is
+// for the log; Detail is the short neutral sentence the adapter writes when
+// it classifies, the only part of the failure PublicText shows, so it names
+// no application, route or credential type.
 type SourceError struct {
 	Err    error
 	Source media.SourceID
@@ -58,24 +57,28 @@ type SourceError struct {
 
 func (e *SourceError) Error() string { return e.Said().String() }
 
-// Said is "source <id> <op>: <cause>: <Err's line>", leaving out an unset
-// Source, Op or Err; Source is a configured id and Op a method name.
+// Said is "source <id> <cause's words>: <Err's line>", such as "source sonarr
+// is unreachable: HTTP 503", leaving out an unset Err and leading "a media
+// source" when Source is unset; Source is a configured id.
 func (e *SourceError) Said() errtext.Said {
-	lead := strings.Join(slices.DeleteFunc([]string{"source", string(e.Source), e.Op}, func(s string) bool { return s == "" }), " ")
-	if e.Err == nil {
-		return errtext.Say("%s: %s", errtext.Own(lead), errtext.Own(e.Cause.String()))
+	lead := "a media source"
+	if e.Source != "" {
+		lead = "source " + string(e.Source)
 	}
-	return errtext.Say("%s: %s: %w", errtext.Own(lead), errtext.Own(e.Cause.String()), e.Err)
+	if e.Err == nil {
+		return errtext.Say("%s %s", errtext.Own(lead), errtext.Own(causeWords(e.Cause)))
+	}
+	return errtext.Say("%s %s: %w", errtext.Own(lead), errtext.Own(causeWords(e.Cause)), e.Err)
 }
 
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.
 func (e *SourceError) Unwrap() error { return e.Err }
 
 // PublicText is err as job causes, alerts and settings field errors show
-// it. A *SourceError is "<source> <cause in words>; failing request: <Op>:
-// <Detail>", or the line of the core's own refusal it carries (an aliased
-// path, an unserved setting, an unplaceable order), and never its Err's
-// text, which can be an application's; any other error is errtext.Line.
+// it. A *SourceError is "<source> <cause in words>: <Detail>", or the line
+// of the core's own refusal it carries (an aliased path, an unserved
+// setting, an unplaceable order), and never its Err's text, which can be an
+// application's; any other error is errtext.Line.
 func PublicText(err error) errtext.Said {
 	se, ok := errors.AsType[*SourceError](err)
 	if !ok {
@@ -95,9 +98,6 @@ func PublicText(err error) errtext.Said {
 		return errtext.Say("%s lists a root in another episode order, and the episode list that places it cannot be read now: %w", subject, oe.Err)
 	}
 	line := subject.String() + " " + causeWords(se.Cause)
-	if se.Op != "" {
-		line += "; failing request: " + se.Op
-	}
 	if se.Detail != "" {
 		line += ": " + se.Detail
 	}

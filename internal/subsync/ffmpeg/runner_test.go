@@ -67,7 +67,7 @@ func TestStderrStaysOut(t *testing.T) {
 	if took > 30*time.Second {
 		t.Errorf("call took %v, want under 30s", took)
 	}
-	if msg := err.Error(); msg != "ffmpeg extract: exit status 1" {
+	if msg := err.Error(); msg != "the subtitle extraction failed: exit status 1" {
 		t.Errorf("error = %.200q, want the exit status and none of the stderr", msg)
 	}
 	if grew := after.TotalAlloc - before.TotalAlloc; grew > 8<<20 {
@@ -273,7 +273,7 @@ func TestPreviewChildFailure(t *testing.T) {
 func TestFailureHoldsNoStderr(t *testing.T) {
 	r := fake(t, "fail")
 	_, err := r.Probe(bounded(t, time.Minute), video(t, ""))
-	if err == nil || err.Error() != "ffmpeg probe: exit status 1" {
+	if err == nil || err.Error() != "the stream probe failed: exit status 1" {
 		t.Errorf("Probe error = %v, want the exit status without the stderr", err)
 	}
 }

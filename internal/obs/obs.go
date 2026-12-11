@@ -75,7 +75,7 @@ func New() *Metrics {
 func (m *Metrics) Register(ms ...Metric) error {
 	for _, c := range ms {
 		if err := m.registry.Register(c); err != nil {
-			return errtext.Errorf("obs: %w", err)
+			return errtext.Errorf("could not register the metrics: %w", err)
 		}
 	}
 	return nil
@@ -104,7 +104,7 @@ func (m *Metrics) RecordPanic() { m.panics.Inc() }
 // nothing changes.
 func (m *Metrics) SetConfigMode(mode string) {
 	if !slices.Contains(configModes, mode) {
-		slog.Error("obs: unknown config mode", "mode", mode)
+		slog.Error("the config mode is unknown", "mode", mode)
 		return
 	}
 	m.configMode.Set(mode)

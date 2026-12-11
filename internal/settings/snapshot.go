@@ -34,7 +34,7 @@ const (
 
 var modeNames = []string{"unconfigured", "failed", "active"}
 
-var errUnknownMode = errtext.New("settings: unknown mode")
+var errUnknownMode = errtext.New("the settings mode is unknown")
 
 // MarshalText answers the mode's snake_case name and refuses the zero Mode.
 func (m Mode) MarshalText() ([]byte, error) {

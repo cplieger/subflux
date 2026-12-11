@@ -154,16 +154,16 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCat
 	for _, cfg := range cfgs {
 		i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 		if i < 0 {
-			return nil, errtext.Errorf("mediasource: source %s: its type is not a known source type", errtext.Own(string(cfg.ID)))
+			return nil, errtext.Errorf("source %s is of no known source type", errtext.Own(string(cfg.ID)))
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
-			return nil, errtext.Errorf("mediasource: source %s is configured twice", errtext.Own(string(cfg.ID)))
+			return nil, errtext.Errorf("source %s is configured twice", errtext.Own(string(cfg.ID)))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		cfg.ExcludeTags = slices.Clone(cfg.ExcludeTags)
 		ad, err := kinds[i].New(cfg, deps)
 		if err != nil {
-			return nil, errtext.Errorf("mediasource: source %s: %w", errtext.Own(string(cfg.ID)), err)
+			return nil, errtext.Errorf("could not build source %s: %w", errtext.Own(string(cfg.ID)), err)
 		}
 		src := &source{
 			id: cfg.ID, cfg: cfg, schema: kinds[i].Schema, display: kinds[i].Display, adapter: ad,
@@ -295,14 +295,14 @@ func byScheme(catalogues []OrderCatalogue) (map[media.Scheme]OrderCatalogue, err
 	orders := make(map[media.Scheme]OrderCatalogue, len(catalogues))
 	for _, c := range catalogues {
 		if c == nil || reflect.ValueOf(c).Kind() == reflect.Pointer && reflect.ValueOf(c).IsNil() {
-			return nil, errtext.New("mediasource: NewSet given a nil catalogue")
+			return nil, errtext.New("the media sources were given a nil catalogue")
 		}
 		sc := c.Scheme()
 		switch _, dup := orders[sc]; {
 		case sc != media.TVDB && sc != media.TMDB && sc != media.IMDb:
-			return nil, errtext.Errorf("mediasource: NewSet given a catalogue of scheme %d", sc)
+			return nil, errtext.Errorf("the media sources were given a catalogue of unknown scheme %d", sc)
 		case dup:
-			return nil, errtext.Errorf("mediasource: NewSet given two catalogues of scheme %d", sc)
+			return nil, errtext.Errorf("the media sources were given two catalogues of scheme %d", sc)
 		}
 		orders[sc] = c
 	}

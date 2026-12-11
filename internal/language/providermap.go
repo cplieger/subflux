@@ -43,7 +43,7 @@ func newProviderMap(pairs []WirePair) (ProviderMap, error) {
 			problem = "label is listed twice"
 		}
 		if problem != "" {
-			return ProviderMap{}, errtext.Errorf("language: provider map pair %d (%q, %q): %s", i, errtext.Own(p.Wire), errtext.Own(p.Tag.String()), errtext.Own(problem))
+			return ProviderMap{}, errtext.Errorf("provider map pair %d (%q, %q): %s", i, errtext.Own(p.Wire), errtext.Own(p.Tag.String()), errtext.Own(problem))
 		}
 		if _, tagSeen := m.byTag[p.Tag]; !tagSeen {
 			m.tags = append(m.tags, p.Tag)

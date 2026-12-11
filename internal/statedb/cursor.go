@@ -15,7 +15,7 @@ type ListCursor string
 
 // ErrCursorInvalid refuses a cursor that does not decode to a position of
 // the list and scope it is given to.
-var ErrCursorInvalid = errtext.New("statedb: cursor names no position of this list")
+var ErrCursorInvalid = errtext.New("the cursor names no position of this list")
 
 // maxListLimit bounds every list page; api validates a limit first.
 const maxListLimit = 500
@@ -100,7 +100,7 @@ func (p *page[T]) add(row T, key []byte) {
 
 func checkLimit(limit int) error {
 	if limit < 1 || limit > maxListLimit {
-		return errtext.Errorf("statedb: list limit %d is outside 1 to %d", limit, maxListLimit)
+		return errtext.Errorf("the list limit %d is outside 1 to %d", limit, maxListLimit)
 	}
 	return nil
 }
