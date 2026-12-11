@@ -126,7 +126,7 @@ func TestSourceConditionRecoveringKeepsTheOther(t *testing.T) {
 		}
 		r.ad.Fail("Probe", unreachable("down"))
 		advance(daily.Change)
-		want := "src cannot be reached; failing request: Probe: down (and 1 more condition)"
+		want := "src cannot be reached: down (and 1 more condition)"
 		if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
 			t.Errorf("with the source down the alert is %q, %v; want %q", a.Text, ok, want)
 		}

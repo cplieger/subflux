@@ -117,16 +117,16 @@ func TestCheckSaved(t *testing.T) {
 		if len(errs) != 1 || errs[0].Path != "sources[3]" {
 			t.Fatalf("CheckSaved = %v, want one error at sources[3]", errs)
 		}
-		if want := "the connection check failed: bad refused subflux's credentials; failing request: Probe: HTTP 401"; errs[0].Message != want {
+		if want := "the connection check failed: bad refused subflux's credentials: HTTP 401"; errs[0].Message != want {
 			t.Errorf("message %q, want %q", errs[0].Message, want)
 		}
 	})
 	t.Run("a server's or library's text stays out of the field message", func(t *testing.T) {
 		for url, want := range map[string]string{
-			"server": "the connection check failed: bad cannot be reached; failing request: Probe: HTTP 500",
-			"plain":  "the connection check failed: bad answered something subflux cannot read; failing request: Probe",
+			"server": "the connection check failed: bad cannot be reached: HTTP 500",
+			"plain":  "the connection check failed: bad answered something subflux cannot read",
 			// An adapter's own sentence naming an application and a route.
-			"diagnostic": "the connection check failed: bad cannot be reached; failing request: Probe",
+			"diagnostic": "the connection check failed: bad cannot be reached",
 		} {
 			errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, nil, []mediasource.Config{entryOf(t, "bad", "sonarr", url, "k", "")})
 			if len(errs) != 1 || errs[0].Message != want {
@@ -166,7 +166,7 @@ func TestProbeEntry(t *testing.T) {
 	t.Run("a constructor's field refusal renders as its message", func(t *testing.T) {
 		kinds := arrKinds(&arrKind{})
 		cfg := entryOf(t, "s", "sonarr", "ftp://a", "k", "")
-		const want = "mediasource: source s: url: must be an absolute http or https URL"
+		const want = "could not build source s: the setting url is refused: must be an absolute http or https URL"
 		if line := errtext.Line(probeErr(mediasource.ProbeEntry(t.Context(), kinds, mediasource.Deps{}, cfg))); line != want {
 			t.Errorf("ProbeEntry's refusal = %q, want %q", line, want)
 		}

@@ -30,12 +30,12 @@ func TestSourceErrorText(t *testing.T) {
 		err  *SourceError
 		want string
 	}{
-		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k has no such item: HTTP 404"},
-		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "a media source refused the credentials"},
-		"cause alone":  {&SourceError{Cause: Expired}, "a media source no longer serves the saved change cursor"},
-		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr failed: canceled"},
-		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr is unreachable: an unexpected error"},
-		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr sent an answer subflux cannot read: an unexpected error"},
+		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k does not answer at this address (a 404, or a web page): check the address in its settings: HTTP 404"},
+		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "a media source refused subflux's credentials"},
+		"cause alone":  {&SourceError{Cause: Expired}, "a media source no longer serves the change position subflux holds"},
+		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr cannot be reached: canceled"},
+		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr cannot be reached: an unexpected error"},
+		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr answered something subflux cannot read: an unexpected error"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

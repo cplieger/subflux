@@ -97,13 +97,14 @@ const (
 // words and the owner's own config values, never server or library text.
 type FieldError struct{ Path, Message string }
 
-// Error is "<Path>: <Message>", or Message alone at the empty path, so a
-// constructor can return the field it refuses as an error.
+// Error is "the setting <Path> is refused: <Message>", or Message alone at
+// the empty path, so a constructor can return the field it refuses as an
+// error.
 func (e *FieldError) Error() string {
 	if e.Path == "" {
 		return e.Message
 	}
-	return e.Path + ": " + e.Message
+	return "the setting " + e.Path + " is refused: " + e.Message
 }
 
 // Said renders the path and the message, as Error does.
