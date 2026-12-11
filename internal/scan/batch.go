@@ -264,10 +264,12 @@ func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.Native
 	cancel()
 	if err == nil && found {
 		err = l.s.store.ObserveItems(ctx, l.src, pass, root, items)
+		l.storedStale = l.storedStale || err == nil
 	}
 	if err == nil {
 		var owners []media.SourceID
 		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, statedb.PassEnd{Cursor: c}); err == nil {
+			l.storedStale = true
 			l.reconcileOverlap(owners)
 			if root.Outcome.Preserved {
 				return root.Outcome.Cause

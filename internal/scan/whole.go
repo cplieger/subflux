@@ -152,6 +152,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
 			return oerr
 		}
+		l.storedStale = true
 		switch _, retried := l.retry[r.Native]; {
 		case r.Outcome.Preserved:
 			w.preserved = append(w.preserved, unreadRoot{err: r.Outcome.Cause, ref: r.Native})
@@ -227,6 +228,7 @@ func (l *loop) finishWalk(ctx context.Context, pass statedb.PassID, w *walked) e
 	if err != nil {
 		return err
 	}
+	l.storedStale = true
 	l.reconcileOverlap(owners)
 	if w.kindErr != nil {
 		w.err = w.kindErr

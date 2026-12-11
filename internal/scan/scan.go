@@ -41,6 +41,7 @@ type passes interface {
 	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
 	Unseen(context.Context, media.SourceID, statedb.PassID, []media.Kind) ([]mediasource.NativeRef, error)
 	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error)
+	SourceConditions(context.Context, media.SourceID) (statedb.StoredConditions, error)
 }
 
 // jobs is scan's subset of *status.Store.

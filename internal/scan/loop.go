@@ -48,6 +48,11 @@ type loop struct {
 	// gapErr is the latest *SourceError a walk of the walk-only kinds alone
 	// failed on, nil once one or a whole pass completes.
 	gapErr *mediasource.SourceError
+	// tickErr is the failure the latest tick with a verdict ended on.
+	tickErr *mediasource.SourceError
+	// stored are the store's conditions for the source, read again once
+	// storedStale says a write since may have moved them.
+	stored []condition
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -97,7 +102,8 @@ type loop struct {
 	poked       bool
 	// unprobed is set by a tick that found no good probe yet; the next
 	// published snapshot starts a tick at once.
-	unprobed bool
+	unprobed    bool
+	storedStale bool
 	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
 	// may resume, so run keeps the queued requests.
 	held bool
@@ -146,6 +152,8 @@ func (l *loop) run(ctx context.Context) {
 		l.firstWhole = l.started.Add(l.firstDelay)
 		l.s.metrics.mark(l.src, l.started)
 	}
+	l.storedStale = true
+	l.reconcileSource(ctx, errNoVerdict)
 	for {
 		_, sched := l.s.current()
 		now := time.Now()
@@ -171,7 +179,7 @@ func (l *loop) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		l.reconcileSource(err)
+		l.reconcileSource(ctx, err)
 	}
 }
 
@@ -390,6 +398,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	}
 	l.confirmedSet, l.confirmedInstance = set, instance
 	if bumped {
+		l.storedStale = true
 		l.s.log.Info("scan: the source answers as another instance; a whole pass reads it again", "source", l.src)
 		l.invalidate()
 		l.cursorRead, l.headless = true, false
