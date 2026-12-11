@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/ssrf/v2"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/proxytest"
 )
@@ -85,6 +86,9 @@ func TestClientSendsThroughTheProxyItIsGiven(t *testing.T) {
 		_, err := getBody(t, built(t, rig.Func(t, ""), name), "https://"+name+"/")
 		if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 			t.Errorf("err = %v, want the untrusted certificate refused", err)
+		}
+		if line, want := errtext.Line(err), "the TLS handshake failed"; line != want {
+			t.Errorf("line %q, want %q", line, want)
 		}
 		rig.WantProxied(t, name+":443")
 	})
