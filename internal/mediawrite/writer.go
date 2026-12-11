@@ -38,8 +38,8 @@ const (
 // them. complete is false when a root may be missing because the list
 // behind it is not known yet, so an intent under no listed root may still
 // be under a configured one. RootOrigins names, in the owner's own
-// configuration words, what makes path a root: an alert or log line names
-// the root by them, never by its path.
+// configuration words, what makes path a root: a log line names the root
+// by them, never by its path.
 type Roots interface {
 	MediaRoots(ctx context.Context) (roots []string, complete bool)
 	RootOrigins(path string) []string

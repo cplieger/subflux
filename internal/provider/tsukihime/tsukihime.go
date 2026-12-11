@@ -15,7 +15,7 @@ import (
 // ID is TsukiHime's provider id.
 const ID provider.ProviderID = "tsukihime"
 
-// name is how the map's alert names this provider.
+// name keys this provider's report in the shared map.
 const name = "TsukiHime"
 
 const (

@@ -1,8 +1,7 @@
 // Package scan runs one loop per configured source: the whole passes and
 // change batches that bring a source's library into statedb through its pass
-// protocol. It is the one owner of the source:<id> and
-// source_overlap:<id> alerts, so no other reader can disagree about a
-// source's health.
+// protocol. It is the one owner of the source and source_overlap
+// conditions, so no other reader can disagree about a source's health.
 package scan
 
 import (

@@ -30,7 +30,7 @@ var _ exposure = (*clientaddr.Detector)(nil)
 
 // changeLoop is settings.Service.Changed's one reader. Per commit, and per
 // Diverged change, it applies the live snapshot: the log level, the
-// config_mode gauge, the config alert while the file holds settings that are
+// config_mode gauge, the config condition while the file holds settings that are
 // not live, restart_pending (reconcileRestart) and an exposure reset when the
 // server section differs from server, the one last applied (boot's, before
 // run). Last it calls applied, which must not block; a nil applied is skipped.
@@ -72,14 +72,15 @@ func (l *changeLoop) run(ctx context.Context) error {
 	}
 }
 
+// formatNames are the log_format fact's values.
+var formatNames = map[slogx.Format]health.Text{slogx.JSON: "json", slogx.Text: "text"}
+
 // reconcileRestart raises restart_pending, with a fact for each pending
 // change, while snap asks for a log format other than the running handler's
 // or config.yaml's auth section carries disable_auth: true with the booted
 // bypass off. A booted bypass that is on came from a stored true, which
 // BootOnly holds every Save to, so the arm has one direction. A section that
 // failed to parse carries no value until a Save commits one.
-var formatNames = map[slogx.Format]health.Text{slogx.JSON: "json", slogx.Text: "text"}
-
 func (l *changeLoop) reconcileRestart(snap settings.Snapshot) {
 	var pending health.Facts
 	if f := logFormat(snap); f != l.running {

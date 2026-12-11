@@ -229,7 +229,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 		if s.Health != status.Disabled || !strings.Contains(s.Reason, "refused 3 times") || !strings.Contains(s.Reason, "HTTP 401") {
 			t.Errorf("status = %+v; want Disabled naming the refusals and HTTP 401", s)
 		}
-		if !ok || !strings.HasPrefix(a, status.ReasonRefused) {
+		if !ok || a != status.ReasonRefused401 {
 			t.Errorf("alert = %+v, %v; want the disabled credential's", a, ok)
 		}
 	}
@@ -765,6 +765,42 @@ func TestProviderAlertDNSRaisedAndCleared(t *testing.T) {
 			t.Errorf("status reason %q", s.Reason)
 		}
 	})
+}
+
+// TestProviderConditionReasons pins the provider condition's reason fact
+// for each refusal status and each Transient cause that raises it.
+func TestProviderConditionReasons(t *testing.T) {
+	refusal := func(code int) error {
+		return &provider.Failure{Kind: provider.Auth, Host: "api.example.invalid", Status: code, Msg: errtext.Say("refused")}
+	}
+	// ladder spaces the refusals past each backoff; transients come at once.
+	ladder := []time.Duration{5 * time.Minute, 30 * time.Minute, 0}
+	transients := make([]time.Duration, healthThreshold)
+	for _, tc := range []struct {
+		name  string
+		fail  error
+		waits []time.Duration
+		want  string
+	}{
+		{"refused_401", refusal(401), ladder, status.ReasonRefused401},
+		{"refused_403", refusal(403), ladder, status.ReasonRefused403},
+		{"refused_other", refusal(400), ladder, status.ReasonRefused},
+		{"dns", transientFail(httpclient.CauseDNS, "api.example.invalid"), transients, status.ReasonDNS},
+		{"connection_refused", transientFail(httpclient.CauseRefused, "api.example.invalid"), transients, status.ReasonRefusedTCP},
+		{"tls", transientFail(httpclient.CauseTLS, "api.example.invalid"), transients, status.ReasonTLS},
+	} {
+		inBubble(t, tc.name, func(t *testing.T) {
+			r := newRig(t)
+			b := r.f.Bind(prov, "key-a", 0)
+			for _, wait := range tc.waits {
+				_ = b.Call(t.Context(), Search, Interactive, returns(tc.fail))
+				time.Sleep(wait)
+			}
+			if a, ok := r.alert(t); !ok || a != tc.want {
+				t.Errorf("reason = %q, %v; want %q", a, ok, tc.want)
+			}
+		})
+	}
 }
 
 func TestCallRefusesBadArguments(t *testing.T) {

@@ -37,7 +37,7 @@ const (
 
 // ServerError is a media-server call's failure as the core shows it. Its
 // text is built from its own fields only, never from the wrapped error, so
-// no byte a server or a library wrote reaches a log, an alert or an answer.
+// no byte a server or a library wrote reaches a log, a condition or an answer.
 type ServerError struct {
 	err error // the adapter's error, for errors.As and IsTransient only
 	// Server is the entry id and Op the call ("refresh", "folder read",

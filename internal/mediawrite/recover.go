@@ -445,7 +445,7 @@ func (w *Writer) outliveLocked(kept []statedb.Intent) {
 // writes lacks it: a pass that cannot claim an intent another pass kept
 // (an orphan pass for one under a configured root, a root's recovery for
 // one whose instance turned unreadable) must not end its count, or the
-// alert clears while the write still waits.
+// condition clears while the write still waits.
 func (w *Writer) countPending(ctx context.Context) {
 	w.countMu.Lock()
 	defer w.countMu.Unlock()

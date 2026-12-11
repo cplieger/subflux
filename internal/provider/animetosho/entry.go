@@ -13,7 +13,7 @@ import (
 // ID is AnimeTosho's provider id.
 const ID provider.ProviderID = "animetosho"
 
-// name is how the map's alert names this provider.
+// name keys this provider's report in the shared map.
 const name = "AnimeTosho"
 
 // languages lists every pickable tag: an attachment's ISO 639-2 language

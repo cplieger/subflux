@@ -82,7 +82,7 @@ func (rs *rootState) markReadyLocked() {
 
 // applyRootsLocked replaces the configured set with paths, cleaned and
 // deduplicated, records the origins of each path origins holds, and
-// retains the media_root alerts of exactly that set.
+// configures that set as the media_root subject.
 func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 	want := make(map[string]bool, len(paths))
 	for _, p := range paths {

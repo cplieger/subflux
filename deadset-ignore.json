@@ -63,12 +63,6 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/status#ConditionCode.Values",
-      "path": "internal/status/conditions.go",
-      "reason": "Retained until WC-1 (internal/status#ConditionCode.Values): its first reader, the generated client's code enum, lands there."
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/formschema#Field.Label",
       "path": "internal/formschema/schema.go",
       "reason": "Retained until AP-1 (internal/formschema#Field.Label): its first reader, the settings form api serves, lands there."

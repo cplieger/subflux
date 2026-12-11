@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -28,9 +27,8 @@ func TestSourceConditions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("conflicts", func(t *testing.T) {
-		want := []Conflict{{ID: 100, Claimants: 2, Kind: media.Episode, Scheme: media.TVDB}}
-		if !slices.Equal(got.Conflicts, want) {
-			t.Errorf("conflicts %+v, want the one set of series 1 and 2, %+v", got.Conflicts, want)
+		if got.Conflicts != 1 {
+			t.Errorf("%d conflicts, want the one set of series 1 and 2", got.Conflicts)
 		}
 	})
 	t.Run("preserved", func(t *testing.T) {
@@ -70,7 +68,7 @@ func TestSourceConditions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Conflicts) != 0 || len(got.Preserved) != 0 {
+		if got.Conflicts != 0 || len(got.Preserved) != 0 {
 			t.Errorf("after a scope bump %+v, want none of the hidden rows", got)
 		}
 	})

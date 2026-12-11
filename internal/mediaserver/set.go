@@ -65,7 +65,7 @@ type Set struct {
 	activate sync.Once
 	mu       sync.Mutex // guards the fields below and each server's evidence
 	// active is set by Activate; fenced by the successor's Activate. The
-	// Set reports alerts only while active and not fenced. checking marks
+	// Set reports conditions only while active and not fenced. checking marks
 	// the connection test's Set, which reads the roots for a configured
 	// mapping's report too.
 	active, fenced, closing, checking bool
@@ -107,7 +107,7 @@ type evidence struct {
 // replaces, nil at startup. An unknown type or a duplicate id is a
 // programming fault, since ParseConfigs refused both. An entry whose New
 // fails is kept unavailable until a rebuilt Set retries it. NewSet reports
-// no alert: a Set reports only once Activate made it the published one.
+// no condition: a Set reports only once Activate made it the published one.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store, roots RootsFunc, dir Dir, prev *Set) (*Set, error) {
 	if alerts == nil || roots == nil || !comparableDir(dir) {
 		return nil, errtext.New("the media servers need a status store, a roots reader and a comparable directory reader")
@@ -467,7 +467,7 @@ func (s *Set) Skipped(server string, err error) {
 // A server's failure is its ServerLabels.Err, an entry whose New failed
 // answering its setup error, so Labels fails only when ctx ends. Every
 // string is redacted of every entry's secrets and sanitised to one line of
-// at most 512 bytes, whatever the server answered. Labels touches no alert.
+// at most 512 bytes, whatever the server answered. Labels touches no condition.
 func (s *Set) Labels(ctx context.Context, videoPath string) ([]ServerLabels, error) {
 	out := make([]ServerLabels, len(s.ids))
 	var wg sync.WaitGroup
@@ -610,7 +610,7 @@ func (s *Set) reconcileLocked(id string, srv *server) {
 // fails or yields no usable folder, when the mapping is ambiguous or
 // uncertain, and when the roots are known and none of them matches a
 // library. Otherwise it answers the mapping the resolver made. It touches
-// no alert, since cfg may hold edited, unsaved values.
+// no condition, since cfg may hold edited, unsaved values.
 func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps, cfg Config, roots RootsFunc, dir Dir) (MappingReport, error) {
 	kind, err := kindOf(kinds, &cfg)
 	if err != nil {

@@ -314,7 +314,7 @@ func (l *loop) completed(w *walked, end time.Time, whole bool) {
 		delete(l.retry, ref)
 	}
 	// A retry root of a kind the walk finished that it neither yielded nor
-	// reported unread was retired with the pass, so its alert ends with it.
+	// reported unread was retired with the pass, so its condition ends with it.
 	for ref := range l.retry {
 		if slices.Contains(w.served, ref.Kind) && !slices.Contains(w.unfinished, ref.Kind) && !w.listed(ref) {
 			delete(l.retry, ref)

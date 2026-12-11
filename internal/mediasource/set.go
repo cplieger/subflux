@@ -661,7 +661,7 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 }
 
 // holdingSecret counts the folders holding one of the entry's Secret
-// values, which must never reach a root, an alert or a metric label.
+// values, which must never reach a root, a condition or a metric label.
 func (src *source) holdingSecret(folders []string) int {
 	secrets := src.secrets()
 	n := 0

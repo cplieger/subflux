@@ -13,8 +13,7 @@ import (
 
 // newActivate makes a parsed configuration live: the store's activation,
 // its auth record judged by guard's method guard, recorded in retired, then
-// the alerts each configuration-keyed kind retains, then the writer's
-// section.
+// the condition subjects it configures, then the writer's section.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		act := activationOf(&a)

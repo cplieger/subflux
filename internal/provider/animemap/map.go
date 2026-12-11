@@ -1,5 +1,6 @@
 // Package animemap is what the anime adapters share: animap's anime map,
-// read through mapread and refreshed on demand once per process, its alert,
+// read through mapread and refreshed on demand once per process, its failing
+// state,
 // the landing lookups over it, and the one reader of what an anime release's
 // file name claims.
 package animemap
@@ -35,7 +36,6 @@ type Map struct {
 // condition is the map's failing state as of the last attempt.
 type condition struct {
 	since  time.Time // the last good refresh, zero when none
-	cause  error
 	active bool
 }
 

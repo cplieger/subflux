@@ -20,11 +20,10 @@ import (
 var errNoVerdict = errtext.New("the scan tick reached no verdict")
 
 // reconcileSource reports the source condition after a tick from its
-// conditions: the
-// failure of the tick's verdict, else of the latest failed whole pass or
-// walk of the walk-only kinds none has completed since, else of the retry
-// set's latest root; a setting the last probed tick found unserved; and the
-// store's conflicts and preserved roots. A tick ending on a storage error or
+// conditions: the failure of the tick's verdict, else of the latest failed
+// whole pass or walk of the walk-only kinds none has completed since, else
+// of the retry set's latest root; a setting the last probed tick found
+// unserved; and the store's conflicts and preserved roots. A tick ending on a storage error or
 // a cancel keeps the last verdict's failure.
 func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 	if se, ok := errors.AsType[*mediasource.SourceError](tickErr); ok || tickErr == nil {

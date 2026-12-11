@@ -71,13 +71,28 @@ func TestUnavailableRootLogsItsCause(t *testing.T) {
 	if mediawrite.ProbeNow(t.Context(), w, a) {
 		t.Fatal("a probe of the missing root found it available")
 	}
-	var lines []string
-	for _, m := range logs.messages(slog.LevelWarn) {
-		if m == "a media root is unavailable" {
-			lines = append(lines, m)
+	logs.mu.Lock()
+	defer logs.mu.Unlock()
+	var lines []slog.Record
+	for _, r := range logs.recs {
+		if r.Level == slog.LevelWarn && r.Message == "a media root is unavailable" {
+			lines = append(lines, r)
 		}
 	}
 	if len(lines) != 1 {
-		t.Errorf("%d WARN lines for one outage, want 1 (all: %q)", len(lines), logs.messages(slog.LevelWarn))
+		t.Fatalf("%d WARN lines for one outage, want 1", len(lines))
+	}
+	var cause, root string
+	lines[0].Attrs(func(a slog.Attr) bool {
+		switch a.Key {
+		case "error":
+			cause = a.Value.String()
+		case "root":
+			root = a.Value.String()
+		}
+		return true
+	})
+	if cause == "" || root != mediawrite.RootID(a) {
+		t.Errorf("the WARN line has error %q, root %q; want a cause and the root's id %q", cause, root, mediawrite.RootID(a))
 	}
 }

@@ -8,21 +8,13 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// StoredConditions are the conditions of a source's alert the store holds
-// across a restart, of its current scope: each claimant set of two or more
-// and each root whose last observation was preserved.
+// StoredConditions are the conditions of a source the store holds across a
+// restart, of its current scope: Preserved holds each root whose last
+// observation was preserved, and Conflicts counts the claimant sets of two
+// or more roots of one kind claiming one identifying id.
 type StoredConditions struct {
-	Conflicts []Conflict
 	Preserved []PreservedRoot
-}
-
-// Conflict is one claimant set of two or more: Claimants roots of one kind
-// claiming one identifying id.
-type Conflict struct {
-	ID        uint64
-	Claimants int
-	Kind      media.Kind
-	Scheme    media.Scheme
+	Conflicts int
 }
 
 // PreservedRoot is a root whose stored state stands until a read answers
@@ -34,9 +26,8 @@ type PreservedRoot struct {
 	Scheme media.Scheme
 }
 
-// SourceConditions answers src's stored conditions, conflicts by kind,
-// scheme and id and preserved roots by native ref. It names no title: no
-// alert shows the source's text.
+// SourceConditions answers src's stored conditions, preserved roots by
+// native ref. It names no title.
 func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (StoredConditions, error) {
 	var out StoredConditions
 	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
@@ -45,11 +36,10 @@ func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (Store
 			return err
 		}
 		prefix := appendUint64(appendText(nil, string(src)), scope)
-		if err := s.t.claimants.Scan(r, bolttable.Range{Prefix: prefix}, func(k claimKey, set *claimantsRow) (bool, error) {
-			if len(set.Roots) < 2 {
-				return true, nil
+		if err := s.t.claimants.Scan(r, bolttable.Range{Prefix: prefix}, func(_ claimKey, set *claimantsRow) (bool, error) {
+			if len(set.Roots) >= 2 {
+				out.Conflicts++
 			}
-			out.Conflicts = append(out.Conflicts, Conflict{ID: k.ID, Claimants: len(set.Roots), Kind: k.Kind, Scheme: k.Scheme})
 			return true, nil
 		}); err != nil {
 			return err

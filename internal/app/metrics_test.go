@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -82,22 +81,5 @@ func TestConditionFamilyFollowsStatus(t *testing.T) {
 	st.Configure(status.SubjectProvider, []string{"b"})
 	if got := conditionLines(m); slices.ContainsFunc(got, func(l string) bool { return strings.Contains(l, `id="a"`) }) {
 		t.Errorf("a removed provider's series stayed: %q", got)
-	}
-}
-
-func TestConditionsMatchTheirCodes(t *testing.T) {
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var facts health.Facts
-	facts.SetNumber(status.FactFailedCount, 2)
-	st.Report(status.CodeStore, "", true, facts)
-	st.Report(status.CodeMediaRoot, "3f2a9c1b", true, nil)
-	conds, _ := st.Conditions()
-	for _, c := range conds {
-		if err := status.Codes.Check(c); err != nil {
-			t.Error(err)
-		}
 	}
 }

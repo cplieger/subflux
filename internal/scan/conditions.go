@@ -83,7 +83,7 @@ func preservedCondition(ref mediasource.NativeRef, cause *mediasource.SourceErro
 // per claimant set of two or more, and one per preserved root by the cause
 // stored with it.
 func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condition {
-	out := make([]condition, 0, len(sc.Conflicts)+len(sc.Preserved))
+	out := make([]condition, 0, sc.Conflicts+len(sc.Preserved))
 	for range sc.Conflicts {
 		out = append(out, condition{kind: condConflict})
 	}
