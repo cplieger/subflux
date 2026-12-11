@@ -146,8 +146,8 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 }
 
 // decodeGroup reads episode group gid's places: a group's order is the
-// season and an episode's order plus one its number, as Jellyfin reads them
-// (MediaBrowser.Providers/Plugins/Tmdb/TmdbClientManager.cs, GetEpisodeAsync).
+// season and an episode's order, counted from 0, plus one its number
+// (https://developer.themoviedb.org/reference/tv-episode-group-details).
 func decodeGroup(body []byte, gid string) ([]seriesorder.OrderEpisode, error) {
 	var w wireGroup
 	if err := json.Unmarshal(body, &w); err != nil {

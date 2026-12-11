@@ -652,3 +652,51 @@ func TestBatchPreservedRootEndsAFailureRun(t *testing.T) {
 		}
 	})
 }
+
+// Roots handed to Reread are read at the source's next change batch, one
+// pass each and no whole pass; a root whose read fails is retried, and one
+// a failed batch left unread is read once the source answers.
+func TestRereadReadsAtNextBatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 3)
+		x, y := movieRef(1), movieRef(3)
+		r.ad.took("Root")
+		r.ad.FailRoot(y, unreachable("timeout"))
+		r.scanner.Reread(src, []mediasource.NativeRef{x, y})
+		advance(daily.Change)
+		if got := r.ad.took("Root"); len(got) != 2 || got[0].root != x || got[1].root != y {
+			t.Fatalf("the batch read %+v, want X then Y", got)
+		}
+		if w := r.ad.took("Items"); len(w) != 0 {
+			t.Errorf("a reread ran %d whole passes", len(w))
+		}
+		r.ad.FailRoot(y, nil)
+		advance(time.Minute)
+		if got := r.ad.took("Root"); len(got) != 1 || got[0].root != y {
+			t.Errorf("after Y's failed read the batches read %+v, want Y retried once", got)
+		}
+		advance(daily.Change)
+		if got := r.ad.took("Root"); len(got) != 0 {
+			t.Errorf("a later batch read %+v, want nothing left to reread", got)
+		}
+
+		r.ad.FailRoot(x, unreachable("timeout"))
+		r.ad.setOnRoot(func(ref mediasource.NativeRef) {
+			if ref == x {
+				r.ad.Fail("Probe", unreachable("down"))
+			}
+		})
+		r.scanner.Reread(src, []mediasource.NativeRef{x})
+		advance(daily.Change)
+		if got := r.ad.took("Root"); len(got) != 1 || got[0].root != x {
+			t.Fatalf("the batch read %+v, want X, failed with the source down", got)
+		}
+		r.ad.setOnRoot(nil)
+		r.ad.FailRoot(x, nil)
+		r.ad.Fail("Probe", nil)
+		advance(2 * daily.Change)
+		if got := r.ad.took("Root"); len(got) != 1 || got[0].root != x {
+			t.Errorf("once the source answers the batches read %+v, want X reread once", got)
+		}
+	})
+}

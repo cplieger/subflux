@@ -60,6 +60,9 @@ type loop struct {
 	retry map[mediasource.NativeRef]retryRoot
 	// hinted are the pushed roots taken from hints and not yet read.
 	hinted []mediasource.NativeRef
+	// rereads are the roots Reread queued that no pass has ended yet: each
+	// batch reads them, less those waiting in the retry set.
+	rereads map[mediasource.NativeRef]struct{}
 
 	// A whole pass is due, never before backoffUntil, at the scheduled time
 	// (firstWhole until wholeFrom is set, then wholeFrom + the whole
@@ -112,7 +115,8 @@ type loop struct {
 func newLoop(s *Scanner, src media.SourceID, firstDelay time.Duration) *loop {
 	return &loop{
 		s: s, q: newAdmission(), hints: newHints(), src: src, firstDelay: firstDelay, retry: map[mediasource.NativeRef]retryRoot{},
-		poke: make(chan struct{}, 1), rearm: make(chan struct{}, 1), rekey: make(chan struct{}, 1), probed: make(chan struct{}, 1),
+		rereads: map[mediasource.NativeRef]struct{}{},
+		poke:    make(chan struct{}, 1), rearm: make(chan struct{}, 1), rekey: make(chan struct{}, 1), probed: make(chan struct{}, 1),
 		watchProbed: make(chan struct{}, 1),
 	}
 }
@@ -403,6 +407,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 		l.invalidate()
 		l.cursorRead, l.headless = true, false
 		clear(l.retry)
+		clear(l.rereads)
 		l.hinted = nil
 		if l.s.bumped != nil {
 			l.s.bumped(ctx, l.src)

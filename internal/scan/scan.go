@@ -181,6 +181,18 @@ func (s *Scanner) start(ctx context.Context, l *loop) {
 	})
 }
 
+// Reread queues refs of src for a one-root pass each at the source's next
+// change batch, retried as a failed read is until one ends; it queues
+// nothing for a source the Scanner does not hold.
+func (s *Scanner) Reread(src media.SourceID, refs []mediasource.NativeRef) {
+	s.mu.Lock()
+	l := s.loops[src]
+	s.mu.Unlock()
+	if l != nil && len(refs) > 0 {
+		l.hints.reread(refs)
+	}
+}
+
 func (s *Scanner) current() (sources, mediasource.Schedule) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

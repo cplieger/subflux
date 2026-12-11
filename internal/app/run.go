@@ -34,6 +34,7 @@ import (
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // Paths are the files the process reads and writes.
@@ -87,12 +88,13 @@ type Config struct {
 	// settings commit after boot, and that apply waits for it to return
 	// (tests).
 	SourcesApply func(context.Context)
+	// Orders, when set, replaces the order catalogues of a metadata
+	// section (tests).
+	Orders func(tmdbcatalogue.Config) []mediasource.OrderCatalogue
 	// OpsAddr is the ops listener's address (OpsAddr reads it from
 	// OPS_LISTEN_ADDR); blank opens no ops listener.
 	OpsAddr string
 	Paths   Paths
-	// Orders, when set, replaces the order catalogues (tests).
-	Orders []mediasource.OrderCatalogue
 }
 
 // The HTTP server's bounds; a streaming route clears its own write deadline
@@ -236,7 +238,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return a.Backup
 	}})
 	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store, Logger: slog.Default()})
-	orders := cfg.Orders
+	orders := orderCatalogues(cfg.Orders)
 	if orders == nil {
 		orders = catalogues(deps, store)
 	}

@@ -29,6 +29,7 @@ import (
 	"github.com/cplieger/subflux/internal/skyhook"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // sourceKinds are the media source adapters the binary registers.
@@ -41,10 +42,10 @@ func registries(t *providers.Table, storePath string) settings.Registries {
 	return settings.Registries{StoreDir: filepath.Dir(storePath), Sources: sourceKinds, Providers: t.Entries}
 }
 
-// skyhookTimeout bounds a request on SkyHook's client; it sits above the
-// longest per-request budget, Root's 60 s, so that budget's own error is the
-// one a slow SkyHook reports.
-const skyhookTimeout = 90 * time.Second
+// catalogueTimeout bounds a request on a catalogue's client; it sits above
+// the longest per-request budget, Root's 60 s, so that budget's own error is
+// the one a slow catalogue reports.
+const catalogueTimeout = 90 * time.Second
 
 // sourceDeps are the proxy and logger every source shares, and the store's
 // directory at storePath, which no source folder may hold.
@@ -207,11 +208,13 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 	}
 }
 
-// scopes is the store half of a source's scope: the fingerprint key and
-// the reconcile of an entry's fingerprints.
+// scopes is the store half of a source's scope: the fingerprint key, the
+// reconcile of an entry's fingerprints, and the roots of the current scope
+// a catalogue change reads otherwise.
 type scopes interface {
 	FingerprintKey(context.Context) ([]byte, error)
 	ReconcileScope(context.Context, media.SourceID, mediasource.Fingerprints) (statedb.ScopeChange, error)
+	RereadRoots(context.Context, media.SourceID, media.Scheme) ([]mediasource.NativeRef, error)
 }
 
 var _ scopes = (*statedb.Store)(nil)
@@ -222,26 +225,33 @@ type forgetter interface{ Forget(media.SourceID) }
 
 var _ forgetter = (*seriesorder.Service)(nil)
 
+// orderCatalogues answers the Set's order catalogues for a metadata
+// section.
+type orderCatalogues func(tmdbcatalogue.Config) []mediasource.OrderCatalogue
+
 // mediaSources builds and rebuilds the Set it publishes to live, and runs
-// the Scanner over it.
+// the Scanner over it; orders are the catalogues the live Set joins with.
 type mediaSources struct {
-	orders []mediasource.OrderCatalogue
-	scopes scopes
-	scan   *scan.Scanner
-	log    *slog.Logger
-	live   *liveSources
-	deps   mediasource.Deps
-	kinds  []mediasource.AdapterKind
-	key    []byte
+	catalogues orderCatalogues
+	orders     []mediasource.OrderCatalogue
+	scopes     scopes
+	scan       *scan.Scanner
+	log        *slog.Logger
+	live       *liveSources
+	deps       mediasource.Deps
+	kinds      []mediasource.AdapterKind
+	key        []byte
 }
 
-// newMediaSources builds the Set over a's sources, reconciles every
-// source's scope in sc, publishes the Set to live and builds the Scanner
-// over it with a's schedule; d's Schedule and Bumped are set here.
+// newMediaSources builds the Set over a's sources and the catalogues of a's
+// metadata section, reconciles every source's scope in sc, publishes the Set
+// to live and builds the Scanner over it with a's schedule; d's Schedule and
+// Bumped are set here.
 // The Scanner is not running. Reconciling at boot sees an edit made while
 // subflux was stopped, or saved before a crash cut its reload short, and
 // such a source walks at its first good probe.
-func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, orders []mediasource.OrderCatalogue, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
+func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, cats orderCatalogues, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
+	orders := cats(a.Metadata)
 	set, err := mediasource.NewSet(kinds, a.Sources, deps, orders)
 	if err != nil {
 		return nil, err
@@ -255,7 +265,7 @@ func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasourc
 		set.Close()
 		return nil, err
 	}
-	m := &mediaSources{orders: orders, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
+	m := &mediaSources{catalogues: cats, orders: orders, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
 	d.Schedule, d.Bumped = a.Scan, m.confirmBumped
 	var due []media.SourceID
 	for i := range a.Sources {
@@ -298,22 +308,28 @@ func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Conf
 	return change == statedb.ScopeBumped, err
 }
 
-// reloadSources publishes a Set rebuilt from cur's sources when they differ
-// from old's or retired names one, else re-probes the live Set. retired are
-// sources an activation removed since old, whose rows are gone, so one cur
-// holds again restarts. Loops and sinks of removed, edited and bumped
-// sources stop before the Set goes live; each edited scope is reconciled
-// first, inheritance follows CompareEntry, and a display-only edit walks
-// again for its links. A NewSet refusal keeps the old Set and logs ERROR.
-// It reports whether cur is in force, false after a refusal or ctx's end.
+// reloadSources publishes a Set rebuilt from cur's sources and catalogues
+// when either differs from old's or retired names a source, which restarts,
+// its rows gone; else it re-probes the live Set. Loops and sinks of removed,
+// edited and bumped sources stop before the Set goes live; each edited scope
+// is reconciled first, inheritance follows CompareEntry, and a display-only
+// edit walks again. A metadata edit has each source reread the roots TMDB's
+// catalogue reads otherwise. A NewSet refusal keeps the old Set and logs
+// ERROR. It reports whether cur is in force, false after a refusal or ctx's end.
 func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active, retired []media.SourceID) bool {
 	before := slices.DeleteFunc(slices.Clone(old.Sources), func(c mediasource.Config) bool { return slices.Contains(retired, c.ID) })
-	if len(before) == len(old.Sources) && reflect.DeepEqual(old.Sources, cur.Sources) {
+	recatalogued := old.Metadata != cur.Metadata
+	if len(before) == len(old.Sources) && reflect.DeepEqual(old.Sources, cur.Sources) && !recatalogued {
 		m.live.load().Renew()
 		return true
 	}
+	kept := m.orders
+	if recatalogued {
+		m.orders = m.catalogues(cur.Metadata)
+	}
 	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, m.orders)
 	if err != nil {
+		m.orders = kept
 		m.log.Error("the rebuilt media source set was refused; the previous one stays live", "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return false
 	}
@@ -335,12 +351,33 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 		return bumped
 	})
 	if m.live.load() != set {
+		m.orders = kept
 		set.Close()
 		return false
 	}
 	prev.Close()
 	m.scan.Rewalk(e.cosmetic)
+	if recatalogued {
+		m.reread(ctx, cur.Sources, media.TMDB)
+	}
 	return true
+}
+
+// reread queues for each of cfgs' next change batch the roots a change to
+// scheme's catalogue reads otherwise; a source whose roots the store cannot
+// list reads them at its next whole pass.
+func (m *mediaSources) reread(ctx context.Context, cfgs []mediasource.Config, scheme media.Scheme) {
+	for i := range cfgs {
+		id := cfgs[i].ID
+		refs, err := m.scopes.RereadRoots(ctx, id, scheme)
+		if err != nil {
+			if ctx.Err() == nil {
+				m.log.Warn("could not list the series a catalogue change reads again; the source's next full scan reads them", "source", id, "err", errtext.Line(err), "error_type", errtext.Type(err))
+			}
+			continue
+		}
+		m.scan.Reread(id, refs)
+	}
 }
 
 // The reconcile retry: a store that cannot write holds the reload, the
@@ -502,10 +539,18 @@ type sourcesLoop struct {
 	prev        settings.Active
 }
 
-// catalogues are the Set's order catalogues: TVDB's over SkyHook, store
-// serving the evidence and the policy in force.
-func catalogues(deps mediasource.Deps, store *statedb.Store) []mediasource.OrderCatalogue {
-	return []mediasource.OrderCatalogue{seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: skyhookTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)}
+// catalogues answers the Set's order catalogues: TVDB's over SkyHook, built
+// once, and TMDB's with the metadata section's token, none without one;
+// store serves the evidence and the policy in force.
+func catalogues(deps mediasource.Deps, store *statedb.Store) orderCatalogues {
+	tvdb := seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)
+	return func(md tmdbcatalogue.Config) []mediasource.OrderCatalogue {
+		if md.Token() == "" {
+			return []mediasource.OrderCatalogue{tvdb}
+		}
+		tmdb := tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, md.Token(), deps.Logger)
+		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb, store, deps.Logger)}
+	}
 }
 
 // sourcesWiring is what the sources loop builds over and feeds. built, when
@@ -520,8 +565,8 @@ type sourcesWiring struct {
 	built       func(*scan.Scanner)
 	beforeApply func(context.Context)
 	retired     *retirements
+	orders      orderCatalogues
 	deps        mediasource.Deps
-	orders      []mediasource.OrderCatalogue
 }
 
 // newSourcesLoop wires the loop's builds: the Set over w's deps and orders

@@ -19,12 +19,14 @@ var errConnectTimeout = errtext.New("the source's push stream did not open in ti
 
 // hints is a source's queue of pushed changes: its stream pushes, its loop
 // takes. reconcile asks one reconciliation of the source; instance is the
-// probed Instance the queued roots were pushed by.
+// probed Instance the queued roots were pushed by. rereads are the roots
+// Reread queued, which no instance pushed.
 type hints struct {
 	queued    map[mediasource.NativeRef]struct{}
 	wake      chan struct{}
 	instance  string
 	roots     []mediasource.NativeRef
+	rereads   []mediasource.NativeRef
 	mu        sync.Mutex
 	reconcile bool
 }
@@ -84,6 +86,23 @@ func (q *hints) bind(instance string) {
 	}
 }
 
+// reread queues refs for the loop's next batch.
+func (q *hints) reread(refs []mediasource.NativeRef) {
+	q.mu.Lock()
+	q.rereads = append(q.rereads, refs...)
+	q.mu.Unlock()
+	signal(q.wake)
+}
+
+// takeRereads empties the queued rereads.
+func (q *hints) takeRereads() []mediasource.NativeRef {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	refs := q.rereads
+	q.rereads = nil
+	return refs
+}
+
 // take empties the queue, answering its roots, the instance that pushed
 // them and whether a reconciliation was asked.
 func (q *hints) take() (roots []mediasource.NativeRef, instance string, reconcile bool) {
@@ -98,8 +117,12 @@ func (q *hints) take() (roots []mediasource.NativeRef, instance string, reconcil
 // takeHints moves the pushed roots to the loop's hinted list, dropping them
 // when pushed by another instance than the store last judged the scope by;
 // a reconciliation makes a tick due at once, its poll covering the
-// cursor-covered kinds, and marks a gap for the walk-only kinds.
+// cursor-covered kinds, and marks a gap for the walk-only kinds. Rereads
+// join the loop's own set.
 func (l *loop) takeHints(now time.Time) {
+	for _, ref := range l.hints.takeRereads() {
+		l.rereads[ref] = struct{}{}
+	}
 	roots, instance, reconcile := l.hints.take()
 	for _, ref := range roots {
 		if instance == l.confirmedInstance {
@@ -109,6 +132,11 @@ func (l *loop) takeHints(now time.Time) {
 	if reconcile {
 		l.lastTick, l.gapAt = time.Time{}, now
 	}
+}
+
+// dueRereads lists the rereads not waiting in the retry set, in ref order.
+func (l *loop) dueRereads(now time.Time) []mediasource.NativeRef {
+	return slices.DeleteFunc(sortedRefs(l.rereads), func(ref mediasource.NativeRef) bool { return l.waiting(ref, now) })
 }
 
 // lostHints marks a gap when lost names a hinted root left unread of a kind

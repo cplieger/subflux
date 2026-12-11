@@ -112,7 +112,7 @@ func coreFixtures(t *testing.T) []fixture {
 		fix(t, "cursors", func(c *coreTables) *bolttable.Table[media.SourceID, cursorRow] { return c.cursors }, sourceKeys, cursorCodec,
 			src, cursorRow{Cursor: []byte{1, 2, 3}, Instance: "instance-1", Kinds: []media.Kind{media.Episode, media.Movie}}),
 		fix(t, "roots", func(c *coreTables) *bolttable.Table[rootRef, rootRow] { return c.roots }, rootRefKeys, rootCodec,
-			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{ID: "dvd", Label: "DVD", Catalogue: "dvd"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361, TMDB: 39340}, Year: 2011, Scheme: uint8(media.TVDB), Preserved: uint8(mediasource.Unauthorized)}),
+			item.rootRef, rootRow{Scope: 2, Language: rowTag{t: en}, Order: orderRow{ID: "dvd", Label: "DVD", Catalogue: "dvd"}, Title: "Show", Link: "https://sonarr.example/series/show", AltTitles: []string{"Shō"}, External: externalRow{TVDB: 121361, TMDB: 39340}, Year: 2011, Scheme: uint8(media.TVDB), Preserved: uint8(mediasource.Unauthorized), PreservedBy: uint8(media.TMDB)}),
 		fix(t, "sightings", func(c *coreTables) *bolttable.Table[itemRef, sightingRow] { return c.sightings }, itemRefKeys, sightingCodec,
 			item, sightingRow{
 				Scope: 2, Key: &rowKey{k: ep}, Blocked: &rowKey{k: ep}, OriginalLang: rowTag{t: en}, VideoPath: "/tv/Show/S01E02.mkv", ReleaseName: "Show.S01E02.1080p.WEB-DL", Title: "Two",
