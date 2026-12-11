@@ -130,6 +130,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an ssrf scheme refusal":     {ssrfRefusal(t, "MARKER://h.example/", false), "the address is refused (a disallowed scheme)"},
 		"an ssrf failed lookup":      {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindDNSFailed, "MARKER", &net.DNSError{Name: "MARKER.example", Err: "MARKER", IsTimeout: true, UnwrapErr: context.DeadlineExceeded})), "the host name did not resolve"},
 		"an ssrf proxy failure":      {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyAuthRequired}), "the proxy asked for credentials or refused them"},
+		"an ssrf proxy outage":       {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyUnavailable}), "the proxy could not reach the site right now"},
 		"a proxy refusing the dial":  {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}), "the proxy did not take the connection"},
 		"a proxy name not resolving": {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}), "the proxy's host name did not resolve"},
 		"a proxy's TLS failing":      {proxyConnect(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "the TLS handshake with the proxy failed"},

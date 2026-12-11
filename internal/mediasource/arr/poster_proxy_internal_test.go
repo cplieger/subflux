@@ -173,3 +173,9 @@ func errText(err error) string {
 	}
 	return err.Error()
 }
+
+func TestPosterPublicLegChecksTheAddressBeforeASOCKSProxy(t *testing.T) {
+	proxytest.WantAddressCheckedBeforeSOCKS(t, func(proxy func(*http.Request) (*url.URL, error)) http.RoundTripper {
+		return NewPoster(nil, proxy).public.Transport
+	})
+}
