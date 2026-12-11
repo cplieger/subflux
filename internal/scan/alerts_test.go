@@ -395,7 +395,7 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 		}
 		advance(daily.Change)
 		a, ok := r.alert(sourceAlert)
-		if want := "src cannot be reached; failing request: Items: HTTP 500"; !ok || a.Text != want {
+		if want := "src cannot be reached: HTTP 500"; !ok || a.Text != want {
 			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
 		}
 		r.stop()
