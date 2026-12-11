@@ -84,8 +84,11 @@ func TestRestartRaisesStoredConditionsBeforeAnyRead(t *testing.T) {
 			j := &failJoin{fail: map[mediasource.NativeID]bool{}}
 			r := newRig(t, showCaps, daily, joinedBy(j))
 			preserving(t, r, j)
+			want := condView{Cause: status.CausePreserved, Catalogue: status.CatalogueTVDB}
+			if a, ok := r.alert(sourceAlert); !ok || a != want {
+				t.Errorf("live the alert is %+v, %v; want %+v", a, ok, want)
+			}
 			restartUnprobed(t, r)
-			want := condView{Cause: status.CausePreserved}
 			if a, ok := r.alert(sourceAlert); !ok || a != want {
 				t.Errorf("before any read the alert is %+v, %v; want %+v", a, ok, want)
 			}

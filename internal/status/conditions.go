@@ -57,6 +57,7 @@ const (
 	FactRefreshedAt      = "refreshed_at"
 	FactCause            = "cause"
 	FactOtherCount       = "other_count"
+	FactCatalogue        = "catalogue"
 	FactOwner            = "owner"
 	FactOwnerCount       = "owner_count"
 	FactState            = "state"
@@ -76,6 +77,9 @@ const (
 	CauseCatalogue   = "catalogue_refused"
 	CauseConflict    = "id_conflict"
 	CausePreserved   = "root_preserved"
+
+	CatalogueTVDB = "tvdb"
+	CatalogueTMDB = "tmdb"
 
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
@@ -157,6 +161,10 @@ var Codes = health.Codes{
 				Meaning: "The first of the source's conditions: its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
 			},
 			{Name: FactOtherCount, Kind: health.FactNumber, Meaning: "The source's further conditions beyond cause."},
+			{
+				Name: FactCatalogue, Kind: health.FactText, Values: []string{CatalogueTVDB, CatalogueTMDB}, Optional: true,
+				Meaning: "The catalogue of the root cause names, when cause is catalogue_refused or root_preserved: the one whose token was refused or that cannot place the order.",
+			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
 	},
