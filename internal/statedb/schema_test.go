@@ -22,7 +22,7 @@ var silentTables = []string{
 	"activation", "passes", "cursors", "stamps", "overlaps", "baselines",
 	"ordinals", "intents", "work", "jobs", "credentials", "no_results", "root_evidence", "counts", "scopes", "holds", "claimants",
 	"session_activity", "passkey_use", "key_use", "tokens", "failures", "secrets", "auth_method_state",
-	"security_log", "log_classes",
+	"security_log", "log_classes", "session_policy",
 }
 
 // allFixtures is every core fixture, then every auth fixture.

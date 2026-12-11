@@ -136,7 +136,10 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", rig.URL)
 	withA := recordOf(t, validLanguages+"auth:\n"+oidcA)
 	s := bootSite(t, validLanguages+"auth:\n"+oidcA, linkedSeed(t, &withA, false))
-	r := httptest.NewRequest(http.MethodGet, "https://nas.example/api/auth/oidc/start/signin", nil)
+	r := httptest.NewRequest(http.MethodPost, "https://nas.example/api/auth/oidc/start/signin", strings.NewReader("{}"))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "https://nas.example")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	r.RemoteAddr = net.JoinHostPort(publicPeer, "40000")
 	s.mux.ServeHTTP(httptest.NewRecorder(), r)
 	if got := rig.Proxied(); !slices.Contains(got, "idp.example:443") {

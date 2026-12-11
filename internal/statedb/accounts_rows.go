@@ -262,6 +262,16 @@ func (r *ssoModeRow) check() error {
 	return enumIn("sso mode", r.Mode, uint8(account.SSOAlongside), uint8(account.SSOOnly))
 }
 
+// 0x32 session_policy: the stored account.SessionPolicy; its row existing
+// is the policy having been set. The timeouts are nanoseconds.
+type sessionPolicyRow struct {
+	Idle                int64 `json:"idle"`
+	Absolute            int64 `json:"absolute"`
+	RequireSecondFactor bool  `json:"require_second_factor"`
+}
+
+func (*sessionPolicyRow) check() error { return nil }
+
 // 0x2B auth_method_state: AuthMethodState.
 type methodStateRow struct {
 	OIDCIssuer    string       `json:"oidc_issuer"`
