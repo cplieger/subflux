@@ -7,18 +7,23 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
+	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // clearProxyEnv unsets every proxy key for the test, so the ambient
 // environment cannot decide what Run reads.
 func clearProxyEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"} {
+	for _, k := range proxyKeys {
 		t.Setenv(k, "")
 	}
 }
@@ -109,5 +114,42 @@ func TestRunSendsSourceRequestsThroughTheConfiguredProxy(t *testing.T) {
 	boot(t, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'https://"+rig.Target+"', api_key: tv-key}\n", nil)
 	if !eventually(func() bool { return slices.Contains(rig.Proxied(), rig.Target) }) || rig.Direct() != 0 {
 		t.Errorf("proxy asked for %q and the target dialed %d times, want the Sonarr probe through the proxy only", rig.Proxied(), rig.Direct())
+	}
+}
+
+func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
+	clearProxyEnv(t)
+	rig := proxytest.New(t, nil)
+	t.Setenv("HTTPS_PROXY", rig.URL)
+	withA := recordOf(t, validLanguages+"auth:\n"+oidcA)
+	s := bootSite(t, validLanguages+"auth:\n"+oidcA, linkedSeed(t, &withA, false))
+	r := httptest.NewRequest(http.MethodGet, "https://nas.example/api/auth/oidc/start/signin", nil)
+	r.RemoteAddr = net.JoinHostPort(publicPeer, "40000")
+	s.mux.ServeHTTP(httptest.NewRecorder(), r)
+	if got := rig.Proxied(); !slices.Contains(got, "idp.example:443") {
+		t.Errorf("proxy asked for %q, want OIDC discovery of idp.example:443 through it", got)
+	}
+}
+
+func TestCataloguesSendSkyHookThroughTheDepsProxy(t *testing.T) {
+	rig := proxytest.New(t, nil)
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	store, err := statedb.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	orders := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	_, _, _ = orders[0].Join(ctx, mediasource.JoinQuery{
+		Episodes: []mediasource.Listed{{Season: 1, Episode: 1}},
+		Source:   "sonarr",
+		Root:     mediasource.NativeRef{ID: "78874", Kind: media.Episode},
+		Order:    mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
+		ID:       78874,
+	})
+	if got := rig.Proxied(); !slices.Contains(got, "skyhook.sonarr.tv:443") {
+		t.Errorf("proxy asked for %q, want SkyHook through it", got)
 	}
 }
