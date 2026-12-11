@@ -839,7 +839,7 @@ property of their respective owners.
 
 ### Code included
 
-`internal/release/patterns_gen.go` carries the patterns `cmd/release-patterns` imports from these projects, as published, and `internal/release/overrides.go` a hand port of the release-group patterns, whose backreference the executor does not run. `internal/release/patterns.manifest.json` lists every imported entry; `internal/release/testdata/upstream.json` holds each pattern as published.
+`internal/release/patterns_gen.go` carries the patterns `cmd/release-patterns` imports from these projects, as published, and `internal/release/overrides.go` a hand port of the release-group patterns, whose backreference the executor does not run. `internal/release/patterns.manifest.json` lists every imported entry; `internal/release/testdata/upstream.json` holds each pattern as published. subflux's episode release-name grammar is ported from Sonarr's parser and its movie grammar from Radarr's: the comment above each generated row names its upstream file, and a streaming format's row its TRaSH-Guides path and `trash_id`.
 
 - From Sonarr and Radarr: the source, remux and raw-HD regexes of `src/NzbDrone.Core/Parser/QualityParser.cs`, the release-group regexes of `Parser/ReleaseGroupParser.cs`, the website and torrent clean-up regexes of `Parser/ParserCommon.cs`, the extension regex and lists of `MediaFiles/FileExtensions.cs` and `MediaFiles/MediaFileExtensions.cs`, the `QualitySource` enum, and Radarr's `EditionRegex` from `Parser/Parser.cs`.
 - From TRaSH-Guides: the specifications of 72 streaming-service custom formats under `docs/json/sonarr/cf/` and `docs/json/radarr/cf/`.

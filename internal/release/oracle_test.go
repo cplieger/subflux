@@ -35,12 +35,14 @@ func readJSON(t testing.TB, name string, v any) {
 	}
 }
 
-func specKey(f *formatEntry, i int) string { return f.id + " " + f.arr + " " + strconv.Itoa(i) }
+func specKey(f *formatEntry, i int) string {
+	return f.id + " " + kindSuffix[f.kind] + " " + strconv.Itoa(i)
+}
 
 func TestGeneratedTableMatchesManifest(t *testing.T) {
 	var m struct {
 		Symbols []struct {
-			ID, Override string
+			ID, Override, Upstream, Kind string
 		}
 		CustomFormats []struct {
 			ID    string
@@ -67,15 +69,22 @@ func TestGeneratedTableMatchesManifest(t *testing.T) {
 		t.Errorf("symbol table %v, manifest %v (id: overridden)", got, want)
 	}
 
+	// A format file's kind is that of its upstream's source enum.
+	kindOf := map[string]string{}
+	for _, s := range m.Symbols {
+		if s.Kind == "enum" {
+			kindOf[s.Upstream] = strings.TrimPrefix(s.ID, "source-enum/")
+		}
+	}
 	wantFormats := map[string]bool{}
 	for _, f := range m.CustomFormats {
-		for arr := range f.Files {
-			wantFormats[f.ID+" "+arr] = true
+		for upstream := range f.Files {
+			wantFormats[f.ID+" "+kindOf[upstream]] = true
 		}
 	}
 	gotFormats := map[string]bool{}
 	for i := range formatTable {
-		gotFormats[formatTable[i].id+" "+formatTable[i].arr] = true
+		gotFormats[formatTable[i].id+" "+kindSuffix[formatTable[i].kind]] = true
 	}
 	if !maps.Equal(gotFormats, wantFormats) {
 		t.Errorf("format table %v, manifest %v", gotFormats, wantFormats)

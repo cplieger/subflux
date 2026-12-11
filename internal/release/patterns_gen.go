@@ -7,7 +7,10 @@
 
 package release
 
-import "github.com/cplieger/subflux/internal/release/netregex"
+import (
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/release/netregex"
+)
 
 var symbolTable = []symbolEntry{
 	// source/episode: Sonarr/Sonarr src/NzbDrone.Core/Parser/QualityParser.cs SourceRegex, as published
@@ -42,9 +45,9 @@ var symbolTable = []symbolEntry{
 		pattern: `\b(?<rawhd>RawHD|Raw[-_. ]HD)\b`,
 		options: netregex.Options{IgnoreCase: true, IgnorePatternWhitespace: false},
 	},
-	// group/release/episode: Sonarr/Sonarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs ReleaseGroupRegex, override overrideReleaseGroupSonarr
+	// group/release/episode: Sonarr/Sonarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs ReleaseGroupRegex, override overrideReleaseGroupEpisode
 	{id: "group/release/episode",
-		override: &overrideReleaseGroupSonarr,
+		override: &overrideReleaseGroupEpisode,
 	},
 	// group/invalid/episode: Sonarr/Sonarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs InvalidReleaseGroupRegex, as published
 	{id: "group/invalid/episode",
@@ -132,9 +135,9 @@ var symbolTable = []symbolEntry{
 		pattern: `\b(?<rawhd>RawHD|Raw[-_. ]HD)\b`,
 		options: netregex.Options{IgnoreCase: true, IgnorePatternWhitespace: false},
 	},
-	// group/release/movie: Radarr/Radarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs ReleaseGroupRegex, override overrideReleaseGroupRadarr
+	// group/release/movie: Radarr/Radarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs ReleaseGroupRegex, override overrideReleaseGroupMovie
 	{id: "group/release/movie",
-		override: &overrideReleaseGroupRadarr,
+		override: &overrideReleaseGroupMovie,
 	},
 	// group/invalid/movie: Radarr/Radarr src/NzbDrone.Core/Parser/ReleaseGroupParser.cs InvalidReleaseGroupRegex, as published
 	{id: "group/invalid/movie",
@@ -199,7 +202,7 @@ var symbolTable = []symbolEntry{
 
 var formatTable = []formatEntry{
 	// streaming/4od: TRaSH-Guides/Guides docs/json/sonarr/cf/4od.json, trash_id bbcaf03147de0f73be2be4a9078dfa03
-	{id: "streaming/4od", label: "4OD", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/4od", label: "4OD", kind: media.Episode, specs: []specEntry{
 		// 4OD: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(4OD)\b`,
@@ -214,7 +217,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/all4: TRaSH-Guides/Guides docs/json/sonarr/cf/all4.json, trash_id fcc09418f67ccaddcf3b641a22c5cfd7
-	{id: "streaming/all4", label: "ALL4", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/all4", label: "ALL4", kind: media.Episode, specs: []specEntry{
 		// ALL4: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ALL4)\b`,
@@ -229,7 +232,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/amzn: TRaSH-Guides/Guides docs/json/radarr/cf/amzn.json, trash_id b3b3a6ac74ecbd56bcdbefa4799fb9df
-	{id: "streaming/amzn", label: "AMZN", arr: "radarr", specs: []specEntry{
+	{id: "streaming/amzn", label: "AMZN", kind: media.Movie, specs: []specEntry{
 		// Amazon: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(amzn|amazon(hd)?)\b`,
@@ -244,7 +247,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/amzn: TRaSH-Guides/Guides docs/json/sonarr/cf/amzn.json, trash_id d660701077794679fd59e8bdf4ce3a29
-	{id: "streaming/amzn", label: "AMZN", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/amzn", label: "AMZN", kind: media.Episode, specs: []specEntry{
 		// Amazon: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(amzn|amazon(hd)?)\b`,
@@ -259,7 +262,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/atv: TRaSH-Guides/Guides docs/json/radarr/cf/atv.json, trash_id df13ed57843877b21ad969184ab6888f
-	{id: "streaming/atv", label: "ATV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/atv", label: "ATV", kind: media.Movie, specs: []specEntry{
 		// Apple TV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ATV)\b`,
@@ -274,7 +277,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/atv: TRaSH-Guides/Guides docs/json/sonarr/cf/atv.json, trash_id d9e511921c8cedc7282e291b0209cdc5
-	{id: "streaming/atv", label: "ATV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/atv", label: "ATV", kind: media.Episode, specs: []specEntry{
 		// Apple TV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ATV)\b`,
@@ -289,7 +292,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/atvp: TRaSH-Guides/Guides docs/json/radarr/cf/atvp.json, trash_id 40e9380490e748672c2522eaaeb692f7
-	{id: "streaming/atvp", label: "ATVP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/atvp", label: "ATVP", kind: media.Movie, specs: []specEntry{
 		// Apple TV+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(atvp|aptv|Apple TV\+)\b`,
@@ -304,7 +307,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/atvp: TRaSH-Guides/Guides docs/json/sonarr/cf/atvp.json, trash_id f67c9ca88f463a48346062e8ad07713f
-	{id: "streaming/atvp", label: "ATVP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/atvp", label: "ATVP", kind: media.Episode, specs: []specEntry{
 		// Apple TV+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(atvp|aptv|Apple TV\+)\b`,
@@ -319,7 +322,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/aubc: TRaSH-Guides/Guides docs/json/radarr/cf/aubc.json, trash_id 3bf143ecd06f66ed88da4c704350af1d
-	{id: "streaming/aubc", label: "AUBC", arr: "radarr", specs: []specEntry{
+	{id: "streaming/aubc", label: "AUBC", kind: media.Movie, specs: []specEntry{
 		// AUBC: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(AUBC)\b`,
@@ -334,7 +337,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/aubc: TRaSH-Guides/Guides docs/json/sonarr/cf/aubc.json, trash_id e6e299075e22ac8f541f722254c8350a
-	{id: "streaming/aubc", label: "AUBC", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/aubc", label: "AUBC", kind: media.Episode, specs: []specEntry{
 		// AUBC: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(AUBC)\b`,
@@ -349,7 +352,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/bcore: TRaSH-Guides/Guides docs/json/radarr/cf/bcore.json, trash_id cc5e51a9e85a6296ceefe097a77f12f4
-	{id: "streaming/bcore", label: "BCORE", arr: "radarr", specs: []specEntry{
+	{id: "streaming/bcore", label: "BCORE", kind: media.Movie, specs: []specEntry{
 		// Bravia Core: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(BCORE)\b|\b(\d{3,4}(p|i))\b.*\b(CORE)\b`,
@@ -364,7 +367,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cbc: TRaSH-Guides/Guides docs/json/radarr/cf/cbc.json, trash_id d9058beaae2e147183870304dd526761
-	{id: "streaming/cbc", label: "CBC", arr: "radarr", specs: []specEntry{
+	{id: "streaming/cbc", label: "CBC", kind: media.Movie, specs: []specEntry{
 		// CBC: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CBC)\b`,
@@ -379,7 +382,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cbc: TRaSH-Guides/Guides docs/json/sonarr/cf/cbc.json, trash_id defb0b4c8b3f6a15927c0f14c6e69c94
-	{id: "streaming/cbc", label: "CBC", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/cbc", label: "CBC", kind: media.Episode, specs: []specEntry{
 		// CBC: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CBC)\b`,
@@ -394,7 +397,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cc: TRaSH-Guides/Guides docs/json/sonarr/cf/cc.json, trash_id 77a7b25585c18af08f60b1547bb9b4fb
-	{id: "streaming/cc", label: "CC", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/cc", label: "CC", kind: media.Episode, specs: []specEntry{
 		// Comedy Central: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(CC)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -413,7 +416,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cnlp: TRaSH-Guides/Guides docs/json/radarr/cf/cnlp.json, trash_id 1f9dfb4b8d9cae1f6dc0099547d53513
-	{id: "streaming/cnlp", label: "CNLP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/cnlp", label: "CNLP", kind: media.Movie, specs: []specEntry{
 		// CNLP: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CNLP)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -428,7 +431,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cnlp: TRaSH-Guides/Guides docs/json/sonarr/cf/cnlp.json, trash_id 543b0fb529e6b102837b8a9facdd82fb
-	{id: "streaming/cnlp", label: "CNLP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/cnlp", label: "CNLP", kind: media.Episode, specs: []specEntry{
 		// CNLP: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CNLP)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -443,7 +446,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cpng: TRaSH-Guides/Guides docs/json/radarr/cf/cpng.json, trash_id 017fadff92b872622448dae34a4de0c0
-	{id: "streaming/cpng", label: "CPNG", arr: "radarr", specs: []specEntry{
+	{id: "streaming/cpng", label: "CPNG", kind: media.Movie, specs: []specEntry{
 		// CPNG: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CPNG)\b`,
@@ -458,7 +461,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cpng: TRaSH-Guides/Guides docs/json/sonarr/cf/cpng.json, trash_id d17ea3d84c15299474b76fe85aa02a26
-	{id: "streaming/cpng", label: "CPNG", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/cpng", label: "CPNG", kind: media.Episode, specs: []specEntry{
 		// CPNG: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CPNG)\b`,
@@ -473,7 +476,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/crav: TRaSH-Guides/Guides docs/json/radarr/cf/crav.json, trash_id f6ff65b3f4b464a79dcc75950fe20382
-	{id: "streaming/crav", label: "CRAV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/crav", label: "CRAV", kind: media.Movie, specs: []specEntry{
 		// Crave: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(crav(e)?)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -492,7 +495,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/crav: TRaSH-Guides/Guides docs/json/sonarr/cf/crav.json, trash_id 4e9a630db98d5391aec1368a0256e2fe
-	{id: "streaming/crav", label: "CRAV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/crav", label: "CRAV", kind: media.Episode, specs: []specEntry{
 		// Crave: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(crav(e)?)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -511,7 +514,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/crit: TRaSH-Guides/Guides docs/json/radarr/cf/crit.json, trash_id 16622a6911d1ab5d5b8b713d5b0036d4
-	{id: "streaming/crit", label: "CRiT", arr: "radarr", specs: []specEntry{
+	{id: "streaming/crit", label: "CRiT", kind: media.Movie, specs: []specEntry{
 		// CRiT: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(CRiT)\b`,
@@ -530,7 +533,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/dcu: TRaSH-Guides/Guides docs/json/sonarr/cf/dcu.json, trash_id 36b72f59f4ea20aad9316f475f2d9fbb
-	{id: "streaming/dcu", label: "DCU", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/dcu", label: "DCU", kind: media.Episode, specs: []specEntry{
 		// DC Universe: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(dcu|DC Universe)\b`,
@@ -545,7 +548,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/dmm-tv: TRaSH-Guides/Guides docs/json/sonarr/cf/dmm-tv.json, trash_id 940e98773ac068f2088688f95a88ea66
-	{id: "streaming/dmm-tv", label: "DMM-TV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/dmm-tv", label: "DMM-TV", kind: media.Episode, specs: []specEntry{
 		// DMM-TV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(DMM-TV)\b`,
@@ -560,7 +563,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/dscp: TRaSH-Guides/Guides docs/json/sonarr/cf/dscp.json, trash_id dc5f2bb0e0262155b5fedd0f6c5d2b55
-	{id: "streaming/dscp", label: "DSCP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/dscp", label: "DSCP", kind: media.Episode, specs: []specEntry{
 		// Discovery+: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b((dscp|dcp|disc)\b|dscv\+?)[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -579,7 +582,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/dsnp: TRaSH-Guides/Guides docs/json/radarr/cf/dsnp.json, trash_id 84272245b2988854bfb76a16e60baea5
-	{id: "streaming/dsnp", label: "DSNP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/dsnp", label: "DSNP", kind: media.Movie, specs: []specEntry{
 		// Disney+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(dsnp|dsny|disney|Disney\+)\b`,
@@ -594,7 +597,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/dsnp: TRaSH-Guides/Guides docs/json/sonarr/cf/dsnp.json, trash_id 89358767a60cc28783cdc3d0be9388a4
-	{id: "streaming/dsnp", label: "DSNP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/dsnp", label: "DSNP", kind: media.Episode, specs: []specEntry{
 		// Disney+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(dsnp|dsny|disney|Disney\+)\b`,
@@ -609,7 +612,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/fah: TRaSH-Guides/Guides docs/json/radarr/cf/fah.json, trash_id 6c6af63910e3e4e8ff32a85102a94c11
-	{id: "streaming/fah", label: "FAH", arr: "radarr", specs: []specEntry{
+	{id: "streaming/fah", label: "FAH", kind: media.Movie, specs: []specEntry{
 		// Fandango: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(FAH|FAND|FDNG)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -624,7 +627,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/fah: TRaSH-Guides/Guides docs/json/sonarr/cf/fah.json, trash_id 1f233ed024e7c35cf50fbd739a82de4b
-	{id: "streaming/fah", label: "FAH", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/fah", label: "FAH", kind: media.Episode, specs: []specEntry{
 		// Fandango: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(FAH|FAND|FDNG)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -639,7 +642,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/fod: TRaSH-Guides/Guides docs/json/radarr/cf/fod.json, trash_id 917d1f2c845b2b466036b0cc2d7c72a3
-	{id: "streaming/fod", label: "FOD", arr: "radarr", specs: []specEntry{
+	{id: "streaming/fod", label: "FOD", kind: media.Movie, specs: []specEntry{
 		// FOD: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(fod)\b`,
@@ -654,7 +657,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/fod: TRaSH-Guides/Guides docs/json/sonarr/cf/fod.json, trash_id 7be9c0572d8cd4f81785dacf7e85985e
-	{id: "streaming/fod", label: "FOD", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/fod", label: "FOD", kind: media.Episode, specs: []specEntry{
 		// FOD: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(fod)\b`,
@@ -669,7 +672,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/friday: TRaSH-Guides/Guides docs/json/radarr/cf/friday.json, trash_id d9e2c70e855131799525cab2a80d4414
-	{id: "streaming/friday", label: "friDay", arr: "radarr", specs: []specEntry{
+	{id: "streaming/friday", label: "friDay", kind: media.Movie, specs: []specEntry{
 		// friDay: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(friDay)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -684,7 +687,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/friday: TRaSH-Guides/Guides docs/json/sonarr/cf/friday.json, trash_id e261d9c9c2d177c9664f24f81da8135a
-	{id: "streaming/friday", label: "friDay", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/friday", label: "friDay", kind: media.Episode, specs: []specEntry{
 		// friDay: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(friDay)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -699,7 +702,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/funi: TRaSH-Guides/Guides docs/json/radarr/cf/funi.json, trash_id 88c93b568b6079fa087077a788b1b7a3
-	{id: "streaming/funi", label: "FUNi", arr: "radarr", specs: []specEntry{
+	{id: "streaming/funi", label: "FUNi", kind: media.Movie, specs: []specEntry{
 		// Funimation: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(FUNi(mation)?)\b`,
@@ -714,7 +717,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/funi: TRaSH-Guides/Guides docs/json/sonarr/cf/funi.json, trash_id 1284d18e693de8efe0fe7d6b3e0b9170
-	{id: "streaming/funi", label: "FUNi", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/funi", label: "FUNi", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -733,7 +736,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hami: TRaSH-Guides/Guides docs/json/radarr/cf/hami.json, trash_id 7102f809eb01bd66352573805a74731a
-	{id: "streaming/hami", label: "Hami", arr: "radarr", specs: []specEntry{
+	{id: "streaming/hami", label: "Hami", kind: media.Movie, specs: []specEntry{
 		// Hami: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(hami|HamiVideo)\b`,
@@ -748,7 +751,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hami: TRaSH-Guides/Guides docs/json/sonarr/cf/hami.json, trash_id b61e27491a46c1e23bfb2f2497870495
-	{id: "streaming/hami", label: "Hami", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/hami", label: "Hami", kind: media.Episode, specs: []specEntry{
 		// Hami: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(hami|HamiVideo)\b`,
@@ -763,7 +766,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hbo: TRaSH-Guides/Guides docs/json/radarr/cf/hbo.json, trash_id 509e5f41146e278f9eab1ddaceb34515
-	{id: "streaming/hbo", label: "HBO", arr: "radarr", specs: []specEntry{
+	{id: "streaming/hbo", label: "HBO", kind: media.Movie, specs: []specEntry{
 		// HBO: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(hbo)(?![ ._-]max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -782,7 +785,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hbo: TRaSH-Guides/Guides docs/json/sonarr/cf/hbo.json, trash_id 7a235133c87f7da4c8cccceca7e3c7a6
-	{id: "streaming/hbo", label: "HBO", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/hbo", label: "HBO", kind: media.Episode, specs: []specEntry{
 		// HBO: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(hbo)(?![ ._-]max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -801,7 +804,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hmax: TRaSH-Guides/Guides docs/json/radarr/cf/hmax.json, trash_id 5763d1b0ce84aff3b21038eea8e9b8ad
-	{id: "streaming/hmax", label: "HMAX", arr: "radarr", specs: []specEntry{
+	{id: "streaming/hmax", label: "HMAX", kind: media.Movie, specs: []specEntry{
 		// HBO Max: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(hmax|hbom|hbo[ ._-]?max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -820,7 +823,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hmax: TRaSH-Guides/Guides docs/json/sonarr/cf/hmax.json, trash_id a880d6abc21e7c16884f3ae393f84179
-	{id: "streaming/hmax", label: "HMAX", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/hmax", label: "HMAX", kind: media.Episode, specs: []specEntry{
 		// HBO Max: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(hmax|hbom|hbo[ ._-]?max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -839,7 +842,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/htsr: TRaSH-Guides/Guides docs/json/radarr/cf/htsr.json, trash_id 834b2c0ba0a8596029b4479a29e1a032
-	{id: "streaming/htsr", label: "HTSR", arr: "radarr", specs: []specEntry{
+	{id: "streaming/htsr", label: "HTSR", kind: media.Movie, specs: []specEntry{
 		// Hotstar: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(HTSR|DSNPHS|HS)\b`,
@@ -854,7 +857,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/htsr: TRaSH-Guides/Guides docs/json/sonarr/cf/htsr.json, trash_id 4404ad44d87ccbb82746e180713112fb
-	{id: "streaming/htsr", label: "HTSR", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/htsr", label: "HTSR", kind: media.Episode, specs: []specEntry{
 		// Hotstar: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(HTSR|DSNPHS|HS)\b`,
@@ -869,7 +872,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hulu: TRaSH-Guides/Guides docs/json/radarr/cf/hulu.json, trash_id 526d445d4c16214309f0fd2b3be18a89
-	{id: "streaming/hulu", label: "HULU", arr: "radarr", specs: []specEntry{
+	{id: "streaming/hulu", label: "HULU", kind: media.Movie, specs: []specEntry{
 		// Hulu: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(hulu)\b`,
@@ -884,7 +887,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hulu: TRaSH-Guides/Guides docs/json/sonarr/cf/hulu.json, trash_id f6cce30f1733d5c8194222a7507909bb
-	{id: "streaming/hulu", label: "HULU", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/hulu", label: "HULU", kind: media.Episode, specs: []specEntry{
 		// Hulu: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(hulu)\b`,
@@ -899,7 +902,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/ip: TRaSH-Guides/Guides docs/json/radarr/cf/ip.json, trash_id 6185878161f1e2eef9cd0641a0d09eae
-	{id: "streaming/ip", label: "IP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/ip", label: "IP", kind: media.Movie, specs: []specEntry{
 		// BBC iPlayer: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ip|iplayer)\b`,
@@ -914,7 +917,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/ip: TRaSH-Guides/Guides docs/json/sonarr/cf/ip.json, trash_id dc503e2425126fa1d0a9ad6168c83b3f
-	{id: "streaming/ip", label: "IP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/ip", label: "IP", kind: media.Episode, specs: []specEntry{
 		// BBC iPlayer: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ip|iplayer)\b`,
@@ -929,7 +932,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/iqiy: TRaSH-Guides/Guides docs/json/radarr/cf/iqiy.json, trash_id 203a756cc50e67ee050f646eb15a1da0
-	{id: "streaming/iqiy", label: "iQIY", arr: "radarr", specs: []specEntry{
+	{id: "streaming/iqiy", label: "iQIY", kind: media.Movie, specs: []specEntry{
 		// iQIY: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(IQIY|IQ|iQIYI)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -944,7 +947,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/iqiy: TRaSH-Guides/Guides docs/json/sonarr/cf/iqiy.json, trash_id 6123bfd18480b3b0d038caaa38cfa35f
-	{id: "streaming/iqiy", label: "iQIY", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/iqiy", label: "iQIY", kind: media.Episode, specs: []specEntry{
 		// iQIY: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(IQIY|IQ|iQIYI)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -959,7 +962,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/it: TRaSH-Guides/Guides docs/json/radarr/cf/it.json, trash_id e0ec9672be6cac914ffad34a6b077209
-	{id: "streaming/it", label: "iT", arr: "radarr", specs: []specEntry{
+	{id: "streaming/it", label: "iT", kind: media.Movie, specs: []specEntry{
 		// iTunes: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(it|itunes)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -978,7 +981,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/it: TRaSH-Guides/Guides docs/json/sonarr/cf/it.json, trash_id 0ac24a2a68a9700bcb7eeca8e5cd644c
-	{id: "streaming/it", label: "iT", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/it", label: "iT", kind: media.Episode, specs: []specEntry{
 		// iTunes: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(it|itunes)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -997,7 +1000,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/itvx: TRaSH-Guides/Guides docs/json/radarr/cf/itvx.json, trash_id c3492a26af412e385404eade438ec51c
-	{id: "streaming/itvx", label: "ITVX", arr: "radarr", specs: []specEntry{
+	{id: "streaming/itvx", label: "ITVX", kind: media.Movie, specs: []specEntry{
 		// ITVX: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(ITVX?)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1016,7 +1019,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/itvx: TRaSH-Guides/Guides docs/json/sonarr/cf/itvx.json, trash_id fa5a16b951004c23e980d2913694a137
-	{id: "streaming/itvx", label: "ITVX", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/itvx", label: "ITVX", kind: media.Episode, specs: []specEntry{
 		// ITVX: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(ITVX?)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1035,7 +1038,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/kcw: TRaSH-Guides/Guides docs/json/radarr/cf/kcw.json, trash_id 41ad0687b0d469346adedfddee7f5f98
-	{id: "streaming/kcw", label: "KCW", arr: "radarr", specs: []specEntry{
+	{id: "streaming/kcw", label: "KCW", kind: media.Movie, specs: []specEntry{
 		// KCW: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(KCW|KOCOWA)\b`,
@@ -1050,7 +1053,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/kcw: TRaSH-Guides/Guides docs/json/sonarr/cf/kcw.json, trash_id 8620e171f1a67cff092e86e65bb29c76
-	{id: "streaming/kcw", label: "KCW", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/kcw", label: "KCW", kind: media.Episode, specs: []specEntry{
 		// KCW: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(KCW|KOCOWA)\b`,
@@ -1065,7 +1068,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/kktv: TRaSH-Guides/Guides docs/json/radarr/cf/kktv.json, trash_id e048c45be447e3248ac2200161993078
-	{id: "streaming/kktv", label: "KKTV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/kktv", label: "KKTV", kind: media.Movie, specs: []specEntry{
 		// KKTV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(KKTV)\b`,
@@ -1080,7 +1083,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/kktv: TRaSH-Guides/Guides docs/json/sonarr/cf/kktv.json, trash_id dc44a5d07db7938a84e4401a7b5059bc
-	{id: "streaming/kktv", label: "KKTV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/kktv", label: "KKTV", kind: media.Episode, specs: []specEntry{
 		// KKTV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(KKTV)\b`,
@@ -1095,7 +1098,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/linetv: TRaSH-Guides/Guides docs/json/radarr/cf/linetv.json, trash_id 89e533a9c418b22dc993d9695f0e38bd
-	{id: "streaming/linetv", label: "LINETV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/linetv", label: "LINETV", kind: media.Movie, specs: []specEntry{
 		// LINETV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(LINETV)\b`,
@@ -1110,7 +1113,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/linetv: TRaSH-Guides/Guides docs/json/sonarr/cf/linetv.json, trash_id f3e4d3733b4dce640081977b8c500f19
-	{id: "streaming/linetv", label: "LINETV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/linetv", label: "LINETV", kind: media.Episode, specs: []specEntry{
 		// LINETV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(LINETV)\b`,
@@ -1125,14 +1128,14 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/ma: TRaSH-Guides/Guides docs/json/radarr/cf/ma.json, trash_id 2a6039655313bf5dab1e43523b62c374
-	{id: "streaming/ma", label: "MA", arr: "radarr", specs: []specEntry{
+	{id: "streaming/ma", label: "MA", kind: media.Movie, specs: []specEntry{
 		// Movies Anywhere: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `(?<!dts[ .-]?hd[ .-]?)\b(ma|ykw)\b(?=.*\bweb[ ._-]?(dl|rip)\b)`,
 		},
 	}},
 	// streaming/max: TRaSH-Guides/Guides docs/json/radarr/cf/max.json, trash_id 6a061313d22e51e0f25b7cd4dc065233
-	{id: "streaming/max", label: "MAX", arr: "radarr", specs: []specEntry{
+	{id: "streaming/max", label: "MAX", kind: media.Movie, specs: []specEntry{
 		// Max: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b((?<!hbo[ ._-])max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -1151,7 +1154,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/max: TRaSH-Guides/Guides docs/json/sonarr/cf/max.json, trash_id 81d1fbf600e2540cee87f3a23f9d3c1c
-	{id: "streaming/max", label: "MAX", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/max", label: "MAX", kind: media.Episode, specs: []specEntry{
 		// Max: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b((?<!hbo[ ._-])max)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -1170,7 +1173,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/my5: TRaSH-Guides/Guides docs/json/radarr/cf/my5.json, trash_id eacd2cb6c6d4a93e459df2cec6d7b97a
-	{id: "streaming/my5", label: "MY5", arr: "radarr", specs: []specEntry{
+	{id: "streaming/my5", label: "MY5", kind: media.Movie, specs: []specEntry{
 		// My5: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(MY5)\b`,
@@ -1185,7 +1188,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/my5: TRaSH-Guides/Guides docs/json/sonarr/cf/my5.json, trash_id 9f72dc1059a6b277c21cee6a1f15f13f
-	{id: "streaming/my5", label: "MY5", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/my5", label: "MY5", kind: media.Episode, specs: []specEntry{
 		// My5: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(MY5)\b`,
@@ -1200,7 +1203,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/mytvsuper: TRaSH-Guides/Guides docs/json/radarr/cf/mytvsuper.json, trash_id 35c398e07fa34a626c39d998c4a2d9f1
-	{id: "streaming/mytvsuper", label: "MyTVSuper", arr: "radarr", specs: []specEntry{
+	{id: "streaming/mytvsuper", label: "MyTVSuper", kind: media.Movie, specs: []specEntry{
 		// MyTVSuper: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(MyTVSuper)\b`,
@@ -1215,7 +1218,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/mytvsuper: TRaSH-Guides/Guides docs/json/sonarr/cf/mytvsuper.json, trash_id 6e14bcd243960ebe991e475ab86fd44e
-	{id: "streaming/mytvsuper", label: "MyTVSuper", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/mytvsuper", label: "MyTVSuper", kind: media.Episode, specs: []specEntry{
 		// MyTVSuper: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(MyTVSuper)\b`,
@@ -1230,7 +1233,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/nf: TRaSH-Guides/Guides docs/json/radarr/cf/nf.json, trash_id 170b1d363bd8516fbf3a3eb05d4faff6
-	{id: "streaming/nf", label: "NF", arr: "radarr", specs: []specEntry{
+	{id: "streaming/nf", label: "NF", kind: media.Movie, specs: []specEntry{
 		// Netflix: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(nf|netflix(u?hd)?)\b`,
@@ -1245,7 +1248,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/nf: TRaSH-Guides/Guides docs/json/sonarr/cf/nf.json, trash_id d34870697c9db575f17700212167be23
-	{id: "streaming/nf", label: "NF", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/nf", label: "NF", kind: media.Episode, specs: []specEntry{
 		// Netflix: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(nf|netflix(u?hd)?)\b`,
@@ -1260,7 +1263,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/nlz: TRaSH-Guides/Guides docs/json/sonarr/cf/nlz.json, trash_id b2b980877494b560443631eb1f473867
-	{id: "streaming/nlz", label: "NLZ", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/nlz", label: "NLZ", kind: media.Episode, specs: []specEntry{
 		// NLZiet: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(nlz|NLZiet)\b`,
@@ -1275,7 +1278,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/now: TRaSH-Guides/Guides docs/json/radarr/cf/now.json, trash_id 3dce1fce9ac06d1349dfbd9186289385
-	{id: "streaming/now", label: "NOW", arr: "radarr", specs: []specEntry{
+	{id: "streaming/now", label: "NOW", kind: media.Movie, specs: []specEntry{
 		// NOW: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(now)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1294,7 +1297,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/now: TRaSH-Guides/Guides docs/json/sonarr/cf/now.json, trash_id b66a699fba6f9df91becab798d7502e5
-	{id: "streaming/now", label: "NOW", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/now", label: "NOW", kind: media.Episode, specs: []specEntry{
 		// NOW: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(now)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1313,7 +1316,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/ovid: TRaSH-Guides/Guides docs/json/radarr/cf/ovid.json, trash_id fbca986396c5e695ef7b2def3c755d01
-	{id: "streaming/ovid", label: "OViD", arr: "radarr", specs: []specEntry{
+	{id: "streaming/ovid", label: "OViD", kind: media.Movie, specs: []specEntry{
 		// OViD: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ovid)\b`,
@@ -1328,7 +1331,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/ovid: TRaSH-Guides/Guides docs/json/sonarr/cf/ovid.json, trash_id fb1a91cdc0f26f7ca0696e0e95274645
-	{id: "streaming/ovid", label: "OViD", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/ovid", label: "OViD", kind: media.Episode, specs: []specEntry{
 		// OViD: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ovid)\b`,
@@ -1343,7 +1346,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/pathe: TRaSH-Guides/Guides docs/json/radarr/cf/pathe.json, trash_id bf7e73dd1d85b12cc527dc619761c840
-	{id: "streaming/pathe", label: "Pathe", arr: "radarr", specs: []specEntry{
+	{id: "streaming/pathe", label: "Pathe", kind: media.Movie, specs: []specEntry{
 		// Pathé: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(Pathe)\b`,
@@ -1358,7 +1361,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/pcok: TRaSH-Guides/Guides docs/json/radarr/cf/pcok.json, trash_id c9fd353f8f5f1baf56dc601c4cb29920
-	{id: "streaming/pcok", label: "PCOK", arr: "radarr", specs: []specEntry{
+	{id: "streaming/pcok", label: "PCOK", kind: media.Movie, specs: []specEntry{
 		// Peacock TV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(pcok|peacock)\b`,
@@ -1373,7 +1376,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/pcok: TRaSH-Guides/Guides docs/json/sonarr/cf/pcok.json, trash_id 1656adc6d7bb2c8cca6acfb6592db421
-	{id: "streaming/pcok", label: "PCOK", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/pcok", label: "PCOK", kind: media.Episode, specs: []specEntry{
 		// Peacock TV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(pcok|Peacock TV)\b`,
@@ -1388,7 +1391,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/play: TRaSH-Guides/Guides docs/json/radarr/cf/play.json, trash_id 350e9170619683a55cb9191d0b1ababa
-	{id: "streaming/play", label: "PLAY", arr: "radarr", specs: []specEntry{
+	{id: "streaming/play", label: "PLAY", kind: media.Movie, specs: []specEntry{
 		// PLAY: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(Play)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -1407,7 +1410,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/play: TRaSH-Guides/Guides docs/json/sonarr/cf/play.json, trash_id 6eb71887a8db6e783dd398446eb0e65d
-	{id: "streaming/play", label: "PLAY", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/play", label: "PLAY", kind: media.Episode, specs: []specEntry{
 		// PLAY: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(Play)\b(?=[ ._-]web[ ._-]?(dl|rip)\b)`,
@@ -1426,7 +1429,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/pmtp: TRaSH-Guides/Guides docs/json/radarr/cf/pmtp.json, trash_id e36a0ba1bc902b26ee40818a1d59b8bd
-	{id: "streaming/pmtp", label: "PMTP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/pmtp", label: "PMTP", kind: media.Movie, specs: []specEntry{
 		// Paramount+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(pmtp|Paramount Plus)\b`,
@@ -1441,7 +1444,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/pmtp: TRaSH-Guides/Guides docs/json/sonarr/cf/pmtp.json, trash_id c67a75ae4a1715f2bb4d492755ba4195
-	{id: "streaming/pmtp", label: "PMTP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/pmtp", label: "PMTP", kind: media.Episode, specs: []specEntry{
 		// Paramount+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(pmtp|Paramount\+)\b`,
@@ -1456,7 +1459,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/qibi: TRaSH-Guides/Guides docs/json/sonarr/cf/qibi.json, trash_id 3ac5d84fce98bab1b531393e9c82f467
-	{id: "streaming/qibi", label: "QIBI", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/qibi", label: "QIBI", kind: media.Episode, specs: []specEntry{
 		// Quibi: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(qibi|quibi)\b`,
@@ -1471,7 +1474,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/red: TRaSH-Guides/Guides docs/json/sonarr/cf/red.json, trash_id c30d2958827d1867c73318a5a2957eb1
-	{id: "streaming/red", label: "RED", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/red", label: "RED", kind: media.Episode, specs: []specEntry{
 		// YouTube Red: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(red|youtube red)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1490,7 +1493,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/roku: TRaSH-Guides/Guides docs/json/radarr/cf/roku.json, trash_id 44c2b54d7c81c1a442a8b2cabeaef54f
-	{id: "streaming/roku", label: "ROKU", arr: "radarr", specs: []specEntry{
+	{id: "streaming/roku", label: "ROKU", kind: media.Movie, specs: []specEntry{
 		// ROKU: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ROKU)\b`,
@@ -1505,7 +1508,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/roku: TRaSH-Guides/Guides docs/json/sonarr/cf/roku.json, trash_id da393fd4e2c0cce7c9dc2669c43e0593
-	{id: "streaming/roku", label: "ROKU", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/roku", label: "ROKU", kind: media.Episode, specs: []specEntry{
 		// ROKU: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ROKU)\b`,
@@ -1520,7 +1523,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/sho: TRaSH-Guides/Guides docs/json/sonarr/cf/sho.json, trash_id ae58039e1319178e6be73caab5c42166
-	{id: "streaming/sho", label: "SHO", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/sho", label: "SHO", kind: media.Episode, specs: []specEntry{
 		// SHOWTIME: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(sho|showtime)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1539,7 +1542,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/stan: TRaSH-Guides/Guides docs/json/radarr/cf/stan.json, trash_id c2863d2a50c9acad1fb50e53ece60817
-	{id: "streaming/stan", label: "STAN", arr: "radarr", specs: []specEntry{
+	{id: "streaming/stan", label: "STAN", kind: media.Movie, specs: []specEntry{
 		// Stan: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(stan)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1558,7 +1561,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/stan: TRaSH-Guides/Guides docs/json/sonarr/cf/stan.json, trash_id 1efe8da11bfd74fbbcd4d8117ddb9213
-	{id: "streaming/stan", label: "STAN", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/stan", label: "STAN", kind: media.Episode, specs: []specEntry{
 		// Stan: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(stan)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1577,7 +1580,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/strp: TRaSH-Guides/Guides docs/json/radarr/cf/strp.json, trash_id ab56ccdc473a1f2897c76187ea365be2
-	{id: "streaming/strp", label: "STRP", arr: "radarr", specs: []specEntry{
+	{id: "streaming/strp", label: "STRP", kind: media.Movie, specs: []specEntry{
 		// Star+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(STRP)\b`,
@@ -1592,7 +1595,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/strp: TRaSH-Guides/Guides docs/json/sonarr/cf/strp.json, trash_id fe4062eac43d4ea75955f8ae48adcf1e
-	{id: "streaming/strp", label: "STRP", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/strp", label: "STRP", kind: media.Episode, specs: []specEntry{
 		// Star+: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(STRP)\b`,
@@ -1607,7 +1610,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/syfy: TRaSH-Guides/Guides docs/json/sonarr/cf/syfy.json, trash_id 9623c5c9cac8e939c1b9aedd32f640bf
-	{id: "streaming/syfy", label: "SYFY", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/syfy", label: "SYFY", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -1622,7 +1625,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/tver: TRaSH-Guides/Guides docs/json/radarr/cf/tver.json, trash_id f1b0bae9bc222dab32c1b38b5a7a1088
-	{id: "streaming/tver", label: "TVer", arr: "radarr", specs: []specEntry{
+	{id: "streaming/tver", label: "TVer", kind: media.Movie, specs: []specEntry{
 		// TVer: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(tver)\b`,
@@ -1637,7 +1640,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/tver: TRaSH-Guides/Guides docs/json/sonarr/cf/tver.json, trash_id d100ea972d1af2150b65b1cffb80f6b5
-	{id: "streaming/tver", label: "TVer", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/tver", label: "TVer", kind: media.Episode, specs: []specEntry{
 		// TVer: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(tver)\b`,
@@ -1652,7 +1655,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/tving: TRaSH-Guides/Guides docs/json/radarr/cf/tving.json, trash_id 26df36e3d2a96de2f8b7166ae37d3c33
-	{id: "streaming/tving", label: "TVING", arr: "radarr", specs: []specEntry{
+	{id: "streaming/tving", label: "TVING", kind: media.Movie, specs: []specEntry{
 		// TVING: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(tving)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1671,7 +1674,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/tving: TRaSH-Guides/Guides docs/json/sonarr/cf/tving.json, trash_id 86f8d3b8761de651aa355d46d5d8db3e
-	{id: "streaming/tving", label: "TVING", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/tving", label: "TVING", kind: media.Episode, specs: []specEntry{
 		// TVING: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(tving)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1690,7 +1693,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/u-next: TRaSH-Guides/Guides docs/json/radarr/cf/u-next.json, trash_id 279bda7434fd9075786de274e6c3c202
-	{id: "streaming/u-next", label: "U-NEXT", arr: "radarr", specs: []specEntry{
+	{id: "streaming/u-next", label: "U-NEXT", kind: media.Movie, specs: []specEntry{
 		// U-NEXT: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(u-next)\b`,
@@ -1705,7 +1708,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/u-next: TRaSH-Guides/Guides docs/json/sonarr/cf/u-next.json, trash_id 0e99e7cc719a8a73b2668c3a0c3fe10c
-	{id: "streaming/u-next", label: "U-NEXT", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/u-next", label: "U-NEXT", kind: media.Episode, specs: []specEntry{
 		// U-NEXT: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(u-next)\b`,
@@ -1720,7 +1723,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/vdl: TRaSH-Guides/Guides docs/json/radarr/cf/vdl.json, trash_id 996e8ce50025e8b1e8fa95fcb28c4e5a
-	{id: "streaming/vdl", label: "VDL", arr: "radarr", specs: []specEntry{
+	{id: "streaming/vdl", label: "VDL", kind: media.Movie, specs: []specEntry{
 		// Videoland: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(vdl|Videoland)\b`,
@@ -1735,7 +1738,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/vdl: TRaSH-Guides/Guides docs/json/sonarr/cf/vdl.json, trash_id 5d2317d99af813b6529c7ebf01c83533
-	{id: "streaming/vdl", label: "VDL", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/vdl", label: "VDL", kind: media.Episode, specs: []specEntry{
 		// Videoland: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(vdl|Videoland)\b`,
@@ -1750,7 +1753,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/viki: TRaSH-Guides/Guides docs/json/radarr/cf/viki.json, trash_id e1f7cf734899b3cad9bceb342a7c40cb
-	{id: "streaming/viki", label: "Viki", arr: "radarr", specs: []specEntry{
+	{id: "streaming/viki", label: "Viki", kind: media.Movie, specs: []specEntry{
 		// Viki: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(Viki)\b`,
@@ -1765,7 +1768,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/viki: TRaSH-Guides/Guides docs/json/sonarr/cf/viki.json, trash_id 932d0a3499cc4c529fb86e3adf1326d9
-	{id: "streaming/viki", label: "Viki", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/viki", label: "Viki", kind: media.Episode, specs: []specEntry{
 		// Viki: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(Viki)\b`,
@@ -1780,7 +1783,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/viu: TRaSH-Guides/Guides docs/json/radarr/cf/viu.json, trash_id 1b355ff093fd1064b75ea98c616881b1
-	{id: "streaming/viu", label: "VIU", arr: "radarr", specs: []specEntry{
+	{id: "streaming/viu", label: "VIU", kind: media.Movie, specs: []specEntry{
 		// VIU: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(viu)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1799,7 +1802,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/viu: TRaSH-Guides/Guides docs/json/sonarr/cf/viu.json, trash_id 93c9d1e566dca8b34d57f5efbbf85f28
-	{id: "streaming/viu", label: "VIU", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/viu", label: "VIU", kind: media.Episode, specs: []specEntry{
 		// VIU: as published
 		{kind: "title", negate: false, required: false,
 			pattern: `\b(viu)\b[ ._-]web[ ._-]?(dl|rip)?\b`,
@@ -1818,7 +1821,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/vrv: TRaSH-Guides/Guides docs/json/radarr/cf/vrv.json, trash_id 60f6d50cbd3cfc3e9a8c00e3a30c3114
-	{id: "streaming/vrv", label: "VRV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/vrv", label: "VRV", kind: media.Movie, specs: []specEntry{
 		// VRV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(vrv)\b`,
@@ -1833,7 +1836,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/vrv: TRaSH-Guides/Guides docs/json/sonarr/cf/vrv.json, trash_id 44a8ee6403071dd7b8a3a8dd3fe8cb20
-	{id: "streaming/vrv", label: "VRV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/vrv", label: "VRV", kind: media.Episode, specs: []specEntry{
 		// VRV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(VRV)\b`,
@@ -1852,7 +1855,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/wavve: TRaSH-Guides/Guides docs/json/radarr/cf/wavve.json, trash_id cb114293d1ab229ca9d52b9f92f93e9b
-	{id: "streaming/wavve", label: "WAVVE", arr: "radarr", specs: []specEntry{
+	{id: "streaming/wavve", label: "WAVVE", kind: media.Movie, specs: []specEntry{
 		// WAVVE: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(WAVVE)\b`,
@@ -1867,7 +1870,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/wavve: TRaSH-Guides/Guides docs/json/sonarr/cf/wavve.json, trash_id 50421fc8b3734d2863561714d343e449
-	{id: "streaming/wavve", label: "WAVVE", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/wavve", label: "WAVVE", kind: media.Episode, specs: []specEntry{
 		// WAVVE: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(WAVVE)\b`,
@@ -1882,7 +1885,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/wetv: TRaSH-Guides/Guides docs/json/radarr/cf/wetv.json, trash_id e0ae51a2508ab62ffb1af027f3717486
-	{id: "streaming/wetv", label: "WETV", arr: "radarr", specs: []specEntry{
+	{id: "streaming/wetv", label: "WETV", kind: media.Movie, specs: []specEntry{
 		// WETV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(WETV)\b`,
@@ -1897,7 +1900,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/wetv: TRaSH-Guides/Guides docs/json/sonarr/cf/wetv.json, trash_id 932fafe503110be779ae49342dfad30b
-	{id: "streaming/wetv", label: "WETV", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/wetv", label: "WETV", kind: media.Episode, specs: []specEntry{
 		// WETV: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(WETV)\b`,
@@ -1912,7 +1915,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/youku: TRaSH-Guides/Guides docs/json/radarr/cf/youku.json, trash_id 02d24b392bdb901822d95c96e9fa30f1
-	{id: "streaming/youku", label: "YOUKU", arr: "radarr", specs: []specEntry{
+	{id: "streaming/youku", label: "YOUKU", kind: media.Movie, specs: []specEntry{
 		// YOUKU: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(YOUKU)\b`,
@@ -1927,7 +1930,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/youku: TRaSH-Guides/Guides docs/json/sonarr/cf/youku.json, trash_id e9e79cb37b02f8296976f3ed3128c8cf
-	{id: "streaming/youku", label: "YOUKU", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/youku", label: "YOUKU", kind: media.Episode, specs: []specEntry{
 		// YOUKU: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(YOUKU)\b`,
@@ -1942,7 +1945,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/abema: TRaSH-Guides/Guides docs/json/sonarr/cf/abema.json, trash_id a370d974bc7b80374de1d9ba7519760b
-	{id: "streaming/abema", label: "ABEMA", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/abema", label: "ABEMA", kind: media.Episode, specs: []specEntry{
 		// ABEMA: as published
 		{kind: "title", negate: false, required: true,
 			pattern: `\b(ABEMA[ ._-]?(TV)?)\b`,
@@ -1961,7 +1964,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/bglobal: TRaSH-Guides/Guides docs/json/sonarr/cf/bglobal.json, trash_id 7dd31f3dee6d2ef8eeaa156e23c3857e
-	{id: "streaming/bglobal", label: "B-Global", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/bglobal", label: "B-Global", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -1980,7 +1983,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/bilibili: TRaSH-Guides/Guides docs/json/sonarr/cf/bilibili.json, trash_id 4c67ff059210182b59cdd41697b8cb08
-	{id: "streaming/bilibili", label: "Bilibili", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/bilibili", label: "Bilibili", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -1999,7 +2002,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/cr: TRaSH-Guides/Guides docs/json/sonarr/cf/cr.json, trash_id 3e0b26604165f463f3e8e192261e7284
-	{id: "streaming/cr", label: "CR", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/cr", label: "CR", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2018,7 +2021,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/hidive: TRaSH-Guides/Guides docs/json/sonarr/cf/hidive.json, trash_id 570b03b3145a25011bf073274a407259
-	{id: "streaming/hidive", label: "HIDIVE", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/hidive", label: "HIDIVE", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2037,7 +2040,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/french-adn: TRaSH-Guides/Guides docs/json/sonarr/cf/french-adn.json, trash_id d54cd2bf1326287275b56bccedb72ee2
-	{id: "streaming/french-adn", label: "ADN", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/french-adn", label: "ADN", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2056,7 +2059,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/french-auvio: TRaSH-Guides/Guides docs/json/sonarr/cf/french-auvio.json, trash_id b0d6195c23ae254932da00512db7e8a8
-	{id: "streaming/french-auvio", label: "AUViO", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/french-auvio", label: "AUViO", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2075,7 +2078,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/french-mycanal: TRaSH-Guides/Guides docs/json/sonarr/cf/french-mycanal.json, trash_id f27d46a831e6b16fa3fee2c4e5d10984
-	{id: "streaming/french-mycanal", label: "MyCANAL", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/french-mycanal", label: "MyCANAL", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2098,7 +2101,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/french-salto: TRaSH-Guides/Guides docs/json/sonarr/cf/french-salto.json, trash_id 0455d6519a550dbf648c97b56e7231d2
-	{id: "streaming/french-salto", label: "SALTO", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/french-salto", label: "SALTO", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
@@ -2113,7 +2116,7 @@ var formatTable = []formatEntry{
 		},
 	}},
 	// streaming/french-wkn: TRaSH-Guides/Guides docs/json/sonarr/cf/french-wkn.json, trash_id e5e6405d439dcd1af90962538acd4fe0
-	{id: "streaming/french-wkn", label: "WKN", arr: "sonarr", specs: []specEntry{
+	{id: "streaming/french-wkn", label: "WKN", kind: media.Episode, specs: []specEntry{
 		// WEBDL: data Web
 		{kind: "source", negate: false, required: false,
 			sources: []Source{WebDL},
