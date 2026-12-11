@@ -515,7 +515,7 @@
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/provider/internal/dialhook#With",
       "path": "internal/provider/internal/dialhook/dialhook.go",
-      "reason": "The test dial seam: providertest, which only tests import, sets it, and dialhookRule (internal/testrig) keeps every other production importer out."
+      "reason": "The test dial seam: providertest, which only tests import, sets it, and TestImportConfinement (internal/testrig) keeps every other production importer out."
     },
     {
       "code": "DS1501",

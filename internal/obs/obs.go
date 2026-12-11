@@ -5,7 +5,6 @@
 package obs
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -79,11 +78,8 @@ func (m *Metrics) Register(ms ...Metric) error {
 	return nil
 }
 
-// Gather reads every registered family, a declared family with no series
-// yet included, as measure's Registry.Gather does.
-func (m *Metrics) Gather(ctx context.Context) ([]measure.Family, error) {
-	return m.registry.Gather(ctx)
-}
+// Registry is the registry Handler serves.
+func (m *Metrics) Registry() *measure.Registry { return m.registry }
 
 // Handler serves the exposition.
 func (m *Metrics) Handler() http.HandlerFunc { return m.registry.Handler() }

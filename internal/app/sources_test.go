@@ -555,26 +555,25 @@ func sourcesBoot(t *testing.T, text string) (*booted, func(context.Context) ([]m
 	return b, gather, built
 }
 
-func TestRetainsSourceAlerts(t *testing.T) {
+// TestRetainsSourceConditions raises source_overlap, which a loop reports
+// only after a whole pass it finished: each loop's start reports source from
+// the store, so a source condition raised here races it, while neither
+// source's host resolves, so no pass finishes.
+func TestRetainsSourceConditions(t *testing.T) {
 	cfg := validLanguages + "sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n  - {id: films, type: radarr, url: 'http://radarr.invalid', api_key: k2}\n"
 	b := boot(t, cfg, func(c *Config) { c.Orders = tvdbOnly })
-	type cond struct {
-		code status.ConditionCode
-		id   string
+	for _, id := range []string{"tv", "films", "gone"} {
+		b.status.Report(status.CodeSourceOverlap, id, true, nil)
 	}
-	src, overlap := status.CodeSource, status.CodeSourceOverlap
-	for _, c := range []cond{{src, "tv"}, {src, "films"}, {overlap, "films"}, {src, "gone"}, {overlap, "gone"}} {
-		b.status.Report(c.code, c.id, true, nil)
-	}
-	for c, want := range map[cond]bool{{src, "tv"}: true, {src, "films"}: true, {overlap, "films"}: true, {src, "gone"}: false, {overlap, "gone"}: false} {
-		if got := hasCondition(b.status, c.code, c.id); got != want {
-			t.Errorf("after boot, %v raised = %v, want %v", c, got, want)
+	for id, want := range map[string]bool{"tv": true, "films": true, "gone": false} {
+		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
+			t.Errorf("after boot, source_overlap %s raised = %v, want %v", id, got, want)
 		}
 	}
 	saveText(t, b.svc, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n")
-	for c, want := range map[cond]bool{{src, "tv"}: true, {src, "films"}: false, {overlap, "films"}: false} {
-		if got := hasCondition(b.status, c.code, c.id); got != want {
-			t.Errorf("after films' removal, %v raised = %v, want %v", c, got, want)
+	for id, want := range map[string]bool{"tv": true, "films": false} {
+		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
+			t.Errorf("after films' removal, source_overlap %s raised = %v, want %v", id, got, want)
 		}
 	}
 }

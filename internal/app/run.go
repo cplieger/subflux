@@ -184,6 +184,25 @@ type process struct {
 	format     slogx.Format
 }
 
+// newMetrics builds the registry serve serves, read as its condition
+// family's read; the sources loop adds each Scanner's series to it.
+func newMetrics(read func(context.Context) ([]health.Condition, map[string][]string, error)) (*obs.Metrics, error) {
+	m := obs.New()
+	if err := m.Register(obs.ConditionCollector(status.Codes, read)); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// conditionRead is st's derive read in the collector's shape; the in-memory
+// store has no read that can fail.
+func conditionRead(st *status.Store) func(context.Context) ([]health.Condition, map[string][]string, error) {
+	return func(context.Context) ([]health.Condition, map[string][]string, error) {
+		active, configured := st.Conditions()
+		return active, configured, nil
+	}
+}
+
 // serve builds every component over the open store and binds the HTTP port
 // and the ops listener, returning the supervision Run drains; on an error
 // nothing is running.
@@ -197,13 +216,13 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if cfg.Status != nil {
 		cfg.Status(st)
 	}
-	m := obs.New()
-	if regErr := m.Register(obs.ConditionCollector(status.Codes, st.Conditions)); regErr != nil {
-		return nil, regErr
+	m, err := newMetrics(conditionRead(st))
+	if err != nil {
+		return nil, err
 	}
 	det := clientaddr.NewDetector()
 	if cfg.Gather != nil {
-		cfg.Gather(m.Gather)
+		cfg.Gather(m.Registry().Gather)
 	}
 	if cfg.Store != nil {
 		cfg.Store(store)

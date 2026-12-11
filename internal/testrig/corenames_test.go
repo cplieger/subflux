@@ -1,11 +1,13 @@
 package testrig
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -123,4 +125,26 @@ func serverNamesInFile(path, shown string) ([]string, error) {
 		out = append(out, fmt.Sprintf("%s:%d: %s names a media server", shown, fset.Position(h.pos).Line, h.what))
 	}
 	return out, nil
+}
+
+// skipDir returns fs.SkipDir for a directory `./...` leaves out: testdata,
+// one named with a leading "." or "_", and another module's root.
+func skipDir(path, rel, name string) error {
+	if rel == "." {
+		return nil
+	}
+	if name == "testdata" || ignoredName(name) {
+		return fs.SkipDir
+	}
+	if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+		return fs.SkipDir
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// ignoredName reports a name the go command ignores (`go help packages`).
+func ignoredName(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }

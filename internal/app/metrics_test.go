@@ -13,12 +13,11 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// conditionMetrics is a registry serving st's condition family, as run
-// wires it.
+// conditionMetrics is the registry serve builds over st.
 func conditionMetrics(t *testing.T, st *status.Store) *obs.Metrics {
 	t.Helper()
-	m := obs.New()
-	if err := m.Register(obs.ConditionCollector(status.Codes, st.Conditions)); err != nil {
+	m, err := newMetrics(conditionRead(st))
+	if err != nil {
 		t.Fatal(err)
 	}
 	return m

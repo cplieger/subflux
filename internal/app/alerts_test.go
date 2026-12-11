@@ -1,0 +1,85 @@
+package app
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/status/statustest"
+)
+
+// TestAlertRules holds alerts/promql.yaml to the registry serve builds, a
+// Scanner's series registered as the sources loop registers them. Released
+// makes dropping or renaming a shipped rule a decision written here.
+func TestAlertRules(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Configure(status.SubjectProvider, []string{"a", "b"})
+	var reason health.Facts
+	reason.SetText(status.FactReason, status.ReasonDNS)
+	st.Report(status.CodeProvider, "a", true, reason)
+	st.Report(status.CodeConfig, "", true, nil)
+
+	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
+		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
+			m, err := newMetrics(read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			set, err := mediasource.NewSet(nil, nil, mediasource.Deps{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(set.Close)
+			sc := scan.New(scan.Deps{Store: db, Status: st, Schedule: rigSchedule}, set)
+			if err := m.Register(sc.Collectors()...); err != nil {
+				t.Fatal(err)
+			}
+			return m.Registry()
+		},
+		Read:  conditionRead(st),
+		Codes: status.Codes,
+		NoRule: map[string]string{
+			string(status.CodeRestartPending): "a requested restart, which the operator makes when convenient",
+			string(status.CodeAuthDisabled):   "a chosen setting, shown in the status header",
+			string(status.CodeBackup):         "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
+		},
+		Released: map[string]string{
+			"SubfluxTargetDown":            "",
+			"SubfluxTargetAbsent":          "",
+			"SubfluxHTTP5xx":               "",
+			"SubfluxProviderUnusable":      "",
+			"SubfluxMediaUnavailable":      "",
+			"SubfluxSourceUnreachable":     "",
+			"SubfluxScanStalled":           "",
+			"SubfluxStoreWriteFailing":     "",
+			"SubfluxBackupStale":           "",
+			"SubfluxConfigNotLive":         "",
+			"SubfluxAdminSocketFailed":     "",
+			"SubfluxJobRecordsUnsaved":     "",
+			"SubfluxSubtitleWritesWaiting": "",
+			"SubfluxProviderDataStale":     "",
+			"SubfluxSourceDegraded":        "",
+			"SubfluxSourceOverlapping":     "",
+			"SubfluxMediaServerUnusable":   "",
+			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +
+				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded, " +
+				"SubfluxSourceOverlapping and SubfluxMediaServerUnusable",
+			"SubfluxProviderCredentialsRejected": "SubfluxProviderUnusable",
+			"SubfluxMediaUnwritable":             "removed: each video's write problem is reported on its own; the root level is SubfluxMediaUnavailable",
+		},
+	})
+}
