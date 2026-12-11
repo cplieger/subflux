@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -60,19 +61,30 @@ func envelope(t *testing.T, h http.Header, body []byte) httpwire.Envelope {
 	return e
 }
 
-// markRemediation gives code a marker remediation for t's span.
-func markRemediation(t *testing.T, code string) string {
+// markRemediations swaps wirecodes.Catalog for t's span with one giving each
+// code a marker remediation, and answers the markers by code. The catalog
+// never changes once built, so the swap is the only way to tell its words
+// from a writer's own.
+func markRemediations(t *testing.T, codes ...errcode.Code) map[errcode.Code]string {
 	t.Helper()
-	was, ok := wirecodes.Catalog.Lookup(code)
-	if !ok {
-		t.Fatalf("%s is not in the catalog", code)
+	set := map[errcode.Code]httpwire.Spec{}
+	markers := map[errcode.Code]string{}
+	for _, code := range codes {
+		was, ok := wirecodes.Catalog.Lookup(code)
+		if !ok {
+			t.Fatalf("%s is not in the catalog", code)
+		}
+		markers[code] = "marker for " + string(code)
+		set[code] = httpwire.Spec{Status: was.Status, NoEffect: was.NoEffect, PreLookup: wirecodes.Catalog.PreLookup(code), Remediation: markers[code]}
 	}
-	marker := "marker for " + code
-	if err := wirecodes.Catalog.SetRemediation(code, marker); err != nil {
+	c, err := httpwire.NewCatalog(set)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = wirecodes.Catalog.SetRemediation(code, was.Remediation) })
-	return marker
+	was := wirecodes.Catalog
+	wirecodes.Catalog = c
+	t.Cleanup(func() { wirecodes.Catalog = was })
+	return markers
 }
 
 // serveOps runs opsConfig's listener on a loopback port until t ends.
@@ -95,9 +107,8 @@ func serveOps(t *testing.T) string {
 }
 
 func TestRefusalsUseCatalog(t *testing.T) {
-	hostMarker := markRemediation(t, "host_not_allowed")
-	internalMarker := markRemediation(t, "internal_error")
-	notFoundMarker := markRemediation(t, "not_found")
+	markers := markRemediations(t, "host_not_allowed", "internal_error", "not_found")
+	hostMarker, internalMarker, notFoundMarker := markers["host_not_allowed"], markers["internal_error"], markers["not_found"]
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 
 	t.Run("a refused host", func(t *testing.T) {

@@ -11,9 +11,8 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -51,7 +50,7 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
 		httpserver.SecurityHeaders(httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")),
 		httpserver.NoStore(),
-		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
+		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(httpserver.ErrorResponder(wirecodes.Catalog.Responder()))),
 		hostGate(snapshot),
 		httpserver.Gzip(),
 	)
@@ -74,7 +73,8 @@ func opsConfig(addr string, m *obs.Metrics, checks []health.Check) httpserver.Op
 	return httpserver.OpsConfig{
 		Metrics: m.Handler(),
 		Healthz: health.CheckHandler(checks...),
-		Errors:  wirecodes.Catalog.Responder(),
+		Readyz:  http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+		Errors:  httpserver.ErrorResponder(wirecodes.Catalog.Responder()),
 		Setting: OpsAddrSetting,
 		Addr:    addr,
 	}
@@ -100,31 +100,25 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 // httpProducer serves srv on ln, and ops beside it, through
 // httpserver.RunWithOps, whose shutdown on ctx's end waits for the product
 // requests in flight within httpGrace while /healthz keeps answering, then
-// stops the ops listener within that listener's own shutdown grace. Its stop
+// stops the ops listener within that listener's own shutdown grace. Run drains
+// the same way when Serve returns first (a failed Accept), before returning
+// that error as the drain's cause, so drain runs as either shutdown starts:
+// the verdict turns unhealthy before the requests in flight finish. Its stop
 // waits for RunWithOps, so the product overrun is Run's own
-// ErrShutdownGraceExpired. Run returns a serve error (a failed Accept) at once,
-// the drain's cause, and shuts nothing down on that path, so the stop then
-// waits for the requests still running on the connections Serve accepted.
-func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops) component {
+// ErrShutdownGraceExpired.
+func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain func()) component {
+	srv.RegisterOnShutdown(drain)
 	returned := make(chan struct{})
-	var serveExited bool
 	return component{
 		name: "http server",
 		run: func(ctx context.Context) error {
 			defer close(returned)
 			return httpserver.RunWithOps(ctx, ops, httpserver.Served{Server: srv, Listener: ln, Options: []httpserver.RunOption{
 				httpserver.WithShutdownGrace(httpGrace),
-				httpserver.WithServeExit(func(context.Context) { serveExited = true }),
 			}})
 		},
-		stop: func(ctx context.Context) error {
+		stop: func(context.Context) error {
 			<-returned
-			if !serveExited {
-				return nil
-			}
-			if err := srv.Shutdown(ctx); err != nil {
-				return errtext.Errorf("shutdown: %w", err)
-			}
 			return nil
 		},
 	}

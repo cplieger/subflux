@@ -109,7 +109,7 @@ func TestUploadBytes(t *testing.T) {
 		"URL alphabet":          "-_8=",
 		"trailing bits set":     "YR==",
 		"one byte over the cap": enc(make([]byte, 10_000_001)),
-		"over the base64 cap":   strings.Repeat("A", wirespec.UploadBytes(nil).MaxBytes()+4),
+		"over the base64 cap":   strings.Repeat("A", uploadHi()+4),
 	}
 	for name, in := range refused {
 		t.Run(name, func(t *testing.T) {
@@ -133,8 +133,8 @@ func TestUploadBytes(t *testing.T) {
 	})
 	t.Run("accepts exactly the cap", func(t *testing.T) {
 		in := enc(make([]byte, 10_000_000))
-		if len(in) > wirespec.UploadBytes(nil).MaxBytes() {
-			t.Fatalf("the cap encodes to %d bytes, over MaxBytes %d", len(in), wirespec.UploadBytes(nil).MaxBytes())
+		if len(in) > uploadHi() {
+			t.Fatalf("the cap encodes to %d bytes, over Bytes' upper end %d", len(in), uploadHi())
 		}
 		var u wirespec.UploadBytes
 		if err := u.UnmarshalText([]byte(in)); err != nil || len(u) != 10_000_000 {
@@ -156,4 +156,10 @@ func TestBoundsDeclared(t *testing.T) {
 	if lo, hi := wirespec.ResyncFiles(nil).Count(); lo != 1 || hi != 500 {
 		t.Errorf("ResyncFiles.Count() = %d, %d, want 1, 500", lo, hi)
 	}
+}
+
+// uploadHi is UploadBytes' upper bound.
+func uploadHi() int {
+	_, hi := wirespec.UploadBytes(nil).Bytes()
+	return hi
 }

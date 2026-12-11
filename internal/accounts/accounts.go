@@ -20,6 +20,9 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
+// SessionCookie is the session cookie's name.
+const SessionCookie = "sfx_session"
+
 // droppedCounter is the one metric accounts writes; *obs.Metrics satisfies
 // it.
 type droppedCounter interface{ IncAuthEventsDropped() }
@@ -158,7 +161,7 @@ func compose(ctx context.Context, d *Deps, store account.Store) (*Service, error
 		deps:     *d,
 	}
 	if s.authn, err = access.New(store, access.Config{
-		Cookie:           access.CookieConfig{Name: "sfx_session"},
+		Cookie:           access.CookieConfig{Name: SessionCookie},
 		TimeoutSource:    func() access.SessionTimeouts { return s.config().timeouts() },
 		ActivityThrottle: time.Minute,
 		ClientAddr:       s.clientAddr,

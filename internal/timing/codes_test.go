@@ -80,7 +80,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			if i < 0 {
 				t.Fatalf("error %v is no entry of timing.Owner.Codes", err)
 			}
-			if got := timing.Owner.Codes[i].Code; got != arm.want {
+			if got := timing.Owner.Codes[i].Code; string(got) != arm.want {
 				t.Errorf("error %v answers code %q, want %q", err, got, arm.want)
 			}
 		})

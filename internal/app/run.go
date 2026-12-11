@@ -15,7 +15,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -275,7 +275,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	srv.WriteTimeout = writeTimeout
 	srv.MaxHeaderBytes = maxHeaderBytes
 	producers := []component{
-		httpProducer(srv, ln, ops),
+		httpProducer(srv, ln, ops, p.health.BeginDrain),
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},

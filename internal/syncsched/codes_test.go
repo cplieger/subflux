@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -111,11 +110,6 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			}
 			return propose(r, f, nil)
 		}, "sync_capacity"},
-		"Resync: too many files": {func(t *testing.T) error {
-			r := newRig(t)
-			f := r.subtitle(t, "Show S01E01.en.srt", payload)
-			return resync(r, nil, slices.Repeat([]syncsched.Target{f}, syncsched.MaxBatch+1)...)
-		}, "bad_body"},
 		"Resync: a reused key": {func(t *testing.T) error {
 			r := newRig(t)
 			f := r.subtitle(t, "Show S01E01.en.srt", payload)

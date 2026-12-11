@@ -24,7 +24,7 @@ func codeOf(err error, owners ...*httpwire.Owner) string {
 	for _, o := range owners {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return c.Code
+				return string(c.Code)
 			}
 		}
 	}

@@ -79,7 +79,7 @@ func codeOf(err error) string {
 	for _, o := range []*httpwire.Owner{search.Owner, status.Owner} {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return c.Code
+				return string(c.Code)
 			}
 		}
 	}
@@ -166,7 +166,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			covered[code] = true
 		}
 		for _, c := range search.Owner.Codes {
-			if !covered[c.Code] {
+			if !covered[string(c.Code)] {
 				t.Errorf("search.Owner.Codes holds %s, which no arm returns", c.Code)
 			}
 		}
