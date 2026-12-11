@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/obs"
