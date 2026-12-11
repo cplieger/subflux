@@ -10,7 +10,7 @@ import (
 
 	arrsonarr "github.com/cplieger/arrapi/v4/sonarr"
 	"github.com/cplieger/go/masked"
-	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
 )
@@ -31,7 +31,7 @@ var _ mediasource.Adapter = (*Adapter)(nil)
 
 // errClient is arrapi's refusal of an entry ReadValues passed, whose text
 // subflux does not relay.
-var errClient = errtext.New("the Sonarr client refuses url or api_key")
+var errClient = &formschema.FieldError{Message: "the client refuses url or api_key"}
 
 // newAdapter is Kind.New: it validates the entry and builds the client,
 // making no request. With no Deps.HTTP, arrapi's own client sends through

@@ -676,7 +676,7 @@ func walkStarted(t *testing.T, started <-chan struct{}) {
 }
 
 func unreachable(msg string) *mediasource.SourceError {
-	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errtext.New(msg)}
+	return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errtext.New(msg), Detail: msg}
 }
 
 var movieCaps = mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true}

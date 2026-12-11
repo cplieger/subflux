@@ -45,7 +45,7 @@ func (l *loop) reconcileSource(tickErr error) {
 	}
 	text := ""
 	if cause != nil {
-		text = sourceWords(l.src, cause)
+		text = mediasource.PublicText(cause).String()
 	}
 	l.s.status.Reconcile(status.SourceAlert(string(l.src)), cause != nil, text)
 }
@@ -62,40 +62,6 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 		}
 	}
 	return latest.err
-}
-
-// sourceWords is source:<id>'s one line: the source, the cause in words and
-// the failing request, or a refusal's own line.
-func sourceWords(src media.SourceID, se *mediasource.SourceError) string {
-	id := errtext.Own(string(src))
-	if ae, ok := errors.AsType[*mediasource.AliasedPathError](se); ok {
-		return errtext.Say("%s reports a file under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap", id, ae.Mapping).String()
-	}
-	if ue, ok := errors.AsType[*mediasource.UnservedSettingError](se); ok {
-		return ue.Text.String()
-	}
-	if ae, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
-		return errtext.Say("%s lists a root in another episode order, and the episode list that places it cannot be read now: %w", id, ae.Err).String()
-	}
-	var words string
-	switch se.Cause {
-	case mediasource.Unauthorized:
-		words = "refused the API key"
-	case mediasource.NotFound:
-		words = "does not answer as its API at this URL (a 404, or a web page): check the URL's base path"
-	case mediasource.Protocol:
-		words = "answered something subflux cannot read"
-	default:
-		words = "cannot be reached"
-	}
-	line := string(src) + " " + words
-	if se.Op != "" {
-		line += "; failing request: " + se.Op
-	}
-	if se.Err != nil {
-		line += ": " + errtext.Line(se.Err)
-	}
-	return line
 }
 
 // reconcileOverlap sets source_overlap:<id> after a FinishPass that

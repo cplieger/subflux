@@ -44,6 +44,9 @@ type Said struct{ s string }
 // String is the sentence.
 func (s Said) String() string { return s.s }
 
+// Text is the sentence as a Text.
+func (s Said) Text() Text { return stored(s.s) }
+
 // Value is an Errorf or Say operand the caller marked as its own words.
 type Value struct{ s string }
 
@@ -492,8 +495,8 @@ func ssrfWords(k ssrf.ErrorKind) string {
 	return "refused"
 }
 
-// Text is a line built only here: a Code word, the Line of an error (Of), or
-// a List of Texts. The zero Text is empty.
+// Text is a line built only here: a Code word, the Line of an error (Of), a
+// Said (Said.Text) or a List of Texts. The zero Text is empty.
 type Text struct{ s string }
 
 // Code is word as a Text when word is one to 64 lowercase ASCII letters,

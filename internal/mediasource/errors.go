@@ -1,6 +1,7 @@
 package mediasource
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,10 +45,14 @@ func (c Cause) String() string {
 }
 
 // SourceError is every failure of a source call. Op is the method name.
+// Err is for the log; Detail is the short neutral sentence the adapter
+// writes when it classifies, the only part of the failure PublicText shows,
+// so it names no application, route or credential type.
 type SourceError struct {
 	Err    error
 	Source media.SourceID
 	Op     string
+	Detail string
 	Cause  Cause
 }
 
@@ -65,6 +70,59 @@ func (e *SourceError) Said() errtext.Said {
 
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.
 func (e *SourceError) Unwrap() error { return e.Err }
+
+// PublicText is err as job causes, alerts and settings field errors show
+// it. A *SourceError is "<source> <cause in words>; failing request: <Op>:
+// <Detail>", or the line of the core's own refusal it carries (an aliased
+// path, an unserved setting, an unplaceable order), and never its Err's
+// text, which can be an application's; any other error is errtext.Line.
+func PublicText(err error) errtext.Said {
+	se, ok := errors.AsType[*SourceError](err)
+	if !ok {
+		return errtext.Say("%w", err)
+	}
+	subject := errtext.Own("the source")
+	if se.Source != "" {
+		subject = errtext.Own(string(se.Source))
+	}
+	if ae, ok := errors.AsType[*AliasedPathError](se); ok {
+		return errtext.Say("%s reports a file under path_mappings[%d]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap", subject, ae.Mapping)
+	}
+	if ue, ok := errors.AsType[*UnservedSettingError](se); ok {
+		return ue.Text
+	}
+	if oe, ok := errors.AsType[*OrderUnavailableError](se); ok {
+		return errtext.Say("%s lists a root in another episode order, and the episode list that places it cannot be read now: %w", subject, oe.Err)
+	}
+	line := subject.String() + " " + causeWords(se.Cause)
+	if se.Op != "" {
+		line += "; failing request: " + se.Op
+	}
+	if se.Detail != "" {
+		line += ": " + se.Detail
+	}
+	return errtext.Say("%s", errtext.Own(line))
+}
+
+// causeWords is c as the predicate of a sentence about the source.
+func causeWords(c Cause) string {
+	switch c {
+	case Unauthorized:
+		return "refused subflux's credentials"
+	case NotFound:
+		return "does not answer at this address (a 404, or a web page): check the address in its settings"
+	case Protocol:
+		return "answered something subflux cannot read"
+	case Unsupported:
+		return "does not serve this request"
+	case UnknownSource:
+		return "is not a configured source"
+	case Expired:
+		return "no longer serves the change position subflux holds"
+	case Unreachable:
+	}
+	return "cannot be reached"
+}
 
 // AliasedPathError is a reported path that lies under a mapping's To while
 // matching no From, so serving it would alias a mapped path; Mapping is that

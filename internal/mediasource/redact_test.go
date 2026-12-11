@@ -107,6 +107,18 @@ func TestErrorRedactsCleanedEcho(t *testing.T) {
 	}
 }
 
+// An adapter's Detail echoing the credential is redacted before PublicText
+// shows it.
+func TestDetailRedactsEcho(t *testing.T) {
+	set := withKey(t, &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+		return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Protocol, Detail: "root " + echoedKey + " refused"}
+	}})
+	_, _, _, err := set.Root(t.Context(), "src", series("1"))
+	if text := mediasource.PublicText(err).String(); strings.Contains(text, echoedKey) || !strings.Contains(text, "[redacted]") {
+		t.Errorf("PublicText = %q, want the echoed credential redacted", text)
+	}
+}
+
 // A native id logs as a fixed marker, never its value.
 func TestNativeIDLogsMarker(t *testing.T) {
 	var b bytes.Buffer

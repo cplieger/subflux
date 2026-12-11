@@ -75,8 +75,11 @@ func (a *answer) note(err error) {
 	a.set.noteAnswer(a.src, err)
 }
 
+// refuse is the Set's own Protocol refusal of an answer; err is the
+// Set's sentence, so it is the Detail too.
 func (a *answer) refuse(err error) *SourceError {
-	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: a.src.redact(err)}
+	redacted := a.src.redact(err)
+	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: redacted, Detail: errtext.Line(redacted)}
 }
 
 // guard runs call, one adapter call, under panicguard.
@@ -93,7 +96,7 @@ func (a *answer) adapterError(err error) *SourceError {
 		return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: a.src.redact(err)}
 	}
 	out := *se
-	out.Source, out.Op, out.Err = a.src.id, a.op, a.src.redact(se.Err)
+	out.Source, out.Op, out.Err, out.Detail = a.src.id, a.op, a.src.redact(se.Err), a.src.redactText(se.Detail)
 	if out.Cause == 0 {
 		out.Cause = Protocol
 	}
@@ -110,6 +113,14 @@ func (src *source) redact(err error) error {
 		return err
 	}
 	return &sealed{err: err, said: errtext.Redact(errtext.Say("%w", err), maxErrLine, cutMarker, secrets...)}
+}
+
+// redactText is redact for a Detail line.
+func (src *source) redactText(s string) string {
+	if secrets := src.secrets(); s != "" && len(secrets) > 0 {
+		return errtext.Redact(errtext.Say("%s", errtext.Own(s)), maxErrLine, cutMarker, secrets...).String()
+	}
+	return s
 }
 
 // maxErrLine bounds a redacted error's line, in bytes: errtext.Line's cap.

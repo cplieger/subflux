@@ -45,7 +45,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"order_unavailable":      {http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."},
 	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources."},
 	"source_ambiguous":       {http.StatusConflict, "Name one of the sources fields lists in the source query parameter."},
-	"source_failed":          {http.StatusBadGateway, "Check the source's URL and API key; reason names the cause."},
+	"source_failed":          {http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."},
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"settings_invalid":       {http.StatusBadRequest, "Fix the settings listed in fields and save again."},

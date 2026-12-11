@@ -64,7 +64,7 @@ func TestRefusedCredentialKeepsClass(t *testing.T) {
 		start := time.Now()
 		advance(3 * tens.Change)
 		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.HasPrefix(a.Text, "src refused the API key") {
+		if !ok || !strings.HasPrefix(a.Text, "src refused subflux's credentials") {
 			t.Errorf("alert %q %v, want the refused key", a.Text, ok)
 		}
 		snap, err := r.set.Snapshot(src)

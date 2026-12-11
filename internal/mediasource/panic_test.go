@@ -139,7 +139,7 @@ func TestSaveProbePanicIsAFieldError(t *testing.T) {
 	if len(errs) != 1 || errs[0].Path != "sources[2]" {
 		t.Fatalf("CheckSaved = %v, want one error at sources[2]", errs)
 	}
-	if want := "the connection check failed (protocol): panicked: *errors.errorString"; errs[0].Message != want {
+	if want := "the connection check failed: src answered something subflux cannot read; failing request: Probe"; errs[0].Message != want {
 		t.Errorf("message %q, want %q", errs[0].Message, want)
 	}
 	if v, ok := rec.AttrValue("the adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {

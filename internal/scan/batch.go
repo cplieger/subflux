@@ -154,7 +154,7 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 		case errors.Is(err, mediasource.ErrOrderUnavailable):
 			fails = 0
 			b.retain(ref, se, time.Now(), l.retryLater)
-			b.endRoot(ref, status.Failed, errtext.Of(se))
+			b.endRoot(ref, status.Failed, mediasource.PublicText(se).Text())
 		default:
 			if _, perr := l.probe(ctx, set); perr != nil {
 				b.err = perr
@@ -162,12 +162,12 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 			}
 			now := time.Now()
 			b.retain(ref, se, now, l.retryLater)
-			b.endRoot(ref, status.Failed, errtext.Of(se))
+			b.endRoot(ref, status.Failed, mediasource.PublicText(se).Text())
 			fails++
 			if fails == batchFailBudget {
 				for _, rest := range roots[i+1:] {
 					b.retain(rest, se, now, l.deferUnread)
-					b.endRoot(rest, status.Failed, errtext.Of(se))
+					b.endRoot(rest, status.Failed, mediasource.PublicText(se).Text())
 				}
 				return status.Succeeded
 			}
@@ -233,7 +233,7 @@ func (b *batchRun) endRoot(ref mediasource.NativeRef, o status.Outcome, cause st
 func (b *batchRun) end(o status.Outcome, roots []mediasource.NativeRef) {
 	var cause status.Cause
 	if o == status.Failed && b.err != nil {
-		cause = errtext.Of(b.err)
+		cause = mediasource.PublicText(b.err).Text()
 		b.l.s.log.Warn("scan: change batch failed; it replays at the next tick", "source", b.l.src, "error", errtext.Line(b.err))
 	}
 	for _, ref := range roots {

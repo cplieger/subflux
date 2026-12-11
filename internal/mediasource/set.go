@@ -56,7 +56,9 @@ type Unread struct {
 	Kind func(media.Kind, *SourceError) error
 }
 
-// AdapterKind registers one source type.
+// AdapterKind registers one source type. New refuses a configuration
+// problem with a *formschema.FieldError at the field, Path relative to the
+// entry, in neutral words; any other error is shown through PublicText.
 type AdapterKind struct {
 	New  func(Config, Deps) (Adapter, error)
 	Type string
@@ -239,7 +241,7 @@ func mapFailure(ctx context.Context, a *answer, err error) error {
 	case errors.Is(ctxErr, context.Canceled):
 		return ctxErr
 	case errors.Is(ctxErr, context.DeadlineExceeded) && !answered(err):
-		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: errNoAnswer}
+		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: errNoAnswer, Detail: "it did not answer in time"}
 	}
 	return a.adapterError(err)
 }
