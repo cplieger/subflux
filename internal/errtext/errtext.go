@@ -597,6 +597,8 @@ func proxyWords(r ssrf.ProxyReason) string {
 		return "the proxy asked for credentials or refused them"
 	case ssrf.ProxyRefused:
 		return "the proxy refused the tunnel"
+	case ssrf.ProxyUnavailable:
+		return "the proxy could not reach the site right now"
 	case ssrf.ProxyClosed:
 		return "the proxy closed the connection"
 	case ssrf.ProxyBadResponse:

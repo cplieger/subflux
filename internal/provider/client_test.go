@@ -198,6 +198,30 @@ func TestResolvedRefusalRetried(t *testing.T) {
 	}
 }
 
+func TestProxyOutageRetried(t *testing.T) {
+	for reason, want := range map[ssrf.ProxyReason]string{
+		ssrf.ProxyDialFailed:  "the proxy did not take the connection",
+		ssrf.ProxyUnavailable: "the proxy could not reach the site right now",
+	} {
+		t.Run(reason.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var dials atomic.Int64
+				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
+					dials.Add(1)
+					return nil, &ssrf.ProxyError{Reason: reason}
+				})
+				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
+				if f := failure(t, err); f.Kind != provider.Transient || f.Msg.String() != want {
+					t.Errorf("%+v, want Transient with %q", f, want)
+				}
+				if n := dials.Load(); n != 3 {
+					t.Errorf("%d dials, want 3: the GET is retried", n)
+				}
+			})
+		})
+	}
+}
+
 func TestServeIsolatedUnderParallel(t *testing.T) {
 	for _, name := range []string{"a", "b"} {
 		t.Run(name, func(t *testing.T) {
