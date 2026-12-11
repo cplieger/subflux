@@ -67,5 +67,4 @@ type ssrfProxyError struct{ reason ssrf.ProxyReason }
 
 func (e ssrfProxyError) Error() string { return e.reason.String() }
 
-// ProxyReason is the label envx.Proxy copies into its refusal.
 func (e ssrfProxyError) ProxyReason() string { return e.reason.String() }

@@ -116,7 +116,7 @@ func errorText(err error) string {
 	return err.Error()
 }
 
-func TestShowChecksTheAddressBeforeASOCKSProxy(t *testing.T) {
+func TestTransportChecksAnUnlistedHostBeforeASOCKSProxy(t *testing.T) {
 	proxytest.WantAddressCheckedBeforeSOCKS(t, func(proxy func(*http.Request) (*url.URL, error)) http.RoundTripper {
 		return New(nil, proxy, slog.New(slog.DiscardHandler)).http.Transport
 	})

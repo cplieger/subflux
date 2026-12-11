@@ -147,7 +147,7 @@ func TestProxyFailureNamesNeitherTheProxyNorItsPassword(t *testing.T) {
 	}
 }
 
-func TestClientChecksTheAddressBeforeASOCKSProxy(t *testing.T) {
+func TestTransportChecksAnUnlistedHostBeforeASOCKSProxy(t *testing.T) {
 	proxytest.WantAddressCheckedBeforeSOCKS(t, func(proxy func(*http.Request) (*url.URL, error)) http.RoundTripper {
 		return built(t, proxy, "example.com").rt.base
 	})

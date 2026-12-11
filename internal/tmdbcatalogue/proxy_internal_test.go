@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/proxytest"
 )
 
-func TestClientChecksTheAddressBeforeASOCKSProxy(t *testing.T) {
+func TestTransportChecksAnUnlistedHostBeforeASOCKSProxy(t *testing.T) {
 	proxytest.WantAddressCheckedBeforeSOCKS(t, func(proxy func(*http.Request) (*url.URL, error)) http.RoundTripper {
 		return newClient(nil, proxy, token, slog.New(slog.DiscardHandler)).http.Transport
 	})
