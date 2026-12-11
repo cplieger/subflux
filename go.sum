@@ -1,5 +1,5 @@
-github.com/VictoriaMetrics/metrics v1.35.3 h1:DrQBBAjTb24WFlGAV9dAQsPDmDRyqL63kZ1Yfc+SRkM=
-github.com/VictoriaMetrics/metrics v1.35.3/go.mod h1:r7hveu6xMdUACXvB8TYdAj8WEsKzWB0EkpJN+RDtOf8=
+github.com/VictoriaMetrics/metrics v1.45.0 h1:Tv8dZRAjkO90rBTxYrWOHUWFBHsAKdKcZYmS/Wbo2EU=
+github.com/VictoriaMetrics/metrics v1.45.0/go.mod h1:xDM82ULLYCYdFRgQ2JBxi8Uf1+8En1So9YUwlGTOqTc=
 github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/vjTldKxjpW8=
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
 github.com/cplieger/access v1.0.0-dev.30 h1:lRdwhPnboeh67T/pP7nnazQM9kxxrq7vW/PebBYizpU=
@@ -10,8 +10,8 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.7 h1:hVijrZ0oRsm/wk+pCcMliCyCgre+FBlPJ/
 github.com/cplieger/arrapi/v4 v4.0.0-dev.7/go.mod h1:fB/U5bytC59m/DkXgrBPszAZPKCUr76QOdH3oAyb5Gc=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/go/apptest v1.0.0-dev.1 h1:2zIJdG402RlELvPf9UDKdhjsAbvOHxnegPKWovlXbVM=
-github.com/cplieger/go/apptest v1.0.0-dev.1/go.mod h1:6pVg1ktfqVZCEmqyzd+vRelJAprk9HyZnqXhfoptgUs=
+github.com/cplieger/go/apptest v1.0.0-dev.4 h1:5HSyRZ7v8QYK/1WiDt9ej6JzuoMSBFNntn8fD3OEQ80=
+github.com/cplieger/go/apptest v1.0.0-dev.4/go.mod h1:WT+B1NdaNpTW+bbPU84YPQgaj8SVUDFrgU3IkniEEqg=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.11 h1:DleWqkkyVIsMSqlMTS5XIZ1KapOFXX+SWBW/jgoAXjM=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.11/go.mod h1:XDEV8KNytOhSym9PlODK4mlSlzb0gTOQj3t1CtAKCHU=
 github.com/cplieger/go/errcode v1.0.0-dev.6 h1:YK5stXyInNNgEnwFKswcOSZVjgh+aPznsSq0kqmwqYs=
