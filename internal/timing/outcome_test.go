@@ -16,10 +16,12 @@ import (
 )
 
 // textCodec is one type's text codec over its uint8 values; words is how
-// its refusals name the type.
+// its refusals name the type, and zero, when set, is the text of a zero
+// value the package declares no constant for.
 type textCodec struct {
 	typ       string
 	words     string
+	zero      string
 	consts    map[string]uint8
 	marshal   func(uint8) ([]byte, error)
 	unmarshal func(start uint8, b []byte) (uint8, error)
@@ -45,6 +47,11 @@ func codecOf[T interface {
 	return c
 }
 
+func withZero(text string, c textCodec) textCodec {
+	c.zero = text
+	return c
+}
+
 // textCodecs maps each constant's Go name to its value; TestTextCodecsCoverConstants
 // holds every table to the constants the package declares.
 var textCodecs = []textCodec{
@@ -52,10 +59,9 @@ var textCodecs = []textCodec{
 		"Skip": timing.Skip, "ActionReference": timing.ActionReference,
 		"ReferenceThenAudio": timing.ReferenceThenAudio, "RigidReference": timing.RigidReference,
 	}),
-	codecOf("SkipReason", "timing skip reason", map[string]timing.SkipReason{
-		"SkipReasonNone": timing.SkipReasonNone, "Hash": timing.Hash, "SameRelease": timing.SameRelease,
-		"Forced": timing.Forced, "Disabled": timing.Disabled,
-	}),
+	withZero("none", codecOf("SkipReason", "timing skip reason", map[string]timing.SkipReason{
+		"Hash": timing.Hash, "SameRelease": timing.SameRelease, "Forced": timing.Forced, "Disabled": timing.Disabled,
+	})),
 	codecOf("Method", "timing method", map[string]timing.Method{
 		"MethodNone": timing.MethodNone, "MethodReference": timing.MethodReference, "Audio": timing.Audio,
 	}),
@@ -155,6 +161,15 @@ func TestTextCodecsRoundTrip(t *testing.T) {
 					t.Errorf("UnmarshalText(%q) = %d, %v; want %d", text, got, err, v)
 				}
 			}
+			if c.zero == "" {
+				return
+			}
+			if text, err := c.marshal(0); err != nil || string(text) != c.zero {
+				t.Errorf("the zero value's MarshalText = %q, %v; want %q", text, err, c.zero)
+			}
+			if got, err := c.unmarshal(^uint8(0), []byte(c.zero)); err != nil || got != 0 {
+				t.Errorf("UnmarshalText(%q) = %d, %v; want 0", c.zero, got, err)
+			}
 		})
 	}
 }
@@ -165,6 +180,9 @@ func TestTextCodecsRefuseUnnamedValues(t *testing.T) {
 		t.Run(c.typ, func(t *testing.T) {
 			t.Parallel()
 			named := slices.Collect(maps.Values(c.consts))
+			if c.zero != "" {
+				named = append(named, 0)
+			}
 			for v := range 256 {
 				if slices.Contains(named, uint8(v)) {
 					continue

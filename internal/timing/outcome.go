@@ -15,14 +15,14 @@ const (
 	RigidReference
 )
 
-// SkipReason says why a Decision skips; it is SkipReasonNone exactly when
-// the Action is not Skip.
+// SkipReason says why a Decision skips; it is zero, written "none", exactly
+// when the Action is not Skip.
 type SkipReason uint8
 
 // The skip reasons: a validated hash, the same release, a forced variant,
 // or sync turned off.
 const (
-	SkipReasonNone SkipReason = iota
+	_ SkipReason = iota
 	Hash
 	SameRelease
 	Forced
