@@ -50,7 +50,7 @@ func (a *auditSink) enqueue(_ *http.Request, e access.AuditEvent) { //nolint:goc
 	}
 	a.mu.Unlock()
 	if warn {
-		a.logger.Warn("accounts: the audit queue is full; audit events are being dropped", "queue", auditQueue)
+		a.logger.Warn("the audit queue is full; audit events are being dropped", "queue", auditQueue)
 	}
 }
 
@@ -76,7 +76,7 @@ func (a *auditSink) run(ctx context.Context) {
 // log writes e as one INFO line, every string made single-line safe: a
 // username or reason can carry text a client chose.
 func (a *auditSink) log(e *access.AuditEvent) {
-	a.logger.Info("accounts: audit",
+	a.logger.Info("audit event",
 		"kind", textsafe.SanitizeSingleLine(e.Kind),
 		"success", e.Success,
 		"username", textsafe.SanitizeSingleLine(e.Username),

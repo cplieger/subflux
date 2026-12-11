@@ -17,11 +17,11 @@ import (
 const adminSocket = "admin-socket"
 
 // ErrUnknownRole is a CreateUser role other than admin or user.
-var ErrUnknownRole = errtext.New("accounts: the role must be admin or user")
+var ErrUnknownRole = errtext.New("the role must be admin or user")
 
 // ErrNoRecoveryMethod is a temporary password no sign-in could finish under
 // the settings in force; its message names the setting that would let one.
-var ErrNoRecoveryMethod = errtext.New("accounts: no sign-in could finish a temporary password")
+var ErrNoRecoveryMethod = errtext.New("no sign-in could finish a temporary password")
 
 // The cases of ErrNoRecoveryMethod, each naming its remedy.
 var (
@@ -42,10 +42,10 @@ var (
 
 // ErrNoSecondFactor is a second-factor reset for a user holding neither an
 // authenticator app nor a recovery code.
-var ErrNoSecondFactor = errtext.New("accounts: the user has no authenticator app or recovery code")
+var ErrNoSecondFactor = errtext.New("the user has no authenticator app or recovery code")
 
 // ErrNotLinked is a relink for a user that links no single sign-on identity.
-var ErrNotLinked = errtext.New("accounts: the user links no single sign-on identity")
+var ErrNotLinked = errtext.New("the user links no single sign-on identity")
 
 // IssuedPassword is a temporary password and what its issue decided, for
 // the admin to pass on with it.

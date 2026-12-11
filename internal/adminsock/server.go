@@ -111,7 +111,7 @@ type target struct{ user, key int64 }
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	uid, ok := ownersock.Peer(r.Context())
 	if !ok {
-		s.deps.Logger.Warn("adminsock: a request on an unverified connection was refused")
+		s.deps.Logger.Warn("a request on an unverified admin socket connection was refused")
 		writeJSON(w, http.StatusForbidden, &Error{Code: "peer_unverified", Message: "the admin socket answers only connections whose peer it verified"})
 		return
 	}
@@ -132,7 +132,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if t.key != 0 {
 		attrs = append(attrs, "key", t.key)
 	}
-	s.deps.Logger.Info("adminsock: command", attrs...)
+	s.deps.Logger.Info("admin socket command", attrs...)
 	writeJSON(w, http.StatusOK, reply)
 }
 
@@ -197,7 +197,7 @@ func issuedReply(pw accounts.IssuedPassword, err error) (Reply, target, error) {
 }
 
 // errRepairNeedsVerify is a Store request asking for Repair without Verify.
-var errRepairNeedsVerify = errtext.New("adminsock: repair needs verify")
+var errRepairNeedsVerify = errtext.New("a store repair needs a verify")
 
 // inspectError is the store's refusal of an inspection: a damaged row or no
 // settings in force, which the operator acts on, so its text is answered.
@@ -208,8 +208,8 @@ func (e *inspectError) Said() errtext.Said { return errtext.Say("%w", e.err) }
 func (e *inspectError) Unwrap() error      { return e.err }
 
 var (
-	errTooLarge  = errtext.New("adminsock: the request is over 4 KiB")
-	errMalformed = errtext.New("adminsock: the request is not one JSON object of known fields")
+	errTooLarge  = errtext.New("the admin socket request is over 4 KiB")
+	errMalformed = errtext.New("the admin socket request is not one JSON object of known fields")
 )
 
 // refusal is how an error is answered, logged at level; any other error is
@@ -337,13 +337,13 @@ var refusals = []refusal{
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, uid int, req *Request, err error) {
 	for _, f := range refusals {
 		if msg, ok := f.match(err); ok {
-			s.deps.Logger.Log(r.Context(), f.level, "adminsock: command refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "error_type", errtext.Type(err))
+			s.deps.Logger.Log(r.Context(), f.level, "an admin socket command was refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "error_type", errtext.Type(err))
 			writeJSON(w, f.status, &Error{Code: f.code, Message: msg})
 			return
 		}
 	}
 	if r.Context().Err() == nil {
-		s.deps.Logger.Error("adminsock: command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		s.deps.Logger.Error("an admin socket command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	writeJSON(w, http.StatusInternalServerError, &Error{Code: "internal_error", Message: "the command failed; the server log names why"})
 }

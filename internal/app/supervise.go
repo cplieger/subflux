@@ -112,7 +112,7 @@ func (sv *supervision) phaseOne(producers []<-chan struct{}) []error {
 			continue
 		}
 		if err := c.stop(ctx); err != nil {
-			errs = append(errs, errtext.Errorf("%s: %w", errtext.Own(c.name), err))
+			errs = append(errs, errtext.Errorf("the %s component did not stop cleanly: %w", errtext.Own(c.name), err))
 		}
 		<-producers[i]
 	}
@@ -147,9 +147,9 @@ func start(ctx context.Context, cs []component, exits chan<- exit) []<-chan stru
 			live := ctx.Err() == nil
 			switch {
 			case err == nil && live:
-				err = errtext.Errorf("%s exited", errtext.Own(c.name))
+				err = errtext.Errorf("the %s component exited", errtext.Own(c.name))
 			case err != nil:
-				err = errtext.Errorf("%s: %w", errtext.Own(c.name), err)
+				err = errtext.Errorf("the %s component failed: %w", errtext.Own(c.name), err)
 			}
 			exits <- exit{name: c.name, err: err, live: live}
 		}()

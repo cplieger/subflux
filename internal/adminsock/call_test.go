@@ -20,11 +20,11 @@ func TestCallKeepsRefusalToWireShape(t *testing.T) {
 		wantCode string
 		wantText string
 	}{
-		"bad code":        {`{"code":"MARKER code","message":"MARKER"}`, "", "adminsock: the server answered HTTP 400"},
-		"no code":         {`{"message":"MARKER"}`, "", "adminsock: the server answered HTTP 400"},
+		"bad code":        {`{"code":"MARKER code","message":"MARKER"}`, "", "the admin socket answered HTTP 400"},
+		"no code":         {`{"message":"MARKER"}`, "", "the admin socket answered HTTP 400"},
 		"multi-line":      {`{"code":"bad_request","message":"one\nMARKER"}`, "bad_request", ""},
 		"overlong":        {`{"code":"bad_request","message":"` + strings.Repeat("a", 300) + `MARKER"}`, "bad_request", ""},
-		"not json at all": {`MARKER`, "", "adminsock: the server answered HTTP 400"},
+		"not json at all": {`MARKER`, "", "the admin socket answered HTTP 400"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

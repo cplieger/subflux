@@ -61,21 +61,21 @@ func TestAuditQueueNeverBlocks(t *testing.T) {
 		a.run(ctx)
 		logged := 0
 		for _, r := range rec.Records() {
-			if r.Message == "accounts: audit" {
+			if r.Message == "audit event" {
 				logged++
 			}
 		}
 		if logged != 100 {
 			t.Errorf("events logged when Run stopped = %d, want the 100 queued", logged)
 		}
-		got, ok := rec.AttrValue("accounts: audit", "username")
+		got, ok := rec.AttrValue("audit event", "username")
 		if !ok {
 			t.Fatal("the queued event was not logged when Run stopped")
 		}
 		if strings.ContainsAny(got, "\x1b\n") {
 			t.Errorf("username logged as %q, want no escape or line break", got)
 		}
-		if ip, _ := rec.AttrValue("accounts: audit", "ip"); ip != "192.0.2.1" {
+		if ip, _ := rec.AttrValue("audit event", "ip"); ip != "192.0.2.1" {
 			t.Errorf("ip = %q, want 192.0.2.1", ip)
 		}
 	})

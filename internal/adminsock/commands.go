@@ -40,7 +40,7 @@ var words = [...]string{
 }
 
 // errUnknownCommand is a Command or a word outside Words.
-var errUnknownCommand = errtext.New("adminsock: unknown command")
+var errUnknownCommand = errtext.New("the command is unknown")
 
 // MarshalText answers c's CLI word.
 func (c Command) MarshalText() ([]byte, error) {

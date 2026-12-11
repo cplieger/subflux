@@ -119,8 +119,8 @@ func TestSuperviseFirstCause(t *testing.T) {
 		sv := base(j)
 		sv.producers = []component{blocker(j, "http server")}
 		sv.sinks = []component{returner("status", nil, closed())}
-		if err := result(t, superviseAsync(t.Context(), sv)); err == nil || err.Error() != "status exited" {
-			t.Errorf("supervise = %v, want \"status exited\"", err)
+		if err := result(t, superviseAsync(t.Context(), sv)); err == nil || err.Error() != "the status component exited" {
+			t.Errorf("supervise = %v, want \"the status component exited\"", err)
 		}
 		if j.index("http server stopped") < 0 || j.index("store closed") < 0 {
 			t.Errorf("drain steps %v; want the producer stopped and the store closed", j.list())
@@ -192,7 +192,7 @@ func TestSuperviseFirstCause(t *testing.T) {
 			stop: func(context.Context) error { return grace },
 		}}
 		err := result(t, superviseAsync(t.Context(), sv))
-		if !errors.Is(err, boom) || !errors.Is(err, grace) || !strings.HasPrefix(err.Error(), "http server: listener gone") {
+		if !errors.Is(err, boom) || !errors.Is(err, grace) || !strings.HasPrefix(err.Error(), "the http server component failed: listener gone") {
 			t.Errorf("supervise = %v, want the cause first, joined with the stop's error", err)
 		}
 		if j.index("store closed") >= 0 {
@@ -388,8 +388,8 @@ func TestNilProducerReturnStartsDrainWhileSiblingRuns(t *testing.T) {
 	sv := base(j)
 	sv.producers = []component{returner("loop", nil, closed()), blocker(j, "http server")}
 	err := result(t, superviseAsync(t.Context(), sv))
-	if err == nil || err.Error() != "loop exited" {
-		t.Errorf("supervise = %v, want \"loop exited\"", err)
+	if err == nil || err.Error() != "the loop component exited" {
+		t.Errorf("supervise = %v, want \"the loop component exited\"", err)
 	}
 	if j.index("http server stopped") < 0 {
 		t.Error("the sibling producer was not stopped")
@@ -402,8 +402,8 @@ func TestNilSinkReturnStartsDrainWhileSiblingRuns(t *testing.T) {
 	sv.producers = []component{blocker(j, "http server")}
 	sv.sinks = []component{returner("audit", nil, closed()), blocker(j, "status")}
 	err := result(t, superviseAsync(t.Context(), sv))
-	if err == nil || err.Error() != "audit exited" {
-		t.Errorf("supervise = %v, want \"audit exited\"", err)
+	if err == nil || err.Error() != "the audit component exited" {
+		t.Errorf("supervise = %v, want \"the audit component exited\"", err)
 	}
 	if j.index("status stopped") < 0 || j.index("http server stopped") < 0 {
 		t.Errorf("drain steps %v; want both siblings stopped", j.list())

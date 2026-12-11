@@ -138,7 +138,7 @@ func (d *Deps) check() error {
 	default:
 		return nil
 	}
-	return errtext.Errorf("accounts: New needs Deps.%s", errtext.Own(missing))
+	return errtext.Errorf("the account service needs its %s dependency", errtext.Own(missing))
 }
 
 // compose is New's wiring over store, every field the library's
@@ -225,7 +225,7 @@ func (s *Service) currentOIDC(ctx context.Context) *oidc.Provider {
 	err := s.account.MigrateSSO(ctx, account.SSOForLinked)
 	s.grant.Store(nil)
 	if err != nil {
-		s.deps.Logger.Warn("accounts: setting single sign-on's mode failed; single sign-on stays off until it is set at a later sign-in", "error", errtext.Line(accessError(err)), "error_type", errtext.Type(accessError(err)))
+		s.deps.Logger.Warn("could not set single sign-on's mode; single sign-on stays off until it is set at a later sign-in", "error", errtext.Line(accessError(err)), "error_type", errtext.Type(accessError(err)))
 		return nil
 	}
 	s.migrated.Store(true)
@@ -262,7 +262,7 @@ func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) e
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("accounts: no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
+	s.deps.Logger.Warn("no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
 		"after `subflux enable-password-login` if auth.password_login is false")
 	return nil
 }

@@ -373,7 +373,7 @@ func (l *failingListener) Accept() (net.Conn, error) {
 		return l.Listener.Accept()
 	}
 	<-l.fail
-	return nil, errtext.New("accept: listener torn down")
+	return nil, errtext.New("the listener was torn down")
 }
 
 // holdRequest boots with a route that blocks until release closes, sends
@@ -508,7 +508,7 @@ func TestListenerFailureAfterReadiness(t *testing.T) {
 		}
 		close(release)
 		err := b.wait(t)
-		if err == nil || !strings.Contains(err.Error(), "listener torn down") || strings.Contains(err.Error(), "shutdown") {
+		if err == nil || !strings.Contains(err.Error(), "listener was torn down") || strings.Contains(err.Error(), "shutdown") {
 			t.Errorf("Run = %v, want the accept error alone", err)
 		}
 	})
@@ -520,7 +520,7 @@ func TestListenerFailureAfterReadiness(t *testing.T) {
 		t.Cleanup(func() { close(release) })
 		close(fl.fail)
 		err := b.wait(t)
-		if err == nil || !strings.HasPrefix(err.Error(), "http server: accept: listener torn down") || !errors.Is(err, context.DeadlineExceeded) {
+		if err == nil || !strings.HasPrefix(err.Error(), "the http server component failed: the listener was torn down") || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("Run = %v, want the accept error first, joined with the shutdown's overrun", err)
 		}
 	})
@@ -1063,7 +1063,7 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v, want nil: both sinks done inside the budget", err)
 	}
-	if !strings.Contains(logs.String(), `"msg":"accounts: audit","kind":"login.failure"`) {
+	if !strings.Contains(logs.String(), `"msg":"audit event","kind":"login.failure"`) {
 		t.Errorf("no audit line for the sign-in served during the HTTP drain:\n%s", logs.String())
 	}
 }

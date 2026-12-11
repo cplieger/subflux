@@ -76,7 +76,7 @@ func (o *oidcProviders) resolve(ctx context.Context, c Config, fresh bool) *oidc
 		return nil
 	case err != nil:
 		o.provider, o.failedAt, o.failed = nil, o.now(), k
-		o.logger.Warn("accounts: the OIDC provider is unavailable; single sign-on is off until a later build succeeds",
+		o.logger.Warn("the OIDC provider is unavailable; single sign-on is off until a later build succeeds",
 			"setting", SectionKey+"."+keyOIDCIssuer, "retry_after", oidcRetry, "error", errtext.Line(accessError(err)), "error_type", errtext.Type(accessError(err)))
 		return nil
 	}
