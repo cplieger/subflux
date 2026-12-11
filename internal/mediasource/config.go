@@ -234,8 +234,7 @@ func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError
 }
 
 // parseExcludeTags reads exclude_tags: absent or null is nil, an explicit
-// [] a non-nil empty list; labels are kept trimmed and lower-cased,
-// arrapi's match rule.
+// [] a non-nil empty list; labels are kept as normLabel matches them.
 func parseExcludeTags(v *yaml.Node) ([]string, []formschema.FieldError) {
 	if v == nil || formschema.IsNull(v) {
 		return nil, nil

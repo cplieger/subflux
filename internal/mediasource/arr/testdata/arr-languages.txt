@@ -2,7 +2,7 @@
 # Sonarr src/NzbDrone.Core/Languages/Language.cs at 2b39049ee6e16e1b326792009ea4b985e29adf48
 # Radarr src/NzbDrone.Core/Languages/Language.cs at 7879a635dd5ae22e41bbe75dd39b6aadfe2e2358
 # One name per line, the union of both, sorted, then a tab and the tag
-# FromName answers, or - where it answers false.
+# languageName answers, or - where it answers false.
 Afrikaans	af
 Albanian	sq
 Any	-

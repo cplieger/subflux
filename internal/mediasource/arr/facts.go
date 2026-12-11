@@ -24,27 +24,26 @@ func IMDb(id string) uint64 {
 	return n
 }
 
-// OriginalLang is language.FromName of a language the arr names, an
-// original or a metadata language; zero when absent or unknown.
+// OriginalLang is the language the arr names as an original or a metadata
+// language; zero when absent or unknown.
 func OriginalLang(l *arrapi.Language) language.Tag {
 	if l == nil {
 		return language.Tag{}
 	}
-	t, _ := language.FromName(l.Name)
+	t, _ := languageName(l.Name)
 	return t
 }
 
 // AudioLangs maps each audio track's language, in track order, through
-// language.FromName, which reads the English names and the ISO 639-2 codes
-// both API generations send, dropping unknown entries and duplicates.
+// languageName, dropping unknown entries and duplicates.
 func AudioLangs(mi *arrapi.MediaInfo) []language.Tag {
 	if mi == nil {
 		return nil
 	}
 	var out []language.Tag
 	for _, name := range mi.AudioLanguages {
-		t, ok := language.FromName(name)
-		if !ok || t == (language.Tag{}) || slices.Contains(out, t) {
+		t, ok := languageName(name)
+		if !ok || slices.Contains(out, t) {
 			continue
 		}
 		out = append(out, t)
