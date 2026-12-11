@@ -20,8 +20,7 @@ var proxyKeys = [...]string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PR
 
 // outboundProxy reads the outbound proxy settings once and logs which keys
 // are set, never a value. A refusal names the key and envx.Proxy's fixed
-// reason; TestRunRefusesAProxySettingNamingTheKeyNotTheValue pins that it
-// holds no part of the value.
+// reason, never the value.
 func outboundProxy() (proxyFunc, error) {
 	proxy, err := envx.Proxy(httpclient.ProxyFunc)
 	if err != nil {

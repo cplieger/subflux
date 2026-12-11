@@ -47,10 +47,10 @@ var publicOptions []ssrf.TransportOption
 
 // NewPoster builds both legs, each sending through proxy, nil meaning
 // direct: the credentialed one a copy of arr, whose transport proxy does
-// not reach, or with a nil arr httpclient's direct client, and the public
-// one over ssrf's transport with the same Timeout. The public leg names no
-// fixed host, so through a proxy too it reaches only a checked public
-// address.
+// not reach, or with a nil arr an httpclient client sending through proxy,
+// and the public one over ssrf's transport with the same Timeout. The
+// public leg names no fixed host, so through a proxy too it reaches only a
+// checked public address.
 func NewPoster(arr *http.Client, proxy func(*http.Request) (*url.URL, error)) *Poster {
 	c := httpclient.New(0, httpclient.WithProxy(proxy))
 	if arr != nil {

@@ -179,8 +179,8 @@ subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the sub
 | Variable | Description |
 | --- | --- |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. subflux opens a tunnel through it with `CONNECT`, so the proxy never sees the content, and still checks the site's certificate |
-| `HTTP_PROXY` | The proxy for plain `http` requests, such as a Sonarr reached at an `http://` address |
-| `NO_PROXY` | The hosts that go direct: a comma-separated list of host names, where `example.com` also covers its subdomains and `.example.com` only them, IP addresses and CIDR ranges such as `192.168.1.0/24`, each with an optional `:port`, or `*` for every host. `localhost` and loopback addresses always go direct |
+| `HTTP_PROXY` | The proxy for plain `http` requests, such as a Sonarr reached at an `http://` address. The proxy sees such a request in clear, with the server's API key or token, so name your LAN servers in `NO_PROXY` |
+| `NO_PROXY` | The hosts that go direct: a comma-separated list of host names, where `example.com` also covers its subdomains and `.example.com` only them, IP addresses and CIDR ranges such as `192.0.2.0/24`, each with an optional `:port`, or `*` for every host. `localhost` and loopback addresses always go direct |
 
 Each variable is also read in lowercase, `https_proxy`, `http_proxy` and `no_proxy`, and the lowercase form wins when both are set.
 
