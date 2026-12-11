@@ -2,11 +2,13 @@ package jimaku
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,7 +29,23 @@ const maxEntries = 2
 const codeUnauthorized = 7
 
 type entry struct {
-	ID int64 `json:"id"`
+	Name         string `json:"name"`
+	EnglishName  string `json:"english_name"`
+	JapaneseName string `json:"japanese_name"`
+	ID           int64  `json:"id"`
+}
+
+// title is the name of e search judges it by: the first of its romaji,
+// English and Japanese names one of titles spells, case folded, so a root
+// titled in any of them is not refused for the entry's other name; else
+// its English name, else its romaji one.
+func (e *entry) title(titles []string) string {
+	for _, n := range []string{e.Name, e.EnglishName, e.JapaneseName} {
+		if n != "" && slices.ContainsFunc(titles, func(t string) bool { return strings.EqualFold(strings.TrimSpace(t), strings.TrimSpace(n)) }) {
+			return n
+		}
+	}
+	return cmp.Or(e.EnglishName, e.Name)
 }
 
 type file struct {
@@ -68,7 +86,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		if err := a.get(ctx, apiURL+"/entries/"+strconv.FormatInt(e.ID, 10)+"/files", &fs); err != nil {
 			return out, err
 		}
-		out = append(out, candidates(fs, q.Titles)...)
+		out = append(out, candidates(fs, e.title(q.Titles), q.Titles)...)
 	}
 	return out, nil
 }
@@ -117,9 +135,9 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 }
 
 // candidates are the subtitle files and zip or rar packs of an entry's
-// files whose URL Fetch accepts, each Japanese and matched by id; the engine
-// chooses a pack's member.
-func candidates(fs []file, titles []string) []provider.Candidate {
+// files whose URL Fetch accepts, each Japanese, titled title and matched by
+// id; the engine chooses a pack's member.
+func candidates(fs []file, title string, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, f := range fs {
 		if _, ok := fileURL(f.URL); !ok || !offered(f.Name) {
@@ -129,8 +147,10 @@ func candidates(fs []file, titles []string) []provider.Candidate {
 			Ref:       provider.NewRef(f.URL),
 			Lang:      japanese,
 			Release:   f.Name,
+			Title:     title,
 			Flags:     provider.Flags(language.Flags{}, titles, f.Name),
 			MatchedBy: rank.ID,
+			MatchedID: media.TMDB,
 		})
 	}
 	return out

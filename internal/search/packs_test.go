@@ -110,7 +110,7 @@ func (r *rig) seedSeries(s *series, aired int) statedb.InstanceID {
 
 // packCand is a season pack candidate named release, matched by id.
 func packCand(release string) provider.Candidate {
-	return provider.Candidate{Ref: provider.NewRef(release), Lang: mustTag("en"), Release: release, MatchedBy: rank.ID}
+	return provider.Candidate{Ref: provider.NewRef(release), Lang: mustTag("en"), Release: release, MatchedBy: rank.ID, MatchedID: media.TVDB}
 }
 
 // confident is an Align answer verified by the reference at confidence c.

@@ -94,13 +94,13 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey), titles: cache.New(func(id int) bool { return id > 0 })}, nil
+			return &adapter{c: c, key: v.Secret(keyAPIKey), titles: cache.New(func(h titleHit) bool { return h.MovieID > 0 })}, nil
 		},
 	}
 }
 
 type adapter struct {
-	titles *cache.Cache[int]
+	titles *cache.Cache[titleHit]
 	c      provider.Client
 	key    string
 }
@@ -112,15 +112,15 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if q.External.IMDb == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 	}
-	movieID, err := a.title(ctx, &q)
-	if err != nil || movieID == 0 {
+	hit, err := a.title(ctx, &q)
+	if err != nil || hit.MovieID == 0 {
 		return nil, err
 	}
 	var out []provider.Candidate
 	for _, tag := range q.Langs {
 		seen := map[int]bool{}
 		for _, wire := range languages.Wires(tag) {
-			items, err := a.subtitles(ctx, movieID, wire, &q)
+			items, err := a.subtitles(ctx, hit.MovieID, wire, &q)
 			if err != nil {
 				return out, err
 			}
@@ -129,7 +129,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 				seen[it.SubtitleID] = true
 				return dup
 			})
-			out = append(out, candidates(items, tag, q.Titles)...)
+			out = append(out, candidates(items, tag, hit, q.Titles)...)
 		}
 	}
 	return out, nil
@@ -212,27 +212,27 @@ func (a *adapter) search(ctx context.Context, params url.Values) ([]titleHit, er
 	return r.Data, nil
 }
 
-// title is SubSource's id for q's media (per season for an episode),
+// title is SubSource's title for q's media (per season for an episode),
 // cached by IMDb id and season: the IMDb search's first hit, taken without a
 // title match, else the text search's first hit matching one of q's titles.
-func (a *adapter) title(ctx context.Context, q *provider.Query) (int, error) {
+func (a *adapter) title(ctx context.Context, q *provider.Query) (titleHit, error) {
 	imdb := fmt.Sprintf("tt%07d", q.External.IMDb)
 	season := 0
 	if q.Kind == media.Episode {
 		season = q.Numbering.Season
 	}
-	return a.titles.GetOrFetch(ctx, titleKey(imdb, season), func(ctx context.Context) (int, error) {
+	return a.titles.GetOrFetch(ctx, titleKey(imdb, season), func(ctx context.Context) (titleHit, error) {
 		params := url.Values{paramSearchType: {byIMDb}, byIMDb: {imdb}}
 		if season > 0 {
 			params.Set("season", strconv.Itoa(season))
 		}
 		hits, err := a.search(ctx, params)
 		if err != nil {
-			return 0, err
+			return titleHit{}, err
 		}
 		for _, h := range hits {
 			if h.MovieID > 0 {
-				return h.MovieID, nil
+				return h, nil
 			}
 		}
 		return a.textTitle(ctx, q.Titles, season, q.Year)
@@ -246,7 +246,7 @@ func titleKey(imdb string, season int) string {
 
 // textTitle tries each title's text search in turn; a refused key or a rate
 // limit ends the turn, and another failure is returned when no title matched.
-func (a *adapter) textTitle(ctx context.Context, titles []string, season, year int) (int, error) {
+func (a *adapter) textTitle(ctx context.Context, titles []string, season, year int) (titleHit, error) {
 	var firstErr error
 	for _, title := range titles {
 		if title == "" {
@@ -259,28 +259,28 @@ func (a *adapter) textTitle(ctx context.Context, titles []string, season, year i
 		hits, err := a.search(ctx, params)
 		switch f, _ := errors.AsType[*provider.Failure](err); {
 		case f != nil && (f.Kind == provider.Auth || f.Kind == provider.RateLimited):
-			return 0, err
+			return titleHit{}, err
 		case err != nil:
 			firstErr = cmp.Or(firstErr, err)
 		default:
-			if id := matchTitle(hits, title, year); id > 0 {
-				return id, nil
+			if h, ok := matchTitle(hits, title, year); ok {
+				return h, nil
 			}
 		}
 	}
-	return 0, firstErr
+	return titleHit{}, firstErr
 }
 
-// matchTitle is the first hit whose title contains title, in that year when
-// year is known; 0 for none.
-func matchTitle(hits []titleHit, title string, year int) int {
+// matchTitle is the first hit with an id whose title contains title, in
+// that year when year is known.
+func matchTitle(hits []titleHit, title string, year int) (titleHit, bool) {
 	lower := strings.ToLower(title)
 	for _, h := range hits {
-		if strings.Contains(strings.ToLower(h.Title), lower) && (year == 0 || int(h.ReleaseYear) == year) {
-			return h.MovieID
+		if h.MovieID > 0 && strings.Contains(strings.ToLower(h.Title), lower) && (year == 0 || int(h.ReleaseYear) == year) {
+			return h, true
 		}
 	}
-	return 0
+	return titleHit{}, false
 }
 
 type item struct {
@@ -340,8 +340,9 @@ func refusal(msg string) error {
 	return provider.Fail(provider.Permanent, errtext.Say("SubSource refused the request"))
 }
 
-// candidates are one per release name of each file.
-func candidates(items []item, tag language.Tag, titles []string) []provider.Candidate {
+// candidates are one per release name of each file, with hit's title and
+// year.
+func candidates(items []item, tag language.Tag, hit titleHit, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for _, it := range items {
 		if it.SubtitleID <= 0 {
@@ -356,8 +357,11 @@ func candidates(items []item, tag language.Tag, titles []string) []provider.Cand
 				Ref:       provider.NewRef(strconv.Itoa(it.SubtitleID)),
 				Lang:      tag,
 				Release:   rel,
+				Title:     hit.Title,
+				Year:      int(hit.ReleaseYear),
 				Flags:     provider.Flags(language.Flags{HI: it.HearingImpaired, Forced: it.ForeignParts}, titles, it.Commentary, rel),
 				MatchedBy: rank.ID,
+				MatchedID: media.IMDb,
 			})
 		}
 	}

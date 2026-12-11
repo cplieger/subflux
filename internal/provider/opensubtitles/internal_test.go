@@ -55,9 +55,12 @@ func TestIDParams(t *testing.T) {
 		{"no hash when unknown", provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1}}, true, numbering{}, "ai_translated=exclude&imdb_id=1&languages=en"},
 	} {
 		a := &adapter{useHash: tc.useHash}
-		p, ok := a.idParams(&tc.q, []string{en}, tc.n)
-		if got := p.Encode(); ok != (tc.want != "") || got != tc.want {
-			t.Errorf("%s: %q %v, want %q", tc.name, got, ok, tc.want)
+		var got string
+		if ids := a.idParams(&tc.q, []string{en}, tc.n); len(ids) > 0 {
+			got = ids[0].params.Encode()
+		}
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -84,7 +87,7 @@ func TestCandidateFlags(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &at); err != nil {
 			t.Fatal(err)
 		}
-		c, ok := (&adapter{}).candidate(&at, []language.Tag{en}, nil, rank.ID)
+		c, ok := (&adapter{}).candidate(&at, []language.Tag{en}, nil, match{by: rank.ID})
 		if !ok || c.Flags != tc.want {
 			t.Errorf("%s: %+v %v, want flags %+v", tc.name, c.Flags, ok, tc.want)
 		}

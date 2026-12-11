@@ -33,7 +33,7 @@ func TestIdentityReadsIDCovers(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, provider.Candidate{
-					Ref: provider.NewRef("at"), Lang: mustTag("en"), Release: name, MatchedBy: rank.ID, Covers: c.covers,
+					Ref: provider.NewRef("at"), Lang: mustTag("en"), Release: name, MatchedBy: rank.ID, MatchedID: media.TVDB, Covers: c.covers,
 				})
 				got := pickOf(t, r.pick(r.seed(anime, nil, item)[0], statedb.Scan), "en", language.Standard)
 				if (len(got.Ranked) == 1) != c.ranked {

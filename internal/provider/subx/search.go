@@ -140,9 +140,9 @@ func packs(items []item, s int) []item {
 	return out
 }
 
-// candidates are the items in an asked language. An item filed under the
-// query's IMDb id is matched by id; any other, an episode SubX files under
-// the episode's own id among them, by its title, with its year.
+// candidates are the items in an asked language, each with its title and
+// year. An item filed under the query's IMDb id is matched by id; any other,
+// an episode SubX files under the episode's own id among them, by its title.
 func candidates(items []item, q *provider.Query) []provider.Candidate {
 	var out []provider.Candidate
 	for i := range items {
@@ -166,7 +166,7 @@ func candidates(items []item, q *provider.Query) []provider.Candidate {
 			Title:     title,
 		}
 		if q.External.IMDb != 0 && it.IMDb == imdbText(q.External.IMDb) {
-			c.MatchedBy, c.Title = rank.ID, ""
+			c.MatchedBy, c.MatchedID = rank.ID, media.IMDb
 		}
 		out = append(out, c)
 	}

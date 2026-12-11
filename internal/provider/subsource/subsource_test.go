@@ -96,7 +96,7 @@ func TestSearchRecorded(t *testing.T) {
 		case tag(t, "fr"):
 			fr++
 		}
-		if c.MatchedBy != rank.ID || c.Ref.Token() == "" {
+		if c.MatchedBy != rank.ID || c.MatchedID != media.IMDb || c.Title != "Inception" || c.Year != 2010 || c.Ref.Token() == "" {
 			t.Errorf("candidate %+v", c)
 		}
 	}

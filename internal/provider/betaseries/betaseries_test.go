@@ -70,7 +70,7 @@ func TestSearchRecorded(t *testing.T) {
 		t.Fatalf("%d candidates, want 15", len(got))
 	}
 	c := got[0]
-	if c.Ref.Token() != "748977" || c.Release != "breaking.bad.s01.e01.pilot.(2008).eng.1cd.(7580711).zip" || c.Lang != tag(t, "en") || c.MatchedBy != rank.ID {
+	if c.Ref.Token() != "748977" || c.Release != "breaking.bad.s01.e01.pilot.(2008).eng.1cd.(7580711).zip" || c.Lang != tag(t, "en") || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB {
 		t.Errorf("first candidate %+v", c)
 	}
 	fr, err := providertest.Build(t, betaseries.NewEntry(), values).Search(ctx, episode(t, "fr"))

@@ -296,11 +296,11 @@ func movie() mediasource.Item {
 }
 
 // movieCand is a candidate for film in tag, its release the movie's video
-// string, matched by id.
+// string, matched by its TMDB id.
 func movieCand(tag string, edits ...func(*provider.Candidate)) provider.Candidate {
 	c := provider.Candidate{
 		Ref: provider.NewRef("ref-movie-" + tag), Lang: mustTag(tag),
-		Release: "Dune.2021.1080p.WEB-DL.x264-GRP", MatchedBy: rank.ID,
+		Release: "Dune.2021.1080p.WEB-DL.x264-GRP", MatchedBy: rank.ID, MatchedID: media.TMDB,
 	}
 	for _, e := range edits {
 		e(&c)
@@ -655,11 +655,11 @@ func (s *scripted) lastQuery() provider.Query {
 }
 
 // cand is a candidate for show's episode n in tag, its release the
-// episode's video string, matched by id.
+// episode's video string, matched by its TVDB id.
 func cand(n int, tag string, edits ...func(*provider.Candidate)) provider.Candidate {
 	c := provider.Candidate{
 		Ref: provider.NewRef("ref-" + tag + "-" + two(n)), Lang: mustTag(tag),
-		Release: "Show.S01E" + two(n) + ".1080p.WEB-DL.x264-GRP", MatchedBy: rank.ID,
+		Release: "Show.S01E" + two(n) + ".1080p.WEB-DL.x264-GRP", MatchedBy: rank.ID, MatchedID: media.TVDB,
 	}
 	for _, e := range edits {
 		e(&c)

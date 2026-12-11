@@ -172,6 +172,7 @@ func parseResults(page string, langs []language.Tag, titles []string) []provider
 			Release:   release,
 			Flags:     provider.Flags(language.Flags{HI: hiRe.MatchString(tds[3][1])}, titles, release),
 			MatchedBy: rank.ID,
+			MatchedID: media.IMDb,
 		})
 	}
 	return out

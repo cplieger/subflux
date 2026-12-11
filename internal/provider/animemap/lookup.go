@@ -38,14 +38,18 @@ func Landings(x *mapread.Index, q *provider.Query) []mapread.Landing {
 // Keyed reports whether q carries an id the map is keyed by: a movie's TMDB
 // id, or a TVDB-numbered episode's series. mapread maps TMDB movies only, so a
 // TMDB-numbered episode, like an IMDb-only query, has none.
-func Keyed(q *provider.Query) bool {
-	switch q.Kind {
-	case media.Movie:
-		return media.ValidExternalID(q.External.TMDB)
-	case media.Episode:
-		return q.Numbering.Scheme == media.TVDB && media.ValidExternalID(q.External.TVDB)
+func Keyed(q *provider.Query) bool { return KeyedBy(q) != media.None }
+
+// KeyedBy is the scheme of the id Keyed finds in q, None when none: what a
+// file the map places matched.
+func KeyedBy(q *provider.Query) media.Scheme {
+	switch {
+	case q.Kind == media.Movie && media.ValidExternalID(q.External.TMDB):
+		return media.TMDB
+	case q.Kind == media.Episode && q.Numbering.Scheme == media.TVDB && media.ValidExternalID(q.External.TVDB):
+		return media.TVDB
 	}
-	return false
+	return media.None
 }
 
 // Single reports whether anime aid has exactly one regular episode, so a

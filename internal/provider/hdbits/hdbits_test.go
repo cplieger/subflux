@@ -143,8 +143,8 @@ func TestSearchRecorded(t *testing.T) {
 		}
 		var en, el []string
 		for _, c := range got {
-			if c.MatchedBy != rank.ID {
-				t.Errorf("candidate %+v, want an id match", c)
+			if c.MatchedBy != rank.ID || c.MatchedID != media.IMDb {
+				t.Errorf("candidate %+v, want an IMDb id match", c)
 			}
 			s := c.Ref.Token()
 			if c.Flags.HI {

@@ -577,7 +577,7 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 	r.planSubject()
 	r.query = provider.Query{
 		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle,
+		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme,
 	}
 }
 
@@ -585,7 +585,10 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 // what readSeries adds: the root's media, titles and year and each item's
 // numbering.
 func (r *run) planSubject() {
-	r.subject = subject{titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind}
+	r.subject = subject{
+		titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind,
+		identifying: r.root.Scheme,
+	}
 	for i := range r.items {
 		r.subject.numbers = append(r.subject.numbers, r.items[i].item.Numbering)
 	}

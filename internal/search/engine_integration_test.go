@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/rank"
@@ -93,7 +94,7 @@ func (a siteAdapter) Search(ctx context.Context, q provider.Query) ([]provider.C
 	var out []provider.Candidate
 	for _, sub := range subs {
 		for _, tag := range q.Langs {
-			out = append(out, provider.Candidate{Ref: provider.NewRef(sub.ID), Lang: tag, Release: sub.Release, MatchedBy: rank.ID})
+			out = append(out, provider.Candidate{Ref: provider.NewRef(sub.ID), Lang: tag, Release: sub.Release, MatchedBy: rank.ID, MatchedID: media.TVDB})
 		}
 	}
 	return out, nil

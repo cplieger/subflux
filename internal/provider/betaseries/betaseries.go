@@ -202,6 +202,7 @@ func candidates(entries []entry, langs []language.Tag, titles []string) []provid
 			Release:   e.File,
 			Flags:     provider.Flags(language.Flags{}, titles, e.File),
 			MatchedBy: rank.ID,
+			MatchedID: media.TVDB,
 		})
 	}
 	return out

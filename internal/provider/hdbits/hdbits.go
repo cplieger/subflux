@@ -133,7 +133,15 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	return a.subtitles(ctx, ids, q.Langs, q.Titles)
+	matched := media.IMDb
+	if q.Kind == media.Episode {
+		matched = media.TVDB
+	}
+	got, err := a.subtitles(ctx, ids, q.Langs, q.Titles)
+	for i := range got {
+		got[i].MatchedID = matched
+	}
+	return got, err
 }
 
 // lookup is the torrent search's body and its cache key: an episode by its

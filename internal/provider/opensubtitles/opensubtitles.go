@@ -190,11 +190,11 @@ func numberings(q *provider.Query) []numbering {
 	return out
 }
 
-// searchNumbering asks by id, then by the first title when the id found
-// nothing or q has no id OpenSubtitles searches by.
+// searchNumbering asks by each id in turn until one finds a file, then by
+// the first title when none did or q has no id OpenSubtitles searches by.
 func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Query, wires []string, n numbering) ([]provider.Candidate, error) {
-	if params, ok := a.idParams(q, wires, n); ok {
-		got, err := a.pages(ctx, s, params, q.Langs, q.Titles, rank.ID)
+	for _, id := range a.idParams(q, wires, n) {
+		got, err := a.pages(ctx, s, id.params, q.Langs, q.Titles, match{by: rank.ID, id: id.scheme})
 		if err != nil || len(got) > 0 {
 			return got, err
 		}
@@ -204,7 +204,7 @@ func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Qu
 	}
 	params := a.commonParams(q, wires, n)
 	params.Set("query", q.Titles[0])
-	return a.pages(ctx, s, params, q.Langs, q.Titles, rank.Title)
+	return a.pages(ctx, s, params, q.Langs, q.Titles, match{by: rank.Title})
 }
 
 // commonParams are the parameters every search sends. The two translation
@@ -229,25 +229,39 @@ func (a *adapter) commonParams(q *provider.Query, wires []string, n numbering) u
 	return p
 }
 
-// idParams are commonParams with the video's hash and the id OpenSubtitles
-// searches q by: a movie's TMDB id, else its IMDb id, an episode's series
-// IMDb id; false when q has none of them.
-func (a *adapter) idParams(q *provider.Query, wires []string, n numbering) (url.Values, bool) {
-	p := a.commonParams(q, wires, n)
-	switch ids := q.External; {
-	case q.Kind == media.Episode && ids.IMDb != 0:
-		p.Set("parent_imdb_id", strconv.FormatUint(ids.IMDb, 10))
-	case q.Kind == media.Movie && ids.TMDB != 0:
-		p.Set("tmdb_id", strconv.FormatUint(ids.TMDB, 10))
-	case q.Kind == media.Movie && ids.IMDb != 0:
-		p.Set("imdb_id", strconv.FormatUint(ids.IMDb, 10))
-	default:
-		return nil, false
+// idSearch is one search by id and the id's scheme.
+type idSearch struct {
+	params url.Values
+	scheme media.Scheme
+}
+
+// idParams are commonParams with the video's hash and each id OpenSubtitles
+// searches q by: a movie's TMDB and IMDb ids in provider.IDOrder, an
+// episode's series IMDb id; none when q has none of them.
+func (a *adapter) idParams(q *provider.Query, wires []string, n numbering) []idSearch {
+	schemes := []media.Scheme{media.TMDB, media.IMDb}
+	if q.Kind == media.Episode {
+		schemes = []media.Scheme{media.IMDb}
 	}
-	if a.useHash && q.OSHash != 0 {
-		p.Set("moviehash", fmt.Sprintf("%016x", q.OSHash))
+	order := provider.IDOrder(q, schemes...)
+	out := make([]idSearch, 0, len(order))
+	for _, scheme := range order {
+		p := a.commonParams(q, wires, n)
+		id, _ := q.External.Of(scheme)
+		switch {
+		case q.Kind == media.Episode:
+			p.Set("parent_imdb_id", strconv.FormatUint(id, 10))
+		case scheme == media.TMDB:
+			p.Set("tmdb_id", strconv.FormatUint(id, 10))
+		default:
+			p.Set("imdb_id", strconv.FormatUint(id, 10))
+		}
+		if a.useHash && q.OSHash != 0 {
+			p.Set("moviehash", fmt.Sprintf("%016x", q.OSHash))
+		}
+		out = append(out, idSearch{params: p, scheme: scheme})
 	}
-	return p, true
+	return out
 }
 
 type searchAnswer struct {
@@ -279,7 +293,7 @@ type attributes struct {
 
 // pages reads up to maxPages of a search, returning the pages read with a
 // later page's failure.
-func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, titles []string, by rank.MatchedBy) ([]provider.Candidate, error) {
+func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, titles []string, m match) ([]provider.Candidate, error) {
 	var out []provider.Candidate
 	for page := 1; page <= maxPages; page++ {
 		if page > 1 {
@@ -290,7 +304,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 			return out, err
 		}
 		for i := range r.Data {
-			if c, ok := a.candidate(&r.Data[i].Attributes, want, titles, by); ok {
+			if c, ok := a.candidate(&r.Data[i].Attributes, want, titles, m); ok {
 				out = append(out, c)
 			}
 		}
@@ -301,11 +315,17 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 	return out, nil
 }
 
+// match is how a search's candidates matched, and for an id the id's scheme.
+type match struct {
+	by rank.MatchedBy
+	id media.Scheme
+}
+
 // candidate is one answered subtitle's first file, unless its language is
 // not asked or it is a translation the user did not opt into, which is then
-// marked MachineTranslated. A title match carries the feature's title and
-// year, an episode's being its series'.
-func (a *adapter) candidate(at *attributes, want []language.Tag, titles []string, by rank.MatchedBy) (provider.Candidate, bool) {
+// marked MachineTranslated. It carries the feature's title and year, an
+// episode's being its series'.
+func (a *adapter) candidate(at *attributes, want []language.Tag, titles []string, m match) (provider.Candidate, bool) {
 	if len(at.Files) == 0 || at.Files[0].FileID <= 0 ||
 		(at.AITranslated && !a.includeAI) || (at.MachineTranslated && !a.includeMT) {
 		return provider.Candidate{}, false
@@ -319,12 +339,12 @@ func (a *adapter) candidate(at *attributes, want []language.Tag, titles []string
 		Lang:              tag,
 		Release:           at.Release,
 		Flags:             provider.Flags(language.Flags{HI: at.HearingImpaired, Forced: at.ForeignPartsOnly}, titles, at.Release, at.Files[0].FileName),
-		MatchedBy:         by,
+		Title:             cmp.Or(at.FeatureDetails.ParentTitle, at.FeatureDetails.Title),
+		Year:              at.FeatureDetails.Year,
+		MatchedBy:         m.by,
+		MatchedID:         m.id,
 		MachineTranslated: at.AITranslated || at.MachineTranslated,
 		FPS:               at.FPS,
-	}
-	if by == rank.Title {
-		c.Title, c.Year = cmp.Or(at.FeatureDetails.ParentTitle, at.FeatureDetails.Title), at.FeatureDetails.Year
 	}
 	if at.MoviehashMatch {
 		c.MatchedBy = rank.Hash

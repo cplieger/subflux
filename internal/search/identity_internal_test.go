@@ -94,6 +94,43 @@ func TestCoverageScheme(t *testing.T) {
 	}
 }
 
+// TestSecondaryID pins U10: a match on the root's identifying id keeps
+// today's verdict, a match on another id is automatic only with a matching
+// title, offered for manual choice with a year alone or no evidence, and
+// dropped when its title or year contradicts the media.
+func TestSecondaryID(t *testing.T) {
+	film := &subject{titles: []string{"Dune"}, year: 2021, kind: media.Movie, identifying: media.TMDB}
+	ep := episodes([]string{"Show"}, 2020, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	ep.identifying = media.TVDB
+	by := func(s media.Scheme, title string, year int) provider.Candidate {
+		return provider.Candidate{Release: "Dune.S01E01", Title: title, Year: year, MatchedBy: rank.ID, MatchedID: s}
+	}
+	cases := []struct {
+		s    *subject
+		c    provider.Candidate
+		name string
+		want identity
+	}{
+		{film, by(media.TMDB, "", 0), "the identifying id with no evidence", identityOK},
+		{film, by(media.TMDB, "Other", 0), "the identifying id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 0), "a secondary id with its title", identityOK},
+		{film, by(media.IMDb, "", 2022), "a secondary id with a year alone", identityUnconfirmed},
+		{film, by(media.IMDb, "", 0), "a secondary id with no evidence", identityUnconfirmed},
+		{film, by(media.IMDb, "Other", 2021), "a secondary id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 2018), "a secondary id with a year three off", identityContradicted},
+		{film, by(media.None, "", 0), "an id match naming no scheme", identityUnconfirmed},
+		{ep, provider.Candidate{Release: "Show.S01E01", MatchedBy: rank.ID, MatchedID: media.TVDB}, "an episode by the identifying id", identityOK},
+		{ep, provider.Candidate{Release: "Show.S01E01", Title: "Show", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with its title", identityOK},
+		{ep, provider.Candidate{Release: "Show.S01E01", Year: 2020, MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with a year alone", identityUnconfirmed},
+		{ep, provider.Candidate{Release: "Show.S01E02", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id naming another episode", identityContradicted},
+	}
+	for _, c := range cases {
+		if got, _ := identify(c.s, &c.c); got != c.want {
+			t.Errorf("%s: identify = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestReleaseNamesTitle(t *testing.T) {
 	cases := []struct {
 		title, release string

@@ -9,6 +9,7 @@ package provider
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/textsafe"
@@ -105,7 +106,9 @@ type Closer interface {
 // OSHash is the video's OpenSubtitles hash, zero when unknown; Video is the
 // video's release name, else its file's base name less its extension, "" when
 // neither is known. EpisodeTitle is the first item's episode title as its
-// source lists it, "" when unknown or for a film.
+// source lists it, "" when unknown or for a film. Identifying is the scheme
+// whose id in External identifies the root; a site taking several ids tries
+// that one first.
 type Query struct {
 	Video        string
 	EpisodeTitle string
@@ -117,17 +120,33 @@ type Query struct {
 	Year         int
 	Absolute     int
 	Kind         media.Kind
+	Identifying  media.Scheme
 }
 
-// Candidate is one result. Title is the provider's name for the media it
-// matched ("" when it matched by id) and Year its year (0 when none); Covers
-// is the numbering the provider claims, each place in the scheme it names,
-// nil for none; search counts a place only in the item's own scheme. An
-// adapter sets Covers
-// with MatchedBy ID only when a published mapping placed the file on those
-// episodes, or with Placed only when the site's own episode list, matched
-// by the queried episode's title, placed it, since search then reads them
-// instead of the name.
+// IDOrder is each of schemes whose id q.External holds, q.Identifying first
+// when it is among them, then the others in the order given: the order a site
+// taking several ids is asked in.
+func IDOrder(q *Query, schemes ...media.Scheme) []media.Scheme {
+	var out []media.Scheme
+	if _, ok := q.External.Of(q.Identifying); ok && slices.Contains(schemes, q.Identifying) {
+		out = append(out, q.Identifying)
+	}
+	for _, s := range schemes {
+		if _, ok := q.External.Of(s); ok && s != q.Identifying {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Candidate is one result. Title is the site's name for the media it filed
+// the file under and Year its year, whatever matched ("" and 0 when the site
+// gives none); Covers is the numbering the provider claims, each place in the
+// scheme it names, nil for none; search counts a place only in the item's
+// own scheme. An adapter sets Covers with MatchedBy ID only when a published
+// mapping placed the file on those episodes, or with Placed only when the
+// site's own episode list, matched by the queried episode's title, placed
+// it, since search then reads them instead of the name.
 type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
@@ -139,6 +158,10 @@ type Candidate struct {
 	Flags   language.Flags
 	// MatchedBy is how the provider matched the query.
 	MatchedBy rank.MatchedBy
+	// MatchedID is the scheme of the query's id that matched when MatchedBy
+	// is ID. A match on another than Query.Identifying is accepted
+	// automatically only when Title matches the media.
+	MatchedID media.Scheme
 	Placed    bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.

@@ -248,6 +248,7 @@ func candidates(eps []seasonEpisode, episode int, tag language.Tag, titles []str
 				Release:   release,
 				Flags:     provider.Flags(language.Flags{HI: s.HearingImpaired}, titles, release),
 				MatchedBy: rank.ID,
+				MatchedID: media.TVDB,
 			})
 		}
 	}

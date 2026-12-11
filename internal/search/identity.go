@@ -46,19 +46,33 @@ type subject struct {
 	series  episodematch.Series
 	year    int
 	kind    media.Kind
+	// identifying is the scheme of the root's identifying id.
+	identifying media.Scheme
 }
 
 // identify checks c against s: its title and year when it names them, a
 // title-matched movie needing both years, then for an episode the episodes
 // it claims: its Covers when they place it (readsCovers), whatever its name
 // says, else its release name read by 8.11's steps over both numberings and
-// the titles. A candidate its adapter marks Unconfirmed is unconfirmed
-// whatever its name. byNumber reports a name only its numbers place on the
-// item, on a series whose numbers may follow another order.
+// the titles. A candidate its adapter marks Unconfirmed, or matched by an id
+// other than the root's identifying one with no matching title (a secondary
+// id is the source's unchecked claim), is unconfirmed whatever its name.
+// byNumber reports a name only its numbers place on the item, on a series
+// whose numbers may follow another order.
 func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	if namesOther(s, c) {
 		return identityContradicted, false
 	}
+	id, byNumber = s.places(c)
+	if id != identityContradicted && c.MatchedBy == rank.ID && c.MatchedID != s.identifying && !namesTitle(s.titles, c.Title) {
+		return identityUnconfirmed, false
+	}
+	return id, byNumber
+}
+
+// places is identify's verdict on c's media and episodes once nothing it
+// names contradicts s.
+func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 	if s.kind == media.Movie {
 		if c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) || c.Unconfirmed {
 			return identityUnconfirmed, false
@@ -170,6 +184,12 @@ func coveredBy(s *subject, claims []media.Numbering) int {
 // episode name another episode there.
 func holds(claims []media.Numbering, item media.Numbering) bool {
 	return slices.Contains(claims, item)
+}
+
+// namesTitle reports whether title, known, is one of titles: positive
+// evidence, where anyTitleMatches only finds no contradiction.
+func namesTitle(titles []string, title string) bool {
+	return title != "" && slices.ContainsFunc(titles, func(t string) bool { return t != "" && normalizeTitle(t) == normalizeTitle(title) })
 }
 
 // anyTitleMatches reports whether candidate is one of titles after

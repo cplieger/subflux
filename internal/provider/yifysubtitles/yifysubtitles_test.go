@@ -72,7 +72,7 @@ func TestSearchRecorded(t *testing.T) {
 		default:
 			t.Errorf("a candidate in %v, which was not asked", c.Lang)
 		}
-		if c.MatchedBy != rank.ID || c.Ref.Token() == "" || c.Ref.Token()[0] != '/' {
+		if c.MatchedBy != rank.ID || c.MatchedID != media.IMDb || c.Ref.Token() == "" || c.Ref.Token()[0] != '/' {
 			t.Errorf("candidate %+v", c)
 		}
 	}
