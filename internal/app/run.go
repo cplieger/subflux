@@ -356,15 +356,19 @@ func bootSettings(ctx context.Context, svc *settings.Service, sources *sourcesLo
 	return nil
 }
 
+// httpListener names the HTTP port in httpserver's listener calls, since
+// no setting holds its address.
+const httpListener = "the HTTP port"
+
 // listen is ln, or the HTTP port bound when ln is nil.
 func listen(ctx context.Context, ln net.Listener) (net.Listener, error) {
 	if ln != nil {
 		return ln, nil
 	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listenAddr)
+	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: httpListener, Addr: listenAddr})
 	if err != nil {
-		slog.Error("app: could not bind the HTTP port", "addr", listenAddr, "error", errtext.Line(err))
-		return nil, errtext.Errorf("app: listen on %s: %w", errtext.Own(listenAddr), err)
+		slog.Error("could not bind the HTTP port", "error", errtext.Line(err))
+		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
 	}
 	return ln, nil
 }
@@ -396,7 +400,7 @@ func checkListenAddrs(ln net.Listener, opsAddr string) error {
 		addr = ln.Addr().String()
 	}
 	if httpserver.CheckListenAddrs(
-		httpserver.ListenSetting{Name: "the HTTP listener", Addr: addr},
+		httpserver.ListenSetting{Name: httpListener, Addr: addr},
 		httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
 	) == nil {
 		return nil

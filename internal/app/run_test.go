@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -194,12 +195,23 @@ func TestRunReturnsBindError(t *testing.T) {
 	}
 	defer held.Close()
 	shorten(t, &listenAddr, held.Addr().String())
+	_, port, _ := net.SplitHostPort(held.Addr().String())
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, LogOutput: io.Discard})
-	if err == nil || !strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming %s", err, held.Addr())
+	err = Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
+	if !errors.Is(err, syscall.EADDRINUSE) {
+		t.Errorf("Run = %v, want an error holding EADDRINUSE", err)
+	}
+	if err != nil && strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %q, want no address or port", err)
+	}
+	if !strings.Contains(logs.String(), "could not bind the HTTP port") {
+		t.Errorf("logs = %q, want the bind failure logged", logs.String())
+	}
+	if strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want no address or port", logs.String())
 	}
 	storeReleased(t, paths)
 }
@@ -249,10 +261,15 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	}
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
+	_, port, _ := net.SplitHostPort(held.Addr().String())
+	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: io.Discard, OpsAddr: held.Addr().String()})
-	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), held.Addr().String()) {
-		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not %s", err, held.Addr())
+	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: &logs, OpsAddr: held.Addr().String()})
+	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
+	}
+	if !strings.Contains(logs.String(), "could not bind the ops port") || strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()

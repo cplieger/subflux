@@ -3,10 +3,9 @@ package app
 import (
 	"context"
 	_ "embed"
-	"fmt"
+	"io"
 	"net"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -165,14 +164,8 @@ const (
 func OpsAddr(value string) string { return httpserver.ListenAddr(value, defaultOpsAddr) }
 
 // ProbeHealth is the health subcommand: it GETs /healthz on addr, the ops
-// listener's address, over loopback and exits 0 on a 2xx answer, 1
-// otherwise, writing the failure to stderr. A refused addr is named by its
-// setting alone: the library's error quotes the value.
-func ProbeHealth(addr string) {
-	u, err := probe.LocalURL(addr, "/healthz")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "health: %s is not a listen address\n", OpsAddrSetting)
-		os.Exit(1)
-	}
-	probe.Run(healthProbeTimeout, u)
+// listener's address, over loopback, answers 0 on a 2xx and 1 otherwise, and
+// writes a failure to w naming OPS_LISTEN_ADDR, never its value.
+func ProbeHealth(w io.Writer, addr string) int {
+	return probe.CheckSetting(w, healthProbeTimeout, OpsAddrSetting, addr, "/healthz")
 }
