@@ -163,6 +163,17 @@ func TestProbeEntry(t *testing.T) {
 	if err == nil || errors.As(err, &se) {
 		t.Errorf("an unknown type = %v, want a plain error", err)
 	}
+	t.Run("a constructor's field refusal renders as its message", func(t *testing.T) {
+		kinds := arrKinds(&arrKind{})
+		cfg := entryOf(t, "s", "sonarr", "ftp://a", "k", "")
+		const want = "mediasource: source s: url: must be an absolute http or https URL"
+		if line := errtext.Line(probeErr(mediasource.ProbeEntry(t.Context(), kinds, mediasource.Deps{}, cfg))); line != want {
+			t.Errorf("ProbeEntry's refusal = %q, want %q", line, want)
+		}
+		if _, err := mediasource.NewSet(kinds, []mediasource.Config{cfg}, mediasource.Deps{}, nil); errtext.Line(err) != want {
+			t.Errorf("NewSet's refusal = %q, want %q", errtext.Line(err), want)
+		}
+	})
 	t.Run("a hung upstream is unreachable at 10s", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			hung := mediasource.AdapterKind{Type: "sonarr", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {

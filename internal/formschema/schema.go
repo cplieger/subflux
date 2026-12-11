@@ -105,6 +105,10 @@ func (e *FieldError) Error() string {
 	return e.Path + ": " + e.Message
 }
 
+// Said is Error's text: Message is subflux's own words, so a FieldError a
+// caller wraps renders as its message, not its type.
+func (e *FieldError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.Error())) }
+
 // PlainTag marks a value a schema decoded as safe to show; UnchangedTag is
 // what a read shows and a Save sends in place of a value kept as stored.
 const (
