@@ -53,6 +53,24 @@ func TestParseResults(t *testing.T) {
 	}
 }
 
+func TestFilm(t *testing.T) {
+	cases := []struct {
+		page, title string
+		year        int
+	}{
+		{`<h2 class="movie-main-title">Le fabuleux destin d'Amélie Poulain (2001)</h2>`, "Le fabuleux destin d'Amélie Poulain", 2001},
+		{`<h2 class="movie-main-title">Tom &amp; Jerry (Director's Cut) (2021)</h2>`, "Tom & Jerry (Director's Cut)", 2021},
+		{`<h2 class="movie-main-title"> Inception </h2>`, "Inception", 0},
+		{`<h2 class="movie-main-title"></h2>`, "", 0},
+		{`<table></table>`, "", 0},
+	}
+	for _, c := range cases {
+		if title, year := film(c.page); title != c.title || year != c.year {
+			t.Errorf("film(%q) = %q, %d; want %q, %d", c.page, title, year, c.title, c.year)
+		}
+	}
+}
+
 func TestDownloadLink(t *testing.T) {
 	for page, want := range map[string]string{
 		`<a class="download-subtitle" href="/subtitle/1.zip">`:                                   "/subtitle/1.zip",

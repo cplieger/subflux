@@ -7,6 +7,7 @@ package hdbits
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,7 +103,7 @@ func NewEntry() provider.Entry {
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{
 				c: c, user: v.String(keyUsername), passkey: v.Secret(keyPasskey),
-				torrents:  cache.New(cache.NonEmpty[int]),
+				torrents:  cache.New(cache.NonEmpty[torrent]),
 				lists:     cache.New(cache.NonEmpty[subtitle]),
 				downloads: newDownloadCache(downloadEntries, downloadItem),
 			}, nil
@@ -112,7 +113,7 @@ func NewEntry() provider.Entry {
 
 type adapter struct {
 	c         provider.Client
-	torrents  *cache.Cache[[]int]
+	torrents  *cache.Cache[[]torrent]
 	lists     *cache.Cache[[]subtitle]
 	downloads *downloadCache
 	fetches   singleflight.Group
@@ -130,7 +131,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	ids, err := a.torrentIDs(ctx, lookup, key)
+	ts, err := a.torrentList(ctx, lookup, key)
 	if err != nil {
 		return nil, err
 	}
@@ -138,11 +139,37 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if q.Kind == media.Episode {
 		matched = media.TVDB
 	}
-	got, err := a.subtitles(ctx, ids, q.Langs, q.Titles)
+	got, err := a.subtitles(ctx, ts, &q)
 	for i := range got {
 		got[i].MatchedID = matched
 	}
 	return got, err
+}
+
+// torrent is one torrent of a lookup's answer and the film its imdb object
+// names, absent when the answer has none.
+type torrent struct {
+	IMDb film `json:"imdb"`
+	ID   int  `json:"id"`
+}
+
+// film is a torrent's imdb object, as Radarr's HDBits client reads it:
+// https://github.com/Radarr/Radarr/blob/develop/src/NzbDrone.Core/Indexers/HDBits/HDBitsApi.cs
+type film struct {
+	EnglishTitle  string `json:"englishtitle"`
+	OriginalTitle string `json:"originaltitle"`
+	Year          int    `json:"year"`
+}
+
+// title is the name of f search judges it by: its original title when one
+// of titles spells it, case folded, else its English one.
+func (f *film) title(titles []string) string {
+	if f.OriginalTitle != "" && slices.ContainsFunc(titles, func(t string) bool {
+		return strings.EqualFold(strings.TrimSpace(t), strings.TrimSpace(f.OriginalTitle))
+	}) {
+		return f.OriginalTitle
+	}
+	return cmp.Or(f.EnglishTitle, f.OriginalTitle)
 }
 
 // lookup is the torrent search's body and its cache key: an episode by its
@@ -162,37 +189,34 @@ func (a *adapter) lookup(q *provider.Query) (body map[string]any, cacheKey strin
 	return nil, "", &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 }
 
-// torrentIDs are the lookup's torrents, the first maxTorrents of them.
-func (a *adapter) torrentIDs(ctx context.Context, lookup map[string]any, key string) ([]int, error) {
-	ids, err := a.torrents.GetOrFetch(ctx, key, func(ctx context.Context) ([]int, error) {
+// torrentList is the lookup's torrents, the first maxTorrents of them.
+func (a *adapter) torrentList(ctx context.Context, lookup map[string]any, key string) ([]torrent, error) {
+	ts, err := a.torrents.GetOrFetch(ctx, key, func(ctx context.Context) ([]torrent, error) {
 		var r struct {
-			Data []struct {
-				ID int `json:"id"`
-			} `json:"data"`
+			Data []torrent `json:"data"`
 		}
 		if err := a.post(ctx, "/torrents", lookup, &r); err != nil {
 			return nil, err
 		}
-		ids := make([]int, 0, len(r.Data))
-		for _, d := range r.Data {
-			ids = append(ids, d.ID)
-		}
-		return ids, nil
+		return r.Data, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) > maxTorrents {
-		slog.Warn("HDBits found more torrents than a search reads", "found", len(ids), "read", maxTorrents)
-		ids = ids[:maxTorrents]
+	if len(ts) > maxTorrents {
+		slog.Warn("HDBits found more torrents than a search reads", "found", len(ts), "read", maxTorrents)
+		ts = ts[:maxTorrents]
 	}
-	return ids, nil
+	return ts, nil
 }
 
 // subtitles reads every torrent's list. A refused account or a rate limit
 // ends the search, since every later list would answer the same; any other
 // failed list is returned, after the others are read, beside what they gave.
-func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag, titles []string) ([]provider.Candidate, error) {
+// A film's candidates carry its torrent's film; an episode's carry none,
+// since what a series torrent's imdb object names is unrecorded and a wrong
+// title would contradict the identifying TVDB match.
+func (a *adapter) subtitles(ctx context.Context, ts []torrent, q *provider.Query) ([]provider.Candidate, error) {
 	var (
 		mu    sync.Mutex
 		out   []provider.Candidate
@@ -201,10 +225,15 @@ func (a *adapter) subtitles(ctx context.Context, ids []int, want []language.Tag,
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(listWorkers)
 	pace := rate.NewLimiter(rate.Every(listInterval), 1)
-	for _, id := range ids {
+	for _, t := range ts {
 		g.Go(func() error {
 			var got []provider.Candidate
-			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, id, want, titles); return err })
+			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, t.ID, q.Langs, q.Titles); return err })
+			if q.Kind == media.Movie {
+				for i := range got {
+					got[i].Title, got[i].Year = t.IMDb.title(q.Titles), t.IMDb.Year
+				}
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
