@@ -121,7 +121,9 @@ type Query struct {
 
 // Candidate is one result. Title is the provider's name for the media it
 // matched ("" when it matched by id) and Year its year (0 when none); Covers
-// is the numbering the provider claims, nil for none. An adapter sets Covers
+// is the numbering the provider claims, each place in the scheme it names,
+// nil for none; search counts a place only in the item's own scheme. An
+// adapter sets Covers
 // with MatchedBy ID only when a published mapping placed the file on those
 // episodes, or with Placed only when the site's own episode list, matched
 // by the queried episode's title, placed it, since search then reads them

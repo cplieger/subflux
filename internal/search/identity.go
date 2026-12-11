@@ -154,7 +154,7 @@ func otherSeason(s *subject, name string) bool {
 	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
 }
 
-// coveredBy is how many of s's items claims hold.
+// coveredBy is how many of s's items claims hold, place by place.
 func coveredBy(s *subject, claims []media.Numbering) int {
 	n := 0
 	for _, it := range s.numbers {
@@ -165,9 +165,11 @@ func coveredBy(s *subject, claims []media.Numbering) int {
 	return n
 }
 
-// holds reports whether claims hold item's season and episode.
+// holds reports whether claims hold item's place: its scheme, season and
+// episode. A claim in another scheme holds nothing, since the same season and
+// episode name another episode there.
 func holds(claims []media.Numbering, item media.Numbering) bool {
-	return slices.ContainsFunc(claims, func(m media.Numbering) bool { return m.Season == item.Season && m.Episode == item.Episode })
+	return slices.Contains(claims, item)
 }
 
 // anyTitleMatches reports whether candidate is one of titles after

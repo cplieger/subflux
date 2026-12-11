@@ -64,6 +64,36 @@ func TestIdentify(t *testing.T) {
 	}
 }
 
+// TestCoverageScheme pins that a candidate's Covers hold an item only in the
+// item's own scheme: S01E05 in TVDB order is another episode than S01E05 in
+// TMDB order, and a split landing is held place by place.
+func TestCoverageScheme(t *testing.T) {
+	tmdb := func(s, e int) media.Numbering { return media.Numbering{Scheme: media.TMDB, Season: s, Episode: e} }
+	tvdb := func(s, e int) media.Numbering { return media.Numbering{Scheme: media.TVDB, Season: s, Episode: e} }
+	ep := episodes([]string{"Show"}, 0, tmdb(1, 5))
+	split := episodes([]string{"Show"}, 0, tmdb(1, 5), tmdb(1, 6))
+	id := func(covers ...media.Numbering) provider.Candidate {
+		return provider.Candidate{Release: "[G] Show - 05", MatchedBy: rank.ID, Covers: covers}
+	}
+	cases := []struct {
+		s    *subject
+		c    provider.Candidate
+		name string
+		want identity
+	}{
+		{ep, id(tmdb(1, 5)), "its place in its scheme", identityOK},
+		{ep, id(tvdb(1, 5)), "the same place in another scheme", identityContradicted},
+		{ep, id(tvdb(1, 5), tmdb(1, 5)), "its place among another scheme's", identityOK},
+		{split, id(tmdb(1, 5), tmdb(1, 6)), "a split landing on both places", identityOK},
+		{split, id(tmdb(1, 5), tvdb(1, 6)), "a split landing, one place in another scheme", identityPartial},
+	}
+	for _, c := range cases {
+		if got, _ := identify(c.s, &c.c); got != c.want {
+			t.Errorf("%s: identify = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestReleaseNamesTitle(t *testing.T) {
 	cases := []struct {
 		title, release string
