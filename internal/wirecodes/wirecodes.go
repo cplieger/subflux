@@ -6,7 +6,6 @@ package wirecodes
 
 import (
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -70,18 +69,6 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"settings_invalid":   refused(http.StatusBadRequest, "Fix the settings listed in fields and save again."),
 	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store alert, then save again."),
 	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
-}
-
-// Own answers the codes subflux adds to the catalog, sorted.
-func Own() []errcode.Code {
-	var out []errcode.Code
-	for code := range codes {
-		if code != "host_not_allowed" {
-			out = append(out, code)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a

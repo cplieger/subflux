@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -236,18 +235,6 @@ func TestBodyCaps(t *testing.T) {
 	} {
 		if got := cmp.Or(row(t, tbl, name).MaxBody, tbl.MaxBody); got != want {
 			t.Errorf("%s MaxBody %d, want %d", name, got, want)
-		}
-	}
-}
-
-func TestCatalogCodesUsed(t *testing.T) {
-	var used []errcode.Code
-	for _, ep := range derived(t).Endpoints {
-		used = append(used, ep.Errors...)
-	}
-	for _, code := range wirecodes.Own() {
-		if !slices.Contains(used, code) {
-			t.Errorf("no row's union holds %s", code)
 		}
 	}
 }

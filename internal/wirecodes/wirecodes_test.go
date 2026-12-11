@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 // subfluxCodes is each code subflux answers beyond httpwire's and
@@ -88,5 +89,22 @@ func TestJobUnrecordedRetryAfter(t *testing.T) {
 	wirecodes.Catalog.WriteError(rec, httptest.NewRequest(http.MethodPost, "/api/jobs", nil), &httpwire.Error{Code: "job_unrecorded", Message: "the job record could not be stored"})
 	if got := rec.Header().Get("Retry-After"); got != "5" {
 		t.Errorf("Retry-After %q, want 5", got)
+	}
+}
+
+// TestCatalogCodesUsed: every code subflux adds is in some row's union.
+func TestCatalogCodesUsed(t *testing.T) {
+	tbl, err := httpwire.Derive(wirespec.Table(), nil)
+	if err != nil {
+		t.Fatalf("Derive: %v", err)
+	}
+	var used []errcode.Code
+	for _, ep := range tbl.Endpoints {
+		used = append(used, ep.Errors...)
+	}
+	for _, code := range wirecodes.Own() {
+		if !slices.Contains(used, code) {
+			t.Errorf("no row's union holds %s", code)
+		}
 	}
 }
