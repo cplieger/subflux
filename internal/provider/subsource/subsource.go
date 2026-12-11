@@ -186,7 +186,7 @@ func (a *adapter) getJSON(ctx context.Context, path string, params url.Values, l
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode SubSource answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the SubSource answer: %w", err))
 	}
 	return nil
 }

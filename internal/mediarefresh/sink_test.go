@@ -380,7 +380,7 @@ func TestUnauthorizedAdvances(t *testing.T) {
 		if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 || r.src(srcA).pinged() != 0 {
 			t.Errorf("%d rescans and %d pings over an hour, want one rescan and no ping", got, r.src(srcA).pinged())
 		}
-		if n := warnsWith(r.logs, "rescan failed", "unauthorized"); n != 1 {
+		if n := warnsWith(r.logs, "rescan failed", "refused the credentials"); n != 1 {
 			t.Errorf("%d WARNs name the failed rescan, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		r.retime(rec)

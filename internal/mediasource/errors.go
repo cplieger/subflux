@@ -3,8 +3,6 @@ package mediasource
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -58,18 +56,18 @@ type SourceError struct {
 
 func (e *SourceError) Error() string { return e.Said().String() }
 
-// Said is "source <id> <op>: <cause>: <Err's line>", leaving out an unset
-// Source, Op or Err, and leading "a source call" when both Source and Op are
-// unset; Source is a configured id and Op a method name.
+// Said is "source <id> <cause's words>: <Err's line>", such as "source sonarr
+// is unreachable: HTTP 503", leaving out an unset Err and leading "a media
+// source" when Source is unset; Source is a configured id.
 func (e *SourceError) Said() errtext.Said {
-	lead := "a source call"
-	if e.Source != "" || e.Op != "" {
-		lead = strings.Join(slices.DeleteFunc([]string{"source", string(e.Source), e.Op}, func(s string) bool { return s == "" }), " ")
+	lead := "a media source"
+	if e.Source != "" {
+		lead = "source " + string(e.Source)
 	}
 	if e.Err == nil {
-		return errtext.Say("%s: %s", errtext.Own(lead), errtext.Own(e.Cause.String()))
+		return errtext.Say("%s %s", errtext.Own(lead), errtext.Own(causeWords(e.Cause)))
 	}
-	return errtext.Say("%s: %s: %w", errtext.Own(lead), errtext.Own(e.Cause.String()), e.Err)
+	return errtext.Say("%s %s: %w", errtext.Own(lead), errtext.Own(causeWords(e.Cause)), e.Err)
 }
 
 // Unwrap returns Err, so errors.Is and httpclient.IsTransient see the cause.

@@ -89,6 +89,27 @@ func endOf(store *statedb.Store) func(ctx context.Context, op statedb.Op, inst s
 	}
 }
 
+// probeStepWords is the probe step that failed as the predicate of a line
+// whose subject is the write probe.
+func probeStepWords(p filesafe.ProbePhase) string {
+	switch p {
+	case filesafe.ProbePhaseMkdir:
+		return "could not create its folder"
+	case filesafe.ProbePhaseCreate:
+		return "could not create its file"
+	case filesafe.ProbePhaseWrite:
+		return "could not write its file"
+	case filesafe.ProbePhaseSync:
+		return "could not flush its file to disk"
+	case filesafe.ProbePhaseClose:
+		return "could not close its file"
+	case filesafe.ProbePhaseRemove:
+		return "could not remove its file"
+	case filesafe.ProbePhaseNone:
+	}
+	return "failed"
+}
+
 // probeWritable writes, flushes and removes one temp file at the root's top,
 // then sweeps that level of its own temps a failed removal left.
 func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
@@ -97,7 +118,7 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return err
 	}
 	if !res.Writable() {
-		return errtext.Errorf("write probe: %s: %w", errtext.Own(res.Phase.String()), res.Err)
+		return errtext.Errorf("the write probe %s: %w", errtext.Own(probeStepWords(res.Phase)), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
 		log.Warn("sweeping the write probe's temps failed", "err", errtext.Line(err), "error_type", errtext.Type(err))

@@ -35,7 +35,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	}
 	out, err := archive.Decompress(b)
 	if err != nil {
-		return nil, provider.Fail(provider.Permanent, errtext.Say("TsukiHime attachment: %w", err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("could not decompress the TsukiHime attachment: %w", err))
 	}
 	if len(out) == 0 {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered an empty attachment"))

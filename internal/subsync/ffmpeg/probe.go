@@ -25,7 +25,7 @@ type Stream struct {
 
 // Probe lists video's streams through ffprobe.
 func (r Runner) Probe(ctx context.Context, video *os.File) ([]Stream, error) {
-	c, err := start(ctx, "probe", r.ffprobe(), probeTimeout, video,
+	c, err := start(ctx, "stream probe", r.ffprobe(), probeTimeout, video,
 		"-v", "error", "-show_streams", "-print_format", "json", videoArg)
 	if err != nil {
 		return nil, err
@@ -54,11 +54,11 @@ type probeStream struct {
 // not a finite positive number, or a cover picture's, reads as 0.
 func parseProbeOutput(data []byte) ([]Stream, error) {
 	if len(data) > maxProbeBytes {
-		return nil, errtext.Errorf("ffprobe output: %d bytes over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
+		return nil, errtext.Errorf("ffprobe's output is %d bytes, over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
 	}
 	var out probeOutput
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, errtext.Errorf("ffprobe output: %w", err)
+		return nil, errtext.Errorf("could not read ffprobe's output: %w", err)
 	}
 	streams := make([]Stream, 0, len(out.Streams))
 	for _, s := range out.Streams {

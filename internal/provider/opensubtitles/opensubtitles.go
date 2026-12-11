@@ -427,7 +427,7 @@ func (a *adapter) call(ctx context.Context, method, host, path string, params ur
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode OpenSubtitles answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the OpenSubtitles answer: %w", err))
 	}
 	return nil
 }

@@ -440,7 +440,7 @@ func (a *adapter) post(ctx context.Context, endpoint string, body map[string]any
 		return err
 	}
 	if err := json.Unmarshal(answer, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode HDBits answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the HDBits answer: %w", err))
 	}
 	return nil
 }

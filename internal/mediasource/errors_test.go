@@ -30,12 +30,12 @@ func TestSourceErrorText(t *testing.T) {
 		err  *SourceError
 		want string
 	}{
-		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k Root: not_found: HTTP 404"},
-		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "source Ping: unauthorized"},
-		"cause alone":  {&SourceError{Cause: Expired}, "a source call: expired"},
-		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr: cause(0): canceled"},
-		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr Items: unreachable: an unexpected error"},
-		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr: protocol: an unexpected error"},
+		"every field":  {&SourceError{Source: "sonarr-4k", Op: "Root", Cause: NotFound, Err: errtext.New("HTTP 404")}, "source sonarr-4k has no such item: HTTP 404"},
+		"no source":    {&SourceError{Op: "Ping", Cause: Unauthorized}, "a media source refused the credentials"},
+		"cause alone":  {&SourceError{Cause: Expired}, "a media source no longer serves the saved change cursor"},
+		"no cause set": {&SourceError{Source: "radarr", Err: context.Canceled}, "source radarr failed: canceled"},
+		"untyped wrap": {&SourceError{Source: "sonarr", Op: "Items", Cause: Unreachable, Err: fmt.Errorf("HTTP 500: %s", "MARKER")}, "source sonarr is unreachable: an unexpected error"},
+		"untyped text": {&SourceError{Source: "sonarr", Cause: Protocol, Err: errors.New("MARKER")}, "source sonarr sent an answer subflux cannot read: an unexpected error"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -68,6 +68,20 @@ func TestCauseString(t *testing.T) {
 	for c, s := range want {
 		if got := c.String(); got != s {
 			t.Errorf("Cause(%d).String() = %q; want %q", uint8(c), got, s)
+		}
+	}
+}
+
+func TestCauseWords(t *testing.T) {
+	const fallback = "cannot be reached"
+	for c := Unauthorized; c <= Expired; c++ {
+		if got := causeWords(c); got == "" || got == fallback {
+			t.Errorf("Cause %s has no words of its own: %q", c, got)
+		}
+	}
+	for _, c := range []Cause{0, Unreachable, Expired + 1} {
+		if got := causeWords(c); got != fallback {
+			t.Errorf("causeWords(Cause(%d)) = %q; want %q", uint8(c), got, fallback)
 		}
 	}
 }

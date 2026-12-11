@@ -66,7 +66,7 @@ func readMember(r io.Reader) ([]byte, error) {
 	content, err := io.ReadAll(io.LimitReader(r, maxMember+1))
 	switch {
 	case err != nil:
-		return nil, refuse(err, errtext.Say("read the member"))
+		return nil, refuse(err, errtext.Say("could not read the member"))
 	case len(content) == 0:
 		return nil, refuse(nil, errtext.Say("the member is empty"))
 	case len(content) > maxMember:

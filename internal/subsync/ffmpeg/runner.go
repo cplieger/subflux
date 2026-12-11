@@ -82,14 +82,14 @@ func (r Runner) ffprobe() string {
 // converted to SRT; over maxExtractBytes is ErrOutputCap.
 func (r Runner) ExtractSubtitle(ctx context.Context, video *os.File, index int, keepASS bool) ([]byte, error) {
 	if index < 0 {
-		return nil, errtext.Errorf("ffmpeg extract: stream index %d below 0", index)
+		return nil, errtext.Errorf("the subtitle stream index %d is below 0", index)
 	}
 	format := []string{"-f", subrip}
 	if keepASS {
 		format = []string{"-c:s", "copy", "-f", ass}
 	}
 	args := append([]string{"-nostdin", "-v", "error", "-i", videoArg, "-map", "0:" + strconv.Itoa(index)}, format...)
-	c, err := start(ctx, "extract", r.ffmpeg(), extractTimeout, video, append(args, "pipe:1")...)
+	c, err := start(ctx, "subtitle extraction", r.ffmpeg(), extractTimeout, video, append(args, "pipe:1")...)
 	if err != nil {
 		return nil, err
 	}
@@ -103,9 +103,9 @@ func (r Runner) ExtractSubtitle(ctx context.Context, video *os.File, index int, 
 // trailing part frame is dropped.
 func (r Runner) PCM(ctx context.Context, video *os.File, maxFrames int, frame func([]int16) error) error {
 	if maxFrames < 1 {
-		return errtext.Errorf("ffmpeg pcm: maxFrames %d below 1", maxFrames)
+		return errtext.Errorf("the audio frame limit %d is below 1", maxFrames)
 	}
-	c, err := start(ctx, "pcm", r.ffmpeg(), pcmTimeout, video,
+	c, err := start(ctx, "audio decoding", r.ffmpeg(), pcmTimeout, video,
 		"-nostdin", "-v", "error", "-i", videoArg, "-map", "0:a:0", "-vn", "-sn", "-dn",
 		"-af", "aresample=async=1", "-ac", "1", "-ar", strconv.Itoa(sampleRate),
 		"-c:a", "pcm_s16le", "-f", "s16le", "pipe:1")
@@ -139,7 +139,7 @@ func (r Runner) PCM(ctx context.Context, video *os.File, maxFrames int, frame fu
 // is safe while a Read is blocked.
 func (r Runner) Preview(ctx context.Context, video *os.File, from time.Duration) (io.ReadCloser, error) {
 	if from < 0 {
-		return nil, errtext.Errorf("ffmpeg preview: from %dms below 0", from.Milliseconds())
+		return nil, errtext.Errorf("the preview start %dms is below 0", from.Milliseconds())
 	}
 	c, err := start(ctx, "preview", r.ffmpeg(), previewTimeout, video,
 		"-nostdin", "-v", "error", "-ss", seconds(from), "-i", videoArg, "-t", seconds(timing.PreviewSpan),
@@ -181,7 +181,7 @@ func (p *preview) Read(b []byte) (int, error) {
 	case errors.Is(err, io.EOF):
 		p.err = io.EOF
 	default:
-		p.err = errtext.Errorf("ffmpeg preview: read: %w", err)
+		p.err = errtext.Errorf("could not read the preview: %w", err)
 	}
 	return n, p.err
 }
@@ -211,7 +211,7 @@ type child struct {
 
 func start(ctx context.Context, what, bin string, timeout time.Duration, video *os.File, args ...string) (*child, error) {
 	if video == nil {
-		return nil, errtext.Errorf("ffmpeg %s: no video", errtext.Own(what))
+		return nil, errtext.Errorf("the %s has no video file", errtext.Own(what))
 	}
 	tctx, expire := context.WithTimeoutCause(ctx, timeout, errTimedOut)
 	cctx, stop := context.WithCancelCause(tctx)
@@ -225,12 +225,12 @@ func start(ctx context.Context, what, bin string, timeout time.Duration, video *
 	}
 	if err != nil {
 		c.release()
-		// The sentinel says all the exec error would: it has no words of
-		// its own and would read as an unexpected error.
+		// The sentinel is what callers test for; the exec error adds only
+		// the binary's path, which no line names.
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
-			return nil, errtext.Errorf("%w for the %s call", ErrUnavailable, errtext.Own(what))
+			return nil, errtext.Errorf("%w for the %s", ErrUnavailable, errtext.Own(what))
 		}
-		return nil, errtext.Errorf("ffmpeg %s: start: %w", errtext.Own(what), err)
+		return nil, errtext.Errorf("could not start the %s: %w", errtext.Own(what), err)
 	}
 	c.stdout = out
 	return c, nil
@@ -255,7 +255,7 @@ func (c *child) wait() error {
 	case err == nil, errors.Is(cause, errHalted):
 		return nil
 	case c.parent.Err() != nil:
-		return errtext.Errorf("ffmpeg %s: %w", errtext.Own(c.what), context.Cause(c.parent))
+		return errtext.Errorf("the %s stopped: %w", errtext.Own(c.what), context.Cause(c.parent))
 	case errors.Is(cause, errTimedOut):
 		return c.fail(errTimedOut)
 	}
@@ -266,7 +266,7 @@ func (c *child) fail(err error) error {
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 		err = exitError{ee}
 	}
-	return errtext.Errorf("ffmpeg %s: %w", errtext.Own(c.what), err)
+	return errtext.Errorf("the %s failed: %w", errtext.Own(c.what), err)
 }
 
 // exitError is a child's exit in subflux's words: its status, or that a
@@ -297,7 +297,7 @@ func (c *child) readAll(limit int) ([]byte, error) {
 		return nil, werr
 	}
 	if err != nil {
-		return nil, errtext.Errorf("ffmpeg %s: read: %w", errtext.Own(c.what), err)
+		return nil, errtext.Errorf("could not read the output of the %s: %w", errtext.Own(c.what), err)
 	}
 	return out, nil
 }
@@ -311,5 +311,5 @@ func (c *child) endPCM(readErr error) error {
 	if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return nil
 	}
-	return errtext.Errorf("ffmpeg pcm: read: %w", readErr)
+	return errtext.Errorf("could not read the decoded audio: %w", readErr)
 }

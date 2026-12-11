@@ -187,7 +187,7 @@ func TestMalformedSeasonNamesNoShow(t *testing.T) {
 	if err == nil {
 		t.Fatal("a malformed season answer searched clean")
 	}
-	if strings.Contains(err.Error(), marker) || !strings.Contains(err.Error(), "decode Gestdown answer") {
+	if strings.Contains(err.Error(), marker) || !strings.Contains(err.Error(), "could not decode the Gestdown answer") {
 		t.Errorf("err = %q; want the decode failure without the show id", err)
 	}
 }

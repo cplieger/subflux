@@ -262,7 +262,7 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode AnimeTosho answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the AnimeTosho answer: %w", err))
 	}
 	return nil
 }

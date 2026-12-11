@@ -103,7 +103,7 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 	if bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 		var e apiError
 		if err := json.Unmarshal(b, &e); err != nil {
-			return provider.Fail(provider.Permanent, errtext.Say("decode Jimaku error: %w", err))
+			return provider.Fail(provider.Permanent, errtext.Say("could not decode the Jimaku error: %w", err))
 		}
 		if e.Code == codeUnauthorized {
 			return provider.Fail(provider.Auth, errtext.Say("Jimaku refused the key"))
@@ -111,7 +111,7 @@ func (a *adapter) get(ctx context.Context, u string, v any) error {
 		return provider.Fail(provider.Permanent, errtext.Say("Jimaku error %d", e.Code))
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return provider.Fail(provider.Permanent, errtext.Say("decode Jimaku answer: %w", err))
+		return provider.Fail(provider.Permanent, errtext.Say("could not decode the Jimaku answer: %w", err))
 	}
 	return nil
 }

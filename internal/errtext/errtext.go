@@ -149,7 +149,7 @@ const unexpected = "an unexpected error"
 
 // Type is the Go type of each part of err that Line reads as "an unexpected
 // error" (the chain's end, a join's first part standing for the join), as
-// one log attribute value for TypeKey, comma-separated; an empty group,
+// the value of the "error_type" log attribute, comma-separated; an empty group,
 // which a handler drops, when Line names everything. It goes to a log only,
 // never to an alert, a job cause or an API answer.
 func Type(err error) slog.Value {
@@ -501,22 +501,22 @@ var opNames = []struct {
 	words string
 	ops   []string
 }{
-	{"could not open the file", []string{"open", "openat", "createtemp"}},
-	{"could not read the file", []string{"read", "pread", "readat"}},
+	{"could not open the file", []string{"open", "openat", "openfdat", "createtemp"}},
+	{"could not read the file", []string{"read", "pread", "readat", "readfile"}},
 	{"could not write the file", []string{"write", "pwrite", "writeat"}},
 	{"could not close the file", []string{"close"}},
 	{"could not seek in the file", []string{"seek"}},
-	{"could not read the file's details", []string{"stat", "lstat", "fstat", "fstatat", "statfs"}},
-	{"could not read the folder", []string{"readdir", "readdirent", "getdents"}},
+	{"could not read the file's details", []string{"stat", "statat", "lstat", "fstat", "fstatat", "statfs"}},
+	{"could not read the folder", []string{"readdir", "readdirent", "readdirnames", "getdents"}},
 	{"could not create the folder", []string{"mkdir", "mkdirat", "mkdirtemp"}},
-	{"could not remove the file", []string{"remove", "unlink", "unlinkat", "rmdir"}},
+	{"could not remove the file", []string{"remove", "removeat", "RemoveAll", "unlink", "unlinkat", "rmdir"}},
 	{"could not rename the file", []string{"rename", "renameat", "renameat2"}},
 	{"could not link the file", []string{"link", "linkat"}},
 	{"could not create the symbolic link", []string{"symlink", "symlinkat"}},
-	{"could not read the symbolic link", []string{"readlink"}},
-	{"could not change the file's permissions", []string{"chmod", "fchmod", "fchmodat"}},
-	{"could not change the file's owner", []string{"chown", "fchown", "lchown", "fchownat"}},
-	{"could not set the file's times", []string{"chtimes", "utimes", "utimensat"}},
+	{"could not read the symbolic link", []string{"readlink", "readlinkat"}},
+	{"could not change the file's permissions", []string{"chmod", "chmodat", "fchmod", "fchmodat"}},
+	{"could not change the file's owner", []string{"chown", "chownat", "fchown", "lchown", "lchownat", "fchownat"}},
+	{"could not set the file's times", []string{"chtimes", "chtimesat", "utimes", "utimensat"}},
 	{"could not truncate the file", []string{"truncate", "ftruncate"}},
 	{"could not flush the file to disk", []string{"sync", "fsync", "fdatasync"}},
 	{"could not lock the file", []string{"flock", "fcntl"}},

@@ -35,7 +35,7 @@ func AppendCues(b []byte, c Cues) []byte {
 func DecodeCues(b []byte) (Cues, error) {
 	c, err := decodeCues(b)
 	if err != nil {
-		return Cues{}, errtext.Errorf("decode cues: %w", err)
+		return Cues{}, errtext.Errorf("could not decode the stored cues: %w", err)
 	}
 	return c, nil
 }

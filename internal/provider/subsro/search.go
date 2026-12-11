@@ -42,7 +42,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	var r answer
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, provider.Fail(provider.Permanent, errtext.Say("decode Subs.ro answer: %w", err))
+		return nil, provider.Fail(provider.Permanent, errtext.Say("could not decode the Subs.ro answer: %w", err))
 	}
 	return candidates(r.Items, q.Langs, q.Titles), nil
 }
