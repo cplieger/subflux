@@ -26,7 +26,7 @@ require (
 	github.com/cplieger/go/yamlenv v1.2.0-dev.2
 	github.com/cplieger/jellyapi v1.0.0-dev.9
 	github.com/cplieger/langtag/v3 v3.3.0-dev.6
-	github.com/cplieger/plexapi/v4 v4.0.0-dev.8
+	github.com/cplieger/plexapi/v4 v4.0.0-dev.9
 	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18
