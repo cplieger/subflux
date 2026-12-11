@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
