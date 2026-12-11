@@ -25,11 +25,11 @@ Once the web interface returns, the first start runs a guided setup:
 - From scratch, every step is prefilled with defaults.
 - With a `config.yaml` you wrote, every step the file already answers is prefilled and collapsed. Saved secrets show as present without their values. A fully valid file goes straight to a review screen with a **Finish** button, and collapsed steps stay open for review before you finish.
 
-The Sonarr and Radarr step has a **Test connection** button. It checks the address and API key from the subflux server and reports the answer at the field. It is optional, but it catches a wrong address or a rejected key on the first step instead of at the final save. The same button is on both sections of the settings dialog later. Where a key is already saved, the test uses the stored one, so there is nothing to type again.
+The sources step has a **Test connection** button. It checks the address and API key from the subflux server and reports the answer at the field. It is optional, but it catches a wrong address or a rejected key on the first step instead of at the final save. The same button is on both sections of the settings dialog later. Where a key is already saved, the test uses the stored one, so there is nothing to type again.
 
 The test runs from subflux and not from your browser on purpose. `url` is the address subflux reaches the service at, while `public_url` is the address your browser uses for links. Only subflux can say whether its own scans will reach the service.
 
-Reloading the page during setup returns you to the step you were on. Finishing saves the config and starts the sites, the Sonarr and Radarr connections, the background scans and the login methods in place, with no restart.
+Reloading the page during setup returns you to the step you were on. Finishing saves the config and starts the sites, the source connections, the background scans and the login methods in place, with no restart.
 
 ## Every setting
 
@@ -39,14 +39,14 @@ Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months an
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `sources[]` | _(none)_ | The Sonarr and Radarr instances subflux reads your library from, at most 16. A save checks each added entry, and each entry whose type, address, API key, path mappings or excluded tags changed, against its instance, and is refused if one does not answer or if the instance cannot list folders for an entry with no mappings, or no tags for an entry naming excluded tags. Saving with no change checks every instance again in the background |
+| `sources[]` | _(none)_ | The media sources subflux reads your library from, at most 16. A save checks each added entry, and each entry whose type, address, API key, path mappings or excluded tags changed, against its instance, and is refused if one does not answer or if the instance cannot list folders for an entry with no mappings, or no tags for an entry naming excluded tags. Saving with no change checks every instance again in the background |
 | `sources[].id` | required | A name for the entry, unique in the list: 1 to 32 lowercase letters, digits and `-`. Alerts and metrics name the source by it |
-| `sources[].type` | required | `sonarr` or `radarr` |
+| `sources[].type` | required | The app the source is: `sonarr` or `radarr`, the supported apps |
 | `sources[].url` | required | The address subflux reaches the instance at |
 | `sources[].api_key` | required | The API key from the General page of that app's Settings |
 | `sources[].public_url` | _(unset)_ | The address your browser opens the instance at, for links on the web page, with no user name or password |
 | `sources[].enabled` | `true` | Set `false` to stop reading from the instance while keeping its entry, which is still checked as written |
-| `sources[].path_mappings[]` | `[]` | Up to 32 `{from, to}` pairs, for media mounted at another path in subflux than in Sonarr or Radarr: a path the instance reports under `from` is read under `to`. subflux writes subtitles only under each mapping's `to`, or with no mappings under the instance's root folders, up to 64 of them and never one that is or holds the folder of subflux's database |
+| `sources[].path_mappings[]` | `[]` | Up to 32 `{from, to}` pairs, for media mounted at another path in subflux than in the source's app: a path the instance reports under `from` is read under `to`. subflux writes subtitles only under each mapping's `to`, or with no mappings under the instance's root folders, up to 64 of them and never one that is or holds the folder of subflux's database |
 | `sources[].path_mappings[].from` | required | An absolute path as the instance reports it |
 | `sources[].path_mappings[].to` | required | The absolute path subflux reads it at |
 | `sources[].exclude_tags[]` | `[no-subflux]` | Up to 32 tag labels, matched ignoring case. subflux skips the shows and movies that carry one. An empty list skips nothing. The default applies only when the instance lists tags; subflux does not read an instance that cannot list tags while this list names a label, and says so in the source's alert |

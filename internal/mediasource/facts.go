@@ -1,6 +1,7 @@
-// Package mediasource is what subflux learns from its media sources (Sonarr,
-// Radarr): the facts a source reports about its series and movies, its change
-// cursor, and the errors every source call answers with.
+// Package mediasource is what subflux learns from its media sources: the
+// facts a source reports about its series and movies, its change cursor, and
+// the errors every source call answers with. Each app is one adapter under
+// this package; nothing here names one.
 package mediasource
 
 import (
@@ -12,8 +13,8 @@ import (
 )
 
 // NativeID is a source's own id for a root or item: 1 to 64 bytes of
-// [A-Za-z0-9._:-], canonical decimal on Sonarr and Radarr. It is never
-// identity; media.Key is.
+// [A-Za-z0-9._:-], each adapter choosing one encoding for all its ids. It
+// is never identity; media.Key is.
 type NativeID string
 
 // LogValue is a fixed marker, never id: a source chooses its ids and can

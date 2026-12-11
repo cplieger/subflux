@@ -18,5 +18,5 @@ services:
 
     volumes:
       - "/opt/appdata/subflux:/config"  # settings and saved state
-      # Put the path Sonarr and Radarr show for your media on the right, writable by the user above.
+      # Put the path your sources show for your media on the right, writable by the user above.
       - "/path/to/media:/media"

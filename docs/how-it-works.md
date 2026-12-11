@@ -4,7 +4,7 @@ This page explains how subflux finds, ranks, times and saves subtitles, and what
 
 ## When subflux searches
 
-subflux reads your library from Sonarr and Radarr and keeps no library of its own. It checks their import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
+subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
 
 A full scan that is cut short by a restart resumes where it stopped. Items scanned within the last `scan.whole_interval` are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 
@@ -43,15 +43,15 @@ Language rules are keyed on the audio track. You map each detected audio languag
 
 ## Episode numbering
 
-Searches use each episode's TVDB season and episode and its absolute number. The series data of Sonarr's metadata service also gives subflux the episode titles and the places of each episode in the show's other orders, such as the DVD order. A subtitle, or a member of a season pack, numbered in another order is matched by its episode title. A pack whose members carry numbers and no titles, on a show with more than one order, is checked against the video's timing: a member whose timing does not fit is refused, and with no subtitle track in the video to time against, the pack is refused. An archive holding one subtitle is read as that single subtitle, never as a season pack. A member whose file name gives it another language (`Film.fr.srt` in an archive the site labelled English) is never delivered under the language asked.
+Searches use each episode's season and episode in the numbering of the id its source keys the series by, such as TVDB's for a series keyed by its TVDB id, and its absolute number. For a TVDB-keyed series, TVDB's episode list, read from Sonarr's metadata service, also gives subflux the episode titles and the places of each episode in the show's other orders, such as the DVD order. A subtitle, or a member of a season pack, numbered in another order is matched by its episode title. A pack whose members carry numbers and no titles, on a show with more than one order, is checked against the video's timing: a member whose timing does not fit is refused, and with no subtitle track in the video to time against, the pack is refused. An archive holding one subtitle is read as that single subtitle, never as a season pack. A member whose file name gives it another language (`Film.fr.srt` in an archive the site labelled English) is never delivered under the language asked.
 
-A series Sonarr lists in another order gets its TVDB numbers from that order's list in the metadata service. A list subflux read earlier still places the series while Sonarr's numbering agrees with it. While no such list places the series, subflux keeps everything it holds for the series and searches, writes and deletes nothing for it, and the source's alert names one such series by its Sonarr id; the next scan that reads the list picks it up again. An order the metadata service does not list leaves the series' episodes unidentified.
+A series its source lists in another order gets its key numbers from the catalogue's list of that order, TVDB's episode list for a TVDB-keyed series. A list subflux read earlier still places the series while the source's numbering agrees with it. While no such list places the series, subflux keeps everything it holds for the series and searches, writes and deletes nothing for it, and the source's alert says so; the next scan that reads the list picks it up again. An order the catalogue does not list leaves the series' episodes unidentified.
 
 AnimeTosho finds an anime episode by its AniDB episode, read from [animap](https://github.com/cplieger/animap)'s anime map. subflux downloads the map from GitHub on the first AnimeTosho search, and checks for a newer release when a search finds the copy it holds 6 hours old. A failed download keeps that copy, waits 30 minutes before the next try and never counts against AnimeTosho itself. When the map cannot be downloaded at all, or has not refreshed for 24 hours, an alert says so. With no map, AnimeTosho searches by title.
 
 ## When an id changes or is shared
 
-subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When another Sonarr or Radarr still reports that id, the locks and history go to it instead. The subtitles subflux wrote stay with their video file. When a series leaves its source, its download history stays and the subtitle files stay on disk.
+subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When another source still reports that id, the locks and history go to it instead. The subtitles subflux wrote stay with their video file. When a series leaves its source, its download history stays and the subtitle files stay on disk.
 
 When the id changes, or an episode is renumbered, and the source still reports the same episode or movie at the same video file, its locks, history and subtitles move to the new id. Locks and history stay under the old id when another series or movie holds the new id, when two episodes would move to one id, or while another source still reports the old id. The subtitles subflux wrote follow the video file either way. A replaced video file keeps the episode's locks and history but not the subtitles subflux wrote for the old file.
 
@@ -71,7 +71,7 @@ A site that fails 5 times within 10 minutes, by timing out, refusing the connect
 
 ## Manual downloads and locks
 
-A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. A lock clears when you delete the manual files, when Sonarr or Radarr replaces or deletes the video, or when you release it with `subflux unlock` or `POST /api/search/clear-lock`.
+A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. A lock clears when you delete the manual files, when the source replaces or deletes the video, or when you release it with `subflux unlock` or `POST /api/search/clear-lock`.
 
 ## Timing
 
@@ -88,7 +88,7 @@ Downloads matched by file hash or from the same release skip timing, because the
 
 Every saved file has HTML tags and extra whitespace removed and gets standard line endings. A file is converted to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and a byte order mark is dropped. A file in an encoding subflux cannot name keeps its bytes unchanged. Hearing-impaired annotations are removed only when `post_processing.strip_hi` is on. The `post_processing` section in [Configuration](configuration.md) turns each step on or off.
 
-When subflux saves or removes a series' or movie's subtitle files, it asks its Sonarr or Radarr instance to rescan it. The instance then shows the current files. When the instance cannot be reached, subflux sends the rescan once it answers again.
+When subflux saves or removes a series' or movie's subtitle files, it asks its source to rescan it. The source then shows the current files. When the source cannot be reached, subflux sends the rescan once it answers again.
 
 ## The web page
 
@@ -126,17 +126,17 @@ subflux saves subtitles next to the media, so a read-only media folder prevents 
 
 When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It shows an alert on the web page naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
-While such a folder stays unwritable, later imports from the same Sonarr or Radarr instance also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of your `search.exclude_arr_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `poll_interval` after its last check.
+While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `poll_interval` after its last check.
 
 ## Missing and unmounted media
 
 A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id and the source setting it comes from, such as `Media root 3f2a9c1b (sonarr path mapping 2) is unavailable`, not by its path. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
 
-Give each mounted share its own media root, as its own root folder in Sonarr or Radarr or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
+Give each mounted share its own media root, as its own root folder in the source's app or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
 
 ## Resource use
 
-subflux is one static Go program with no Python and no runtime dependencies, on a distroless base image. Sonarr and Radarr answers are fetched in full and then processed, worker pools have fixed sizes and media files are read as a stream. The largest answer measured, 4,360 movies, decodes to 24 MB.
+subflux is one static Go program with no Python and no runtime dependencies, on a distroless base image. Source answers are fetched in full and then processed, worker pools have fixed sizes and media files are read as a stream. The largest answer measured, 4,360 movies, decodes to 24 MB.
 
 The bundled FFmpeg is about 5 MB, plus about 2 MB for ffprobe. It holds decoders for the common video and audio codecs and for SRT, ASS, MOV text, WebVTT, PGS, DVD and DVB subtitles, one x264 encoder for the 360p preview, and no network support. It detects tracks, extracts subtitles and audio and streams the preview.
 

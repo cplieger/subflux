@@ -11,7 +11,7 @@ A release that changes how subflux stores its data resets the database instead o
 3. recreates the parts of the database whose format changed, empty,
 4. logs one `statedb: store format changed, reset` warning naming each recreated part and the kept copy.
 
-The next scan refills the library from Sonarr, Radarr and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
+The next scan refills the library from your sources and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
 
 Settings live in `config.yaml`, outside the database, so no reset touches them. The first start after an upgrade from 0.9 resets the whole file, so its users, passkeys and API keys are not carried over.
 
