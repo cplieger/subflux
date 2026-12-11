@@ -558,18 +558,23 @@ func sourcesBoot(t *testing.T, text string) (*booted, func(context.Context) ([]m
 func TestRetainsSourceAlerts(t *testing.T) {
 	cfg := validLanguages + "sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n  - {id: films, type: radarr, url: 'http://radarr.invalid', api_key: k2}\n"
 	b := boot(t, cfg, func(c *Config) { c.Orders = tvdbOnly })
-	for _, src := range []status.AlertSource{status.SourceAlert("tv"), status.SourceAlert("films"), status.SourceOverlapAlert("films"), status.SourceAlert("gone"), status.SourceOverlapAlert("gone")} {
-		b.status.Reconcile(src, true, "test")
+	type cond struct {
+		code status.ConditionCode
+		id   string
 	}
-	for src, want := range map[status.AlertSource]bool{status.SourceAlert("tv"): true, status.SourceAlert("films"): true, status.SourceOverlapAlert("films"): true, status.SourceAlert("gone"): false, status.SourceOverlapAlert("gone"): false} {
-		if got := hasAlert(b.status, src); got != want {
-			t.Errorf("after boot, %s raised = %v, want %v", src, got, want)
+	src, overlap := status.CodeSource, status.CodeSourceOverlap
+	for _, c := range []cond{{src, "tv"}, {src, "films"}, {overlap, "films"}, {src, "gone"}, {overlap, "gone"}} {
+		b.status.Report(c.code, c.id, true, nil)
+	}
+	for c, want := range map[cond]bool{{src, "tv"}: true, {src, "films"}: true, {overlap, "films"}: true, {src, "gone"}: false, {overlap, "gone"}: false} {
+		if got := hasCondition(b.status, c.code, c.id); got != want {
+			t.Errorf("after boot, %v raised = %v, want %v", c, got, want)
 		}
 	}
 	saveText(t, b.svc, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n")
-	for src, want := range map[status.AlertSource]bool{status.SourceAlert("tv"): true, status.SourceAlert("films"): false, status.SourceOverlapAlert("films"): false} {
-		if got := hasAlert(b.status, src); got != want {
-			t.Errorf("after films' removal, %s raised = %v, want %v", src, got, want)
+	for c, want := range map[cond]bool{{src, "tv"}: true, {src, "films"}: false, {overlap, "films"}: false} {
+		if got := hasCondition(b.status, c.code, c.id); got != want {
+			t.Errorf("after films' removal, %v raised = %v, want %v", c, got, want)
 		}
 	}
 }

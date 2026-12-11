@@ -184,13 +184,19 @@ func (r *probeRun) settleLocked(ok bool) {
 	close(r.settled)
 }
 
+// unavailableLocked raises rs's media_root condition, logging cause once
+// per outage, since the condition carries no words.
 func (w *Writer) unavailableLocked(rs *rootState, cause error) {
 	w.unwritable.clearRoot(rs.path)
 	if rs.cur != nil {
 		rs.cur.retireLocked()
 		rs.cur = nil
 	}
-	w.alerts.Reconcile(status.MediaRootAlert(rs.id), true, "Media root "+rs.labelLocked()+" is unavailable: "+errtext.Line(cause))
+	if !rs.down {
+		rs.down = true
+		w.log.Warn("a media root is unavailable", append(rs.logAttrsLocked(), "error", errtext.Line(cause), "error_type", errtext.Type(cause))...)
+	}
+	w.alerts.Report(status.CodeMediaRoot, rs.id, true, nil)
 }
 
 func (w *Writer) availableLocked(rs *rootState, res probeResult) {
@@ -203,7 +209,8 @@ func (w *Writer) availableLocked(rs *rootState, res probeResult) {
 		}
 		rs.cur = &rootHandle{root: res.root, info: res.info}
 	}
-	w.alerts.Reconcile(status.MediaRootAlert(rs.id), false, "")
+	rs.down = false
+	w.alerts.Report(status.CodeMediaRoot, rs.id, false, nil)
 }
 
 // probeAndWait runs or joins a probe of rs that writes when write is set,

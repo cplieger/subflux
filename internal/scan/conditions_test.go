@@ -2,7 +2,6 @@ package scan_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,7 +24,7 @@ func claiming(n int) sourcetest.LibRoot {
 	return s
 }
 
-const conflictWords = "src lists 2 series under TVDB id 80001, so none of them is identified: correct the id in src so only one claims it"
+var conflictOnly = condView{Cause: status.CauseConflict}
 
 // restartUnprobed restarts r over its store with a fresh status store and a
 // probe that never answers, so the alert can come from the store alone.
@@ -71,9 +70,9 @@ func TestRestartRaisesStoredConditionsBeforeAnyRead(t *testing.T) {
 			r.lib.Put(claiming(2))
 			preserving(t, r, j)
 			restartUnprobed(t, r)
-			want := conflictWords + " (and 1 more condition)"
-			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-				t.Errorf("before any read the alert is %q, %v; want %q", a.Text, ok, want)
+			want := condView{Cause: status.CauseConflict, Others: 1}
+			if a, ok := r.alert(sourceAlert); !ok || a != want {
+				t.Errorf("before any read the alert is %+v, %v; want %+v", a, ok, want)
 			}
 			if n := len(r.ad.took("Items")) + len(r.ad.took("Root")); n != 0 {
 				t.Errorf("the restarted loop read %d times before its probe answered", n)
@@ -86,9 +85,9 @@ func TestRestartRaisesStoredConditionsBeforeAnyRead(t *testing.T) {
 			r := newRig(t, showCaps, daily, joinedBy(j))
 			preserving(t, r, j)
 			restartUnprobed(t, r)
-			want := "src lists a root in another episode order, and the episode list that places it cannot be read now"
-			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-				t.Errorf("before any read the alert is %q, %v; want %q", a.Text, ok, want)
+			want := condView{Cause: status.CausePreserved}
+			if a, ok := r.alert(sourceAlert); !ok || a != want {
+				t.Errorf("before any read the alert is %+v, %v; want %+v", a, ok, want)
 			}
 		})
 	})
@@ -108,8 +107,8 @@ func TestPreservedRootFailingAgainKeepsItsCondition(t *testing.T) {
 			t.Fatal("the preserved root's retry read nothing once due")
 		}
 		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.Contains(a.Text, "timed out") || !strings.HasSuffix(a.Text, " (and 1 more condition)") {
-			t.Errorf("with the preserved root's read failing the alert is %q, %v; want the read's failure and 1 more condition", a.Text, ok)
+		if want := (condView{Cause: status.CauseFailed, Others: 1}); !ok || a != want {
+			t.Errorf("with the preserved root's read failing the alert is %+v, %v; want %+v", a, ok, want)
 		}
 	})
 }
@@ -121,24 +120,24 @@ func TestSourceConditionRecoveringKeepsTheOther(t *testing.T) {
 		r.lib.Put(claiming(2))
 		r.start(t)
 		advance(30 * time.Second)
-		if a, ok := r.alert(sourceAlert); !ok || a.Text != conflictWords {
-			t.Fatalf("alert %q, %v; want %q", a.Text, ok, conflictWords)
+		if a, ok := r.alert(sourceAlert); !ok || a != conflictOnly {
+			t.Fatalf("alert %+v, %v; want %+v", a, ok, conflictOnly)
 		}
 		r.ad.Fail("Probe", unreachable("down"))
 		advance(daily.Change)
-		want := "src cannot be reached: down (and 1 more condition)"
-		if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-			t.Errorf("with the source down the alert is %q, %v; want %q", a.Text, ok, want)
+		want := condView{Cause: status.CauseFailed, Others: 1}
+		if a, ok := r.alert(sourceAlert); !ok || a != want {
+			t.Errorf("with the source down the alert is %+v, %v; want %+v", a, ok, want)
 		}
 		r.ad.Fail("Probe", nil)
 		advance(daily.Change)
-		if a, ok := r.alert(sourceAlert); !ok || a.Text != conflictWords {
-			t.Errorf("once the source answers the alert is %q, %v; want the conflict's words %q", a.Text, ok, conflictWords)
+		if a, ok := r.alert(sourceAlert); !ok || a != conflictOnly {
+			t.Errorf("once the source answers the alert is %+v, %v; want the conflict alone %+v", a, ok, conflictOnly)
 		}
 		r.lib.Put(showRoot(2))
 		advance(daily.Change)
 		if a, ok := r.alert(sourceAlert); ok {
-			t.Errorf("a read ending the conflict kept %q", a.Text)
+			t.Errorf("a read ending the conflict kept %+v", a)
 		}
 	})
 }

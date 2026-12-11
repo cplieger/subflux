@@ -3,99 +3,102 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// alertLines is the exposition's alerts_active samples.
-func alertLines(m *obs.Metrics) []string {
+// conditionMetrics is a registry serving st's condition family, as run
+// wires it.
+func conditionMetrics(t *testing.T, st *status.Store) *obs.Metrics {
+	t.Helper()
+	m := obs.New()
+	if err := m.Register(obs.ConditionCollector(status.Codes, st.Conditions)); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// conditionLines is the exposition's subflux_condition samples.
+func conditionLines(m *obs.Metrics) []string {
 	rec := httptest.NewRecorder()
 	m.Handler()(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	var out []string
 	for line := range strings.Lines(rec.Body.String()) {
-		if strings.HasPrefix(line, "subflux_alerts_active{") {
+		if strings.HasPrefix(line, "subflux_condition{") {
 			out = append(out, strings.TrimSpace(line))
 		}
 	}
 	return out
 }
 
-func TestAlertsActiveFollowsStatus(t *testing.T) {
+func TestConditionFamilyFollowsStatus(t *testing.T) {
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := obs.New()
-	go func() { _ = alertMetrics(t.Context(), st, m) }()
+	m := conditionMetrics(t, st)
+	series := func(code status.ConditionCode, id string, on bool) string {
+		v := "0"
+		if on {
+			v = "1"
+		}
+		return `subflux_condition{code="` + string(code) + `",id="` + id + `"} ` + v
+	}
 	shows := func(want ...string) {
 		t.Helper()
-		var got []string
-		ok := eventually(func() bool {
-			got = alertLines(m)
-			return strings.Join(got, "\n") == strings.Join(want, "\n")
-		})
-		if !ok {
-			t.Errorf("alerts_active = %q, want %q", got, want)
+		got := conditionLines(m)
+		for _, w := range want {
+			if !slices.Contains(got, w) {
+				t.Errorf("subflux_condition lacks %s in %q", w, got)
+			}
 		}
 	}
-
-	st.Reconcile(status.AlertConfig, true, "diverged")
-	st.Reconcile(status.ProviderAlert("a"), true, "down")
-	st.Reconcile(status.ProviderAlert("b"), true, "down")
-	shows(`subflux_alerts_active{id="",kind="config"} 1`,
-		`subflux_alerts_active{id="a",kind="provider"} 1`,
-		`subflux_alerts_active{id="b",kind="provider"} 1`)
-	st.Reconcile(status.ProviderAlert("a"), true, "still down")
-	st.Reconcile(status.ProviderAlert("a"), false, "")
-	shows(`subflux_alerts_active{id="",kind="config"} 1`,
-		`subflux_alerts_active{id="b",kind="provider"} 1`)
-	st.RetainAlerts(status.ProviderAlerts, nil)
-	shows(`subflux_alerts_active{id="",kind="config"} 1`)
-
-	t.Run("active_series_never_deleted", func(t *testing.T) {
-		st, err := status.New(t.Context(), statustest.NewMemPersister())
-		if err != nil {
-			t.Fatal(err)
+	unsubjected := 0
+	for _, c := range status.Codes {
+		if c.Subject == "" {
+			unsubjected++
 		}
-		g := &deleteLog{alertGauge: obs.New()}
-		go func() { _ = alertMetrics(t.Context(), st, g) }()
-		st.Reconcile(status.AlertConfig, true, "diverged")
-		for i := range 200 {
-			st.Reconcile(status.MediaRootAlert("/media/tv"), i%2 == 0, "unreadable")
-		}
-		st.Reconcile(status.MediaRootAlert("/media/tv"), true, "unreadable")
-		if !eventually(func() bool { return g.set.Load() > 0 && g.lastSet.Load() == "media_root" }) {
-			t.Fatal("the loop never showed the last raise")
-		}
-		if n := g.configDeleted.Load(); n != 0 {
-			t.Errorf("the config series was deleted %d times while its alert stayed active", n)
-		}
-	})
-}
-
-// deleteLog counts deletes of the config series and records the last kind
-// set.
-type deleteLog struct {
-	alertGauge
-	lastSet       atomic.Value
-	set           atomic.Int32
-	configDeleted atomic.Int32
-}
-
-func (d *deleteLog) SetAlertActive(kind, id string) {
-	d.alertGauge.SetAlertActive(kind, id)
-	d.lastSet.Store(kind)
-	d.set.Add(1)
-}
-
-func (d *deleteLog) DeleteAlertActive(kind, id string) {
-	if kind == "config" {
-		d.configDeleted.Add(1)
 	}
-	d.alertGauge.DeleteAlertActive(kind, id)
+	if got := conditionLines(m); len(got) != unsubjected {
+		t.Errorf("before any subject is configured: %q, want one series at 0 per code with no subject", got)
+	}
+	shows(series(status.CodeConfig, "", false), series(status.CodeStore, "", false))
+
+	st.Configure(status.SubjectProvider, []string{"a", "b"})
+	st.Report(status.CodeConfig, "", true, nil)
+	st.Report(status.CodeProvider, "a", true, nil)
+	shows(series(status.CodeConfig, "", true),
+		series(status.CodeProvider, "a", true), series(status.CodeProvider, "b", false),
+		series(status.CodeProviderData, "a", false), series(status.CodeProviderData, "b", false))
+
+	st.Report(status.CodeProvider, "a", false, nil)
+	shows(series(status.CodeProvider, "a", false))
+
+	st.Configure(status.SubjectProvider, []string{"b"})
+	if got := conditionLines(m); slices.ContainsFunc(got, func(l string) bool { return strings.Contains(l, `id="a"`) }) {
+		t.Errorf("a removed provider's series stayed: %q", got)
+	}
+}
+
+func TestConditionsMatchTheirCodes(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var facts health.Facts
+	facts.SetNumber(status.FactFailedCount, 2)
+	st.Report(status.CodeStore, "", true, facts)
+	st.Report(status.CodeMediaRoot, "3f2a9c1b", true, nil)
+	conds, _ := st.Conditions()
+	for _, c := range conds {
+		if err := status.Codes.Check(c); err != nil {
+			t.Error(err)
+		}
+	}
 }

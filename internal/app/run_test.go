@@ -618,19 +618,40 @@ func newLoop(t *testing.T, src changeSource) *changeLoop {
 	return &changeLoop{svc: src, level: new(slog.LevelVar), metrics: obs.New(), alerts: st, exposure: clientaddr.NewDetector(), running: slogx.JSON}
 }
 
-func hasAlert(st *status.Store, src status.AlertSource) bool {
-	_, ok := alertText(st, src)
+// hasCondition reports whether code's condition for an id among ids, or
+// for "" when none is given, is active.
+func hasCondition(st *status.Store, code status.ConditionCode, ids ...string) bool {
+	_, ok := conditionFacts(st, code, ids...)
 	return ok
 }
 
-// alertText is the text of src's active alert, false when none is.
-func alertText(st *status.Store, src status.AlertSource) (string, bool) {
-	snap, _ := st.Snapshot()
-	i := slices.IndexFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == src })
-	if i < 0 {
-		return "", false
+// conditionFacts are the facts of code's active condition for its first
+// id, or for "" when none is given, false when none is active.
+func conditionFacts(st *status.Store, code status.ConditionCode, ids ...string) (health.Facts, bool) {
+	id := ""
+	if len(ids) > 0 {
+		id = ids[0]
 	}
-	return snap.Alerts[i].Text, true
+	snap, _ := st.Snapshot()
+	i := slices.IndexFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(code) && c.ID == id })
+	if i < 0 {
+		return nil, false
+	}
+	return snap.Conditions[i].Facts, true
+}
+
+// restartPending is restart_pending's facts as "log_format=<f>" and
+// "auth=disabled", space-joined, "" when it is not raised.
+func restartPending(st *status.Store) string {
+	f, _ := conditionFacts(st, status.CodeRestartPending)
+	var parts []string
+	if v, ok := f.Text(status.FactLogFormat); ok {
+		parts = append(parts, status.FactLogFormat+"="+v)
+	}
+	if v, ok := f.Text(status.FactAuth); ok {
+		parts = append(parts, status.FactAuth+"="+v)
+	}
+	return strings.Join(parts, " ")
 }
 
 func TestChangeLoopRaisesConfigWhileDiverged(t *testing.T) {
@@ -649,7 +670,7 @@ func TestChangeLoopRaisesConfigWhileDiverged(t *testing.T) {
 		case <-time.After(waitBudget):
 			t.Fatal("the loop did not apply the change")
 		}
-		if got := hasAlert(l.alerts, status.AlertConfig); got != diverged {
+		if got := hasCondition(l.alerts, status.CodeConfig); got != diverged {
 			t.Errorf("Diverged %v: config alert active = %v", diverged, got)
 		}
 	}
@@ -661,11 +682,11 @@ func TestChangeLoopRaisesConfigWhileDiverged(t *testing.T) {
 // TestRestartPendingNamesWhatChangesAtRestart: restart_pending is raised
 // while a commit holds a log format other than the running handler's, or
 // config.yaml's auth section carries disable_auth: true with the booted
-// bypass off, and its text names each.
+// bypass off, and its facts name each.
 func TestRestartPendingNamesWhatChangesAtRestart(t *testing.T) {
 	const (
-		format  = "the log format changes at the next restart"
-		authOff = "config.yaml's auth.disable_auth: true turns authentication off at a restart that accepts the auth section"
+		format  = "log_format=json"
+		authOff = "auth=disabled"
 	)
 	dir := t.TempDir()
 	load := func(t *testing.T, text string) settings.Snapshot {
@@ -692,7 +713,7 @@ func TestRestartPendingNamesWhatChangesAtRestart(t *testing.T) {
 			case <-time.After(waitBudget):
 				t.Fatal("the loop did not apply the commit")
 			}
-			if got, _ := alertText(l.alerts, status.AlertRestartPending); got != c.want {
+			if got := restartPending(l.alerts); got != c.want {
 				t.Errorf("running text, booted bypass off, commit %q: restart_pending %q, want %q", c.text, got, c.want)
 			}
 		}
@@ -708,7 +729,7 @@ func TestRestartPendingNamesWhatChangesAtRestart(t *testing.T) {
 		run(t, []commit{
 			{"server:\n  log_format: text\nauth:\n  disable_auth: false\n", ""},
 			{"server:\n  log_format: text\nauth:\n  disable_auth: true\n", authOff},
-			{"auth:\n  disable_auth: true\n", format + "; " + authOff},
+			{"auth:\n  disable_auth: true\n", format + " " + authOff},
 			{"server:\n  log_format: text\nauth:\n  password_login: nope\n  disable_auth: true\n", ""},
 			{"server:\n  log_format: text\n  allowed_hosts: [other.example]\nauth:\n  passkey_origins: ['https://nas.example']\n  disable_auth: true\n", authOff},
 		})
@@ -716,7 +737,7 @@ func TestRestartPendingNamesWhatChangesAtRestart(t *testing.T) {
 	t.Run("boot_format", func(t *testing.T) {
 		b := boot(t, "server:\n  log_format: text\n"+validLanguages, nil)
 		saveText(t, b.svc, "server:\n  log_format: json\n"+validLanguages)
-		if !eventually(func() bool { return hasAlert(b.status, status.AlertRestartPending) }) {
+		if !eventually(func() bool { return hasCondition(b.status, status.CodeRestartPending) }) {
 			t.Error("booted with text, a commit switching to JSON raised no restart_pending")
 		}
 	})
@@ -1078,7 +1099,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		if !hasAlert(b.status, status.AlertAdminSocket) {
+		if !hasCondition(b.status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
 		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
@@ -1087,7 +1108,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 	})
 	t.Run("a bound socket answers", func(t *testing.T) {
 		b := boot(t, "", nil)
-		if hasAlert(b.status, status.AlertAdminSocket) {
+		if hasCondition(b.status, status.CodeAdminSocket) {
 			t.Error("admin_socket raised with the socket bound")
 		}
 		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.SetupToken})
@@ -1151,7 +1172,7 @@ func TestBootRaisesAuthDisabled(t *testing.T) {
 		{validLanguages, false},
 	} {
 		b := boot(t, c.text, nil)
-		if got := hasAlert(b.status, status.AlertAuthDisabled); got != c.want {
+		if got := hasCondition(b.status, status.CodeAuthDisabled); got != c.want {
 			t.Errorf("boot of %q: auth_disabled %v, want %v", c.text, got, c.want)
 		}
 	}

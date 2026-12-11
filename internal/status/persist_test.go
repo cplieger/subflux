@@ -4,24 +4,21 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-func hasAlert(s *status.Store, src status.AlertSource) bool {
+func hasCondition(s *status.Store, code status.ConditionCode) bool {
 	snap, _ := s.Snapshot()
-	for _, a := range snap.Alerts {
-		if a.Source == src {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(code) })
 }
 
 func stored(t *testing.T, p status.Persister, id status.JobID) status.Job {
@@ -75,13 +72,13 @@ func TestTerminalPersistRetried(t *testing.T) {
 				calls := failTerminal(h, 2, landed)
 				j := begin(t, s, 7, nil, nil)
 				finish(s, j.ID, status.Succeeded)
-				if !hasAlert(s, status.AlertJobRecords) {
+				if !hasCondition(s, status.CodeJobRecords) {
 					t.Fatal("a failed terminal write raised no job_records alert")
 				}
 				time.Sleep(time.Second)
 				synctest.Wait()
-				if calls.Load() != 2 || !hasAlert(s, status.AlertJobRecords) {
-					t.Errorf("after 1 s: %d attempts, alert %v; want the second attempt failed and the alert kept", calls.Load(), hasAlert(s, status.AlertJobRecords))
+				if calls.Load() != 2 || !hasCondition(s, status.CodeJobRecords) {
+					t.Errorf("after 1 s: %d attempts, alert %v; want the second attempt failed and the alert kept", calls.Load(), hasCondition(s, status.CodeJobRecords))
 				}
 				time.Sleep(time.Second)
 				synctest.Wait()
@@ -93,7 +90,7 @@ func TestTerminalPersistRetried(t *testing.T) {
 				if got := stored(t, h, j.ID); got.State != status.Done || got.Outcome != status.Succeeded {
 					t.Errorf("stored %v %v, want Done Succeeded", got.State, got.Outcome)
 				}
-				if hasAlert(s, status.AlertJobRecords) {
+				if hasCondition(s, status.CodeJobRecords) {
 					t.Error("job_records still raised after the record was stored")
 				}
 				if n := rec.CountLevel(slog.LevelWarn, "could not store a finished job"); n != 2 {

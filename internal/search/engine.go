@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -97,8 +98,8 @@ var errRegistry = errtext.New("the provider registry has a fault")
 // ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to
 // deps.Funnel, its Automatic calls spaced by cfg.ScanDelay (an Exception
 // entry's by at least 10 s), and registers
-// each enabled entry's Data with a report reconciling
-// status.ProviderDataAlert of that provider, and drops the funnel's
+// each enabled entry's Data with a report of the provider_data condition
+// of that provider, and drops the funnel's
 // robots.txt state of a provider cfgs no longer lists (provider.Robots.Retain).
 // A refusal binds, registers and drops nothing.
 func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) { //nolint:gocritic // hugeParam: New keeps its own copy of deps
@@ -228,12 +229,18 @@ func validCredit(c provider.Credit) bool {
 }
 
 // registerData registers e's Data, when set, with a report raising and
-// clearing status.ProviderDataAlert of e's provider; a later registration,
+// clearing the provider_data condition of e's provider; a later registration,
 // as at an engine swap, replaces it.
 func registerData(st *status.Store, e *provider.Entry) {
 	if e.Data == nil {
 		return
 	}
-	src := status.ProviderDataAlert(string(e.ID))
-	e.Data(func(text string, active bool) { st.Reconcile(src, active, text) })
+	id := string(e.ID)
+	e.Data(func(failing bool, refreshed time.Time) {
+		var facts health.Facts
+		if !refreshed.IsZero() {
+			facts.SetInstant(status.FactRefreshedAt, refreshed)
+		}
+		st.Report(status.CodeProviderData, id, failing, facts)
+	})
 }

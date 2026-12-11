@@ -369,9 +369,8 @@ func stall(w http.ResponseWriter) {
 }
 
 type report struct {
-	at     time.Time
-	text   string
-	active bool
+	at, refreshed time.Time
+	active        bool
 }
 
 // reportLog records each report the map makes.
@@ -380,10 +379,10 @@ type reportLog struct {
 	seen []report
 }
 
-func (l *reportLog) add(text string, active bool) {
+func (l *reportLog) add(active bool, refreshed time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.seen = append(l.seen, report{at: time.Now(), text: text, active: active})
+	l.seen = append(l.seen, report{at: time.Now(), refreshed: refreshed, active: active})
 }
 
 func (l *reportLog) all() []report {
@@ -437,9 +436,8 @@ func TestAnimapStaleAlert(t *testing.T) {
 					t.Errorf("at %v active %v; want %v", rp.at.Sub(start), rp.active, want)
 				}
 			}
-			want := "AnimeTosho's anime map has not refreshed since 2000-01-01T00:00:00Z: HTTP 502"
-			if last := l.last(); last.text != want {
-				t.Errorf("text %q; want %q", last.text, want)
+			if last := l.last(); !last.refreshed.Equal(start) {
+				t.Errorf("refreshed %v; want the good refresh at %v", last.refreshed, start)
 			}
 			if n := rec.CountLevel(slog.LevelWarn, "anime map refresh failed"); n != 1 {
 				t.Errorf("%d WARN lines for one streak; want 1", n)
@@ -458,7 +456,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 			})
 			r.search(t, episodeQuery(t, series, 1, 1))
 			time.Sleep(3 * time.Minute)
-			if last := l.last(); !last.active || !strings.Contains(last.text, "has not refreshed since") {
+			if last := l.last(); !last.active || last.refreshed.IsZero() {
 				t.Errorf("last report %+v; want active once the timed-out attempt ended", last)
 			}
 			r.gh.publish("v2026.11.02", release{body: encode(t, docB)})
@@ -474,7 +472,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 			}
 		})
 	})
-	t.Run("a refused version stays the cause", func(t *testing.T) {
+	t.Run("a refused version keeps the map failing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			start := time.Now()
 			r := fresh(t)
@@ -490,8 +488,8 @@ func TestAnimapStaleAlert(t *testing.T) {
 			}
 			time.Sleep(24*time.Hour - time.Since(start))
 			r.search(t, episodeQuery(t, series, 1, 1))
-			if last := l.last(); !last.active || !strings.Contains(last.text, "version 3") {
-				t.Errorf("last report %+v; want active naming version 3", last)
+			if last := l.last(); !last.active {
+				t.Errorf("last report %+v; want active over version 3", last)
 			}
 		})
 	})
@@ -503,9 +501,8 @@ func TestAnimapStaleAlert(t *testing.T) {
 			l := &reportLog{}
 			animetosho.NewEntry(r.m).Data(l.add)
 			r.search(t, episodeQuery(t, series, 1, 1))
-			want := "AnimeTosho's anime map could not be downloaded: HTTP 502"
-			if last := l.last(); !last.active || last.text != want {
-				t.Errorf("last report %+v; want active %q", last, want)
+			if last := l.last(); !last.active || !last.refreshed.IsZero() {
+				t.Errorf("last report %+v; want active with no good refresh", last)
 			}
 		})
 	})

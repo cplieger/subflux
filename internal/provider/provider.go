@@ -9,6 +9,7 @@ package provider
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -29,10 +30,10 @@ type Entry struct {
 	Quirk func(*http.Response, []byte) error
 	New   func(Client, formschema.Values) (Adapter, error)
 	// Data, nil for none, takes the engine's report for data the entry
-	// downloads: the entry calls report with that data's condition at once
-	// and when each refresh of it ends, and a later Data call replaces the
-	// earlier report.
-	Data func(report func(text string, active bool))
+	// downloads: the entry calls report with whether that data is failing and
+	// its last good refresh, zero when none, at once and when each refresh of
+	// it ends, and a later Data call replaces the earlier report.
+	Data func(report func(failing bool, refreshed time.Time))
 	ID   ProviderID
 	// Summary is one English line of 1 to 120 bytes on what the provider
 	// covers and whether it needs an account.

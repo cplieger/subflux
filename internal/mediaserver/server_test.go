@@ -492,7 +492,7 @@ func TestEchoedCredentialInFolder(t *testing.T) {
 			if err := r.set.Ping(t.Context(), serverID); err == nil {
 				t.Error("Ping passed an uncertain mapping")
 			}
-			if text, ok := alert(r.st, serverID); !ok || text != "media server living-room can't be used: "+reason {
+			if text, ok := alert(r.st, serverID); !ok || text != status.StateUnusable {
 				t.Errorf("alert %q raised %v, want the uncertain mapping by number", text, ok)
 			}
 			_, err := mediaserver.PingServer(t.Context(), r.kinds, r.deps, r.cfg, r.roots.read, mediaserver.OSDir)
@@ -585,7 +585,7 @@ func TestFoldersRefuseNonPOSIX(t *testing.T) {
 			_, err := mediaserver.PingServer(t.Context(), r.kinds, r.deps, r.cfg, r.roots.read, mediaserver.OSDir)
 			wantCause(t, err, mediaserver.CauseNoFolder, noFolder)
 			f.wantAsked(t, "folders")
-			if text, ok := alert(r.st, serverID); !ok || text != "media server living-room can't be reached: the server reports no library folder subflux can use" {
+			if text, ok := alert(r.st, serverID); !ok || text != status.StateUnreachable {
 				t.Errorf("alert %q raised %v, want the no-folder alert", text, ok)
 			}
 		})
@@ -652,7 +652,7 @@ func TestErrorTextNeutral(t *testing.T) {
 				if got := r.labels(t, local); got.Err != readFailed {
 					t.Errorf("Labels answered %+v, want %q", got, readFailed)
 				}
-				r.wantAlert(t, "media server living-room can't be reached: "+answered)
+				r.wantAlert(t, status.StateUnreachable)
 
 				// The folder read answers; the requests after it fail.
 				f.fail = func(asked string) int {
@@ -666,7 +666,7 @@ func TestErrorTextNeutral(t *testing.T) {
 					t.Errorf("Labels answered %+v, want %q", got, want)
 				}
 				if code == http.StatusUnauthorized {
-					r.wantAlert(t, "media server living-room: a refresh failed: "+answered)
+					r.wantAlert(t, status.StateRefreshFailed)
 				} else {
 					r.wantAlert(t, "")
 				}
@@ -1070,12 +1070,11 @@ func (r *rig) labels(t testing.TB, local string) mediaserver.ServerLabels {
 	return got[0]
 }
 
-// wantAlert asserts the entry's alert text, "" for none raised, carrying no
-// sentinel and no server type.
+// wantAlert asserts the entry's media_server state, "" for none raised.
 func (r *rig) wantAlert(t testing.TB, want string) {
 	t.Helper()
 	text, ok := alert(r.st, serverID)
-	if text != want || ok != (want != "") || named(text) {
+	if text != want || ok != (want != "") {
 		t.Errorf("alert %q raised %v, want %q", text, ok, want)
 	}
 }

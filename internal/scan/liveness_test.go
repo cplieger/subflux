@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // A mapped source declaring no Folders, Changes, Events or Rescan scans
@@ -42,7 +42,7 @@ func TestMappedBareSourceScans(t *testing.T) {
 		r.ad.FailRoot(movieRef(2), nil)
 		advance(2 * time.Minute)
 		if a, ok := r.alert(sourceAlert); ok {
-			t.Errorf("the alert %q stayed after movie 2's retry read it", a.Text)
+			t.Errorf("the alert %+v stayed after movie 2's retry read it", a)
 		}
 		if reads := r.ad.took("Root"); !slices.ContainsFunc(reads, func(c call) bool { return c.root == movieRef(2) }) {
 			t.Error("no retry read movie 2")
@@ -64,8 +64,8 @@ func TestRefusedCredentialKeepsClass(t *testing.T) {
 		start := time.Now()
 		advance(3 * tens.Change)
 		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.HasPrefix(a.Text, "src refused subflux's credentials") {
-			t.Errorf("alert %q %v, want the refused key", a.Text, ok)
+		if !ok || a.Cause != status.CauseCredentials {
+			t.Errorf("alert %+v %v, want the refused key", a, ok)
 		}
 		snap, err := r.set.Snapshot(src)
 		if err != nil || !snap.Probed || causeOf(snap.Err) != mediasource.Unauthorized {
@@ -80,7 +80,7 @@ func TestRefusedCredentialKeepsClass(t *testing.T) {
 		r.ad.Fail("Probe", nil)
 		advance(tens.Change)
 		if a, ok := r.alert(sourceAlert); ok {
-			t.Errorf("the alert %q stayed after a good probe", a.Text)
+			t.Errorf("the alert %+v stayed after a good probe", a)
 		}
 	})
 }

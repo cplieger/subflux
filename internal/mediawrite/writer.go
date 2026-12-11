@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -46,8 +47,8 @@ type Roots interface {
 
 // Alerts is declared here, its caller; status.Store implements it.
 type Alerts interface {
-	Reconcile(source status.AlertSource, active bool, text string)
-	RetainAlerts(kind status.AlertKind, live []status.AlertSource)
+	Report(code status.ConditionCode, id string, active bool, facts health.Facts)
+	Configure(subject status.Subject, ids []string)
 }
 
 var _ Alerts = (*status.Store)(nil)

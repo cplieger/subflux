@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"github.com/cplieger/go/health/v2"
 )
 
 // windowJobs bounds Snapshot.Jobs, so a fan-out of thousands of jobs never
@@ -14,10 +16,10 @@ const windowJobs = 50
 // Snapshot is one consistent reading of the store.
 type Snapshot struct {
 	// Jobs are the newest 50 live jobs, newest started first, ties by ID;
-	// Alerts are ordered by source, Providers by id.
-	Jobs      []Job
-	Alerts    []Alert
-	Providers []ProviderState
+	// Conditions are ordered by code then id, Providers by id.
+	Jobs       []Job
+	Conditions []health.Condition
+	Providers  []ProviderState
 	// Unfinished counts every Queued or Running job, however few of them
 	// Jobs holds.
 	Unfinished int
@@ -30,7 +32,6 @@ type Snapshot struct {
 func (s *Store) Snapshot() (snap Snapshot, seq uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	alerts := slices.SortedFunc(maps.Values(s.alerts), func(a, b Alert) int { return cmp.Compare(a.Source, b.Source) })
 	providers := slices.SortedFunc(maps.Values(s.providers), func(a, b ProviderState) int { return cmp.Compare(a.ID, b.ID) })
 	jobs := s.liveJobs(func(*Job) bool { return true })
 	unfinished := 0
@@ -39,7 +40,7 @@ func (s *Store) Snapshot() (snap Snapshot, seq uint64) {
 			unfinished++
 		}
 	}
-	return Snapshot{Jobs: jobs[:min(len(jobs), windowJobs)], Alerts: alerts, Providers: providers, Unfinished: unfinished, Boot: s.boot}, s.seq
+	return Snapshot{Jobs: jobs[:min(len(jobs), windowJobs)], Conditions: s.conditionsLocked(), Providers: providers, Unfinished: unfinished, Boot: s.boot}, s.seq
 }
 
 // UnfinishedCursor is the position after one listed job: its start time,

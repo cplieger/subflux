@@ -108,15 +108,17 @@ func (r *rig) providerState(t *testing.T) status.ProviderState {
 	return status.ProviderState{}
 }
 
-func (r *rig) alert(t *testing.T) (status.Alert, bool) {
+// alert answers the provider condition's reason and whether it is raised.
+func (r *rig) alert(t *testing.T) (string, bool) {
 	t.Helper()
 	snap, _ := r.st.Snapshot()
-	for _, a := range snap.Alerts {
-		if a.Source == status.ProviderAlert(string(prov)) {
-			return a, true
+	for _, c := range snap.Conditions {
+		if c.Code == string(status.CodeProvider) && c.ID == string(prov) {
+			reason, _ := c.Facts.Text(status.FactReason)
+			return reason, true
 		}
 	}
-	return status.Alert{}, false
+	return "", false
 }
 
 // inBubble runs fn as subtest name in its own synctest bubble.
@@ -202,7 +204,7 @@ func TestAuthLadder(t *testing.T) {
 		if s := r.providerState(t); s.Health != status.Disabled {
 			t.Errorf("status = %+v, want Disabled", s)
 		}
-		if a, ok := r.alert(t); !ok || !strings.Contains(a.Text, "connection test") {
+		if a, ok := r.alert(t); !ok || a != status.ReasonRefused401 {
 			t.Errorf("alert = %+v, %v; want the disabled credential's", a, ok)
 		}
 	})
@@ -219,7 +221,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 		s := r.providerState(t)
 		a, ok := r.alert(t)
 		rec, _ := r.record(t)
-		for what, got := range map[string]string{"record": rec.Reason, "status": s.Reason, "alert": a.Text, "log": logs.String()} {
+		for what, got := range map[string]string{"record": rec.Reason, "status": s.Reason, "alert": a, "log": logs.String()} {
 			if strings.Contains(got, marker) {
 				t.Errorf("%s = %q, holds the refusal's text", what, got)
 			}
@@ -227,7 +229,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 		if s.Health != status.Disabled || !strings.Contains(s.Reason, "refused 3 times") || !strings.Contains(s.Reason, "HTTP 401") {
 			t.Errorf("status = %+v; want Disabled naming the refusals and HTTP 401", s)
 		}
-		if !ok || !strings.Contains(a.Text, "refused 3 times") {
+		if !ok || !strings.HasPrefix(a, status.ReasonRefused) {
 			t.Errorf("alert = %+v, %v; want the disabled credential's", a, ok)
 		}
 	}
@@ -268,7 +270,7 @@ func TestReasonNamesOnlyRefusalFacts(t *testing.T) {
 			if strings.Contains(s.Reason, marker) || !strings.Contains(s.Reason, "refused 3 times") {
 				t.Errorf("status = %+v; want the refusal count without the stored text", s)
 			}
-			if a, ok := r.alert(t); !ok || strings.Contains(a.Text, marker) {
+			if a, ok := r.alert(t); !ok || a != status.ReasonRefused {
 				t.Errorf("alert = %+v, %v; want one without the stored text", a, ok)
 			}
 			if strings.Contains(logs.String(), marker) {
@@ -739,7 +741,7 @@ func TestProviderAlertDNSRaisedAndCleared(t *testing.T) {
 		for range healthThreshold {
 			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseDNS, "feed.example.invalid")))
 		}
-		if a, ok := r.alert(t); !ok || !strings.Contains(a.Text, "feed.example.invalid does not resolve") {
+		if a, ok := r.alert(t); !ok || a != status.ReasonDNS {
 			t.Errorf("alert = %+v, %v; want the DNS cause", a, ok)
 		}
 		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != "feed.example.invalid does not resolve" {

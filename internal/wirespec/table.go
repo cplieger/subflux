@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -219,7 +220,11 @@ func jobRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(Read), Response: reflect.TypeFor[StatusDoc](),
-			Summary: "Jobs, alerts and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the raised alerts, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.list and mediaServers.list.",
+			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.list and mediaServers.list.",
+		},
+		{
+			Name: "status.codes.get", Method: http.MethodGet, Path: "/status/codes", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
+			Summary: "Condition codes", Description: "Every condition code status.get may name, with its subject, level, urgency, facts and meaning, so a client meeting a code it does not know still learns how to rank and show it.",
 		},
 		{
 			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(Read), List: true,
@@ -252,7 +257,7 @@ func configRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "sources.list", Method: http.MethodGet, Path: "/sources", Access: scoped(Read), Response: reflect.TypeFor[[]SourceDoc](),
-			Summary: "Media sources", Description: "Each configured source with its type, capabilities and alert; empty outside active mode.",
+			Summary: "Media sources", Description: "Each configured source with its type, capabilities and source condition; empty outside active mode.",
 		},
 		{
 			Name: "sources.health", Method: http.MethodGet, Path: "/sources/{source}/health", Access: scoped(Admin),
@@ -271,7 +276,7 @@ func configRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "mediaServers.list", Method: http.MethodGet, Path: "/media-servers", Access: scoped(Read), Response: reflect.TypeFor[[]MediaServerDoc](),
-			Summary: "Media servers", Description: "Each configured media server with its type and media_server alert; empty outside active mode.",
+			Summary: "Media servers", Description: "Each configured media server with its type and media_server condition; empty outside active mode.",
 		},
 		{
 			Name: "settings.get", Method: http.MethodGet, Path: "/settings", Access: scoped(Admin), Response: reflect.TypeFor[SettingsDoc](),

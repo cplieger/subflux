@@ -9,13 +9,12 @@ import (
 )
 
 // A root preserved for a refused catalogue reads the same, live with its
-// read's reason or read back from the store with none, and names the
-// catalogue whose token in subflux's settings was refused.
+// read's reason or read back from the store with none.
 func TestCatalogueConditionSameLiveAndStored(t *testing.T) {
 	ref := mediasource.NativeRef{ID: "1", Kind: media.Episode}
-	refused := &mediasource.OrderUnavailableError{Err: errtext.New("HTTP 401"), Scheme: media.TMDB}
-	live := preservedCondition("src", ref, media.TMDB, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized, Err: refused})
-	stored := preservedCondition("src", ref, media.TMDB, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized})
+	refused := &mediasource.OrderUnavailableError{Err: errtext.New("HTTP 401")}
+	live := preservedCondition(ref, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized, Err: refused})
+	stored := preservedCondition(ref, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized})
 	if live != stored || live.kind != condCatalogue {
 		t.Errorf("live %+v, stored %+v; want one refused-catalogue condition", live, stored)
 	}

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -208,14 +209,17 @@ func newSet(t testing.TB, st *status.Store, adapters map[string]*fake, cfgs ...m
 	return e.active(t, adapters, nil, cfgs...)
 }
 
-// alert answers the server's alert text and whether it is raised.
+// alert answers the server's media_server state and whether it is raised.
 func alert(st *status.Store, id string) (string, bool) {
 	snap, _ := st.Snapshot()
-	i := slices.IndexFunc(snap.Alerts, func(a status.Alert) bool { return a.Source == status.MediaServerAlert(id) })
+	i := slices.IndexFunc(snap.Conditions, func(c health.Condition) bool {
+		return c.Code == string(status.CodeMediaServer) && c.ID == id
+	})
 	if i < 0 {
 		return "", false
 	}
-	return snap.Alerts[i].Text, true
+	state, _ := snap.Conditions[i].Facts.Text(status.FactState)
+	return state, true
 }
 
 // serverErr answers err's *ServerError, failing the test when it is none.

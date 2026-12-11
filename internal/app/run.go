@@ -198,6 +198,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		cfg.Status(st)
 	}
 	m := obs.New()
+	if regErr := m.Register(obs.ConditionCollector(status.Codes, st.Conditions)); regErr != nil {
+		return nil, regErr
+	}
 	det := clientaddr.NewDetector()
 	if cfg.Gather != nil {
 		cfg.Gather(m.Gather)
@@ -259,7 +262,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	m.SetConfigMode(modeName(svc.Snapshot()))
 	bootAuth, _ := svc.Booted().Auth()
-	st.Reconcile(status.AlertAuthDisabled, accounts.BypassEnabled(bootAuth), "authentication is disabled by auth.disable_auth: every request acts as the admin")
+	st.Report(status.CodeAuthDisabled, "", accounts.BypassEnabled(bootAuth), nil)
 	loop := &changeLoop{
 		svc: svc, level: p.level, metrics: m, alerts: st, exposure: det, applied: sources.signal,
 		running: p.format, bootBypass: accounts.BypassEnabled(bootAuth),
@@ -281,7 +284,6 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},
-		{name: "alert metrics", run: func(ctx context.Context) error { return alertMetrics(ctx, st, m) }},
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
 	}
@@ -426,7 +428,7 @@ func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
 		slog.Error("could not bind the admin socket; the local commands are unavailable", "path", path, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		st.Reconcile(status.AlertAdminSocket, true, "the admin socket could not bind, so the local commands are unavailable: "+errtext.Line(err))
+		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}
 	return ln, true

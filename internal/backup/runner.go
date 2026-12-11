@@ -90,7 +90,7 @@ func (r *Runner) check(ctx context.Context) {
 	r.d.Metrics.SetBackupSchedule(cfg.enabled, cfg.frequency)
 	if !cfg.enabled {
 		r.failed = false
-		r.d.Status.Reconcile(status.AlertBackup, false, "")
+		r.d.Status.Report(status.CodeBackup, "", false, nil)
 		return
 	}
 	now := time.Now()
@@ -142,7 +142,7 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	switch {
 	case err == nil:
 		r.failed = false
-		r.d.Status.Reconcile(status.AlertBackup, false, "")
+		r.d.Status.Report(status.CodeBackup, "", false, nil)
 		if !made.IsZero() {
 			r.d.Metrics.SetBackupLastSuccess(made)
 		}
@@ -154,7 +154,7 @@ func (r *Runner) run(ctx context.Context, work func(context.Context) (time.Time,
 	default:
 		r.failed, r.retryAt = true, time.Now().Add(retryAfter)
 		r.d.Metrics.IncBackupFailure()
-		r.d.Status.Reconcile(status.AlertBackup, true, "the backup failed: "+errtext.Line(err))
+		r.d.Status.Report(status.CodeBackup, "", true, nil)
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
 		r.d.Logger.Error("the backup failed; it retries in 15 minutes", "job", string(j.ID), "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}

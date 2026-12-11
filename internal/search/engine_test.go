@@ -22,13 +22,13 @@ import (
 
 // reporting is an entry whose Data keeps each report it is given.
 type reporting struct {
-	reports []func(text string, active bool)
+	reports []func(failing bool, refreshed time.Time)
 	mu      sync.Mutex
 }
 
 func (r *reporting) entry(id provider.ProviderID) provider.Entry {
 	e := testEntry(id)
-	e.Data = func(report func(string, bool)) {
+	e.Data = func(report func(bool, time.Time)) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.reports = append(r.reports, report)
@@ -42,7 +42,7 @@ func (r *reporting) registered() int {
 	return len(r.reports)
 }
 
-func (r *reporting) latest() func(string, bool) {
+func (r *reporting) latest() func(bool, time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.reports[len(r.reports)-1]
@@ -222,14 +222,13 @@ func TestEntryDataReconciled(t *testing.T) {
 	if err := newEngine(t, deps, entries, cfgs); err != nil {
 		t.Fatal(err)
 	}
-	src := status.ProviderDataAlert("data")
-	data.latest()("the map could not be downloaded", true)
-	if text, ok := alertText(deps.Status, src); !ok || text != "the map could not be downloaded" {
-		t.Errorf("after an active report, alert %q raised %v; want its text", text, ok)
+	data.latest()(true, time.Time{})
+	if c, ok := providerData(deps.Status, "data"); !ok || len(c.Facts) != 0 {
+		t.Errorf("after a failing report with no good refresh, condition %+v raised %v; want it with no facts", c, ok)
 	}
-	data.latest()("", false)
-	if _, ok := alertText(deps.Status, src); ok {
-		t.Error("an inactive report left the alert raised")
+	data.latest()(false, time.Time{})
+	if _, ok := providerData(deps.Status, "data"); ok {
+		t.Error("a passing report left the condition raised")
 	}
 	if err := newEngine(t, deps, entries, cfgs); err != nil {
 		t.Fatal(err)
@@ -237,16 +236,19 @@ func TestEntryDataReconciled(t *testing.T) {
 	if data.registered() != 2 {
 		t.Fatalf("Data registered %d times over two engines, want 2", data.registered())
 	}
-	data.latest()("stale since Monday", true)
-	if text, ok := alertText(deps.Status, src); !ok || text != "stale since Monday" {
-		t.Errorf("the second engine's report raised %q, %v; want its text", text, ok)
+	monday := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	data.latest()(true, monday)
+	if c, ok := providerData(deps.Status, "data"); !ok {
+		t.Error("the second engine's report raised nothing")
+	} else if at, _ := c.Facts.Instant(status.FactRefreshedAt); !at.Equal(monday) {
+		t.Errorf("the second engine's report refreshed_at %v, want %v", at, monday)
 	}
 	if off.registered() != 0 {
 		t.Errorf("a disabled entry's Data registered %d times", off.registered())
 	}
 	snap, _ := deps.Status.Snapshot()
-	if len(snap.Alerts) != 1 {
-		t.Errorf("alerts %v, want only %s", snap.Alerts, src)
+	if len(snap.Conditions) != 1 {
+		t.Errorf("conditions %v, want only data's", snap.Conditions)
 	}
 }
 

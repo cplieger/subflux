@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -25,55 +26,71 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// fakeAlerts keeps the alerts the writer holds active, as status.Store does
-// for a retained kind.
+// fakeAlerts keeps the conditions the writer holds active, as status.Store
+// does for a configured subject.
 type fakeAlerts struct {
-	active   map[status.AlertSource]string
-	kind     status.AlertKind // the retained kind; its sources outside retained are dropped
-	retained []status.AlertSource
-	raised   int
-	mu       sync.Mutex
+	active     map[condKey]health.Facts
+	configured map[status.Subject][]string
+	raised     int
+	mu         sync.Mutex
 }
 
-func ofKind(src status.AlertSource, kind status.AlertKind) bool {
-	k, _, ok := status.AlertKindID(src)
-	return ok && kind != (status.AlertKind{}) && k == kind.String()
+type condKey struct {
+	code status.ConditionCode
+	id   string
 }
 
-func (a *fakeAlerts) Reconcile(src status.AlertSource, active bool, text string) {
+// subjectOf is code's subject in status.Codes, "" for none.
+func subjectOf(code status.ConditionCode) status.Subject {
+	i := slices.IndexFunc(status.Codes, func(c health.Code) bool { return c.Name == string(code) })
+	return status.Subject(status.Codes[i].Subject)
+}
+
+func (a *fakeAlerts) Report(code status.ConditionCode, id string, active bool, facts health.Facts) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.active == nil {
-		a.active = map[status.AlertSource]string{}
+		a.active = map[condKey]health.Facts{}
 	}
+	k := condKey{code, id}
 	if !active {
-		delete(a.active, src)
+		delete(a.active, k)
 		return
 	}
-	if ofKind(src, a.kind) && !slices.Contains(a.retained, src) {
+	if live, ok := a.configured[subjectOf(code)]; ok && !slices.Contains(live, id) {
 		return
 	}
-	a.active[src] = text
+	a.active[k] = facts
 	a.raised++
 }
 
-func (a *fakeAlerts) RetainAlerts(kind status.AlertKind, live []status.AlertSource) {
+func (a *fakeAlerts) Configure(subject status.Subject, ids []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.kind, a.retained = kind, slices.Clone(live)
-	for src := range a.active {
-		if ofKind(src, kind) && !slices.Contains(live, src) {
-			delete(a.active, src)
+	if a.configured == nil {
+		a.configured = map[status.Subject][]string{}
+	}
+	a.configured[subject] = slices.Clone(ids)
+	for k := range a.active {
+		if subjectOf(k.code) == subject && !slices.Contains(ids, k.id) {
+			delete(a.active, k)
 		}
 	}
 }
 
-// text is src's active alert text; false when src is not active.
-func (a *fakeAlerts) text(src status.AlertSource) (string, bool) {
+// facts are the facts of code's condition for id; false when it is not
+// active.
+func (a *fakeAlerts) facts(code status.ConditionCode, id string) (health.Facts, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s, ok := a.active[src]
-	return s, ok
+	f, ok := a.active[condKey{code, id}]
+	return f, ok
+}
+
+// rootDown reports whether the media_root condition of root is active.
+func (a *fakeAlerts) rootDown(root string) bool {
+	_, ok := a.facts(status.CodeMediaRoot, mediawrite.RootID(root))
+	return ok
 }
 
 func (a *fakeAlerts) activeCount() int {

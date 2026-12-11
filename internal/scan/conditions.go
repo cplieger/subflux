@@ -5,17 +5,17 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
-	"strings"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 )
 
-// condKind is a condition's place in its alert: the conditions are shown
-// in this order, the first in full and the rest counted.
+// condKind is a condition's place in its source condition: the first
+// kind is the cause and the rest are counted.
 type condKind uint8
 
 const (
@@ -27,29 +27,34 @@ const (
 	condPreserved
 )
 
-// condition is one reason source:<id> is raised; root names the root a
-// preserved root's condition is about.
+// causes are each kind's cause fact.
+var causes = [...]health.Text{
+	condCredentials: status.CauseCredentials,
+	condFailure:     status.CauseFailed,
+	condUnserved:    status.CauseUnserved,
+	condCatalogue:   status.CauseCatalogue,
+	condConflict:    status.CauseConflict,
+	condPreserved:   status.CausePreserved,
+}
+
+// condition is one reason the source condition is raised; root names the
+// root a preserved root's condition is about.
 type condition struct {
-	text string
 	root mediasource.NativeRef
 	kind condKind
 }
 
-// renderConditions is the alert's text over cs, "" when cs is empty. Within
-// a kind cs keeps its order, which its callers make stable.
-func renderConditions(cs []condition) string {
+// conditionFacts are the source condition's facts over cs, nil when cs is
+// empty: the first kind's cause and how many conditions follow it.
+func conditionFacts(cs []condition) health.Facts {
 	if len(cs) == 0 {
-		return ""
+		return nil
 	}
-	slices.SortStableFunc(cs, func(a, b condition) int { return cmp.Compare(a.kind, b.kind) })
-	switch n := len(cs) - 1; n {
-	case 0:
-		return cs[0].text
-	case 1:
-		return cs[0].text + " (and 1 more condition)"
-	default:
-		return cs[0].text + " (and " + strconv.Itoa(n) + " more conditions)"
-	}
+	first := slices.MinFunc(cs, func(a, b condition) int { return cmp.Compare(a.kind, b.kind) })
+	var f health.Facts
+	f.SetText(status.FactCause, causes[first.kind])
+	f.SetNumber(status.FactOtherCount, float64(len(cs)-1))
+	return f
 }
 
 // sourceCondition is a source failure's condition: a refused credential
@@ -62,27 +67,16 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	case se.Cause == mediasource.Unauthorized:
 		kind = condCredentials
 	}
-	return condition{kind: kind, text: mediasource.PublicText(se).String()}
+	return condition{kind: kind}
 }
 
-// preservedCondition is the condition of a root of scheme preserved for
-// cause: a refused catalogue, in the same words live or read back from the
-// store, or an order its catalogue cannot place now, with the reason the
-// latest read gave or, read back from the store, none.
-func preservedCondition(src media.SourceID, ref mediasource.NativeRef, scheme media.Scheme, cause *mediasource.SourceError) condition {
-	c := condition{kind: condPreserved, root: ref}
+// preservedCondition is the condition of a root preserved for cause: a
+// refused catalogue, or an order its catalogue cannot place now.
+func preservedCondition(ref mediasource.NativeRef, cause *mediasource.SourceError) condition {
 	if cause.Cause == mediasource.Unauthorized {
-		c.kind = condCatalogue
+		return condition{kind: condCatalogue, root: ref}
 	}
-	switch {
-	case c.kind == condCatalogue:
-		c.text = string(src) + " lists a root in another episode order, and " + schemeLabel(scheme) + " refused the token in subflux's settings: check it there"
-	case cause.Err != nil:
-		c.text = mediasource.PublicText(cause).String()
-	default:
-		c.text = string(src) + " lists a root in another episode order, and the episode list that places it cannot be read now"
-	}
-	return c
+	return condition{kind: condPreserved, root: ref}
 }
 
 // storedConditions are the conditions the store holds for src: a conflict
@@ -90,38 +84,13 @@ func preservedCondition(src media.SourceID, ref mediasource.NativeRef, scheme me
 // stored with it.
 func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condition {
 	out := make([]condition, 0, len(sc.Conflicts)+len(sc.Preserved))
-	for i := range sc.Conflicts {
-		out = append(out, conflictCondition(src, &sc.Conflicts[i]))
+	for range sc.Conflicts {
+		out = append(out, condition{kind: condConflict})
 	}
 	for _, p := range sc.Preserved {
-		out = append(out, preservedCondition(src, p.Root, p.Scheme, &mediasource.SourceError{Source: src, Cause: p.Cause}))
+		out = append(out, preservedCondition(p.Root, &mediasource.SourceError{Source: src, Cause: p.Cause}))
 	}
 	return out
-}
-
-// conflictCondition counts a claimant set and names its id, never a title:
-// no alert carries the source's text, and library.unidentified lists the
-// claimants.
-func conflictCondition(src media.SourceID, c *statedb.Conflict) condition {
-	what := " series"
-	if c.Kind == media.Movie {
-		what = " movies"
-	}
-	return condition{kind: condConflict, text: string(src) + " lists " + strconv.Itoa(c.Claimants) + what + " under " + schemeLabel(c.Scheme) + " id " +
-		strconv.FormatUint(c.ID, 10) + ", so none of them is identified: correct the id in " + string(src) + " so only one claims it"}
-}
-
-func schemeLabel(s media.Scheme) string {
-	switch s {
-	case media.TVDB:
-		return "TVDB"
-	case media.TMDB:
-		return "TMDB"
-	case media.IMDb:
-		return "IMDb"
-	case media.None:
-	}
-	return "external"
 }
 
 // refreshStored reads the store's conditions for the source again once a
@@ -153,11 +122,7 @@ func (l *loop) heldConditions() []condition {
 	var out []condition
 	for _, ref := range sortedRefs(l.retry) {
 		if se := l.retry[ref].err; isOrderUnavailable(se) {
-			var scheme media.Scheme
-			if oe, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
-				scheme = oe.Scheme
-			}
-			out = append(out, preservedCondition(l.src, ref, scheme, se))
+			out = append(out, preservedCondition(ref, se))
 		}
 	}
 	for _, c := range l.stored {
@@ -166,12 +131,4 @@ func (l *loop) heldConditions() []condition {
 		}
 	}
 	return out
-}
-
-// joinNames is "a", "a and b", or "a, b and c".
-func joinNames(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

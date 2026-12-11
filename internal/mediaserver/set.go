@@ -1,6 +1,7 @@
 package mediaserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -91,12 +93,12 @@ const (
 	connRead
 )
 
-// evidence is one kind of a server's alert evidence: its text, "" when
-// clear, and the sequence number of the call that set it.
+// evidence is one kind of a server's condition evidence: its state, ""
+// when clear, and the sequence number of the call that set it.
 type evidence struct {
-	text string
-	seq  uint64
-	kind connKind
+	state string
+	seq   uint64
+	kind  connKind
 }
 
 // NewSet builds each entry's adapter over deps, roots and dir being what
@@ -136,7 +138,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 		srv := &server{cfg: cfg}
 		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
-			srv.conn = evidence{kind: connSetup, text: "media server " + cfg.ID + " could not be set up: " + srv.newErr.reason().String()}
+			srv.conn = evidence{kind: connSetup, state: status.StateSetupFailed}
 		}
 		s.byID[cfg.ID] = srv
 		s.ids = append(s.ids, cfg.ID)
@@ -179,10 +181,11 @@ func build(kind *AdapterKind, cfg *Config, deps mediasource.Deps) (Adapter, *Ser
 }
 
 // Activate makes the Set the published one: it fences the Set it replaces,
-// which reports no alert from then on, takes over that Set's evidence for
-// each entry whose Config is unchanged (a failed folder read, an uncertain
-// mapping, an unresolved refresh failure; never a setup failure, which this
-// Set's own New decides), and reconciles each entry's alert. The takeover
+// which reports no condition from then on, configures its entries as the
+// media_server subject, takes over that Set's evidence for each entry whose
+// Config is unchanged (a failed folder read, an uncertain mapping, an
+// unresolved refresh failure; never a setup failure, which this Set's own
+// New decides), and reports each entry's condition. The takeover
 // happens here rather than in NewSet, so a result the old Set applied in
 // between is kept. Only the first call acts; a concurrent one waits for it.
 func (s *Set) Activate() { s.activate.Do(s.takeOver) }
@@ -200,6 +203,7 @@ func (s *Set) takeOver() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.active, s.prev = true, nil
+	s.alerts.Configure(status.SubjectMediaServer, s.ids)
 	for _, id := range s.ids {
 		srv := s.byID[id]
 		if old, ok := carried[id]; ok && srv.newErr == nil && sameConfig(&old.cfg, &srv.cfg) {
@@ -310,7 +314,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 	if err != nil {
 		err = c.fail("folder read", err)
 		if report && c.reportable() {
-			c.s.applyConn(c, connFailed, err)
+			c.s.applyConn(c, connFailed)
 		}
 		return nil, err
 	}
@@ -327,18 +331,18 @@ func (c *call) folders(report bool) (*resolution, error) {
 	if len(res.folders) == 0 {
 		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}
 		if report && c.reportable() {
-			c.s.applyConn(c, connFailed, err)
+			c.s.applyConn(c, connFailed)
 		}
 		return nil, err
 	}
 	if report && c.reportable() {
 		switch {
 		case !res.decided():
-			c.s.applyConn(c, connRead, nil)
+			c.s.applyConn(c, connRead)
 		case res.mapper == nil && res.uncertain():
-			c.s.applyConn(c, connUncertain, c.uncertain(res, "folder read"))
+			c.s.applyConn(c, connUncertain)
 		default:
-			c.s.applyConn(c, connClear, nil)
+			c.s.applyConn(c, connClear)
 		}
 	}
 	return res, nil
@@ -540,11 +544,11 @@ func (s *Set) Shutdown(ctx context.Context) error {
 }
 
 // applyConn records a folder read's result for c's entry, when c is newer
-// than the result that set the connectivity evidence: a failure or an
-// uncertain mapping with err's text, connClear, or connRead, which leaves an
+// than the result that set the connectivity evidence: a failure, an
+// uncertain mapping, connClear, or connRead, which leaves an
 // uncertain mapping held but as new as c, so an older result can't replace
 // it.
-func (s *Set) applyConn(c *call, kind connKind, err error) {
+func (s *Set) applyConn(c *call, kind connKind) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	srv := c.srv
@@ -557,9 +561,9 @@ func (s *Set) applyConn(c *call, kind connKind, err error) {
 	}
 	switch kind {
 	case connFailed:
-		srv.conn = evidence{kind: kind, seq: c.seq, text: "media server " + c.id + " can't be reached: " + reasonOf(err)}
+		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnreachable}
 	case connUncertain:
-		srv.conn = evidence{kind: kind, seq: c.seq, text: "media server " + c.id + " can't be used: " + reasonOf(err)}
+		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnusable}
 	default:
 		srv.conn = evidence{seq: c.seq}
 	}
@@ -577,35 +581,27 @@ func (s *Set) applyFailure(seq uint64, id string, err error) {
 	}
 	srv.failure = evidence{seq: seq}
 	if err != nil {
-		srv.failure.text = "media server " + id + ": a refresh failed: " + reasonOf(err)
+		srv.failure.state = status.StateRefreshFailed
 	}
 	s.reconcileLocked(id, srv)
 }
 
-func (srv *server) alertText() string {
-	if srv.conn.text != "" {
-		return srv.conn.text
-	}
-	return srv.failure.text
+func (srv *server) state() string {
+	return cmp.Or(srv.conn.state, srv.failure.state)
 }
 
-// reconcileLocked sets srv's media_server alert from its evidence, the
-// connectivity text first, while the Set is the published one.
+// reconcileLocked reports srv's media_server condition from its evidence,
+// the connectivity state first, while the Set is the published one.
 func (s *Set) reconcileLocked(id string, srv *server) {
 	if !s.active || s.fenced {
 		return
 	}
-	text := srv.alertText()
-	s.alerts.Reconcile(status.MediaServerAlert(id), text != "", text)
-}
-
-// reasonOf is err's cause text without its entry and call, for an alert
-// that names the entry itself.
-func reasonOf(err error) string {
-	if se, ok := errors.AsType[*ServerError](err); ok {
-		return se.reason().String()
+	var facts health.Facts
+	state := srv.state()
+	if state != "" {
+		facts.SetText(status.FactState, health.Text(state))
 	}
-	return errtext.Line(err)
+	s.alerts.Report(status.CodeMediaServer, id, state != "", facts)
 }
 
 // PingServer is the settings connection test of cfg: it builds cfg's

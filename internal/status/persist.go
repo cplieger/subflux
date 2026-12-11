@@ -162,7 +162,7 @@ func (s *Store) persist(id JobID) {
 	if err != nil {
 		s.mu.Unlock()
 		slog.Warn("could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err), "error_type", errtext.Type(err))
-		s.Reconcile(AlertJobRecords, true, "finished jobs are not yet stored")
+		s.Report(CodeJobRecords, "", true, nil)
 		select {
 		case s.retryWake <- struct{}{}:
 		default:
@@ -177,7 +177,7 @@ func (s *Store) persist(id JobID) {
 	}
 	s.mu.Unlock()
 	if empty {
-		s.Reconcile(AlertJobRecords, false, "")
+		s.Report(CodeJobRecords, "", false, nil)
 	}
 }
 

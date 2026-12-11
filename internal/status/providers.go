@@ -1,6 +1,13 @@
 package status
 
-import "time"
+import (
+	"time"
+
+	"github.com/cplieger/go/textsafe"
+)
+
+// maxReason bounds a provider's reason, in bytes.
+const maxReason = 512
 
 // Health is a provider's state.
 type Health uint8
@@ -20,10 +27,10 @@ type ProviderState struct {
 	Health Health
 }
 
-// SetProvider records p, its Reason cut as an alert's text is. Once
+// SetProvider records p, its Reason cut to one line of at most 512 bytes. Once
 // RetainProviders has run, a p whose ID it did not name is ignored.
 func (s *Store) SetProvider(p ProviderState) {
-	p.Reason = cutText(p.Reason)
+	p.Reason, _ = textsafe.SanitizeSingleLineCapped(p.Reason, maxReason, "…")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.liveProviders != nil && !s.liveProviders[p.ID] {

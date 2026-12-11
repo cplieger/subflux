@@ -13,9 +13,8 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/status"
 )
-
-const uncertainArchive = "media server plex can't be used: plex has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server"
 
 // TestAmbiguousLeavesAlert: a video under a unit that matches two folders
 // equally fails on its own, on a server that is otherwise certain, and
@@ -77,12 +76,12 @@ func TestUncertainRaisesAlert(t *testing.T) {
 	if got := f.calls(); len(got) != 1 {
 		t.Errorf("refreshed %v, want no request once uncertain", got)
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != uncertainArchive {
-		t.Errorf("alert %q %v, want %q", text, raised, uncertainArchive)
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
+		t.Errorf("alert %q %v, want %q", text, raised, status.StateUnusable)
 	}
 
 	s2 := e.active(t, adapters, s, cfg("plex", "http://a"), cfg("other", "http://b"))
-	if text, raised := alert(e.st, "plex"); !raised || text != uncertainArchive {
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
 		t.Errorf("after a reload of another entry, alert %q %v, want it kept", text, raised)
 	}
 	e.roots.set(nil, "radarr")
@@ -162,11 +161,10 @@ func TestRefreshFailureOutlivesPing(t *testing.T) {
 		t.Fatalf("alert %q raised by a transient failure", text)
 	}
 	s.Skipped("plex", err)
-	const failed = "media server plex: a refresh failed: the server answered 503 Service Unavailable"
 	held := func(when string) {
 		t.Helper()
-		if text, raised := alert(e.st, "plex"); !raised || text != failed {
-			t.Errorf("%s: alert %q %v, want %q", when, text, raised, failed)
+		if text, raised := alert(e.st, "plex"); !raised || text != status.StateRefreshFailed {
+			t.Errorf("%s: alert %q %v, want %q", when, text, raised, status.StateRefreshFailed)
 		}
 	}
 	held("after the skip")
@@ -200,11 +198,10 @@ func TestRefreshFailureOutlivesPing(t *testing.T) {
 	if err := s.Ping(t.Context(), "plex"); err == nil {
 		t.Fatal("Ping of a down server succeeded")
 	}
-	const unreachable = "media server plex can't be reached: the server could not be reached"
 	reads := f.folderReads()
 	e.active(t, adapters, s, cfg("plex", "http://changed"), cfg("other", "http://c"))
-	if text, raised := alert(e.st, "plex"); !raised || text != unreachable {
-		t.Errorf("after a reload, alert %q %v, want %q", text, raised, unreachable)
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnreachable {
+		t.Errorf("after a reload, alert %q %v, want %q", text, raised, status.StateUnreachable)
 	}
 	if got := f.folderReads(); got != reads {
 		t.Errorf("the reload sent %d folder reads, want none", got-reads)
@@ -239,7 +236,7 @@ func TestAlertOrdering(t *testing.T) {
 	if err := <-pinged; err != nil {
 		t.Fatalf("Ping = %v", err)
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != "media server plex can't be reached: the server answered 401 Unauthorized" {
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnreachable {
 		t.Errorf("alert %q %v, want the newer refused read kept", text, raised)
 	}
 }
@@ -275,7 +272,7 @@ func TestUncertaintyOutlivesOlderFailure(t *testing.T) {
 	if err := <-slow; err == nil {
 		t.Fatal("the slow Ping passed")
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != uncertainArchive {
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
 		t.Errorf("alert %q %v, want the uncertainty kept", text, raised)
 	}
 }
@@ -299,5 +296,27 @@ func TestConcurrentActivate(t *testing.T) {
 	}
 	if _, raised := alert(e.st, "plex"); !raised {
 		t.Error("the fenced Set's success cleared the alert")
+	}
+}
+
+// TestRemovedServerClears: a server the successor Set no longer lists
+// keeps no condition once that Set activates.
+func TestRemovedServerClears(t *testing.T) {
+	e := newEnv(t, "/m/Movies")
+	f := &fake{}
+	f.setLibs("/data/Movies")
+	f.refresh = func(context.Context, mediaserver.Target) error {
+		return mediaserver.Classified(mediaserver.CauseStatus, http.StatusBadRequest, true, nil)
+	}
+	old := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
+	if err := old.Refresh(t.Context(), "plex", "/m/Movies/Film/Film.mkv"); err == nil {
+		t.Fatal("Refresh of the failing video succeeded")
+	}
+	if _, raised := alert(e.st, "plex"); !raised {
+		t.Fatal("no condition after a permanent refresh failure")
+	}
+	e.active(t, map[string]*fake{"jelly": {}}, old, cfg("jelly", "http://b"))
+	if state, raised := alert(e.st, "plex"); raised {
+		t.Errorf("the removed server's condition %q outlived it", state)
 	}
 }

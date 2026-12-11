@@ -467,17 +467,17 @@ func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 		if n := r.scanWork(t); n != 18 {
 			t.Errorf("the pass queued %d Scan work, want one per instance of the 18 read roots", n)
 		}
-		a, ok := r.alert(status.SourceAlert(string(src)))
+		a, ok := r.alert(sourceAlert)
 		if !ok {
 			t.Fatal("no source alert names the unread roots")
 		}
-		if !strings.Contains(a.Text, "video path") {
-			t.Errorf("the alert reads %q, want the first unread root in ref order, 13, and its video path refusal", a.Text)
+		if a.Cause != status.CauseFailed {
+			t.Errorf("the alert reads %+v, want the unread roots' failure", a)
 		}
 		for range 6 {
 			advance(daily.Change)
-			if b, _ := r.alert(status.SourceAlert(string(src))); !strings.Contains(b.Text, "video path") {
-				t.Fatalf("the alert moved to %q while both roots stay unread, want it on root 13's video path", b.Text)
+			if b, _ := r.alert(sourceAlert); b != a {
+				t.Fatalf("the alert moved to %+v while both roots stay unread, want %+v", b, a)
 			}
 		}
 	})
@@ -556,7 +556,7 @@ func TestKeptRootRecoversThroughRetry(t *testing.T) {
 		r.ad.FailRoot(p, unreachable("the read of movie 2 timed out"))
 		r.start(t)
 		advance(30 * time.Second)
-		if _, ok := r.alert(status.SourceAlert(string(src))); !ok {
+		if _, ok := r.alert(sourceAlert); !ok {
 			t.Fatal("the kept root raised no source alert")
 		}
 		r.ad.took("Root")
@@ -567,8 +567,8 @@ func TestKeptRootRecoversThroughRetry(t *testing.T) {
 		if len(roots) != 1 {
 			t.Fatalf("%d one-root passes ran at the retry, want 1", len(roots))
 		}
-		if a, ok := r.alert(status.SourceAlert(string(src))); ok {
-			t.Errorf("the alert %q stays after the kept root read again", a.Text)
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("the alert %+v stays after the kept root read again", a)
 		}
 		if got := r.listed(t); len(got) != 3 {
 			t.Errorf("after the retry %v are listed, want all 3", got)

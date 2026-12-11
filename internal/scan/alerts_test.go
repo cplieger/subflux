@@ -19,9 +19,9 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 )
 
-var (
-	sourceAlert  = status.SourceAlert(string(src))
-	overlapAlert = status.SourceOverlapAlert(string(src))
+const (
+	sourceAlert  = status.CodeSource
+	overlapAlert = status.CodeSourceOverlap
 )
 
 func TestHungSourceRaisesAlert(t *testing.T) {
@@ -34,7 +34,7 @@ func TestHungSourceRaisesAlert(t *testing.T) {
 		advance(daily.Change)
 		advance(10 * time.Second)
 		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.Contains(a.Text, "src cannot be reached") {
+		if !ok || a.Cause != status.CauseFailed {
 			t.Fatalf("after a probe that never answered the alert is %+v, %v; want raised as unreachable", a, ok)
 		}
 		r.ad.setProbe(nil)
@@ -127,7 +127,7 @@ func TestExcludedTagsWithoutTagsReadsNothing(t *testing.T) {
 			t.Errorf("a source that cannot apply its exclude list listed %v, want nothing", got)
 		}
 		a, ok := r.alert(sourceAlert)
-		if want := "src, Fake no longer lists tags, so the excluded tags cannot be applied"; !ok || a.Text != want {
+		if want := status.CauseUnserved; !ok || a.Cause != want {
 			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
 		}
 	})
@@ -144,7 +144,7 @@ func TestLostFoldersRaisesSourceAlert(t *testing.T) {
 			t.Errorf("listed %v, want both films: a source listing no folders is still read", got)
 		}
 		a, ok := r.alert(sourceAlert)
-		if want := "src, Fake lists no folders now: add path mappings in its settings"; !ok || a.Text != want {
+		if want := status.CauseUnserved; !ok || a.Cause != want {
 			t.Errorf("alert %+v %v, want raised with %q", a, ok, want)
 		}
 	})
@@ -184,8 +184,8 @@ func TestRetrySetKeepsAlert(t *testing.T) {
 		advance(daily.Change)
 		advance(daily.Change)
 		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.Contains(a.Text, "episode read failed") {
-			t.Fatalf("with a root in the retry set the alert is %+v, %v; want it raised naming the read", a, ok)
+		if !ok || a.Cause != status.CauseFailed {
+			t.Fatalf("with a root in the retry set the alert is %+v, %v; want it raised as failed", a, ok)
 		}
 		r.ad.FailRoot(movieRef(1), nil)
 		advance(daily.Change)
@@ -195,15 +195,15 @@ func TestRetrySetKeepsAlert(t *testing.T) {
 	})
 }
 
-func TestAlertWords(t *testing.T) {
+func TestConditionCause(t *testing.T) {
 	for _, tc := range []struct {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused subflux's credentials: HTTP 401"},
-		{mediasource.Unreachable, "src cannot be reached: HTTP 401"},
-		{mediasource.NotFound, "src does not answer at this address (a 404, or a web page): check the address in its settings: HTTP 401"},
-		{mediasource.Protocol, "src answered something subflux cannot read: HTTP 401"},
+		{mediasource.Unauthorized, status.CauseCredentials},
+		{mediasource.Unreachable, status.CauseFailed},
+		{mediasource.NotFound, status.CauseFailed},
+		{mediasource.Protocol, status.CauseFailed},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -212,8 +212,8 @@ func TestAlertWords(t *testing.T) {
 				se.Cause = tc.cause
 				r.ad.Fail("Probe", se)
 				advance(daily.Change)
-				if a, ok := r.alert(sourceAlert); !ok || a.Text != tc.words {
-					t.Errorf("alert %q, %v; want %q", a.Text, ok, tc.words)
+				if a, ok := r.alert(sourceAlert); !ok || a.Cause != tc.words {
+					t.Errorf("alert %+v, %v; want cause %q", a, ok, tc.words)
 				}
 			})
 		})
@@ -224,9 +224,8 @@ func TestAlertWords(t *testing.T) {
 			r := booted(t, movieCaps, daily, 0, mapped)
 			r.put(1, 1)
 			advance(daily.Change)
-			want := "src reports a file under path_mappings[0]'s to, which no from matches, so it would alias a mapped path: map that folder too or remove the overlap"
-			if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-				t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+			if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CauseFailed {
+				t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CauseFailed)
 			}
 		})
 	})
@@ -238,9 +237,8 @@ func TestAlertWords(t *testing.T) {
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
-				want := "src lists a root in another episode order, and the episode list that places it cannot be read now: " + reason
-				if a, ok := r.alert(sourceAlert); !ok || a.Text != want {
-					t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+				if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
+					t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CausePreserved)
 				}
 			})
 		})
@@ -255,9 +253,8 @@ func TestFinishPassFaultKeepsOverlapAlert(t *testing.T) {
 		r.start(t)
 		advance(30 * time.Second)
 		a, ok := r.alert(overlapAlert)
-		want := "src reports videos or episodes that other already owns; nothing is attached for them. Map the two sources to different folders, or remove one."
-		if !ok || a.Text != want {
-			t.Fatalf("overlap alert %q, %v; want %q", a.Text, ok, want)
+		if want := (condView{Owner: "other", Owners: 1}); !ok || a != want {
+			t.Fatalf("overlap alert %+v, %v; want %+v", a, ok, want)
 		}
 		r.db.failFinish(errors.New("bolt: commit failed"))
 		r.put(1, 1)
@@ -318,8 +315,8 @@ func TestRemovedSourceRaisesNothing(t *testing.T) {
 		if ch := r.ad.took("Changes"); len(ch) != 1 {
 			t.Fatalf("%d change checks ran after the removal, want the batch's one", len(ch))
 		}
-		if snap, _ := r.jobs.Snapshot(); len(snap.Alerts) != 0 {
-			t.Errorf("a pass ended by the removal raised %+v", snap.Alerts)
+		if snap, _ := r.jobs.Snapshot(); len(snap.Conditions) != 0 {
+			t.Errorf("a pass ended by the removal raised %+v", snap.Conditions)
 		}
 	})
 }
@@ -339,7 +336,7 @@ func TestFailedFirstProbeRaisesAlert(t *testing.T) {
 			t.Fatal(err)
 		}
 		advance(time.Minute)
-		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused subflux's credentials") {
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CauseCredentials {
 			t.Errorf("alert %+v %v after a refused first probe, want the refused key", a, ok)
 		}
 		if got := r.job(t, j.ID); got.State != status.Queued {
@@ -369,9 +366,8 @@ func TestPrivateDiagnosticReachesNoPublicText(t *testing.T) {
 			t.Fatal(err)
 		}
 		advance(daily.Change)
-		a, ok := r.alert(sourceAlert)
-		if want := "src cannot be reached"; !ok || a.Text != want {
-			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CauseFailed {
+			t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CauseFailed)
 		}
 		if got := r.job(t, j.ID); got.Outcome != status.Failed || got.Cause.String() != "src cannot be reached" {
 			t.Errorf("the pass ended %v with cause %q, want Failed with the cause and Op alone", got.Outcome, got.Cause)
@@ -394,9 +390,8 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 			t.Fatal(err)
 		}
 		advance(daily.Change)
-		a, ok := r.alert(sourceAlert)
-		if want := "src cannot be reached: HTTP 500"; !ok || a.Text != want {
-			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CauseFailed {
+			t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CauseFailed)
 		}
 		r.stop()
 		if got := l.String(); strings.Contains(got, "MARKER") || !strings.Contains(got, "HTTP 500") {
@@ -413,13 +408,12 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
 	check := func(t *testing.T, r *rig, l *logs, want string) {
 		t.Helper()
-		a, ok := r.alert(sourceAlert)
-		if !ok || !strings.Contains(a.Text, want) {
-			t.Errorf("alert %q, %v; want it naming %q", a.Text, ok, want)
+		if a, ok := r.alert(sourceAlert); !ok || a.Cause != want {
+			t.Errorf("alert %+v, %v; want cause %q", a, ok, want)
 		}
 		snap, _ := r.jobs.Snapshot()
 		r.stop()
-		for what, got := range map[string]string{"alert": a.Text, "jobs": fmt.Sprint(snap.Jobs), "logs": l.String()} {
+		for what, got := range map[string]string{"jobs": fmt.Sprint(snap.Jobs), "logs": l.String()} {
 			for _, m := range []string{title, dir, base} {
 				if strings.Contains(got, m) {
 					t.Errorf("%s %q hold %s", what, got, m)
@@ -436,7 +430,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 			m.Root.Title, m.Items[0].VideoPath = title, "/movies/"+dir+"/"+base+".mkv"
 			r.lib.Put(m)
 			advance(daily.Change)
-			check(t, r, &l, "path_mappings[0]")
+			check(t, r, &l, status.CauseFailed)
 		})
 	})
 	t.Run("an unreadable aired order", func(t *testing.T) {
@@ -449,7 +443,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 			s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+"/"+base+".mkv"
 			r.lib.Put(s)
 			advance(daily.Change)
-			check(t, r, &l, "another episode order")
+			check(t, r, &l, status.CausePreserved)
 		})
 	})
 	t.Run("an id conflict", func(t *testing.T) {
@@ -461,7 +455,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 				r.lib.Put(s)
 			}
 			advance(daily.Change)
-			check(t, r, &l, "under TVDB id 80001")
+			check(t, r, &l, status.CauseConflict)
 		})
 	})
 }

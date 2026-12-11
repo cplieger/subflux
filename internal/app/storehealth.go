@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -16,8 +17,8 @@ var _ writeHealth = (*statedb.Store)(nil)
 // storeHealthTick is how often storeHealth reads the store's write outcomes.
 const storeHealthTick = 30 * time.Second
 
-// storeHealth reconciles the store alert with WriteHealth's Alert on each
-// tick until ctx ends.
+// storeHealth reports the store condition from WriteHealth on each tick
+// until ctx ends.
 func storeHealth(ctx context.Context, h writeHealth, st *status.Store) error {
 	t := time.NewTicker(storeHealthTick)
 	defer t.Stop()
@@ -27,7 +28,12 @@ func storeHealth(ctx context.Context, h writeHealth, st *status.Store) error {
 			return nil
 		case <-t.C:
 		}
-		text, raised := h.WriteHealth().Alert()
-		st.Reconcile(status.AlertStore, raised, text)
+		w := h.WriteHealth()
+		var facts health.Facts
+		facts.SetNumber(status.FactFailedCount, float64(w.Failures))
+		if !w.LastOK.IsZero() {
+			facts.SetInstant(status.FactLastOKAt, w.LastOK)
+		}
+		st.Report(status.CodeStore, "", w.Failing(), facts)
 	}
 }

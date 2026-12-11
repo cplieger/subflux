@@ -47,7 +47,7 @@ type family struct {
 // exportedFamilies reads the running binary's registry through
 // app.Config.Gather, histogram and summary suffixes included, plus
 // Prometheus' own up. A Save switching log_format raises restart_pending, so
-// alerts_active carries a series.
+// subflux_condition carries an active series.
 func exportedFamilies(t *testing.T) map[string]family {
 	t.Helper()
 	gathers := make(chan func(context.Context) ([]measure.Family, error), 1)
@@ -70,10 +70,10 @@ func exportedFamilies(t *testing.T) map[string]family {
 		if fams, err = gather(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		i := slices.IndexFunc(fams, func(f measure.Family) bool { return f.Name == "subflux_alerts_active" })
-		return i >= 0 && len(fams[i].Samples) > 0
+		i := slices.IndexFunc(fams, func(f measure.Family) bool { return f.Name == "subflux_condition" })
+		return i >= 0 && slices.ContainsFunc(fams[i].Samples, func(s measure.Sample) bool { return s.Value == 1 })
 	}) {
-		t.Fatal("restart_pending never reached subflux_alerts_active")
+		t.Fatal("restart_pending never reached subflux_condition")
 	}
 	out := map[string]family{"up": {labels: targetLabels, sampled: true}}
 	for _, f := range fams {

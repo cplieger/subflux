@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -63,12 +66,9 @@ func (r *funnelRig) state() status.ProviderState {
 
 func (r *funnelRig) alerted() bool {
 	snap, _ := r.st.Snapshot()
-	for _, a := range snap.Alerts {
-		if a.Source == status.ProviderAlert(string(animetosho.ID)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool {
+		return c.Code == string(status.CodeProvider) && c.ID == string(animetosho.ID)
+	})
 }
 
 // failUntil makes Interactive searches until tripped reports the funnel
@@ -137,7 +137,7 @@ func TestAnimapAlertOutlivesFeedSuccess(t *testing.T) {
 			mu     sync.Mutex
 			active bool
 		)
-		e.Data(func(_ string, a bool) {
+		e.Data(func(a bool, _ time.Time) {
 			mu.Lock()
 			active = a
 			mu.Unlock()

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -49,7 +50,7 @@ type jobs interface {
 	Keyed(ctx context.Context, owner int64, k status.JobKey) (status.Job, bool, error)
 	Begin(context.Context, status.Job, func()) (status.Job, bool, error)
 	Update(status.JobID, func(*status.Job))
-	Reconcile(status.AlertSource, bool, string)
+	Report(status.ConditionCode, string, bool, health.Facts)
 }
 
 var (

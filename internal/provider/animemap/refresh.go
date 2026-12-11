@@ -164,8 +164,8 @@ func (m *Map) finish(o *outcome) {
 		m.logFailure(o)
 		m.cond = condition{since: m.good, cause: o.err, active: m.index == nil || now.Sub(m.good) >= staleAfter}
 	}
-	for name, report := range m.reports {
-		report(m.cond.text(name))
+	for _, report := range m.reports {
+		report(m.cond.active, m.cond.since)
 	}
 }
 

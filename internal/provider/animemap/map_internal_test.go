@@ -39,7 +39,7 @@ func TestCloseJoinsRefresh(t *testing.T) {
 		begun, returned := holdRefresh(t, time.Second)
 		m := New()
 		var reports atomic.Int32
-		m.Report("animetosho", func(string, bool) { reports.Add(1) })
+		m.Report("animetosho", func(bool, time.Time) { reports.Add(1) })
 		var wg sync.WaitGroup
 		wg.Go(func() { m.Index(t.Context(), provider.Client{}) })
 		synctest.Wait()
@@ -128,9 +128,9 @@ func TestRefreshPanicFailsTheAttempt(t *testing.T) {
 	}
 	t.Cleanup(func() { attemptFn = prev })
 	m := New()
-	var text string
-	var active bool
-	m.Report("animetosho", func(s string, a bool) { text, active = s, a })
+	var failing bool
+	var refreshed time.Time
+	m.Report("animetosho", func(f bool, at time.Time) { failing, refreshed = f, at })
 	if x := m.Index(t.Context(), provider.Client{}); x != nil {
 		t.Fatalf("Index = %v, want no index", x)
 	}
@@ -140,13 +140,13 @@ func TestRefreshPanicFailsTheAttempt(t *testing.T) {
 	if flight != nil {
 		t.Error("the panicked attempt left its flight open")
 	}
-	if want := "animetosho's anime map could not be downloaded: an unexpected panic"; !active || text != want {
-		t.Errorf("alert = %q, %v; want %q, active", text, active, want)
+	if !failing || !refreshed.IsZero() {
+		t.Errorf("report = %v, %v; want failing with no good refresh", failing, refreshed)
 	}
 	if !strings.Contains(logs.String(), "panic_type=*errors.errorString") {
 		t.Errorf("logs %q, want the panic's type", logs.String())
 	}
-	if strings.Contains(logs.String(), marker) || strings.Contains(text, marker) {
-		t.Errorf("logs %q or alert %q hold the panic value", logs.String(), text)
+	if strings.Contains(logs.String(), marker) {
+		t.Errorf("logs %q hold the panic value", logs.String())
 	}
 }
