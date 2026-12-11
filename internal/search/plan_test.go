@@ -357,6 +357,39 @@ func TestQueryCarriesEpisodeTitle(t *testing.T) {
 	})
 }
 
+// TestQueryIDs: the query carries the root's ids; a film's item fills only
+// the schemes its root lacks, and an episode's own ids never stand in for
+// its series'.
+func TestQueryIDs(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		partial := movie()
+		partial.External = media.ExternalIDs{IMDb: 1160419}
+		r.pick(r.seed(film, nil, partial)[0], statedb.Scan)
+		if got, want := p.lastQuery().External, (media.ExternalIDs{TMDB: film.External.TMDB, IMDb: 1160419}); got != want {
+			t.Errorf("film whose item has only an IMDb id: External %+v, want %+v", got, want)
+		}
+		other := mediasource.Root{
+			Native: mediasource.NativeRef{ID: "10", Kind: media.Movie}, Title: "Arrival",
+			External: media.ExternalIDs{TMDB: 329865}, Year: 2016, Scheme: media.TMDB,
+		}
+		clash := mediasource.Item{
+			Native: "m2", Title: "Arrival", External: media.ExternalIDs{TMDB: 1, IMDb: 2543164},
+			VideoPath: filepath.Join("Arrival (2016)", "Arrival.2016.1080p.WEB-DL.x264-GRP.mkv"), ReleaseName: "Arrival.2016.1080p.WEB-DL.x264-GRP",
+		}
+		r.pick(r.seed(other, nil, clash)[0], statedb.Scan)
+		if got, want := p.lastQuery().External, (media.ExternalIDs{TMDB: 329865, IMDb: 2543164}); got != want {
+			t.Errorf("film whose item names another TMDB id: External %+v, want %+v", got, want)
+		}
+		ep := episode(4)
+		ep.External = media.ExternalIDs{IMDb: 959621, TMDB: 62085}
+		r.pick(r.seed(show, nil, ep)[0], statedb.Scan)
+		if got := p.lastQuery().External; got != show.External {
+			t.Errorf("episode with its own ids: External %+v, want the series' %+v", got, show.External)
+		}
+	})
+}
+
 func TestOneSweepPerInstance(t *testing.T) {
 	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
 		a := r.provider("a", "en", "fr")
