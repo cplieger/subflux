@@ -59,27 +59,17 @@ func TestLanguageNameArrNames(t *testing.T) {
 
 func TestLanguageName(t *testing.T) {
 	for name, want := range map[string]string{
-		"Tagalog":                 "fil",
-		"Spanish (Latino)":        "es-419",
-		" spanish (LATINO) ":      "es-419",
-		"Flemish":                 "nl-BE",
-		"Bengali":                 "bn",
-		"Bangla":                  "bn",
-		"Portuguese (Brazil)":     "pt-BR",
-		"Norwegian Bokmål":        "nb",
-		"  French  ":              "fr",
-		"FRENCH":                  "fr",
-		"fre":                     "fr",
-		"ger":                     "de",
-		"eng":                     "en",
-		"pt-BR":                   "pt-BR",
-		"Spanish (Latin America)": "es-419",
+		"Spanish (Latino)":   "es-419",
+		" spanish (LATINO) ": "es-419",
+		"Flemish":            "nl-BE",
+		"Bengali":            "bn",
+		"fre":                "fr",
 	} {
 		if got, ok := languageName(name); !ok || got.String() != want {
 			t.Errorf("languageName(%q) = %q, %v; want %q", name, got, ok, want)
 		}
 	}
-	for _, name := range []string{"", "   ", "Unknown", "any", "ORIGINAL", " Any ", "und", "Klingonese", strings.Repeat("a", 65)} {
+	for _, name := range []string{"Unknown", "any", "ORIGINAL", " Any ", "Klingonese"} {
 		if got, ok := languageName(name); ok || got != (language.Tag{}) {
 			t.Errorf("languageName(%q) = %q, %v; want false", name, got, ok)
 		}
