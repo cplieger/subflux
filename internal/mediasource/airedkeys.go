@@ -45,7 +45,7 @@ func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue
 	case errors.Is(err, ErrOrderUnknown), errors.Is(err, ErrOrderUnavailable) && r.Order.KeyOrder:
 		return nil
 	case errors.Is(err, ErrOrderUnavailable):
-		preserve(r, items, &SourceError{Source: a.src.id, Op: a.op, Cause: Unreachable, Err: &OrderUnavailableError{Err: err}})
+		preserve(r, items, a.unavailable(r, err))
 		return nil
 	case err != nil:
 		return errtext.Errorf("source %s could not join a root's catalogue: %w", errtext.Own(string(a.src.id)), err)
@@ -68,6 +68,16 @@ func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue
 		}
 	}
 	return nil
+}
+
+// unavailable is the cause a root whose join answered err is preserved
+// for: Unauthorized when the catalogue refused its token, else Unreachable.
+func (a *answer) unavailable(r *Root, err error) *SourceError {
+	cause := Unreachable
+	if errors.Is(err, ErrCatalogueRefused) {
+		cause = Unauthorized
+	}
+	return &SourceError{Source: a.src.id, Op: a.op, Cause: cause, Err: &OrderUnavailableError{Err: err, Scheme: r.Scheme}}
 }
 
 // preserve marks r preserved for cause, its items carrying no key and no

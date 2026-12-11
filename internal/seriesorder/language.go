@@ -6,12 +6,12 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 )
 
-// english is the language every order is asked in, and the metadata language
-// of a root whose own has no code: SkyHook's own client falls back to it, as
-// THIRD_PARTY_NOTICES.md records.
+// english is the language a Reading's titles are in, and the metadata
+// language of a root whose own has no code: Sonarr's SkyHook client falls
+// back to it, as THIRD_PARTY_NOTICES.md records.
 const english = "eng"
 
-// metadataCode is SkyHook's {lang} segment for a root's metadata language.
+// metadataCode is the title-set code of a root's metadata language.
 func metadataCode(t language.Tag) string {
 	if code, ok := language.ISO3(t); ok {
 		return code

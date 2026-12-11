@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // clearProxyEnv unsets every proxy key for the test, so the ambient
@@ -131,7 +132,9 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 	}
 }
 
-func TestCataloguesSendSkyHookThroughTheDepsProxy(t *testing.T) {
+// The catalogues of a metadata section: TVDB's, one Service whatever the
+// token, and TMDB's only with a token; each sends through the deps proxy.
+func TestCataloguesSendThroughTheDepsProxy(t *testing.T) {
 	rig := proxytest.New(t, nil)
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	store, err := statedb.Open(path)
@@ -139,17 +142,36 @@ func TestCataloguesSendSkyHookThroughTheDepsProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	orders := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
+	cats := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
+	none, token := cats(tmdbcatalogue.Config{}), cats(metadataWith(t, "test-token"))
+	if len(none) != 1 || none[0].Scheme() != media.TVDB {
+		t.Fatalf("catalogues without a token %v, want TVDB's alone", none)
+	}
+	if len(token) != 2 || token[0] != none[0] || token[1].Scheme() != media.TMDB {
+		t.Fatalf("catalogues with a token %v, want the same TVDB catalogue and TMDB's", token)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	_, _, _ = orders[0].Join(ctx, mediasource.JoinQuery{
-		Episodes: []mediasource.Listed{{Season: 1, Episode: 1}},
-		Source:   "sonarr",
-		Root:     mediasource.NativeRef{ID: "78874", Kind: media.Episode},
-		Order:    mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
-		ID:       78874,
-	})
-	if got := rig.Proxied(); !slices.Contains(got, "skyhook.sonarr.tv:443") {
-		t.Errorf("proxy asked for %q, want SkyHook through it", got)
+	for _, c := range token {
+		_, _, _ = c.Join(ctx, mediasource.JoinQuery{
+			Episodes: []mediasource.Listed{{Season: 1, Episode: 1}},
+			Source:   "sonarr",
+			Root:     mediasource.NativeRef{ID: "78874", Kind: media.Episode},
+			Order:    mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
+			ID:       78874,
+		})
 	}
+	if got := rig.Proxied(); !slices.Contains(got, "skyhook.sonarr.tv:443") || !slices.Contains(got, "api.themoviedb.org:443") {
+		t.Errorf("proxy asked for %q, want SkyHook and TMDB through it", got)
+	}
+}
+
+// metadataWith is the metadata section holding token.
+func metadataWith(t *testing.T, token string) tmdbcatalogue.Config {
+	t.Helper()
+	c, errs := tmdbcatalogue.ParseConfig(parseNode(t, "tmdb_token: "+token))
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	return c
 }

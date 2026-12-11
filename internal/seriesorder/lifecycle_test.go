@@ -254,7 +254,7 @@ func TestUnchangedListFetchedOnce(t *testing.T) {
 		r.svc.Forget(q.Source)
 		step("the same list after its source's bump", 1, true)
 
-		fresh := newService(r.sky, r.store, nil)
+		fresh := New(skyReader{sky: r.sky}, r.store, nil)
 		if _, _, err := fresh.Join(t.Context(), *q); !errors.Is(err, mediasource.ErrOrderUnavailable) {
 			t.Errorf("a new Service: error %v", err)
 		}

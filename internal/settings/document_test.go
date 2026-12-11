@@ -222,6 +222,10 @@ var sectionFixtures = map[string]struct {
 		text:    "backup:\n  enabled: true\n  frequency: 12h\n  retention: 3\n  path: /srv/backups\n",
 		secrets: nil,
 	},
+	"metadata": {
+		text:    "metadata:\n  tmdb_token: t1\n",
+		secrets: []string{"metadata.tmdb_token"},
+	},
 }
 
 // namedEntry is a provider needing a username and a passkey, which the

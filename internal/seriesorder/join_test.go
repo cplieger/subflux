@@ -113,11 +113,11 @@ func TestJoinUnplacedEpisodeNotOK(t *testing.T) {
 	}
 }
 
-func TestJoinOrderSecondPlaceToExtra(t *testing.T) {
+func TestPlaceOrderSecondPlaceToExtra(t *testing.T) {
 	aired := airedEpisodes([]skyhook.Episode{ep(1, 1, 1, "2001-01-01", "A"), ep(2, 1, 2, "2001-01-08", "B")})
-	o := joinOrder(skyhook.Order{Type: "dvd"}, aired, []skyhook.Episode{
+	o := PlaceOrder("dvd", "", aired, orderEpisodes([]skyhook.Episode{
 		ep(2, 1, 1, "2001-01-08", "B"), ep(1, 1, 2, "2001-01-01", "A"), ep(1, 2, 1, "2001-01-01", "A"), ep(7, 1, 3, "", "Extra"),
-	})
+	}))
 	wantPlaces := []mediasource.Place{{Season: 1, Episode: 2, Listed: true}, {Season: 1, Episode: 1, Listed: true}}
 	wantExtra := []mediasource.ExtraPlace{{Season: 1, Episode: 3}, {AirDate: "2001-01-01", Season: 2, Episode: 1}}
 	if !slices.Equal(o.Places, wantPlaces) || !slices.Equal(o.Extra, wantExtra) {
@@ -461,11 +461,11 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		if want := "1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in Fake to bring it into step"; err.Error() != want {
 			t.Errorf("error %q, want %q", err, want)
 		}
-		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
+		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
 			t.Errorf("%d disagreement WARNs (%s), want 1 not naming the order Sonarr chose", n, r.logs)
 		}
 		r.unread(t, q)
-		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 {
+		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 {
 			t.Errorf("%d disagreement WARNs over one streak, want 1", n)
 		}
 	})

@@ -219,7 +219,7 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 	if err != nil {
 		return err
 	}
-	row.Preserved = preservedCause(root.Outcome.Cause)
+	row.Preserved, row.PreservedBy = preservedCause(root.Outcome.Cause), uint8(root.Scheme)
 	if err := o.putRoot(rr, &row); err != nil {
 		return err
 	}

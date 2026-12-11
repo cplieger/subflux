@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -33,6 +34,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -252,6 +254,10 @@ func within(d time.Duration, cond func() bool) bool {
 // sonarrRecording is the recorded Sonarr v5 the source rigs serve.
 var sonarrRecording = filepath.Join(moduleRoot, "internal", "mediasource", "sonarr", "testdata", "v5-api-v5")
 
+// tvdbOnly answers every metadata section the catalogue placing each TVDB
+// episode at its own place.
+func tvdbOnly(tmdbcatalogue.Config) []mediasource.OrderCatalogue { return sourcetest.TVDBPlaces() }
+
 // sourceRig is a rig whose settings hold one Sonarr source, tv, at url, and
 // scan, a scan section; it hands back the Scanner and the status store. The
 // catalogues are sourcetest.TVDBPlaces, so no rig reaches SkyHook.
@@ -263,7 +269,7 @@ func sourceRig(t *testing.T, url, scanSection string) (*Rig, *scan.Scanner, *sta
 		Mutate: func(c *app.Config) {
 			c.Scanner = func(s *scan.Scanner) { scanners <- s }
 			c.Status = func(s *status.Store) { stores <- s }
-			c.Orders = sourcetest.TVDBPlaces()
+			c.Orders = tvdbOnly
 		},
 	})
 	select {
@@ -480,7 +486,7 @@ func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.C
 			c.Status = func(s *status.Store) { statuses <- s }
 			c.Store = func(s *statedb.Store) { stores <- s }
 			c.Writer = func(w *mediawrite.Writer) { writers <- w }
-			c.Orders = sourcetest.TVDBPlaces()
+			c.Orders = tvdbOnly
 			if mutate != nil {
 				mutate(c)
 			}

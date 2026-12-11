@@ -9,11 +9,12 @@ import (
 )
 
 // TestUnavailableErrorType holds error_type to the error the line printed:
-// a hung fetch reads as errHung, so the untyped fetch error beside it, which
+// a hung fetch reads as the service's errHung, so the untyped fetch error beside it, which
 // the error only unwraps, never reaches the attribute.
 func TestUnavailableErrorType(t *testing.T) {
 	marker := errors.New("MARKER")
-	s := &Service{}
+	s := New(skyReader{}, nil, nil)
+	errHung := s.errHung
 	hung := s.unavailable(nil, nil, fmt.Errorf("%w: %w", errHung, marker))
 	if got, want := errtext.Line(hung), errtext.Line(errHung); got != want {
 		t.Errorf("Line = %q, want errHung's %q", got, want)

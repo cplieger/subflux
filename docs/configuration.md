@@ -172,9 +172,15 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `backup.frequency` | `24h` | Time between copies, from `1h` to 30 days. A restart never skips a copy that is due, and a failed copy is retried after 15 minutes |
 | `backup.retention` | `7` | How many copies to keep, from 1 to 365. Only files named like `subflux-20060102T150405Z.bolt` are counted or deleted |
 
+### `metadata`
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `metadata.tmdb_token` | _(unset)_ | The API read access token from the API page of your TMDB account's settings. subflux ships with no token. With one, subflux reads from TMDB the episode order of a show whose source numbers it by a TMDB episode group, such as a DVD order, so its episodes can be matched to subtitles. Without one, such a show's episodes are listed as unidentified, with their downloaded subtitles kept, until a token is set. A show in TMDB's own season order needs no token. When TMDB refuses the token, the show's source alert says so and the show keeps its last state until the token is fixed. A save that adds, changes or removes the token is read at each source's next change check, with no full scan. Sonarr does not yet report a show's TMDB episode group, so no Sonarr show uses the token yet |
+
 ## Outbound proxy
 
-subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the subtitle sites, SkyHook, poster images and the sign-in checks, through the proxy these container variables name. It reads them once at start, so a change takes effect at the next restart. With none set, every request goes direct.
+subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the subtitle sites, SkyHook, TMDB, poster images and the sign-in checks, through the proxy these container variables name. It reads them once at start, so a change takes effect at the next restart. With none set, every request goes direct.
 
 | Variable | Description |
 | --- | --- |

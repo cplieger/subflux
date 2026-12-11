@@ -154,7 +154,7 @@ func TestSectionSchemasCoverFlatSections(t *testing.T) {
 	}
 	// Every section decoded with a schema, in table order; languages,
 	// sources and providers are hand-walked.
-	want := []string{"server", "auth", "scan", "search", "post_processing", "timing", "embedded_subtitles", "backup"}
+	want := []string{"server", "auth", "scan", "search", "post_processing", "timing", "embedded_subtitles", "backup", "metadata"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("sections %v, want %v", keys, want)
 	}

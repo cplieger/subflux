@@ -23,12 +23,12 @@ const (
 
 // batch reads the changes since the loop's cursor on a tick and runs them,
 // less roots waiting in the retry set, with the queued refetches, the due
-// retry roots and the hinted roots, one pass per root, under one Import
-// job. A check finding nothing moves the in-memory cursor and writes
-// nothing; a batch that did not fail moves it to the check's next, whatever
-// each root did. No pass stores a cursor outside a tick or for a root only
-// a hint named. If Begin fails, the batch waits for the next tick; hinted
-// roots left unread or out of the retry set mark a gap.
+// retry roots, the hinted roots and the rereads, one pass per root, under
+// one Import job. A check finding nothing moves the in-memory cursor and
+// writes nothing; a batch that did not fail moves it to the check's next,
+// whatever each root did. No pass stores a cursor outside a tick or for a
+// root only a hint named. If Begin fails, the batch waits for the next
+// tick; hinted roots left unread or out of the retry set mark a gap.
 func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, tick bool) error {
 	now := time.Now()
 	poll := tick && l.haveCur && len(probe.Capabilities.CursorKinds()) > 0
@@ -38,7 +38,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 	}
 	hinted := l.takeHinted(&probe.Capabilities, now)
 	pushed := l.pushedOnly(hinted, roots)
-	for _, ref := range slices.Concat(l.dueRetries(now), hinted) {
+	for _, ref := range slices.Concat(l.dueRetries(now), hinted, l.dueRereads(now)) {
 		roots = appendNew(roots, ref)
 	}
 	if len(roots) == 0 && !l.q.pendingRoots() {
@@ -66,6 +66,9 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
 	}
 	o, verdict := b.outcome(ctx, bctx, b.run(bctx, set, roots, cu))
+	for _, ref := range roots[:b.done] {
+		delete(l.rereads, ref)
+	}
 	lost := b.lost
 	switch {
 	case o != status.Succeeded:

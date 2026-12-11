@@ -107,7 +107,7 @@ var (
 	activationCodec  = rowCodec[activationRow, *activationRow]{version: 1}
 	passCodec        = rowCodec[passRow, *passRow]{version: 2}
 	cursorCodec      = rowCodec[cursorRow, *cursorRow]{version: 2}
-	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(4)}
+	rootCodec        = rowCodec[rootRow, *rootRow]{version: taggedVersion(5)}
 	sightingCodec    = rowCodec[sightingRow, *sightingRow]{version: taggedVersion(4)}
 	stampCodec       = rowCodec[stampRow, *stampRow]{version: 1}
 	overlapCodec     = rowCodec[overlapRow, *overlapRow]{version: 2}

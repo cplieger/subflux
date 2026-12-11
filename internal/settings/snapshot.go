@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -69,6 +70,7 @@ type Active struct {
 	Languages language.Policy
 	Server    Server
 	Auth      accounts.Config
+	Metadata  tmdbcatalogue.Config
 	Sources   []mediasource.Config
 	Providers []provider.Config
 	Embedded  embedded.Config

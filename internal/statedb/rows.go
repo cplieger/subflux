@@ -209,8 +209,10 @@ type rootRow struct {
 	Unidentified uint8 `json:"unidentified"`
 	// Preserved is the cause class of the root's last observation when it
 	// was preserved, 0 when it was read: nothing under it is planned until
-	// an observation reads it.
-	Preserved uint8 `json:"preserved"`
+	// an observation reads it. PreservedBy is the scheme of the catalogue
+	// that could not answer it, which the kept Scheme need not be.
+	Preserved   uint8 `json:"preserved"`
+	PreservedBy uint8 `json:"preserved_by"`
 }
 
 type orderRow struct {
@@ -227,7 +229,10 @@ func (r *rootRow) check() error {
 	if err := checkReason(r.Unidentified); err != nil {
 		return err
 	}
-	return enumIn("preserved cause", r.Preserved, 0, uint8(mediasource.Expired))
+	if err := enumIn("preserved cause", r.Preserved, 0, uint8(mediasource.Expired)); err != nil {
+		return err
+	}
+	return checkScheme(r.PreservedBy)
 }
 
 func checkScheme(v uint8) error { return enumIn("scheme", v, uint8(media.None), uint8(media.IMDb)) }

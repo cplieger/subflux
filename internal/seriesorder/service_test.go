@@ -285,7 +285,7 @@ type rig struct {
 
 func newRig() *rig {
 	r := &rig{sky: newFakeSky(), store: newFakeStore(), logs: &bytes.Buffer{}}
-	r.svc = newService(r.sky, r.store, slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	r.svc = New(skyReader{sky: r.sky}, r.store, slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	return r
 }
 
@@ -571,7 +571,7 @@ func TestStateDroppedOnceIdle(t *testing.T) {
 }
 
 func TestNewDefaultsLogger(t *testing.T) {
-	if s := New(skyhook.New(nil, nil, nil), newFakeStore(), nil); s.log == nil || s.sky == nil {
-		t.Fatal("New left the logger or the client nil")
+	if s := New(SkyHook(skyhook.New(nil, nil, nil)), newFakeStore(), nil); s.log == nil || s.rd == nil {
+		t.Fatal("New left the logger or the reader nil")
 	}
 }

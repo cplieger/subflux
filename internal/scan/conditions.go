@@ -65,18 +65,18 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	return condition{kind: kind, text: mediasource.PublicText(se).String()}
 }
 
-// preservedCondition is the condition of a root preserved for cause: a
-// refused catalogue, in the same words live or read back from the store, or
-// an order its catalogue cannot place now, with the reason the latest read
-// gave or, read back from the store, none.
-func preservedCondition(src media.SourceID, ref mediasource.NativeRef, cause *mediasource.SourceError) condition {
+// preservedCondition is the condition of a root of scheme preserved for
+// cause: a refused catalogue, in the same words live or read back from the
+// store, or an order its catalogue cannot place now, with the reason the
+// latest read gave or, read back from the store, none.
+func preservedCondition(src media.SourceID, ref mediasource.NativeRef, scheme media.Scheme, cause *mediasource.SourceError) condition {
 	c := condition{kind: condPreserved, root: ref}
 	if cause.Cause == mediasource.Unauthorized {
 		c.kind = condCatalogue
 	}
 	switch {
 	case c.kind == condCatalogue:
-		c.text = string(src) + " lists a root in another episode order, and the catalogue that places it refused the token in subflux's settings: check it there"
+		c.text = string(src) + " lists a root in another episode order, and " + schemeLabel(scheme) + " refused the token in subflux's settings: check it there"
 	case cause.Err != nil:
 		c.text = mediasource.PublicText(cause).String()
 	default:
@@ -94,7 +94,7 @@ func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condit
 		out = append(out, conflictCondition(src, &sc.Conflicts[i]))
 	}
 	for _, p := range sc.Preserved {
-		out = append(out, preservedCondition(src, p.Root, &mediasource.SourceError{Source: src, Cause: p.Cause}))
+		out = append(out, preservedCondition(src, p.Root, p.Scheme, &mediasource.SourceError{Source: src, Cause: p.Cause}))
 	}
 	return out
 }
@@ -153,7 +153,11 @@ func (l *loop) heldConditions() []condition {
 	var out []condition
 	for _, ref := range sortedRefs(l.retry) {
 		if se := l.retry[ref].err; isOrderUnavailable(se) {
-			out = append(out, preservedCondition(l.src, ref, se))
+			var scheme media.Scheme
+			if oe, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
+				scheme = oe.Scheme
+			}
+			out = append(out, preservedCondition(l.src, ref, scheme, se))
 		}
 	}
 	for _, c := range l.stored {
