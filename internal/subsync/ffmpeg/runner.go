@@ -23,9 +23,9 @@ import (
 
 var (
 	// ErrUnavailable means the ffmpeg or ffprobe binary is not there.
-	ErrUnavailable = errtext.New("ffmpeg: not available")
+	ErrUnavailable = errtext.New("ffmpeg is not available")
 	// ErrOutputCap means the child wrote past its call's cap and was stopped there.
-	ErrOutputCap = errtext.New("ffmpeg: output over its cap")
+	ErrOutputCap = errtext.New("ffmpeg's output went over its cap")
 )
 
 // Each call's deadline and stdout cap, and the PCM sample rate.
@@ -55,8 +55,8 @@ const (
 const videoArg = "file:/proc/self/fd/3"
 
 var (
-	errHalted   = errtext.New("ffmpeg: stopped by the runner")
-	errTimedOut = errtext.Errorf("ffmpeg: call deadline passed: %w", context.DeadlineExceeded)
+	errHalted   = errtext.New("ffmpeg was stopped by the runner")
+	errTimedOut = errtext.Errorf("the ffmpeg call's deadline passed: %w", context.DeadlineExceeded)
 )
 
 // Runner runs ffmpeg and ffprobe. Its zero value runs them from PATH; FFmpeg
@@ -225,8 +225,10 @@ func start(ctx context.Context, what, bin string, timeout time.Duration, video *
 	}
 	if err != nil {
 		c.release()
+		// The sentinel says all the exec error would: it has no words of
+		// its own and would read as an unexpected error.
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
-			return nil, errtext.Errorf("%w: %w", ErrUnavailable, err)
+			return nil, errtext.Errorf("%w for the %s call", ErrUnavailable, errtext.Own(what))
 		}
 		return nil, errtext.Errorf("ffmpeg %s: start: %w", errtext.Own(what), err)
 	}

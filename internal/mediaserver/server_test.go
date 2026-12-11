@@ -571,7 +571,7 @@ func TestFoldersRefuseNonPOSIX(t *testing.T) {
 				t.Errorf("Refresh answered %v, want %v", err, k.refreshErr)
 			}
 			f.wantAsked(t, append([]string{"folders"}, k.refreshed(k.prefix+held, k.lib["movies"]+"/movie")...)...)
-			warn := `level=WARN msg="mediaserver: the server reports library folders subflux can't use, which it skips" media_server=living-room folders=1`
+			warn := `level=WARN msg="the media server reports library folders subflux can't use, which it skips" media_server=living-room folders=1`
 			if lines := r.logs.lines(); !slices.Contains(lines, warn) || slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, `D:`) }) {
 				t.Errorf("logs %q, want %q and no folder named", lines, warn)
 			}

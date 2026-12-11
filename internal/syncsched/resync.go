@@ -35,7 +35,7 @@ type ResyncRequest struct {
 func (a *Aligner) Resync(ctx context.Context, req ResyncRequest) (status.Job, error) {
 	switch {
 	case len(req.Files) == 0:
-		return status.Job{}, errtext.New("syncsched: Resync over no file")
+		return status.Job{}, errtext.New("a resync names no file")
 	case len(req.Files) > MaxBatch:
 		return status.Job{}, errtext.Errorf("%w: %d files, at most %d", ErrBatchTooLarge, len(req.Files), MaxBatch)
 	}

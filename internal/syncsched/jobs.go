@@ -15,7 +15,7 @@ import (
 )
 
 // errStopped is a job context's cause when its owner stopped the job.
-var errStopped = errtext.New("syncsched: job stopped")
+var errStopped = errtext.New("the sync job was stopped")
 
 // stopper is a job's stop handle, made before status.Begin takes it.
 type stopper struct {
@@ -54,7 +54,7 @@ func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ s
 			a.mu.Unlock()
 			job, found, err := a.status.Get(ctx, id)
 			if err == nil && !found {
-				err = errtext.Errorf("syncsched: status lost proposal job %s", errtext.Own(string(id)))
+				err = errtext.Errorf("the job records lost proposal job %s", errtext.Own(string(id)))
 			}
 			return job, stopper{}, true, err
 		}
@@ -119,7 +119,7 @@ func (a *Aligner) finish(job *status.Job, e ending) {
 	a.status.Update(job.ID, func(j *status.Job) {
 		j.State, j.Outcome, j.Cause = status.Done, e.outcome, errtext.Code(e.cause)
 	})
-	a.log.Info("syncsched: sync job ended", "job", job.ID, "outcome", e.outcome.String(), "cause", e.cause)
+	a.log.Info("the sync job ended", "job", job.ID, "outcome", e.outcome.String(), "cause", e.cause)
 }
 
 func (a *Aligner) progress(id status.JobID, done int) {
@@ -147,7 +147,7 @@ func decisionOf(timed *mediawrite.Timed) timing.Decision {
 
 func validMethod(m timing.Method) error {
 	if m != timing.MethodReference && m != timing.Audio {
-		return errtext.Errorf("syncsched: a sync job with method %d", m)
+		return errtext.Errorf("a sync job names method %d, which is neither reference nor audio", m)
 	}
 	return nil
 }

@@ -108,7 +108,7 @@ type evidence struct {
 // no alert: a Set reports only once Activate made it the published one.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store, roots RootsFunc, dir Dir, prev *Set) (*Set, error) {
 	if alerts == nil || roots == nil || !comparableDir(dir) {
-		return nil, errtext.New("mediaserver: NewSet needs a status store, a roots reader and a comparable directory reader")
+		return nil, errtext.New("the media servers need a status store, a roots reader and a comparable directory reader")
 	}
 	log := deps.Logger
 	if log == nil {
@@ -129,7 +129,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 		}
 		if _, dup := s.byID[cfg.ID]; dup {
 			s.cancel()
-			return nil, errtext.Errorf("mediaserver: server %s is configured twice", errtext.Own(cfg.ID))
+			return nil, errtext.Errorf("media server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		s.secrets = append(s.secrets, secretsOf(kind, &cfg)...)
@@ -147,7 +147,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 func kindOf(kinds []AdapterKind, cfg *Config) (*AdapterKind, error) {
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
-		return nil, errtext.Errorf("mediaserver: server %s: its type is not a known media server type", errtext.Own(cfg.ID))
+		return nil, errtext.Errorf("the type of media server %s is not a known media server type", errtext.Own(cfg.ID))
 	}
 	return &kinds[k], nil
 }
@@ -170,7 +170,7 @@ func build(kind *AdapterKind, cfg *Config, deps mediasource.Deps) (Adapter, *Ser
 	var ad Adapter
 	err := guard(cfg.ID, func() (err error) { ad, err = kind.New(*cfg, deps); return err })
 	if err == nil && ad == nil {
-		err = errtext.New("mediaserver: the adapter's New answered no adapter")
+		err = errtext.New("the media server adapter's setup answered no adapter")
 	}
 	if err != nil {
 		return nil, &ServerError{Server: cfg.ID, Op: "setup", Cause: CauseSetup, err: err}
@@ -251,7 +251,7 @@ func (s *Set) enter(ctx context.Context, id, op string) (*call, error) {
 	srv, ok := s.byID[id]
 	switch {
 	case !ok:
-		return nil, errtext.Errorf("mediaserver: server %s is not configured", errtext.Own(id))
+		return nil, errtext.Errorf("media server %s is not configured", errtext.Own(id))
 	case s.closing:
 		return nil, &ServerError{Server: id, Op: op, Cause: CauseClosed}
 	case srv.newErr != nil:
@@ -322,7 +322,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 		return nil, c.fail("folder read", err)
 	}
 	if res.dropped > 0 {
-		c.s.log.Warn("mediaserver: the server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
+		c.s.log.Warn("the media server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
 	if len(res.folders) == 0 {
 		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}
@@ -625,7 +625,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 		return MappingReport{}, serr
 	}
 	if roots == nil || !comparableDir(dir) {
-		return MappingReport{}, errtext.New("mediaserver: PingServer needs a roots reader and a comparable directory reader")
+		return MappingReport{}, errtext.New("a media server check needs a roots reader and a comparable directory reader")
 	}
 	ctx, cancel := context.WithTimeout(ctx, pingServerTimeout)
 	defer cancel()
@@ -667,7 +667,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 
 // guard runs call, one call on server id's adapter, under panicguard.
 func guard(id string, call func() error) error {
-	return panicguard.Run(slog.Default(), "mediaserver: the adapter panicked", call, "server", id)
+	return panicguard.Run(slog.Default(), "a media server adapter panicked", call, "server", id)
 }
 
 // bound is s with every secret redacted, in its own spelling and its
