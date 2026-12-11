@@ -169,7 +169,7 @@ func TestBumpForgetsOrderMemos(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
 		f := &forgetting{Of: media.TVDB}
-		r.m.orders = []mediasource.OrderCatalogue{f}
+		r.m.orders.Store(&[]mediasource.OrderCatalogue{f})
 		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t1}, {id: b, type: fake, url: 'http://b', token: t9}]", rigSchedule))
 		r.m.confirmBumped(t.Context(), "a")
 		f.mu.Lock()

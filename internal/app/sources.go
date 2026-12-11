@@ -233,7 +233,7 @@ type orderCatalogues func(tmdbcatalogue.Config) []mediasource.OrderCatalogue
 // the Scanner over it; orders are the catalogues the live Set joins with.
 type mediaSources struct {
 	catalogues orderCatalogues
-	orders     []mediasource.OrderCatalogue
+	orders     atomic.Pointer[[]mediasource.OrderCatalogue]
 	scopes     scopes
 	scan       *scan.Scanner
 	log        *slog.Logger
@@ -265,7 +265,8 @@ func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasourc
 		set.Close()
 		return nil, err
 	}
-	m := &mediaSources{catalogues: cats, orders: orders, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
+	m := &mediaSources{catalogues: cats, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
+	m.orders.Store(&orders)
 	d.Schedule, d.Bumped = a.Scan, m.confirmBumped
 	var due []media.SourceID
 	for i := range a.Sources {
@@ -292,7 +293,7 @@ func (m *mediaSources) confirmBumped(ctx context.Context, id media.SourceID) {
 }
 
 func (m *mediaSources) forget(ids []media.SourceID) {
-	for _, c := range m.orders {
+	for _, c := range *m.orders.Load() {
 		if f, ok := c.(forgetter); ok {
 			for _, id := range ids {
 				f.Forget(id)
@@ -323,13 +324,14 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 		m.live.load().Renew()
 		return true
 	}
-	kept := m.orders
+	kept := m.orders.Load()
 	if recatalogued {
-		m.orders = m.catalogues(cur.Metadata)
+		orders := m.catalogues(cur.Metadata)
+		m.orders.Store(&orders)
 	}
-	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, m.orders)
+	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, *m.orders.Load())
 	if err != nil {
-		m.orders = kept
+		m.orders.Store(kept)
 		m.log.Error("the rebuilt media source set was refused; the previous one stays live", "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return false
 	}
@@ -351,7 +353,7 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 		return bumped
 	})
 	if m.live.load() != set {
-		m.orders = kept
+		m.orders.Store(kept)
 		set.Close()
 		return false
 	}
