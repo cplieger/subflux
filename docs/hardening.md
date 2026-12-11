@@ -25,7 +25,7 @@ After an upgrade that resets the accounts, the same command creates the owner ag
 ## What subflux checks
 
 - Each subtitle site's address is checked before every fetch, so a site cannot make subflux request a service on your network.
-- Saved site passwords and API keys are left out of every settings answer to the browser. An empty secret field on save keeps the stored value.
+- Saved site passwords, API keys and tokens are left out of every settings answer to the browser. An empty secret field on save keeps the stored value.
 - Archive extraction refuses archives that expand far beyond their size.
 - Every answer from an outside service is size-capped and checked before use.
 
