@@ -48,8 +48,8 @@ github.com/cplieger/jellyapi v1.0.0-dev.5 h1:aXV4ob5WERsAqYpVBtvBqduHXGkcvg5lJrc
 github.com/cplieger/jellyapi v1.0.0-dev.5/go.mod h1:15eX77Hcy0xPMg333nEvbAkci0xBz5r23KXLQdikAVo=
 github.com/cplieger/langtag/v3 v3.3.0-dev.6 h1:oliPOWPT0/0eqBF2R0or4XDqGdY9uAaatQELJCYCiF4=
 github.com/cplieger/langtag/v3 v3.3.0-dev.6/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.8 h1:xq+5ESYdj8M3hfPLIn4bK8/jEhvEbBGFUYSxOKjPB20=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.8/go.mod h1:GIIDn4zj/ey0s7itrvkJDRBf2dNBeEzcwvxKcydqSr8=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.9 h1:4xhEsH4EpTX/yJCDmLh6XQEybpj5kw6GmQANSvVmV9Q=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.9/go.mod h1:GIIDn4zj/ey0s7itrvkJDRBf2dNBeEzcwvxKcydqSr8=
 github.com/dlclark/regexp2/v2 v2.14.0 h1:aNc0ATkJdvROJjOLZmGUZMQQVgP9sMvdnlRdMICP2Ug=
 github.com/dlclark/regexp2/v2 v2.14.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=
