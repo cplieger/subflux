@@ -48,4 +48,8 @@ var (
 	// ErrOrderUnavailable wraps a join the catalogue cannot answer now: an
 	// outage, a refused token, or a list that agrees with no reading.
 	ErrOrderUnavailable = errtext.New("order unavailable")
+	// ErrCatalogueRefused is wrapped, beside ErrOrderUnavailable, by a join
+	// the catalogue refused subflux's token for: the Set preserves the root
+	// with cause Unauthorized.
+	ErrCatalogueRefused = errtext.New("the catalogue refused its token")
 )

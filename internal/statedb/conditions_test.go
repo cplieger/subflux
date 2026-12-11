@@ -33,7 +33,7 @@ func TestSourceConditions(t *testing.T) {
 		}
 	})
 	t.Run("preserved", func(t *testing.T) {
-		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized}}
+		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TVDB}}
 		if !slices.Equal(got.Preserved, want) {
 			t.Errorf("preserved %+v, want %+v", got.Preserved, want)
 		}

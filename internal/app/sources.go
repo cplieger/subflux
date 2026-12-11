@@ -505,7 +505,7 @@ type sourcesLoop struct {
 // catalogues are the Set's order catalogues: TVDB's over SkyHook, store
 // serving the evidence and the policy in force.
 func catalogues(deps mediasource.Deps, store *statedb.Store) []mediasource.OrderCatalogue {
-	return []mediasource.OrderCatalogue{seriesorder.New(skyhook.New(&http.Client{Timeout: skyhookTimeout}, deps.Proxy, deps.Logger), store, deps.Logger)}
+	return []mediasource.OrderCatalogue{seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: skyhookTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)}
 }
 
 // sourcesWiring is what the sources loop builds over and feeds. built, when

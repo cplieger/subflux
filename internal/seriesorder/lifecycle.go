@@ -12,30 +12,21 @@ import (
 )
 
 const (
-	// freshFor is the age of a root's last successful fetch that asks
-	// SkyHook again, since a new order on TVDB moves the index while no
+	// freshFor is the age of a root's last successful fetch that asks the
+	// catalogue again, since a new order there moves the index while no
 	// listed episode changes.
 	freshFor = 7 * 24 * time.Hour
 	// titleRetryAfter bars a failed title request per root, reading and
 	// language, so an outage costs one request an hour, not one a pass.
 	titleRetryAfter = time.Hour
-	// joinBudget bounds one Join's SkyHook requests, a few that each answer
+	// joinBudget bounds one Join's catalogue requests, a few that each answer
 	// in under a second, so a whole pass, which has no deadline, waits at
 	// most this per root, and a batch root keeps half of scan's 60 s.
 	joinBudget = 30 * time.Second
-	// hungFor bars every SkyHook request after a Join's budget passed, so a
-	// hung SkyHook costs one joinBudget per 10 minutes, not one per root.
+	// hungFor bars every catalogue request after a Join's budget passed, so
+	// a hung catalogue costs one joinBudget per 10 minutes, not one per root.
 	hungFor = 10 * time.Minute
 )
-
-// errHung is the fetch failure of a Join whose budget passed, and of every
-// Join hungFor after it, which asks SkyHook nothing.
-var errHung = errtext.Errorf("TVDB's episode list did not answer within %d seconds; it is asked again %d minutes later",
-	joinBudget/time.Second, hungFor/time.Minute)
-
-// outOfTimeReason is the reason of a Join whose ctx's deadline passed in the
-// root's read: answering own places then would drop the stored readings.
-var outOfTimeReason = errtext.Say("TVDB's episode list was not asked, since the scan ran out of time reading the root; it is asked again at the next pass")
 
 // rootState is what the service remembers of one source's root between
 // Joins; a restart loses it, which costs such a root one more fetch.
@@ -52,7 +43,7 @@ func (st *rootState) idle() bool {
 	return st.fact == nil && len(st.titles) == 0 && len(st.titleWarned) == 0 && !st.fetchWarned && !st.disagreeWarned
 }
 
-// listFact is a list a successful fetch disagreed with: asking SkyHook again
+// listFact is a list a successful fetch disagreed with: asking again
 // cannot bring it into step until the source refreshes it or the age passes.
 // unknown is that fetch lacking the list's order, or the series.
 type listFact struct {
@@ -150,7 +141,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 	if memoed && (memo.set != nil || memo.until.IsZero() || time.Now().Before(memo.until)) {
 		return memo.set
 	}
-	show, found, err := s.sky.Show(ctx, showID(q.ID), lang, airedOrder)
+	eps, found, err := s.rd.Titles(ctx, q.ID, lang)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
@@ -159,7 +150,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			st.titles[key] = titleMemo{until: time.Now().Add(titleRetryAfter)}
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
-				s.log.Warn("SkyHook did not answer a series' titles; they are asked again in an hour",
+				s.log.Warn("the episode list did not answer a series' titles; they are asked again in an hour",
 					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			}
 		})
@@ -169,8 +160,8 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 	switch {
 	case !found:
 		memo.set = &mediasource.TitleSet{Language: lang}
-	case sameAired(c, show.Episodes):
-		ts := titleSet(lang, show.Episodes)
+	case sameAired(c, eps):
+		ts := titleSet(lang, eps)
 		memo.set = &ts
 	}
 	s.with(id, func(st *rootState) {
@@ -215,7 +206,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 		if !l.q.Order.KeyOrder {
 			s.prune(id, kept)
 			if unknown {
-				return nil, nil, s.unknown(l, errtext.Say("TVDB's episode list does not list the series' order"))
+				return nil, nil, s.unknown(l, errtext.Say("%s's episode list does not list the series' order", s.name))
 			}
 			return nil, nil, s.unavailable(l, cands, fetchErr)
 		}
@@ -237,7 +228,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	s.prune(id, readings)
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
-		s.log.Warn("some episodes have no aired place in SkyHook's lists and stay unidentified",
+		s.log.Warn("some episodes have no key-order place in the episode list and stay unidentified",
 			"source", l.q.Source, "series", l.q.ID, "episodes", unplaced)
 	}
 	return joined, ev, nil
@@ -264,8 +255,8 @@ func (s *Service) noteFact(l *listing, cands []mediasource.SeriesEvidence, chose
 // agrees with no reading after every fetch the rules allow.
 func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fetchErr error) error {
 	switch {
-	case errors.Is(fetchErr, errHung):
-		return &unavailableError{reason: errtext.Say("%w", errHung), cause: fetchErr}
+	case errors.Is(fetchErr, s.errHung):
+		return &unavailableError{reason: errtext.Say("%w", s.errHung), cause: fetchErr}
 	case fetchErr != nil:
 		return &unavailableError{reason: errtext.Say("%w", fetchErr), cause: fetchErr}
 	}
@@ -275,28 +266,28 @@ func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fe
 	}
 	n := l.disagreeing(newest)
 	app := errtext.Own(l.q.Display)
-	reason := errtext.Say("%d episodes are listed otherwise than TVDB's episode list lists them; refresh the series in %s to bring them into step", n, app)
+	reason := errtext.Say("%d episodes are listed otherwise than %s's episode list lists them; refresh the series in %s to bring them into step", n, s.name, app)
 	if n == 1 {
-		reason = errtext.Say("1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in %s to bring it into step", app)
+		reason = errtext.Say("1 episode is listed otherwise than %s's episode list lists it; refresh the series in %s to bring it into step", s.name, app)
 	}
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
-			s.log.Warn("a series is listed otherwise than SkyHook lists it, so its aired order cannot be read",
+			s.log.Warn("a series is listed otherwise than its episode list lists it, so its key-order places cannot be read",
 				"source", l.q.Source, "series", l.q.ID, "episodes", n)
 		}
 	})
 	return &unavailableError{reason: reason}
 }
 
-// unknown is the error of a root whose order SkyHook does not list, warned
+// unknown is the error of a root whose order the catalogue does not list, warned
 // once per streak. The WARN and error never name Order.Catalogue, the
 // source's text, which a faulty source can fill with its credential.
 func (s *Service) unknown(l *listing, reason errtext.Said) error {
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
-			s.log.Warn("SkyHook does not list a series' order, so its episodes stay unidentified",
+			s.log.Warn("the episode list does not list a series' order, so its episodes stay unidentified",
 				"source", l.q.Source, "series", l.q.ID, "reason", reason.String())
 		}
 	})

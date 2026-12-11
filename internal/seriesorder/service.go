@@ -1,8 +1,8 @@
-// Package seriesorder is TVDB's order catalogue: it joins a source's
-// episode list to TVDB's aired order, the key order, through SkyHook's lists
-// of the same series, and keeps the lifecycle of each root's SkyHook
-// evidence, the readings its keys come from, which statedb stores with the
-// root record.
+// Package seriesorder is a scheme's order catalogue: it joins a source's
+// episode list to the scheme's key order through a Reader's lists of the
+// same series, TVDB's over SkyHook among them, and keeps the lifecycle of
+// each root's evidence, the readings its keys come from, which statedb
+// stores with the root record.
 package seriesorder
 
 import (
@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/skyhook"
 )
 
 // Store is what the service reads; *statedb.Store implements it. Policy is
@@ -27,23 +26,20 @@ type Store interface {
 	Policy() language.Policy
 }
 
-// shows is the SkyHook read the service makes.
-type shows interface {
-	Show(ctx context.Context, tvdbID int, lang, order string) (skyhook.Show, bool, error)
-}
-
-var _ shows = (*skyhook.Client)(nil)
-
 // Service is the aired join and the search read of each root's evidence. A
 // root joins only inside its source's scan loop, so its evidence has one
 // writer at a time; mu never covers a request.
 type Service struct {
 	hungUntil time.Time // guarded by mu
-	sky       shows
+	rd        Reader
 	store     Store
 	log       *slog.Logger
 	roots     map[rootID]*rootState // guarded by mu
-	mu        sync.Mutex
+	// errHung and outOfTime are the reasons of a hung catalogue and of a
+	// root read out of time, in the reader's name.
+	errHung, outOfTime error
+	name               errtext.Value
+	mu                 sync.Mutex
 }
 
 type rootID struct {
@@ -53,63 +49,66 @@ type rootID struct {
 
 func idOf(q *mediasource.JoinQuery) rootID { return rootID{root: q.Root, src: q.Source} }
 
-// New is the service over sky and store; a nil log is slog.Default.
-func New(sky *skyhook.Client, store Store, log *slog.Logger) *Service {
-	return newService(sky, store, log)
-}
-
-func newService(sky shows, store Store, log *slog.Logger) *Service {
+// New is the service over rd and store; a nil log is slog.Default.
+func New(rd Reader, store Store, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{sky: sky, store: store, log: log, roots: map[rootID]*rootState{}}
+	name := errtext.Own(rd.Name())
+	return &Service{
+		rd: rd, store: store, log: log.With("catalogue", rd.Name()), roots: map[rootID]*rootState{}, name: name,
+		errHung: errtext.Errorf("%s's episode list did not answer within %d seconds; it is asked again %d minutes later",
+			name, joinBudget/time.Second, hungFor/time.Minute),
+		outOfTime: errtext.Errorf("%s's episode list was not asked, since the scan ran out of time reading the root; it is asked again at the next pass", name),
+	}
 }
 
-// Scheme is TVDB, the scheme SkyHook's readings number.
-func (*Service) Scheme() media.Scheme { return media.TVDB }
+// Scheme is the scheme the reader's readings number.
+func (s *Service) Scheme() media.Scheme { return s.rd.Scheme() }
 
 // Join answers one Joined per listed episode of q, in order, from the newest
 // reading q's list agrees with, and the root's evidence after it, fetching
-// first when dueFetch says to. Under another order than aired, a series
-// SkyHook lacks with no kept reading agreeing, or a newest reading without
-// q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a list agreeing with
-// no reading wraps ErrOrderUnavailable, as does ctx's deadline passing in the
-// root's read; neither carries evidence. A store failure or cancelled ctx is
-// its own error; a deadline passing while SkyHook is asked is a failed fetch.
+// first when dueFetch says to. Under another order than the key order, a
+// series the catalogue lacks with no kept reading agreeing, or a newest
+// reading without q.Order.Catalogue, wraps mediasource.ErrOrderUnknown; a
+// list agreeing with no reading wraps ErrOrderUnavailable, as does ctx's
+// deadline passing in the root's read; neither carries evidence. A store
+// failure or cancelled ctx is its own error; a deadline passing while the
+// catalogue is asked is a failed fetch.
 func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
 	l := newListing(&q)
 	kept, err := s.kept(ctx, &q)
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return nil, nil, &unavailableError{reason: outOfTimeReason, cause: err}
+		return nil, nil, &unavailableError{reason: errtext.Say("%w", s.outOfTime), cause: err}
 	case err != nil:
 		return nil, nil, err
 	}
-	sky, cancel := context.WithTimeoutCause(ctx, joinBudget, errHung)
+	cctx, cancel := context.WithTimeoutCause(ctx, joinBudget, s.errHung)
 	defer cancel()
 	hung := s.hung(time.Now())
 	langs := titleLanguages(q.Language, targetTags(s.store.Policy()))
 	if !hung {
 		for i := range kept {
-			s.complete(sky, &q, &kept[i], langs)
+			s.complete(cctx, &q, &kept[i], langs)
 		}
 	}
 	due := s.dueFetch(idOf(&q), &l, kept, time.Now())
 	var r mediasource.SeriesEvidence
 	if due {
-		r, err = s.refresh(sky, &q, kept, langs, hung)
+		r, err = s.refresh(cctx, &q, kept, langs, hung)
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return nil, nil, ctx.Err()
 	}
-	budgetPassed := errors.Is(context.Cause(sky), errHung)
+	budgetPassed := errors.Is(context.Cause(cctx), s.errHung)
 	if budgetPassed {
 		s.markHung(time.Now())
 	}
-	if errors.Is(err, errNoSeries) && !q.Order.KeyOrder && !l.agreesWithAny(kept) {
+	if errors.Is(err, ErrNoSeries) && !q.Order.KeyOrder && !l.agreesWithAny(kept) {
 		return nil, nil, s.noSeries(&l, kept, err)
 	}
-	err = fetchFailure(err, budgetPassed)
+	err = s.fetchFailure(err, budgetPassed)
 	switch {
 	case !due:
 		return s.choose(&l, kept, false, nil)
@@ -117,7 +116,7 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 		s.with(idOf(&q), func(st *rootState) {
 			if !st.fetchWarned {
 				st.fetchWarned = true
-				s.log.Warn("no new SkyHook reading for a series",
+				s.log.Warn("no new reading of a series' episode list",
 					"source", q.Source, "series", q.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			}
 		})
@@ -128,18 +127,20 @@ func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasou
 }
 
 // fetchFailure is a failed fetch's error in the words its reason shows.
-func fetchFailure(err error, budgetPassed bool) error {
+func (s *Service) fetchFailure(err error, budgetPassed bool) error {
 	switch {
-	case err == nil, errors.Is(err, errHung), errors.Is(err, errNoSeries):
+	case err == nil, errors.Is(err, s.errHung), errors.Is(err, ErrNoSeries):
 		return err
 	case budgetPassed:
-		return errtext.Errorf("%w: %w", errHung, err)
+		return errtext.Errorf("%w: %w", s.errHung, err)
+	case errors.Is(err, mediasource.ErrCatalogueRefused):
+		return errtext.Errorf("%s refused the token in subflux's settings (%w): check it there", s.name, err)
 	}
-	return errtext.Errorf("TVDB's episode list did not answer: %w; it is asked again at the next pass", err)
+	return errtext.Errorf("%s's episode list did not answer: %w; it is asked again at the next pass", s.name, err)
 }
 
 // noSeries is the unknown error of a root in another order whose series
-// SkyHook answered 404 for and whose list agrees with no kept reading, held
+// the catalogue lists none of and whose list agrees with no kept reading, held
 // as a list fact so the next pass asks again only when the list changes or
 // the age passes.
 func (s *Service) noSeries(l *listing, kept []mediasource.SeriesEvidence, err error) error {
@@ -152,7 +153,7 @@ func (s *Service) noSeries(l *listing, kept []mediasource.SeriesEvidence, err er
 // newest of kept; errHung, asking nothing, while hung.
 func (s *Service) refresh(ctx context.Context, q *mediasource.JoinQuery, kept []mediasource.SeriesEvidence, langs []string, hung bool) (mediasource.SeriesEvidence, error) {
 	if hung {
-		return mediasource.SeriesEvidence{}, errHung
+		return mediasource.SeriesEvidence{}, s.errHung
 	}
 	var after time.Time
 	if n := len(kept); n > 0 {
@@ -165,7 +166,7 @@ func (s *Service) refresh(ctx context.Context, q *mediasource.JoinQuery, kept []
 	return r, err
 }
 
-// hung reports whether SkyHook is barred at now.
+// hung reports whether the catalogue is barred at now.
 func (s *Service) hung(now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,7 +183,7 @@ func (s *Service) markHung(now time.Time) {
 // series, left by a corrected series id, counts as none.
 func (s *Service) kept(ctx context.Context, q *mediasource.JoinQuery) ([]mediasource.SeriesEvidence, error) {
 	ev, found, err := s.store.RootEvidence(ctx, q.Source, q.Root)
-	if err != nil || !found || ev.Bound.Catalogue.Scheme != media.TVDB || ev.Bound.Catalogue.ID != q.ID {
+	if err != nil || !found || ev.Bound.Catalogue.Scheme != s.rd.Scheme() || ev.Bound.Catalogue.ID != q.ID {
 		return nil, err
 	}
 	kept := []mediasource.SeriesEvidence{ev.Bound}

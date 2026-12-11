@@ -179,6 +179,38 @@ func TestSetJoinUnavailablePreserved(t *testing.T) {
 	wantPreserved(t, &r)
 }
 
+// A join the catalogue refused its token for preserves the root with cause
+// Unauthorized and the root's scheme, so the alert names the token; an
+// outage stays Unreachable.
+func TestSetJoinRefusedPreservedUnauthorized(t *testing.T) {
+	refused := fmt.Errorf("%w: %w", mediasource.ErrOrderUnavailable, mediasource.ErrCatalogueRefused)
+	for name, tc := range map[string]struct {
+		err  error
+		want mediasource.Cause
+	}{"refused": {refused, mediasource.Unauthorized}, "outage": {errListedOtherwise, mediasource.Unreachable}} {
+		t.Run(name, func(t *testing.T) {
+			var l sourcetest.Library
+			root := show("r", 100, dvd, episode("1", 1, 1))
+			root.Root.Scheme, root.Root.External = media.TMDB, media.ExternalIDs{TMDB: 100}
+			root.Items[0].External, root.Items[0].SeriesNumbering.Scheme = root.Root.External, media.TMDB
+			l.Put(root)
+			j := &fakeJoin{of: media.TMDB, answer: func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
+				return nil, nil, tc.err
+			}}
+			r, _, found, err := fakeSet(t, sourcetest.NewFake(&l, allCaps), j).Root(t.Context(), "src", series("r"))
+			if err != nil || !found {
+				t.Fatalf("Root = %v, %v; want the root, preserved", found, err)
+			}
+			if c := r.Outcome.Cause; !r.Outcome.Preserved || c == nil || c.Cause != tc.want || !errors.Is(c, mediasource.ErrOrderUnavailable) {
+				t.Errorf("outcome %+v, want preserved, its cause %v wrapping ErrOrderUnavailable", r.Outcome, tc.want)
+			}
+			if oe, ok := errors.AsType[*mediasource.OrderUnavailableError](r.Outcome.Cause); !ok || oe.Scheme != media.TMDB {
+				t.Errorf("cause %v, want an OrderUnavailableError of scheme TMDB", r.Outcome.Cause)
+			}
+		})
+	}
+}
+
 func TestSetCarriesJoinEvidence(t *testing.T) {
 	var l sourcetest.Library
 	l.Put(show("ff", 78874, dvd, episode("1", 1, 1)))

@@ -174,7 +174,7 @@ func newCatalogueRig(t *testing.T) *catalogueRig {
 	}
 	log := slog.New(slog.DiscardHandler)
 	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Orders: true}}}
-	cat := seriesorder.New(skyhook.NewOver(r.sky), db, log)
+	cat := seriesorder.New(seriesorder.SkyHook(skyhook.NewOver(r.sky)), db, log)
 	r.set, err = mediasource.NewSet([]mediasource.AdapterKind{sourcetest.FakeKind("fake", sourcetest.NewFake(r.lib, caps))},
 		[]mediasource.Config{{ID: "src", Type: "fake"}}, mediasource.Deps{Logger: log}, []mediasource.OrderCatalogue{cat})
 	if err != nil {

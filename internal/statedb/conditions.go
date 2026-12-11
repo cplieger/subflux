@@ -26,10 +26,12 @@ type Conflict struct {
 }
 
 // PreservedRoot is a root whose stored state stands until a read answers
-// its join; Cause is the class of the failure that preserved it.
+// its join; Cause is the class of the failure that preserved it and Scheme
+// the root's.
 type PreservedRoot struct {
-	Root  mediasource.NativeRef
-	Cause mediasource.Cause
+	Root   mediasource.NativeRef
+	Cause  mediasource.Cause
+	Scheme media.Scheme
 }
 
 // SourceConditions answers src's stored conditions, conflicts by kind,
@@ -54,7 +56,7 @@ func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (Store
 		}
 		return s.t.roots.Scan(r, bolttable.Range{Prefix: appendText(nil, string(src))}, func(rr rootRef, row *rootRow) (bool, error) {
 			if row.Scope == scope && row.Preserved != 0 {
-				out.Preserved = append(out.Preserved, PreservedRoot{Root: rr.Root, Cause: mediasource.Cause(row.Preserved)})
+				out.Preserved = append(out.Preserved, PreservedRoot{Root: rr.Root, Cause: mediasource.Cause(row.Preserved), Scheme: media.Scheme(row.Scheme)})
 			}
 			return true, nil
 		})

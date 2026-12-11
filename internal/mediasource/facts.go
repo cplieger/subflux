@@ -69,9 +69,10 @@ type Root struct {
 // what it holds under the root, unchanged, until a join answers.
 type Outcome struct {
 	// Cause is the source error a preserved root the Set yields reports,
-	// Unreachable wrapping an OrderUnavailableError; on a root read back
-	// from the store, the stored class over ErrOrderUnavailable, with no
-	// source, operation or reason line.
+	// Unauthorized for a refused catalogue token, else Unreachable, wrapping
+	// an OrderUnavailableError; on a root read back from the store, the
+	// stored class over ErrOrderUnavailable, with no source, operation or
+	// reason line.
 	Cause     *SourceError
 	Preserved bool
 }

@@ -142,9 +142,10 @@ func (e *AliasedPathError) Said() errtext.Said {
 
 // OrderUnavailableError is a series root whose catalogue cannot place its
 // order now; Err is the join's error, which wraps ErrOrderUnavailable and
-// whose Line is the reason.
+// whose Line is the reason, and Scheme the root's.
 type OrderUnavailableError struct {
-	Err error
+	Err    error
+	Scheme media.Scheme
 }
 
 func (e *OrderUnavailableError) Error() string { return e.Said().String() }
