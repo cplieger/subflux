@@ -27,17 +27,13 @@ func TestSourceConditions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("conflicts", func(t *testing.T) {
-		want := []Claimant{{Native: "1", Title: "Series 1"}, {Native: "2", Title: "Series 2"}}
-		if len(got.Conflicts) != 1 {
-			t.Fatalf("conflicts %+v, want the one set of series 1 and 2", got.Conflicts)
-		}
-		c := got.Conflicts[0]
-		if c.Kind != media.Episode || c.Scheme != media.TVDB || c.ID != 100 || !slices.Equal(c.Claimants, want) {
-			t.Errorf("conflict %+v, want episode tvdb 100 claimed by %v", c, want)
+		want := []Conflict{{ID: 100, Claimants: 2, Kind: media.Episode, Scheme: media.TVDB}}
+		if !slices.Equal(got.Conflicts, want) {
+			t.Errorf("conflicts %+v, want the one set of series 1 and 2, %+v", got.Conflicts, want)
 		}
 	})
 	t.Run("preserved", func(t *testing.T) {
-		want := []PreservedRoot{{Root: kept.Native, Title: "Series 4", Cause: mediasource.Unauthorized}}
+		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized}}
 		if !slices.Equal(got.Preserved, want) {
 			t.Errorf("preserved %+v, want %+v", got.Preserved, want)
 		}

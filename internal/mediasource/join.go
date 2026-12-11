@@ -14,7 +14,10 @@ type JoinQuery struct {
 	Source   media.SourceID
 	Root     NativeRef
 	Language language.Tag
-	Order    Order
+	// Display is the source's app as a reason's advice names it: its
+	// kind's Display, else its type.
+	Display string
+	Order   Order
 	// ID is the root's id in the catalogue's scheme.
 	ID uint64
 }

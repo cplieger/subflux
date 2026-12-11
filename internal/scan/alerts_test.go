@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -229,7 +230,7 @@ func TestAlertWords(t *testing.T) {
 			}
 		})
 	})
-	for _, reason := range []string{"SkyHook (skyhook.sonarr.tv) did not answer", "2 episodes are listed otherwise"} {
+	for _, reason := range []string{"TVDB's episode list did not answer", "2 episodes are listed otherwise"} {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}, reason: reason}
@@ -404,10 +405,10 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 	})
 }
 
-// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path and an
-// unreadable aired order fail the walk naming the mapping's position or the
-// order: no title, file name, folder or root id reaches the alert, a job or
-// a log.
+// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path, an
+// unreadable aired order and an id conflict name the mapping's position,
+// the order or the id: no title, file name, folder or root id reaches the
+// alert, a job or a log.
 func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
 	check := func(t *testing.T, r *rig, l *logs, want string) {
@@ -449,6 +450,18 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 			r.lib.Put(s)
 			advance(daily.Change)
 			check(t, r, &l, "another episode order")
+		})
+	})
+	t.Run("an id conflict", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			r := booted(t, showCaps, daily, 0, loggedTo(&l))
+			for _, s := range []sourcetest.LibRoot{showRoot(1), claiming(2)} {
+				s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+string(s.Root.Native.ID)+"/"+base+".mkv"
+				r.lib.Put(s)
+			}
+			advance(daily.Change)
+			check(t, r, &l, "under TVDB id 80001")
 		})
 	})
 }

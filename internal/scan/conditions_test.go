@@ -24,7 +24,7 @@ func claiming(n int) sourcetest.LibRoot {
 	return s
 }
 
-const conflictWords = "src lists Show 1 and Show 2 under one TVDB id, so none of them is identified: correct the id in src so only one claims it"
+const conflictWords = "src lists 2 series under TVDB id 80001, so none of them is identified: correct the id in src so only one claims it"
 
 // restartUnprobed restarts r over its store with a fresh status store and a
 // probe that never answers, so the alert can come from the store alone.

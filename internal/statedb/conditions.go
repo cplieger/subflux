@@ -16,11 +16,11 @@ type StoredConditions struct {
 	Preserved []PreservedRoot
 }
 
-// Conflict is one claimant set of two or more: the roots of one kind
-// claiming one identifying id, by native id.
+// Conflict is one claimant set of two or more: Claimants roots of one kind
+// claiming one identifying id.
 type Conflict struct {
-	Claimants []Claimant
 	ID        uint64
+	Claimants int
 	Kind      media.Kind
 	Scheme    media.Scheme
 }
@@ -28,13 +28,13 @@ type Conflict struct {
 // PreservedRoot is a root whose stored state stands until a read answers
 // its join; Cause is the class of the failure that preserved it.
 type PreservedRoot struct {
-	Title string
 	Root  mediasource.NativeRef
 	Cause mediasource.Cause
 }
 
 // SourceConditions answers src's stored conditions, conflicts by kind,
-// scheme and id and preserved roots by native ref.
+// scheme and id and preserved roots by native ref. It names no title: no
+// alert shows the source's text.
 func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (StoredConditions, error) {
 	var out StoredConditions
 	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
@@ -47,18 +47,14 @@ func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (Store
 			if len(set.Roots) < 2 {
 				return true, nil
 			}
-			c := Conflict{ID: k.ID, Kind: k.Kind, Scheme: k.Scheme, Claimants: make([]Claimant, len(set.Roots))}
-			for i, m := range set.Roots {
-				c.Claimants[i] = Claimant{Native: m.Root, Title: m.Title}
-			}
-			out.Conflicts = append(out.Conflicts, c)
+			out.Conflicts = append(out.Conflicts, Conflict{ID: k.ID, Claimants: len(set.Roots), Kind: k.Kind, Scheme: k.Scheme})
 			return true, nil
 		}); err != nil {
 			return err
 		}
 		return s.t.roots.Scan(r, bolttable.Range{Prefix: appendText(nil, string(src))}, func(rr rootRef, row *rootRow) (bool, error) {
 			if row.Scope == scope && row.Preserved != 0 {
-				out.Preserved = append(out.Preserved, PreservedRoot{Root: rr.Root, Title: row.Title, Cause: mediasource.Cause(row.Preserved)})
+				out.Preserved = append(out.Preserved, PreservedRoot{Root: rr.Root, Cause: mediasource.Cause(row.Preserved)})
 			}
 			return true, nil
 		})

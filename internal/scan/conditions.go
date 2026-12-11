@@ -98,18 +98,16 @@ func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condit
 	return out
 }
 
-// conflictCondition names a claimant set's first two titles and counts the
-// rest.
+// conflictCondition counts a claimant set and names its id, never a title:
+// no alert carries the source's text, and library.unidentified lists the
+// claimants.
 func conflictCondition(src media.SourceID, c *statedb.Conflict) condition {
-	titles := make([]string, 0, 3)
-	for _, m := range c.Claimants[:min(2, len(c.Claimants))] {
-		titles = append(titles, m.Title)
+	what := " series"
+	if c.Kind == media.Movie {
+		what = " movies"
 	}
-	if rest := len(c.Claimants) - len(titles); rest > 0 {
-		titles = append(titles, strconv.Itoa(rest)+" more")
-	}
-	return condition{kind: condConflict, text: string(src) + " lists " + joinNames(titles) + " under one " + schemeLabel(c.Scheme) +
-		" id, so none of them is identified: correct the id in " + string(src) + " so only one claims it"}
+	return condition{kind: condConflict, text: string(src) + " lists " + strconv.Itoa(c.Claimants) + what + " under " + schemeLabel(c.Scheme) + " id " +
+		strconv.FormatUint(c.ID, 10) + ", so none of them is identified: correct the id in " + string(src) + " so only one claims it"}
 }
 
 func schemeLabel(s media.Scheme) string {

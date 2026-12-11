@@ -1,6 +1,7 @@
 package mediasource
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -82,7 +83,7 @@ func preserve(r *Root, items []Item, cause *SourceError) {
 // item but an unplaced one, read before keyByScheme clears what it reads.
 func (a *answer) query(r *Root, titles []string, items []Item) (q JoinQuery, listed []int) {
 	id, _ := r.External.Of(r.Scheme)
-	q = JoinQuery{Source: a.src.id, Root: r.Native, Language: r.Language, Order: r.Order, ID: id}
+	q = JoinQuery{Source: a.src.id, Display: cmp.Or(a.src.display, a.src.cfg.Type), Root: r.Native, Language: r.Language, Order: r.Order, ID: id}
 	for i := range items {
 		it := &items[i]
 		if it.Unplaced {
