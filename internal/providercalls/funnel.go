@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -93,6 +95,7 @@ type Funnel struct {
 	status    *status.Store
 	metrics   *funnelMetrics
 	providers map[provider.ProviderID]*providerState
+	proxy     func(*http.Request) (*url.URL, error)
 	robots    provider.Robots
 	mu        sync.Mutex
 }
@@ -101,14 +104,19 @@ type Funnel struct {
 // Tests shares, so a fresh adapter keeps a host's hold and fresh verdict.
 func (f *Funnel) Robots() *provider.Robots { return &f.robots }
 
+// Proxy picks the proxy of each connection every adapter built for f's
+// engines and Tests opens; nil dials direct.
+func (f *Funnel) Proxy() func(*http.Request) (*url.URL, error) { return f.proxy }
+
 // NewFunnel builds the funnel over the disable records in db, the hasher
-// that fingerprints them and the status store its states are reported to.
-// Every argument is required; a nil one panics.
-func NewFunnel(db *statedb.Store, h credentialHasher, st *status.Store) *Funnel {
+// that fingerprints them, the status store its states are reported to and
+// the process's outbound proxy. db, h and st are required, a nil one
+// panics; a nil proxy dials direct.
+func NewFunnel(db *statedb.Store, h credentialHasher, st *status.Store, proxy func(*http.Request) (*url.URL, error)) *Funnel {
 	if db == nil || h == nil || st == nil {
 		panic("providercalls: NewFunnel needs a state store, a hasher and a status store")
 	}
-	return &Funnel{db: db, hasher: h, status: st, metrics: newFunnelMetrics(), providers: map[provider.ProviderID]*providerState{}}
+	return &Funnel{db: db, hasher: h, status: st, proxy: proxy, metrics: newFunnelMetrics(), providers: map[provider.ProviderID]*providerState{}}
 }
 
 // Bind returns a binding for one provider's credential, as

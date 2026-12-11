@@ -393,7 +393,7 @@ func sharedAdapter(t *testing.T, robots *provider.Robots, id provider.ProviderID
 	}}
 	e := entry(s, []string{host, other}, keyField)
 	e.ID, e.Exception = id, true
-	a, err := provider.Build(e, providertest.Config(t, e, "api_key: "+apiKey), robots)
+	a, err := provider.Build(e, providertest.Config(t, e, "api_key: "+apiKey), robots, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

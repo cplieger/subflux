@@ -57,7 +57,7 @@ func (f *fakeSkyHook) requests() []string {
 
 // fakeClient is New's client with f in place of the network.
 func fakeClient(f *fakeSkyHook) *Client {
-	c := New(nil, slog.New(slog.DiscardHandler))
+	c := New(nil, nil, slog.New(slog.DiscardHandler))
 	c.http.Transport = f
 	return c
 }
@@ -118,7 +118,7 @@ func TestShowPrivateAddressRefused(t *testing.T) {
 			t.Cleanup(func() { transportOptions = saved })
 			transportOptions = []ssrf.TransportOption{ssrf.WithResolver(staticResolver{netip.MustParseAddr(addr)})}
 			f := &fakeSkyHook{answers: []answer{ok(recorded(t, "78874-eng-official.json"))}}
-			c := New(&http.Client{Transport: f}, slog.New(slog.DiscardHandler))
+			c := New(&http.Client{Transport: f}, nil, slog.New(slog.DiscardHandler))
 			_, _, err := c.Show(t.Context(), 78874, "eng", "official")
 			if serr, refused := errors.AsType[*ssrf.Error](err); !refused || serr.Kind != ssrf.KindNonPublicIP {
 				t.Errorf("Show error = %v, want ssrf's non-public refusal", err)
@@ -250,7 +250,7 @@ func TestShowTransientRetried(t *testing.T) {
 func TestShowExhaustedLogsNoWarn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var logs bytes.Buffer
-		c := New(nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+		c := New(nil, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 		f := &fakeSkyHook{answers: []answer{{code: http.StatusServiceUnavailable}}}
 		c.http.Transport = f
 		if _, _, err := c.Show(t.Context(), 78874, "eng", "official"); !httpclient.IsTransient(err) {
@@ -420,7 +420,7 @@ func TestShowLogsNameNoUpstreamText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var logs bytes.Buffer
-				c := New(nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+				c := New(nil, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 				c.http.Transport = &fakeSkyHook{answers: answers}
 				_, _, err := c.Show(t.Context(), 78874, "eng", "marker1")
 				if err == nil || !strings.Contains(err.Error(), "series 78874") {

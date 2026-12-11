@@ -2,6 +2,8 @@ package errtext_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -114,6 +116,10 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an ssrf refusal's value":    {ssrfRefusal(t, "https://[fe80::1%25MARKER]/", false), "the address is refused (not a valid URL)"},
 		"an ssrf scheme refusal":     {ssrfRefusal(t, "MARKER://h.example/", false), "the address is refused (a disallowed scheme)"},
 		"an ssrf failed lookup":      {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindDNSFailed, "MARKER", &net.DNSError{Name: "MARKER.example", Err: "MARKER", IsTimeout: true, UnwrapErr: context.DeadlineExceeded})), "the host name did not resolve"},
+		"an ssrf proxy failure":      {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyAuthRequired}), "the proxy asked for credentials or refused them"},
+		"a proxy refusing the dial":  {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}), "the proxy did not take the connection"},
+		"a proxy name not resolving": {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}), "the proxy's host name did not resolve"},
+		"a proxy's TLS failing":      {proxyConnect(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "the TLS handshake with the proxy failed"},
 		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
@@ -253,4 +259,10 @@ func TestText(t *testing.T) {
 			t.Errorf("edited text = %q (%d bytes), want one line cut at 512 bytes", s, len(s))
 		}
 	})
+}
+
+// proxyConnect is err as net/http returns a failure to reach or set up its
+// proxy: a "proxyconnect" *net.OpError inside the request's *url.Error.
+func proxyConnect(err error) error {
+	return &url.Error{Op: "Get", URL: "https://u:MARKER@h.example/MARKER", Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}}
 }

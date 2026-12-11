@@ -137,7 +137,7 @@ func TestTestAnswers(t *testing.T) {
 			disable(t, r)
 			calls := 0
 			e := testedEntry(nil, &calls)
-			f := providercalls.NewFunnel(r.db, failingVerify{}, r.st)
+			f := providercalls.NewFunnel(r.db, failingVerify{}, r.st, nil)
 			ok, _, err := search.Test(t.Context(), f, e, providertest.Config(t, e, "api_key: k"))
 			if ok || err == nil {
 				t.Errorf("Test = %v, %v; want subflux's own failure as err", ok, err)

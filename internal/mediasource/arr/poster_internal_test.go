@@ -61,7 +61,7 @@ func TestPosterCDNRedirectRefetchedWithoutKey(t *testing.T) {
 	defer srv.Close()
 	fetch := func(t *testing.T, to string) (*cdn, error) {
 		c := &cdn{}
-		p := NewPoster(nil)
+		p := NewPoster(nil, nil)
 		p.public.Transport = c
 		body, ctype, ok, err := p.Fetch(t.Context(), srv.URL+"/same?to="+to, "test-key-arr")
 		if err == nil && (!ok || ctype != "image/png") {
@@ -149,7 +149,7 @@ func TestPosterRefusesKeyReflectedIntoPublicAddress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logs.Reset()
 			c := &echoCDN{next: tc.next}
-			p := NewPoster(nil)
+			p := NewPoster(nil, nil)
 			p.public.Transport = c
 			body, _, _, err := p.Fetch(t.Context(), srv.URL+"/cover?to="+url.QueryEscape(tc.to), key)
 			if body != nil {
@@ -192,7 +192,7 @@ func TestPosterPublicLegLookupUnreachable(t *testing.T) {
 		http.Redirect(w, r, "https://cdn.example/img.png", http.StatusFound)
 	}))
 	defer srv.Close()
-	p := NewPoster(nil)
+	p := NewPoster(nil, nil)
 	p.public.Transport = lookupFailed{}
 	_, _, _, err := p.Fetch(t.Context(), srv.URL+"/cover", "test-key-arr")
 	if se, ok := err.(*mediasource.SourceError); !ok || se.Cause != mediasource.Unreachable { //nolint:errorlint // Fetch answers a *SourceError itself

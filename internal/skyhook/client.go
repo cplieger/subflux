@@ -1,6 +1,7 @@
 // Package skyhook reads SkyHook, Sonarr's metadata service, for a series'
 // episode list in one of its orders, the lists Sonarr builds its own from. A
-// request reaches only https://skyhook.sonarr.tv, on a public address.
+// request reaches only https://skyhook.sonarr.tv, dialed on a public address
+// or named to the proxy New is given.
 package skyhook
 
 import (
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -18,7 +20,8 @@ import (
 )
 
 const (
-	origin      = "https://skyhook.sonarr.tv"
+	host        = "skyhook.sonarr.tv"
+	origin      = "https://" + host
 	maxAttempts = 3
 	maxTVDBID   = 1<<31 - 1
 	maxOrderLen = 32
@@ -36,9 +39,10 @@ type Client struct {
 }
 
 // New copies base, nil meaning a zero client, onto ssrf's transport, which
-// dials only public addresses on port 443, with an exact-origin redirect
-// policy; a nil log is slog.Default.
-func New(base *http.Client, log *slog.Logger) *Client {
+// dials only public addresses on port 443 or sends through proxy, nil
+// meaning direct, with an exact-origin redirect policy; a nil log is
+// slog.Default.
+func New(base *http.Client, proxy func(*http.Request) (*url.URL, error), log *slog.Logger) *Client {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -46,7 +50,8 @@ func New(base *http.Client, log *slog.Logger) *Client {
 	if base != nil {
 		*c = *base
 	}
-	c.Transport = ssrf.SafeTransport(append(slices.Clone(transportOptions), ssrf.WithLogger(log))...)
+	c.Transport = ssrf.SafeTransport(append(slices.Clone(transportOptions),
+		ssrf.WithProxy(proxy), ssrf.WithFixedHosts(host), ssrf.WithLogger(log))...)
 	c.CheckRedirect = httpclient.RedirectPolicy(httpclient.WithSameOrigin(true))
 	return &Client{http: c, log: log}
 }

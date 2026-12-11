@@ -29,7 +29,7 @@ func Config(t testing.TB, e provider.Entry, values string) provider.Config { //n
 // Build is provider.Build over Config(t, e, values), failing t on its error.
 func Build(t testing.TB, e provider.Entry, values string) provider.Adapter { //nolint:gocritic // hugeParam: tests pass NewEntry() inline
 	t.Helper()
-	a, err := provider.Build(e, Config(t, e, values), new(provider.Robots))
+	a, err := provider.Build(e, Config(t, e, values), new(provider.Robots), nil)
 	if err != nil {
 		t.Fatalf("providertest.Build: %v", err)
 	}

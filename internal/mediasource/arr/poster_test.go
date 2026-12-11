@@ -29,7 +29,7 @@ func TestPosterOverCapRefused(t *testing.T) {
 	u := newUpstream(t)
 	u.on("/big.jpg", servePoster(3<<20))
 	u.on("/ok.jpg", servePoster(1<<20))
-	p := arr.NewPoster(nil)
+	p := arr.NewPoster(nil, nil)
 	_, _, _, err := p.Fetch(t.Context(), u.srv.URL+"/big.jpg", testKey)
 	if got := classifiedCause(err); got != mediasource.Protocol {
 		t.Errorf("a 3 MiB poster: %v, want protocol", err)
@@ -51,7 +51,7 @@ func TestPoster404False(t *testing.T) {
 	u := newUpstream(t)
 	u.on("/none.jpg", http.NotFound)
 	u.on("/err.jpg", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
-	p := arr.NewPoster(&http.Client{})
+	p := arr.NewPoster(&http.Client{}, nil)
 	if body, _, ok, err := p.Fetch(t.Context(), u.srv.URL+"/none.jpg", testKey); ok || err != nil || body != nil {
 		t.Errorf("a 404 poster = %v %v, want false with no error", ok, err)
 	}
@@ -63,7 +63,7 @@ func TestPoster404False(t *testing.T) {
 func TestPosterArrLegLoopNamed(t *testing.T) {
 	u := newUpstream(t)
 	u.on("/loop.jpg", redirectTo("/loop.jpg"))
-	_, _, ok, err := arr.NewPoster(nil).Fetch(t.Context(), u.srv.URL+"/loop.jpg", testKey)
+	_, _, ok, err := arr.NewPoster(nil, nil).Fetch(t.Context(), u.srv.URL+"/loop.jpg", testKey)
 	if ok || classifiedCause(err) != mediasource.Protocol || !strings.Contains(err.Error(), "redirect loop") {
 		t.Errorf("a same-origin redirect loop = %v %v, want protocol naming the loop", ok, err)
 	}
@@ -83,7 +83,7 @@ func TestPosterPublicLegRefusesPrivate(t *testing.T) {
 		u := newUpstream(t)
 		u.on("/poster.jpg", redirectTo(loc))
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		_, _, ok, err := arr.NewPoster(nil).Fetch(ctx, u.srv.URL+"/poster.jpg", testKey)
+		_, _, ok, err := arr.NewPoster(nil, nil).Fetch(ctx, u.srv.URL+"/poster.jpg", testKey)
 		cancel()
 		if ok || classifiedCause(err) != mediasource.Protocol {
 			t.Errorf("a redirect to %s = %v %v, want protocol and nothing fetched", loc, ok, err)
@@ -117,7 +117,7 @@ func TestPosterUndeadlinedFetchBounded(t *testing.T) {
 					defer cancel()
 				}
 				start := time.Now()
-				_, _, ok, err := arr.NewPoster(&http.Client{Transport: hung{}}).Fetch(ctx, "http://arr.example/poster.jpg", testKey)
+				_, _, ok, err := arr.NewPoster(&http.Client{Transport: hung{}}, nil).Fetch(ctx, "http://arr.example/poster.jpg", testKey)
 				if ok || classifiedCause(err) != mediasource.Unreachable || time.Since(start) != tc.want {
 					t.Errorf("Fetch = %v %v after %v, want unreachable after %v", ok, err, time.Since(start), tc.want)
 				}
@@ -152,7 +152,7 @@ func TestPosterKeyInTransportErrorKeepsCause(t *testing.T) {
 		{name: "a cut answer", cause: io.ErrUnexpectedEOF, want: mediasource.Unreachable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := arr.NewPoster(&http.Client{Transport: keyEchoTransport{cause: tc.cause}})
+			p := arr.NewPoster(&http.Client{Transport: keyEchoTransport{cause: tc.cause}}, nil)
 			_, _, _, err := p.Fetch(t.Context(), "http://arr.invalid/cover.jpg", testKey)
 			if got := classifiedCause(err); got != tc.want {
 				t.Errorf("cause = %v, want %v: %v", got, tc.want, err)

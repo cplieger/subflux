@@ -15,7 +15,7 @@ import (
 // touching a live engine: ok with a message for the user, err only for
 // subflux's own failure, such as a credential record or Verify error.
 func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // hugeParam: an Entry is the registry's value
-	a, err := provider.Build(e, cfg, f.Robots())
+	a, err := provider.Build(e, cfg, f.Robots(), f.Proxy())
 	if err != nil {
 		return false, "", errtext.Errorf("search: build %s: %w", errtext.Own(string(e.ID)), err)
 	}

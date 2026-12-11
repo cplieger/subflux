@@ -146,15 +146,14 @@ func issuedPassword(issued account.IssuedTemporaryPassword, userID int64, owner 
 	}, nil
 }
 
-// recoverable refuses a temporary password u could not spend under the
-// settings in force and the stored SSO mode: ErrNoRecoveryMethod (for an
-// owner, password sign-in off, since only a password replaces an owner's),
-// or account.ErrSSOLinked for a linked user the mode keeps on single sign-on.
-// With single sign-on on and no mode stored, u is judged under SSOForLinked,
-// since access reads the unset mode as SSOAlongside. With
-// the auth section unparsed and no mode stored, a linked non-owner is
-// refused: the repaired file can turn single sign-on on before the issue
-// commits. A dormant issue is linkable's to judge.
+// recoverable refuses a temporary password u could not spend under the settings
+// in force and the stored SSO mode: ErrNoRecoveryMethod (for an owner, password
+// sign-in off, since only a password replaces an owner's), or
+// account.ErrSSOLinked for a linked user the mode keeps on single sign-on. With
+// single sign-on on and no mode stored, u is judged under SSOForLinked, as
+// access reads that unset mode as SSOAlongside; with the auth section unparsed
+// and none stored, a linked non-owner is refused: the repaired file can turn
+// single sign-on on before the issue commits. linkable judges a dormant issue.
 func (s *Service) recoverable(ctx context.Context, u *access.User) error {
 	c, parsed := s.deps.Config()
 	if !parsed {

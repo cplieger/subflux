@@ -570,7 +570,7 @@ func TestStateDroppedOnceIdle(t *testing.T) {
 }
 
 func TestNewDefaultsLogger(t *testing.T) {
-	if s := New(skyhook.New(nil, nil), newFakeStore(), nil); s.log == nil || s.sky == nil {
+	if s := New(skyhook.New(nil, nil, nil), newFakeStore(), nil); s.log == nil || s.sky == nil {
 		t.Fatal("New left the logger or the client nil")
 	}
 }

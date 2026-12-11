@@ -105,7 +105,7 @@ func parseEntry(v *yaml.Node, e *Entry) (Config, []formschema.FieldError) {
 	cfg.Values, serrs = schema.Decode(settings)
 	errs = append(errs, formschema.Prefix(keySettings, serrs)...)
 	if len(errs) == 0 && cfg.Enabled {
-		if _, err := Build(*e, cfg, new(Robots)); err != nil {
+		if _, err := Build(*e, cfg, new(Robots), nil); err != nil {
 			errs = append(errs, formschema.FieldError{Path: keySettings, Message: errtext.Line(err)})
 		}
 	}

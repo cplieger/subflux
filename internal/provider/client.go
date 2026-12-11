@@ -3,7 +3,6 @@ package provider
 import (
 	"cmp"
 	"context"
-	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -71,27 +70,20 @@ type pinned struct {
 	exception  bool
 }
 
-func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string) Client {
-	t := ssrf.SafeTransport()
-	dial := t.DialContext
+func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string, proxy func(*http.Request) (*url.URL, error)) Client {
+	if proxy == nil {
+		proxy = direct
+	}
+	// The entry's Hosts are constants, which WithFixedHosts requires. Under
+	// WithProxy, direct answers included, ssrf runs every TLS dial, so the
+	// test hook in front of it sees both the direct and the proxied path.
+	t := ssrf.SafeTransport(ssrf.WithProxy(proxy), ssrf.WithFixedHosts(e.Hosts...))
+	dialTLS := t.DialTLSContext
 	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if d := dialhook.From(ctx); d != nil {
 			return d(ctx, network, addr)
 		}
-		host, _, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, err
-		}
-		c, err := dial(ctx, network, addr)
-		if err != nil {
-			return nil, err
-		}
-		tc := tls.Client(c, &tls.Config{ServerName: host, NextProtos: []string{"h2", "http/1.1"}, MinVersion: tls.VersionTLS12})
-		if err := tc.HandshakeContext(ctx); err != nil {
-			_ = c.Close()
-			return nil, err
-		}
-		return tc, nil
+		return dialTLS(ctx, network, addr)
 	}
 	return Client{
 		rt: &pinned{
@@ -103,6 +95,8 @@ func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte,
 		exception:    e.Exception,
 	}
 }
+
+func direct(*http.Request) (*url.URL, error) { return nil, nil }
 
 func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	host := req.URL.Hostname()

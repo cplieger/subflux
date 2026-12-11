@@ -48,7 +48,7 @@ func newFunnelRig(t *testing.T) *funnelRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &funnelRig{f: providercalls.NewFunnel(db, plainHasher{}, st), st: st}
+	return &funnelRig{f: providercalls.NewFunnel(db, plainHasher{}, st, nil), st: st}
 }
 
 func (r *funnelRig) state() status.ProviderState {

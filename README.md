@@ -120,6 +120,7 @@ Every other setting, the command line and environment references in `config.yaml
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
 | `OPS_LISTEN_ADDR` | The address `/healthz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8374 | `:8375` |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
 | --- | --- |

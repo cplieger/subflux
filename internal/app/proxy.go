@@ -1,0 +1,37 @@
+package app
+
+import (
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/subflux/internal/errtext"
+)
+
+// proxyFunc picks the proxy for an outbound request; a nil URL dials direct.
+type proxyFunc = func(*http.Request) (*url.URL, error)
+
+// proxyKeys are the variables envx.Proxy reads, named in the start log.
+var proxyKeys = [...]string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"}
+
+// outboundProxy reads the outbound proxy settings once and logs which keys
+// are set, never a value. A refusal names the key and envx.Proxy's fixed
+// reason, never the value.
+func outboundProxy() (proxyFunc, error) {
+	proxy, err := envx.Proxy(httpclient.ProxyFunc)
+	if err != nil {
+		return nil, errtext.Errorf("app: %s", errtext.Own(err.Error()))
+	}
+	set := make([]string, 0, len(proxyKeys))
+	for _, k := range proxyKeys {
+		if os.Getenv(k) != "" {
+			set = append(set, k)
+		}
+	}
+	slog.Info("outbound proxy settings", "set", strings.Join(set, ", "))
+	return proxy, nil
+}

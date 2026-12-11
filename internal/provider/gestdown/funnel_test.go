@@ -40,7 +40,7 @@ func newFunnel(t *testing.T) *providercalls.Funnel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return providercalls.NewFunnel(db, plainHasher{}, st)
+	return providercalls.NewFunnel(db, plainHasher{}, st, nil)
 }
 
 func TestGestdown423PausesOnce(t *testing.T) {

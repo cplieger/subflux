@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,15 +42,22 @@ var (
 // never returns to the credentialed one.
 type Poster struct{ arr, public *http.Client }
 
-// NewPoster builds both legs: the credentialed one a copy of arr, nil
-// meaning a zero client, and the public one over ssrf's transport with the
-// same Timeout.
-func NewPoster(arr *http.Client) *Poster {
-	c := &http.Client{}
+// publicOptions extend the public leg's ssrf transport; tests add a resolver.
+var publicOptions []ssrf.TransportOption
+
+// NewPoster builds both legs, each sending through proxy, nil meaning
+// direct: the credentialed one a copy of arr, whose transport proxy does
+// not reach, or with a nil arr an httpclient client sending through proxy,
+// and the public one over ssrf's transport with the same Timeout. The
+// public leg names no fixed host, so through a proxy too it reaches only a
+// checked public address.
+func NewPoster(arr *http.Client, proxy func(*http.Request) (*url.URL, error)) *Poster {
+	c := httpclient.New(0, httpclient.WithProxy(proxy))
 	if arr != nil {
 		*c = *arr
 	}
-	return &Poster{arr: c, public: &http.Client{Transport: ssrf.SafeTransport(), Timeout: c.Timeout}}
+	public := ssrf.SafeTransport(append(slices.Clone(publicOptions), ssrf.WithProxy(proxy))...)
+	return &Poster{arr: c, public: &http.Client{Transport: public, Timeout: c.Timeout}}
 }
 
 // Fetch reads the whole cover at rawURL, sending apiKey only to its origin,

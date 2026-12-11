@@ -1147,7 +1147,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	snap := settings.Load(path, settings.Registries{})
 	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
 	m := obs.New()
-	accts, err := newAccounts(t.Context(), store, svc, m)
+	accts, err := newAccounts(t.Context(), store, svc, m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

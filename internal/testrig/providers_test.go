@@ -181,7 +181,7 @@ func (r *engineRig) open() {
 	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
 	}
-	r.funnel = providercalls.NewFunnel(db, plainHasher{}, r.st)
+	r.funnel = providercalls.NewFunnel(db, plainHasher{}, r.st, nil)
 	r.writer = mediawrite.New(mediawrite.Deps{Store: db, Roots: r, Alerts: r.st, Policy: db.Policy})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

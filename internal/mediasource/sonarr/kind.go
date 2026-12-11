@@ -34,7 +34,8 @@ var _ mediasource.Adapter = (*Adapter)(nil)
 var errClient = errtext.New("the Sonarr client refuses url or api_key")
 
 // newAdapter is Kind.New: it validates the entry and builds the client,
-// making no request. A nil Deps field leaves arrapi's default.
+// making no request. With no Deps.HTTP, arrapi's own client sends through
+// Deps.Proxy; a nil Deps field otherwise leaves arrapi's default.
 func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adapter, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
 	v, err := arr.ReadValues(cfg.Values)
 	if err != nil {
@@ -43,6 +44,8 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	opts := []arrsonarr.Option{arrsonarr.WithTimeout(30 * time.Second), arrsonarr.WithMaxAttempts(3)}
 	if deps.HTTP != nil {
 		opts = append(opts, arrsonarr.WithHTTPClient(deps.HTTP))
+	} else {
+		opts = append(opts, arrsonarr.WithProxy(deps.Proxy))
 	}
 	log := slog.Default()
 	if deps.Logger != nil {
@@ -56,5 +59,5 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	if err != nil {
 		return nil, errClient
 	}
-	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP), log: log, v: v}, nil
+	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP, deps.Proxy), log: log, v: v}, nil
 }

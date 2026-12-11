@@ -14,7 +14,6 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/plexapi/v4"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -217,33 +216,36 @@ func TestConfigURLRefusalNamesNoValue(t *testing.T) {
 	}
 }
 
-// TestConfigURLPathRefused: a url with a path is refused at its field with
-// the reason, since plexapi would send every request to the host's root;
-// the host's root itself, with or without its slash, is accepted.
-func TestConfigURLPathRefused(t *testing.T) {
-	parse := func(t *testing.T, url string) []formschema.FieldError {
-		t.Helper()
-		var n yaml.Node
-		if err := yaml.Unmarshal([]byte("- {id: plex, type: plex, url: '"+url+"', token: "+testToken+"}"), &n); err != nil {
-			t.Fatal(err)
-		}
-		_, errs := mediaserver.ParseConfigs(n.Content[0], []mediaserver.AdapterKind{Kind})
-		return errs
+// TestPathPrefixReachesPlexBehindIt: one host holds another backend at its
+// root and Plex under /plex; an entry whose url ends in /plex sends every
+// request under /plex, and none reaches the root backend.
+func TestPathPrefixReachesPlexBehindIt(t *testing.T) {
+	f := probeLibrary()
+	var root atomic.Int32
+	mux := http.NewServeMux()
+	mux.Handle("/plex/", http.StripPrefix("/plex", f))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		root.Add(1)
+		http.NotFound(w, r)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	a, err := Kind.New(plexConfig("plex", srv.URL+"/plex", testToken), mediasource.Deps{})
+	if err != nil {
+		t.Fatalf("Kind.New of a url under /plex: %v", err)
 	}
-	const want = "must be the server's address with no path; a path prefix is not supported"
-	for name, url := range map[string]string{"prefix": "https://proxy.example/plex", "prefix and slash": "https://proxy.example/plex/", "web path": "http://plex:32400/web"} {
-		t.Run(name, func(t *testing.T) {
-			if errs := parse(t, url); len(errs) != 1 || errs[0].Path != "media_servers[0].url" || errs[0].Message != want {
-				t.Errorf("ParseConfigs = %v, want the url refused: %s", errs, want)
-			}
-		})
+	if _, err := a.Folders(t.Context()); err != nil {
+		t.Errorf("Folders: %v", err)
 	}
-	for name, url := range map[string]string{"root": "http://plex:32400", "root and slash": "http://plex:32400/"} {
-		t.Run(name, func(t *testing.T) {
-			if errs := parse(t, url); len(errs) != 0 {
-				t.Errorf("ParseConfigs = %v, want the url accepted", errs)
-			}
-		})
+	owner := mediaserver.Target{Path: probeMovie, Owners: []mediaserver.Folder{{Path: "/data/plexmedia/movies", Library: "1/movie"}}}
+	if err := a.Refresh(t.Context(), owner); err != nil {
+		t.Errorf("Refresh: %v", err)
+	}
+	if _, err := a.Labels(t.Context(), owner); err != nil {
+		t.Errorf("Labels: %v", err)
+	}
+	if n := root.Load(); n != 0 || len(f.log()) == 0 {
+		t.Errorf("the root backend got %d requests and Plex %v, want every request under /plex", n, f.log())
 	}
 }
 
