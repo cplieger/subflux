@@ -93,7 +93,8 @@ const (
 )
 
 // FieldError is one refused value: Path is relative to the node Decode was
-// given until Prefix makes it absolute.
+// given until Prefix makes it absolute. Path and Message hold subflux's
+// words and the owner's own config values, never server or library text.
 type FieldError struct{ Path, Message string }
 
 // Error is "<Path>: <Message>", or Message alone at the empty path, so a
@@ -105,8 +106,7 @@ func (e *FieldError) Error() string {
 	return e.Path + ": " + e.Message
 }
 
-// Said is Error's text: Message is subflux's own words, so a FieldError a
-// caller wraps renders as its message, not its type.
+// Said renders Error's text, so a wrapped FieldError reads as its message.
 func (e *FieldError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.Error())) }
 
 // PlainTag marks a value a schema decoded as safe to show; UnchangedTag is
