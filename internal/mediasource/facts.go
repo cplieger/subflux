@@ -20,8 +20,6 @@ type NativeID string
 // LogValue is a fixed marker, never id: a source chooses its ids and can
 // echo anything in one, its credential included, so no log line prints
 // one. errtext refuses a NativeID operand as a string for the same reason.
-//
-//deadset:ignore DS1102 -- a backstop for an id reaching slog through an interface value, which testrig's TestNativeIDsUnprinted cannot see; no typed call passes one.
 func (NativeID) LogValue() slog.Value { return slog.StringValue("[native id]") }
 
 // NativeRef names a root in its source.
