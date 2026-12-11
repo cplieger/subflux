@@ -107,13 +107,16 @@ func TestHealthzRoute(t *testing.T) {
 }
 
 // TestOpsListenerAnswersEveryHost: the ops listener runs no host check,
-// since /healthz and /metrics hold no secret, while the product listener
+// since /healthz, /readyz and /metrics hold no secret, while the product listener
 // keeps refusing a Host outside server.allowed_hosts.
 func TestOpsListenerAnswersEveryHost(t *testing.T) {
 	r := Start(t, Options{Config: []byte("server:\n  allowed_hosts: [nas.lan]\n" + mediaLanguages)})
 	for _, host := range []string{"other.lan", "nas.lan", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
 		if code, body := fetch(t, r, r.OpsURL+"/healthz", host); code != http.StatusOK || !strings.Contains(body, `"status":"ok"`) {
 			t.Errorf("/healthz with Host %s = %d %q, want 200 ok", host, code, body)
+		}
+		if code, _ := fetch(t, r, r.OpsURL+"/readyz", host); code != http.StatusOK {
+			t.Errorf("/readyz with Host %s = %d, want 200", host, code)
 		}
 		if code, body := fetch(t, r, r.OpsURL+"/metrics", host); code != http.StatusOK || !strings.Contains(body, "subflux_build_info{") {
 			t.Errorf("/metrics with Host %s = %d, want 200 with build_info", host, code)

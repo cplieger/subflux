@@ -12,7 +12,7 @@ services:
 
     ports:
       - "8374:8374"  # the web page and the API
-      # /healthz and /metrics, for an uptime prober and Prometheus. They answer
+      # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # every host name, so publish this port only where those reach it.
       - "8375:8375"
 

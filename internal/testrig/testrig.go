@@ -40,7 +40,7 @@ type Rig struct {
 	cancel   context.CancelFunc
 	err      error
 	// URL is the product listener's base URL; OpsURL is the ops listener's
-	// (/healthz and /metrics), at OpsAddr.
+	// (/healthz, /readyz and /metrics), at OpsAddr.
 	URL, OpsURL, OpsAddr string
 	Paths                app.Paths
 	once                 sync.Once
