@@ -47,7 +47,8 @@ func (c *tagCache) inherit(prev *tagCache) {
 	}
 }
 
-// normLabel is arrapi's tag-label rule: trimmed and lower-cased.
+// normLabel is subflux's rule for matching an exclude tag to a source's tag
+// label: trimmed and lower-cased.
 func normLabel(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func labelSet(labels []string) map[string]struct{} {

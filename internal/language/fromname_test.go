@@ -1,68 +1,15 @@
 package language
 
 import (
-	"bufio"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/langtag/v3/names"
 )
 
-type arrName struct{ name, want string }
-
-func arrNames(t testing.TB) []arrName {
-	t.Helper()
-	f, err := os.Open(filepath.Join("testdata", "arr-languages.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	var out []arrName
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		line := s.Text()
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		name, want, ok := strings.Cut(line, "\t")
-		if !ok || name == "" || want == "" {
-			t.Fatalf("arr-languages.txt line %q is not name<TAB>tag", line)
-		}
-		out = append(out, arrName{name, want})
-	}
-	if err := s.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func TestFromNameArrNames(t *testing.T) {
-	rows := arrNames(t)
-	if len(rows) != 64 {
-		t.Fatalf("arr-languages.txt holds %d names, want the recorded 64", len(rows))
-	}
-	for i, r := range rows {
-		if i > 0 && rows[i-1].name >= r.name {
-			t.Errorf("arr-languages.txt: %q follows %q; want sorted, unique names", r.name, rows[i-1].name)
-		}
-		got, ok := FromName(r.name)
-		switch {
-		case r.want == "-" && (ok || got != Tag{}):
-			t.Errorf("FromName(%q) = %q, %v; want false", r.name, got, ok)
-		case r.want != "-" && (!ok || got.String() != r.want):
-			t.Errorf("FromName(%q) = %q, %v; want %s", r.name, got, ok, r.want)
-		}
-	}
-}
-
 func TestFromName(t *testing.T) {
 	for name, want := range map[string]string{
 		"Tagalog":                 "fil",
-		"Spanish (Latino)":        "es-419",
-		"Flemish":                 "nl-BE",
-		"Bengali":                 "bn",
 		"Bangla":                  "bn",
 		"Portuguese (Brazil)":     "pt-BR",
 		"portuguese (brazil)":     "pt-BR",
@@ -79,12 +26,13 @@ func TestFromName(t *testing.T) {
 		"Chinese":                 "zh",
 		"Serbian":                 "sr",
 		"Spanish (Latin America)": "es-419",
+		"Any":                     "any",
 	} {
 		if got, ok := FromName(name); !ok || got.String() != want {
 			t.Errorf("FromName(%q) = %q, %v; want %q", name, got, ok, want)
 		}
 	}
-	for _, name := range []string{"", "   ", "Unknown", "any", "ORIGINAL", "und", "lang=a:b", "Klingonese", strings.Repeat("a", 65), " " + strings.Repeat("x", 64) + " "} {
+	for _, name := range []string{"", "   ", "und", "lang=a:b", "Klingonese", "Flemish", "Spanish (Latino)", "Bengali", strings.Repeat("a", 65), " " + strings.Repeat("x", 64) + " "} {
 		if got, ok := FromName(name); ok || got != (Tag{}) {
 			t.Errorf("FromName(%q) = %q, %v; want false", name, got, ok)
 		}

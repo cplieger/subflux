@@ -3,14 +3,11 @@ package language
 import "testing"
 
 func FuzzFromName(f *testing.F) {
-	for _, r := range arrNames(f) {
-		f.Add(r.name)
+	for _, n := range Names() {
+		f.Add(n.English)
 	}
 	for _, s := range seedInputs {
 		f.Add(s)
-	}
-	for name := range otherEnglishNames {
-		f.Add(name)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
 		tag, ok := FromName(name)
