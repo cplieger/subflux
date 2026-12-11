@@ -304,14 +304,17 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 }
 
 // configuredSecrets lists every configured secret in snap's Active
-// settings: the auth section's, and the Secret values of every source and
-// provider entry by the schemas reg registers.
+// settings: the auth section's, the TMDB token, and the Secret values of
+// every source and provider entry by the schemas reg registers.
 func configuredSecrets(snap settings.Snapshot, reg settings.Registries) []string {
 	a, ok := snap.Active()
 	if !ok {
 		return nil
 	}
 	out := accounts.Secrets(a.Auth)
+	if t := a.Metadata.Token(); t != "" {
+		out = append(out, t)
+	}
 	for i := range a.Sources {
 		c := &a.Sources[i]
 		if k := slices.IndexFunc(reg.Sources, func(k mediasource.AdapterKind) bool { return k.Type == c.Type }); k >= 0 {

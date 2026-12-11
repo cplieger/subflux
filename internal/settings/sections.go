@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -83,6 +84,11 @@ var sections = []section{
 	{key: backup.SectionKey, schema: &backup.Schema, parse: func(n *yaml.Node, r Registries, a *Active) []formschema.FieldError {
 		var errs []formschema.FieldError
 		a.Backup, errs = backup.ParseConfig(n, r.StoreDir)
+		return errs
+	}},
+	{key: tmdbcatalogue.SectionKey, schema: &tmdbcatalogue.Schema, parse: func(n *yaml.Node, _ Registries, a *Active) []formschema.FieldError {
+		var errs []formschema.FieldError
+		a.Metadata, errs = tmdbcatalogue.ParseConfig(n)
 		return errs
 	}},
 }

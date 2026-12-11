@@ -1273,11 +1273,11 @@ func TestBootRunsBackups(t *testing.T) {
 	}
 }
 
-// The auth section's client secret and every Secret value of every source
-// and provider entry are configured secrets, so a root path one source
-// answers never shows another credential in the drain's overrun.
+// The auth section's client secret, the TMDB token and every Secret value
+// of every source and provider entry are configured secrets, so a root path
+// one source answers never shows another credential in the drain's overrun.
 func TestConfiguredSecrets(t *testing.T) {
-	snap := loaded(t, validLanguages+"auth: {oidc_client_secret: oidc-secret}\n"+
+	snap := loaded(t, validLanguages+"auth: {oidc_client_secret: oidc-secret}\nmetadata: {tmdb_token: tmdb-token}\n"+
 		"sources:\n"+
 		"  - {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: tv-key}\n"+
 		"  - {id: films, type: radarr, url: 'http://radarr:7878', api_key: films-key}\n"+
@@ -1287,14 +1287,14 @@ func TestConfiguredSecrets(t *testing.T) {
 		t.Fatalf("the settings did not load: %v", failure)
 	}
 	secrets := configuredSecrets(snap, registries(providers.New(), filepath.Join(t.TempDir(), "subflux.bolt")))
-	if got := slices.Sorted(slices.Values(secrets)); !slices.Equal(got, []string{"films-key", "oidc-secret", "subdl-key", "tv-key"}) {
-		t.Errorf("configuredSecrets = %q, want the client secret and every source's and provider's key", got)
+	if got := slices.Sorted(slices.Values(secrets)); !slices.Equal(got, []string{"films-key", "oidc-secret", "subdl-key", "tmdb-token", "tv-key"}) {
+		t.Errorf("configuredSecrets = %q, want the client secret, the TMDB token and every source's and provider's key", got)
 	}
 	writer := component{name: "media writer", outstanding: func() []string {
-		return []string{"/media/films-key/shows", "/media/subdl-key", "/media/oidc-secret"}
+		return []string{"/media/films-key/shows", "/media/subdl-key", "/media/oidc-secret", "/media/tmdb-token"}
 	}}
 	held := stillRunning([]component{writer}, []<-chan struct{}{make(chan struct{})}, func() []string { return secrets })
-	if len(held) != 1 || strings.Contains(held[0], "films-key") || strings.Contains(held[0], "subdl-key") || strings.Contains(held[0], "oidc-secret") {
+	if len(held) != 1 || strings.Contains(held[0], "films-key") || strings.Contains(held[0], "subdl-key") || strings.Contains(held[0], "oidc-secret") || strings.Contains(held[0], "tmdb-token") {
 		t.Errorf("held = %q, want the writer's roots with every configured secret redacted", held)
 	}
 }
