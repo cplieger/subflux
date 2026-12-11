@@ -23,8 +23,8 @@ var errNoVerdict = errtext.New("the scan tick reached no verdict")
 // conditions: the failure of the tick's verdict, else of the latest failed
 // whole pass or walk of the walk-only kinds none has completed since, else
 // of the retry set's latest root; a setting the last probed tick found
-// unserved; and the store's conflicts and preserved roots. A tick ending on a storage error or
-// a cancel keeps the last verdict's failure.
+// unserved; and the store's conflicts and preserved roots. A tick ending on
+// a storage error or a cancel keeps the last verdict's failure.
 func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 	if se, ok := errors.AsType[*mediasource.SourceError](tickErr); ok || tickErr == nil {
 		l.tickErr = nil
@@ -50,8 +50,8 @@ func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 
 // latestRetryErr is the failure of the retry set's most recently failed
 // root, the first in ref order among those failed at once, so the
-// condition's cause holds still between ticks; nil when no root failed but for a
-// preserved one, which the store's conditions name.
+// condition's cause holds still between ticks; nil when no root failed but
+// for a preserved one, which the store's conditions name.
 func (l *loop) latestRetryErr() *mediasource.SourceError {
 	var latest retryRoot
 	var latestRef mediasource.NativeRef

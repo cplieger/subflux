@@ -33,8 +33,7 @@ var causeNames = [...]string{
 	Expired:       "expired",
 }
 
-// String is the snake_case value name, the spelling api's error codes use;
-// an undefined value is cause(<n>).
+// String is the snake_case value name; an undefined value is cause(<n>).
 func (c Cause) String() string {
 	if c == 0 || int(c) >= len(causeNames) {
 		return fmt.Sprintf("cause(%d)", uint8(c))

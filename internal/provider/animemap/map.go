@@ -1,8 +1,7 @@
 // Package animemap is what the anime adapters share: animap's anime map,
 // read through mapread and refreshed on demand once per process, its failing
-// state,
-// the landing lookups over it, and the one reader of what an anime release's
-// file name claims.
+// state, the landing lookups over it, and the one reader of what an anime
+// release's file name claims.
 package animemap
 
 import (

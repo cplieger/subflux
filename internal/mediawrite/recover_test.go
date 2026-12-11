@@ -313,7 +313,7 @@ func TestRootUnmountedDuringDeliver(t *testing.T) {
 		t.Fatalf("%d intents while the root is unmounted, want 1", n)
 	}
 	if !l.alerts.rootDown(l.root) {
-		t.Error("no media_root alert for the unmounted root")
+		t.Error("no media_root condition for the unmounted root")
 	}
 	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
 
