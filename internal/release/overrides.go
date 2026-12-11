@@ -20,8 +20,8 @@ type override struct {
 }
 
 var (
-	overrideReleaseGroupSonarr = override{upstream: "e214f1607c89e59f5e6904a31e131265f2f9821160f7018f0810e8eaeb6d6698", port: &releaseGroupSonarr}
-	overrideReleaseGroupRadarr = override{upstream: "645041b6944198d9d211c48c7a464ac8ba05c7b8b25db885c1c02e7ea783bda3", port: &releaseGroupRadarr}
+	overrideReleaseGroupEpisode = override{upstream: "e214f1607c89e59f5e6904a31e131265f2f9821160f7018f0810e8eaeb6d6698", port: &releaseGroupEpisode}
+	overrideReleaseGroupMovie   = override{upstream: "645041b6944198d9d211c48c7a464ac8ba05c7b8b25db885c1c02e7ea783bda3", port: &releaseGroupMovie}
 )
 
 // groupPort is ReleaseGroupRegex by hand: -name(-part2)? taking the longest
@@ -39,13 +39,13 @@ type groupPort struct {
 var groupNames = []string{"", "releasegroup", "part2"}
 
 var (
-	releaseGroupSonarr = groupPort{
+	releaseGroupEpisode = groupPort{
 		name:    foldIn(unicode.RangeTable{R16: []unicode.Range16{{Lo: '0', Hi: '9', Stride: 1}, {Lo: 'A', Hi: 'Z', Stride: 1}, {Lo: 'a', Hi: 'z', Stride: 1}, {Lo: 0xC0, Hi: 0xD6, Stride: 1}, {Lo: 0xD8, Hi: 0xF6, Stride: 1}, {Lo: 0xF8, Hi: 0xFF, Stride: 1}}}),
 		ahead:   regexp.MustCompile(`(?i)^.+?(?:HDTV|SDTV|480p|576p|720p|1080p|2160p)`),
 		behind:  regexp.MustCompile(`(?i)(?:HDTV|SDTV|WEB-DL|Blu-Ray|480p|576p|720p|1080p|2160p|DTS-HD|DTS-X|DTS-MA|DTS-ES|-ES|-EN|-CAT|-GER|-FRA|-FRE|-ITA|\p{Nd}{1,2}-bit|[ ._]\p{Nd}{4}-\p{Nd}{2}|-\p{Nd}{2})$`),
 		bracket: regexp.MustCompile(`(?i)^[-._ ]\[(?P<releasegroup>[A-Za-zÀ-ÖØ-öø-ÿ0-9]+)\]$`),
 	}
-	releaseGroupRadarr = groupPort{
+	releaseGroupMovie = groupPort{
 		name:    foldIn(unicode.RangeTable{R16: []unicode.Range16{{Lo: '0', Hi: '9', Stride: 1}, {Lo: 'a', Hi: 'z', Stride: 1}}}),
 		ahead:   regexp.MustCompile(`(?i)^.+?(?:480p|576p|720p|1080p|2160p)`),
 		behind:  regexp.MustCompile(`(?i)(?:WEB-(?:DL|Rip)|Blu-Ray|480p|576p|720p|1080p|2160p|DTS-HD|DTS-X|DTS-MA|DTS-ES|-ES|-EN|-CAT|-ENG|-JAP|-GER|-FRA|-FRE|-ITA|-HDRip|\p{Nd}{1,2}-bit|[ ._]\p{Nd}{4}-\p{Nd}{2}|-\p{Nd}{2}|tmdb(?:id)?-\p{Nd}+|tt\p{Nd}{7,8})$`),

@@ -174,7 +174,7 @@ func observe(t *testing.T, s *statedb.Store, video string) statedb.InstanceID {
 	}
 	root := mediasource.Root{Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 121361}, Scheme: media.TVDB}
 	item := mediasource.Item{
-		Native: "e1", Title: "Episode", VideoPath: video, SceneName: filepath.Base(video),
+		Native: "e1", Title: "Episode", VideoPath: video, ReleaseName: filepath.Base(video),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
 	if err := s.ObserveItems(ctx, "sonarr", pass, root, []mediasource.Item{item}); err != nil {

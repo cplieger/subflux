@@ -37,7 +37,7 @@ var fireflyEps = []fireflyEp{{"The Train Job", 1, 2}, {"Bushwhacked", 2, 3}, {"S
 func fireflyItem(e fireflyEp, name string) mediasource.Item {
 	return mediasource.Item{
 		Native: mediasource.NativeID("f" + two(e.aired)), Title: e.title,
-		VideoPath: filepath.Join("Firefly", name+".mkv"), SceneName: name,
+		VideoPath: filepath.Join("Firefly", name+".mkv"), ReleaseName: name,
 		Numbering:       media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e.aired},
 		SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e.disc},
 	}

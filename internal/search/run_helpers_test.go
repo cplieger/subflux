@@ -284,7 +284,7 @@ func episode(n int) mediasource.Item {
 	at := media.Numbering{Scheme: media.TVDB, Season: 1, Episode: n}
 	return mediasource.Item{
 		Native: mediasource.NativeID("e" + two(n)), Title: "Episode " + two(n),
-		VideoPath: filepath.Join("Show", name+".mkv"), SceneName: name,
+		VideoPath: filepath.Join("Show", name+".mkv"), ReleaseName: name,
 		Numbering: at, SeriesNumbering: at,
 	}
 }
@@ -292,7 +292,7 @@ func episode(n int) mediasource.Item {
 // movie is film's one item at its video in the rig.
 func movie() mediasource.Item {
 	name := "Dune.2021.1080p.WEB-DL.x264-GRP"
-	return mediasource.Item{Native: "m1", Title: "Dune", VideoPath: filepath.Join("Dune (2021)", name+".mkv"), SceneName: name}
+	return mediasource.Item{Native: "m1", Title: "Dune", VideoPath: filepath.Join("Dune (2021)", name+".mkv"), ReleaseName: name}
 }
 
 // movieCand is a candidate for film in tag, its release the movie's video

@@ -32,7 +32,7 @@ const maxPosterHops = 5
 var (
 	errPosterTooLarge = errtext.Errorf("poster exceeds %d bytes", maxPosterBytes)
 	errPosterHops     = errtext.Errorf("poster redirects more than %d times", maxPosterHops)
-	errPosterKeyEcho  = errtext.New("poster redirect refused: its address carries the API key")
+	errPosterKeyEcho  = errtext.New("poster redirect refused: its address carries the credential")
 )
 
 // Poster fetches a cover across two trust zones. The credentialed leg

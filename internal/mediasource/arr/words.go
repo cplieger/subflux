@@ -71,7 +71,7 @@ func withCause(lead string, cause error) errtext.Said {
 func checkWords(r arrapi.CheckReason) string {
 	switch r {
 	case arrapi.CheckKey:
-		return "the API key is refused"
+		return "the credentials are refused"
 	case arrapi.CheckBasePath:
 		return "nothing answers at the URL's path"
 	case arrapi.CheckURL:
@@ -81,7 +81,7 @@ func checkWords(r arrapi.CheckReason) string {
 	case arrapi.CheckUnsupported:
 		return "the application cannot be read"
 	case arrapi.CheckNotArrAPI:
-		return "the URL does not answer as the Sonarr or Radarr API"
+		return "the URL does not answer as the application's API"
 	case arrapi.CheckServer:
 		return "the server failed"
 	}
@@ -100,8 +100,8 @@ func grabWords(r arrapi.GrabReason) string {
 	return "refused"
 }
 
-// unsupportedWords names the app the client expected only when Want is
-// one of arrapi's own two names; App and Version are the server's text.
+// unsupportedWords names no application: App, Version and Want are the
+// server's or arrapi's text.
 func unsupportedWords(e *arrapi.UnsupportedAPIError) string {
 	switch e.Reason {
 	case arrapi.ReasonV5Unreachable:
@@ -111,9 +111,6 @@ func unsupportedWords(e *arrapi.UnsupportedAPIError) string {
 	case arrapi.ReasonUnknownGeneration:
 		return "the server announces an API generation that cannot be read"
 	case arrapi.ReasonWrongApp:
-		if e.Want == "Sonarr" || e.Want == "Radarr" {
-			return "the URL answers as another application, not " + e.Want
-		}
 		return "the URL answers as another application"
 	case arrapi.ReasonNotAPI:
 		return "the URL answers with a web page or other content: check its base path"

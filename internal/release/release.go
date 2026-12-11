@@ -1,10 +1,10 @@
 package release
 
 // Source is the label the imported source patterns give a name; the last
-// match counts, as in the arrs.
+// match counts, as upstream's parsers count it.
 type Source uint8
 
-// The sources the arrs' patterns name; SourceUnknown is a name none matched.
+// The sources upstream's patterns name; SourceUnknown is a name none matched.
 const (
 	SourceUnknown Source = iota
 	BluRay
@@ -60,9 +60,9 @@ func (s Source) Family() Family {
 	return FamilyUnknown
 }
 
-// Cut is a set of cut tokens read from Radarr's EditionRegex captures; zero
-// is unlabelled. Presentation words (IMAX, Open Matte, Remastered,
-// Collector's, Signature and the like) never set a bit.
+// Cut is a set of cut tokens read from the movie grammar's EditionRegex
+// captures; zero is unlabelled. Presentation words (IMAX, Open Matte,
+// Remastered, Collector's, Signature and the like) never set a bit.
 type Cut uint16
 
 // The cut tokens.
@@ -95,7 +95,7 @@ type Parsed struct {
 // Source is the last source label the name carries.
 func (p Parsed) Source() Source { return p.source }
 
-// Group is the release group after the arrs' clean, exception and
+// Group is the release group after upstream's clean, exception and
 // invalid-group steps; "" when none.
 func (p Parsed) Group() string { return p.group }
 

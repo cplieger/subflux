@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/scan"
@@ -16,12 +17,13 @@ import (
 // scanSeries is what one gather reads from a Scanner's families.
 type scanSeries struct {
 	lastComplete map[media.SourceID]float64
+	reachable    map[media.SourceID]float64
 	interval     float64
 	families     int
 }
 
 // gatherer registers s's collectors in a registry prefixed as obs's is and
-// answers a reader of its two families.
+// answers a reader of its three families.
 func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 	t.Helper()
 	reg := measure.NewRegistry("subflux")
@@ -32,7 +34,7 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := scanSeries{lastComplete: map[media.SourceID]float64{}}
+		out := scanSeries{lastComplete: map[media.SourceID]float64{}, reachable: map[media.SourceID]float64{}}
 		for _, f := range fams {
 			switch f.Name {
 			case "subflux_scan_last_complete_timestamp_seconds":
@@ -43,10 +45,15 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 			case "subflux_scan_whole_interval_seconds":
 				out.families++
 				out.interval = f.Samples[0].Value
+			case "subflux_source_reachable":
+				out.families++
+				for _, s := range f.Samples {
+					out.reachable[media.SourceID(s.Labels[0].Value)] = s.Value
+				}
 			}
 		}
-		if out.families != 2 {
-			t.Fatalf("gathered %d of the two scan families", out.families)
+		if out.families != 3 {
+			t.Fatalf("gathered %d of the three scan families", out.families)
 		}
 		return out
 	}
@@ -178,4 +185,66 @@ func TestWholeIntervalFollowsSetSchedule(t *testing.T) {
 	if got := read().interval; got != twice.Whole.Seconds() {
 		t.Errorf("a refused schedule moved the interval to %v, want %v kept", got, twice.Whole.Seconds())
 	}
+}
+
+func TestSourceReachableFollowsTickOutcomes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.put(1, 1)
+		b := newAdapter(r.lib, movieCaps)
+		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad, other: b}))
+		read := gatherer(t, r.scanner)
+		failProbe := func(c mediasource.Cause) {
+			r.ad.setProbe(func(context.Context) error {
+				return &mediasource.SourceError{Cause: c, Err: errtext.New(c.String())}
+			})
+		}
+		want := func(step string, v float64) {
+			t.Helper()
+			if got, ok := read().reachable[src]; !ok || got != v {
+				t.Errorf("%s: the series reads %v (present %v), want %v", step, got, ok, v)
+			}
+		}
+		failProbe(mediasource.Unauthorized)
+		if got := read().reachable; len(got) != 0 {
+			t.Errorf("before Run the series are %v, want none", got)
+		}
+		r.start(t)
+		advance(10 * time.Second)
+		want("after a refused first probe", 0)
+
+		r.ad.setProbe(nil)
+		advance(daily.Change)
+		advance(30 * time.Second)
+		want("after a good probe", 1)
+
+		failProbe(mediasource.NotFound)
+		advance(daily.Change)
+		want("after a probe answered by a 404", 0)
+		failProbe(mediasource.Protocol)
+		advance(daily.Change)
+		want("after a probe answered by something not its API", 0)
+		r.ad.setProbe(nil)
+		advance(daily.Change)
+		want("after the probe answered again", 1)
+
+		r.ad.Fail("Items", unreachable("down"))
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		want("after a whole pass the source stopped answering", 0)
+		r.ad.Fail("Items", nil)
+		advance(4 * time.Minute)
+		want("after the whole pass completed", 1)
+
+		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{other: b}), nil, nil, nil)
+		got := read().reachable
+		if _, ok := got[src]; ok {
+			t.Errorf("the removed source still has a series: %v", got)
+		}
+		if got[other] != 1 {
+			t.Errorf("the kept source's series reads %v, want 1", got[other])
+		}
+	})
 }

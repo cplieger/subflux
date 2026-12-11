@@ -19,7 +19,7 @@ func TestAC7(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		r := series("1", 100)
 		second := episode("2", 1, 2, "/tv/S/S01E01-E02.mkv")
-		second.SceneName = "Second.Scene.Name"
+		second.ReleaseName = "Second.Scene.Name"
 		file := report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/S01E01-E02.mkv"), second}}
 		passOver(t, s, "sonarr", file)
 		k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)

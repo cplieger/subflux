@@ -30,12 +30,12 @@ const (
 
 // errHung is the fetch failure of a Join whose budget passed, and of every
 // Join hungFor after it, which asks SkyHook nothing.
-var errHung = errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer within %d seconds; it is asked again %d minutes later",
+var errHung = errtext.Errorf("TVDB's episode list did not answer within %d seconds; it is asked again %d minutes later",
 	joinBudget/time.Second, hungFor/time.Minute)
 
 // outOfTimeReason is the reason of a Join whose ctx's deadline passed in the
 // root's read: answering own places then would drop the stored readings.
-var outOfTimeReason = errtext.Say("SkyHook (skyhook.sonarr.tv) was not asked, since the scan ran out of time reading the root; it is asked again at the next pass")
+var outOfTimeReason = errtext.Say("TVDB's episode list was not asked, since the scan ran out of time reading the root; it is asked again at the next pass")
 
 // rootState is what the service remembers of one source's root between
 // Joins; a restart loses it, which costs such a root one more fetch.
@@ -215,7 +215,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 		if !l.q.Order.KeyOrder {
 			s.prune(id, kept)
 			if unknown {
-				return nil, nil, s.unknown(l, errtext.Say("SkyHook (skyhook.sonarr.tv) does not list the series' order"))
+				return nil, nil, s.unknown(l, errtext.Say("TVDB's episode list does not list the series' order"))
 			}
 			return nil, nil, s.unavailable(l, cands, fetchErr)
 		}
@@ -274,9 +274,10 @@ func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fe
 		newest = &cands[n-1]
 	}
 	n := l.disagreeing(newest)
-	reason := errtext.Say("%d episodes are listed otherwise than SkyHook (skyhook.sonarr.tv) lists them; a refresh of the series in Sonarr brings them into step", n)
+	app := errtext.Own(l.q.Display)
+	reason := errtext.Say("%d episodes are listed otherwise than TVDB's episode list lists them; refresh the series in %s to bring them into step", n, app)
 	if n == 1 {
-		reason = errtext.Say("1 episode is listed otherwise than SkyHook (skyhook.sonarr.tv) lists it; a refresh of the series in Sonarr brings it into step")
+		reason = errtext.Say("1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in %s to bring it into step", app)
 	}
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {

@@ -28,7 +28,7 @@ import (
 const day = 24 * time.Hour
 
 // stem is episode n's video name less its extension.
-func stem(n int) string { return episode(n).SceneName }
+func stem(n int) string { return episode(n).ReleaseName }
 
 // The candidates' fits against episode 1's video, by their release names.
 var (
@@ -309,7 +309,7 @@ func TestVideoStringPathParsesBaseName(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
 		item := episode(1)
-		item.SceneName = ""
+		item.ReleaseName = ""
 		got := r.pick(r.seed(show, nil, item)[0], statedb.Scan)
 		if len(got) != 1 || len(got[0].Ranked) != 1 || got[0].Ranked[0].Fit != rank.SameRelease {
 			t.Errorf("picks = %+v, want the candidate named as the video's base name to fit same_release", got)
@@ -324,14 +324,14 @@ func TestQueryCarriesVideoString(t *testing.T) {
 		name, scene string
 		want        string
 	}{
-		{"scene name", "Show.S01E01.720p.HDTV.x264-OTHER", "Show.S01E01.720p.HDTV.x264-OTHER"},
+		{"release name", "Show.S01E01.720p.HDTV.x264-OTHER", "Show.S01E01.720p.HDTV.x264-OTHER"},
 		{"path", "", stem(1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en")
 				item := episode(1)
-				item.SceneName = c.scene
+				item.ReleaseName = c.scene
 				r.pick(r.seed(show, nil, item)[0], statedb.Scan)
 				if got := p.lastQuery().Video; got != c.want {
 					t.Errorf("Video %q, want %q", got, c.want)
@@ -420,7 +420,7 @@ var tmdbShow = mediasource.Root{
 func tmdbEpisode() mediasource.Item {
 	name := "Office.S04E03.1080p.WEB-DL.x264-GRP"
 	return mediasource.Item{
-		Native: "t0403", Title: "Launch Party", VideoPath: filepath.Join("Office", name+".mkv"), SceneName: name,
+		Native: "t0403", Title: "Launch Party", VideoPath: filepath.Join("Office", name+".mkv"), ReleaseName: name,
 		Numbering:       media.Numbering{Scheme: media.TMDB, Season: 4, Episode: 3},
 		SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 4, Episode: 3},
 	}

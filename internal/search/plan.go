@@ -556,7 +556,7 @@ func (h *heldEvidence) settled(p pair) bool {
 func (r *run) planQuery(probe statedb.VideoProbe) {
 	first := r.items[0].item
 	kind := r.root.Native.Kind
-	name := r.inst.SceneName
+	name := r.inst.ReleaseName
 	if name == "" {
 		name = filepath.Base(r.inst.VideoPath)
 	}
@@ -565,7 +565,7 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 	if kind == media.Movie && first.External != (media.ExternalIDs{}) {
 		ext = first.External
 	}
-	video := r.inst.SceneName
+	video := r.inst.ReleaseName
 	if video == "" && r.inst.VideoPath != "" {
 		base := filepath.Base(r.inst.VideoPath)
 		video = strings.TrimSuffix(base, filepath.Ext(base))

@@ -175,1043 +175,1043 @@
       "IgnorePatternWhitespace"
     ]
   },
-  "streaming/4od sonarr 0": {
+  "streaming/4od episode 0": {
     "pattern": "\\b(4OD)\\b",
     "spec": "4OD",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/abema sonarr 0": {
+  "streaming/abema episode 0": {
     "pattern": "\\b(ABEMA[ ._-]?(TV)?)\\b",
     "spec": "ABEMA",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/all4 sonarr 0": {
+  "streaming/all4 episode 0": {
     "pattern": "\\b(ALL4)\\b",
     "spec": "ALL4",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/amzn radarr 0": {
+  "streaming/amzn episode 0": {
     "pattern": "\\b(amzn|amazon(hd)?)\\b",
     "spec": "Amazon",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/amzn sonarr 0": {
+  "streaming/amzn movie 0": {
     "pattern": "\\b(amzn|amazon(hd)?)\\b",
     "spec": "Amazon",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/atv radarr 0": {
+  "streaming/atv episode 0": {
     "pattern": "\\b(ATV)\\b",
     "spec": "Apple TV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/atv sonarr 0": {
+  "streaming/atv movie 0": {
     "pattern": "\\b(ATV)\\b",
     "spec": "Apple TV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/atvp radarr 0": {
+  "streaming/atvp episode 0": {
     "pattern": "\\b(atvp|aptv|Apple TV\\+)\\b",
     "spec": "Apple TV+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/atvp sonarr 0": {
+  "streaming/atvp movie 0": {
     "pattern": "\\b(atvp|aptv|Apple TV\\+)\\b",
     "spec": "Apple TV+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/aubc radarr 0": {
+  "streaming/aubc episode 0": {
     "pattern": "\\b(AUBC)\\b",
     "spec": "AUBC",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/aubc sonarr 0": {
+  "streaming/aubc movie 0": {
     "pattern": "\\b(AUBC)\\b",
     "spec": "AUBC",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/bcore radarr 0": {
+  "streaming/bcore movie 0": {
     "pattern": "\\b(BCORE)\\b|\\b(\\d{3,4}(p|i))\\b.*\\b(CORE)\\b",
     "spec": "Bravia Core",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/bglobal sonarr 3": {
+  "streaming/bglobal episode 3": {
     "pattern": "\\b(B[ .-]?Global)\\b",
     "spec": "B-Global",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/bilibili sonarr 3": {
+  "streaming/bilibili episode 3": {
     "pattern": "\\b(Bili(bili)?)\\b",
     "spec": "Bilibili",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cbc radarr 0": {
+  "streaming/cbc episode 0": {
     "pattern": "\\b(CBC)\\b",
     "spec": "CBC",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cbc sonarr 0": {
+  "streaming/cbc movie 0": {
     "pattern": "\\b(CBC)\\b",
     "spec": "CBC",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cc sonarr 0": {
+  "streaming/cc episode 0": {
     "pattern": "\\b(CC)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Comedy Central",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cc sonarr 1": {
+  "streaming/cc episode 1": {
     "pattern": "\\[(CC)\\b|\\b(CC)\\]",
     "spec": "CC Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cnlp radarr 0": {
+  "streaming/cnlp episode 0": {
     "pattern": "\\b(CNLP)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "CNLP",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cnlp sonarr 0": {
+  "streaming/cnlp movie 0": {
     "pattern": "\\b(CNLP)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "CNLP",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cpng radarr 0": {
+  "streaming/cpng episode 0": {
     "pattern": "\\b(CPNG)\\b",
     "spec": "CPNG",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cpng sonarr 0": {
+  "streaming/cpng movie 0": {
     "pattern": "\\b(CPNG)\\b",
     "spec": "CPNG",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/cr sonarr 3": {
+  "streaming/cr episode 3": {
     "pattern": "\\b(C(runchy)?[ .-]?R(oll)?)\\b",
     "spec": "Crunchyroll",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crav radarr 0": {
+  "streaming/crav episode 0": {
     "pattern": "\\b(crav(e)?)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Crave",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crav radarr 1": {
+  "streaming/crav episode 1": {
     "pattern": "\\[(CRAV)\\b|\\b(CRAV)\\]",
     "spec": "Crave Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crav sonarr 0": {
+  "streaming/crav movie 0": {
     "pattern": "\\b(crav(e)?)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Crave",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crav sonarr 1": {
+  "streaming/crav movie 1": {
     "pattern": "\\[(CRAV)\\b|\\b(CRAV)\\]",
     "spec": "Crave Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crit radarr 0": {
+  "streaming/crit movie 0": {
     "pattern": "\\b(CRiT)\\b",
     "spec": "CRiT",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/crit radarr 3": {
+  "streaming/crit movie 3": {
     "pattern": "^(Criterion)$",
     "spec": "Not Criterion RlsGrp",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dcu sonarr 0": {
+  "streaming/dcu episode 0": {
     "pattern": "\\b(dcu|DC Universe)\\b",
     "spec": "DC Universe",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dmm-tv sonarr 0": {
+  "streaming/dmm-tv episode 0": {
     "pattern": "\\b(DMM-TV)\\b",
     "spec": "DMM-TV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dscp sonarr 0": {
+  "streaming/dscp episode 0": {
     "pattern": "\\b((dscp|dcp|disc)\\b|dscv\\+?)[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Discovery+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dscp sonarr 1": {
+  "streaming/dscp episode 1": {
     "pattern": "\\[(DSCP)\\b|\\b(DSCP)\\]",
     "spec": "DSCP Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dsnp radarr 0": {
+  "streaming/dsnp episode 0": {
     "pattern": "\\b(dsnp|dsny|disney|Disney\\+)\\b",
     "spec": "Disney+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/dsnp sonarr 0": {
+  "streaming/dsnp movie 0": {
     "pattern": "\\b(dsnp|dsny|disney|Disney\\+)\\b",
     "spec": "Disney+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/fah radarr 0": {
+  "streaming/fah episode 0": {
     "pattern": "\\b(FAH|FAND|FDNG)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "Fandango",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/fah sonarr 0": {
+  "streaming/fah movie 0": {
     "pattern": "\\b(FAH|FAND|FDNG)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "Fandango",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/fod radarr 0": {
+  "streaming/fod episode 0": {
     "pattern": "\\b(fod)\\b",
     "spec": "FOD",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/fod sonarr 0": {
+  "streaming/fod movie 0": {
     "pattern": "\\b(fod)\\b",
     "spec": "FOD",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-adn sonarr 3": {
+  "streaming/french-adn episode 3": {
     "pattern": "\\b(ADN)\\b",
     "spec": "ADN",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-auvio sonarr 2": {
+  "streaming/french-auvio episode 2": {
     "pattern": "\\b(AUVIO)\\b",
     "spec": "AUViO",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-auvio sonarr 3": {
+  "streaming/french-auvio episode 3": {
     "pattern": "\\b(RTBF)\\b",
     "spec": "Radio Télévision Belge Francophone",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-mycanal sonarr 2": {
+  "streaming/french-mycanal episode 2": {
     "pattern": "\\b(C(?:anal)?[ .-]?(Plus|\\+))[ .]",
     "spec": "CANAL+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-mycanal sonarr 3": {
+  "streaming/french-mycanal episode 3": {
     "pattern": "\\b(MyCANAL)\\b",
     "spec": "MyCANAL",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-mycanal sonarr 4": {
+  "streaming/french-mycanal episode 4": {
     "pattern": "\\b(MyCanal)\\b",
     "spec": "Not MyCanal RlsGrp",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-salto sonarr 2": {
+  "streaming/french-salto episode 2": {
     "pattern": "\\b(SALTO)\\b",
     "spec": "SALTO",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/french-wkn sonarr 3": {
+  "streaming/french-wkn episode 3": {
     "pattern": "\\b(WKN|Waka(nim)?)\\b",
     "spec": "WKN",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/friday radarr 0": {
+  "streaming/friday episode 0": {
     "pattern": "\\b(friDay)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "friDay",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/friday sonarr 0": {
+  "streaming/friday movie 0": {
     "pattern": "\\b(friDay)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "friDay",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/funi radarr 0": {
+  "streaming/funi episode 3": {
     "pattern": "\\b(FUNi(mation)?)\\b",
     "spec": "Funimation",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/funi sonarr 3": {
+  "streaming/funi movie 0": {
     "pattern": "\\b(FUNi(mation)?)\\b",
     "spec": "Funimation",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hami radarr 0": {
+  "streaming/hami episode 0": {
     "pattern": "\\b(hami|HamiVideo)\\b",
     "spec": "Hami",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hami sonarr 0": {
+  "streaming/hami movie 0": {
     "pattern": "\\b(hami|HamiVideo)\\b",
     "spec": "Hami",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hbo radarr 0": {
+  "streaming/hbo episode 0": {
     "pattern": "\\b(hbo)(?![ ._-]max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "HBO",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hbo radarr 1": {
+  "streaming/hbo episode 1": {
     "pattern": "\\[(HBO)\\b|\\b(HBO)\\]",
     "spec": "HBO Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hbo sonarr 0": {
+  "streaming/hbo movie 0": {
     "pattern": "\\b(hbo)(?![ ._-]max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "HBO",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hbo sonarr 1": {
+  "streaming/hbo movie 1": {
     "pattern": "\\[(HBO)\\b|\\b(HBO)\\]",
     "spec": "HBO Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hidive sonarr 3": {
+  "streaming/hidive episode 3": {
     "pattern": "\\b(HIDI(VE)?)\\b",
     "spec": "HIDIVE",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hmax radarr 0": {
+  "streaming/hmax episode 0": {
     "pattern": "\\b(hmax|hbom|hbo[ ._-]?max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "HBO Max",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hmax radarr 1": {
+  "streaming/hmax episode 1": {
     "pattern": "\\[(HMAX)\\b|\\b(HMAX)\\]",
     "spec": "HMAX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hmax sonarr 0": {
+  "streaming/hmax movie 0": {
     "pattern": "\\b(hmax|hbom|hbo[ ._-]?max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "HBO Max",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hmax sonarr 1": {
+  "streaming/hmax movie 1": {
     "pattern": "\\[(HMAX)\\b|\\b(HMAX)\\]",
     "spec": "HMAX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/htsr radarr 0": {
+  "streaming/htsr episode 0": {
     "pattern": "\\b(HTSR|DSNPHS|HS)\\b",
     "spec": "Hotstar",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/htsr sonarr 0": {
+  "streaming/htsr movie 0": {
     "pattern": "\\b(HTSR|DSNPHS|HS)\\b",
     "spec": "Hotstar",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hulu radarr 0": {
+  "streaming/hulu episode 0": {
     "pattern": "\\b(hulu)\\b",
     "spec": "Hulu",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/hulu sonarr 0": {
+  "streaming/hulu movie 0": {
     "pattern": "\\b(hulu)\\b",
     "spec": "Hulu",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/ip radarr 0": {
+  "streaming/ip episode 0": {
     "pattern": "\\b(ip|iplayer)\\b",
     "spec": "BBC iPlayer",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/ip sonarr 0": {
+  "streaming/ip movie 0": {
     "pattern": "\\b(ip|iplayer)\\b",
     "spec": "BBC iPlayer",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/iqiy radarr 0": {
+  "streaming/iqiy episode 0": {
     "pattern": "\\b(IQIY|IQ|iQIYI)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "iQIY",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/iqiy sonarr 0": {
+  "streaming/iqiy movie 0": {
     "pattern": "\\b(IQIY|IQ|iQIYI)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "iQIY",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/it radarr 0": {
+  "streaming/it episode 0": {
     "pattern": "\\b(it|itunes)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "iTunes",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/it radarr 1": {
+  "streaming/it episode 1": {
     "pattern": "\\[(iT)(?![+])\\b|\\b(?<![+])(iT)\\]",
     "spec": "iT Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/it sonarr 0": {
+  "streaming/it movie 0": {
     "pattern": "\\b(it|itunes)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "iTunes",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/it sonarr 1": {
+  "streaming/it movie 1": {
     "pattern": "\\[(iT)(?![+])\\b|\\b(?<![+])(iT)\\]",
     "spec": "iT Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/itvx radarr 0": {
+  "streaming/itvx episode 0": {
     "pattern": "\\b(ITVX?)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "ITVX",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/itvx radarr 1": {
+  "streaming/itvx episode 1": {
     "pattern": "\\[(ITVX)\\b|\\b(ITVX)\\]",
     "spec": "ITVX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/itvx sonarr 0": {
+  "streaming/itvx movie 0": {
     "pattern": "\\b(ITVX?)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "ITVX",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/itvx sonarr 1": {
+  "streaming/itvx movie 1": {
     "pattern": "\\[(ITVX)\\b|\\b(ITVX)\\]",
     "spec": "ITVX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/kcw radarr 0": {
+  "streaming/kcw episode 0": {
     "pattern": "\\b(KCW|KOCOWA)\\b",
     "spec": "KCW",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/kcw sonarr 0": {
+  "streaming/kcw movie 0": {
     "pattern": "\\b(KCW|KOCOWA)\\b",
     "spec": "KCW",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/kktv radarr 0": {
+  "streaming/kktv episode 0": {
     "pattern": "\\b(KKTV)\\b",
     "spec": "KKTV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/kktv sonarr 0": {
+  "streaming/kktv movie 0": {
     "pattern": "\\b(KKTV)\\b",
     "spec": "KKTV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/linetv radarr 0": {
+  "streaming/linetv episode 0": {
     "pattern": "\\b(LINETV)\\b",
     "spec": "LINETV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/linetv sonarr 0": {
+  "streaming/linetv movie 0": {
     "pattern": "\\b(LINETV)\\b",
     "spec": "LINETV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/ma radarr 0": {
+  "streaming/ma movie 0": {
     "pattern": "(?<!dts[ .-]?hd[ .-]?)\\b(ma|ykw)\\b(?=.*\\bweb[ ._-]?(dl|rip)\\b)",
     "spec": "Movies Anywhere",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/max radarr 0": {
+  "streaming/max episode 0": {
     "pattern": "\\b((?<!hbo[ ._-])max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "Max",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/max radarr 1": {
+  "streaming/max episode 1": {
     "pattern": "\\[(MAX)\\b|\\b(MAX)\\]",
     "spec": "MAX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/max sonarr 0": {
+  "streaming/max movie 0": {
     "pattern": "\\b((?<!hbo[ ._-])max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "Max",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/max sonarr 1": {
+  "streaming/max movie 1": {
     "pattern": "\\[(MAX)\\b|\\b(MAX)\\]",
     "spec": "MAX Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/my5 radarr 0": {
+  "streaming/my5 episode 0": {
     "pattern": "\\b(MY5)\\b",
     "spec": "My5",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/my5 sonarr 0": {
+  "streaming/my5 movie 0": {
     "pattern": "\\b(MY5)\\b",
     "spec": "My5",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/mytvsuper radarr 0": {
+  "streaming/mytvsuper episode 0": {
     "pattern": "\\b(MyTVSuper)\\b",
     "spec": "MyTVSuper",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/mytvsuper sonarr 0": {
+  "streaming/mytvsuper movie 0": {
     "pattern": "\\b(MyTVSuper)\\b",
     "spec": "MyTVSuper",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/nf radarr 0": {
+  "streaming/nf episode 0": {
     "pattern": "\\b(nf|netflix(u?hd)?)\\b",
     "spec": "Netflix",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/nf sonarr 0": {
+  "streaming/nf movie 0": {
     "pattern": "\\b(nf|netflix(u?hd)?)\\b",
     "spec": "Netflix",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/nlz sonarr 0": {
+  "streaming/nlz episode 0": {
     "pattern": "\\b(nlz|NLZiet)\\b",
     "spec": "NLZiet",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/now radarr 0": {
+  "streaming/now episode 0": {
     "pattern": "\\b(now)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "NOW",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/now radarr 1": {
+  "streaming/now episode 1": {
     "pattern": "\\[(NOW)\\b|\\b(NOW)\\]",
     "spec": "NOW Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/now sonarr 0": {
+  "streaming/now movie 0": {
     "pattern": "\\b(now)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "NOW",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/now sonarr 1": {
+  "streaming/now movie 1": {
     "pattern": "\\[(NOW)\\b|\\b(NOW)\\]",
     "spec": "NOW Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/ovid radarr 0": {
+  "streaming/ovid episode 0": {
     "pattern": "\\b(ovid)\\b",
     "spec": "OViD",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/ovid sonarr 0": {
+  "streaming/ovid movie 0": {
     "pattern": "\\b(ovid)\\b",
     "spec": "OViD",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/pathe radarr 0": {
+  "streaming/pathe movie 0": {
     "pattern": "\\b(Pathe)\\b",
     "spec": "Pathé",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/pcok radarr 0": {
-    "pattern": "\\b(pcok|peacock)\\b",
-    "spec": "Peacock TV",
-    "options": [
-      "IgnoreCase"
-    ]
-  },
-  "streaming/pcok sonarr 0": {
+  "streaming/pcok episode 0": {
     "pattern": "\\b(pcok|Peacock TV)\\b",
     "spec": "Peacock TV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/play radarr 0": {
+  "streaming/pcok movie 0": {
+    "pattern": "\\b(pcok|peacock)\\b",
+    "spec": "Peacock TV",
+    "options": [
+      "IgnoreCase"
+    ]
+  },
+  "streaming/play episode 0": {
     "pattern": "\\b(Play)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "PLAY",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/play radarr 1": {
+  "streaming/play episode 1": {
     "pattern": "\\[(Play)\\b|\\b(Play)\\]",
     "spec": "PLAY Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/play sonarr 0": {
+  "streaming/play movie 0": {
     "pattern": "\\b(Play)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)",
     "spec": "PLAY",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/play sonarr 1": {
+  "streaming/play movie 1": {
     "pattern": "\\[(Play)\\b|\\b(Play)\\]",
     "spec": "PLAY Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/pmtp radarr 0": {
-    "pattern": "\\b(pmtp|Paramount Plus)\\b",
-    "spec": "Paramount+",
-    "options": [
-      "IgnoreCase"
-    ]
-  },
-  "streaming/pmtp sonarr 0": {
+  "streaming/pmtp episode 0": {
     "pattern": "\\b(pmtp|Paramount\\+)\\b",
     "spec": "Paramount+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/qibi sonarr 0": {
+  "streaming/pmtp movie 0": {
+    "pattern": "\\b(pmtp|Paramount Plus)\\b",
+    "spec": "Paramount+",
+    "options": [
+      "IgnoreCase"
+    ]
+  },
+  "streaming/qibi episode 0": {
     "pattern": "\\b(qibi|quibi)\\b",
     "spec": "Quibi",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/red sonarr 0": {
+  "streaming/red episode 0": {
     "pattern": "\\b(red|youtube red)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "YouTube Red",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/red sonarr 1": {
+  "streaming/red episode 1": {
     "pattern": "\\[(RED)\\b|\\b(RED)\\]",
     "spec": "RED Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/roku radarr 0": {
+  "streaming/roku episode 0": {
     "pattern": "\\b(ROKU)\\b",
     "spec": "ROKU",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/roku sonarr 0": {
+  "streaming/roku movie 0": {
     "pattern": "\\b(ROKU)\\b",
     "spec": "ROKU",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/sho sonarr 0": {
+  "streaming/sho episode 0": {
     "pattern": "\\b(sho|showtime)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "SHOWTIME",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/sho sonarr 1": {
+  "streaming/sho episode 1": {
     "pattern": "\\[(SHO)\\b|\\b(SHO)\\]",
     "spec": "SHO Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/stan radarr 0": {
+  "streaming/stan episode 0": {
     "pattern": "\\b(stan)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Stan",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/stan radarr 1": {
+  "streaming/stan episode 1": {
     "pattern": "\\[(STAN)\\b|\\b(STAN)\\]",
     "spec": "Stan Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/stan sonarr 0": {
+  "streaming/stan movie 0": {
     "pattern": "\\b(stan)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "Stan",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/stan sonarr 1": {
+  "streaming/stan movie 1": {
     "pattern": "\\[(STAN)\\b|\\b(STAN)\\]",
     "spec": "Stan Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/strp radarr 0": {
+  "streaming/strp episode 0": {
     "pattern": "\\b(STRP)\\b",
     "spec": "Star+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/strp sonarr 0": {
+  "streaming/strp movie 0": {
     "pattern": "\\b(STRP)\\b",
     "spec": "Star+",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/syfy sonarr 2": {
+  "streaming/syfy episode 2": {
     "pattern": "\\b(SYFY)\\b",
     "spec": "SYFY",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tver radarr 0": {
+  "streaming/tver episode 0": {
     "pattern": "\\b(tver)\\b",
     "spec": "TVer",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tver sonarr 0": {
+  "streaming/tver movie 0": {
     "pattern": "\\b(tver)\\b",
     "spec": "TVer",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tving radarr 0": {
+  "streaming/tving episode 0": {
     "pattern": "\\b(tving)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "TVING",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tving radarr 1": {
+  "streaming/tving episode 1": {
     "pattern": "\\[(TVING)\\b|\\b(TVING)\\]",
     "spec": "TVING Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tving sonarr 0": {
+  "streaming/tving movie 0": {
     "pattern": "\\b(tving)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "TVING",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/tving sonarr 1": {
+  "streaming/tving movie 1": {
     "pattern": "\\[(TVING)\\b|\\b(TVING)\\]",
     "spec": "TVING Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/u-next radarr 0": {
+  "streaming/u-next episode 0": {
     "pattern": "\\b(u-next)\\b",
     "spec": "U-NEXT",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/u-next sonarr 0": {
+  "streaming/u-next movie 0": {
     "pattern": "\\b(u-next)\\b",
     "spec": "U-NEXT",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/vdl radarr 0": {
+  "streaming/vdl episode 0": {
     "pattern": "\\b(vdl|Videoland)\\b",
     "spec": "Videoland",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/vdl sonarr 0": {
+  "streaming/vdl movie 0": {
     "pattern": "\\b(vdl|Videoland)\\b",
     "spec": "Videoland",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viki radarr 0": {
+  "streaming/viki episode 0": {
     "pattern": "\\b(Viki)\\b",
     "spec": "Viki",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viki sonarr 0": {
+  "streaming/viki movie 0": {
     "pattern": "\\b(Viki)\\b",
     "spec": "Viki",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viu radarr 0": {
+  "streaming/viu episode 0": {
     "pattern": "\\b(viu)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "VIU",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viu radarr 1": {
+  "streaming/viu episode 1": {
     "pattern": "\\[(VIU)\\b|\\b(VIU)\\]",
     "spec": "VIU Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viu sonarr 0": {
+  "streaming/viu movie 0": {
     "pattern": "\\b(viu)\\b[ ._-]web[ ._-]?(dl|rip)?\\b",
     "spec": "VIU",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/viu sonarr 1": {
+  "streaming/viu movie 1": {
     "pattern": "\\[(VIU)\\b|\\b(VIU)\\]",
     "spec": "VIU Rename",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/vrv radarr 0": {
-    "pattern": "\\b(vrv)\\b",
-    "spec": "VRV",
-    "options": [
-      "IgnoreCase"
-    ]
-  },
-  "streaming/vrv sonarr 0": {
+  "streaming/vrv episode 0": {
     "pattern": "\\b(VRV)\\b",
     "spec": "VRV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/wavve radarr 0": {
+  "streaming/vrv movie 0": {
+    "pattern": "\\b(vrv)\\b",
+    "spec": "VRV",
+    "options": [
+      "IgnoreCase"
+    ]
+  },
+  "streaming/wavve episode 0": {
     "pattern": "\\b(WAVVE)\\b",
     "spec": "WAVVE",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/wavve sonarr 0": {
+  "streaming/wavve movie 0": {
     "pattern": "\\b(WAVVE)\\b",
     "spec": "WAVVE",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/wetv radarr 0": {
+  "streaming/wetv episode 0": {
     "pattern": "\\b(WETV)\\b",
     "spec": "WETV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/wetv sonarr 0": {
+  "streaming/wetv movie 0": {
     "pattern": "\\b(WETV)\\b",
     "spec": "WETV",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/youku radarr 0": {
+  "streaming/youku episode 0": {
     "pattern": "\\b(YOUKU)\\b",
     "spec": "YOUKU",
     "options": [
       "IgnoreCase"
     ]
   },
-  "streaming/youku sonarr 0": {
+  "streaming/youku movie 0": {
     "pattern": "\\b(YOUKU)\\b",
     "spec": "YOUKU",
     "options": [

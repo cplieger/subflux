@@ -26,6 +26,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/cplieger/go/filesafe"
 )
@@ -188,7 +189,7 @@ type formatDecl struct {
 	Label string                `json:"label"`
 }
 
-// formatFile is one arr's file of a custom format.
+// formatFile is one upstream's file of a custom format.
 type formatFile struct {
 	Path    string   `json:"path"`
 	TrashID string   `json:"trash_id"`
@@ -236,9 +237,9 @@ func (m *manifest) validate() error {
 			return fmt.Errorf("duplicate id %s", f.ID)
 		}
 		seen[f.ID] = true
-		for arr := range f.Files {
-			if m.sourceEnum(arr) == nil {
-				return fmt.Errorf("%s: no source enum symbol for %q", f.ID, arr)
+		for upstream := range f.Files {
+			if m.formatKind(upstream) == "" {
+				return fmt.Errorf("format %s has no source-enum/episode or source-enum/movie symbol from %q", f.ID, upstream)
 			}
 		}
 	}
@@ -339,11 +340,28 @@ func (m *manifest) validateSymbol(s *symbolDecl, seen map[string]bool) error {
 	return nil
 }
 
-func (m *manifest) sourceEnum(arr string) *symbolDecl {
+// formatKind is the media kind, episode or movie, whose grammar a format
+// file from upstream belongs to: the kind of that upstream's source enum.
+// It is "" when the upstream has none.
+func (m *manifest) formatKind(upstream string) string {
 	for i := range m.Symbols {
-		if s := &m.Symbols[i]; s.Kind == kindEnum && s.Upstream == arr {
+		if s := &m.Symbols[i]; s.Kind == kindEnum && s.Upstream == upstream {
+			if k := strings.TrimPrefix(s.ID, sourceEnumPrefix); k == "episode" || k == "movie" {
+				return k
+			}
+		}
+	}
+	return ""
+}
+
+// sourceEnum is kind's source enum symbol.
+func (m *manifest) sourceEnum(kind string) *symbolDecl {
+	for i := range m.Symbols {
+		if s := &m.Symbols[i]; s.ID == sourceEnumPrefix+kind {
 			return s
 		}
 	}
 	return nil
 }
+
+const sourceEnumPrefix = "source-enum/"

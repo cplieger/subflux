@@ -7,9 +7,8 @@ import (
 )
 
 // english is the language every order is asked in, and the metadata language
-// of a root whose own has no code, as Sonarr asks
-// (IsoLanguages.Get(language) ?? IsoLanguages.Get(Language.English),
-// NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs:44).
+// of a root whose own has no code: SkyHook's own client falls back to it, as
+// THIRD_PARTY_NOTICES.md records.
 const english = "eng"
 
 // metadataCode is SkyHook's {lang} segment for a root's metadata language.

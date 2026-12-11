@@ -12,12 +12,13 @@ import (
 	"github.com/cplieger/subflux/internal/release/netregex"
 )
 
-// Parse reads a video string or a subtitle name with Sonarr's tables for an
-// Episode and Radarr's for a Movie; any other Kind reads as nothing. It reads
+// Parse reads a video string or a subtitle name with the episode grammar for
+// an Episode and the movie grammar for a Movie; any other Kind reads as
+// nothing. It reads
 // the name as given, at most MaxNameLen bytes of it: a caller holding a path
 // passes its base name.
 func Parse(name string, k media.Kind) Parsed {
-	var t *arrTables
+	var t *kindTables
 	switch k {
 	case media.Episode:
 		t = &tables().episode
@@ -27,8 +28,8 @@ func Parse(name string, k media.Kind) Parsed {
 		return Parsed{}
 	}
 	name = clamp(name)
-	// Source, cut and service read '_' as a space, as the arrs' quality
-	// parser does; the group reads the name as written, since the arrs'
+	// Source, cut and service read '_' as a space, as upstream's quality
+	// parser does; the group reads the name as written, since upstream's
 	// group lists spell underscores (Koten_Gars).
 	spaced := strings.TrimSpace(strings.ReplaceAll(name, "_", " "))
 	p := Parsed{source: t.source(spaced), group: t.group(name), cut: cutOf(tables().edition(spaced))}
@@ -51,15 +52,15 @@ func clamp(name string) string {
 	return name[:end]
 }
 
-// parseTables is every generated entry compiled once, per arr.
+// parseTables is every generated entry compiled once, per kind.
 type parseTables struct {
 	editions       *netregex.Regexp
-	episode, movie arrTables
+	episode, movie kindTables
 }
 
-// arrTables is one arr's patterns, under the ids patterns.manifest.json
-// gives them with this arr's suffix.
-type arrTables struct {
+// kindTables is one kind's grammar, under the ids patterns.manifest.json
+// gives them with this kind's suffix.
+type kindTables struct {
 	sourceAll, sourceOther, animeBluray, animeWebDL, remux, rawHD *netregex.Regexp
 	invalid, anime, exceptionExact, exception, extension          *netregex.Regexp
 	release                                                       *groupPort
@@ -67,13 +68,14 @@ type arrTables struct {
 	sourceAt, otherAt                                             []Source // by group index, SourceUnknown for a group that names none
 	extensions                                                    map[string]bool
 	formats                                                       []format
-	// exactFirst is Radarr's order: ExceptionReleaseGroupRegexExact before
-	// ExceptionReleaseGroupRegex; Sonarr asks them the other way round.
+	// exactFirst is the movie grammar's order: ExceptionReleaseGroupRegexExact
+	// before ExceptionReleaseGroupRegex; the episode grammar asks them the
+	// other way round.
 	exactFirst bool
 }
 
-// format is one streaming custom format: this arr's file of it, else the
-// other arr's.
+// format is one streaming custom format: this kind's file of it, else the
+// other kind's.
 type format struct {
 	label string
 	specs []spec
@@ -92,15 +94,16 @@ var tables = sync.OnceValue(func() *parseTables {
 		byID[symbolTable[i].id] = &symbolTable[i]
 	}
 	t := &parseTables{editions: mustCompile(byID, "edition/movie")}
-	t.episode = newArrTables(byID, "episode", "sonarr", false)
-	t.movie = newArrTables(byID, "movie", "radarr", true)
+	t.episode = newKindTables(byID, media.Episode, false)
+	t.movie = newKindTables(byID, media.Movie, true)
 	return t
 })
 
-func newArrTables(byID map[string]*symbolEntry, suffix, arr string, exactFirst bool) arrTables {
+func newKindTables(byID map[string]*symbolEntry, k media.Kind, exactFirst bool) kindTables {
+	suffix := kindSuffix[k]
 	p := func(id string) *netregex.Regexp { return mustCompile(byID, id+"/"+suffix) }
 	r := func(id string) replacer { return replacer{re: p(id), with: byID[id+"/"+suffix].replacement} }
-	t := arrTables{
+	t := kindTables{
 		sourceAll: p("source"), sourceOther: p("source-other"), animeBluray: p("anime-bluray"),
 		animeWebDL: p("anime-webdl"), remux: p("remux"), rawHD: p("rawhd"),
 		release: mustPort(byID, "group/release/"+suffix), invalid: p("group/invalid"), anime: p("group/anime"),
@@ -115,7 +118,7 @@ func newArrTables(byID map[string]*symbolEntry, suffix, arr string, exactFirst b
 			t.extensions[ext] = true
 		}
 	}
-	t.formats = newFormats(arr)
+	t.formats = newFormats(k)
 	return t
 }
 
@@ -152,7 +155,7 @@ func sourcesAt(re *netregex.Regexp, groups map[string]Source) []Source {
 	return at
 }
 
-func newFormats(arr string) []format {
+func newFormats(k media.Kind) []format {
 	var ids []string
 	files := map[string]*formatEntry{}
 	for i := range formatTable {
@@ -160,7 +163,7 @@ func newFormats(arr string) []format {
 		if _, seen := files[f.id]; !seen {
 			ids = append(ids, f.id)
 		}
-		if files[f.id] == nil || f.arr == arr {
+		if files[f.id] == nil || f.kind == k {
 			files[f.id] = f
 		}
 	}
@@ -179,7 +182,7 @@ func compileFormat(f *formatEntry) format {
 		if s.kind != specSource {
 			var err error
 			if c.p, err = s.compile(); err != nil {
-				panic("release: " + f.id + " " + f.arr + ": " + err.Error())
+				panic("release: " + f.id + " " + kindSuffix[f.kind] + ": " + err.Error())
 			}
 		}
 		cf.specs = append(cf.specs, c)
@@ -187,13 +190,13 @@ func compileFormat(f *formatEntry) format {
 	return cf
 }
 
-// source is the arrs' ParseQualityName reduced to the source a name states:
+// source is upstream's ParseQualityName reduced to the source a name states:
 // the steps reading resolution, codec or extension only guess one, so they
 // leave SourceUnknown. A remux token with a BluRay source is Remux at every
-// size and codec (the arrs answer BluRay at 720p and below or with XviD), and
-// raw HD is read before Radarr's unimported BR-DISK, which would make it a
-// disc; the unimported MPEG2 and German remux patterns change no family.
-func (t *arrTables) source(s string) Source {
+// size and codec (upstream answers BluRay at 720p and below or with XviD),
+// and raw HD is read before the movie grammar's unimported BR-DISK, which
+// would make it a disc; the unimported MPEG2 and German remux patterns change no family.
+func (t *kindTables) source(s string) Source {
 	if t.rawHD.MatchString(s) {
 		return RawHD
 	}
@@ -237,9 +240,9 @@ func groupSource(m []int, at []Source) Source {
 	return SourceUnknown
 }
 
-// group is the arrs' ParseReleaseGroup without PreSubstitutionRegex, which
+// group is upstream's ParseReleaseGroup without PreSubstitutionRegex, which
 // is not imported.
-func (t *arrTables) group(s string) string {
+func (t *kindTables) group(s string) string {
 	s = strings.TrimSpace(s)
 	s = t.removeExtension(s)
 	s = t.website.replace(s)
@@ -273,7 +276,7 @@ func (t *arrTables) group(s string) string {
 
 // removeExtension is FileExtensions.RemoveFileExtension: the last
 // extension goes only when it is a media or usenet one.
-func (t *arrTables) removeExtension(s string) string {
+func (t *kindTables) removeExtension(s string) string {
 	m := t.extension.Find(s, 0)
 	if len(m) < 2 || !t.extensions[strings.ToLower(s[m[0]:m[1]])] {
 		return s
@@ -281,9 +284,9 @@ func (t *arrTables) removeExtension(s string) string {
 	return s[:m[0]] + s[m[1]:]
 }
 
-// service is the label of the streaming formats that hold, with the arrs'
+// service is the label of the streaming formats that hold, with upstream's
 // rule per specification kind: none required fails, and not all fail.
-func (t *arrTables) service(s, group string, src Source) string {
+func (t *kindTables) service(s, group string, src Source) string {
 	label := ""
 	for i := range t.formats {
 		f := &t.formats[i]

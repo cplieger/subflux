@@ -436,7 +436,7 @@ func (o *observation) setPath(id InstanceID, p string) error {
 	}
 	inst.VideoPath = p
 	if !strings.HasPrefix(p, "\x00") {
-		inst.ReleaseName = o.scene[p]
+		inst.ReleaseName = o.releaseName[p]
 	}
 	return o.s.t.instances.Put(o.tx, id, &inst)
 }

@@ -23,7 +23,7 @@ func movie(id string, tmdb uint64) mediasource.Root {
 }
 
 func film(native, path string) mediasource.Item {
-	return mediasource.Item{Native: mediasource.NativeID(native), Title: "Film " + native, VideoPath: path, SceneName: filepath.Base(path)}
+	return mediasource.Item{Native: mediasource.NativeID(native), Title: "Film " + native, VideoPath: path, ReleaseName: filepath.Base(path)}
 }
 
 // allRoots pages Roots at limit to its end.
@@ -214,7 +214,7 @@ func TestItemOwnerlessFalse(t *testing.T) {
 		t.Error("ItemRow found an ownerless key")
 	}
 	got, found, err := s.Instance(t.Context(), id)
-	want := Instance{ID: id, VideoPath: "/m/9.mkv", SceneName: "9.mkv", Items: []media.Key{k}}
+	want := Instance{ID: id, VideoPath: "/m/9.mkv", ReleaseName: "9.mkv", Items: []media.Key{k}}
 	if err != nil || !found || !reflect.DeepEqual(got, want) {
 		t.Errorf("Instance = %+v, %v, %v; want %+v, ownerless", got, found, err, want)
 	}
@@ -251,7 +251,7 @@ func TestInstanceAndFiles(t *testing.T) {
 	id := instOf(t, s, k)
 
 	got, found, err := s.Instance(t.Context(), id)
-	want := Instance{ID: id, Source: "sonarr", VideoPath: "/tv/S/S01E01.mkv", SceneName: "S01E01.mkv", Items: []media.Key{k}}
+	want := Instance{ID: id, Source: "sonarr", VideoPath: "/tv/S/S01E01.mkv", ReleaseName: "S01E01.mkv", Items: []media.Key{k}}
 	if err != nil || !found || !reflect.DeepEqual(got, want) {
 		t.Errorf("Instance = %+v, %v, %v; want %+v", got, found, err, want)
 	}

@@ -839,7 +839,7 @@ property of their respective owners.
 
 ### Code included
 
-`internal/release/patterns_gen.go` carries the patterns `cmd/release-patterns` imports from these projects, as published, and `internal/release/overrides.go` a hand port of the release-group patterns, whose backreference the executor does not run. `internal/release/patterns.manifest.json` lists every imported entry; `internal/release/testdata/upstream.json` holds each pattern as published.
+`internal/release/patterns_gen.go` carries the patterns `cmd/release-patterns` imports from these projects, as published, and `internal/release/overrides.go` a hand port of the release-group patterns, whose backreference the executor does not run. `internal/release/patterns.manifest.json` lists every imported entry; `internal/release/testdata/upstream.json` holds each pattern as published. subflux's episode release-name grammar is ported from Sonarr's parser and its movie grammar from Radarr's: the comment above each generated row names its upstream file, and a streaming format's row its TRaSH-Guides path and `trash_id`.
 
 - From Sonarr and Radarr: the source, remux and raw-HD regexes of `src/NzbDrone.Core/Parser/QualityParser.cs`, the release-group regexes of `Parser/ReleaseGroupParser.cs`, the website and torrent clean-up regexes of `Parser/ParserCommon.cs`, the extension regex and lists of `MediaFiles/FileExtensions.cs` and `MediaFiles/MediaFileExtensions.cs`, the `QualitySource` enum, and Radarr's `EditionRegex` from `Parser/Parser.cs`.
 - From TRaSH-Guides: the specifications of 72 streaming-service custom formats under `docs/json/sonarr/cf/` and `docs/json/radarr/cf/`.
@@ -870,6 +870,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Sonarr
+
+<https://github.com/Sonarr/Sonarr> at commit `ad661cc76cf097295f88652a4e04258f8e8b0b86`
+
+### Code included
+
+`internal/subtitlefile/owner.go` carries the video-file extension list of `src/NzbDrone.Core/MediaFiles/MediaFileExtensions.cs` and the file-name prefixes `src/NzbDrone.Core/MediaFiles/DiskScanService.cs` leaves out (`._` and `.unmanic`), as subflux's definition of a video file. Sonarr is licensed under the GNU General Public License version 3, whose text is reproduced in the alass section above.
+
+### Design followed, no code included
+
+`internal/seriesorder/language.go` (`english`) asks SkyHook in English for a series whose metadata language has no code, as `src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs` does (`IsoLanguages.Get(language) ?? IsoLanguages.Get(Language.English)`).
 
 ## Bazarr+ provider catalog
 

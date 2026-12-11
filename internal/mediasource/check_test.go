@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -38,6 +39,8 @@ func (p *pinger) kind(typ string, schema formschema.Schema) mediasource.AdapterK
 				return arrtest.Status(500, "MARKER")
 			case "plain":
 				return errors.New("MARKER")
+			case "diagnostic":
+				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errtext.New("Sonarr GET /api/v3/system/status timed out")}
 			case "radarr":
 				return errors.New("arrapi: the URL answers as Radarr, not Sonarr")
 			}
@@ -114,14 +117,16 @@ func TestCheckSaved(t *testing.T) {
 		if len(errs) != 1 || errs[0].Path != "sources[3]" {
 			t.Fatalf("CheckSaved = %v, want one error at sources[3]", errs)
 		}
-		if want := "the connection check failed (unauthorized): HTTP 401"; errs[0].Message != want {
+		if want := "the connection check failed: bad refused subflux's credentials; failing request: Probe: HTTP 401"; errs[0].Message != want {
 			t.Errorf("message %q, want %q", errs[0].Message, want)
 		}
 	})
 	t.Run("a server's or library's text stays out of the field message", func(t *testing.T) {
 		for url, want := range map[string]string{
-			"server": "the connection check failed (unreachable): HTTP 500",
-			"plain":  "the connection check failed (protocol): *errors.errorString",
+			"server": "the connection check failed: bad cannot be reached; failing request: Probe: HTTP 500",
+			"plain":  "the connection check failed: bad answered something subflux cannot read; failing request: Probe",
+			// An adapter's own sentence naming an application and a route.
+			"diagnostic": "the connection check failed: bad cannot be reached; failing request: Probe",
 		} {
 			errs := mediasource.CheckSaved(t.Context(), kinds, mediasource.Deps{}, nil, []mediasource.Config{entryOf(t, "bad", "sonarr", url, "k", "")})
 			if len(errs) != 1 || errs[0].Message != want {
@@ -158,6 +163,17 @@ func TestProbeEntry(t *testing.T) {
 	if err == nil || errors.As(err, &se) {
 		t.Errorf("an unknown type = %v, want a plain error", err)
 	}
+	t.Run("a constructor's field refusal renders as its message", func(t *testing.T) {
+		kinds := arrKinds(&arrKind{})
+		cfg := entryOf(t, "s", "sonarr", "ftp://a", "k", "")
+		const want = "mediasource: source s: url: must be an absolute http or https URL"
+		if line := errtext.Line(probeErr(mediasource.ProbeEntry(t.Context(), kinds, mediasource.Deps{}, cfg))); line != want {
+			t.Errorf("ProbeEntry's refusal = %q, want %q", line, want)
+		}
+		if _, err := mediasource.NewSet(kinds, []mediasource.Config{cfg}, mediasource.Deps{}, nil); errtext.Line(err) != want {
+			t.Errorf("NewSet's refusal = %q, want %q", errtext.Line(err), want)
+		}
+	})
 	t.Run("a hung upstream is unreachable at 10s", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			hung := mediasource.AdapterKind{Type: "sonarr", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {

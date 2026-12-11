@@ -55,7 +55,7 @@ type genSymbol struct {
 type genFormat struct {
 	decl  *formatDecl
 	file  *formatFile
-	arr   string
+	kind  string // episode or movie
 	specs []genSpec
 }
 
@@ -187,7 +187,7 @@ func (g *generator) enum(s *symbolDecl, cs *csSymbol, gs *genSymbol) bool {
 		gs.members = append(gs.members, mem.name+"="+strconv.Itoa(mem.value))
 		g.checkSources(s.ID, s.Members[mem.name])
 	}
-	g.enums[s.Upstream] = byValue
+	g.enums[strings.TrimPrefix(s.ID, sourceEnumPrefix)] = byValue
 	gs.rule = "data"
 	return true
 }
@@ -255,17 +255,18 @@ var specKinds = map[string]string{
 }
 
 func (g *generator) format(ctx context.Context, f *formatDecl) {
-	for _, arr := range slices.Sorted(maps.Keys(f.Files)) {
-		file := f.Files[arr]
+	for _, upstream := range slices.Sorted(maps.Keys(f.Files)) {
+		file := f.Files[upstream]
 		repo, commit := g.ref(upstreamTrash)
 		cf, r := fetchFormat(ctx, g.up, repo, commit, f.ID, &file)
 		if g.refuse(r) {
 			continue
 		}
-		gf := genFormat{decl: f, arr: arr, file: &file}
+		kind := g.m.formatKind(upstream)
+		gf := genFormat{decl: f, kind: kind, file: &file}
 		ok := true
 		for i := range cf.Specifications {
-			gsp, good := g.spec(specKey(f.ID, arr, i), &cf.Specifications[i])
+			gsp, good := g.spec(specKey(f.ID, kind, i), &cf.Specifications[i])
 			ok = ok && good
 			gf.specs = append(gf.specs, gsp)
 		}
@@ -277,17 +278,17 @@ func (g *generator) format(ctx context.Context, f *formatDecl) {
 
 // spec reads one specification; id is its specKey.
 func (g *generator) spec(id string, spec *cfSpec) (genSpec, bool) {
-	arr := strings.Fields(id)[1]
+	kind := strings.Fields(id)[1]
 	gs := genSpec{spec: *spec, kind: specKinds[spec.Implementation]}
 	switch gs.kind {
 	case "":
 		return gs, !g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: %s is not read", spec.Name, spec.Implementation)})
 	case "source":
-		member, r := sourceValue(id, spec, g.enums[arr])
+		member, r := sourceValue(id, spec, g.enums[kind])
 		if g.refuse(r) {
 			return gs, false
 		}
-		gs.rule, gs.sources = "data "+member, g.m.sourceEnum(arr).Members[member]
+		gs.rule, gs.sources = "data "+member, g.m.sourceEnum(kind).Members[member]
 		return gs, true
 	}
 	var pattern string
@@ -303,9 +304,9 @@ func (g *generator) spec(id string, spec *cfSpec) (genSpec, bool) {
 	return gs, true
 }
 
-// specKey names a specification by its format, arr and upstream position,
+// specKey names a specification by its format, kind and upstream position,
 // as testdata/upstream.json keys it.
-func specKey(id, arr string, i int) string { return id + " " + arr + " " + strconv.Itoa(i) }
+func specKey(id, kind string, i int) string { return id + " " + kind + " " + strconv.Itoa(i) }
 
 // shareLine reports how many unique upstream patterns import as published.
 func (g *generator) shareLine() string {

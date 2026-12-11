@@ -33,7 +33,7 @@ func (k *arrKind) kind(typ string) mediasource.AdapterKind {
 		k.news = append(k.news, deps)
 		raw := cfg.Values.String("url")
 		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, errtext.New("url must be an absolute http or https URL")
+			return nil, &formschema.FieldError{Path: "url", Message: "must be an absolute http or https URL"}
 		}
 		if k.s == nil {
 			return &script{caps: allCaps}, nil
@@ -111,7 +111,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 		"sources[9].exclude_tags[0]",
 		"sources[10].exclude_tags[1]",
 		"sources[11].colour",
-		"sources[12]",
+		"sources[12].url",
 		"sources[13].api_key",
 		"sources[14].enabled",
 		"sources[15].path_mappings[0].via",
@@ -127,8 +127,8 @@ func TestParseConfigsRefusals(t *testing.T) {
 	if msg, _ := errorAt(errs, "sources[3].type"); msg != "must be one of radarr, sonarr" {
 		t.Errorf("unknown type message %q, want the known types listed", msg)
 	}
-	if msg, _ := errorAt(errs, "sources[12]"); !strings.Contains(msg, "url must be") || strings.Contains(msg, "ftp://x") {
-		t.Errorf("New's refusal %q, want its sentence without the URL", msg)
+	if msg, _ := errorAt(errs, "sources[12].url"); !strings.HasPrefix(msg, "must be") || strings.Contains(msg, "ftp://x") {
+		t.Errorf("New's refusal %q, want its field's sentence without the URL", msg)
 	}
 }
 
@@ -214,8 +214,22 @@ func TestEnabledFalseKeptInDocument(t *testing.T) {
 		t.Errorf("%d New calls, want one per entry, the disabled one included", len(k.news))
 	}
 	_, errs = mediasource.ParseConfigs(parseYAML(t, "- {id: off, type: sonarr, url: 'ftp://a', api_key: k, enabled: false}"), arrKinds(k))
-	if _, ok := errorAt(errs, "sources[0]"); !ok {
+	if _, ok := errorAt(errs, "sources[0].url"); !ok {
 		t.Errorf("a disabled entry with a bad url: %v, want it validated", errs)
+	}
+}
+
+// TestConstructorDiagnosticReachesNoFieldError pins that a constructor's
+// error that is no *formschema.FieldError shows as PublicText: an own
+// sentence naming an application and an API route stays in the log.
+func TestConstructorDiagnosticReachesNoFieldError(t *testing.T) {
+	kind := mediasource.AdapterKind{Type: "sonarr", Schema: arrSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {
+		return nil, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.New("Sonarr answered GET /api/v3/system/status with HTML")}
+	}}
+	_, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://s', api_key: k}"), []mediasource.AdapterKind{kind})
+	msg, ok := errorAt(errs, "sources[0]")
+	if !ok || strings.Contains(msg, "Sonarr") || strings.Contains(msg, "/api/") {
+		t.Errorf("error at sources[0] = %q (%v), want no application or route; all: %v", msg, ok, errs)
 	}
 }
 

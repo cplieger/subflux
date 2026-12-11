@@ -110,7 +110,7 @@ func bbEpisode(season, n int, title string) mediasource.Item {
 	at := media.Numbering{Scheme: media.TVDB, Season: season, Episode: n}
 	return mediasource.Item{
 		Native: mediasource.NativeID("bb" + two(season) + two(n)), Title: title,
-		VideoPath: filepath.Join("Breaking Bad", "Season "+two(season), name+".mkv"), SceneName: name,
+		VideoPath: filepath.Join("Breaking Bad", "Season "+two(season), name+".mkv"), ReleaseName: name,
 		Numbering: at, SeriesNumbering: at,
 	}
 }

@@ -2,7 +2,6 @@ package mediasource
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -77,15 +76,7 @@ func changedConnection(kinds []AdapterKind, prev []Config, c *Config) bool {
 }
 
 func pingMessage(err error) string {
-	var se *SourceError
-	if !errors.As(err, &se) {
-		return line("the connection check failed: "+errtext.Line(err), maxTitleBytes)
-	}
-	msg := "the connection check failed (" + se.Cause.String() + ")"
-	if se.Err != nil {
-		msg += ": " + errtext.Line(se.Err)
-	}
-	return line(msg, maxTitleBytes)
+	return line("the connection check failed: "+PublicText(err).String(), maxTitleBytes)
 }
 
 // ProbeEntry builds cfg's adapter with its kind's New and calls Probe under

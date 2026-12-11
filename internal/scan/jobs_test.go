@@ -347,14 +347,14 @@ func TestAdapterPanicFailsTheScanJob(t *testing.T) {
 func TestFailedPassCauseHoldsNoServerText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
-		server := arrtest.Status(500, "MARKER").Err
-		r.ad.Fail("Items", &mediasource.SourceError{Source: src, Op: "Items", Cause: mediasource.Unreachable, Err: server})
+		server := arrtest.Status(500, "MARKER")
+		r.ad.Fail("Items", &mediasource.SourceError{Source: src, Op: "Items", Cause: mediasource.Unreachable, Err: server.Err, Detail: server.Detail})
 		whole, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
 		if err != nil {
 			t.Fatal(err)
 		}
 		one := movieRef(1)
-		r.ad.FailRoot(one, &mediasource.SourceError{Source: src, Op: "Root", Cause: mediasource.Unreachable, Err: server})
+		r.ad.FailRoot(one, &mediasource.SourceError{Source: src, Op: "Root", Cause: mediasource.Unreachable, Err: server.Err, Detail: server.Detail})
 		root, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &one})
 		if err != nil {
 			t.Fatal(err)

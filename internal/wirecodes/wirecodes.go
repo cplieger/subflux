@@ -63,7 +63,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	// Sources and settings.
 	"source_unknown":     refused(http.StatusNotFound, "List sources at /api/sources."),
 	"source_ambiguous":   refused(http.StatusConflict, "Name one of the sources fields lists in the source query parameter."),
-	"source_failed":      refused(http.StatusBadGateway, "Check the source's URL and API key; reason names the cause."),
+	"source_failed":      refused(http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."),
 	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
 	"scan_capacity":      refused(http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."),
 	"settings_invalid":   refused(http.StatusBadRequest, "Fix the settings listed in fields and save again."),

@@ -55,8 +55,8 @@ func TestItemsOneRootPerMovie(t *testing.T) {
 		if it.Native != m.root.Native.ID || it.External != want || !slices.Equal(it.Tags, []mediasource.TagRef{"5"}) {
 			t.Errorf("Scrapper item = %+v, want the movie id, its ids and tag 5", it)
 		}
-		if it.VideoPath != "/media/movies/Scrapper (2023) {imdb-tt8649252}/Scrapper (2023) {imdb-tt8649252} - [Bluray-1080p][EAC3 5.1][x264]-SbR.mkv" || it.SceneName != "Scrapper.2023.1080p.BluRay.DD+5.1.x264-SbR" {
-			t.Errorf("Scrapper file = %q %q, want the recorded path and scene name", it.VideoPath, it.SceneName)
+		if it.VideoPath != "/media/movies/Scrapper (2023) {imdb-tt8649252}/Scrapper (2023) {imdb-tt8649252} - [Bluray-1080p][EAC3 5.1][x264]-SbR.mkv" || it.ReleaseName != "Scrapper.2023.1080p.BluRay.DD+5.1.x264-SbR" {
+			t.Errorf("Scrapper file = %q %q, want the recorded path and scene name", it.VideoPath, it.ReleaseName)
 		}
 		if ff := got[fastForever].items[0]; ff.VideoPath != "" || ff.AudioLangs != nil {
 			t.Errorf("fileless Fast Forever item = %+v, want no video", ff)
@@ -121,8 +121,8 @@ func TestRootAgreesWithItems(t *testing.T) {
 func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, err := first(adapter(t, arrtest.Load(t, "../sonarr/testdata/v5-api-v5"), "")).Probe(t.Context())
-		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "not Radarr") || strings.Contains(err.Error(), "Sonarr") {
-			t.Errorf("Probe of a Sonarr = %v, want protocol naming Radarr and not the server's own app name", err)
+		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "answers as another application") || strings.Contains(err.Error(), "Sonarr") || strings.Contains(err.Error(), "Radarr") {
+			t.Errorf("Probe of a Sonarr = %v, want protocol naming no application", err)
 		}
 	})
 }

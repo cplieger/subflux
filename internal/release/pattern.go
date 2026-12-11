@@ -1,6 +1,9 @@
 package release
 
-import "github.com/cplieger/subflux/internal/release/netregex"
+import (
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/release/netregex"
+)
 
 // symbolEntry is one imported C# symbol, generated into patterns_gen.go: a
 // pattern as published with its options, or a list's or enum's data.
@@ -14,14 +17,18 @@ type symbolEntry struct {
 	options     netregex.Options
 }
 
-// formatEntry is one arr's file of a TRaSH streaming custom format.
+// formatEntry is one kind's file of a TRaSH streaming custom format.
 type formatEntry struct {
-	id, label, arr string
-	specs          []specEntry
+	id, label string
+	specs     []specEntry
+	kind      media.Kind
 }
 
-// specEntry is one specification: a title or group pattern, which the arrs
-// compile under IgnoreCase, or the Sources a Source specification accepts.
+// kindSuffix is the suffix patterns.manifest.json puts on a kind's ids.
+var kindSuffix = [...]string{media.Episode: "episode", media.Movie: "movie"}
+
+// specEntry is one specification: a title or group pattern, which upstream
+// compiles under IgnoreCase, or the Sources a Source specification accepts.
 type specEntry struct {
 	kind             string // title, specGroup or specSource
 	pattern          string

@@ -26,7 +26,6 @@ import (
 	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -414,7 +413,7 @@ func TestRigSaveRefusesBadKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "(" + mediasource.Unauthorized.String() + ")"; len(errs) != 1 || errs[0].Path != "sources[0]" || !strings.Contains(errs[0].Message, want) {
+	if want := "refused subflux's credentials"; len(errs) != 1 || errs[0].Path != "sources[0]" || !strings.Contains(errs[0].Message, want) {
 		t.Errorf("Save with a refused key = %+v, want one error at sources[0] naming %s", errs, want)
 	}
 	if a, ok := r.Settings.Snapshot().Active(); !ok || len(a.Sources) != 0 {

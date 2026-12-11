@@ -9,9 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -198,15 +200,17 @@ func TestAlertWords(t *testing.T) {
 		cause mediasource.Cause
 		words string
 	}{
-		{mediasource.Unauthorized, "src refused the API key; failing request: Probe: HTTP 401"},
+		{mediasource.Unauthorized, "src refused subflux's credentials; failing request: Probe: HTTP 401"},
 		{mediasource.Unreachable, "src cannot be reached; failing request: Probe: HTTP 401"},
-		{mediasource.NotFound, "src does not answer as its API at this URL (a 404, or a web page): check the URL's base path; failing request: Probe: HTTP 401"},
+		{mediasource.NotFound, "src does not answer at this address (a 404, or a web page): check the address in its settings; failing request: Probe: HTTP 401"},
 		{mediasource.Protocol, "src answered something subflux cannot read; failing request: Probe: HTTP 401"},
 	} {
 		t.Run(tc.cause.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := booted(t, movieCaps, daily, 1)
-				r.ad.Fail("Probe", &mediasource.SourceError{Cause: tc.cause, Err: arrtest.Status(401, "Unauthorized").Err})
+				se := arrtest.Status(401, "Unauthorized")
+				se.Cause = tc.cause
+				r.ad.Fail("Probe", se)
 				advance(daily.Change)
 				if a, ok := r.alert(sourceAlert); !ok || a.Text != tc.words {
 					t.Errorf("alert %q, %v; want %q", a.Text, ok, tc.words)
@@ -226,7 +230,7 @@ func TestAlertWords(t *testing.T) {
 			}
 		})
 	})
-	for _, reason := range []string{"SkyHook (skyhook.sonarr.tv) did not answer", "2 episodes are listed otherwise"} {
+	for _, reason := range []string{"TVDB's episode list did not answer", "2 episodes are listed otherwise"} {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}, reason: reason}
@@ -335,7 +339,7 @@ func TestFailedFirstProbeRaisesAlert(t *testing.T) {
 			t.Fatal(err)
 		}
 		advance(time.Minute)
-		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused the API key") {
+		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused subflux's credentials") {
 			t.Errorf("alert %+v %v after a refused first probe, want the refused key", a, ok)
 		}
 		if got := r.job(t, j.ID); got.State != status.Queued {
@@ -352,11 +356,40 @@ func TestFailedFirstProbeRaisesAlert(t *testing.T) {
 	})
 }
 
+// TestPrivateDiagnosticReachesNoPublicText pins that an adapter's own
+// sentence naming an application and an API route stays in the log: the
+// alert and the failed job show the cause and Op alone.
+func TestPrivateDiagnosticReachesNoPublicText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var l logs
+		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
+		r.ad.Fail("Items", &mediasource.SourceError{Op: "Items", Cause: mediasource.Unreachable, Err: errtext.New("Sonarr GET /api/v3/series timed out")})
+		j, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		advance(daily.Change)
+		a, ok := r.alert(sourceAlert)
+		if want := "src cannot be reached; failing request: Items"; !ok || a.Text != want {
+			t.Errorf("alert %q, %v; want %q", a.Text, ok, want)
+		}
+		if got := r.job(t, j.ID); got.Outcome != status.Failed || got.Cause.String() != "src cannot be reached; failing request: Items" {
+			t.Errorf("the pass ended %v with cause %q, want Failed with the cause and Op alone", got.Outcome, got.Cause)
+		}
+		r.stop()
+		if !strings.Contains(l.String(), "/api/v3/series") {
+			t.Errorf("logs %q, want the diagnostic kept for the log", l.String())
+		}
+	})
+}
+
 func TestSourceAlertHoldsNoServerText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var l logs
 		r := booted(t, movieCaps, daily, 1, loggedTo(&l))
-		r.ad.Fail("Items", &mediasource.SourceError{Op: "Items", Cause: mediasource.Unreachable, Err: arrtest.Status(500, "MARKER").Err})
+		se := arrtest.Status(500, "MARKER")
+		se.Op = "Items"
+		r.ad.Fail("Items", se)
 		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src}); err != nil {
 			t.Fatal(err)
 		}
@@ -372,10 +405,10 @@ func TestSourceAlertHoldsNoServerText(t *testing.T) {
 	})
 }
 
-// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path and an
-// unreadable aired order fail the walk naming the mapping's position or the
-// order: no title, file name, folder or root id reaches the alert, a job or
-// a log.
+// TestSourceFailuresNameNoTitleOrPath pins that an aliased media path, an
+// unreadable aired order and an id conflict name the mapping's position,
+// the order or the id: no title, file name, folder or root id reaches the
+// alert, a job or a log.
 func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
 	check := func(t *testing.T, r *rig, l *logs, want string) {
@@ -417,6 +450,18 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 			r.lib.Put(s)
 			advance(daily.Change)
 			check(t, r, &l, "another episode order")
+		})
+	})
+	t.Run("an id conflict", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var l logs
+			r := booted(t, showCaps, daily, 0, loggedTo(&l))
+			for _, s := range []sourcetest.LibRoot{showRoot(1), claiming(2)} {
+				s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+string(s.Root.Native.ID)+"/"+base+".mkv"
+				r.lib.Put(s)
+			}
+			advance(daily.Change)
+			check(t, r, &l, "under TVDB id 80001")
 		})
 	})
 }

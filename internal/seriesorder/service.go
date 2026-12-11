@@ -135,7 +135,7 @@ func fetchFailure(err error, budgetPassed bool) error {
 	case budgetPassed:
 		return errtext.Errorf("%w: %w", errHung, err)
 	}
-	return errtext.Errorf("SkyHook (skyhook.sonarr.tv) did not answer: %w; it is asked again at the next pass", err)
+	return errtext.Errorf("TVDB's episode list did not answer: %w; it is asked again at the next pass", err)
 }
 
 // noSeries is the unknown error of a root in another order whose series

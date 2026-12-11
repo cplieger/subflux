@@ -24,7 +24,7 @@ var cutWords = map[string]Cut{
 	"fanedit":       CutFanEdit,
 }
 
-// edition is Radarr's ParseEdition: ReportEditionRegex puts ^.+? before
+// edition is the movie grammar's ParseEdition: ReportEditionRegex puts ^.+? before
 // EditionRegex, so the match starts after the first rune.
 func (t *parseTables) edition(s string) string {
 	if s == "" {

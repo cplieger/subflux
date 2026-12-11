@@ -3,7 +3,7 @@
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/size.json)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/subflux/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/mutation.json)](https://github.com/cplieger/subflux/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/subflux/releases)
 
 <!-- hub-overview BEGIN -->
-subflux finds, downloads and times subtitles for the shows and movies in your Sonarr and Radarr library, and saves them next to each video. It works only through Sonarr and Radarr and does not scan folders on its own.
+subflux finds, downloads and times subtitles for the shows and movies your media sources list, and saves them next to each video. A media source is an app that manages your library; subflux supports Sonarr and Radarr. It reads the library only through them and does not scan folders on its own.
 
 ## ⚠️ Alpha software
 
@@ -15,7 +15,7 @@ The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 837
 
 subflux gets subtitles in your languages onto your whole library:
 
-- Checks Sonarr and Radarr every 30 seconds and fetches subtitles for each new download.
+- Checks each source every 30 seconds and fetches subtitles for each new download.
 - Scans the library once a day to fill gaps and upgrade recent subtitles.
 - Fixes each download's timing to match a subtitle track in the video, or optionally its audio.
 - Shows coverage on a web page, where you can search, pick and re-time subtitles by hand.
@@ -77,15 +77,15 @@ services:
 
     volumes:
       - "/opt/appdata/subflux:/config"  # settings and saved state
-      # Put the path Sonarr and Radarr show for your media on the right, writable by the user above.
+      # Put the path your sources show for your media on the right, writable by the user above.
       - "/path/to/media:/media"
 ```
 
 1. Create the settings folder for user 1000 with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
-2. Replace `/path/to/media` with your media folder, and `/media` with the root folder Sonarr and Radarr show under Settings, then Media Management. If they use two root folders, add one line for each.
+2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
 4. Create the admin account with `docker exec subflux /subflux create-user <name> --role admin`, which prints a temporary password, valid for 24 hours and one sign-in, after which the admin sets a password of their own; `temporary-password <name>` prints a new one. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
-5. Write your Sonarr and Radarr instances into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
+5. Write your sources into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
 
 Run `docker logs subflux`. You should see `HTTP server listening`.
 
@@ -97,7 +97,7 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `sources[]` | _(none)_ | The Sonarr and Radarr instances to read, at most 16, each with an `id`, a `type` (`sonarr` or `radarr`), its `url` and its `api_key` |
+| `sources[]` | _(none)_ | The media sources to read, at most 16, each with an `id`, a `type` (the app: `sonarr` or `radarr`), its `url` and its `api_key` |
 | `languages` | required | The subtitle languages to fetch. List at least one target in `default` or a rule |
 | `providers.<name>` | _(none)_ | The subtitle sites to search, with their account settings. Until a site is listed, subflux searches none |
 | `scan.change_interval` | `30s` | How often subflux checks each source for new imports |
@@ -142,10 +142,10 @@ The image has no shell and runs as the user in `compose.yaml`. subflux checks ea
 
 ## Troubleshooting
 
-The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and passes while subflux is running with its settings loaded, set up or not. A settings file that does not load makes it fail until you fix the file. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable Sonarr instance keeps it healthy, so you can fix it on the web page. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on port 8375.
+The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and passes while subflux is running with its settings loaded, set up or not. A settings file that does not load makes it fail until you fix the file. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy, so you can fix it on the web page. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on port 8375.
 
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
-- An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in Sonarr or Radarr or the source's `path_mappings`.
+- An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in the source's app or the source's `path_mappings`.
 - An alert says a subtitle site was disabled. The site rejected your credentials three times. Save new ones or press the site's **Test** button.
 - A share is unmounted. subflux keeps its records, shows an alert naming the path and holds new imports there until the share returns.
 

@@ -29,7 +29,7 @@ After an upgrade that resets the accounts, the same command creates the owner ag
 - Archive extraction refuses archives that expand far beyond their size.
 - Every answer from an outside service is size-capped and checked before use.
 
-A saved secret stays with its entry when its address changes: an admin who points a Sonarr, Radarr or site entry at another URL sends the stored API key or password there. Admin access therefore controls every credential subflux holds, so give the admin role only to people you would trust with them.
+A saved secret stays with its entry when its address changes: an admin who points a source or site entry at another URL sends the stored API key or password there. Admin access therefore controls every credential subflux holds, so give the admin role only to people you would trust with them.
 
 ## Running behind a reverse proxy
 

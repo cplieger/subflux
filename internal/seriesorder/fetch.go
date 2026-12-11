@@ -21,7 +21,7 @@ const (
 )
 
 // errNoSeries is a fetch SkyHook answered 404 for the series itself.
-var errNoSeries = errtext.New("SkyHook (skyhook.sonarr.tv) lists no such series")
+var errNoSeries = errtext.New("TVDB's episode list lists no such series")
 
 // fetch reads one new reading of q's series: the aired order, then every
 // other order SkyHook lists, each in English; an order answering 404 is

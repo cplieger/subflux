@@ -52,11 +52,11 @@ type Claimant struct {
 
 // Instance is one video file; an empty Source is ownerless.
 type Instance struct {
-	Source    media.SourceID
-	VideoPath string
-	SceneName string
-	Items     []media.Key
-	ID        InstanceID
+	Source      media.SourceID
+	VideoPath   string
+	ReleaseName string
+	Items       []media.Key
+	ID          InstanceID
 }
 
 // RootTarget is one source root owning instances under a root key, with
@@ -405,7 +405,7 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (Instance, bool, er
 	for _, x := range row.Items {
 		items = append(items, x.k)
 	}
-	return Instance{ID: id, Source: row.Owner, VideoPath: row.VideoPath, SceneName: row.ReleaseName, Items: items}, true, nil
+	return Instance{ID: id, Source: row.Owner, VideoPath: row.VideoPath, ReleaseName: row.ReleaseName, Items: items}, true, nil
 }
 
 // Files returns the instance's managed file records by name; none for an
@@ -530,7 +530,7 @@ func sightingRowOf(it *mediasource.Item) sightingRow {
 		audio = append(audio, rowTag{t: t})
 	}
 	return sightingRow{
-		OriginalLang: rowTag{t: it.OriginalLang}, VideoPath: it.VideoPath, ReleaseName: it.SceneName, Title: it.Title,
+		OriginalLang: rowTag{t: it.OriginalLang}, VideoPath: it.VideoPath, ReleaseName: it.ReleaseName, Title: it.Title,
 		AudioLangs: audio, Tags: it.Tags, External: externalRowOf(it.External),
 		Numbering: numberingRowOf(it.Numbering), Series: numberingRowOf(it.SeriesNumbering), AirDate: it.AirDate,
 		SchemeEpisodeID: it.SchemeEpisodeID, Absolute: it.Absolute, Reason: uint8(it.Unidentified), Excluded: it.Excluded,
@@ -543,7 +543,7 @@ func (r *sightingRow) item(ref itemRef) mediasource.Item {
 		audio = append(audio, t.t)
 	}
 	it := mediasource.Item{
-		Native: ref.Item, Variant: ref.Variant, OriginalLang: r.OriginalLang.t, VideoPath: r.VideoPath, SceneName: r.ReleaseName, Title: r.Title,
+		Native: ref.Item, Variant: ref.Variant, OriginalLang: r.OriginalLang.t, VideoPath: r.VideoPath, ReleaseName: r.ReleaseName, Title: r.Title,
 		AudioLangs: audio, Tags: r.Tags, External: r.External.ids(),
 		Numbering: r.Numbering.numbering(), SeriesNumbering: r.Series.numbering(), AirDate: r.AirDate,
 		SchemeEpisodeID: r.SchemeEpisodeID, Absolute: r.Absolute, Unidentified: mediasource.Reason(r.Reason), Excluded: r.Excluded,

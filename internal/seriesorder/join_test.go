@@ -285,7 +285,7 @@ func TestJoinAgeOnlyFailureKeepsStored(t *testing.T) {
 		if len(warns) != 1 {
 			t.Fatalf("failure WARNs over one streak %q, want 1", warns)
 		}
-		wantErr := `err="SkyHook (skyhook.sonarr.tv) did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
+		wantErr := `err="TVDB's episode list did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
 		if w := warns[0]; !strings.Contains(w, wantErr) {
 			t.Errorf("WARN %q, want %s", w, wantErr)
 		}
@@ -332,7 +332,7 @@ func TestJoinAiredOrderFailureAnswersOwnPlaces(t *testing.T) {
 
 // hungReason is the reason for a Join whose SkyHook requests outlived the
 // join's 30 s budget, and for each Join barred after it.
-const hungReason = "SkyHook (skyhook.sonarr.tv) did not answer within 30 seconds; it is asked again 10 minutes later"
+const hungReason = "TVDB's episode list did not answer within 30 seconds; it is asked again 10 minutes later"
 
 func TestJoinHungSkyHookBounded(t *testing.T) {
 	t.Run("another order is unread at the budget", func(t *testing.T) {
@@ -458,8 +458,8 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		q := dvdQuery(t, r.sky, "sonarr", firefly)
 		q.Episodes = append(q.Episodes, mediasource.Listed{AirDate: "2030-01-01", Title: "Unknown", Season: 9, Episode: 9})
 		err := r.unread(t, q)
-		if !strings.Contains(err.Error(), "1 episode is listed otherwise") {
-			t.Errorf("error %q, want the one disagreeing episode counted", err)
+		if want := "1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in Fake to bring it into step"; err.Error() != want {
+			t.Errorf("error %q, want %q", err, want)
 		}
 		if n := r.warns("listed otherwise than SkyHook lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
 			t.Errorf("%d disagreement WARNs (%s), want 1 not naming the order Sonarr chose", n, r.logs)

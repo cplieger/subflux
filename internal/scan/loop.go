@@ -48,6 +48,11 @@ type loop struct {
 	// gapErr is the latest *SourceError a walk of the walk-only kinds alone
 	// failed on, nil once one or a whole pass completes.
 	gapErr *mediasource.SourceError
+	// tickErr is the failure the latest tick with a verdict ended on.
+	tickErr *mediasource.SourceError
+	// stored are the store's conditions for the source, read again once
+	// storedStale says a write since may have moved them.
+	stored []condition
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -97,7 +102,8 @@ type loop struct {
 	poked       bool
 	// unprobed is set by a tick that found no good probe yet; the next
 	// published snapshot starts a tick at once.
-	unprobed bool
+	unprobed    bool
+	storedStale bool
 	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
 	// may resume, so run keeps the queued requests.
 	held bool
@@ -146,6 +152,8 @@ func (l *loop) run(ctx context.Context) {
 		l.firstWhole = l.started.Add(l.firstDelay)
 		l.s.metrics.mark(l.src, l.started)
 	}
+	l.storedStale = true
+	l.reconcileSource(ctx, errNoVerdict)
 	for {
 		_, sched := l.s.current()
 		now := time.Now()
@@ -171,7 +179,7 @@ func (l *loop) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		l.reconcileSource(err)
+		l.reconcileSource(ctx, err)
 	}
 }
 
@@ -265,7 +273,9 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 // does a source with no good probe yet, on its first probe's failure once
 // that failure is published; a failed cursor read skips to the gap walk,
 // which reads no cursor.
-func (l *loop) tick(ctx context.Context, now time.Time) error {
+func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
+	probed := false
+	defer func() { l.markReach(ctx, probed, err) }()
 	l.lastTick = now
 	set, sched := l.s.current()
 	snap, err := set.Snapshot(l.src)
@@ -282,6 +292,7 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 	if snap, err = l.probe(ctx, set); err != nil {
 		return err
 	}
+	probed = true
 	l.unserved = set.Unserved(l.src)
 	if serr := l.confirmScope(ctx, set, snap.Probe.Instance); serr != nil {
 		return serr
@@ -304,6 +315,29 @@ func (l *loop) tick(ctx context.Context, now time.Time) error {
 		return cmp.Or(err, l.whole(ctx, set, snap.Probe, due{reconcile: true}, kinds))
 	}
 	return err
+}
+
+// markReach sets source_reachable once per tick, so no scrape reads a
+// probe's 1 between it and a later failure of the same tick: 0 when the
+// tick ended on a failure that reached no usable API (no answer, a refused
+// credential, a 404 or web page at the address, an unreadable answer), the
+// first probe's published failure included; 1 when its probe answered and
+// nothing after it failed so. A tick with no verdict or cancelled leaves it,
+// so the series is absent until the source's first attempt ends.
+func (l *loop) markReach(ctx context.Context, probed bool, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	if se, ok := errors.AsType[*mediasource.SourceError](err); ok {
+		switch se.Cause {
+		case mediasource.Unreachable, mediasource.Unauthorized, mediasource.NotFound, mediasource.Protocol:
+			l.s.metrics.reach(l.src, false)
+			return
+		}
+	}
+	if probed {
+		l.s.metrics.reach(l.src, true)
+	}
 }
 
 // gapDueAt is when a pending gap's walk is due: at the gap, a whole
@@ -364,6 +398,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	}
 	l.confirmedSet, l.confirmedInstance = set, instance
 	if bumped {
+		l.storedStale = true
 		l.s.log.Info("scan: the source answers as another instance; a whole pass reads it again", "source", l.src)
 		l.invalidate()
 		l.cursorRead, l.headless = true, false

@@ -451,7 +451,7 @@ func TestCountCuts(t *testing.T) {
 	tags = append(tags[:1], append([]mediasource.TagRef{"bad/tag"}, tags[1:]...)...)
 	it := episode("1", 1, 1)
 	it.Title = "line one\nline two" + strings.Repeat("x", 600)
-	it.SceneName = "scene\x1bname"
+	it.ReleaseName = "scene\x1bname"
 	it.Tags = tags
 	s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 		return mediasource.Root{Native: series("A"), Title: "Show\r\nTitle", AltTitles: alt, Order: mediasource.Order{ID: strings.Repeat("o", 70)}, Unidentified: mediasource.ReasonNoID}, []mediasource.Item{it}, true, nil
@@ -464,8 +464,8 @@ func TestCountCuts(t *testing.T) {
 	if len(r.AltTitles) != 32 || r.AltTitles[31] != "Alt 31" {
 		t.Errorf("alt titles cut to %d ending %q, want the first 32", len(r.AltTitles), r.AltTitles[len(r.AltTitles)-1])
 	}
-	if strings.ContainsAny(r.Title, "\r\n") || strings.ContainsAny(items[0].Title, "\n") || strings.Contains(items[0].SceneName, "\x1b") {
-		t.Errorf("titles %q %q %q, want one safe line each", r.Title, items[0].Title, items[0].SceneName)
+	if strings.ContainsAny(r.Title, "\r\n") || strings.ContainsAny(items[0].Title, "\n") || strings.Contains(items[0].ReleaseName, "\x1b") {
+		t.Errorf("titles %q %q %q, want one safe line each", r.Title, items[0].Title, items[0].ReleaseName)
 	}
 	if len(items[0].Title) > 512 || !strings.HasSuffix(items[0].Title, "…") {
 		t.Errorf("item title of %d bytes, want at most 512 ending in the cut marker", len(items[0].Title))

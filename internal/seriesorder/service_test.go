@@ -356,6 +356,7 @@ func query(src string, tvdb int, order mediasource.Order, lang language.Tag, eps
 	return &mediasource.JoinQuery{
 		Episodes: eps,
 		Source:   media.SourceID(src),
+		Display:  "Fake",
 		Root:     mediasource.NativeRef{ID: mediasource.NativeID(fmt.Sprint(tvdb)), Kind: media.Episode},
 		Language: lang,
 		Order:    order,
@@ -498,8 +499,8 @@ func TestJoinDeadlineInReadUnavailable(t *testing.T) {
 			if !errors.Is(err, mediasource.ErrOrderUnavailable) || joined != nil || ev != nil {
 				t.Fatalf("Join = %d episodes, evidence %v, error %v; want ErrOrderUnavailable alone", len(joined), ev, err)
 			}
-			if !strings.Contains(err.Error(), "SkyHook (skyhook.sonarr.tv) was not asked") {
-				t.Errorf("error %q, want SkyHook named as not asked", err)
+			if !strings.Contains(err.Error(), "TVDB's episode list was not asked") {
+				t.Errorf("error %q, want TVDB's episode list named as not asked", err)
 			}
 			if sent := r.sky.take(); len(sent) != 0 {
 				t.Errorf("a Join out of time sent %v", sent)

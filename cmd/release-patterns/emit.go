@@ -170,7 +170,7 @@ func (g *generator) emit() ([]byte, error) {
 		repo, commit := g.ref(name)
 		fmt.Fprintf(&b, "%s%s %s\n", recordLine, repo, commit)
 	}
-	b.WriteString("\npackage release\n\nimport \"github.com/cplieger/subflux/internal/release/netregex\"\n\nvar symbolTable = []symbolEntry{\n")
+	b.WriteString("\npackage release\n\nimport (\n\"github.com/cplieger/subflux/internal/media\"\n\"github.com/cplieger/subflux/internal/release/netregex\"\n)\n\nvar symbolTable = []symbolEntry{\n")
 	for i := range g.symbols {
 		g.emitSymbol(&b, &g.symbols[i])
 	}
@@ -221,7 +221,7 @@ func (g *generator) emitSymbol(b *bytes.Buffer, s *genSymbol) {
 func (g *generator) emitFormat(b *bytes.Buffer, f *genFormat) {
 	repo, _ := g.ref(upstreamTrash)
 	fmt.Fprintf(b, "// %s: %s %s, trash_id %s\n", f.decl.ID, repo, f.file.Path, f.file.TrashID)
-	fmt.Fprintf(b, "{id: %s, label: %s, arr: %s, specs: []specEntry{\n", quote(f.decl.ID), quote(f.decl.Label), quote(f.arr))
+	fmt.Fprintf(b, "{id: %s, label: %s, kind: %s, specs: []specEntry{\n", quote(f.decl.ID), quote(f.decl.Label), mediaKinds[f.kind])
 	for i := range f.specs {
 		s := &f.specs[i]
 		fmt.Fprintf(b, "// %s: %s\n", s.spec.Name, s.rule)
@@ -236,6 +236,9 @@ func (g *generator) emitFormat(b *bytes.Buffer, f *genFormat) {
 	}
 	b.WriteString("}},\n")
 }
+
+// mediaKinds spells a format's kind as the media.Kind its row carries.
+var mediaKinds = map[string]string{"episode": "media.Episode", "movie": "media.Movie"}
 
 // quote prefers a raw string for text with escapes, which keeps a generated
 // pattern's regex escapes readable.

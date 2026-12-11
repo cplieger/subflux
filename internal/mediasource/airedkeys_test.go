@@ -243,8 +243,8 @@ func TestSetJoinQueryNamesSource(t *testing.T) {
 		t.Fatalf("queries %+v, want one per source", q)
 	}
 	want := []mediasource.Listed{{AirDate: "2002-12-20", Title: "Serenity", Season: 1, Episode: 1, Absolute: 7}, {AirDate: "2002-09-20", Title: "The Train Job", Season: 1, Episode: 2}}
-	if got := q[0]; got.Root != series("ff") || got.ID != 78874 || got.Order != dvd || got.Language != fr || !slices.Equal(got.Episodes, want) {
-		t.Errorf("query %+v, want the root, its series, order, language and episodes in the source's order", got)
+	if got := q[0]; got.Root != series("ff") || got.ID != 78874 || got.Order != dvd || got.Language != fr || got.Display != "Fake" || !slices.Equal(got.Episodes, want) {
+		t.Errorf("query %+v, want the root, its series, order, language, its kind's display and episodes in the source's order", got)
 	}
 }
 

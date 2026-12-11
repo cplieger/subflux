@@ -123,7 +123,7 @@ func TestClassifyUnsupportedAPI(t *testing.T) {
 		arrapi.ReasonV5Unreachable:      "the announced API path does not answer: let it through the reverse proxy",
 		arrapi.ReasonUnsupportedVersion: "the server's version is not supported",
 		arrapi.ReasonUnknownGeneration:  "the server announces an API generation that cannot be read",
-		arrapi.ReasonWrongApp:           "the URL answers as another application, not Sonarr",
+		arrapi.ReasonWrongApp:           "the URL answers as another application",
 		arrapi.ReasonNoVersionHeader:    "the answer carries no X-Application-Version: let the header through the reverse proxy",
 	} {
 		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "MARKER", Version: "MARKER", Current: "MARKER"}
@@ -180,8 +180,8 @@ func TestNewErrorsNeedNoRedaction(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, errs := mediasource.ParseConfigs(doc.Content[0], []mediasource.AdapterKind{arrEntry})
-		if len(errs) != 1 || errs[0].Path != "sources[0]" {
-			t.Errorf("%s: %v, want one refusal at sources[0]", name, errs)
+		if len(errs) != 1 || !strings.HasPrefix(errs[0].Path, "sources[0].") {
+			t.Errorf("%s: %v, want one refusal at a field of sources[0]", name, errs)
 			continue
 		}
 		if msg := errs[0].Message; strings.Contains(msg, key) || strings.Contains(msg, "sonarr:8989") || strings.Contains(msg, "s.example") {

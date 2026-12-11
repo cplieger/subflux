@@ -183,7 +183,7 @@ func (h *harness) episodes(w http.ResponseWriter, r *http.Request) {
 		e["seasonNumber"], e["episodeNumber"] = it.SeriesNumbering.Season, it.SeriesNumbering.Episode
 		e["episodeFileId"] = id
 		f := e["episodeFile"].(map[string]any)
-		f["id"], f["seriesId"], f["path"], f["sceneName"] = id, e["seriesId"], it.VideoPath, it.SceneName
+		f["id"], f["seriesId"], f["path"], f["sceneName"] = id, e["seriesId"], it.VideoPath, it.ReleaseName
 		out[i] = e
 	}
 	h.write(w, out)

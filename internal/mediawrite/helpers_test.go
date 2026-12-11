@@ -242,7 +242,7 @@ func episodes(videos []string) []mediasource.Item {
 	items := make([]mediasource.Item, 0, len(videos))
 	for i, v := range videos {
 		items = append(items, mediasource.Item{
-			Native: mediasource.NativeID("e" + string(rune('a'+i))), Title: "Episode", VideoPath: v, SceneName: filepath.Base(v),
+			Native: mediasource.NativeID("e" + string(rune('a'+i))), Title: "Episode", VideoPath: v, ReleaseName: filepath.Base(v),
 			Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: i + 1},
 		})
 	}

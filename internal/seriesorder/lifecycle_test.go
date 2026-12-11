@@ -3,7 +3,6 @@ package seriesorder
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -232,8 +231,8 @@ func TestUnchangedListFetchedOnce(t *testing.T) {
 			}
 		}
 		_, _, err := r.join(t, q)
-		if err == nil || !strings.Contains(err.Error(), "2 episodes are listed otherwise") {
-			t.Errorf("error %v, want 2 episodes named", err)
+		if want := "2 episodes are listed otherwise than TVDB's episode list lists them; refresh the series in Fake to bring them into step"; err == nil || err.Error() != want {
+			t.Errorf("error %v, want %q", err, want)
 		}
 		if n := fetches(r.sky.take()); n != 1 {
 			t.Errorf("%d fetches for a disagreeing list, want 1", n)

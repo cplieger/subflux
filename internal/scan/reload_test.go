@@ -210,7 +210,7 @@ func TestSecretOnlyEditRetriesFailedPassAtOnce(t *testing.T) {
 		for _, d := range backoffs[:4] {
 			advance(d)
 		}
-		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused the API key") {
+		if a, ok := r.alert(sourceAlert); !ok || !strings.Contains(a.Text, "refused subflux's credentials") {
 			t.Fatalf("after the refused passes the alert is %+v, %v", a, ok)
 		}
 		fixed := newAdapter(r.lib, movieCaps)

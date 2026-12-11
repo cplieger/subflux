@@ -83,12 +83,12 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 	case kinds != nil:
 		l.gapWalked = walkedBefore
 		l.gapFailed(w.err, end)
-		pj.end(status.Failed, errtext.Of(w.err))
+		pj.end(status.Failed, mediasource.PublicText(w.err).Text())
 		l.s.log.Warn("scan: "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.gapBackoff)
 		return w.err
 	default:
 		l.failed(&w, end)
-		pj.end(status.Failed, errtext.Of(w.err))
+		pj.end(status.Failed, mediasource.PublicText(w.err).Text())
 		l.s.log.Warn("scan: "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "retry_in", l.backoff)
 		return w.err
 	}
@@ -152,6 +152,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
 			return oerr
 		}
+		l.storedStale = true
 		switch _, retried := l.retry[r.Native]; {
 		case r.Outcome.Preserved:
 			w.preserved = append(w.preserved, unreadRoot{err: r.Outcome.Cause, ref: r.Native})
@@ -227,6 +228,7 @@ func (l *loop) finishWalk(ctx context.Context, pass statedb.PassID, w *walked) e
 	if err != nil {
 		return err
 	}
+	l.storedStale = true
 	l.reconcileOverlap(owners)
 	if w.kindErr != nil {
 		w.err = w.kindErr

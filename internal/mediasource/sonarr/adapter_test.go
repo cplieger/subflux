@@ -194,8 +194,8 @@ func TestProbeWrongApplication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, _ := adapter(t, arrtest.Load(t, "../radarr/testdata/api-v3"), "")
 		_, err := a.Probe(t.Context())
-		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "not Sonarr") || strings.Contains(err.Error(), "Radarr") {
-			t.Errorf("Probe of a Radarr = %v, want protocol naming Sonarr and not the server's own app name", err)
+		if causeOf(err) != mediasource.Protocol || !strings.Contains(err.Error(), "answers as another application") || strings.Contains(err.Error(), "Sonarr") || strings.Contains(err.Error(), "Radarr") {
+			t.Errorf("Probe of a Radarr = %v, want protocol naming no application", err)
 		}
 	})
 }

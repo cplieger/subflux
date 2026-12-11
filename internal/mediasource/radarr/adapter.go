@@ -179,7 +179,7 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 		it.Tags = append(it.Tags, mediasource.TagRef(arr.Native(t)))
 	}
 	if m.File != nil {
-		it.VideoPath, it.SceneName = m.File.Path, m.File.SceneName
+		it.VideoPath, it.ReleaseName = m.File.Path, m.File.SceneName
 		if m.File.ID > 0 {
 			it.Variant = arr.Native(m.File.ID)
 		}

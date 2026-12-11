@@ -1,6 +1,7 @@
-// Package mediasource is what subflux learns from its media sources (Sonarr,
-// Radarr): the facts a source reports about its series and movies, its change
-// cursor, and the errors every source call answers with.
+// Package mediasource is what subflux learns from its media sources: the
+// facts a source reports about its series and movies, its change cursor, and
+// the errors every source call answers with. Each app is one adapter under
+// this package; nothing here names one.
 package mediasource
 
 import (
@@ -12,8 +13,8 @@ import (
 )
 
 // NativeID is a source's own id for a root or item: 1 to 64 bytes of
-// [A-Za-z0-9._:-], canonical decimal on Sonarr and Radarr. It is never
-// identity; media.Key is.
+// [A-Za-z0-9._:-], each adapter choosing one encoding for all its ids. It
+// is never identity; media.Key is.
 type NativeID string
 
 // LogValue is a fixed marker, never id: a source chooses its ids and can
@@ -126,10 +127,13 @@ type Item struct {
 	// Title is the app's text, kept for display even when TitleUnknown.
 	Title string
 	// AirDate is YYYY-MM-DD as the source lists it; "" while unaired.
-	AirDate              string
-	VideoPath, SceneName string
-	OriginalLang         language.Tag
-	External             media.ExternalIDs
+	AirDate   string
+	VideoPath string
+	// ReleaseName is the release name the file was imported under, "" when
+	// the source has none.
+	ReleaseName  string
+	OriginalLang language.Tag
+	External     media.ExternalIDs
 	// Numbering is the key's, in Root.Scheme's key order; the Set sets it,
 	// overwriting any adapter's value.
 	Numbering media.Numbering
@@ -146,8 +150,8 @@ type Item struct {
 	// Numbering, or on an item read back the store's (ReasonConflict,
 	// ReasonDuplicate).
 	Unidentified Reason
-	// TitleUnknown marks a title the app uses as a placeholder (Sonarr's
-	// "TBA"), which the join reads as missing.
+	// TitleUnknown marks a title the source uses as a placeholder for none,
+	// which the join reads as missing.
 	TitleUnknown bool
 	// Unplaced marks an episode listed with no season or episode number at
 	// all, as zero is a legal season and number.

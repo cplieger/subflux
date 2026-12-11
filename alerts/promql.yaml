@@ -8,7 +8,7 @@
 # that matcher to your scrape job name. The other rules carry no job matcher,
 # so add one if you run more than one instance.
 #
-# Every rule after SubfluxHTTP5xx but the scan and backup rules reads
+# Every rule after SubfluxHTTP5xx but the source, scan and backup rules reads
 # subflux_alerts_active, which holds one series per problem subflux reports,
 # labelled with the problem's kind and id. docs/monitoring.md lists each kind
 # and its rule.
@@ -76,16 +76,21 @@ groups:
           description: >
             A file under this media root could not be checked for 5m, so the
             share is likely unmounted or hung. Check the mount.
+      # subflux_source_reachable is 0 after a probe or scan of the source
+      # failed to reach it, was refused or got an answer that is not its API,
+      # so the source alert's other conditions (an id conflict, a lost
+      # capability, preserved roots) page as a condition, never as
+      # unreachable.
       - alert: SubfluxSourceUnreachable
-        expr: subflux_alerts_active{kind="source"} == 1
+        expr: subflux_source_reachable == 0
         for: 15m
         labels:
           severity: warning
         annotations:
           summary: "subflux cannot reach the media source {{ $labels.id }}"
           description: >
-            subflux has not reached this Sonarr or Radarr instance for 15m.
-            Check its address, its API key and the network.
+            subflux has not reached this media source for 15m.
+            Check its address, its credentials and the network.
       # Each source is compared with its own instance's full scan interval,
       # so one Prometheus scraping several subflux instances judges each by
       # its own setting. A source's series starts at its scan loop's start,
@@ -137,12 +142,14 @@ groups:
       # backup is left to SubfluxBackupStale above;
       # restart_pending and auth_disabled are a restart request and a setting
       # you chose. job_records and pending_writes follow from store and
-      # media_root on the same instance, so each cause pages once.
+      # media_root on the same instance, and a source's problem from its
+      # outage, so each cause pages once.
       - alert: SubfluxConditionActive
         expr: >
           subflux_alerts_active{kind!~"provider|media_root|source|store|backup|restart_pending|auth_disabled|job_records|pending_writes"} == 1
           or (subflux_alerts_active{kind="job_records"} == 1 unless on(job, instance) subflux_alerts_active{kind="store"})
           or (subflux_alerts_active{kind="pending_writes"} == 1 unless on(job, instance) subflux_alerts_active{kind="media_root"})
+          or (subflux_alerts_active{kind="source"} == 1 unless on(job, instance, id) subflux_source_reachable == 0)
         for: 15m
         labels:
           severity: warning

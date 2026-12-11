@@ -54,9 +54,9 @@ const watchEnum = `namespace Arr
 `
 
 func watchManifest() map[string]any {
-	enum := func(arr string) map[string]any {
+	enum := func(upstream, kind string) map[string]any {
 		return map[string]any{
-			"id": "source-enum/" + arr, "upstream": arr, "path": enumPath, "symbol": "QualitySource",
+			"id": "source-enum/" + kind, "upstream": upstream, "path": enumPath, "symbol": "QualitySource",
 			"kind": "enum", "members": map[string][]string{"Unknown": {"SourceUnknown"}, "Web": {"WebDL"}},
 		}
 	}
@@ -75,7 +75,7 @@ func watchManifest() map[string]any {
 				"id": "source/episode", "upstream": "sonarr", "path": parserPath, "symbol": "SourceRegex",
 				"kind": "regex", "options": []string{"IgnoreCase"}, "groups": map[string]string{"webdl": "WebDL"},
 			},
-			enum("sonarr"), enum("radarr"),
+			enum("sonarr", "episode"), enum("radarr", "movie"),
 		},
 		"custom_formats": []any{
 			map[string]any{"id": "streaming/amzn", "label": "AMZN", "files": map[string]any{

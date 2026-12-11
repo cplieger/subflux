@@ -220,7 +220,7 @@ func (j *failJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediaso
 	j.mu.Unlock()
 	if slow {
 		<-ctx.Done()
-		return nil, nil, &joinError{reason: "SkyHook (skyhook.sonarr.tv) did not answer: " + ctx.Err().Error()}
+		return nil, nil, &joinError{reason: "TVDB's episode list did not answer: " + ctx.Err().Error()}
 	}
 	if failed {
 		return nil, nil, &joinError{reason: reason}

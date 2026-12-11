@@ -18,6 +18,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_auth_events_dropped_total` | accounts | sign-in audit lines (failed sign-ins, refusals and rate limits) dropped because their log queue was full; a rising count means a burst of refused requests outran the log |
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
+| `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the `scan.whole_interval` setting in force |
 | `subflux_backup_enabled` | backup | 1 while `backup.enabled` is on, else 0 |
 | `subflux_backup_interval_seconds` | backup | the `backup.frequency` setting in force |
@@ -26,7 +27,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
-The `id` label of `subflux_alerts_active` names what a problem is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. Anyone who can reach `/metrics` can read those names and ids.
+The `id` label of `subflux_alerts_active` names what a problem is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. `subflux_source_reachable` carries the media source's name in its `id` label too. Anyone who can reach `/metrics` can read those names and ids.
 
 ## Logs
 
@@ -47,7 +48,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxHTTP5xx` | more than 5 server errors in 10m | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
 | `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
-| `SubfluxSourceUnreachable` | a Sonarr or Radarr instance could not be reached for 15m | warning |
+| `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
@@ -73,7 +74,7 @@ Each problem subflux reports is one `subflux_alerts_active` series. Its `kind` d
 | `pending_writes` | subtitle changes wait to be written | `SubfluxConditionActive`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxConditionActive` |
-| `source` | a Sonarr or Radarr instance cannot be reached | `SubfluxSourceUnreachable` |
+| `source` | a media source cannot be reached or needs attention | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxConditionActive` |
 | `source_overlap` | a media source's folders overlap another source's | `SubfluxConditionActive` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxConditionActive` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |

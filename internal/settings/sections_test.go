@@ -58,14 +58,14 @@ func TestSourcesAndScanSections(t *testing.T) {
 			t.Errorf("paths %v, want %v", got, want)
 		}
 	})
-	t.Run("a url carrying a user name or password fails at its entry", func(t *testing.T) {
+	t.Run("a url carrying a user name or password fails at its field", func(t *testing.T) {
 		const secret = "test-secret-in-url"
 		r := Registries{Sources: []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}}
 		for _, kind := range []string{"sonarr", "radarr"} {
 			errs, ok := loadWith(t, r, validLanguages+
 				"sources: [{id: s, type: "+kind+", url: 'http://user:"+secret+"@arr:8989', api_key: k}]\n").Failure()
-			if !ok || len(errs) != 1 || errs[0].Path != "sources[0]" {
-				t.Errorf("%s: failure %v %v, want one error at sources[0]", kind, ok, errs)
+			if !ok || len(errs) != 1 || errs[0].Path != "sources[0].url" {
+				t.Errorf("%s: failure %v %v, want one error at sources[0].url", kind, ok, errs)
 				continue
 			}
 			if msg := errs[0].Message; !strings.Contains(msg, "user name or password") || strings.Contains(msg, secret) || strings.Contains(msg, "arr:8989") {

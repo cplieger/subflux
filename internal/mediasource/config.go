@@ -1,11 +1,11 @@
 package mediasource
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"go.yaml.in/yaml/v4"
@@ -99,10 +99,19 @@ func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.F
 	cfg.Values = vals
 	if len(errs) == 0 {
 		if _, err := kind.New(cfg, Deps{}); err != nil {
-			errs = append(errs, formschema.FieldError{Message: errtext.Line(err)})
+			errs = append(errs, constructorError(err))
 		}
 	}
 	return cfg, enabled, errs
+}
+
+// constructorError is an AdapterKind.New refusal as a field error: its own
+// *formschema.FieldError, else PublicText at the entry.
+func constructorError(err error) formschema.FieldError {
+	if fe, ok := errors.AsType[*formschema.FieldError](err); ok {
+		return *fe
+	}
+	return formschema.FieldError{Message: PublicText(err).String()}
 }
 
 // splitEntry parts a mapping entry into its envelope values, by key, and
