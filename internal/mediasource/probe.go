@@ -47,13 +47,15 @@ type Snapshot struct {
 	ProbedAt time.Time
 	// Err is the last probe's error, nil after a good one.
 	Err error
-	// RescanEpoch counts, per kind, the applied good probes that answered
+	// RescanEpoch counts, per kind, the changed good probes that answered
 	// Rescan false for it, so a reader coalescing several snapshots still
-	// sees a confirmed false between two trues.
+	// sees a confirmed false between two trues; an equal probe confirms
+	// nothing new, since its last good one answered the same.
 	RescanEpoch map[media.Kind]uint64
 	// Probe is the last good probe; zero while Probed is false.
 	Probe Probe
-	// Generation is bumped by every applied probe; never reused in a Set.
+	// Generation is bumped by every applied probe that changes Err, Probed
+	// or Probe; never reused in a Set.
 	Generation uint64
 	// Probed is false until the first good probe.
 	Probed bool
@@ -152,40 +154,51 @@ func (p *probeState) inherit(prev *probeState) {
 }
 
 // finish publishes probe seq's answer unless a later-started one was
-// published, answering whether it did; se nil is a good probe. Its class
-// sets the outage noteAnswer clears, since a good probe is the re-probe an
-// outage owes. good, when set, runs with the replaced snapshot once a good
-// probe is published, before any reader can see it.
-func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time, good func(prev *Snapshot)) bool {
+// published, answering whether it did and whether the snapshot changed
+// beyond ProbedAt; se nil is a good probe. A good answer equal to the
+// snapshot's error-free last one changes nothing else, so its readers need
+// no wake. Its class sets the outage noteAnswer clears, since a good probe
+// is the re-probe an outage owes. good, when set, runs with the replaced
+// snapshot once a good probe is published, before any reader can see it.
+func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time, good func(prev *Snapshot)) (applied, changed bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	defer p.endFirst()
 	p.inflight--
 	if seq <= p.applied {
-		return false
+		return false, false
 	}
 	p.outage = se != nil && (se.Cause == Unreachable || se.Cause == Unauthorized)
 	p.applied = seq
-	p.snap.Generation++
 	if se != nil {
+		p.snap.Generation++
 		p.snap.Err = se
-		return true
+		return true, true
 	}
 	prev := p.snap.clone()
+	changed = !prev.Probed || prev.Err != nil || !prev.Probe.equal(pr)
 	p.snap.Err, p.snap.Probed, p.snap.Probe, p.snap.ProbedAt = nil, true, *pr, at
 	p.renewAfter, p.renewWait = time.Time{}, 0
-	if p.snap.RescanEpoch == nil {
-		p.snap.RescanEpoch = map[media.Kind]uint64{}
-	}
-	for _, k := range []media.Kind{media.Episode, media.Movie} {
-		if !pr.Capabilities.Kinds[k].Rescan {
-			p.snap.RescanEpoch[k]++
+	if changed {
+		p.snap.Generation++
+		if p.snap.RescanEpoch == nil {
+			p.snap.RescanEpoch = map[media.Kind]uint64{}
+		}
+		for _, k := range []media.Kind{media.Episode, media.Movie} {
+			if !pr.Capabilities.Kinds[k].Rescan {
+				p.snap.RescanEpoch[k]++
+			}
 		}
 	}
 	if good != nil {
 		good(&prev)
 	}
-	return true
+	return true, changed
+}
+
+func (p *Probe) equal(o *Probe) bool {
+	a, b := &p.Capabilities, &o.Capabilities
+	return p.Version == o.Version && p.Instance == o.Instance && a.Events == b.Events && a.Tags == b.Tags && a.Folders == b.Folders && maps.Equal(a.Kinds, b.Kinds)
 }
 
 // endFirst wakes the calls waiting on the first attempt; p.mu is held.
@@ -241,12 +254,12 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 		se = a.probe(&pr)
 	}
 	s.lifeMu.Lock()
-	var published, outdated bool
+	var published, changed, outdated bool
 	before, beforeOK := src.served()
 	if s.closed {
 		src.probe.finish(0, nil, nil, time.Time{}, nil)
 	} else {
-		published = src.probe.finish(seq, &pr, se, time.Now(), func(prev *Snapshot) {
+		published, changed = src.probe.finish(seq, &pr, se, time.Now(), func(prev *Snapshot) {
 			if !prev.Probed {
 				src.settleHeld(pr.Instance)
 			}
@@ -254,10 +267,12 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 		outdated = !published
 	}
 	s.lifeMu.Unlock()
-	if published {
+	if changed {
 		s.notify(src.id)
 		s.rootsMoved(src, before, beforeOK)
-		s.refreshFolders(src)
+	}
+	if published {
+		s.refreshFolders(src, changed)
 	}
 	switch {
 	case outdated:

@@ -30,6 +30,7 @@ const (
 	maxExcludeTags  = 32
 	maxTagLabel     = 64
 	tagCacheMaxAge  = 5 * time.Minute
+	foldersMaxAge   = 5 * time.Minute
 	rootFoldersWait = 10 * time.Second
 	maxFolders      = 64
 )

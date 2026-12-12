@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,9 +39,9 @@ func TestFoldersBehindCapability(t *testing.T) {
 	})
 }
 
-// A good probe refreshes an unmapped source's folders, so MediaRoots
-// follows the source with no scan asking for them; a mapped source's
-// folders are never read.
+// A good probe refreshes an unmapped source's folders read at least five
+// minutes ago, so MediaRoots follows the source with no scan asking for
+// them; a mapped source's folders are never read.
 func TestGoodProbeRefreshesFolders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
@@ -67,6 +68,7 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 		mu.Lock()
 		current = []string{"/tv2"}
 		mu.Unlock()
+		time.Sleep(5 * time.Minute)
 		for _, id := range set.Sources() {
 			if _, err := set.Probe(t.Context(), id); err != nil {
 				t.Fatal(err)
@@ -78,6 +80,91 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 		}
 		if n := mapped.calls.Load(); n != 0 {
 			t.Errorf("%d calls to the mapped source, want none: its folders are its mappings", n)
+		}
+	})
+}
+
+// A good probe answering what the last good one did reads no folders
+// within five minutes of the last read and wakes no subscriber; a probe
+// that changed something, or the first good one after a failure, does both
+// at once.
+func TestEqualProbeReadsNoFolders(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int64
+		var mu sync.Mutex
+		var fail bool
+		version := "1"
+		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			reads.Add(1)
+			return []string{"/tv"}, nil
+		}}
+		s.answer = func(context.Context) (mediasource.Probe, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if fail {
+				return mediasource.Probe{}, &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errDown}
+			}
+			return mediasource.Probe{Version: version, Capabilities: allCaps}, nil
+		}
+		set, _ := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		set.MediaRoots(t.Context())
+		changed, cancel := set.Subscribe()
+		defer cancel()
+		before, _ := set.Snapshot("src")
+		probe := func() {
+			t.Helper()
+			time.Sleep(time.Second)
+			_, _ = set.Probe(t.Context(), "src")
+			synctest.Wait()
+		}
+		woken := func() bool {
+			select {
+			case <-changed:
+				return true
+			default:
+				return false
+			}
+		}
+		for range 3 {
+			probe()
+		}
+		after, _ := set.Snapshot("src")
+		if n := reads.Load(); n != 1 {
+			t.Errorf("%d folder reads after three equal probes, want only MediaRoots' one", n)
+		}
+		if woken() {
+			t.Error("an equal probe woke a subscriber")
+		}
+		if after.Generation != before.Generation || !after.ProbedAt.After(before.ProbedAt) {
+			t.Errorf("equal probes moved generation %d to %d and ProbedAt %v to %v; want the generation kept and ProbedAt moved",
+				before.Generation, after.Generation, before.ProbedAt, after.ProbedAt)
+		}
+		time.Sleep(5 * time.Minute)
+		probe()
+		if n := reads.Load(); n != 2 {
+			t.Errorf("%d folder reads after an equal probe past five minutes, want 2", n)
+		}
+		mu.Lock()
+		version = "2"
+		mu.Unlock()
+		probe()
+		if n, w := reads.Load(), woken(); n != 3 || !w {
+			t.Errorf("a probe answering another version read folders %d times in all and woke %v; want 3 and a wake", n, w)
+		}
+		mu.Lock()
+		fail = true
+		mu.Unlock()
+		probe()
+		if !woken() {
+			t.Error("a failed probe woke no subscriber")
+		}
+		mu.Lock()
+		fail = false
+		mu.Unlock()
+		probe()
+		if n, w := reads.Load(), woken(); n != 4 || !w {
+			t.Errorf("the good probe after a failure read folders %d times in all and woke %v; want 4 and a wake", n, w)
 		}
 	})
 }
@@ -129,6 +216,7 @@ func TestInheritedFoldersRefreshed(t *testing.T) {
 		mu.Lock()
 		answer = folders("/tv2")
 		mu.Unlock()
+		time.Sleep(5 * time.Minute)
 		if _, err := next.Probe(t.Context(), "src"); err != nil {
 			t.Fatal(err)
 		}
@@ -164,6 +252,16 @@ func TestUnsupportedRefreshStartsNoProbe(t *testing.T) {
 			t.Errorf("%d probes after one Probe, want 1: the refresh's Unsupported answer re-probed", n)
 		}
 	})
+}
+
+// versioned makes each probe of s answer a new Version, so every probe
+// changes the snapshot.
+func versioned(s *script) *script {
+	var n atomic.Int64
+	s.answer = func(context.Context) (mediasource.Probe, error) {
+		return mediasource.Probe{Version: strconv.FormatInt(n.Add(1), 10), Capabilities: s.caps}, nil
+	}
+	return s
 }
 
 // switchable is a script whose probe declares Folders while folders is
@@ -329,11 +427,11 @@ func TestMediaRootsOneInstant(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			var mu sync.Mutex
 			current := []string{"/a1"}
-			a := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			a := versioned(&script{caps: allCaps, folders: func(context.Context) ([]string, error) {
 				mu.Lock()
 				defer mu.Unlock()
 				return slices.Clone(current), nil
-			}}
+			}})
 			release := make(chan struct{})
 			kinds := []mediasource.AdapterKind{scriptKind("a", a), scriptKind("b", held(release))}
 			prev := newSet(t, kinds, mediasource.Config{ID: "a", Type: "a"})
@@ -515,6 +613,7 @@ func TestRootsChangedSignal(t *testing.T) {
 		synctest.Wait()
 		probe := func() {
 			t.Helper()
+			time.Sleep(5 * time.Minute)
 			if _, err := set.Probe(t.Context(), "src"); err != nil {
 				t.Fatal(err)
 			}
@@ -644,13 +743,13 @@ func TestRefreshDuringReadTrails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		var reads atomic.Int64
-		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+		s := versioned(&script{caps: allCaps, folders: func(context.Context) ([]string, error) {
 			if reads.Add(1) == 1 {
 				<-release
 				return []string{"/old"}, nil
 			}
 			return []string{"/new"}, nil
-		}}
+		}})
 		set, _ := oneSet(t, s, mediasource.Config{})
 		synctest.Wait()
 		go set.MediaRoots(t.Context())
