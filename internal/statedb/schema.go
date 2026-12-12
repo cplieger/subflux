@@ -53,6 +53,8 @@ type coreTables struct {
 	holds        *bolttable.Table[media.Key, holdRow]
 	claimants    *bolttable.Table[claimKey, claimantsRow]
 
+	preserved    *bolttable.Index[rootRef, rootRow]
+	conflicts    *bolttable.Index[claimKey, claimantsRow]
 	unidentified *bolttable.Index[itemRef, sightingRow]
 	noVideo      *bolttable.Index[itemRef, sightingRow]
 	overlapsBy   *bolttable.Index[itemRef, overlapRow]
@@ -205,6 +207,8 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
+	c.preserved = index(&d, c.roots, "preserved", plain, preservedEntries)
+	c.conflicts = index(&d, c.claimants, "conflicts", plain, conflictEntries)
 	c.unidentified = index(&d, c.sightings, "unidentified", plain, unidentifiedEntries)
 	c.noVideo = index(&d, c.sightings, "no_video", plain, noVideoEntries)
 	c.overlapsBy = index(&d, c.overlaps, "owner_key", plain, overlapEntries)
@@ -266,6 +270,24 @@ func cascade[PK, PV, CK, CV any](d *declarer, parent *bolttable.Table[PK, PV], c
 }
 
 func one(key []byte) []bolttable.Entry { return []bolttable.Entry{{Key: key}} }
+
+// preservedEntries keys a preserved root by its source and scope, so a
+// read finds a source's preserved roots without decoding every root.
+func preservedEntries(rr rootRef, v *rootRow) []bolttable.Entry {
+	if v.Preserved == 0 {
+		return nil
+	}
+	return one(appendScope(nil, rr.Source, v.Scope))
+}
+
+// conflictEntries keys a claimant set of two or more roots by its source and
+// scope, so a read counts a source's conflicts without decoding every set.
+func conflictEntries(k claimKey, v *claimantsRow) []bolttable.Entry {
+	if len(v.Roots) < 2 {
+		return nil
+	}
+	return one(appendScope(nil, k.Source, k.Scope))
+}
 
 // unidentifiedEntries keys each entry by its sighting's key, so Unidentified
 // pages resume exactly.

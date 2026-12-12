@@ -36,6 +36,12 @@ func appendText(dst []byte, s string) []byte {
 	return append(dst, s...)
 }
 
+// appendScope appends the source-and-scope prefix that leads the claimants
+// key and the preserved and conflicts index keys.
+func appendScope(dst []byte, src media.SourceID, scope uint64) []byte {
+	return appendUint64(appendText(dst, string(src)), scope)
+}
+
 func appendTag(dst []byte, t language.Tag) []byte { return appendText(dst, t.String()) }
 
 func appendNativeRef(dst []byte, r mediasource.NativeRef) []byte {
