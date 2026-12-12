@@ -11,7 +11,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/url"
 	"os"
 	"regexp"
@@ -391,22 +390,31 @@ func proxyFacts(err error) (string, bool) {
 	return proxyWords(e.Reason), true
 }
 
-// proxyConnectFacts is net/http's failure to reach or set up its proxy, a
-// "proxyconnect" *net.OpError (golang/go#16997), before the facts that would
-// read its cause as the target's.
+// proxyConnectFacts is a failed tunnel through a proxy, httpclient's typed
+// error or net/http's raw "proxyconnect" *net.OpError, before the facts that
+// would read its cause as the target's. A dial failure keeps its timeout and
+// reset, which httpclient folds into proxy_dial_failed.
 func proxyConnectFacts(err error) (string, bool) {
-	e, ok := errors.AsType[*net.OpError](err)
-	if !ok || e.Op != "proxyconnect" {
+	e, ok := httpclient.ProxyConnectErrorOf(err)
+	if !ok {
 		return "", false
 	}
-	switch httpclient.CauseOf(e.Err) {
-	case httpclient.CauseDNS:
+	switch e.ProxyConnectReason() {
+	case "proxy_auth_required":
+		return proxyWords(ssrf.ProxyAuthRequired), true
+	case "proxy_refused":
+		return proxyWords(ssrf.ProxyRefused), true
+	case "proxy_unavailable":
+		return proxyWords(ssrf.ProxyUnavailable), true
+	case "proxy_lookup_failed":
 		return proxyWords(ssrf.ProxyLookupFailed), true
-	case httpclient.CauseTimeout:
-		return proxyWords(ssrf.ProxyTimeout), true
-	case httpclient.CauseTLS:
+	case "proxy_tls_failed":
 		return proxyWords(ssrf.ProxyTLSFailed), true
-	case httpclient.CauseReset:
+	}
+	switch {
+	case e.Timeout():
+		return proxyWords(ssrf.ProxyTimeout), true
+	case httpclient.CauseOf(e) == httpclient.CauseReset:
 		return proxyWords(ssrf.ProxyClosed), true
 	}
 	return proxyWords(ssrf.ProxyDialFailed), true
