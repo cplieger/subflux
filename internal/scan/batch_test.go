@@ -210,30 +210,41 @@ type failJoin struct {
 	// empty.
 	reason string
 	mu     sync.Mutex
+	// refused makes a failing join a refused catalogue token.
+	refused bool
 }
 
 func (*failJoin) Scheme() media.Scheme { return media.TVDB }
 
 func (j *failJoin) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 	j.mu.Lock()
-	failed, slow, reason := j.fail[q.Root.ID], j.slow[q.Root.ID], cmp.Or(j.reason, "2 episodes are listed otherwise")
+	failed, slow, reason, refused := j.fail[q.Root.ID], j.slow[q.Root.ID], cmp.Or(j.reason, "2 episodes are listed otherwise"), j.refused
 	j.mu.Unlock()
 	if slow {
 		<-ctx.Done()
 		return nil, nil, &joinError{reason: "TVDB's episode list did not answer: " + ctx.Err().Error()}
 	}
 	if failed {
-		return nil, nil, &joinError{reason: reason}
+		return nil, nil, &joinError{reason: reason, refused: refused}
 	}
 	return sourcetest.OwnPlaces{Of: media.TVDB}.Join(ctx, q)
 }
 
 // joinError is seriesorder's refusal shape: its text the reason alone.
-type joinError struct{ reason string }
+type joinError struct {
+	reason  string
+	refused bool
+}
 
 func (e *joinError) Error() string      { return e.reason }
-func (*joinError) Unwrap() error        { return mediasource.ErrOrderUnavailable }
 func (e *joinError) Said() errtext.Said { return errtext.Say("%s", errtext.Own(e.reason)) }
+
+func (e *joinError) Unwrap() []error {
+	if e.refused {
+		return []error{mediasource.ErrOrderUnavailable, mediasource.ErrCatalogueRefused}
+	}
+	return []error{mediasource.ErrOrderUnavailable}
+}
 
 // dvdShow is series n in DVD order with one episode.
 func dvdShow(n int) sourcetest.LibRoot {

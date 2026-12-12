@@ -50,7 +50,7 @@ func requested(reqs []*http.Request) []string {
 
 func TestReadSeasonsAndGroups(t *testing.T) {
 	f := twoSeasons()
-	rd, err := NewOver(f, token).Read(t.Context(), series)
+	rd, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestReadAsksSeasonsTwentyAtATime(t *testing.T) {
 		seasons[n] = []FakeEpisode{{ID: uint64(100 + n), Number: 1}}
 	}
 	f := &FakeTMDB{Series: map[uint64]FakeSeries{series: {Seasons: seasons}}}
-	rd, err := NewOver(f, token).Read(t.Context(), series)
+	rd, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 	if err != nil || len(rd.Episodes) != 25 {
 		t.Fatalf("Read = %d episodes, %v; want 25", len(rd.Episodes), err)
 	}
@@ -117,17 +117,38 @@ func TestReadAsksSeasonsTwentyAtATime(t *testing.T) {
 func TestReadGroupAbsentLeftOut(t *testing.T) {
 	f := twoSeasons()
 	delete(f.Groups, dvdGroup)
-	rd, err := NewOver(f, token).Read(t.Context(), series)
+	rd, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 	if err != nil || len(rd.Orders) != 0 || len(rd.Episodes) != 5 {
 		t.Errorf("Read = %d orders, %d episodes, %v; want the key order and no order", len(rd.Orders), len(rd.Episodes), err)
 	}
+}
+
+// Another group's outage leaves it out of the reading, which still places
+// the asked group.
+func TestSiblingGroupFailureLeavesTheAskedGroup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const other = "5b0a1c2d3e4f5a6b7c8d9e0f"
+		f := twoSeasons()
+		s := f.Series[series]
+		s.Groups = []string{dvdGroup, other}
+		f.Series[series] = s
+		f.Groups[other] = FakeGroup{Name: "Story", Groups: [][]uint64{{11, 12}}}
+		f.GroupStatus = map[string]int{other: http.StatusServiceUnavailable}
+		rd, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
+		if err != nil || len(rd.Orders) != 1 || rd.Orders[0].ID != dvdGroup || !rd.Partial {
+			t.Fatalf("Read = orders %+v, partial %v, %v; want the DVD group alone, partial", rd.Orders, rd.Partial, err)
+		}
+		if _, err := NewOver(f, token).Read(t.Context(), series, other); err == nil {
+			t.Error("Read asking the failing group answered")
+		}
+	})
 }
 
 func TestReadStatuses(t *testing.T) {
 	t.Run("a 401 is refused, asked once", func(t *testing.T) {
 		f := twoSeasons()
 		f.Status = http.StatusUnauthorized
-		_, err := NewOver(f, token).Read(t.Context(), series)
+		_, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 		if !errors.Is(err, mediasource.ErrCatalogueRefused) || httpclient.IsTransient(err) {
 			t.Errorf("Read error %v, want the token refused, not transient", err)
 		}
@@ -136,7 +157,7 @@ func TestReadStatuses(t *testing.T) {
 		}
 	})
 	t.Run("a 404 series is none", func(t *testing.T) {
-		_, err := NewOver(&FakeTMDB{}, token).Read(t.Context(), series)
+		_, err := NewOver(&FakeTMDB{}, token).Read(t.Context(), series, dvdGroup)
 		if !errors.Is(err, seriesorder.ErrNoSeries) || errors.Is(err, mediasource.ErrCatalogueRefused) {
 			t.Errorf("Read error %v, want ErrNoSeries", err)
 		}
@@ -146,7 +167,7 @@ func TestReadStatuses(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := twoSeasons()
 				f.Status = code
-				_, err := NewOver(f, token).Read(t.Context(), series)
+				_, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 				if err == nil || errors.Is(err, mediasource.ErrCatalogueRefused) || errors.Is(err, seriesorder.ErrNoSeries) {
 					t.Errorf("Read error %v, want an outage", err)
 				}
@@ -160,7 +181,7 @@ func TestReadStatuses(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f := twoSeasons()
 			f.Status = http.StatusServiceUnavailable
-			_, err := NewOver(f, token).Read(t.Context(), series)
+			_, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
 			if n := len(f.Set(func(*FakeTMDB) {})); n != maxAttempts || !httpclient.IsTransient(err) {
 				t.Errorf("%d requests, error %v; want %d attempts and a transient error", n, err, maxAttempts)
 			}
@@ -226,7 +247,7 @@ func TestReadRefusesBadAnswers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := twoSeasons()
 			change(f)
-			if _, err := NewOver(f, token).Read(t.Context(), series); err == nil || errors.Is(err, seriesorder.ErrNoSeries) {
+			if _, err := NewOver(f, token).Read(t.Context(), series, dvdGroup); err == nil || errors.Is(err, seriesorder.ErrNoSeries) {
 				t.Errorf("Read error %v, want the answer refused", err)
 			}
 		})
@@ -235,7 +256,7 @@ func TestReadRefusesBadAnswers(t *testing.T) {
 		f := twoSeasons()
 		f.Series[7] = f.Series[series]
 		w := rewrite{f: f, change: func(r *http.Request, _ *FakeTMDB) { r.URL.Path = "/3/tv/7" }}
-		_, err := NewOver(w, token).Read(t.Context(), series)
+		_, err := NewOver(w, token).Read(t.Context(), series, dvdGroup)
 		if err == nil || !strings.Contains(err.Error(), "not for the series asked") {
 			t.Errorf("Read error %v, want the answer refused", err)
 		}
@@ -245,7 +266,7 @@ func TestReadRefusesBadAnswers(t *testing.T) {
 func TestRedirectToOtherHostRefused(t *testing.T) {
 	f := &FakeTMDB{Status: http.StatusFound}
 	located := locate{rt: f, to: "https://api.example.org/3/tv/1399"}
-	_, err := NewOver(located, token).Read(t.Context(), series)
+	_, err := NewOver(located, token).Read(t.Context(), series, dvdGroup)
 	if _, refused := errors.AsType[*httpclient.RedirectRefusedError](err); !refused {
 		t.Errorf("Read error %v, want a refused redirect", err)
 	}
@@ -280,7 +301,7 @@ func TestPrivateAddressRefused(t *testing.T) {
 			saved := transportOptions
 			t.Cleanup(func() { transportOptions = saved })
 			transportOptions = []ssrf.TransportOption{ssrf.WithResolver(staticResolver{netip.MustParseAddr(addr)})}
-			_, err := New(nil, nil, token, nil).Read(t.Context(), series)
+			_, err := New(nil, nil, token, nil).Read(t.Context(), series, dvdGroup)
 			if err == nil || errors.Is(err, seriesorder.ErrNoSeries) {
 				t.Errorf("Read error %v, want the dial refused", err)
 			}

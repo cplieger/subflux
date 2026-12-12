@@ -33,9 +33,9 @@ const (
 	// 500 resync files with 255-byte names reach about 817 KB under
 	// encoding/json's HTML escaping, so 512 KiB would refuse a valid batch.
 	documentBody = 1 << 20
-	// uploadBody holds UploadMax in base64 plus the default for the other
+	// uploadBody holds uploadMax in base64 plus the default for the other
 	// fields.
-	uploadBody = (UploadMax+2)/3*4 + 64<<10
+	uploadBody = uploadBase64Max + 64<<10
 )
 
 // The owner chains a row lists, each owner before the owners whose
@@ -297,7 +297,7 @@ func configRows() []httpwire.Endpoint {
 			Name: "settings.test", Method: http.MethodPost, Path: "/settings/test", Access: scoped(Admin), MaxBody: documentBody,
 			PersonActions: []string{"secret_retarget"},
 			Request:       reflect.TypeFor[SettingsTestRequest](), Response: reflect.TypeFor[TestResult](), Codes: []errcode.Code{"settings_invalid"},
-			Summary: "Test a connection", Description: "Asks the service of one unsaved source, media server or provider entry whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.",
+			Summary: "Test a connection", Description: "Asks the service of one unsaved source, media server or provider entry, or of the metadata section's TMDB token, whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.",
 		},
 	}
 }

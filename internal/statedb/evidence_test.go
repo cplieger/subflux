@@ -41,6 +41,7 @@ func fireflyReading(fetched time.Time) mediasource.SeriesEvidence {
 
 func fireflyEvidence() *mediasource.RootEvidence {
 	held := fireflyReading(fireflyFetched.Add(7 * 24 * time.Hour))
+	held.Catalogue.Partial = true
 	return &mediasource.RootEvidence{Bound: fireflyReading(fireflyFetched), Held: &held}
 }
 

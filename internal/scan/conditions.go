@@ -38,8 +38,10 @@ var causes = [...]health.Text{
 }
 
 // condition is one reason the source condition is raised; root names the
-// root a preserved root's condition is about and scheme its catalogue's.
+// root a preserved root's condition is about, title its title and scheme
+// its catalogue's.
 type condition struct {
+	title  string
 	root   mediasource.NativeRef
 	kind   condKind
 	scheme media.Scheme
@@ -52,8 +54,8 @@ var catalogues = map[media.Scheme]health.Text{
 }
 
 // conditionFacts are the source condition's facts over cs, nil when cs is
-// empty: the first kind's cause, its catalogue when it names one, and how
-// many conditions follow it.
+// empty: the first kind's cause, its catalogue when it names one, its
+// series when it is a preserved root's, and how many conditions follow it.
 func conditionFacts(cs []condition) health.Facts {
 	if len(cs) == 0 {
 		return nil
@@ -64,6 +66,9 @@ func conditionFacts(cs []condition) health.Facts {
 	f.SetNumber(status.FactOtherCount, float64(len(cs)-1))
 	if c, ok := catalogues[first.scheme]; ok {
 		f.SetText(status.FactCatalogue, c)
+	}
+	if (first.kind == condPreserved || first.kind == condCatalogue) && first.title != "" {
+		f.SetText(status.FactSeries, health.Text(first.title))
 	}
 	return f
 }
@@ -81,13 +86,15 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	return condition{kind: kind}
 }
 
-// preservedCondition is the condition of a root preserved for cause by
-// scheme's catalogue: a refused token, or an order it cannot place now.
-func preservedCondition(ref mediasource.NativeRef, scheme media.Scheme, cause *mediasource.SourceError) condition {
+// preservedCondition is the condition of the root ref titled title,
+// preserved for cause by scheme's catalogue: a refused token, or an order
+// it cannot place now.
+func preservedCondition(ref mediasource.NativeRef, title string, scheme media.Scheme, cause *mediasource.SourceError) condition {
+	kind := condPreserved
 	if cause.Cause == mediasource.Unauthorized {
-		return condition{kind: condCatalogue, root: ref, scheme: scheme}
+		kind = condCatalogue
 	}
-	return condition{kind: condPreserved, root: ref, scheme: scheme}
+	return condition{kind: kind, root: ref, title: title, scheme: scheme}
 }
 
 // storedConditions are the conditions the store holds for src: a conflict
@@ -99,7 +106,7 @@ func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condit
 		out = append(out, condition{kind: condConflict})
 	}
 	for _, p := range sc.Preserved {
-		out = append(out, preservedCondition(p.Root, p.Scheme, &mediasource.SourceError{Source: src, Cause: p.Cause}))
+		out = append(out, preservedCondition(p.Root, p.Title, p.Scheme, &mediasource.SourceError{Source: src, Cause: p.Cause}))
 	}
 	return out
 }
@@ -133,11 +140,11 @@ func (l *loop) heldConditions() []condition {
 	var out []condition
 	for _, ref := range sortedRefs(l.retry) {
 		if se := l.retry[ref].err; isOrderUnavailable(se) {
-			var scheme media.Scheme
-			if oe, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
-				scheme = oe.Scheme
+			var oe mediasource.OrderUnavailableError
+			if e, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
+				oe = *e
 			}
-			out = append(out, preservedCondition(ref, scheme, se))
+			out = append(out, preservedCondition(ref, oe.Title, oe.Scheme, se))
 		}
 	}
 	for _, c := range l.stored {

@@ -231,6 +231,7 @@ func TestMediaRootsAfterFailedRefresh(t *testing.T) {
 			mu.Lock()
 			answer = f
 			mu.Unlock()
+			time.Sleep(5 * time.Minute)
 			if _, err := set.Probe(t.Context(), "src"); err != nil {
 				t.Fatal(err)
 			}

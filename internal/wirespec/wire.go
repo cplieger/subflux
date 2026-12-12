@@ -117,9 +117,9 @@ type DownloadRequest struct {
 	Variant language.Variant `json:"variant"`
 }
 
-// UploadRequest is files.upload's body: Bytes is the file or
-// archive in base64, 1 byte to UploadMax decoded; Name is one line of 1 to
-// 255 bytes. Either refused is invalid_body at its field.
+// UploadRequest is files.upload's body: Bytes is the file or archive in
+// base64 and Name one line, each within its type's bound. Either refused is
+// invalid_body at its field.
 type UploadRequest struct {
 	Name    UploadName       `json:"name"`
 	Target  language.Tag     `json:"target"`
@@ -179,18 +179,19 @@ type SettingsTestRequest struct {
 // TestSection is the settings section an entry under test belongs to.
 type TestSection uint8
 
-// The sections a settings test reads, on the wire sources, media_servers
-// and providers.
+// The sections a settings test reads, on the wire sources, media_servers,
+// providers and metadata.
 const (
 	TestSources TestSection = iota + 1
 	TestMediaServers
 	TestProviders
+	TestMetadata
 )
 
-var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media_servers", TestProviders: "providers"}
+var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media_servers", TestProviders: "providers", TestMetadata: "metadata"}
 
-// MarshalText answers sources, media_servers or providers and refuses any
-// other value.
+// MarshalText answers sources, media_servers, providers or metadata and
+// refuses any other value.
 func (s TestSection) MarshalText() ([]byte, error) {
 	return marshalName(testSectionNames, "test section", uint8(s))
 }

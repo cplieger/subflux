@@ -36,7 +36,7 @@ func (skyReader) Credentialed() bool   { return false }
 // Read asks the aired order, then every other order SkyHook lists, each in
 // English; an order answering 404 is left out, so the join answers it
 // unknown.
-func (r skyReader) Read(ctx context.Context, id uint64) (Reading, error) {
+func (r skyReader) Read(ctx context.Context, id uint64, order string) (Reading, error) {
 	tvdb := showID(id)
 	official, found, err := r.sky.Show(ctx, tvdb, english, airedOrder)
 	switch {
@@ -50,8 +50,10 @@ func (r skyReader) Read(ctx context.Context, id uint64) (Reading, error) {
 	for _, o := range orderTypes(official.Orders) {
 		show, found, err := r.sky.Show(ctx, tvdb, english, o.Type)
 		switch {
-		case err != nil:
+		case err != nil && o.Type == order:
 			return Reading{}, err
+		case err != nil:
+			out.Partial = true
 		case found:
 			out.Orders = append(out.Orders, PlaceOrder(o.Type, o.Name, aired, orderEpisodes(show.Episodes)))
 		}

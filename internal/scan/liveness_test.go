@@ -54,15 +54,15 @@ func TestMappedBareSourceScans(t *testing.T) {
 }
 
 // A refused credential at the liveness check fails the tick with its own
-// class, on the change schedule, and the snapshot health reads says so;
-// the next good probe clears it.
+// class, on the source's backoff, and the snapshot health reads says so;
+// the next good probe clears it and the change schedule resumes.
 func TestRefusedCredentialKeepsClass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, tens, 2)
 		r.ad.took("Probe")
 		r.ad.Fail("Probe", &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errors.New("401")})
 		start := time.Now()
-		advance(3 * tens.Change)
+		advance(tens.Change + 7*time.Minute)
 		a, ok := r.alert(sourceAlert)
 		if !ok || a.Cause != status.CauseCredentials {
 			t.Errorf("alert %+v %v, want the refused key", a, ok)
@@ -71,16 +71,41 @@ func TestRefusedCredentialKeepsClass(t *testing.T) {
 		if err != nil || !snap.Probed || causeOf(snap.Err) != mediasource.Unauthorized {
 			t.Errorf("snapshot = probed %v, err %v (%v), want the last good probe kept with an unauthorized error", snap.Probed, snap.Err, err)
 		}
-		if got := gaps(start, r.ad.took("Probe")); !slices.Equal(got, []time.Duration{tens.Change, tens.Change, tens.Change}) {
-			t.Errorf("probes at %v after the key was refused, want one per change tick", got)
+		if got := gaps(start, r.ad.took("Probe")); !slices.Equal(got, []time.Duration{tens.Change, time.Minute, 2 * time.Minute, 4 * time.Minute}) {
+			t.Errorf("probes at gaps %v after the key was refused, want one change tick, then 1, 2 and 4 minutes", got)
 		}
 		if items := r.ad.took("Items"); len(items) != 0 {
 			t.Errorf("%d walks while the key was refused, want none", len(items))
 		}
 		r.ad.Fail("Probe", nil)
-		advance(tens.Change)
+		last := time.Now()
+		advance(8*time.Minute + tens.Change)
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("the alert %+v stayed after a good probe", a)
+		}
+		if got := gaps(last, r.ad.took("Probe")); !slices.Equal(got, []time.Duration{8 * time.Minute, tens.Change}) {
+			t.Errorf("probes at gaps %v once the key was accepted, want the backoff's 8 minutes, then one change tick", got)
+		}
+	})
+}
+
+// A good probe answered elsewhere, such as a settings check, ends a
+// failed tick's backoff: the next tick runs at once.
+func TestGoodProbeElsewhereEndsTickBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, tens, 2)
+		r.ad.Fail("Probe", unreachable("timeout"))
+		advance(tens.Change + time.Minute + 35*time.Second)
+		r.ad.took("Probe")
+		r.ad.Fail("Probe", nil)
+		at := time.Now()
+		if _, err := r.set.Probe(t.Context(), src); err != nil {
+			t.Fatalf("Probe: %v", err)
+		}
+		synctest.Wait()
+		advance(tens.Change)
+		if got := gaps(at, r.ad.took("Probe")); !slices.Equal(got, []time.Duration{0, 0, tens.Change}) {
+			t.Errorf("probes at gaps %v after a good probe elsewhere, want it, the loop's at once and one change tick later", got)
 		}
 	})
 }

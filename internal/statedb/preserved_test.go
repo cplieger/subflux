@@ -133,6 +133,51 @@ func TestPreservedBatchQueuesNothing(t *testing.T) {
 	}
 }
 
+// TestExcludedRootKeepsWhatIsStoredUnmarked: a preserved root whose join
+// still fails once every item is excluded keeps its stored keys and
+// sightings, takes the exclusion, and loses its mark and its condition.
+func TestExcludedRootKeepsWhatIsStoredUnmarked(t *testing.T) {
+	s, _ := newLibrary(t, "src")
+	a := series("1", 100)
+	e1 := episode("1", 1, 1, "/tv/a/s01e01.mkv")
+	passOver(t, s, "src", report{a, []mediasource.Item{e1}})
+	passOver(t, s, "src", report{preservedOf(a), []mediasource.Item{unplaced(e1)}})
+	if sc, err := s.SourceConditions(t.Context(), "src"); err != nil || len(sc.Preserved) != 1 {
+		t.Fatalf("SourceConditions = %+v, %v; want the preserved root", sc, err)
+	}
+	k := epKey(t, 100, 1, 1)
+	_, inst0, _ := holderOf(t, s, k)
+	sg0, _ := sightingOf(t, s, "src", a, "1")
+
+	excluded := a
+	excluded.Outcome = mediasource.Outcome{Excluded: true}
+	moved, fresh := unplaced(e1), unplaced(episode("2", 1, 2, "/tv/a/s01e02.mkv"))
+	moved.VideoPath, moved.Excluded, fresh.Excluded = "/tv/a/replaced.mkv", true, true
+	passOver(t, s, "src", report{excluded, []mediasource.Item{moved, fresh}})
+
+	if _, inst, found := holderOf(t, s, k); !found || inst.VideoPath != inst0.VideoPath {
+		t.Errorf("holder of %s = %v at %q, want the stored item at %q", k, found, inst.VideoPath, inst0.VideoPath)
+	}
+	sg, _ := sightingOf(t, s, "src", a, "1")
+	want := sg0
+	want.Excluded = true
+	if !sameRow(sightingCodec, &sg, &want) {
+		t.Errorf("sighting %+v, want the stored one %+v, excluded", sg, want)
+	}
+	if _, found := sightingOf(t, s, "src", a, "2"); found {
+		t.Error("a first-seen episode under an unjoined excluded root was written")
+	}
+	if row, _ := rootStored(t, s, "src", &a); row.Preserved != 0 || row.PreservedBy != 0 {
+		t.Errorf("the excluded root kept its mark %d by %d", row.Preserved, row.PreservedBy)
+	}
+	if sc, err := s.SourceConditions(t.Context(), "src"); err != nil || len(sc.Preserved) != 0 {
+		t.Errorf("SourceConditions = %+v, %v; want no preserved root", sc, err)
+	}
+	if _, root, found, err := s.Item(t.Context(), k); err != nil || !found || root.Outcome != (mediasource.Outcome{}) {
+		t.Errorf("Item(%s) = %v %v, outcome %+v; want its root read", k, found, err, root.Outcome)
+	}
+}
+
 // TestPreservedRootRefusesNewIntents: under a preserved root no Deliver,
 // Retime, Delete or record move is admitted, writing nothing, while one admitted before
 // the mark still settles.

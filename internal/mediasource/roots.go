@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -15,10 +16,12 @@ import (
 
 // rootCache is an unmapped source's last successful Folders answer. fill
 // is closed when the latest read ends, and cancel ends it; both nil before
-// the first read. asked is set once MediaRoots wanted the folders, trail
-// when a refresh came during a read, which then reads once more if it ran
-// under an older probe than the one that asked.
+// the first read, as readAt, when the latest read started, is zero. asked
+// is set once MediaRoots wanted the folders, trail when a refresh came
+// during a read, which then reads once more if it ran under an older probe
+// than the one that asked.
 type rootCache struct {
+	readAt time.Time
 	fill   chan struct{}
 	cancel context.CancelFunc
 	last   []string
@@ -46,6 +49,14 @@ func (c *rootCache) ask() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asked = true
+}
+
+// fresh reports whether the cache holds an answer and its latest read
+// started less than d ago.
+func (c *rootCache) fresh(d time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ok && !c.readAt.IsZero() && time.Since(c.readAt) < d
 }
 
 func (c *rootCache) takeTrail() bool {
@@ -219,7 +230,7 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 	}
 	done, first := make(chan struct{}), src.roots.fill == nil
 	readCtx, cancel := context.WithTimeout(s.ctx, rootFoldersWait)
-	src.roots.fill, src.roots.cancel = done, cancel
+	src.roots.fill, src.roots.cancel, src.roots.readAt = done, cancel, time.Now()
 	s.work.Go(func() {
 		var gen uint64
 		func() {
@@ -232,7 +243,7 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 			}
 		}()
 		if src.roots.takeTrail() && gen < src.probe.snapshot().Generation {
-			s.refreshFolders(src)
+			s.refreshFolders(src, true)
 		}
 	})
 	return done
@@ -241,10 +252,14 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 // refreshFolders rereads src's folders after a good probe declaring them,
 // for an unmapped source whose folders MediaRoots read or inherited, so a
 // Set nobody asks for roots makes no folder call; a failed read keeps the
-// last answer.
-func (s *Set) refreshFolders(src *source) {
+// last answer. Unless force, a held answer whose read started within
+// foldersMaxAge stands.
+func (s *Set) refreshFolders(src *source, force bool) {
 	snap := src.probe.snapshot()
 	if len(src.cfg.PathMappings) > 0 || snap.Err != nil || !snap.Probe.Capabilities.Folders || !src.roots.wanted() {
+		return
+	}
+	if !force && src.roots.fresh(foldersMaxAge) {
 		return
 	}
 	s.startRead(src, true)
@@ -350,7 +365,7 @@ func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 		// A probe published before the caches were installed found no
 		// folders wanted, so refresh them for it now.
 		if src.probe.published() {
-			s.refreshFolders(src)
+			s.refreshFolders(src, true)
 		}
 	}
 }

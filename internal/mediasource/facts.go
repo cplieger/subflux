@@ -73,6 +73,11 @@ type Outcome struct {
 	// reason line.
 	Cause     *SourceError
 	Preserved bool
+	// Excluded is a root whose join could not answer and whose every item
+	// is excluded: the store keeps what it holds under it as for a
+	// preserved root but marks nothing, since nothing automatic waits on
+	// its order. A root read back from the store never carries it.
+	Excluded bool
 }
 
 // Order is the order a source lists a series' episodes in; a movie's is

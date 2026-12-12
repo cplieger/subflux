@@ -21,11 +21,11 @@ const expireAfter = 30 * 24 * time.Hour
 // ObserveItems records what src's open pass saw of root in one write: the
 // root record, its evidence (the stored row archived when nil), each item's
 // sighting, claim and stamp, and Import work for each attached instance of a
-// change batch; a preserved root keeps what is stored under it. It refuses,
-// writing nothing, with ErrSourceInactive, ErrPassUnknown or a plain error:
-// a root ref of no kind or id, evidence failing Validate or reading another
-// series than the root's scheme and id, an empty item id, one file listed
-// twice, a video path neither empty nor absolute and clean.
+// change batch; a preserved or Excluded root keeps what is stored under it.
+// It refuses, writing nothing, with ErrSourceInactive, ErrPassUnknown or a
+// plain error: a root ref of no kind or id, evidence failing Validate or
+// reading another series than the root's scheme and id, an empty item id,
+// one file listed twice, a video path neither empty nor absolute and clean.
 func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassID, root mediasource.Root, items []mediasource.Item) error { //nolint:gocritic // hugeParam: the source facts are the caller's values
 	if err := checkReport(&root, items); err != nil {
 		return err
@@ -42,7 +42,7 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 			return err
 		}
 		observe := o.observe
-		if root.Outcome.Preserved {
+		if root.Outcome.Preserved || root.Outcome.Excluded {
 			observe = o.preserve
 		}
 		if err := observe(&root, items); err != nil {
@@ -204,11 +204,11 @@ func (o *observation) storeItems(rr rootRef, keyOf keyFunc, items []mediasource.
 	return nil
 }
 
-// preserve stamps what the store holds under a preserved root as seen,
-// unchanged, and marks the root. A first-seen root or item is not written,
-// nor a changed file or number, since no key can be derived without a
-// join; only an item's exclusion, which needs no catalogue, follows the
-// report.
+// preserve stamps what the store holds under a preserved or Excluded root
+// as seen, unchanged, and marks the root preserved or not by its outcome.
+// A first-seen root or item is not written, nor a changed file or number,
+// since no key can be derived without a join; only an item's exclusion,
+// which needs no catalogue, follows the report.
 func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item) error {
 	rr := rootRef{Source: o.src, Root: root.Native}
 	row, stored, err := o.s.t.roots.Get(o.r, rr)
@@ -219,7 +219,10 @@ func (o *observation) preserve(root *mediasource.Root, items []mediasource.Item)
 	if err != nil {
 		return err
 	}
-	row.Preserved, row.PreservedBy = preservedCause(root.Outcome.Cause), uint8(root.Scheme)
+	row.Preserved, row.PreservedBy = 0, 0
+	if root.Outcome.Preserved {
+		row.Preserved, row.PreservedBy = preservedCause(root.Outcome.Cause), uint8(root.Scheme)
+	}
 	if err := o.putRoot(rr, &row); err != nil {
 		return err
 	}

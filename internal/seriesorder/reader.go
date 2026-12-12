@@ -24,8 +24,11 @@ type Reader interface {
 	// catalogue can refuse.
 	Credentialed() bool
 	// Read is a new reading of series id, its titles in English; an error
-	// wrapping ErrNoSeries when the catalogue lists no such series.
-	Read(ctx context.Context, id uint64) (Reading, error)
+	// wrapping ErrNoSeries when the catalogue lists no such series. order
+	// is the asked order's id, "" for the key order: its failure fails the
+	// read, while another order's failure leaves that order out and sets
+	// Partial.
+	Read(ctx context.Context, id uint64, order string) (Reading, error)
 	// Titles is series id's key order with its titles in lang, an ISO
 	// 639-2/T code; false when the catalogue holds no list in lang.
 	Titles(ctx context.Context, id uint64, lang string) ([]Titled, bool, error)
@@ -33,9 +36,12 @@ type Reader interface {
 
 // Reading is a Reader's answer: the key order with its English titles,
 // and every other order the catalogue lists, Places parallel to Episodes.
+// Partial reports an order other than the asked one left out because its
+// read failed.
 type Reading struct {
 	Episodes []Titled
 	Orders   []mediasource.CatalogueOrder
+	Partial  bool
 }
 
 // Titled is a key-order episode with its title in a reading's language,

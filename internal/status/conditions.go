@@ -58,6 +58,7 @@ const (
 	FactCause            = "cause"
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
+	FactSeries           = "series"
 	FactOwner            = "owner"
 	FactOwnerCount       = "owner_count"
 	FactState            = "state"
@@ -164,6 +165,10 @@ var Codes = health.Codes{
 			{
 				Name: FactCatalogue, Kind: health.FactText, Values: []string{CatalogueTVDB, CatalogueTMDB}, Optional: true,
 				Meaning: "The catalogue of the root cause names, when cause is catalogue_refused or root_preserved: the one whose token was refused or that cannot place the order.",
+			},
+			{
+				Name: FactSeries, Kind: health.FactText, Optional: true,
+				Meaning: "The title of the series cause names, when it is catalogue_refused or root_preserved, as its source lists it: one line of at most 512 bytes.",
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",

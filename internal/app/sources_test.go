@@ -485,6 +485,8 @@ func TestRefreshedFoldersReachWriter(t *testing.T) {
 		if got := state(); got != "outside" {
 			t.Fatalf("before the refresh %s is %s, want outside every root", show, got)
 		}
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
 		r.lib.SetFolders([]string{"/media", dir})
 		if _, err := r.m.live.load().Probe(t.Context(), "a"); err != nil {
 			t.Fatal(err)
@@ -714,6 +716,7 @@ func TestLiveSourcesCompleteFromUnknown(t *testing.T) {
 			r.fake.Fail("Folders", nil)
 			reprobe := func() {
 				t.Helper()
+				time.Sleep(5 * time.Minute)
 				for _, id := range set.Sources() {
 					if _, err := set.Probe(t.Context(), id); err != nil {
 						t.Fatal(err)

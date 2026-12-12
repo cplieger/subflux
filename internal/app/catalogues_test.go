@@ -38,7 +38,7 @@ func (tokenReader) Scheme() media.Scheme { return media.TMDB }
 func (tokenReader) Name() string         { return "TMDB" }
 func (tokenReader) Credentialed() bool   { return true }
 
-func (r tokenReader) Read(ctx context.Context, id uint64) (seriesorder.Reading, error) {
+func (r tokenReader) Read(ctx context.Context, id uint64, _ string) (seriesorder.Reading, error) {
 	eps, _, err := r.Titles(ctx, id, "eng")
 	if err != nil {
 		return seriesorder.Reading{}, err
@@ -255,7 +255,7 @@ func TestTokenEditRereadsTMDBRoots(t *testing.T) {
 		r.start(t)
 		r.want(t, "no token", false, nil)
 		walked := r.lastComplete(t)
-		refused := []statedb.PreservedRoot{{Root: dvdRoot, Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
+		refused := []statedb.PreservedRoot{{Root: dvdRoot, Title: string(dvdRoot.ID), Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
 
 		set := r.m.live.load()
 		r.save(t, goodToken)

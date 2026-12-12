@@ -14,11 +14,15 @@ import (
 // title languages are the caller's to complete. after is the newest kept
 // reading's Fetched, which the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
-	rd, err := s.rd.Read(ctx, q.ID)
+	var order string
+	if !q.Order.KeyOrder {
+		order = q.Order.Catalogue
+	}
+	rd, err := s.rd.Read(ctx, q.ID, order)
 	if err != nil {
 		return mediasource.SeriesEvidence{}, err
 	}
-	c := mediasource.Catalogue{Scheme: s.rd.Scheme(), ID: q.ID, Episodes: keyEpisodes(rd.Episodes), Orders: rd.Orders}
+	c := mediasource.Catalogue{Scheme: s.rd.Scheme(), ID: q.ID, Episodes: keyEpisodes(rd.Episodes), Orders: rd.Orders, Partial: rd.Partial}
 	// RootEvidence.Validate refuses a Held fetched no later than Bound, so a
 	// wall clock stepping back would leave the root's evidence unstorable.
 	c.Fetched = time.Now()

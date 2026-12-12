@@ -193,6 +193,25 @@ func TestOutcomesPerScheme(t *testing.T) {
 	}
 }
 
+// TestEmptyRootStaysPreserved: a root listing no item, its catalogue
+// unable to answer, is preserved, never Excluded, so what the store holds
+// under it stays held.
+func TestEmptyRootStaysPreserved(t *testing.T) {
+	var l sourcetest.Library
+	show := schemeShow(media.TVDB, mediasource.Order{ID: "alt", Catalogue: "group-7"})
+	show.Items = nil
+	l.Put(show)
+	j := &fakeJoin{of: media.TVDB, answer: func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
+		return nil, nil, errListedOtherwise
+	}}
+	_, roots, w, err := itemsOf(t, fakeSet(t, sourcetest.NewFake(&l, allCaps), j), "src")
+	if err != nil || joined(w.yielded) != "s" {
+		t.Fatalf("Items = %v, yielded %v; want the root yielded", err, w.yielded)
+	}
+	root := roots["s"]
+	wantPreserved(t, &root)
+}
+
 // TestThirtyThreeRootWalks walks 33 roots in an order no catalogue places
 // now ahead of a healthy one: each walk completes and keys the 34th, the
 // 33 counting toward neither the unread bound nor the failure run.

@@ -176,6 +176,7 @@
       "go://github.com/cplieger/subflux/internal/timing#SkipReason.UnmarshalText",
       "go://github.com/cplieger/subflux/internal/timing#Verdict.MarshalText",
       "go://github.com/cplieger/subflux/internal/timing#Verdict.UnmarshalText",
+      "go://github.com/cplieger/subflux/internal/tmdbcatalogue#Test",
       "go://github.com/cplieger/subflux/internal/wirespec#*",
       "go://github.com/cplieger/subflux/internal/wirespec#FileTag"
     ]

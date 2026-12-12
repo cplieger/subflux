@@ -188,6 +188,10 @@ func (l *listing) disagreeing(r *mediasource.SeriesEvidence) int {
 		return len(l.q.Episodes)
 	}
 	ix := l.index(r)
+	return l.against(&ix)
+}
+
+func (l *listing) against(ix *readingIndex) int {
 	n := 0
 	for i := range l.q.Episodes {
 		if !ix.agrees(l, &l.q.Episodes[i]) {
@@ -197,10 +201,18 @@ func (l *listing) disagreeing(r *mediasource.SeriesEvidence) int {
 	return n
 }
 
+// agrees reports whether r holds the list's order and agrees with every
+// listed episode, so a list of no episodes agrees only with a reading
+// holding its order.
+func (l *listing) agrees(r *mediasource.SeriesEvidence) bool {
+	ix := l.index(r)
+	return ix.known && l.against(&ix) == 0
+}
+
 // agreesWithAny reports whether the list agrees with one of rs.
 func (l *listing) agreesWithAny(rs []mediasource.SeriesEvidence) bool {
 	for i := range rs {
-		if l.disagreeing(&rs[i]) == 0 {
+		if l.agrees(&rs[i]) {
 			return true
 		}
 	}

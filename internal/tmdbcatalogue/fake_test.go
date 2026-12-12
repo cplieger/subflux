@@ -15,13 +15,15 @@ import (
 
 // FakeTMDB answers TMDB's series reads, their season appends and episode
 // groups from Series and Groups, 404 for any other, or Status for every
-// request while it is set; it records each request.
+// request while it is set, and GroupStatus[id] for episode group id; it
+// records each request.
 type FakeTMDB struct {
-	Series map[uint64]FakeSeries
-	Groups map[string]FakeGroup
-	seen   []*http.Request
-	Status int
-	mu     sync.Mutex
+	Series      map[uint64]FakeSeries
+	Groups      map[string]FakeGroup
+	GroupStatus map[string]int
+	seen        []*http.Request
+	Status      int
+	mu          sync.Mutex
 }
 
 // FakeSeries is a series' seasons by number and the episode groups it lists.
@@ -68,6 +70,9 @@ func (f *FakeTMDB) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, r)
 	code, body := f.Status, any(nil)
+	if gid, ok := strings.CutPrefix(r.URL.Path, "/3/tv/episode_group/"); ok && code == 0 {
+		code = f.GroupStatus[gid]
+	}
 	if code == 0 {
 		code = http.StatusNotFound
 		if v, ok := f.answer(r); ok {

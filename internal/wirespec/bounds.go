@@ -9,9 +9,9 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 )
 
-// UploadMax is files.upload's decoded cap: a decimal 10 MB, the figure a
+// uploadMax is files.upload's decoded cap: a decimal 10 MB, the figure a
 // client prints for it.
-const UploadMax = 10_000_000
+const uploadMax = 10_000_000
 
 // FromMs is a preview's start in milliseconds.
 type FromMs int64
@@ -37,14 +37,14 @@ func (FileName) Bytes() (lo, hi int) { return 1, nameMax }
 // Bytes bounds the release name an upload records.
 func (UploadName) Bytes() (lo, hi int) { return 1, nameMax }
 
-// Bytes runs from one decoded byte's base64 to UploadMax decoded bytes'.
+// Bytes runs from one decoded byte's base64 to uploadMax decoded bytes'.
 func (UploadBytes) Bytes() (lo, hi int) { return 4, uploadBase64Max }
 
 // nameMax is a file system's name limit in bytes.
 const nameMax = 255
 
-// uploadBase64Max is the base64 length of UploadMax decoded bytes.
-const uploadBase64Max = (UploadMax + 2) / 3 * 4
+// uploadBase64Max is the base64 length of uploadMax decoded bytes.
+const uploadBase64Max = (uploadMax + 2) / 3 * 4
 
 // Count bounds one resync batch.
 func (ResyncFiles) Count() (lo, hi int) { return 1, 500 }
@@ -96,7 +96,7 @@ func (u UploadBytes) MarshalText() ([]byte, error) {
 }
 
 // UnmarshalText decodes standard padded base64, refusing an empty file and
-// more than UploadMax decoded bytes.
+// more than uploadMax decoded bytes.
 func (u *UploadBytes) UnmarshalText(b []byte) error {
 	if len(b) > uploadBase64Max {
 		return errtext.Errorf("the upload is %d base64 bytes, over %d", len(b), uploadBase64Max)
@@ -109,8 +109,8 @@ func (u *UploadBytes) UnmarshalText(b []byte) error {
 	switch {
 	case n == 0:
 		return errtext.New("the upload is empty")
-	case n > UploadMax:
-		return errtext.Errorf("the upload is %d bytes, over %d", n, UploadMax)
+	case n > uploadMax:
+		return errtext.Errorf("the upload is %d bytes, over %d", n, uploadMax)
 	}
 	*u = UploadBytes(out[:n])
 	return nil

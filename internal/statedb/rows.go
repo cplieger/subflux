@@ -725,6 +725,7 @@ type catalogueRow struct {
 	Episodes []airedEpisodeRow `json:"episodes"`
 	ID       uint64            `json:"id"`
 	Scheme   uint8             `json:"scheme"`
+	Partial  bool              `json:"partial"`
 }
 
 type orderPlacesRow struct {

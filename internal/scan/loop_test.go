@@ -12,26 +12,36 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
+// A failed cursor read fails the tick on the source's backoff: the next
+// tick waits the retry floor, though the boot whole pass fell due in it,
+// and then runs that pass.
 func TestCursorReadErrorRetries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sched := mediasource.Schedule{Change: 10 * time.Second, Whole: 24 * time.Hour}
 		r := newRig(t, movieCaps, sched)
 		r.put(1, 2)
-		held := r.storeCursor(t)
+		r.storeCursor(t)
 		r.put(3, 3)
 		r.db.fault(errors.New("bolt: read failed"), nil)
 		r.start(t)
 		if ch := r.ad.took("Changes"); len(ch) != 0 {
 			t.Errorf("a tick whose cursor read failed checked changes %+v", ch)
 		}
+		r.ad.took("Probe")
 		r.db.fault(nil, nil)
 		advance(sched.Change)
-		ch := r.ad.took("Changes")
-		if len(ch) != 1 || !sameBytes(ch[0].cursor, held) {
-			t.Errorf("the next tick checked %+v, want one from the stored %x", ch, held)
+		if p := r.ad.took("Probe"); len(p) != 0 {
+			t.Errorf("a tick ran %v after a failed cursor read, want the retry floor's wait", sched.Change)
 		}
-		if roots := r.ad.took("Root"); len(roots) != 1 || roots[0].root != movieRef(3) {
-			t.Errorf("the batch read %+v, want movie 3", roots)
+		advance(time.Minute - sched.Change)
+		if p := r.ad.took("Probe"); len(p) != 1 {
+			t.Errorf("%d ticks at the retry floor, want one", len(p))
+		}
+		if walks := r.ad.took("Items"); len(walks) != 1 {
+			t.Errorf("the retried tick walked %d times, want the boot whole pass", len(walks))
+		}
+		if got := r.stored(t); !sameBytes(got, r.head(t)) {
+			t.Errorf("stored cursor %x after the retried tick, want the head", got)
 		}
 	})
 }
