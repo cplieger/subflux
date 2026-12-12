@@ -157,7 +157,7 @@ RUN PKG_CONFIG_PATH=/usr/local/lib/pkgconfig \
     && test "$(./ffmpeg -hide_banner -filters | grep -cE '^ ..? (aresample|anull|aformat|scale) ')" = 4
 
 # --- Go build ---
-FROM golang:1.27-alpine@sha256:7d5cbf6833f7331dafd25a2e8b9673477f559759ff8ed4ca8efabe6795ad08db AS builder
+FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 ENV GOTOOLCHAIN=auto
 
 WORKDIR /src
