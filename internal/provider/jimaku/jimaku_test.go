@@ -140,21 +140,22 @@ func TestJimakuByTMDB(t *testing.T) {
 		routes map[string]string
 		name   string
 		files  string
+		title  string
 		want   []string
 		q      provider.Query
 	}{
 		{
-			name: "series", q: episode(6484), files: "files-4464.json",
+			name: "series", q: episode(6484), files: "files-4464.json", title: "One Litre of Tears",
 			routes: map[string]string{search("tv:6484", "false"): "search-tv-6484.json", "/api/entries/4464/files": "files-4464.json"},
 			want:   []string{search("tv:6484", "false"), "/api/entries/4464/files"},
 		},
 		{
-			name: "film", q: movie(403579), files: "files-7742.json",
+			name: "film", q: movie(403579), files: "files-7742.json", title: "The C Word",
 			routes: map[string]string{search("movie:403579", "false"): "search-movie-403579.json", "/api/entries/7742/files": "files-7742.json"},
 			want:   []string{search("movie:403579", "false"), "/api/entries/7742/files"},
 		},
 		{
-			name: "anime", q: episode(61222), files: "files-5992.json",
+			name: "anime", q: episode(61222), files: "files-5992.json", title: "BoJack Horseman",
 			routes: map[string]string{
 				search("tv:61222", "false"): "search-tv-61222-nonanime.json",
 				search("tv:61222", "true"):  "search-tv-61222-anime.json",
@@ -197,8 +198,8 @@ func TestJimakuByTMDB(t *testing.T) {
 				}
 				for i, f := range want {
 					g := &got[i]
-					if g.Ref.Token() != f.URL || g.Release != f.Name || g.Lang != ja || g.MatchedBy != rank.ID || g.Covers != nil || g.Title != "" {
-						t.Errorf("candidate %d: %+v, want %s (%q) in ja, matched by id with no Covers", i, g, f.URL, f.Name)
+					if g.Ref.Token() != f.URL || g.Release != f.Name || g.Lang != ja || g.MatchedBy != rank.ID || g.MatchedID != media.TMDB || g.Covers != nil || g.Title != c.title {
+						t.Errorf("candidate %d: %+v, want %s (%q) in ja titled %q, matched by TMDB id with no Covers", i, g, f.URL, f.Name, c.title)
 					}
 				}
 			})

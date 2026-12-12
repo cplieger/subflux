@@ -26,9 +26,14 @@ func TestSearchParams(t *testing.T) {
 		{"a short IMDb id is padded", provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 50083}}, "imdb_id", "tt0050083", rank.ID},
 	}
 	for _, tc := range cases {
-		p, by, ok := searchParams(&tc.q, []string{"EN"})
-		if !ok || p.Get(tc.key) != tc.value || by != tc.by {
-			t.Errorf("%s: %s by %d ok %v", tc.name, p.Encode(), by, ok)
+		ss := searches(&tc.q, []string{"EN"})
+		if len(ss) == 0 {
+			t.Errorf("%s: no search", tc.name)
+			continue
+		}
+		p, by := ss[0].params, ss[0].by
+		if p.Get(tc.key) != tc.value || by != tc.by {
+			t.Errorf("%s: %s by %d", tc.name, p.Encode(), by)
 		}
 		for _, other := range []string{"imdb_id", "tmdb_id", "film_name"} {
 			if other != tc.key && p.Has(other) {
@@ -36,11 +41,11 @@ func TestSearchParams(t *testing.T) {
 			}
 		}
 	}
-	if p, _, ok := searchParams(&provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}}, []string{"EN"}); ok {
-		t.Errorf("an episode with only a TVDB id is searched: %s", p.Encode())
+	if ss := searches(&provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}}, []string{"EN"}); len(ss) != 0 {
+		t.Errorf("an episode with only a TVDB id is searched: %s", ss[0].params.Encode())
 	}
-	if p, _, _ := searchParams(&provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1}}, []string{"EN"}); p.Has("hi") {
-		t.Errorf("sends hi, which narrows the answer to hearing-impaired files: %s", p.Encode())
+	if ss := searches(&provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1}}, []string{"EN"}); ss[0].params.Has("hi") {
+		t.Errorf("sends hi, which narrows the answer to hearing-impaired files: %s", ss[0].params.Encode())
 	}
 }
 
@@ -55,7 +60,7 @@ func TestCandidates(t *testing.T) {
 		{Language: "EN", URL: "/subtitle/7-7.zip", EpisodeFrom: 1, EpisodeEnd: 10},
 		{Language: "EN", URL: "/subtitle/8-8.zip", FullSeason: true},
 	}
-	got := candidates(items, true, rank.ID, nil)
+	got := candidates(items, true, match{by: rank.ID}, nil)
 	if len(got) != 4 {
 		t.Fatalf("%d candidates, want 4: %+v", len(got), got)
 	}
@@ -70,7 +75,7 @@ func TestCandidates(t *testing.T) {
 	if got[3].Ref.Token() != "/subtitle/6-6.zip" || got[3].Lang.String() != "pt-BR" || !got[3].Flags.HI {
 		t.Errorf("fourth %+v", got[3])
 	}
-	if movie := candidates(items, false, rank.ID, nil); len(movie) != 6 {
+	if movie := candidates(items, false, match{by: rank.ID}, nil); len(movie) != 6 {
 		t.Errorf("a movie keeps %d, want 6 with the packs", len(movie))
 	}
 }

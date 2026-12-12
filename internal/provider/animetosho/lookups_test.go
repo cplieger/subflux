@@ -1,6 +1,7 @@
 package animetosho_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -201,13 +202,15 @@ func TestAnimeToshoLookups(t *testing.T) {
 			}
 		})
 	})
-	t.Run("a TMDB-numbered episode searches by title", func(t *testing.T) {
+	t.Run("a TMDB-numbered episode asks nothing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			q := s01e01
 			q.Numbering.Scheme = media.TMDB
 			d := doc(listed(1, reg1, one(mapread.Regular, 1, []int{1101}, at(1, 1))))
-			if _, got := lookup(t, d, newTosho(), q); !slices.Equal(got, []string{"q=Show+S01"}) {
-				t.Errorf("queries %q; want the title", got)
+			r := newRig(t, newGitHub(t, "v2026.11.01", d), newTosho())
+			_, err := r.a.Search(r.ctx, q)
+			if _, ok := errors.AsType[*provider.Skipped](err); !ok || len(r.at.queries()) > 0 {
+				t.Errorf("search: %v, queries %q; want skipped with none, since its title search numbers seasons as TVDB does", err, r.at.queries())
 			}
 		})
 	})

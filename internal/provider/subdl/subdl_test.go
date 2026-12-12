@@ -119,6 +119,59 @@ func TestSearchRecordedMovie(t *testing.T) {
 	}
 }
 
+// TestSearchIdentifyingFirst pins that a movie identified by its TMDB id is
+// asked by it before its IMDb id, and that each candidate keeps the site's
+// title and year and names the id it matched.
+func TestSearchIdentifyingFirst(t *testing.T) {
+	rec := &recorder{file: "testdata/search-movie-tt1375666.json"}
+	ctx := providertest.Serve(t, t.Context(), rec, apiHost)
+	got, err := adapter(t).Search(ctx, provider.Query{
+		Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666, TMDB: 27205}, Identifying: media.TMDB,
+		Titles: []string{"Inception"}, Langs: tags(t, "en"),
+	})
+	if err != nil || len(got) == 0 {
+		t.Fatalf("%d candidates, %v", len(got), err)
+	}
+	if q := rec.query(); q.Get("tmdb_id") != "27205" || q.Has("imdb_id") || rec.n != 1 {
+		t.Errorf("asked %s in %d requests, want the TMDB id alone in one", q.Encode(), rec.n)
+	}
+	if c := got[0]; c.MatchedID != media.TMDB || c.Title != "Inception" || c.Year != 2010 {
+		t.Errorf("candidate matched %v titled %q, %d; want TMDB, Inception, 2010", c.MatchedID, c.Title, c.Year)
+	}
+}
+
+// TestSearchNextID pins that an id the site answers nothing for is followed
+// by the query's next id.
+func TestSearchNextID(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		asked []string
+	)
+	ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		mu.Lock()
+		asked = append(asked, q.Get("tmdb_id")+"|"+q.Get("imdb_id"))
+		mu.Unlock()
+		if q.Has("imdb_id") {
+			b, _ := os.ReadFile("testdata/search-movie-tt1375666.json")
+			_, _ = w.Write(b)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":false,"error":"Can't find movie"}`))
+	}), apiHost)
+	got, err := adapter(t).Search(ctx, provider.Query{
+		Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666, TMDB: 27205}, Identifying: media.TMDB, Langs: tags(t, "en"),
+	})
+	if err != nil || len(got) == 0 || got[0].MatchedID != media.IMDb {
+		t.Errorf("%d candidates, %v; want the IMDb answer's", len(got), err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"27205|", "|tt1375666"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+}
+
 func TestSearchRecordedEpisode(t *testing.T) {
 	rec := &recorder{file: "testdata/search-tv-tt0903747-s01e01.json"}
 	ctx := providertest.Serve(t, t.Context(), rec, apiHost)
@@ -308,12 +361,13 @@ func TestForcedKept(t *testing.T) {
 	}
 }
 
-// TestEntryDeclares: testdata/README.md records why the capture does not
-// tell which order the episode numbers take, so Schemes stays nil.
+// TestEntryDeclares: every episode query sends numbers, which
+// testdata/README.md records no capture places in an order, so the entry
+// takes TVDB-numbered episodes only.
 func TestEntryDeclares(t *testing.T) {
 	e := subdl.NewEntry()
-	if e.Schemes != nil {
-		t.Errorf("Schemes %v, want nil", e.Schemes)
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
 	}
 	if e.Kinds != nil {
 		t.Errorf("Kinds %v, want nil", e.Kinds)

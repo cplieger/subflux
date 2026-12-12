@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -624,4 +625,84 @@ func TestCredentialedEntriesTest(t *testing.T) {
 	if credentialed != 9 {
 		t.Errorf("%d credentialed entries, want 9 (assrt, betaseries, hdbits, jimaku, opensubtitles, subdl, subsource, subsro, subx)", credentialed)
 	}
+}
+
+// TestEpisodeSchemes: under numbering in a scheme other than TVDB's, the one
+// every site numbering episodes is read in, the entries sending numbers are
+// declared out of it, and those still asked send none of the item's numbers:
+// a TMDB-numbered episode whose series has TVDB and IMDb ids too, and an
+// IMDb-only anime episode, which no animap-backed query reaches.
+func TestEpisodeSchemes(t *testing.T) {
+	n := media.Numbering{Season: 4711, Episode: 8123}
+	en := []language.Tag{mustTag("en")}
+	for _, c := range []struct {
+		name         string
+		scheme       media.Scheme
+		ids          media.ExternalIDs
+		titles       []string
+		asked, sends []provider.ProviderID
+	}{
+		{
+			name: "TMDB with TVDB and IMDb series ids", scheme: media.TMDB,
+			ids: media.ExternalIDs{TVDB: 81189, TMDB: 1396, IMDb: 903747}, titles: []string{"Breaking Bad"},
+			asked: []provider.ProviderID{"animetosho", "assrt", "jimaku", "subsro"},
+			sends: []provider.ProviderID{"assrt", "jimaku", "subsro"},
+		},
+		{
+			name: "IMDb-only anime", scheme: media.IMDb,
+			ids: media.ExternalIDs{IMDb: 2560140}, titles: []string{"Shingeki no Kyojin"},
+			asked: []provider.ProviderID{"animetosho", "assrt", "jimaku", "subsro"},
+			sends: []provider.ProviderID{"assrt", "subsro"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			q := provider.Query{
+				Kind: media.Episode, External: c.ids, Titles: c.titles, Langs: en, Absolute: 9157,
+				Numbering: media.Numbering{Scheme: c.scheme, Season: n.Season, Episode: n.Episode},
+			}
+			var asked, sends []provider.ProviderID
+			for _, e := range providers.New().Entries {
+				if e.Kinds != nil && !slices.Contains(e.Kinds, media.Episode) || e.Schemes != nil && !slices.Contains(e.Schemes, c.scheme) {
+					continue
+				}
+				asked = append(asked, e.ID)
+				for _, r := range searched(t, e, &q) {
+					if !strings.Contains(r, "/robots.txt") {
+						sends = append(sends, e.ID)
+					}
+					for _, num := range []string{"4711", "8123", "9157"} {
+						if strings.Contains(r, num) {
+							t.Errorf("%s sent %s, a number in another scheme: %s", e.ID, num, r)
+						}
+					}
+				}
+			}
+			sends = slices.Compact(sends)
+			if !slices.Equal(asked, c.asked) || !slices.Equal(sends, c.sends) {
+				t.Errorf("asked %v, of which %v sent a request; want %v and %v", asked, sends, c.asked, c.sends)
+			}
+		})
+	}
+}
+
+// searched is every request e's search of q sends, as its method, URL and
+// body, against hosts answering 404.
+func searched(t *testing.T, e provider.Entry, q *provider.Query) []string {
+	t.Helper()
+	var (
+		mu  sync.Mutex
+		out []string
+	)
+	synctest.Test(t, func(t *testing.T) {
+		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			out = append(out, r.Method+" "+r.URL.String()+" "+string(b))
+			mu.Unlock()
+			http.NotFound(w, r)
+		}), e.Hosts...)
+		_, _ = providertest.Build(t, e, values(t, e)).Search(ctx, *q)
+		synctest.Wait()
+	})
+	return out
 }

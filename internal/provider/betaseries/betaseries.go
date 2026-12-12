@@ -58,6 +58,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Schemes:   []media.Scheme{media.TVDB},
 		Kinds:     []media.Kind{media.Episode},
 		// API terms 8.1, https://www.betaseries.com/conditions: an
 		// application names BetaSeries with the site's URL.
@@ -202,6 +203,7 @@ func candidates(entries []entry, langs []language.Tag, titles []string) []provid
 			Release:   e.File,
 			Flags:     provider.Flags(language.Flags{}, titles, e.File),
 			MatchedBy: rank.ID,
+			MatchedID: media.TVDB,
 		})
 	}
 	return out

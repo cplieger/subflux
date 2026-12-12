@@ -78,6 +78,7 @@ func TestSubsRo429OneHour(t *testing.T) {
 type candidate struct {
 	ref, lang, release string
 	year               int
+	title              string
 }
 
 // TestSubsRoByIMDb pins the lookup over the recorded answers: one search by
@@ -92,34 +93,34 @@ func TestSubsRoByIMDb(t *testing.T) {
 		want []candidate
 	}{
 		{"film", inception("ro", "en"), "/v1.0/search/imdbid/tt1375666", []candidate{
-			{"50829", "en", "Inception (2010) - Br-Rip", 2010},
-			{"28955", "ro", "Inception", 2010},
-			{"27318", "ro", "Inception", 2010},
+			{"50829", "en", "Inception (2010) - Br-Rip", 2010, "Inception"},
+			{"28955", "ro", "Inception", 2010, "Inception"},
+			{"27318", "ro", "Inception", 2010, "Inception"},
 		}},
 		{"film in Romanian", inception("ro"), "/v1.0/search/imdbid/tt1375666", []candidate{
-			{"28955", "ro", "Inception", 2010},
-			{"27318", "ro", "Inception", 2010},
+			{"28955", "ro", "Inception", 2010, "Inception"},
+			{"27318", "ro", "Inception", 2010, "Inception"},
 		}},
 		{"film filed twice", provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1}, Langs: tags("ro", "en")}, "/v1.0/search/imdbid/tt0000001", []candidate{
-			{"50997", "en", "Carmencita", 1894},
-			{"32452", "ro", "End of Liberty", 2010},
+			{"50997", "en", "Carmencita", 1894, "Carmencita"},
+			{"32452", "ro", "End of Liberty", 2010, "End of Liberty"},
 		}},
 		{"series", breakingBad("ro", "en", "fr", "es"), "/v1.0/search/imdbid/tt0903747", []candidate{
-			{"80014", "ro", "Breaking Bad - Season 5", 2008},
-			{"80013", "ro", "Breaking Bad - Season 4", 2008},
-			{"80012", "ro", "Breaking Bad - Season 3", 2008},
-			{"80011", "ro", "Breaking Bad - Season 2", 2008},
-			{"80010", "ro", "Breaking Bad - Season 1", 2008},
-			{"69327", "en", "breaking.bad.s01e06.720p.brrip.x264-visionx", 2008},
-			{"55580", "fr", "Breaking.Bad.S01.1080p.Blu-ray.AVC.DTS-HD.MA.5.1-BluHD", 2008},
-			{"48543", "es", "Breaking Bad Season 1 Complete 720p.BRrip.Sujaidr", 2008},
-			{"46281", "en", "BDRip DVDRip HDTV TSV", 2008},
-			{"41544", "ro", "Breaking Bad - Season 5", 2008},
-			{"35878", "ro", "Breaking Bad - Season 5", 2008},
-			{"31601", "ro", "Breaking Bad - Season 4", 2008},
-			{"25326", "ro", "Breaking Bad - Season 3", 2008},
-			{"23408", "ro", "Breaking Bad - Season 1", 2008},
-			{"18624", "ro", "Breaking Bad - Season 2", 2008},
+			{"80014", "ro", "Breaking Bad - Season 5", 2008, "Breaking Bad"},
+			{"80013", "ro", "Breaking Bad - Season 4", 2008, "Breaking Bad"},
+			{"80012", "ro", "Breaking Bad - Season 3", 2008, "Breaking Bad"},
+			{"80011", "ro", "Breaking Bad - Season 2", 2008, "Breaking Bad"},
+			{"80010", "ro", "Breaking Bad - Season 1", 2008, "Breaking Bad"},
+			{"69327", "en", "breaking.bad.s01e06.720p.brrip.x264-visionx", 2008, "Breaking Bad"},
+			{"55580", "fr", "Breaking.Bad.S01.1080p.Blu-ray.AVC.DTS-HD.MA.5.1-BluHD", 2008, "Breaking Bad"},
+			{"48543", "es", "Breaking Bad Season 1 Complete 720p.BRrip.Sujaidr", 2008, "Breaking Bad"},
+			{"46281", "en", "BDRip DVDRip HDTV TSV", 2008, "Breaking Bad"},
+			{"41544", "ro", "Breaking Bad - Season 5", 2008, "Breaking Bad"},
+			{"35878", "ro", "Breaking Bad - Season 5", 2008, "Breaking Bad"},
+			{"31601", "ro", "Breaking Bad - Season 4", 2008, "Breaking Bad"},
+			{"25326", "ro", "Breaking Bad - Season 3", 2008, "Breaking Bad"},
+			{"23408", "ro", "Breaking Bad - Season 1", 2008, "Breaking Bad"},
+			{"18624", "ro", "Breaking Bad - Season 2", 2008, "Breaking Bad"},
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -142,8 +143,8 @@ func TestSubsRoByIMDb(t *testing.T) {
 				}
 				for i, w := range c.want {
 					g := &got[i]
-					if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Year != w.year || g.MatchedBy != rank.ID || g.Covers != nil || g.Title != "" {
-						t.Errorf("candidate %d: %s %v %q %d matched by %v covers %v, want %s %s %q %d matched by id with no Covers", i, g.Ref.Token(), g.Lang, g.Release, g.Year, g.MatchedBy, g.Covers, w.ref, w.lang, w.release, w.year)
+					if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Year != w.year || g.MatchedBy != rank.ID || g.MatchedID != media.IMDb || g.Covers != nil || g.Title != w.title {
+						t.Errorf("candidate %d: %s %v %q %q %d matched by %v covers %v, want %s %s %q %q %d matched by IMDb id with no Covers", i, g.Ref.Token(), g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, g.Covers, w.ref, w.lang, w.release, w.title, w.year)
 					}
 				}
 			})

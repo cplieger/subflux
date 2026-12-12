@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -144,12 +146,31 @@ var (
 	dlBtnRe    = regexp.MustCompile(`class="[^"]*download-subtitle[^"]*"[^>]*href="(/[^"/][^"]*)"`)
 	tagStripRe = regexp.MustCompile(`<[^>]*>`)
 	spaceRe    = regexp.MustCompile(`\s+`)
+	filmRe     = regexp.MustCompile(`(?s)<h2 class="movie-main-title">(.*?)</h2>`)
+	filmYearRe = regexp.MustCompile(`^(.*\S)\s*\((\d{4})\)$`)
 )
 
+// film is the movie page's title and year, from its header "Title (Year)";
+// "" and 0 when the page has none.
+func film(page string) (title string, year int) {
+	m := filmRe.FindStringSubmatch(page)
+	if m == nil {
+		return "", 0
+	}
+	title = strings.TrimSpace(html.UnescapeString(tagStripRe.ReplaceAllString(m[1], "")))
+	if y := filmYearRe.FindStringSubmatch(title); y != nil {
+		year, _ = strconv.Atoi(y[2])
+		return y[1], year
+	}
+	return title, 0
+}
+
 // parseResults reads the movie page's table: one candidate per row in an
-// asked language, its Ref the subtitle page's path.
+// asked language, its Ref the subtitle page's path, its Title and Year the
+// page's film.
 func parseResults(page string, langs []language.Tag, titles []string) []provider.Candidate {
 	var out []provider.Candidate
+	title, year := film(page)
 	for _, row := range rowRe.FindAllStringSubmatch(page, -1) {
 		tds := tdRe.FindAllStringSubmatch(row[1], -1)
 		if len(tds) < 5 {
@@ -170,8 +191,11 @@ func parseResults(page string, langs []language.Tag, titles []string) []provider
 			Ref:       provider.NewRef(link[1]),
 			Lang:      tag,
 			Release:   release,
+			Title:     title,
+			Year:      year,
 			Flags:     provider.Flags(language.Flags{HI: hiRe.MatchString(tds[3][1])}, titles, release),
 			MatchedBy: rank.ID,
+			MatchedID: media.IMDb,
 		})
 	}
 	return out

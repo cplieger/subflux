@@ -64,48 +64,211 @@ func TestIdentify(t *testing.T) {
 	}
 }
 
-func TestReleaseNamesTitle(t *testing.T) {
+// TestCoverageScheme pins that a candidate's Covers hold an item only in the
+// item's own scheme: S01E05 in TVDB order is another episode than S01E05 in
+// TMDB order, so Covers in another scheme alone leave it unconfirmed (U6),
+// and a split landing is held place by place.
+func TestCoverageScheme(t *testing.T) {
+	tmdb := func(s, e int) media.Numbering { return media.Numbering{Scheme: media.TMDB, Season: s, Episode: e} }
+	tvdb := func(s, e int) media.Numbering { return media.Numbering{Scheme: media.TVDB, Season: s, Episode: e} }
+	ep := episodes([]string{"Show"}, 0, tmdb(1, 5))
+	split := episodes([]string{"Show"}, 0, tmdb(1, 5), tmdb(1, 6))
+	id := func(covers ...media.Numbering) provider.Candidate {
+		return provider.Candidate{Release: "[G] Show - 05", MatchedBy: rank.ID, Covers: covers}
+	}
 	cases := []struct {
-		title, release string
-		want           bool
+		s    *subject
+		c    provider.Candidate
+		name string
+		want identity
 	}{
-		{"Dragon Ball", "[Group] Dragon Ball - 05 [1080p]", true},
-		{"Dragon Ball", "[Group] Dragon Ball Z - 05 [1080p]", false},
-		{"Dragon Ball", "Dragon.Ball.GT.1080p", false},
-		{"Dragon Ball", "Dragon.Ball.1080p", true},
-		{"Dragon Ball", "Dragon.Ballz.1080p", false},
-		{"Ball", "Dragon.Ball.1080p", true},
-		{"Ball", "Dragonball.1080p", false},
-		{"", "Anything", true},
-		{"Frieren", "[Judas] Frieren - S01E01.en.srt", true},
-		{"Scream", "Scream.VI.2023.1080p.srt", false},
-		{"Bob's Burgers", "Bobs.Burgers.S01E01.720p.srt", true},
-		{"Breaking Bad", "S01E01.en.srt", true},
-		{"Breaking Bad", "…", false},
+		{ep, id(tmdb(1, 5)), "its place in its scheme", identityOK},
+		{ep, id(tvdb(1, 5)), "the same place in another scheme", identityUnconfirmed},
+		{ep, id(tmdb(1, 6)), "another place in its scheme", identityContradicted},
+		{ep, id(tvdb(1, 5), tmdb(1, 5)), "its place among another scheme's", identityOK},
+		{split, id(tmdb(1, 5), tmdb(1, 6)), "a split landing on both places", identityOK},
+		{split, id(tmdb(1, 5), tvdb(1, 6)), "a split landing, one place in another scheme", identityPartial},
 	}
 	for _, c := range cases {
-		if got := anyReleaseNameMatches([]string{c.title}, c.release); got != c.want {
-			t.Errorf("%q names %q = %v, want %v", c.release, c.title, got, c.want)
+		if got, _ := identify(c.s, &c.c); got != c.want {
+			t.Errorf("%s: identify = %d, want %d", c.name, got, c.want)
 		}
 	}
 }
 
-func TestTitlesMatch(t *testing.T) {
+// TestSecondaryID pins U10: a match on the root's identifying id keeps
+// today's verdict, a match on another id is automatic only with a matching
+// title, offered for manual choice with a year alone or no evidence, and
+// dropped when its title or year contradicts the media.
+func TestSecondaryID(t *testing.T) {
+	film := &subject{titles: []string{"Dune"}, year: 2021, kind: media.Movie, identifying: media.TMDB}
+	ep := episodes([]string{"Show"}, 2020, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	ep.identifying = media.TVDB
+	by := func(s media.Scheme, title string, year int) provider.Candidate {
+		return provider.Candidate{Release: "Dune.S01E01", Title: title, Year: year, MatchedBy: rank.ID, MatchedID: s}
+	}
+	who := episodes([]string{"Doctor Who (2005)"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	who.identifying = media.TVDB
+	office := episodes([]string{"The Office (US)"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	office.identifying = media.TVDB
+	bare := episodes([]string{"The Office"}, 2005, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+	bare.identifying = media.TVDB
+	byTitle := func(s media.Scheme, title string) provider.Candidate {
+		return provider.Candidate{Release: "S01E01.srt", Title: title, MatchedBy: rank.ID, MatchedID: s}
+	}
+	series := func(year int, titles ...string) *subject {
+		s := episodes(titles, year, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
+		s.identifying = media.TVDB
+		return s
+	}
+	original := series(1963, "Doctor Who")
+	charmed := series(1998, "Charmed")
+	hunter := series(1999, "Hunter x Hunter")
+	officeAlt := series(2005, "The Office (US)", "The Office")
+	frieren := episodes([]string{"Sousou no Frieren"}, 2023, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 5})
+	frieren.identifying = media.TVDB
+	titled := func(title, release string) provider.Candidate {
+		return provider.Candidate{Release: release, Title: title, MatchedBy: rank.Title}
+	}
 	cases := []struct {
-		a, b string
-		want bool
+		s    *subject
+		c    provider.Candidate
+		name string
+		want identity
 	}{
-		{"The King’s Speech", "The King's Speech", true},
-		{"Ranma ½", "Ranma 1/2", true},
-		{"Kış Uykusu", "KIŞ UYKUSU", true},
-		{"Breaking Bad", "", true},
-		{"Breaking Bad", "…", false},
-		{"Breaking Bad", "́", false},
-		{"…", "́", true},
+		{film, by(media.TMDB, "", 0), "the identifying id with no evidence", identityOK},
+		{film, by(media.TMDB, "Other", 0), "the identifying id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 0), "a secondary id with its title", identityOK},
+		{film, by(media.IMDb, "", 2022), "a secondary id with a year alone", identityUnconfirmed},
+		{film, by(media.IMDb, "", 0), "a secondary id with no evidence", identityUnconfirmed},
+		{film, by(media.IMDb, "Other", 2021), "a secondary id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 2018), "a secondary id with a year three off", identityContradicted},
+		{film, by(media.None, "", 0), "an id match naming no scheme", identityUnconfirmed},
+		{ep, provider.Candidate{Release: "Show.S01E01", MatchedBy: rank.ID, MatchedID: media.TVDB}, "an episode by the identifying id", identityOK},
+		{ep, provider.Candidate{Release: "Show.S01E01", Title: "Show", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with its title", identityOK},
+		{ep, provider.Candidate{Release: "Show.S01E01", Year: 2020, MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id with a year alone", identityUnconfirmed},
+		{ep, provider.Candidate{Release: "Show.S01E02", MatchedBy: rank.ID, MatchedID: media.IMDb}, "an episode by a secondary id naming another episode", identityContradicted},
+		{who, byTitle(media.TVDB, "Doctor Who"), "the identifying id, the source's title disambiguated", identityOK},
+		{who, byTitle(media.IMDb, "Doctor Who"), "a secondary id, the source's title disambiguated", identityOK},
+		{who, byTitle(media.IMDb, "Doctor Who (1963)"), "a secondary id naming the other show of that title", identityContradicted},
+		{who, provider.Candidate{Release: "Doctor.Who.S01E01", Year: 2005, MatchedBy: rank.ID, MatchedID: media.IMDb}, "a secondary id with the disambiguating year alone", identityUnconfirmed},
+		{office, byTitle(media.IMDb, "The Office"), "a secondary id, the source's title regional", identityOK},
+		{office, byTitle(media.IMDb, "The Office (UK)"), "a secondary id naming another region's show", identityContradicted},
+		{bare, byTitle(media.TVDB, "The Office (US)"), "the identifying id, the site's title disambiguated", identityOK},
+		{original, byTitle(media.TMDB, "Doctor Who (2005)"), "a secondary id, the site naming the remake by its year", identityContradicted},
+		{hunter, byTitle(media.IMDb, "Hunter x Hunter (2011)"), "a secondary id, the site naming the remake by its year", identityContradicted},
+		{charmed, byTitle(media.IMDb, "Charmed (1998)"), "a secondary id, the site's title disambiguated by the root's year", identityOK},
+		{bare, byTitle(media.IMDb, "The Office (UK)"), "a secondary id, the site's disambiguator one the root lacks", identityUnconfirmed},
+		{bare, byTitle(media.TVDB, "The Office (UK)"), "the identifying id, the site's disambiguator one the root lacks", identityOK},
+		{officeAlt, byTitle(media.IMDb, "The Office (UK)"), "a secondary id naming another region's show beside a bare alternate title", identityContradicted},
+		{charmed, titled("Charmed (2018)", "Charmed.S01E01"), "a title match, the site naming the remake by its year", identityContradicted},
+		{charmed, titled("Charmed (1998)", "Charmed.S01E01"), "a title match, the site's title disambiguated by the root's year", identityOK},
+		{charmed, provider.Candidate{Release: "Charmed.S01E01", Title: "Charmed (2018)", Year: 1998, MatchedBy: rank.Title}, "a title match, the site's year field agreeing but its title naming the remake", identityContradicted},
+		{bare, titled("The Office (UK)", "The.Office.S01E01"), "a title match, the site's disambiguator one the root lacks", identityUnconfirmed},
+		{office, titled("", "The.Office.UK.Complete.720p.srt"), "a title match, the release naming another region's show", identityContradicted},
+		{who, titled("", "Doctor.Who.1963.Complete.srt"), "a title match, the release naming the other show's year", identityContradicted},
+		{who, titled("", "Doctor.Who.2005.S01E01.720p.HDTV.srt"), "a title match, the release spelling the root's year as a word", identityOK},
+		{office, titled("", "The.Office.US.S01E01.720p.srt"), "a title match, the release spelling the root's country as a word", identityOK},
+		{charmed, titled("", "Charmed.2018.S01E01.srt"), "a title match, the release stating the remake's year", identityContradicted},
+		{bare, titled("", "The.Office.UK.S01E01.srt"), "a title match, the release's disambiguator one the root lacks", identityUnconfirmed},
+		{frieren, titled("", "[SubsPlease] Sousou no Frieren (01-28) (1080p) [Batch]"), "a title match, the release's groups its metadata", identityOK},
 	}
 	for _, c := range cases {
-		if got := titlesMatch(c.a, c.b); got != c.want {
-			t.Errorf("titlesMatch(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		if got, _ := identify(c.s, &c.c); got != c.want {
+			t.Errorf("%s: identify = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFitRelease(t *testing.T) {
+	cases := []struct {
+		title, release string
+		want           titleFit
+		year           int
+	}{
+		{"Dragon Ball", "[Group] Dragon Ball - 05 [1080p]", fitNamed, 0},
+		{"Dragon Ball", "[Group] Dragon Ball Z - 05 [1080p]", fitOther, 0},
+		{"Dragon Ball", "Dragon.Ball.GT.1080p", fitOther, 0},
+		{"Dragon Ball", "Dragon.Ball.1080p", fitNamed, 0},
+		{"Dragon Ball", "Dragon.Ballz.1080p", fitOther, 0},
+		{"Ball", "Dragon.Ball.1080p", fitNamed, 0},
+		{"Ball", "Dragonball.1080p", fitOther, 0},
+		{"", "Anything", fitUnknown, 0},
+		{"Frieren", "[Judas] Frieren - S01E01.en.srt", fitNamed, 0},
+		{"Scream", "Scream.VI.2023.1080p.srt", fitOther, 0},
+		{"Bob's Burgers", "Bobs.Burgers.S01E01.720p.srt", fitNamed, 0},
+		{"Breaking Bad", "S01E01.en.srt", fitUnknown, 0},
+		{"Breaking Bad", "…", fitOther, 0},
+		{"Breaking Bad", "[Group]", fitUnknown, 0},
+		{"Doctor Who (2005)", "Doctor.Who.S01E01.720p.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.720p.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.2005.S01E01.720p.HDTV.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.1963.Complete.srt", fitOther, 0},
+		{"Doctor Who (2005)", "Doctor.Who.(1963).720p.srt", fitOther, 0},
+		{"Doctor Who (2005)", "Doctor.Who.1963.S01E01.srt", fitOther, 0},
+		{"The Office (US)", "The.Office.US.720p.srt", fitNamed, 0},
+		{"The Office (US)", "The.Office.US.S01E01.720p.srt", fitNamed, 0},
+		{"The Office (US)", "The.Office.UK.Complete.720p.srt", fitOther, 0},
+		{"The Office (US)", "The.Office.UK.S01E01.srt", fitOther, 0},
+		{"The Office", "The.Office.UK.Complete.srt", fitGrouped, 0},
+		{"The Office", "The.Office.UK.S01E01.srt", fitGrouped, 0},
+		{"Charmed", "Charmed.2018.S01E01.srt", fitNamed, 2018},
+		{"Charmed", "Charmed (2018) - S01E01.srt", fitGrouped, 2018},
+		{"Charmed", "Charmed (2018) 720p.srt", fitGrouped, 2018},
+		{"Dune", "Dune.2021.1080p.srt", fitNamed, 2021},
+		{"Blade Runner", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2049},
+		{"Blade Runner 2049", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2017},
+		{"Sousou no Frieren", "[SubsPlease] Sousou no Frieren (01-28) (1080p) [Batch]", fitNamed, 0},
+		{"Sousou no Frieren", "[Judas] Sousou no Frieren (Season 1) [1080p][HEVC]", fitNamed, 0},
+		{"Sousou no Frieren", "[Group] Sousou no Frieren (BD 1080p) - 05", fitNamed, 0},
+		{"Doctor Who (2005)", "[Group] Doctor Who (1080p) - 05", fitNamed, 0},
+		{"Charmed", "Charmed (1080p) (2018) - S01E01.srt", fitGrouped, 2018},
+		{"The Office", "The Office (UK) (1080p)", fitGrouped, 0},
+	}
+	for _, c := range cases {
+		if got, year := fitRelease([]string{c.title}, c.release); got != c.want || year != c.year {
+			t.Errorf("fitRelease(%q, %q) = %d, %d, want %d, %d", c.title, c.release, got, year, c.want, c.year)
+		}
+	}
+}
+
+func TestFitTitle(t *testing.T) {
+	cases := []struct {
+		titles []string
+		name   string
+		want   titleFit
+		year   int
+	}{
+		{[]string{"The King’s Speech"}, "The King's Speech", fitNamed, 0},
+		{[]string{"Ranma ½"}, "Ranma 1/2", fitNamed, 0},
+		{[]string{"Kış Uykusu"}, "KIŞ UYKUSU", fitNamed, 0},
+		{[]string{"Breaking Bad"}, "", fitUnknown, 0},
+		{[]string{"Breaking Bad"}, "…", fitOther, 0},
+		{[]string{"Breaking Bad"}, "́", fitOther, 0},
+		{[]string{"…"}, "́", fitNamed, 0},
+		{[]string{""}, "Anything", fitUnknown, 0},
+		{nil, "Anything", fitUnknown, 0},
+		{[]string{"Doctor Who (2005)"}, "Doctor Who", fitNamed, 0},
+		{[]string{"The Office (US) (2005)"}, "The Office (US)", fitNamed, 0},
+		{[]string{"The Office (US) (2005)"}, "the.office", fitNamed, 0},
+		{[]string{"The Office (US)"}, "The Office US", fitNamed, 0},
+		{[]string{"The Office (US)"}, "The Office (UK)", fitOther, 0},
+		{[]string{"Doctor Who (2005)"}, "Doctor Who (1963)", fitOther, 0},
+		{[]string{"Doctor Who"}, "Doctor Who (2005)", fitGrouped, 2005},
+		{[]string{"Hunter x Hunter"}, "Hunter x Hunter (2011)", fitGrouped, 2011},
+		{[]string{"The Office"}, "The Office (UK)", fitGrouped, 0},
+		{[]string{"The Office"}, "The Office (UK) (2001)", fitGrouped, 2001},
+		{[]string{"The Office (US)", "The Office"}, "The Office (UK)", fitOther, 0},
+		{[]string{"The Office", "The Office (US)"}, "The Office (US)", fitNamed, 0},
+		{[]string{"Blade Runner"}, "Blade Runner 2049", fitOther, 0},
+		{[]string{"The Office"}, "The Office US", fitOther, 0},
+		{[]string{"Charmed"}, "Charmed Reboot", fitOther, 0},
+		{[]string{"(2005)"}, "", fitUnknown, 0},
+		{[]string{"(2005)"}, "…", fitOther, 0},
+	}
+	for _, c := range cases {
+		if got, year := fitTitles(c.titles, c.name, fitTitle); got != c.want || year != c.year {
+			t.Errorf("fitTitles(%q, %q) = %d, %d, want %d, %d", c.titles, c.name, got, year, c.want, c.year)
 		}
 	}
 }

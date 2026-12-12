@@ -38,14 +38,18 @@ func Landings(x *mapread.Index, q *provider.Query) []mapread.Landing {
 // Keyed reports whether q carries an id the map is keyed by: a movie's TMDB
 // id, or a TVDB-numbered episode's series. mapread maps TMDB movies only, so a
 // TMDB-numbered episode, like an IMDb-only query, has none.
-func Keyed(q *provider.Query) bool {
-	switch q.Kind {
-	case media.Movie:
-		return media.ValidExternalID(q.External.TMDB)
-	case media.Episode:
-		return q.Numbering.Scheme == media.TVDB && media.ValidExternalID(q.External.TVDB)
+func Keyed(q *provider.Query) bool { return KeyedBy(q) != media.None }
+
+// KeyedBy is the scheme of the id Keyed finds in q, None when none: what a
+// file the map places matched.
+func KeyedBy(q *provider.Query) media.Scheme {
+	switch {
+	case q.Kind == media.Movie && media.ValidExternalID(q.External.TMDB):
+		return media.TMDB
+	case q.Kind == media.Episode && q.Numbering.Scheme == media.TVDB && media.ValidExternalID(q.External.TVDB):
+		return media.TVDB
 	}
-	return false
+	return media.None
 }
 
 // Single reports whether anime aid has exactly one regular episode, so a
@@ -78,9 +82,11 @@ func Covers(x *mapread.Index, ref mapread.Ref, q *provider.Query) []media.Number
 }
 
 // Lands reports whether a file of anime l.AniDB's release claiming c is
-// landing l. A claim whose markers state seasons ("S01E05") numbers as TVDB
-// does, so it is l when l lands on one of them on the query's series; any
-// other claim is l when it names l's kind and number.
+// landing l. An anime release's markers ("S01E05") number as TVDB does, the
+// numbering Covers answers in, so a marker claim is l only when l lands on
+// one of them on the query's series, never by its episode alone; any other
+// claim is l when it names l's kind and number. Covers answering in another
+// scheme (O2) must reach a marker only through a mapping between the two.
 func (c *Claim) Lands(x *mapread.Index, q *provider.Query, l *mapread.Landing) bool {
 	if len(c.Markers) > 0 {
 		return slices.ContainsFunc(Covers(x, l.Ref, q), func(n media.Numbering) bool {

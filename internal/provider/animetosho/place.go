@@ -52,7 +52,7 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 			if !ok {
 				continue
 			}
-			c.MatchedBy, c.Unconfirmed, c.Covers = rank.ID, pl.offered, p.covers(pl.refs)
+			c.MatchedBy, c.MatchedID, c.Unconfirmed, c.Covers = rank.ID, animemap.KeyedBy(p.q), pl.offered, p.covers(pl.refs)
 			out = append(out, c)
 		}
 	}

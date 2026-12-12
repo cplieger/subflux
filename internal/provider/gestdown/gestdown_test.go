@@ -96,7 +96,7 @@ func TestSearchRecorded(t *testing.T) {
 	var refs []string
 	for _, c := range got {
 		refs = append(refs, c.Ref.Token())
-		if c.Lang != tag(t, "en") || c.MatchedBy != rank.ID || c.Title != "" || c.Covers != nil {
+		if c.Lang != tag(t, "en") || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB || c.Title != "" || c.Covers != nil {
 			t.Errorf("candidate %+v", c)
 		}
 	}

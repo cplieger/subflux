@@ -52,7 +52,7 @@ func TestAnimeToshoFixtureNet(t *testing.T) {
 			if q := r.at.queries(); !slices.Equal(q, []string{"eid=276544"}) {
 				t.Errorf("queries %q; want eid=276544", q)
 			}
-			if len(got) != 1 || got[0].MatchedBy != rank.ID || got[0].Unconfirmed ||
+			if len(got) != 1 || got[0].MatchedBy != rank.ID || got[0].MatchedID != media.TVDB || got[0].Unconfirmed ||
 				!slices.Equal(got[0].Covers, []media.Numbering{{Scheme: media.TVDB, Season: 0, Episode: 23}}) ||
 				!strings.HasPrefix(got[0].Release, "[Piyoko] Sousou no Frieren - Marumaru no Mahou (Mini Anime) - 23") {
 				t.Errorf("candidates %+v; want entry 598481's one subtitle on S00E23", got)

@@ -61,7 +61,7 @@ func (r *rig) seedFirefly(video string) statedb.InstanceID {
 
 // named is a candidate for Firefly in en named release, matched by id.
 func named(release string) provider.Candidate {
-	return provider.Candidate{Ref: provider.NewRef(release), Lang: mustTag("en"), Release: release, MatchedBy: rank.ID}
+	return provider.Candidate{Ref: provider.NewRef(release), Lang: mustTag("en"), Release: release, MatchedBy: rank.ID, MatchedID: media.TVDB}
 }
 
 func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
@@ -185,7 +185,9 @@ func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
 				ev := airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}})
 				ev.Catalogue.Scheme, ev.Catalogue.ID = c.scheme, c.id
 				r.readings[evidenceKey{src: "sonarr", root: c.root.Native}] = &ev
-				r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
+				gamma := named("Show.S01E02.Gamma.720p.HDTV.x264-A")
+				gamma.MatchedID = c.root.Scheme
+				r.provider("p", "en").answer(nil, gamma)
 				if c.root.Scheme == media.TMDB {
 					e2.Numbering.Scheme, e2.SeriesNumbering.Scheme = media.TMDB, media.TMDB
 				}

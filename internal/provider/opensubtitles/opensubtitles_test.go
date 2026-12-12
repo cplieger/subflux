@@ -173,8 +173,8 @@ func TestSearchMovieRecorded(t *testing.T) {
 			if c.Flags.HI {
 				hi++
 			}
-			if c.MatchedBy != rank.ID || c.Title != "" {
-				t.Errorf("candidate %+v, want an id match with no title", c)
+			if c.MatchedBy != rank.ID || c.MatchedID != media.TMDB || c.Title != "Inception" || c.Year != 2010 {
+				t.Errorf("candidate %+v, want a TMDB id match keeping the site's Inception (2010)", c)
 			}
 		}
 		if en != 56 || fr != 15 || hi < 19 {
@@ -193,6 +193,25 @@ func TestSearchMovieRecorded(t *testing.T) {
 		}
 		if reqs := rec.requests(); !slices.Equal(reqs, want) {
 			t.Errorf("requests\n%q\nwant\n%q", reqs, want)
+		}
+	})
+}
+
+// TestSearchIdentifyingFirst: a movie identified by its IMDb id is asked by
+// it first, then by its TMDB id when the first found nothing.
+func TestSearchIdentifyingFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &recorded{}
+		ctx := providertest.Serve(t, t.Context(), rec, hosts...)
+		q := movie(t, "en")
+		q.Identifying = media.IMDb
+		got, err := providertest.Build(t, opensubtitles.NewEntry(), values).Search(ctx, q)
+		if err != nil || len(got) == 0 || got[0].MatchedID != media.TMDB {
+			t.Fatalf("%d candidates, %v; want the TMDB answer's", len(got), err)
+		}
+		reqs := rec.requests()
+		if len(reqs) != 4 || !strings.Contains(reqs[1], "imdb_id=1375666") || !strings.Contains(reqs[2], "tmdb_id=27205") {
+			t.Errorf("requests %q, want the IMDb id, then the TMDB id's two pages", reqs)
 		}
 	})
 }

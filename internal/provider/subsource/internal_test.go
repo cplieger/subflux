@@ -51,8 +51,8 @@ func TestMatchTitle(t *testing.T) {
 		{"no hits", nil, "test", 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := matchTitle(tc.hits, tc.title, tc.year); got != tc.want {
-				t.Errorf("matchTitle(%q, %d) = %d, want %d", tc.title, tc.year, got, tc.want)
+			if got, _ := matchTitle(tc.hits, tc.title, tc.year); got.MovieID != tc.want {
+				t.Errorf("matchTitle(%q, %d) = %d, want %d", tc.title, tc.year, got.MovieID, tc.want)
 			}
 		})
 	}
@@ -101,7 +101,7 @@ func TestCandidates(t *testing.T) {
 		{name: "no id left out", items: []item{{SubtitleID: 0, ReleaseInfo: []string{"rel"}}, {SubtitleID: -3}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := candidates(tc.items, en, nil)
+			got := candidates(tc.items, en, titleHit{}, nil)
 			if len(got) != len(tc.want) {
 				t.Fatalf("%d candidates, want %d: %+v", len(got), len(tc.want), got)
 			}
@@ -146,7 +146,8 @@ func FuzzMatchTitle(f *testing.F) {
 	f.Add("", 0, "", 0, 0)
 	f.Add("日本語", 2020, "日本語", 2020, 1)
 	f.Fuzz(func(t *testing.T, title string, year int, hitTitle string, hitYear, id int) {
-		got := matchTitle([]titleHit{{Title: hitTitle, ReleaseYear: flexInt(hitYear), MovieID: id}}, title, year)
+		hit, _ := matchTitle([]titleHit{{Title: hitTitle, ReleaseYear: flexInt(hitYear), MovieID: id}}, title, year)
+		got := hit.MovieID
 		if got != 0 && got != id {
 			t.Fatalf("matchTitle = %d, not the hit's %d", got, id)
 		}
@@ -162,7 +163,7 @@ func FuzzCandidates(f *testing.F) {
 	f.Add("forced", "name", 7, false, true)
 	en := tagOf(f, "en")
 	f.Fuzz(func(t *testing.T, commentary, rel string, id int, hi, foreignParts bool) {
-		got := candidates([]item{{Commentary: commentary, ReleaseInfo: []string{rel}, SubtitleID: id, HearingImpaired: hi, ForeignParts: foreignParts}}, en, nil)
+		got := candidates([]item{{Commentary: commentary, ReleaseInfo: []string{rel}, SubtitleID: id, HearingImpaired: hi, ForeignParts: foreignParts}}, en, titleHit{}, nil)
 		if (len(got) == 1) != (id > 0) {
 			t.Fatalf("id %d gave %d candidates, want one exactly when the id is positive", id, len(got))
 		}

@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -124,16 +125,16 @@ type candidate struct {
 // the query's IMDb id.
 func TestSubXSearch(t *testing.T) {
 	film := []candidate{
-		{ref: "5bd14610-cfce-4075-a93a-5295b3ea21d1", lang: "es-419", release: "Inception.2010.DVDRip.XviD.AC3-ViSiON", year: 2010, byID: true},
-		{ref: "0417e91c-1589-46ce-8d91-a13659ab53fa", lang: "es-ES", release: "Inception.2010.720p.BluRay.DTS.x264-ESiR", year: 2010, byID: true},
-		{ref: "3892f7d9-a05d-42ae-9bb5-ba941a487279", lang: "es-419", release: "Inception (2010)", year: 2010, byID: true},
+		{ref: "5bd14610-cfce-4075-a93a-5295b3ea21d1", lang: "es-419", release: "Inception.2010.DVDRip.XviD.AC3-ViSiON", title: "Inception", year: 2010, byID: true},
+		{ref: "0417e91c-1589-46ce-8d91-a13659ab53fa", lang: "es-ES", release: "Inception.2010.720p.BluRay.DTS.x264-ESiR", title: "Inception", year: 2010, byID: true},
+		{ref: "3892f7d9-a05d-42ae-9bb5-ba941a487279", lang: "es-419", release: "Inception (2010)", title: "Inception", year: 2010, byID: true},
 	}
 	season := []candidate{
-		{ref: "904ce529-2881-4b04-ada2-e3665e9de0a6", lang: "es-419", release: "Breaking Bad S01", year: 2008, byID: true},
+		{ref: "904ce529-2881-4b04-ada2-e3665e9de0a6", lang: "es-419", release: "Breaking Bad S01", title: "Breaking Bad", year: 2008, byID: true},
 		{ref: rar, lang: "es-419", release: "Breaking.Bad.S01E03.DVDRip.XviD-ORPHEUS", title: "Breaking Bad", year: 2008},
 		{ref: "11e90fab-e81b-49b0-b0cb-a1cc81c4f381", lang: "es-419", release: "Breaking Bad S01E03", title: "Breaking Bad", year: 2008},
 		{ref: "752d5856-aa6e-4a22-8241-70bdfffc6f4c", lang: "es-ES", release: "Breaking Bad S01E03", title: "Breaking Bad", year: 2008},
-		{ref: "bd9cb977-b99a-4dbc-bb8e-56e61e31cfff", lang: "es-419", release: "Breaking Bad S01", year: 2008, byID: true},
+		{ref: "bd9cb977-b99a-4dbc-bb8e-56e61e31cfff", lang: "es-419", release: "Breaking Bad S01", title: "Breaking Bad", year: 2008, byID: true},
 	}
 	byName := []candidate{
 		{ref: "5bd14610-cfce-4075-a93a-5295b3ea21d1", lang: "es-419", release: "Inception.2010.DVDRip.XviD.AC3-ViSiON", title: "Inception", year: 2010},
@@ -184,7 +185,7 @@ func TestSubXSearch(t *testing.T) {
 					if w.byID {
 						wantBy = rank.ID
 					}
-					if g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Title != w.title || g.Year != w.year || g.MatchedBy != wantBy || g.Covers != nil {
+					if g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Title != w.title || g.Year != w.year || g.MatchedBy != wantBy || w.byID && g.MatchedID != media.IMDb || g.Covers != nil {
 						t.Errorf("candidate %s: %v %q titled %q, %d, matched by %v, covers %v; want %s %q titled %q, %d, matched by %v, no Covers",
 							w.ref, g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, g.Covers, w.lang, w.release, w.title, w.year, wantBy)
 					}
@@ -526,12 +527,13 @@ func TestSubXVariety(t *testing.T) {
 	})
 }
 
-// TestEntryDeclares: testdata/README.md records why the capture does not
-// tell which order the episode numbers take, so Schemes stays nil.
+// TestEntryDeclares: every episode query sends numbers, which
+// testdata/README.md records no capture places in an order, so the entry
+// takes TVDB-numbered episodes only.
 func TestEntryDeclares(t *testing.T) {
 	e := subx.NewEntry()
-	if e.Schemes != nil {
-		t.Errorf("Schemes %v, want nil", e.Schemes)
+	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
 	}
 	if e.Kinds != nil {
 		t.Errorf("Kinds %v, want nil", e.Kinds)

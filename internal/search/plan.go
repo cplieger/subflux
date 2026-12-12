@@ -562,8 +562,11 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 	}
 	r.video, r.fps = release.Parse(name, kind), probe.FPS
 	ext := r.root.External
-	if kind == media.Movie && first.External != (media.ExternalIDs{}) {
-		ext = first.External
+	if kind == media.Movie {
+		// A film's item names the root's own media, so its ids fill only the
+		// schemes the root lacks; an episode's ids are the episode's and never
+		// stand in for the series'.
+		ext = fillIDs(ext, first.External)
 	}
 	video := r.inst.ReleaseName
 	if video == "" && r.inst.VideoPath != "" {
@@ -577,15 +580,32 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 	r.planSubject()
 	r.query = provider.Query{
 		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle,
+		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme,
 	}
+}
+
+// fillIDs is base with each scheme it lacks taken from gaps.
+func fillIDs(base, gaps media.ExternalIDs) media.ExternalIDs {
+	if base.TVDB == 0 {
+		base.TVDB = gaps.TVDB
+	}
+	if base.TMDB == 0 {
+		base.TMDB = gaps.TMDB
+	}
+	if base.IMDb == 0 {
+		base.IMDb = gaps.IMDb
+	}
+	return base
 }
 
 // planSubject fills the subject identity checks candidates against, less
 // what readSeries adds: the root's media, titles and year and each item's
 // numbering.
 func (r *run) planSubject() {
-	r.subject = subject{titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind}
+	r.subject = subject{
+		titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind,
+		identifying: r.root.Scheme,
+	}
 	for i := range r.items {
 		r.subject.numbers = append(r.subject.numbers, r.items[i].item.Numbering)
 	}

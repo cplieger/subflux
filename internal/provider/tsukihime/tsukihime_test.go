@@ -88,7 +88,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 				t.Fatalf("candidates %v, want attachment 335942 alone", refs(got))
 			}
 			c := got[0]
-			if c.Ref.Token() != "335942" || c.Lang != tag(t, "en") || c.Flags.Forced || c.MatchedBy != rank.ID ||
+			if c.Ref.Token() != "335942" || c.Lang != tag(t, "en") || c.Flags.Forced || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB ||
 				!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 5}}) ||
 				c.Release != "[SubsPlease] Sasaki to Pii-chan S2 - 05 (720p) [7E340FBD].mkv" {
 				t.Errorf("candidate %+v", c)

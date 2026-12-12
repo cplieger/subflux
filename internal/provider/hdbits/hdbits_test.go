@@ -44,12 +44,13 @@ func tags(t *testing.T, ss ...string) []language.Tag {
 // their subtitle lists and one getdox body. list, when set, answers a
 // torrent's list first, returning false to fall through.
 type recorded struct {
-	list   func(w http.ResponseWriter, torrent int) bool
-	lists  map[string]json.RawMessage
-	mu     sync.Mutex
-	reqs   []string
-	times  []time.Time
-	bodies []map[string]any
+	list     func(w http.ResponseWriter, torrent int) bool
+	torrents string
+	lists    map[string]json.RawMessage
+	mu       sync.Mutex
+	reqs     []string
+	times    []time.Time
+	bodies   []map[string]any
 }
 
 func newRecorded(t *testing.T) *recorded {
@@ -103,6 +104,10 @@ func (rec *recorded) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/test":
 		_, _ = w.Write([]byte(`{"status":0,"message":"OK"}`))
 	case "/api/torrents":
+		if rec.torrents != "" {
+			_, _ = w.Write([]byte(rec.torrents))
+			return
+		}
 		if imdb, _ := body["imdb"].(map[string]any); imdb["id"] == float64(1375666) {
 			b, _ := os.ReadFile("testdata/torrents-imdb-1375666.json")
 			_, _ = w.Write(b)
@@ -143,8 +148,8 @@ func TestSearchRecorded(t *testing.T) {
 		}
 		var en, el []string
 		for _, c := range got {
-			if c.MatchedBy != rank.ID {
-				t.Errorf("candidate %+v, want an id match", c)
+			if c.MatchedBy != rank.ID || c.MatchedID != media.IMDb {
+				t.Errorf("candidate %+v, want an IMDb id match", c)
 			}
 			s := c.Ref.Token()
 			if c.Flags.HI {
@@ -172,6 +177,53 @@ func TestSearchRecorded(t *testing.T) {
 			t.Errorf("%d requests, first %q %v; want the torrent search and 16 lists", len(reqs), reqs[0], bodies[0])
 		}
 	})
+}
+
+// TestSearchKeepsFilm: a film's candidates carry the title and year of the
+// torrent's imdb object, its English title unless the original is one of
+// the query's titles; an episode's carry none.
+func TestSearchKeepsFilm(t *testing.T) {
+	const answer = `{"status":0,"data":[{"id":187070,"name":"Inception 2010 1080p BluRay DTS x264-Otaibi","imdb":{"id":1375666,"englishtitle":"Inception","originaltitle":"Origine","year":2010,"genres":["Action"],"rating":8.8}}]}`
+	cases := []struct {
+		name      string
+		q         func(*testing.T) provider.Query
+		title     string
+		year      int
+		matchedID media.Scheme
+	}{
+		{"a film", func(t *testing.T) provider.Query { return movie(t, "en") }, "Inception", 2010, media.IMDb},
+		{"a film titled by its original title", func(t *testing.T) provider.Query {
+			q := movie(t, "en")
+			q.Titles = []string{"origine"}
+			return q
+		}, "Origine", 2010, media.IMDb},
+		{"a film titled by its original title spelled another way", func(t *testing.T) provider.Query {
+			q := movie(t, "en")
+			q.Titles = []string{"Orígine"}
+			return q
+		}, "Origine", 2010, media.IMDb},
+		{"an episode", func(t *testing.T) provider.Query {
+			return provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 3}, Langs: tags(t, "en")}
+		}, "", 0, media.TVDB},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				rec := newRecorded(t)
+				rec.torrents = answer
+				ctx := providertest.Serve(t, t.Context(), rec, host)
+				got, err := providertest.Build(t, hdbits.NewEntry(), values).Search(ctx, c.q(t))
+				if err != nil || len(got) == 0 {
+					t.Fatalf("%d candidates, %v; want 187070's English one", len(got), err)
+				}
+				for _, g := range got {
+					if g.Title != c.title || g.Year != c.year || g.MatchedID != c.matchedID {
+						t.Errorf("candidate titled %q, %d, matched %v; want %q, %d, %v", g.Title, g.Year, g.MatchedID, c.title, c.year, c.matchedID)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestSearchLookup(t *testing.T) {

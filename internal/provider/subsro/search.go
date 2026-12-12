@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 )
@@ -64,9 +65,11 @@ func candidates(items []item, langs []language.Tag, titles []string) []provider.
 			Ref:       provider.NewRef(strconv.FormatInt(it.ID, 10)),
 			Lang:      tag,
 			Release:   release,
+			Title:     sezonulSuffix.ReplaceAllString(it.Title, ""),
 			Year:      it.Year,
 			Flags:     provider.Flags(language.Flags{}, titles, release, it.Description),
 			MatchedBy: rank.ID,
+			MatchedID: media.IMDb,
 		})
 	}
 	return out
@@ -79,6 +82,9 @@ const releasesLead = "Release(s):"
 // sezonul is Subs.ro's Romanian season word in a title ("Breaking Bad -
 // Sezonul 5"), which epmarker reads only in English.
 var sezonul = regexp.MustCompile(`\bSezonul (\d+)\b`)
+
+// sezonulSuffix ends a series title naming its season pack.
+var sezonulSuffix = regexp.MustCompile(`\s+-\s+Sezonul \d+$`)
 
 // releaseName is the name the engine reads an item by: the first release
 // its description lists, else its title with the season in English.

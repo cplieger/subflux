@@ -67,6 +67,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Schemes:   []media.Scheme{media.TVDB},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
 		},
@@ -95,19 +96,27 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if len(wires) == 0 {
 		return nil, nil
 	}
-	params, by, ok := searchParams(&q, wires)
-	if !ok {
+	asks := searches(&q, wires)
+	if len(asks) == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id, TMDB id or title")}
 	}
-	params.Set(keyAPIKey, a.key)
-	var r answer
-	if err := a.getJSON(ctx, apiURL+"/subtitles?"+params.Encode(), &r); err != nil {
-		return nil, err
+	for _, s := range asks {
+		s.params.Set(keyAPIKey, a.key)
+		var r answer
+		if err := a.getJSON(ctx, apiURL+"/subtitles?"+s.params.Encode(), &r); err != nil {
+			return nil, err
+		}
+		if !r.Status {
+			if err := refusal(r.Error); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if got := candidates(r.Subtitles, q.Kind == media.Episode, r.matched(s), q.Titles); len(got) > 0 {
+			return got, nil
+		}
 	}
-	if !r.Status {
-		return nil, refusal(r.Error)
-	}
-	return candidates(r.Subtitles, q.Kind == media.Episode, by, q.Titles), nil
+	return nil, nil
 }
 
 // Test asks SubDL's account endpoint, which proves the key without touching
@@ -166,19 +175,45 @@ func (a *adapter) getJSON(ctx context.Context, u string, v any) error {
 	return nil
 }
 
-// searchParams is the search's query, the key aside: an IMDb id first, then
-// a TMDB id (a series' for an episode), then the first title; ok is false
-// with none. hi is left out, since hi=1 answers only hearing-impaired files.
-func searchParams(q *provider.Query, wires []string) (params url.Values, by rank.MatchedBy, ok bool) {
-	params = url.Values{
+// search is one request: its query, the key aside, how a candidate it
+// answers matched and, for an id, the id's scheme.
+type search struct {
+	params url.Values
+	by     rank.MatchedBy
+	id     media.Scheme
+}
+
+// searches are the requests q is asked in, each until one answers a
+// candidate: one per id SubDL takes (IMDb, TMDB: a series' for an episode)
+// in provider.IDOrder, else one by the first title; none with neither. hi
+// is left out, since hi=1 answers only hearing-impaired files.
+func searches(q *provider.Query, wires []string) []search {
+	var out []search
+	for _, s := range provider.IDOrder(q, media.IMDb, media.TMDB) {
+		p := baseParams(q, wires)
+		id, _ := q.External.Of(s)
+		if s == media.IMDb {
+			p.Set("imdb_id", fmt.Sprintf("tt%07d", id))
+		} else {
+			p.Set("tmdb_id", strconv.FormatUint(id, 10))
+		}
+		out = append(out, search{params: p, by: rank.ID, id: s})
+	}
+	if len(out) == 0 && len(q.Titles) > 0 && q.Titles[0] != "" {
+		p := baseParams(q, wires)
+		p.Set("film_name", q.Titles[0])
+		out = append(out, search{params: p, by: rank.Title})
+	}
+	return out
+}
+
+// baseParams are the parameters every search sends.
+func baseParams(q *provider.Query, wires []string) url.Values {
+	params := url.Values{
 		"languages":     {strings.Join(wires, ",")},
 		"subs_per_page": {"30"},
 		"comment":       {"1"},
 		"releases":      {"1"},
-	}
-	title := ""
-	if len(q.Titles) > 0 {
-		title = q.Titles[0]
 	}
 	if q.Kind == media.Episode {
 		params.Set("type", "tv")
@@ -187,18 +222,7 @@ func searchParams(q *provider.Query, wires []string) (params url.Values, by rank
 	} else {
 		params.Set("type", "movie")
 	}
-	switch {
-	case q.External.IMDb != 0:
-		params.Set("imdb_id", fmt.Sprintf("tt%07d", q.External.IMDb))
-		return params, rank.ID, true
-	case q.External.TMDB != 0:
-		params.Set("tmdb_id", strconv.FormatUint(q.External.TMDB, 10))
-		return params, rank.ID, true
-	case title != "":
-		params.Set("film_name", title)
-		return params, rank.Title, true
-	}
-	return nil, 0, false
+	return params
 }
 
 // The status:false texts that refuse the key, and those that mean no such
@@ -231,9 +255,31 @@ func refusal(msg string) error {
 }
 
 type answer struct {
-	Error     string `json:"error"`
+	Error   string `json:"error"`
+	Results []struct {
+		Name string `json:"name"`
+		Year int    `json:"year"`
+	} `json:"results"`
 	Subtitles []item `json:"subtitles"`
 	Status    bool   `json:"status"`
+}
+
+// match is what every candidate of one answer shares.
+type match struct {
+	title string
+	year  int
+	by    rank.MatchedBy
+	id    media.Scheme
+}
+
+// matched is how s's candidates in r matched, with the site's title and year
+// when r names one media.
+func (r *answer) matched(s search) match {
+	m := match{by: s.by, id: s.id}
+	if len(r.Results) == 1 {
+		m.title, m.year = r.Results[0].Name, r.Results[0].Year
+	}
+	return m
 }
 
 type item struct {
@@ -253,7 +299,7 @@ type item struct {
 // each answered file in a mapped language with a download path on
 // dl.subdl.com, less packs for an episode: a pack answers full_season, or a
 // range of episodes.
-func candidates(items []item, episode bool, by rank.MatchedBy, titles []string) []provider.Candidate {
+func candidates(items []item, episode bool, m match, titles []string) []provider.Candidate {
 	var out []provider.Candidate
 	for i := range items {
 		it := &items[i]
@@ -277,8 +323,11 @@ func candidates(items []item, episode bool, by rank.MatchedBy, titles []string) 
 				Ref:       provider.NewRef(path),
 				Lang:      tag,
 				Release:   release,
+				Title:     m.title,
+				Year:      m.year,
 				Flags:     provider.Flags(language.Flags{HI: it.HI}, titles, it.Comment, it.Name, release),
-				MatchedBy: by,
+				MatchedBy: m.by,
+				MatchedID: m.id,
 			})
 		}
 	}
