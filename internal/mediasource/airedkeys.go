@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -25,8 +26,9 @@ type OrderCatalogue interface {
 // and the root its evidence from its scheme's catalogue, if any; titles
 // are the adapter's own, parallel to items. Each item the root cannot key
 // gets its reason. A root in another order the catalogue cannot answer now
-// is preserved, and one in the key order keeps its numbers and carries no
-// evidence; any other failure fails the call.
+// is preserved, or Excluded when it lists items and every one is excluded,
+// and one in the key order keeps its numbers and carries no evidence; any
+// other failure fails the call.
 func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue, r *Root, titles []string, items []Item) error {
 	r.Evidence, r.Outcome = nil, Outcome{}
 	var cat OrderCatalogue
@@ -80,10 +82,13 @@ func (a *answer) unavailable(r *Root, err error) *SourceError {
 	return &SourceError{Source: a.src.id, Op: a.op, Cause: cause, Err: &OrderUnavailableError{Err: err, Scheme: r.Scheme}}
 }
 
-// preserve marks r preserved for cause, its items carrying no key and no
-// reason.
+// preserve marks r preserved for cause, or Excluded when every item of a
+// non-empty list is, its items carrying no key and no reason.
 func preserve(r *Root, items []Item, cause *SourceError) {
 	r.Outcome = Outcome{Preserved: true, Cause: cause}
+	if len(items) > 0 && !slices.ContainsFunc(items, func(it Item) bool { return !it.Excluded }) {
+		r.Outcome = Outcome{Excluded: true}
+	}
 	for i := range items {
 		items[i].Numbering, items[i].Absolute, items[i].Unidentified = media.Numbering{}, 0, ReasonNone
 	}

@@ -75,6 +75,7 @@ type loop struct {
 	// those kinds alone leaves gapWalked as it was and waits until
 	// gapRetryAt, gapBackoff after it.
 	gapAt, gapWalked, gapRetryAt time.Time
+	tickFailedAt                 time.Time
 
 	src media.SourceID
 
@@ -95,7 +96,6 @@ type loop struct {
 	// probe, the scope or the cursor read), and holds every tick; 0 once a
 	// tick reaches its walk or a good probe answers after the failure.
 	backoff, gapBackoff, tickBackoff time.Duration
-	tickFailedAt                     time.Time
 
 	// invalid makes a whole pass due at once, which replaces the stored
 	// cursor or, failing, deletes it. headless is set by a completed walk
@@ -307,20 +307,17 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 		return errNoVerdict
 	}
 	if snap, err = l.probe(ctx, set); err != nil {
-		return l.tickFailed(ctx, err)
+		l.tickFailed(ctx)
+		return err
 	}
 	probed = true
 	l.unserved = set.Unserved(l.src)
-	if serr := l.confirmScope(ctx, set, snap.Probe.Instance); serr != nil {
-		return l.tickFailed(ctx, serr)
+	if err = l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
+		l.tickFailed(ctx)
+		return err
 	}
-	if kinds := snap.Probe.Capabilities.CursorKinds(); len(kinds) > 0 {
-		if err = l.readCursor(ctx); err == nil {
-			l.checkCoverage(kinds)
-		}
-	}
-	if err != nil {
-		l.tickFailed(ctx, err)
+	if err = l.readCursorOf(ctx, snap.Probe.Capabilities.CursorKinds()); err != nil {
+		l.tickFailed(ctx)
 	} else {
 		l.tickBackoff = 0
 		if d := l.wholeDue(time.Now(), sched); d.any() {
@@ -337,14 +334,25 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 	return err
 }
 
-// tickFailed steps the tick backoff from now unless ctx ended, and answers
-// err.
-func (l *loop) tickFailed(ctx context.Context, err error) error {
+// tickFailed steps the tick backoff from now unless ctx ended.
+func (l *loop) tickFailed(ctx context.Context) {
 	if ctx.Err() == nil {
 		l.tickBackoff = min(max(2*l.tickBackoff, retryFloor), retryMax)
 		l.tickFailedAt = time.Now()
 	}
-	return err
+}
+
+// readCursorOf reads the stored cursor and checks kinds' coverage, reading
+// nothing when no kind has a cursor.
+func (l *loop) readCursorOf(ctx context.Context, kinds []media.Kind) error {
+	if len(kinds) == 0 {
+		return nil
+	}
+	if err := l.readCursor(ctx); err != nil {
+		return err
+	}
+	l.checkCoverage(kinds)
+	return nil
 }
 
 // markReach sets source_reachable once per tick, so no scrape reads a

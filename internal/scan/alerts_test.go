@@ -459,3 +459,70 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 		})
 	})
 }
+
+// TestExcludedSeriesEndsItsPreservedState: a preserved series whose every
+// episode is then tagged excluded, its order still unreadable, raises no
+// source alert once read and is not retried, and the store keeps its
+// episodes, excluded; one with an episode left untagged stays preserved.
+func TestExcludedSeriesEndsItsPreservedState(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		tagged int
+		held   bool
+	}{
+		{"every episode", 2, false},
+		{"one of two episodes", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				j := &failJoin{fail: map[mediasource.NativeID]bool{}}
+				caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true, Tags: true}
+				r := newRig(t, caps, daily, joinedBy(j), excluding("no-subflux"))
+				r.lib.SetTags(map[mediasource.TagRef]string{"7": "no-subflux"})
+				r.start(t)
+				advance(30 * time.Second)
+				s := dvdShow(1)
+				second := s.Items[0]
+				second.Native, second.VideoPath, second.SeriesNumbering.Episode = "1002", "/tv/1/S01E02.mkv", 2
+				s.Items = append(s.Items, second)
+				r.lib.Put(s)
+				advance(daily.Change)
+				j.mu.Lock()
+				j.fail["1"] = true
+				j.mu.Unlock()
+				r.lib.Put(s)
+				advance(daily.Change)
+				if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
+					t.Fatalf("alert %+v, %v; want the series preserved", a, ok)
+				}
+				for i := range tc.tagged {
+					s.Items[i].Tags = []mediasource.TagRef{"7"}
+				}
+				r.lib.Put(s)
+				advance(time.Minute) // the series' first retry reads it
+				if a, ok := r.alert(sourceAlert); ok != tc.held {
+					t.Errorf("alert %+v, %v; want raised %v", a, ok, tc.held)
+				}
+				r.ad.took("Root")
+				advance(10 * time.Minute)
+				if got := reads(r.ad.took("Root"), s.Root.Native); (len(got) > 0) != tc.held {
+					t.Errorf("the series was read again at %v; want retried %v", got, tc.held)
+				}
+				rows, _, err := r.db.Roots(t.Context(), "", 10)
+				if err != nil || len(rows) != 1 {
+					t.Fatalf("Roots = %d rows, %v; want the series", len(rows), err)
+				}
+				items, _, err := r.db.Items(t.Context(), rows[0].Key, "", 10)
+				if err != nil || len(items) != 2 {
+					t.Fatalf("Items = %d, %v; want both episodes kept", len(items), err)
+				}
+				for i, it := range items {
+					key, want := fmt.Sprintf("tvdb-70001-s01e%02d", i+1), i < tc.tagged
+					if it.Item.Excluded != want || it.Key.String() != key {
+						t.Errorf("episode %d stored excluded %v under %s, want excluded %v under %s", i+1, it.Item.Excluded, it.Key, want, key)
+					}
+				}
+			})
+		})
+	}
+}
