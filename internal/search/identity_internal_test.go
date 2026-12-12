@@ -125,6 +125,8 @@ func TestSecondaryID(t *testing.T) {
 	charmed := series(1998, "Charmed")
 	hunter := series(1999, "Hunter x Hunter")
 	officeAlt := series(2005, "The Office (US)", "The Office")
+	frieren := episodes([]string{"Sousou no Frieren"}, 2023, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 5})
+	frieren.identifying = media.TVDB
 	titled := func(title, release string) provider.Candidate {
 		return provider.Candidate{Release: release, Title: title, MatchedBy: rank.Title}
 	}
@@ -169,6 +171,7 @@ func TestSecondaryID(t *testing.T) {
 		{office, titled("", "The.Office.US.S01E01.720p.srt"), "a title match, the release spelling the root's country as a word", identityOK},
 		{charmed, titled("", "Charmed.2018.S01E01.srt"), "a title match, the release stating the remake's year", identityContradicted},
 		{bare, titled("", "The.Office.UK.S01E01.srt"), "a title match, the release's disambiguator one the root lacks", identityUnconfirmed},
+		{frieren, titled("", "[SubsPlease] Sousou no Frieren (01-28) (1080p) [Batch]"), "a title match, the release's groups its metadata", identityOK},
 	}
 	for _, c := range cases {
 		if got, _ := identify(c.s, &c.c); got != c.want {
@@ -215,6 +218,12 @@ func TestFitRelease(t *testing.T) {
 		{"Dune", "Dune.2021.1080p.srt", fitNamed, 2021},
 		{"Blade Runner", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2049},
 		{"Blade Runner 2049", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2017},
+		{"Sousou no Frieren", "[SubsPlease] Sousou no Frieren (01-28) (1080p) [Batch]", fitNamed, 0},
+		{"Sousou no Frieren", "[Judas] Sousou no Frieren (Season 1) [1080p][HEVC]", fitNamed, 0},
+		{"Sousou no Frieren", "[Group] Sousou no Frieren (BD 1080p) - 05", fitNamed, 0},
+		{"Doctor Who (2005)", "[Group] Doctor Who (1080p) - 05", fitNamed, 0},
+		{"Charmed", "Charmed (1080p) (2018) - S01E01.srt", fitGrouped, 2018},
+		{"The Office", "The Office (UK) (1080p)", fitGrouped, 0},
 	}
 	for _, c := range cases {
 		if got, year := fitRelease([]string{c.title}, c.release); got != c.want || year != c.year {

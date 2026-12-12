@@ -239,7 +239,7 @@ const (
 	fitConflict
 )
 
-// fitTitles is the best fit of name against titles by by, one normalized
+// fitTitles is the best fit of name against titles by fit func by, one normalized
 // root title at a time: fitNamed by any, else fitOther when any conflicts.
 // An empty name or no root title names anything.
 func fitTitles(titles []string, name string, by func(t, name string) (titleFit, int)) (fit titleFit, year int) {
@@ -281,10 +281,11 @@ func fitScene(t, part string) (fit titleFit, year int) { return fitName(t, part,
 
 // fitName is what name says of normalized root title t. Each of t's forms
 // is tried longest first: name is that form, or it is the form followed by
-// disambiguators (parenthesized groups; in a scene name also a year or
-// country word), fitGrouped after the whole title and fitConflict after a
-// form that dropped the root's own. A name that normalizes to "" names only
-// such a title.
+// disambiguators, fitGrouped after the whole title and fitConflict after a
+// form that dropped the root's own. In a site title any parenthesized group
+// disambiguates; in a scene name only a year or country, as a word or a
+// group, and other groups are release metadata. A name that normalizes to
+// "" names only such a title.
 func fitName(t, name string, scene bool) (fit titleFit, year int) {
 	n := normalizeTitle(name)
 	for i, f := range undisambiguated(t) {
@@ -294,7 +295,10 @@ func fitName(t, name string, scene bool) (fit titleFit, year int) {
 			}
 			rest, ok := strings.CutPrefix(n, g+" ")
 			switch {
-			case !ok || !groupRun.MatchString(rest) && !scene || scene && !disambiguatorTail(rest):
+			case !ok:
+			case scene && groupRun.MatchString(rest) && !disambiguatorTail(rest):
+				return fitNamed, 0
+			case !scene && !groupRun.MatchString(rest) || scene && !disambiguatorTail(rest):
 			case i > 0:
 				return fitConflict, 0
 			case scene && yearWord.MatchString(rest):
@@ -377,21 +381,31 @@ var countryWords = map[string]bool{"us": true, "uk": true, "gb": true, "au": tru
 
 var (
 	groupRun  = regexp.MustCompile(`^\([^()]*\)(?: \([^()]*\))*$`)
+	group     = regexp.MustCompile(`\([^()]*\)`)
 	yearWord  = regexp.MustCompile(`^(?:19|20)\d\d$`)
 	yearGroup = regexp.MustCompile(`(?:^|\()((?:19|20)\d\d)(?:\)|$)`)
 )
 
-// disambiguatorTail reports whether normalized text after a title
-// disambiguates it: a run of parenthesized groups, or one year or country
-// word.
+// disambiguatorTail reports whether normalized text after a title in a
+// release name disambiguates it: one year or country word, or a run of
+// parenthesized groups holding a disambiguatorWord group.
 func disambiguatorTail(s string) bool {
-	return groupRun.MatchString(s) || yearWord.MatchString(s) || countryWords[s]
+	if !groupRun.MatchString(s) {
+		return disambiguatorWord(s)
+	}
+	return slices.ContainsFunc(group.FindAllString(s, -1), disambiguatorWord)
 }
 
-// disambiguatorWord reports whether a release name's word after a title
-// begins a disambiguator: a group, a year or a country word.
+// disambiguatorWord reports whether a release name's word after a title is
+// a disambiguator: a year or a country word, bare or as a whole group.
 func disambiguatorWord(w string) bool {
-	return strings.HasPrefix(w, "(") || yearWord.MatchString(w) || countryWords[w]
+	if inner, ok := strings.CutPrefix(w, "("); ok {
+		w, ok = strings.CutSuffix(inner, ")")
+		if !ok {
+			return false
+		}
+	}
+	return yearWord.MatchString(w) || countryWords[w]
 }
 
 // yearIn is the first year a disambiguator states, 0 when none.
