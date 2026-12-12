@@ -237,8 +237,9 @@ const (
 	fitConflict
 )
 
-// fitTitles is the best fit of name against titles by fit func by, one normalized
-// root title at a time: fitNamed by any, else fitOther when any conflicts.
+// fitTitles is the best fit of name against titles, judged by by one
+// normalized root title at a time: fitNamed by any, else fitOther when any
+// conflicts.
 // An empty name or no root title names anything.
 func fitTitles(titles []string, name string, by func(t, name string) (titleFit, int)) (fit titleFit, year int) {
 	if name == "" {
