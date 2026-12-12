@@ -53,6 +53,7 @@ type coreTables struct {
 	holds        *bolttable.Table[media.Key, holdRow]
 	claimants    *bolttable.Table[claimKey, claimantsRow]
 
+	preserved    *bolttable.Index[rootRef, rootRow]
 	unidentified *bolttable.Index[itemRef, sightingRow]
 	noVideo      *bolttable.Index[itemRef, sightingRow]
 	overlapsBy   *bolttable.Index[itemRef, overlapRow]
@@ -205,6 +206,7 @@ func defineCoreIn(ns *bolttable.Namespace) (*coreTables, error) {
 	}
 	plain := bolttable.IndexOptions{Version: 1}
 	unique := bolttable.IndexOptions{Version: 1, Unique: true}
+	c.preserved = index(&d, c.roots, "preserved", plain, preservedEntries)
 	c.unidentified = index(&d, c.sightings, "unidentified", plain, unidentifiedEntries)
 	c.noVideo = index(&d, c.sightings, "no_video", plain, noVideoEntries)
 	c.overlapsBy = index(&d, c.overlaps, "owner_key", plain, overlapEntries)
@@ -266,6 +268,21 @@ func cascade[PK, PV, CK, CV any](d *declarer, parent *bolttable.Table[PK, PV], c
 }
 
 func one(key []byte) []bolttable.Entry { return []bolttable.Entry{{Key: key}} }
+
+// preservedEntries keys a preserved root by its source and scope, so a
+// read finds a source's preserved roots without decoding every root.
+func preservedEntries(rr rootRef, v *rootRow) []bolttable.Entry {
+	if v.Preserved == 0 {
+		return nil
+	}
+	return one(scopePrefix(rr.Source, v.Scope))
+}
+
+// scopePrefix leads every key of src's scope in the claimants table and the
+// preserved index.
+func scopePrefix(src media.SourceID, scope uint64) []byte {
+	return appendUint64(appendText(nil, string(src)), scope)
+}
 
 // unidentifiedEntries keys each entry by its sighting's key, so Unidentified
 // pages resume exactly.
