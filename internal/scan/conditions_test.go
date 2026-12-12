@@ -133,7 +133,7 @@ func TestSourceConditionRecoveringKeepsTheOther(t *testing.T) {
 			t.Errorf("with the source down the alert is %+v, %v; want %+v", a, ok, want)
 		}
 		r.ad.Fail("Probe", nil)
-		advance(daily.Change)
+		advance(time.Minute)
 		if a, ok := r.alert(sourceAlert); !ok || a != conflictOnly {
 			t.Errorf("once the source answers the alert is %+v, %v; want the conflict alone %+v", a, ok, conflictOnly)
 		}

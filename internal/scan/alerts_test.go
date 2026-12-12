@@ -38,7 +38,7 @@ func TestHungSourceRaisesAlert(t *testing.T) {
 			t.Fatalf("after a probe that never answered the alert is %+v, %v; want raised as unreachable", a, ok)
 		}
 		r.ad.setProbe(nil)
-		advance(daily.Change)
+		advance(time.Minute)
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("a tick whose probe answered kept %+v", a)
 		}

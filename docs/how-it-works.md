@@ -4,7 +4,7 @@ This page explains how subflux finds, ranks, times and saves subtitles, and what
 
 ## When subflux searches
 
-subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
+subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. When a source refuses its API key or cannot be reached, subflux checks it again 1 minute later, then waits twice as long after each failed check, up to 30 minutes; a good check made when you save its settings ends the wait. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
 
 A full scan that is cut short by a restart resumes where it stopped. Items scanned within the last `scan.whole_interval` are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 

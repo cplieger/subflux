@@ -21,9 +21,9 @@ type loop struct {
 	q     *admission
 	hints *hints
 	// poke asks for a due whole pass now (a request, PassNow); rearm
-	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
-	// backoff (Reload of a rekeyed edit); probed says the source's
-	// snapshot changed.
+	// recomputes the next wake (SetSchedule); rekey drops both backoffs
+	// (Reload of a rekeyed edit); probed says the source's snapshot
+	// changed.
 	poke, rearm, rekey, probed chan struct{}
 	// watchProbed is probed's twin for the stream, which waits on it.
 	watchProbed chan struct{}
@@ -90,8 +90,12 @@ type loop struct {
 
 	firstDelay time.Duration
 	// backoff is the latest failed whole pass's wait, 0 after a complete one;
-	// gapBackoff is the walk-only kinds' alone.
-	backoff, gapBackoff time.Duration
+	// gapBackoff is the walk-only kinds' alone. tickBackoff is the wait
+	// after tickFailedAt, when a tick failed before its walk could start (the
+	// probe, the scope or the cursor read), and holds every tick; 0 once a
+	// tick reaches its walk or a good probe answers after the failure.
+	backoff, gapBackoff, tickBackoff time.Duration
+	tickFailedAt                     time.Time
 
 	// invalid makes a whole pass due at once, which replaces the stored
 	// cursor or, failing, deletes it. headless is set by a completed walk
@@ -200,10 +204,14 @@ func (l *loop) wait(ctx context.Context, d time.Duration) bool {
 		l.poked = true
 	case <-l.rearm:
 	case <-l.rekey:
-		l.backoff, l.backoffUntil = 0, time.Time{}
+		l.backoff, l.backoffUntil, l.tickBackoff = 0, time.Time{}, 0
 	case <-l.probed:
 		if l.unprobed {
 			l.lastTick = time.Time{}
+		}
+		set, _ := l.s.current()
+		if snap, err := set.Snapshot(l.src); err == nil && snap.Probed && snap.Err == nil && snap.ProbedAt.After(l.tickFailedAt) {
+			l.tickBackoff = 0
 		}
 	case <-l.hints.wake:
 		l.takeHints(time.Now())
@@ -213,9 +221,10 @@ func (l *loop) wait(ctx context.Context, d time.Duration) bool {
 
 // nextWake is the next change tick, or a due whole pass or gap walk when
 // sooner; at once before the first tick, after a probe a tick waited for
-// and at a reconciliation. A pass due before the latest tick began, which
-// that tick could not run, waits for the next tick unless a poke asks for
-// a whole one, so a failing probe never spins the loop.
+// and at a reconciliation, and never before a failed tick's backoff ends.
+// A pass due before the latest tick began, which that tick could not run,
+// waits for the next tick unless a poke asks for a whole one, so a failing
+// probe never spins the loop.
 func (l *loop) nextWake(now time.Time, sched mediasource.Schedule) time.Time {
 	if l.lastTick.IsZero() {
 		return now
@@ -226,6 +235,9 @@ func (l *loop) nextWake(now time.Time, sched mediasource.Schedule) time.Time {
 	}
 	if g, ok := l.gapDueAt(sched); ok && g.Before(at) && g.After(l.lastTick) {
 		at = g
+	}
+	if r := l.tickFailedAt.Add(l.tickBackoff); l.tickBackoff > 0 && r.After(at) {
+		at = r
 	}
 	return at
 }
@@ -276,7 +288,8 @@ func (l *loop) wholeDue(now time.Time, sched mediasource.Schedule) due {
 // snapshot, and answers the first error. A failed probe ends the tick, as
 // does a source with no good probe yet, on its first probe's failure once
 // that failure is published; a failed cursor read skips to the gap walk,
-// which reads no cursor.
+// which reads no cursor. A failed probe, scope check or cursor read steps
+// the tick backoff.
 func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 	probed := false
 	defer func() { l.markReach(ctx, probed, err) }()
@@ -294,19 +307,22 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 		return errNoVerdict
 	}
 	if snap, err = l.probe(ctx, set); err != nil {
-		return err
+		return l.tickFailed(ctx, err)
 	}
 	probed = true
 	l.unserved = set.Unserved(l.src)
 	if serr := l.confirmScope(ctx, set, snap.Probe.Instance); serr != nil {
-		return serr
+		return l.tickFailed(ctx, serr)
 	}
 	if kinds := snap.Probe.Capabilities.CursorKinds(); len(kinds) > 0 {
 		if err = l.readCursor(ctx); err == nil {
 			l.checkCoverage(kinds)
 		}
 	}
-	if err == nil {
+	if err != nil {
+		l.tickFailed(ctx, err)
+	} else {
+		l.tickBackoff = 0
 		if d := l.wholeDue(time.Now(), sched); d.any() {
 			return l.whole(ctx, set, snap.Probe, d, nil)
 		}
@@ -317,6 +333,16 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 	}
 	if kinds, ok := l.gapWalk(time.Now(), sched, &snap.Probe.Capabilities); ok {
 		return cmp.Or(err, l.whole(ctx, set, snap.Probe, due{reconcile: true}, kinds))
+	}
+	return err
+}
+
+// tickFailed steps the tick backoff from now unless ctx ended, and answers
+// err.
+func (l *loop) tickFailed(ctx context.Context, err error) error {
+	if ctx.Err() == nil {
+		l.tickBackoff = min(max(2*l.tickBackoff, retryFloor), retryMax)
+		l.tickFailedAt = time.Now()
 	}
 	return err
 }
