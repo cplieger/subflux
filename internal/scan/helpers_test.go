@@ -589,9 +589,9 @@ func (r *rig) observeOther(t *testing.T, roots ...sourcetest.LibRoot) {
 
 // condView is a source condition's facts.
 type condView struct {
-	Cause, Owner   string
-	Catalogue      string
-	Others, Owners float64
+	Cause, Owner      string
+	Catalogue, Series string
+	Others, Owners    float64
 }
 
 // alert answers the condition code holds for src, false when none.
@@ -603,6 +603,7 @@ func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 			v.Cause, _ = c.Facts.Text(status.FactCause)
 			v.Owner, _ = c.Facts.Text(status.FactOwner)
 			v.Catalogue, _ = c.Facts.Text(status.FactCatalogue)
+			v.Series, _ = c.Facts.Text(status.FactSeries)
 			v.Others, _ = c.Facts.Number(status.FactOtherCount)
 			v.Owners, _ = c.Facts.Number(status.FactOwnerCount)
 			return v, true

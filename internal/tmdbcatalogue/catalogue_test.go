@@ -308,7 +308,7 @@ func realCatalogueOutcomes(t *testing.T, withIDs bool) {
 		if ev, found := r.evidence(t); !found || !ev.Bound.Catalogue.Fetched.Equal(first.Bound.Catalogue.Fetched) {
 			t.Errorf("evidence fetched %v, found %v; want the first reading %v kept", ev.Bound.Catalogue.Fetched, found, first.Bound.Catalogue.Fetched)
 		}
-		r.wantPreserved(t, []statedb.PreservedRoot{{Root: fakeRef, Cause: mediasource.Unauthorized, Scheme: media.TMDB}})
+		r.wantPreserved(t, []statedb.PreservedRoot{{Root: fakeRef, Title: "Fake", Cause: mediasource.Unauthorized, Scheme: media.TMDB}})
 		if len(items) != len(keyed) {
 			t.Errorf("%d items yielded; want %d", len(items), len(keyed))
 		}

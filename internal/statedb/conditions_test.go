@@ -33,7 +33,7 @@ func TestSourceConditions(t *testing.T) {
 		}
 	})
 	t.Run("preserved", func(t *testing.T) {
-		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TVDB}}
+		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TVDB, Title: "Series 4"}}
 		if !slices.Equal(got.Preserved, want) {
 			t.Errorf("preserved %+v, want %+v", got.Preserved, want)
 		}
@@ -49,7 +49,7 @@ func TestSourceConditions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
+		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TMDB, Title: "Series 4"}}
 		if !slices.Equal(got.Preserved, want) {
 			t.Errorf("preserved %+v, want the scheme of the catalogue that refused, %+v", got.Preserved, want)
 		}

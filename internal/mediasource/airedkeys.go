@@ -79,7 +79,7 @@ func (a *answer) unavailable(r *Root, err error) *SourceError {
 	if errors.Is(err, ErrCatalogueRefused) {
 		cause = Unauthorized
 	}
-	return &SourceError{Source: a.src.id, Op: a.op, Cause: cause, Err: &OrderUnavailableError{Err: err, Scheme: r.Scheme}}
+	return &SourceError{Source: a.src.id, Op: a.op, Cause: cause, Err: &OrderUnavailableError{Err: err, Title: r.Title, Scheme: r.Scheme}}
 }
 
 // preserve marks r preserved for cause, or Excluded when every item of a

@@ -255,7 +255,7 @@ func TestTokenEditRereadsTMDBRoots(t *testing.T) {
 		r.start(t)
 		r.want(t, "no token", false, nil)
 		walked := r.lastComplete(t)
-		refused := []statedb.PreservedRoot{{Root: dvdRoot, Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
+		refused := []statedb.PreservedRoot{{Root: dvdRoot, Title: string(dvdRoot.ID), Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
 
 		set := r.m.live.load()
 		r.save(t, goodToken)
