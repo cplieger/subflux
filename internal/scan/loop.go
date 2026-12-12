@@ -21,9 +21,9 @@ type loop struct {
 	q     *admission
 	hints *hints
 	// poke asks for a due whole pass now (a request, PassNow); rearm
-	// recomputes the next wake (SetSchedule); rekey drops both backoffs
-	// (Reload of a rekeyed edit); probed says the source's snapshot
-	// changed.
+	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
+	// and tick backoffs (Reload of a rekeyed edit); probed says the
+	// source's snapshot changed.
 	poke, rearm, rekey, probed chan struct{}
 	// watchProbed is probed's twin for the stream, which waits on it.
 	watchProbed chan struct{}
@@ -221,7 +221,8 @@ func (l *loop) wait(ctx context.Context, d time.Duration) bool {
 
 // nextWake is the next change tick, or a due whole pass or gap walk when
 // sooner; at once before the first tick, after a probe a tick waited for
-// and at a reconciliation, and never before a failed tick's backoff ends.
+// and at a reconciliation; otherwise never before a failed tick's backoff
+// ends.
 // A pass due before the latest tick began, which that tick could not run,
 // waits for the next tick unless a poke asks for a whole one, so a failing
 // probe never spins the loop.

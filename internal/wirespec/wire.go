@@ -117,9 +117,9 @@ type DownloadRequest struct {
 	Variant language.Variant `json:"variant"`
 }
 
-// UploadRequest is files.upload's body: Bytes is the file or
-// archive in base64, 1 to 10,000,000 bytes decoded; Name is one line of 1 to
-// 255 bytes. Either refused is invalid_body at its field.
+// UploadRequest is files.upload's body: Bytes is the file or archive in
+// base64 and Name one line, each within its type's bound. Either refused is
+// invalid_body at its field.
 type UploadRequest struct {
 	Name    UploadName       `json:"name"`
 	Target  language.Tag     `json:"target"`

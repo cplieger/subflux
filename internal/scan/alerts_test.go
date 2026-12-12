@@ -526,3 +526,60 @@ func TestExcludedSeriesEndsItsPreservedState(t *testing.T) {
 		})
 	}
 }
+
+// TestExcludedSeriesListsNewEpisodesAtWholePass: an episode added to a
+// wholly excluded series while its order cannot be read is not stored by
+// the change that names it, and the next whole pass, the order read again,
+// stores it excluded.
+func TestExcludedSeriesListsNewEpisodesAtWholePass(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := &failJoin{fail: map[mediasource.NativeID]bool{}}
+		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true, Tags: true}
+		r := newRig(t, caps, daily, joinedBy(j), excluding("no-subflux"))
+		r.lib.SetTags(map[mediasource.TagRef]string{"7": "no-subflux"})
+		r.start(t)
+		advance(30 * time.Second)
+		s := dvdShow(1)
+		s.Items[0].Tags = []mediasource.TagRef{"7"}
+		r.lib.Put(s)
+		advance(daily.Change)
+		j.mu.Lock()
+		j.fail["1"] = true
+		j.mu.Unlock()
+		second := s.Items[0]
+		second.Native, second.VideoPath, second.SeriesNumbering.Episode = "1002", "/tv/1/S01E02.mkv", 2
+		s.Items = append(s.Items, second)
+		r.lib.Put(s)
+		advance(daily.Change)
+		episodes := func() int {
+			t.Helper()
+			rows, _, err := r.db.Roots(t.Context(), "", 10)
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("Roots = %d rows, %v; want the series", len(rows), err)
+			}
+			items, _, err := r.db.Items(t.Context(), rows[0].Key, "", 10)
+			if err != nil {
+				t.Fatalf("Items: %v", err)
+			}
+			for _, it := range items {
+				if !it.Item.Excluded {
+					t.Errorf("episode %s stored included, want excluded", it.Key)
+				}
+			}
+			return len(items)
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("alert %+v; want none for a wholly excluded series", a)
+		}
+		if n := episodes(); n != 1 {
+			t.Fatalf("%d episodes stored while the order cannot be read, want the first alone", n)
+		}
+		j.mu.Lock()
+		j.fail["1"] = false
+		j.mu.Unlock()
+		advance(daily.Whole)
+		if n := episodes(); n != 2 {
+			t.Errorf("%d episodes stored after the whole pass, want 2", n)
+		}
+	})
+}

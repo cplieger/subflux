@@ -196,6 +196,7 @@ func (p *probeState) finish(seq uint64, pr *Probe, se *SourceError, at time.Time
 	return true, changed
 }
 
+// equal compares every field of Probe and its Capabilities.
 func (p *Probe) equal(o *Probe) bool {
 	a, b := &p.Capabilities, &o.Capabilities
 	return p.Version == o.Version && p.Instance == o.Instance && a.Events == b.Events && a.Tags == b.Tags && a.Folders == b.Folders && maps.Equal(a.Kinds, b.Kinds)
