@@ -179,6 +179,7 @@ var retained = []struct{ pattern, until string }{
 	{"internal/timing#SkipReason.UnmarshalText", "AP-1"},
 	{"internal/timing#Verdict.MarshalText", "AP-1"},
 	{"internal/timing#Verdict.UnmarshalText", "AP-1"},
+	{"internal/tmdbcatalogue#Test", "AP-1"},
 	{"internal/wirespec#*", "AP-1i"},
 	{"internal/wirespec#FileTag", "AP-1b"},
 }

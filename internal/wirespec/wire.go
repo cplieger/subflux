@@ -179,18 +179,19 @@ type SettingsTestRequest struct {
 // TestSection is the settings section an entry under test belongs to.
 type TestSection uint8
 
-// The sections a settings test reads, on the wire sources, media_servers
-// and providers.
+// The sections a settings test reads, on the wire sources, media_servers,
+// providers and metadata.
 const (
 	TestSources TestSection = iota + 1
 	TestMediaServers
 	TestProviders
+	TestMetadata
 )
 
-var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media_servers", TestProviders: "providers"}
+var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media_servers", TestProviders: "providers", TestMetadata: "metadata"}
 
-// MarshalText answers sources, media_servers or providers and refuses any
-// other value.
+// MarshalText answers sources, media_servers, providers or metadata and
+// refuses any other value.
 func (s TestSection) MarshalText() ([]byte, error) {
 	return marshalName(testSectionNames, "test section", uint8(s))
 }
