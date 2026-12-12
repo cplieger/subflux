@@ -33,9 +33,9 @@ const (
 	// 500 resync files with 255-byte names reach about 817 KB under
 	// encoding/json's HTML escaping, so 512 KiB would refuse a valid batch.
 	documentBody = 1 << 20
-	// uploadBody holds UploadMax in base64 plus the default for the other
+	// uploadBody holds uploadMax in base64 plus the default for the other
 	// fields.
-	uploadBody = (UploadMax+2)/3*4 + 64<<10
+	uploadBody = uploadBase64Max + 64<<10
 )
 
 // The owner chains a row lists, each owner before the owners whose
