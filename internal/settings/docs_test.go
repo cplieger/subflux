@@ -41,9 +41,12 @@ providers:
 // probeNames stands in for a placeholder segment of a documented key.
 var probeNames = map[string]string{"<name>": "gestdown"}
 
-// docRow is one row of a settings table: its key, its Default cell and where
-// it was read.
-type docRow struct{ key, def, at string }
+// docRow is one row of a settings table: its key, its Default cell, where it
+// was read and every cell, trimmed.
+type docRow struct {
+	key, def, at string
+	cells        []string
+}
 
 // example is one fenced yaml block of a doc and where it starts.
 type example struct{ text, at string }
@@ -99,10 +102,15 @@ func TestConfigurationDocMatchesSchemas(t *testing.T) {
 			}
 		}
 	})
-	t.Run("the readme's defaults match", func(t *testing.T) {
+	t.Run("the readme's rows match the configuration page", func(t *testing.T) {
 		for _, row := range readme {
-			if i := slices.IndexFunc(want, func(w docRow) bool { return w.key == row.key }); i >= 0 && want[i].def != row.def {
-				t.Errorf("%s: %s's default reads %s, want %s", row.at, row.key, row.def, want[i].def)
+			section := row.key[:strings.IndexAny(row.key+".", ".[")]
+			i := slices.IndexFunc(sectionRows[section], func(d docRow) bool { return d.key == row.key })
+			switch {
+			case i < 0:
+				t.Errorf("%s: %s has no row in configuration.md", row.at, row.key)
+			case !slices.Equal(row.cells, sectionRows[section][i].cells):
+				t.Errorf("%s: %s differs from %s", row.at, row.key, sectionRows[section][i].at)
 			}
 		}
 	})
@@ -111,7 +119,7 @@ func TestConfigurationDocMatchesSchemas(t *testing.T) {
 		for _, s := range sectionRows {
 			rows = append(rows, s...)
 		}
-		for _, row := range append(rows, readme...) {
+		for _, row := range rows {
 			doc := probeDoc(t)
 			overlay(t, doc, strings.Split(row.key, "."))
 			if unknown := unknownErrors(t, doc, r); len(unknown) > 0 {
@@ -251,7 +259,10 @@ func tableRow(t *testing.T, line, file string, i int) (docRow, bool) {
 	if len(cells) < 3 || strings.Count(key, "`") != 2 || !strings.HasSuffix(key, "`") {
 		t.Fatalf("%s:%d: a settings row is | `key` | default | description |", file, i+1)
 	}
-	return docRow{key: strings.Trim(key, "`"), def: strings.TrimSpace(cells[1]), at: file + ":" + strconv.Itoa(i+1)}, true
+	for j := range cells {
+		cells[j] = strings.TrimSpace(cells[j])
+	}
+	return docRow{key: strings.Trim(key, "`"), def: cells[1], at: file + ":" + strconv.Itoa(i+1), cells: cells}, true
 }
 
 // yamlExamples are the doc's fenced yaml blocks, each a configuration

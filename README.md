@@ -97,22 +97,13 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `sources[]` | _(none)_ | The media sources to read, at most 16, each with an `id`, a `type` (the app: `sonarr` or `radarr`), its `url` and its `api_key` |
 | `languages` | required | The subtitle languages to fetch. List at least one target in `default` or a rule |
-| `providers.<name>` | _(none)_ | The subtitle sites to search, with their account settings. Until a site is listed, subflux searches none |
-| `scan.change_interval` | `30s` | How often subflux checks each source for new imports |
-| `scan.whole_interval` | `24h` | Time between the end of one full library scan and the start of the next |
-| `search.min_fit` | `other` | The lowest fit class downloaded automatically: `other`, `same_source`, `same_release` or `exact` |
-| `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it. `0` turns these upgrades off |
-| `sources[].exclude_tags[]` | `[no-subflux]` | Tags whose shows and movies subflux skips |
-| `timing.audio_fallback` | `false` | Also try the video's speech when its subtitle tracks cannot verify a download's timing |
-| `post_processing.strip_hi` | `false` | Remove hearing-impaired annotations such as `[music]` and speaker labels such as `JOHN:`. Overlapping annotations end at the first closing bracket, so `(a[b)c]` keeps `c]`, and a speaker label never takes the next line |
+| `scan.change_interval` | `30s` | How often subflux checks each source for imports, renames and deletes, from `10s` to `1h` |
+| `scan.whole_interval` | `24h` | Time between the end of one full library scan and the start of the next, from `1h` to `720h` |
+| `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
-| `server.trusted_proxies` | `[]` | Your reverse proxy's address, so the real client address is logged and rate-limited, and its HTTPS is believed. List it by its single address before exposing subflux |
-| `server.allowed_hosts` | `[]` | The host names the web page and the API answer for; any other is refused with 403. Leave empty to accept any |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
-| `auth.passkey_origins` | `[]` | The `https` addresses passkeys sign in from. Empty turns passkeys off |
-| `backup.enabled` | `false` | Write a copy of the database to `/config/backups` every 24 hours |
+| `backup.enabled` | `false` | Write scheduled copies of the database |
 
 Every other setting, the command line and environment references in `config.yaml` are in [Configuration](docs/configuration.md).
 
