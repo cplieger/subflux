@@ -10,21 +10,24 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
+// bestOf3 is cost's shortest time at n of three runs, which bounds host
+// load more tightly than one sample.
+func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) time.Duration {
+	t.Helper()
+	var b time.Duration
+	for i := range 3 {
+		if d := cost(t, n); i == 0 || d < b {
+			b = d
+		}
+	}
+	return b
+}
+
 // linear fails t unless cost at eight times base takes at most twice
-// eight times as long as at base. Each size keeps the best of three runs,
-// which bounds host load more tightly than one sample.
+// eight times as long as at base.
 func linear(t *testing.T, base int, cost func(t *testing.T, n int) time.Duration) {
 	t.Helper()
-	best := func(n int) time.Duration {
-		var b time.Duration
-		for i := range 3 {
-			if d := cost(t, n); i == 0 || d < b {
-				b = d
-			}
-		}
-		return b
-	}
-	small, large := best(base), best(8*base)
+	small, large := bestOf3(t, base, cost), bestOf3(t, 8*base, cost)
 	if ratio := float64(large) / float64(small); ratio > 16 {
 		t.Errorf("%d took %v, %.0f times the %v of %d; want about 8", 8*base, large, ratio, small, base)
 	}
@@ -187,4 +190,53 @@ func historyTime(t *testing.T, n int) time.Duration {
 // costs in proportion to their downloads, not their square.
 func TestHistoryMoveCostIsLinear(t *testing.T) {
 	linear(t, 2000, historyTime)
+}
+
+// holdTime is how long holding fifty lost keys takes in a write whose
+// store holds n overlap rows, none naming a held key.
+func holdTime(t *testing.T, n int) time.Duration {
+	t.Helper()
+	s, _ := newLibrary(t, "sonarr", "sonarr2")
+	update(t, s, func(tx *bolttable.Tx) error {
+		for i := range n {
+			owner := media.SourceID("sonarr")
+			if i%2 == 1 {
+				owner = "sonarr2"
+			}
+			ref := itemRef{Source: "sonarr2", Root: mediasource.NativeRef{ID: "y", Kind: media.Episode}, Item: mediasource.NativeID(fmt.Sprintf("o%d", i))}
+			if err := s.t.overlaps.Put(tx, ref, &overlapRow{Owner: owner, Key: rowKey{k: epKey(t, 900, 1, i+1)}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	lost := make([]media.Key, 0, 50)
+	for e := 1; e <= 50; e++ {
+		lost = append(lost, epKey(t, 300, 1, e))
+	}
+	return inWrite(t, s, func(o *observation) error {
+		for i, k := range lost {
+			o.holdable[k] = holdRow{
+				Source: "sonarr", Item: mediasource.NativeID(fmt.Sprintf("e%d", i+1)), VideoPath: fmt.Sprintf("/tv/x/e%d.mkv", i+1),
+				Root: nativeRefRow{ID: "x", Kind: uint8(media.Episode)}, Scope: o.scope,
+			}
+		}
+		return nil
+	}, func(o *observation) error {
+		rest, err := o.hold(lost)
+		if err == nil && len(rest) != 0 {
+			t.Errorf("hold left %d of %d holdable keys unheld", len(rest), len(lost))
+		}
+		return err
+	})
+}
+
+// TestHoldCostIgnoresUnrelatedOverlaps: holding a write's lost keys
+// reads only the overlaps naming them, so its cost does not grow with
+// the overlaps a shared library stores for other keys.
+func TestHoldCostIgnoresUnrelatedOverlaps(t *testing.T) {
+	small, large := bestOf3(t, 2000, holdTime), bestOf3(t, 16000, holdTime)
+	if ratio := float64(large) / float64(small); ratio > 2 {
+		t.Errorf("16000 overlaps took %v, %.1f times the %v of 2000; want about 1", large, ratio, small)
+	}
 }

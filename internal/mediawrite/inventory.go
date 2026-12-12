@@ -295,16 +295,20 @@ func (l *listing) inventory(w *Writer, opts ListOptions) (Inventory, []*statedb.
 	return inv, drop
 }
 
-// held is every subtitle coverage counts beside the video: each record,
-// and each regular unmanaged name the video owns that the grammar reads.
+// held is every subtitle coverage counts beside the video, read from the
+// directory: each regular entry holding a record, by the record's tag and
+// flags, and each other regular name the video owns that the grammar
+// reads. A record whose name is gone counts nothing, since the listing has
+// not followed it to the name its bytes may hold now.
 func (l *listing) held() []statedb.LocalFile {
-	files := make([]statedb.LocalFile, 0, len(l.records))
-	for _, rec := range l.records {
-		files = append(files, statedb.LocalFile{Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags})
-	}
+	var files []statedb.LocalFile
 	for _, e := range l.entries {
 		name := e.Name()
-		if l.records[name] != nil || !e.Type().IsRegular() || !subtitleext.OnDisk(name) {
+		if !e.Type().IsRegular() || !subtitleext.OnDisk(name) {
+			continue
+		}
+		if rec := l.records[name]; rec != nil {
+			files = append(files, statedb.LocalFile{Name: name, Tag: rec.Tag, Flags: rec.Flags})
 			continue
 		}
 		if mine, _ := claim(l.stems, l.stem, name); !mine {

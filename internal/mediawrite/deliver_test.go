@@ -517,6 +517,50 @@ func TestSupersedeSafety(t *testing.T) {
 	}
 }
 
+// TestSupersedeCountsFilesOnDisk: a supersede decision counts the files
+// beside the video, not records whose file a delivery's own read finds
+// gone: another en-GB Substitute renamed to an untagged name or deleted
+// since the last List no longer serves en-GB, so the superseded en-US
+// file stays; renamed to a name with its tag, it still serves en-GB.
+func TestSupersedeCountsFilesOnDisk(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, renamed string
+		stays         bool
+	}{
+		{name: "renamed to an untagged name", renamed: "S01E01.srt", stays: true},
+		{name: "deleted", stays: true},
+		{name: "renamed with its tag", renamed: "S01E01.en-CA.1.srt", stays: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			l := newLibrary(t, "default:\n  - tag: en-GB\n  - tag: fr\n", mediawrite.Deps{}, nil)
+			old := l.managedTag(t, "S01E01.en-US.srt", mustTag("en-US"), srtOf("held"))
+			l.managedTag(t, "S01E01.en-CA.srt", mustTag("en-CA"), srtOf("other"))
+			var err error
+			if c.renamed == "" {
+				err = os.Remove(l.path("S01E01.en-CA.srt"))
+			} else {
+				err = os.Rename(l.path("S01E01.en-CA.srt"), l.path(c.renamed))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := delivery(t, l.inst, "nouveau")
+			d.Tag, d.Target = mustTag("fr"), mustTag("fr")
+			d.Supersedes = []mediawrite.Superseded{old}
+			if _, err := l.w.Deliver(t.Context(), d); err != nil {
+				t.Fatal(err)
+			}
+			_, statErr := os.Stat(l.path("S01E01.en-US.srt"))
+			if stayed := statErr == nil; stayed != c.stays {
+				t.Errorf("superseded S01E01.en-US.srt on disk = %v, want %v", stayed, c.stays)
+			}
+		})
+	}
+}
+
 func TestSupersedeSafetyDeleteWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
