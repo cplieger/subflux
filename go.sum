@@ -28,8 +28,8 @@ github.com/cplieger/go/httpserver/v3 v3.0.0-dev.21 h1:Wl20VqLkx/kzdc+Lqa4rpm5lEU
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.21/go.mod h1:DUcax4SpymkhvyhibAL5dMBGdGWEp14R5pW9v8s8NXw=
 github.com/cplieger/go/httpwire v1.0.0-dev.34 h1:VwdiTvLQvun2R2Tfx+e/baDMBjovUY32FICPilGdbJg=
 github.com/cplieger/go/httpwire v1.0.0-dev.34/go.mod h1:IJO9OrvRFrs3YWPxxIit88sVYsQl23bhUO5bKKthP6k=
-github.com/cplieger/go/jsonx v1.2.0-dev.4 h1:Wb52VrM7YCPZ371YgKlLBojDrs6xA6fx0at0CyDQYVU=
-github.com/cplieger/go/jsonx v1.2.0-dev.4/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
+github.com/cplieger/go/jsonx v1.2.0-dev.5 h1:gTuonwZqHVzCDCwNkxLInW0QMNO0/E8vIc6PK5V49ww=
+github.com/cplieger/go/jsonx v1.2.0-dev.5/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
 github.com/cplieger/go/keyenc v1.4.0-dev.2 h1:LWaXJk/8fBH6Kf7fQtttydpIwkFquaJXX/FyGjbJ1wQ=
 github.com/cplieger/go/keyenc v1.4.0-dev.2/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/keylock v1.2.0-dev.2 h1:CSyqDVWBD3LHe6FlDHsGTB1o4/m5UhqVKD6B3CQKEZU=
