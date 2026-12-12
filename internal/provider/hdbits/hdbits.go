@@ -32,6 +32,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/subtitleext"
+	"github.com/cplieger/subflux/internal/titlenorm"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
@@ -162,10 +163,12 @@ type film struct {
 }
 
 // title is the name of f search judges it by: its original title when one
-// of titles spells it, case folded, else its English one.
+// of titles spells it, normalized as search reads titles, else its English
+// one.
 func (f *film) title(titles []string) string {
-	if f.OriginalTitle != "" && slices.ContainsFunc(titles, func(t string) bool {
-		return strings.EqualFold(strings.TrimSpace(t), strings.TrimSpace(f.OriginalTitle))
+	original := titlenorm.Normalize(f.OriginalTitle)
+	if original != "" && slices.ContainsFunc(titles, func(t string) bool {
+		return titlenorm.Normalize(t) == original
 	}) {
 		return f.OriginalTitle
 	}

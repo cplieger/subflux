@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
@@ -14,8 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/unicode/norm"
+	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // identity is what one candidate's names say about the instance it is
@@ -252,7 +250,7 @@ func fitTitles(titles []string, name string, by func(t, name string) (titleFit, 
 			continue
 		}
 		known = true
-		switch f, y := by(normalizeTitle(t), name); f {
+		switch f, y := by(titlenorm.Normalize(t), name); f {
 		case fitNamed:
 			return f, y
 		case fitConflict:
@@ -287,7 +285,7 @@ func fitScene(t, part string) (fit titleFit, year int) { return fitName(t, part,
 // group, and other groups are release metadata. A name that normalizes to
 // "" names only such a title.
 func fitName(t, name string, scene bool) (fit titleFit, year int) {
-	n := normalizeTitle(name)
+	n := titlenorm.Normalize(name)
 	for i, f := range undisambiguated(t) {
 		for _, g := range spellings(f) {
 			if n == g {
@@ -329,7 +327,7 @@ func fitRelease(titles []string, release string) (fit titleFit, year int) {
 // name's year, another disambiguator makes it fitGrouped, and any after a
 // form that dropped the root's own fitConflict.
 func fitStart(t, bare string) (fit titleFit, year int) {
-	cleaned := normalizeTitle(bare)
+	cleaned := titlenorm.Normalize(bare)
 	for i, f := range undisambiguated(t) {
 		for _, g := range spellings(f) {
 			next, ok := follows(cleaned, g)
@@ -443,30 +441,4 @@ func spellings(f string) []string {
 		return []string{f, w}
 	}
 	return []string{f}
-}
-
-var titleSeparators = strings.NewReplacer(".", " ", "-", " ", "_", " ", ":", " ")
-
-// normalizeTitle case folds s, drops its diacritics (NFKD, combining marks
-// removed) and apostrophes, spells a dotless i and a fraction slash as i
-// and "/", and folds its separators to single spaces, so "Amélie" is
-// "amelie" and "Bob's" is "bobs". Invalid UTF-8 becomes U+FFFD first: NFKD
-// passes an invalid byte through and can leave the letter after it
-// composed. ToLower follows Fold for golang/go#46101 (Fold swaps
-// Cherokee's two cases). Either would make a second pass change the result.
-func normalizeTitle(s string) string {
-	var b strings.Builder
-	folded := strings.ToLower(cases.Fold().String(norm.NFKD.String(strings.ToValidUTF8(s, "\uFFFD"))))
-	for _, r := range folded {
-		switch {
-		case unicode.Is(unicode.Mn, r), r == '\'', r == '\u2019', r == '\u02bc':
-		case r == '\u0131':
-			b.WriteByte('i')
-		case r == '\u2044':
-			b.WriteByte('/')
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return strings.Join(strings.Fields(titleSeparators.Replace(b.String())), " ")
 }

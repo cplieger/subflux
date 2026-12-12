@@ -197,6 +197,11 @@ func TestSearchKeepsFilm(t *testing.T) {
 			q.Titles = []string{"origine"}
 			return q
 		}, "Origine", 2010, media.IMDb},
+		{"a film titled by its original title spelled another way", func(t *testing.T) provider.Query {
+			q := movie(t, "en")
+			q.Titles = []string{"Orígine"}
+			return q
+		}, "Origine", 2010, media.IMDb},
 		{"an episode", func(t *testing.T) provider.Query {
 			return provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 3}, Langs: tags(t, "en")}
 		}, "", 0, media.TVDB},
