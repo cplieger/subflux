@@ -38,9 +38,10 @@ func outboundProxy() (proxyFunc, error) {
 	return proxy, nil
 }
 
-// dialableProxy is httpclient.ProxyFunc that also refuses a proxy URL ssrf's
-// dial would refuse, socks5h among them, so a setting that starts works for
-// every client and not only the httpclient ones.
+// dialableProxy is httpclient.ProxyFunc that also refuses the proxy URLs it
+// accepts and ssrf's dial refuses, socks5h and a zoned IPv6 host, so a
+// setting that starts works for every client and not only the httpclient
+// ones.
 func dialableProxy(httpProxy, httpsProxy, noProxy string) (proxyFunc, error) {
 	proxy, err := httpclient.ProxyFunc(httpProxy, httpsProxy, noProxy)
 	if err != nil {

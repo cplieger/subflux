@@ -10,13 +10,17 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unicode/utf8"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -92,6 +96,8 @@ func ssrfRefusal(t *testing.T, raw string, inHost bool) error {
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
 	nestedWraps := errtext.Wrap(errtext.Wrap(errNamed, namedWords), otherWords)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
 	cases := map[string]struct {
 		err  error
 		want string
@@ -134,8 +140,12 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a proxy refusing the dial":  {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}), "the proxy did not take the connection"},
 		"a proxy name not resolving": {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}), "the proxy's host name did not resolve"},
 		"a proxy's TLS failing":      {proxyConnect(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "the TLS handshake with the proxy failed"},
+		"a proxy dial timing out":    {proxyConnect(dialErr(t.Context(), time.Now().Add(-time.Second))), "the proxy timed out"},
+		"a proxy dial canceled":      {proxyConnect(dialErr(canceled, time.Time{})), "canceled"},
+		"a proxy resetting the dial": {proxyConnect(&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}), "the proxy closed the connection"},
 		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
 		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
+		"a connection reset":         {&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}, "the connection was reset"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
 		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
@@ -156,6 +166,56 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := errtext.Line(c.err); got != c.want {
 				t.Errorf("Line = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestLineNamesEachProxyTunnelAnswer sends a request through an
+// httpclient-built transport to a proxy answering CONNECT with each refusal,
+// its login, address and answer text kept out of the line.
+func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
+	cases := map[string]struct {
+		status int
+		want   string
+	}{
+		"a 407":         {http.StatusProxyAuthRequired, "the proxy asked for credentials or refused them"},
+		"a 403":         {http.StatusForbidden, "the proxy refused the tunnel"},
+		"a 2xx not 200": {http.StatusNoContent, "the proxy refused the tunnel"},
+		"a 503":         {http.StatusServiceUnavailable, "the proxy could not reach the site right now"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d MARKER\r\nProxy-Authenticate: Basic realm=\"MARKER\"\r\nContent-Length: 6\r\n\r\nMARKER", c.status)
+			}))
+			t.Cleanup(proxy.Close)
+			addr := proxy.Listener.Addr().String()
+			fn, err := httpclient.ProxyFunc("", "http://MARKER:MARKER@"+addr, "")
+			if err != nil {
+				t.Fatalf("ProxyFunc: %v", err)
+			}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://h.example/MARKER", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := httpclient.New(10*time.Second, httpclient.WithProxy(fn)).Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatal("the request through the refusing proxy succeeded")
+			}
+			got := errtext.Line(err)
+			if got != c.want {
+				t.Errorf("Line = %q, want %q", got, c.want)
+			}
+			_, port, _ := net.SplitHostPort(addr)
+			if strings.Contains(strings.ToUpper(got), "MARKER") || strings.Contains(got, port) {
+				t.Errorf("Line = %q holds the proxy's login, port or answer", got)
 			}
 		})
 	}
@@ -273,6 +333,16 @@ func TestText(t *testing.T) {
 			t.Errorf("edited text = %q (%d bytes), want one line cut at 512 bytes", s, len(s))
 		}
 	})
+}
+
+// dialErr is a real dial's failure that touches no network: a deadline
+// already past times it out, and a canceled ctx stops it.
+func dialErr(ctx context.Context, deadline time.Time) error {
+	conn, err := (&net.Dialer{Deadline: deadline}).DialContext(ctx, "tcp", "192.0.2.1:3128")
+	if conn != nil {
+		_ = conn.Close()
+	}
+	return err
 }
 
 // proxyConnect is err as net/http returns a failure to reach or set up its

@@ -270,7 +270,7 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 			return line, true
 		}
 	}
-	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, contextFacts, proxyConnectFacts} {
+	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, proxyConnectFacts, contextFacts} {
 		if line, ok := find(err); ok {
 			return line, true
 		}
@@ -391,22 +391,34 @@ func proxyFacts(err error) (string, bool) {
 	return proxyWords(e.Reason), true
 }
 
-// proxyConnectFacts is net/http's failure to reach or set up its proxy, a
-// "proxyconnect" *net.OpError (golang/go#16997), before the facts that would
-// read its cause as the target's.
+// proxyConnectFacts is a failed tunnel through a proxy, httpclient's typed
+// error or net/http's raw "proxyconnect" *net.OpError, before contextFacts
+// and the others that would read its cause as the target's: a dial timeout
+// matches context.DeadlineExceeded. A cancel is still contextFacts'. A dial
+// failure keeps its timeout and reset, which httpclient folds into
+// proxy_dial_failed. net/http returns an http:// proxy's reset or hang-up
+// during CONNECT bare, so it reads as the connection's, not the proxy's.
 func proxyConnectFacts(err error) (string, bool) {
-	e, ok := errors.AsType[*net.OpError](err)
-	if !ok || e.Op != "proxyconnect" {
+	e, ok := httpclient.ProxyConnectErrorOf(err)
+	if !ok || errors.Is(err, context.Canceled) {
 		return "", false
 	}
-	switch httpclient.CauseOf(e.Err) {
-	case httpclient.CauseDNS:
+	switch e.ProxyConnectReason() {
+	case "proxy_auth_required":
+		return proxyWords(ssrf.ProxyAuthRequired), true
+	case "proxy_refused":
+		return proxyWords(ssrf.ProxyRefused), true
+	case "proxy_unavailable":
+		return proxyWords(ssrf.ProxyUnavailable), true
+	case "proxy_lookup_failed":
 		return proxyWords(ssrf.ProxyLookupFailed), true
-	case httpclient.CauseTimeout:
-		return proxyWords(ssrf.ProxyTimeout), true
-	case httpclient.CauseTLS:
+	case "proxy_tls_failed":
 		return proxyWords(ssrf.ProxyTLSFailed), true
-	case httpclient.CauseReset:
+	}
+	switch {
+	case e.Timeout():
+		return proxyWords(ssrf.ProxyTimeout), true
+	case httpclient.CauseOf(e) == httpclient.CauseReset:
 		return proxyWords(ssrf.ProxyClosed), true
 	}
 	return proxyWords(ssrf.ProxyDialFailed), true
@@ -471,13 +483,18 @@ func fsFacts(err error) (string, bool) {
 }
 
 // osFacts is an os operation's words and its errno's: a path, link or
-// syscall error names its operation in code text, which opWords reads.
+// syscall error names its operation in code text, which opWords reads. A
+// syscall error under a *net.OpError is a socket's, which transportFacts
+// names, not a file's.
 func osFacts(err error, fb *fallback) (string, bool) {
 	if e, ok := errors.AsType[*fs.PathError](err); ok {
 		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err, fb), true
 	}
 	if e, ok := errors.AsType[*os.LinkError](err); ok {
 		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err, fb), true
+	}
+	if _, onSocket := errors.AsType[*net.OpError](err); onSocket {
+		return "", false
 	}
 	if e, ok := errors.AsType[*os.SyscallError](err); ok {
 		return opWords(e.Syscall, "a system call failed") + ": " + errnoWords(e.Err, fb), true
