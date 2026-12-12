@@ -54,7 +54,7 @@ func (*Reader) Credentialed() bool { return true }
 // Read asks the series with its episode groups, its seasons, then each
 // group; a group answering 404 is left out, so the join answers its order
 // unknown.
-func (r *Reader) Read(ctx context.Context, id uint64) (seriesorder.Reading, error) {
+func (r *Reader) Read(ctx context.Context, id uint64, order string) (seriesorder.Reading, error) {
 	o, eps, err := r.series(ctx, id, english, true)
 	switch {
 	case absent(err):
@@ -76,8 +76,12 @@ func (r *Reader) Read(ctx context.Context, id uint64) (seriesorder.Reading, erro
 		if err == nil {
 			placed, err = decodeGroup(body, g.id)
 		}
-		if err != nil {
+		switch {
+		case err != nil && g.id == order:
 			return seriesorder.Reading{}, errtext.Errorf("TMDB could not read an episode group of series %d: %w", id, err)
+		case err != nil:
+			out.Partial = true
+			continue
 		}
 		out.Orders = append(out.Orders, seriesorder.PlaceOrder(g.id, g.name, key, placed))
 	}

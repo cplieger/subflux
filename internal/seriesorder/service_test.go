@@ -45,19 +45,23 @@ func (r request) String() string { return fmt.Sprintf("%d/%s/%s", r.tvdb, r.lang
 
 // fakeSky answers each request from its table, 404 for any other; down
 // fails every request of a series, downLang every request in a language,
-// and hung holds a series' requests, in one language or in every one for
-// "", until their ctx ends.
+// downOrder every request of an order, and hung holds a series' requests,
+// in one language or in every one for "", until their ctx ends.
 type fakeSky struct {
-	answers  map[request]skyhook.Show
-	down     map[int]error
-	downLang map[string]error
-	hung     map[request]bool
-	sent     []request
-	mu       sync.Mutex
+	answers   map[request]skyhook.Show
+	down      map[int]error
+	downLang  map[string]error
+	downOrder map[string]error
+	hung      map[request]bool
+	sent      []request
+	mu        sync.Mutex
 }
 
 func newFakeSky() *fakeSky {
-	return &fakeSky{answers: map[request]skyhook.Show{}, down: map[int]error{}, downLang: map[string]error{}, hung: map[request]bool{}}
+	return &fakeSky{
+		answers: map[request]skyhook.Show{}, down: map[int]error{}, downLang: map[string]error{},
+		downOrder: map[string]error{}, hung: map[request]bool{},
+	}
 }
 
 func (f *fakeSky) Show(ctx context.Context, tvdb int, lang, order string) (skyhook.Show, bool, error) {
@@ -78,6 +82,9 @@ func (f *fakeSky) Show(ctx context.Context, tvdb int, lang, order string) (skyho
 		return skyhook.Show{}, false, err
 	}
 	if err := f.downLang[lang]; err != nil {
+		return skyhook.Show{}, false, err
+	}
+	if err := f.downOrder[order]; err != nil {
 		return skyhook.Show{}, false, err
 	}
 	s, ok := f.answers[r]
@@ -131,6 +138,23 @@ func (f *fakeSky) failLang(lang string, err error) {
 		return
 	}
 	f.downLang[lang] = err
+}
+
+func (f *fakeSky) failOrder(order string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err == nil {
+		delete(f.downOrder, order)
+		return
+	}
+	f.downOrder[order] = err
+}
+
+// forget drops one answer, so its request answers 404.
+func (f *fakeSky) forget(tvdb int, lang, order string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.answers, request{tvdb: tvdb, lang: lang, order: order})
 }
 
 // take returns and forgets the requests sent since the last take.

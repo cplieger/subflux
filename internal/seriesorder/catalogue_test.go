@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/skyhook"
 )
 
 func TestServiceIsTVDB(t *testing.T) {
@@ -156,5 +157,101 @@ func TestShowIDBounded(t *testing.T) {
 		if got := showID(id); got != want {
 			t.Errorf("showID(%d) = %d, want %d", id, got, want)
 		}
+	}
+}
+
+// listOrders sets the orders Firefly's aired answer lists.
+func listOrders(r *rig, orders ...skyhook.Order) {
+	off := r.sky.get(firefly, english, airedOrder)
+	off.Orders = orders
+	r.sky.set(firefly, english, airedOrder, off)
+}
+
+var (
+	dvdType      = skyhook.Order{Type: "dvd", Name: "DVD Order"}
+	regionalType = skyhook.Order{Type: "regional", Name: "Regional Order"}
+)
+
+// Another order's outage leaves the asked order's outcome to its own
+// answer: a DVD order SkyHook answers 404 for or does not list is unknown,
+// whatever the regional order answers.
+func TestSiblingOrderOutageLeavesTheAskedOrder(t *testing.T) {
+	t.Run("asked order 404", func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		q := dvdQuery(t, r.sky, "sonarr", firefly)
+		listOrders(r, dvdType, regionalType)
+		r.sky.forget(firefly, english, "dvd")
+		r.sky.failOrder("regional", errSkyHookDown)
+		r.unknown(t, q)
+	})
+	t.Run("asked order not listed", func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		q := dvdQuery(t, r.sky, "sonarr", firefly)
+		listOrders(r, regionalType)
+		r.sky.failOrder("regional", errSkyHookDown)
+		r.unknown(t, q)
+	})
+}
+
+// The asked order's own outage, with no reading kept, is unavailable.
+func TestAskedOrderOutageIsUnavailable(t *testing.T) {
+	r := newRig()
+	r.sky.record(t, firefly)
+	q := dvdQuery(t, r.sky, "sonarr", firefly)
+	listOrders(r, dvdType, regionalType)
+	r.sky.set(firefly, english, "regional", r.sky.get(firefly, english, "dvd"))
+	r.sky.failOrder("dvd", errSkyHookDown)
+	r.unread(t, q)
+}
+
+// A reading a failed other order was left out of joins, and the next join
+// asks again until that order answers.
+func TestPartialReadingAsksAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		q := dvdQuery(t, r.sky, "sonarr", firefly)
+		listOrders(r, dvdType, regionalType)
+		r.sky.failOrder("regional", errSkyHookDown)
+		joined, ev := r.mustJoin(t, q)
+		if !allOK(joined) || slices.ContainsFunc(ev.Bound.Catalogue.Orders, func(o mediasource.CatalogueOrder) bool { return o.ID == "regional" }) {
+			t.Fatalf("joined %+v, orders %+v; want every episode placed and no regional order", joined, ev.Bound.Catalogue.Orders)
+		}
+		r.sky.take()
+		time.Sleep(time.Minute)
+		r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 {
+			t.Errorf("%d fetches after a partial reading, want 1", n)
+		}
+		r.sky.failOrder("regional", nil)
+		r.sky.set(firefly, english, "regional", r.sky.get(firefly, english, "dvd"))
+		time.Sleep(time.Minute)
+		_, ev = r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 || !slices.ContainsFunc(ev.Bound.Catalogue.Orders, func(o mediasource.CatalogueOrder) bool { return o.ID == "regional" }) {
+			t.Errorf("%d fetches, orders %+v; want 1 fetch reading the regional order", n, ev.Bound.Catalogue.Orders)
+		}
+		time.Sleep(time.Minute)
+		r.mustJoin(t, q)
+		if sent := r.sky.take(); len(sent) != 0 {
+			t.Errorf("a complete reading's join sent %v", sent)
+		}
+	})
+}
+
+// A list with no episodes agrees only with a reading holding its order: a
+// kept reading lacking the DVD order is asked again, and a fetch lacking it
+// answers unknown with no evidence.
+func TestEmptyListAgreesOnlyWithItsOrder(t *testing.T) {
+	r := newRig()
+	r.sky.record(t, firefly)
+	listOrders(r)
+	r.mustJoin(t, query("sonarr", firefly, airedSeries, language.Tag{}, listed(r.sky.get(firefly, english, airedOrder), true)))
+	r.sky.take()
+	empty := query("sonarr", firefly, dvdOrder, language.Tag{}, nil)
+	r.unknown(t, empty)
+	if n := fetches(r.sky.take()); n != 1 {
+		t.Errorf("%d fetches, want 1: the kept reading lacks the order", n)
 	}
 }

@@ -10,11 +10,16 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// fetch reads one new reading of q's series through the reader. Its other
-// title languages are the caller's to complete. after is the newest kept
-// reading's Fetched, which the new one must follow.
+// fetch reads one new reading of q's series through the reader, noting a
+// Partial one in the root's state. Its other title languages are the
+// caller's to complete. after is the newest kept reading's Fetched, which
+// the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
-	rd, err := s.rd.Read(ctx, q.ID)
+	var order string
+	if !q.Order.KeyOrder {
+		order = q.Order.Catalogue
+	}
+	rd, err := s.rd.Read(ctx, q.ID, order)
 	if err != nil {
 		return mediasource.SeriesEvidence{}, err
 	}
@@ -28,6 +33,9 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	r := mediasource.SeriesEvidence{Catalogue: c, Titles: []mediasource.TitleSet{titleSet(english, rd.Episodes)}}
 	if err := (mediasource.RootEvidence{Bound: r}).Validate(); err != nil {
 		return mediasource.SeriesEvidence{}, errtext.Errorf("%s's answer for series %d is refused: %w", s.name, q.ID, err)
+	}
+	if rd.Partial {
+		s.with(idOf(q), func(st *rootState) { st.partial = c.Fetched.UnixNano() })
 	}
 	return r, nil
 }

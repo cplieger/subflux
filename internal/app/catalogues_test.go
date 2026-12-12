@@ -38,7 +38,7 @@ func (tokenReader) Scheme() media.Scheme { return media.TMDB }
 func (tokenReader) Name() string         { return "TMDB" }
 func (tokenReader) Credentialed() bool   { return true }
 
-func (r tokenReader) Read(ctx context.Context, id uint64) (seriesorder.Reading, error) {
+func (r tokenReader) Read(ctx context.Context, id uint64, _ string) (seriesorder.Reading, error) {
 	eps, _, err := r.Titles(ctx, id, "eng")
 	if err != nil {
 		return seriesorder.Reading{}, err

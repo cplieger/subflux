@@ -34,13 +34,14 @@ type rootState struct {
 	fact        *listFact
 	titles      map[titleKey]titleMemo
 	titleWarned map[string]bool
+	partial     int64 // a Partial read's Catalogue.Fetched in Unix nanoseconds, 0 for none
 	// fetchWarned and disagreeWarned hold one WARN per failure or
 	// disagreement streak.
 	fetchWarned, disagreeWarned bool
 }
 
 func (st *rootState) idle() bool {
-	return st.fact == nil && len(st.titles) == 0 && len(st.titleWarned) == 0 && !st.fetchWarned && !st.disagreeWarned
+	return st.fact == nil && st.partial == 0 && len(st.titles) == 0 && len(st.titleWarned) == 0 && !st.fetchWarned && !st.disagreeWarned
 }
 
 // listFact is a list a successful fetch disagreed with: asking again
@@ -91,15 +92,19 @@ func (s *Service) with(id rootID, f func(*rootState)) {
 }
 
 // dueFetch is the fetch rule: a root in another order than the key order
-// while the credential is not proven, a last successful fetch freshFor old,
-// or a list no kept reading agrees with that the list fact does not hold
-// (no reading kept included).
+// while the credential is not proven, a kept reading a Partial read made, a
+// last successful fetch freshFor old, or a list no kept reading agrees with
+// that the list fact does not hold (no reading kept included).
 func (s *Service) dueFetch(id rootID, l *listing, kept []mediasource.SeriesEvidence, now time.Time) bool {
 	if !l.q.Order.KeyOrder && !s.isProven() {
 		return true
 	}
 	var fact *listFact
-	s.with(id, func(st *rootState) { fact = st.fact })
+	var partial int64
+	s.with(id, func(st *rootState) { fact, partial = st.fact, st.partial })
+	if partial != 0 && slices.ContainsFunc(kept, func(r mediasource.SeriesEvidence) bool { return r.Catalogue.Fetched.UnixNano() == partial }) {
+		return true
+	}
 	var last time.Time
 	if n := len(kept); n > 0 {
 		last = kept[n-1].Catalogue.Fetched
@@ -110,10 +115,8 @@ func (s *Service) dueFetch(id rootID, l *listing, kept []mediasource.SeriesEvide
 	if !last.IsZero() && now.Sub(last) >= freshFor {
 		return true
 	}
-	for i := range kept {
-		if l.disagreeing(&kept[i]) == 0 {
-			return false
-		}
+	if l.agreesWithAny(kept) {
+		return false
 	}
 	return fact == nil || fact.hash != l.hash
 }
@@ -196,7 +199,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	id := idOf(l.q)
 	chosen := -1
 	for i := len(cands) - 1; i >= 0; i-- {
-		if l.disagreeing(&cands[i]) == 0 {
+		if l.agrees(&cands[i]) {
 			chosen = i
 			break
 		}
@@ -298,8 +301,8 @@ func (s *Service) unknown(l *listing, reason errtext.Said) error {
 	return &unknownError{reason: reason}
 }
 
-// prune drops the title memos of readings the root no longer keeps, and the
-// root's state once it holds nothing.
+// prune drops the title memos and partial mark of readings the root no
+// longer keeps, and the root's state once it holds nothing.
 func (s *Service) prune(id rootID, keep []mediasource.SeriesEvidence) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -307,10 +310,16 @@ func (s *Service) prune(id rootID, keep []mediasource.SeriesEvidence) {
 	if st == nil {
 		return
 	}
+	kept := func(fetched int64) bool {
+		return slices.ContainsFunc(keep, func(r mediasource.SeriesEvidence) bool { return r.Catalogue.Fetched.UnixNano() == fetched })
+	}
 	for k := range st.titles {
-		if !slices.ContainsFunc(keep, func(r mediasource.SeriesEvidence) bool { return r.Catalogue.Fetched.UnixNano() == k.fetched }) {
+		if !kept(k.fetched) {
 			delete(st.titles, k)
 		}
+	}
+	if !kept(st.partial) {
+		st.partial = 0
 	}
 	if st.idle() {
 		delete(s.roots, id)
