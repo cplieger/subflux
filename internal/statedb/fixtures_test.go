@@ -170,7 +170,7 @@ func coreFixtures(t *testing.T) []fixture {
 			item.rootRef, evidenceRow{Bound: readingRow{
 				Titles: []titleSetRow{{Language: "eng", Found: true, Titles: []episodeTitleRow{{Title: "Two", ID: 349232}}}},
 				Catalogue: catalogueRow{
-					Fetched: fixtureAt, Scheme: uint8(media.TVDB), ID: 121361,
+					Fetched: fixtureAt, Scheme: uint8(media.TVDB), ID: 121361, Partial: true,
 					Episodes: []airedEpisodeRow{{AirDate: "2011-04-24", ID: 349232, Season: 1, Episode: 2, Absolute: 2}},
 					Orders: []orderPlacesRow{{
 						ID: "dvd", Label: "DVD", Places: []placeRow{{Season: 1, Episode: 3, Listed: true}},

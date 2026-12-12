@@ -18,9 +18,12 @@ type Catalogue struct {
 	Orders []CatalogueOrder
 	// Episodes are the scheme's key order.
 	Episodes []CatalogueEpisode
-	// Scheme and ID name the series in the catalogue.
-	Scheme media.Scheme
+	// ID and Scheme name the series in the catalogue.
 	ID     uint64
+	Scheme media.Scheme
+	// Partial is the catalogue having failed to answer an order other than
+	// the asked one, which Orders therefore lacks.
+	Partial bool
 }
 
 // CatalogueOrder is one order's places for the catalogue's episodes.

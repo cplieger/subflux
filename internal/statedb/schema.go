@@ -126,7 +126,7 @@ var (
 	jobCodec         = rowCodec[jobRow, *jobRow]{version: 2}
 	credentialCodec  = rowCodec[credentialRow, *credentialRow]{version: 1}
 	noResultCodec    = rowCodec[noResultRow, *noResultRow]{version: 1}
-	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 3}
+	evidenceCodec    = rowCodec[evidenceRow, *evidenceRow]{version: 4}
 	countsCodec      = rowCodec[countsRow, *countsRow]{version: taggedVersion(1)}
 	scopeCodec       = rowCodec[scopeRow, *scopeRow]{version: 1}
 	holdCodec        = rowCodec[holdRow, *holdRow]{version: 1}

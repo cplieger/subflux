@@ -309,8 +309,14 @@ type rig struct {
 
 func newRig() *rig {
 	r := &rig{sky: newFakeSky(), store: newFakeStore(), logs: &bytes.Buffer{}}
-	r.svc = New(skyReader{sky: r.sky}, r.store, slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	r.restart()
 	return r
+}
+
+// restart is a new Service over the rig's catalogue and store, as a process
+// restart leaves them.
+func (r *rig) restart() {
+	r.svc = New(skyReader{sky: r.sky}, r.store, slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 }
 
 // join is one Set step: Join, then ObserveItems storing the evidence of a

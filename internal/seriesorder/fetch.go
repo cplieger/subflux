@@ -10,9 +10,8 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// fetch reads one new reading of q's series through the reader, noting a
-// Partial one in the root's state. Its other title languages are the
-// caller's to complete. after is the newest kept reading's Fetched, which
+// fetch reads one new reading of q's series through the reader. Its other
+// title languages are the caller's to complete. after is the newest kept reading's Fetched, which
 // the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
 	var order string
@@ -23,7 +22,7 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	if err != nil {
 		return mediasource.SeriesEvidence{}, err
 	}
-	c := mediasource.Catalogue{Scheme: s.rd.Scheme(), ID: q.ID, Episodes: keyEpisodes(rd.Episodes), Orders: rd.Orders}
+	c := mediasource.Catalogue{Scheme: s.rd.Scheme(), ID: q.ID, Episodes: keyEpisodes(rd.Episodes), Orders: rd.Orders, Partial: rd.Partial}
 	// RootEvidence.Validate refuses a Held fetched no later than Bound, so a
 	// wall clock stepping back would leave the root's evidence unstorable.
 	c.Fetched = time.Now()
@@ -33,9 +32,6 @@ func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after tim
 	r := mediasource.SeriesEvidence{Catalogue: c, Titles: []mediasource.TitleSet{titleSet(english, rd.Episodes)}}
 	if err := (mediasource.RootEvidence{Bound: r}).Validate(); err != nil {
 		return mediasource.SeriesEvidence{}, errtext.Errorf("%s's answer for series %d is refused: %w", s.name, q.ID, err)
-	}
-	if rd.Partial {
-		s.with(idOf(q), func(st *rootState) { st.partial = c.Fetched.UnixNano() })
 	}
 	return r, nil
 }

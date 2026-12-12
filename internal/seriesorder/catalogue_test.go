@@ -240,6 +240,55 @@ func TestPartialReadingAsksAgain(t *testing.T) {
 	})
 }
 
+// A partial reading's owed ask survives a restart: the next service's
+// first join asks the failed order again.
+func TestPartialReadingAsksAgainAfterRestart(t *testing.T) {
+	r := newRig()
+	r.sky.record(t, firefly)
+	q := dvdQuery(t, r.sky, "sonarr", firefly)
+	listOrders(r, dvdType, regionalType)
+	r.sky.failOrder("regional", errSkyHookDown)
+	r.mustJoin(t, q)
+	r.sky.failOrder("regional", nil)
+	r.sky.set(firefly, english, "regional", r.sky.get(firefly, english, "dvd"))
+	r.restart()
+	r.sky.take()
+	_, ev := r.mustJoin(t, q)
+	if n := fetches(r.sky.take()); n != 1 || !slices.ContainsFunc(ev.Bound.Catalogue.Orders, func(o mediasource.CatalogueOrder) bool { return o.ID == "regional" }) {
+		t.Errorf("%d fetches, orders %+v after a restart; want 1 fetch reading the regional order", n, ev.Bound.Catalogue.Orders)
+	}
+}
+
+// A fetch reading every order ends what a partial reading owed, even when
+// the list still agrees only with the partial one: the complete reading
+// waits Held and later joins send nothing.
+func TestCompleteHeldReadingEndsPartialAsk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		q := dvdQuery(t, r.sky, "sonarr", firefly)
+		listOrders(r, dvdType, regionalType)
+		r.sky.failOrder("regional", errSkyHookDown)
+		r.mustJoin(t, q)
+		time.Sleep(8 * 24 * time.Hour)
+		r.sky.failOrder("regional", nil)
+		r.sky.set(firefly, english, "regional", r.sky.get(firefly, english, "dvd"))
+		r.sky.set(firefly, english, "dvd", swapShow(r.sky.get(firefly, english, "dvd"), 3, 4))
+		r.sky.take()
+		_, ev := r.mustJoin(t, q)
+		if n := fetches(r.sky.take()); n != 1 || ev.Held == nil || ev.Held.Catalogue.Partial {
+			t.Fatalf("%d fetches, evidence %+v; want 1 age fetch whose complete reading is Held", n, ev)
+		}
+		for i := range 3 {
+			time.Sleep(time.Minute)
+			r.mustJoin(t, q)
+			if n := fetches(r.sky.take()); n != 0 {
+				t.Errorf("join %d after the complete reading: %d fetches, want 0", i, n)
+			}
+		}
+	})
+}
+
 // A list with no episodes agrees only with a reading holding its order: a
 // kept reading lacking the DVD order is asked again, and a fetch lacking it
 // answers unknown with no evidence.

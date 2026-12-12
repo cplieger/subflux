@@ -116,7 +116,7 @@ func readingRowOf(s *mediasource.SeriesEvidence) readingRow {
 			})}
 		}),
 		Catalogue: catalogueRow{
-			Fetched: c.Fetched.UTC().Round(0), Scheme: uint8(c.Scheme), ID: c.ID,
+			Fetched: c.Fetched.UTC().Round(0), Scheme: uint8(c.Scheme), ID: c.ID, Partial: c.Partial,
 			Episodes: mapped(c.Episodes, func(e *mediasource.CatalogueEpisode) airedEpisodeRow {
 				return airedEpisodeRow{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
@@ -144,7 +144,7 @@ func (r *readingRow) reading() mediasource.SeriesEvidence {
 			})}
 		}),
 		Catalogue: mediasource.Catalogue{
-			Fetched: c.Fetched, Scheme: media.Scheme(c.Scheme), ID: c.ID,
+			Fetched: c.Fetched, Scheme: media.Scheme(c.Scheme), ID: c.ID, Partial: c.Partial,
 			Episodes: mapped(c.Episodes, func(e *airedEpisodeRow) mediasource.CatalogueEpisode {
 				return mediasource.CatalogueEpisode{AirDate: e.AirDate, ID: e.ID, Season: e.Season, Episode: e.Episode, Absolute: e.Absolute}
 			}),
