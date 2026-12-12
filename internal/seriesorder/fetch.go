@@ -11,8 +11,8 @@ import (
 )
 
 // fetch reads one new reading of q's series through the reader. Its other
-// title languages are the caller's to complete. after is the newest kept reading's Fetched, which
-// the new one must follow.
+// title languages are the caller's to complete. after is the newest kept
+// reading's Fetched, which the new one must follow.
 func (s *Service) fetch(ctx context.Context, q *mediasource.JoinQuery, after time.Time) (mediasource.SeriesEvidence, error) {
 	var order string
 	if !q.Order.KeyOrder {
