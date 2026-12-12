@@ -20,14 +20,22 @@ func FuzzNormalizeTitle_idempotent(f *testing.F) {
 	})
 }
 
-func FuzzTitlesMatch_symmetric(f *testing.F) {
-	f.Add("Breaking Bad", "breaking bad")
-	f.Add("The Office", "the.office")
-	f.Add("", "anything")
-	f.Add("Show", "Show 2")
-	f.Fuzz(func(t *testing.T, a, b string) {
-		if titlesMatch(a, b) != titlesMatch(b, a) {
-			t.Fatalf("titlesMatch(%q, %q) is not symmetric", a, b)
+// FuzzFitTitle_direction checks that a title names itself and that a
+// disambiguator only the site's title carries never names the root.
+func FuzzFitTitle_direction(f *testing.F) {
+	f.Add("Breaking Bad", "(2005)")
+	f.Add("The Office (US)", "(UK)")
+	f.Add("Charmed", "2018")
+	f.Add("…", "(us)")
+	f.Fuzz(func(t *testing.T, title, group string) {
+		if title == "" {
+			return
+		}
+		if got, _ := fitTitles([]string{title}, title, fitTitle); got != fitNamed {
+			t.Fatalf("fitTitles(%q, itself) = %d", title, got)
+		}
+		if got, _ := fitTitles([]string{title}, title+" ("+group+")", fitTitle); got == fitNamed {
+			t.Fatalf("fitTitles(%q, %q) names it", title, title+" ("+group+")")
 		}
 	})
 }
