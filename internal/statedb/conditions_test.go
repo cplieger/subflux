@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/bolttable"
@@ -75,6 +76,19 @@ func TestSourceConditions(t *testing.T) {
 		}
 		if got.Conflicts != 0 || len(got.Preserved) != 0 {
 			t.Errorf("after a scope bump %+v, want none of the hidden rows", got)
+		}
+		ep := episode("1", 1, 1, "/tv/d/s01e01.mkv")
+		passOver(t, s, "src", report{kept, []mediasource.Item{ep}})
+		p := batchPass(t, s, "src", kept)
+		observe(t, s, "src", p, preservedOf(kept), unplaced(ep))
+		finish(t, s, "src", p)
+		got, err = s.SourceConditions(t.Context(), "src")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TVDB, Title: "Series 4"}}
+		if !slices.Equal(got.Preserved, want) {
+			t.Errorf("preserved in the new scope %+v, want %+v", got.Preserved, want)
 		}
 	})
 }
@@ -146,19 +160,25 @@ func TestSourceConditionsDecodesOnlyPreservedRoots(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// Every copy of each read root's row, live or on a freed page, stops
-	// decoding (its claimants row spells the title without the link), so
-	// only a read that skips them answers.
+	// Every copy of each read root's row and of every one-root claimant set,
+	// live or on a freed page, stops decoding (a root row's title is followed
+	// by its link, a claimant's closes its object), so only a read that skips
+	// them answers.
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i <= 40; i++ {
-		title := `"title":"Series ` + strconv.Itoa(i) + `","link"`
+	corrupt := func(title string) {
 		if !bytes.Contains(b, []byte(title)) {
 			t.Fatalf("%s is not in the file", title)
 		}
-		b = bytes.ReplaceAll(b, []byte(title), []byte(`"title":9Series `+strconv.Itoa(i)+`","link"`))
+		b = bytes.ReplaceAll(b, []byte(title), []byte(strings.Replace(title, `:"`, `:9`, 1)))
+	}
+	for i := range 41 {
+		if i > 0 {
+			corrupt(`"title":"Series ` + strconv.Itoa(i) + `","link"`)
+		}
+		corrupt(`"title":"Series ` + strconv.Itoa(i) + `"}`)
 	}
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
@@ -166,7 +186,7 @@ func TestSourceConditionsDecodesOnlyPreservedRoots(t *testing.T) {
 	s = mustOpen(t, path, productionConfig())
 	got, err := s.SourceConditions(t.Context(), "src")
 	if err != nil {
-		t.Fatalf("SourceConditions decoded a read root: %v", err)
+		t.Fatalf("SourceConditions decoded a row outside its indexes: %v", err)
 	}
 	want := []PreservedRoot{{Root: kept.Native, Cause: mediasource.Unauthorized, Scheme: media.TVDB, Title: "Series 0"}}
 	if !slices.Equal(got.Preserved, want) || got.Conflicts != 0 {
@@ -174,14 +194,13 @@ func TestSourceConditionsDecodesOnlyPreservedRoots(t *testing.T) {
 	}
 }
 
-// preservedIndexed lists the roots of src the preserved index holds, of
-// any scope.
-func preservedIndexed(t *testing.T, s *Store, src media.SourceID) []mediasource.NativeRef {
+// indexed lists the rows of src the index ix holds, of any scope.
+func indexed[K, V any](t *testing.T, s *Store, ix *bolttable.Index[K, V], src media.SourceID) []K {
 	t.Helper()
-	var out []mediasource.NativeRef
+	var out []K
 	if err := s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
-		return s.t.preserved.Scan(r, bolttable.Range{Prefix: appendText(nil, string(src))}, func(_ []byte, rr rootRef, _ []byte) (bool, error) {
-			out = append(out, rr.Root)
+		return ix.Scan(r, bolttable.Range{Prefix: appendText(nil, string(src))}, func(_ []byte, k K, _ []byte) (bool, error) {
+			out = append(out, k)
 			return true, nil
 		})
 	}); err != nil {
@@ -196,19 +215,60 @@ func TestPreservedIndexFollowsTheRow(t *testing.T) {
 	a, b := series("1", 100), series("2", 200)
 	ea, eb := episode("1", 1, 1, "/tv/a/s01e01.mkv"), episode("1", 1, 1, "/tv/b/s01e01.mkv")
 	passOver(t, s, "src", report{a, []mediasource.Item{ea}}, report{b, []mediasource.Item{eb}})
-	if got := preservedIndexed(t, s, "src"); len(got) != 0 {
+	if got := indexed(t, s, s.t.preserved, "src"); len(got) != 0 {
 		t.Fatalf("after a read pass the index holds %v, want none", got)
 	}
 	p := batchPass(t, s, "src", a)
 	observe(t, s, "src", p, preservedOf(a), unplaced(ea))
-	if got := preservedIndexed(t, s, "src"); !slices.Equal(got, []mediasource.NativeRef{a.Native}) {
+	if got := indexed(t, s, s.t.preserved, "src"); !slices.Equal(got, []rootRef{{Source: "src", Root: a.Native}}) {
 		t.Errorf("after the write preserving %s the index holds %v, want only it", a.Native.ID, got)
 	}
 	finish(t, s, "src", p)
 	p = batchPass(t, s, "src", a)
 	observe(t, s, "src", p, a, ea)
-	if got := preservedIndexed(t, s, "src"); len(got) != 0 {
+	if got := indexed(t, s, s.t.preserved, "src"); len(got) != 0 {
 		t.Errorf("after the write reading %s again the index holds %v, want none", a.Native.ID, got)
 	}
 	finish(t, s, "src", p)
+}
+
+func TestConflictsIndexFollowsTheSet(t *testing.T) {
+	s, _ := newLibrary(t, "src")
+	reconcile(t, s, "src", prints(1, 1))
+	a, b, lone := series("1", 100), series("2", 100), series("3", 300)
+	passOver(t, s, "src", report{a, nil}, report{lone, nil})
+	if got := indexed(t, s, s.t.conflicts, "src"); len(got) != 0 {
+		t.Fatalf("with one root per id the index holds %v, want none", got)
+	}
+	passOver(t, s, "src", report{a, nil}, report{b, nil}, report{lone, nil})
+	want := []claimKey{{Source: "src", ID: 100, Kind: media.Episode, Scheme: media.TVDB}}
+	if got := indexed(t, s, s.t.conflicts, "src"); !slices.Equal(got, want) {
+		t.Errorf("after the pass that adds %s the index holds %v, want %v", b.Native.ID, got, want)
+	}
+	passOver(t, s, "src", report{a, nil}, report{lone, nil})
+	if got := indexed(t, s, s.t.conflicts, "src"); len(got) != 0 {
+		t.Errorf("after the pass that drops %s the index holds %v, want none", b.Native.ID, got)
+	}
+}
+
+func TestSourceRemovalEmptiesTheConditionIndexes(t *testing.T) {
+	s, _ := newLibrary(t, "src", "other")
+	reconcile(t, s, "src", prints(1, 1))
+	a, b := series("1", 100), series("2", 100)
+	ea := episode("1", 1, 1, "/tv/a/s01e01.mkv")
+	passOver(t, s, "src", report{a, []mediasource.Item{ea}}, report{b, nil})
+	p := batchPass(t, s, "src", a)
+	observe(t, s, "src", p, preservedOf(a), unplaced(ea))
+	finish(t, s, "src", p)
+	if len(indexed(t, s, s.t.preserved, "src")) != 1 || len(indexed(t, s, s.t.conflicts, "src")) != 1 {
+		t.Fatalf("before the removal the indexes hold %v and %v, want one entry each",
+			indexed(t, s, s.t.preserved, "src"), indexed(t, s, s.t.conflicts, "src"))
+	}
+	activate(t, s, Activation{Sources: []media.SourceID{"other"}, Languages: policyOf(t, "en")})
+	if got := indexed(t, s, s.t.preserved, "src"); len(got) != 0 {
+		t.Errorf("after the source's removal the preserved index holds %v, want none", got)
+	}
+	if got := indexed(t, s, s.t.conflicts, "src"); len(got) != 0 {
+		t.Errorf("after the source's removal the conflicts index holds %v, want none", got)
+	}
 }

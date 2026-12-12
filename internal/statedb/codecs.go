@@ -160,7 +160,7 @@ type claimKey struct {
 var claimKeys = keyCodec[claimKey]{
 	version: 1,
 	put: func(dst []byte, k claimKey) []byte {
-		dst = appendUint64(appendText(dst, string(k.Source)), k.Scope)
+		dst = appendScope(dst, k.Source, k.Scope)
 		return appendUint64(append(dst, byte(k.Kind), byte(k.Scheme)), k.ID)
 	},
 	parse: func(r *keyReader) claimKey {

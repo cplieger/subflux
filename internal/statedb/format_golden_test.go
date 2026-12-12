@@ -222,6 +222,7 @@ func formatLines(t *testing.T) []goldenLine {
 			scan func(*bolttable.ReadTx) ([][2][]byte, error)
 		}{
 			{"roots.preserved", entriesOf(c.preserved)},
+			{"claimants.conflicts", entriesOf(c.conflicts)},
 			{"sightings.unidentified", entriesOf(c.unidentified)},
 			{"sightings.no_video", entriesOf(c.noVideo)},
 			{"overlaps.owner_key", entriesOf(c.overlapsBy)},

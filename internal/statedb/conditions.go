@@ -37,15 +37,14 @@ func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (Store
 		if err != nil {
 			return err
 		}
-		if err := s.t.claimants.Scan(r, bolttable.Range{Prefix: scopePrefix(src, scope)}, func(_ claimKey, set *claimantsRow) (bool, error) {
-			if len(set.Roots) >= 2 {
-				out.Conflicts++
-			}
+		prefix := appendScope(nil, src, scope)
+		if err := s.t.conflicts.Scan(r, bolttable.Range{Prefix: prefix}, func([]byte, claimKey, []byte) (bool, error) {
+			out.Conflicts++
 			return true, nil
 		}); err != nil {
 			return err
 		}
-		return s.t.preserved.Scan(r, bolttable.Range{Prefix: scopePrefix(src, scope)}, func(_ []byte, rr rootRef, _ []byte) (bool, error) {
+		return s.t.preserved.Scan(r, bolttable.Range{Prefix: prefix}, func(_ []byte, rr rootRef, _ []byte) (bool, error) {
 			row, _, err := s.t.roots.Get(r, rr)
 			out.Preserved = append(out.Preserved, PreservedRoot{Root: rr.Root, Title: row.Title, Cause: mediasource.Cause(row.Preserved), Scheme: media.Scheme(row.PreservedBy)})
 			return err == nil, err
