@@ -392,13 +392,13 @@ func proxyFacts(err error) (string, bool) {
 }
 
 // proxyConnectFacts is a failed tunnel through a proxy, httpclient's typed
-// error or net/http's raw "proxyconnect" *net.OpError, before contextFacts
-// and the others that would read its cause as the target's: a dial timeout
-// matches context.DeadlineExceeded. A cancel is still contextFacts'. A dial
-// failure keeps its timeout and reset, which httpclient folds into
-// ProxyDialFailed, as it does an http:// or https:// proxy closing or stalling
-// after CONNECT on a transport it builds. An https:// proxy's TLS close_notify
-// before its answer and a malformed answer stay untyped: the later facts read them.
+// error or a raw *net.OpError httpclient.ProxyConnectErrorOf types, before
+// contextFacts and the others that would read its cause as the target's (a
+// dial timeout matches context.DeadlineExceeded); a cancel stays contextFacts'.
+// A dial failure keeps its timeout and reset, which httpclient folds into
+// ProxyDialFailed, as it does a proxy closing or stalling after CONNECT on a
+// transport it builds. An https:// proxy's TLS close_notify before its answer
+// and a malformed answer stay untyped: the later facts read them.
 func proxyConnectFacts(err error) (string, bool) {
 	e, ok := httpclient.ProxyConnectErrorOf(err)
 	if !ok || errors.Is(err, context.Canceled) {

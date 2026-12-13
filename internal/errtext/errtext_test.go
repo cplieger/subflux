@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -226,6 +227,7 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 // httpclient-built transport to a proxy that fails after the connection is
 // up, its login, address and answer text kept out of the line.
 func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
+	var proxyCA []byte // set by the https row's proxy, read by its client
 	cases := map[string]struct {
 		proxy  func(t *testing.T) string
 		client func(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client
@@ -233,14 +235,38 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 		want   string
 	}{
 		"an http proxy closing after CONNECT": {
-			proxy:  func(t *testing.T) string { return "http://MARKER:MARKER@" + connectProxy(t, nil) },
+			proxy:  func(t *testing.T) string { return "http://MARKER:MARKER@" + connectProxy(t, nil, "") },
 			client: newClient,
 			want:   "the proxy closed the connection",
+		},
+		"an http proxy sending a malformed answer": {
+			proxy: func(t *testing.T) string {
+				return "http://MARKER:MARKER@" + connectProxy(t, nil, "HTTP/1.1 200 OK\r\nMARKER-no-colon\r\n\r\n")
+			},
+			client: newClient,
+			answer: "missing colon",
+			want:   "an unexpected error",
+		},
+		"an https proxy closing with close_notify": {
+			proxy: func(t *testing.T) string {
+				proxy := httptest.NewTLSServer(connectHandler(nil, ""))
+				t.Cleanup(proxy.Close)
+				proxyCA = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw})
+				return "https://MARKER:MARKER@" + proxy.Listener.Addr().String()
+			},
+			client: func(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
+				tr, err := httpclient.CATransport(proxyCA, httpclient.WithProxy(fn))
+				if err != nil {
+					t.Fatalf("CATransport: %v", err)
+				}
+				return &http.Client{Transport: tr}
+			},
+			want: "unexpected end of input",
 		},
 		"an http proxy stalling after CONNECT": {
 			proxy: func(t *testing.T) string {
 				stall := make(chan struct{})
-				addr := connectProxy(t, stall)
+				addr := connectProxy(t, stall, "")
 				t.Cleanup(func() { close(stall) })
 				return "http://MARKER:MARKER@" + addr
 			},
@@ -297,11 +323,10 @@ func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Cli
 
 // deadlineCappedClient is a CloneDefaultTransport client whose connections
 // cap every deadline set on them at 200ms, so httpclient's own bound on an
-// unanswered CONNECT, 59 seconds, fires in test time. It clones a swapped
+// unanswered CONNECT fires in test time. It clones a swapped
 // http.DefaultTransport, so its test stays off t.Parallel.
 func deadlineCappedClient(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
 	orig := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = orig })
 	var d net.Dialer
 	http.DefaultTransport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		conn, err := d.DialContext(ctx, network, addr)
@@ -327,10 +352,17 @@ func (c cappedConn) SetDeadline(deadline time.Time) error {
 	return c.Conn.SetDeadline(deadline)
 }
 
-// connectProxy is a proxy that takes a CONNECT and closes the connection
-// without answering, after stall closes when it is not nil.
-func connectProxy(t *testing.T, stall <-chan struct{}) string {
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+// connectProxy is an http proxy serving connectHandler(stall, answer).
+func connectProxy(t *testing.T, stall <-chan struct{}, answer string) string {
+	proxy := httptest.NewServer(connectHandler(stall, answer))
+	t.Cleanup(proxy.Close)
+	return proxy.Listener.Addr().String()
+}
+
+// connectHandler takes a CONNECT, writes answer when it is not empty and
+// closes the connection, after stall closes when it is not nil.
+func connectHandler(stall <-chan struct{}, answer string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, err := http.NewResponseController(w).Hijack()
 		if err != nil {
 			return
@@ -338,10 +370,11 @@ func connectProxy(t *testing.T, stall <-chan struct{}) string {
 		if stall != nil {
 			<-stall
 		}
+		if answer != "" {
+			_, _ = io.WriteString(conn, answer)
+		}
 		_ = conn.Close()
-	}))
-	t.Cleanup(proxy.Close)
-	return proxy.Listener.Addr().String()
+	})
 }
 
 // socksProxy is a SOCKS5 proxy that asks for a login, answers it with the
