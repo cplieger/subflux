@@ -71,6 +71,16 @@ func TestEnablePasswordLoginModes(t *testing.T) {
 			t.Error("the saved file is not Active")
 		}
 	})
+	t.Run("a stored refused proxy entry does not block it", func(t *testing.T) {
+		p, path := loginService(t, new("auth:\n  password_login: false\nserver:\n  trusted_proxies: [192.0.2.0/24]\n"+validLanguages), nil)
+		out, err := p.EnablePasswordLogin(t.Context())
+		if err != nil || len(out.Fields) != 0 || out.AlreadyOn {
+			t.Fatalf("EnablePasswordLogin = %+v, %v", out, err)
+		}
+		if got := fileValue(t, path, "auth", "password_login"); got != "true\n" {
+			t.Errorf("password_login = %q, want true", got)
+		}
+	})
 	t.Run("a Failed file the change repairs commits", func(t *testing.T) {
 		p, path := loginService(t, new("auth:\n  password_login: nope\n"+validLanguages), nil)
 		if p.svc.Snapshot().Mode() != settings.Failed {

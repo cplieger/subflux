@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"os"
@@ -159,5 +160,33 @@ func TestProxySaveTakesEffectWithoutRestart(t *testing.T) {
 	}
 	if !forwardedClient(t, b, logs) {
 		t.Error("X-Forwarded-For from the saved proxy was not believed")
+	}
+}
+
+// TestStoredRangeLetsAnUnrelatedSaveThrough: a Save that leaves a stored
+// refused entry as it was commits, and the condition still names it.
+func TestStoredRangeLetsAnUnrelatedSaveThrough(t *testing.T) {
+	b := boot(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n", nil)
+	if !hasCondition(b.status, proxiesRefused, "0") {
+		t.Fatal("a stored range raised no trusted_proxies_refused for position 0")
+	}
+	if errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n  log_level: debug\n"); len(errs) != 0 {
+		t.Fatalf("a Save that keeps the stored range = %v, want it committed", errs)
+	}
+	if srv, _ := b.svc.Snapshot().Server(); srv.LogLevel() != slog.LevelDebug {
+		t.Errorf("log_level %v after the Save, want debug", srv.LogLevel())
+	}
+	if !hasCondition(b.status, proxiesRefused, "0") {
+		t.Error("trusted_proxies_refused cleared while the range is still stored")
+	}
+}
+
+// TestSaveAddingARangeToAStoredOneIsRefused: a Save that changes the list is
+// checked whole, so the stored range and the added one are both refused.
+func TestSaveAddingARangeToAStoredOneIsRefused(t *testing.T) {
+	b := boot(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n", nil)
+	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8, 192.0.2.0/24]\n")
+	if !refusesAt(errs, "0", "1") {
+		t.Errorf("Save that changes the list = %v, want one-address refusals at indexes 0 and 1", errs)
 	}
 }
