@@ -103,8 +103,8 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
 		Facts: []health.FactSpec{
-			{Name: FactFailedCount, Kind: health.FactNumber, Meaning: "Writes to the state store that failed since start."},
-			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Meaning: "The newest write that succeeded; absent when none has since start."},
+			{Name: FactFailedCount, Kind: health.FactNumber, Reading: true, Meaning: "Writes to the state store that failed since start."},
+			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest write that succeeded; absent when none has since start."},
 		},
 		Meaning: "The latest write to the state store failed and none has succeeded since.",
 	},
@@ -135,9 +135,9 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodePendingWrites), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
-			{Name: FactWaitingCount, Kind: health.FactNumber, Meaning: "Subtitle writes that wait for their media folders."},
-			{Name: FactRemovedRootCount, Kind: health.FactNumber, Meaning: "Of those, the writes under a removed media root."},
-			{Name: FactUnreadableCount, Kind: health.FactNumber, Meaning: "Of those, the writes whose video cannot be looked up."},
+			{Name: FactWaitingCount, Kind: health.FactNumber, Reading: true, Meaning: "Subtitle writes that wait for their media folders."},
+			{Name: FactRemovedRootCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes under a removed media root."},
+			{Name: FactUnreadableCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes whose video cannot be looked up."},
 		},
 		Meaning: "Subtitle writes wait for media folders that cannot be written now.",
 	},
@@ -155,7 +155,7 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeProviderData), Subject: string(SubjectProvider), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
-			{Name: FactRefreshedAt, Kind: health.FactInstant, Optional: true, Meaning: "The newest refresh that succeeded; absent when none has since start."},
+			{Name: FactRefreshedAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest refresh that succeeded; absent when none has since start."},
 		},
 		Meaning: "Data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed.",
 	},
@@ -167,7 +167,7 @@ var Codes = slices.Concat(health.Codes{
 				Values:  []string{CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict, CausePreserved},
 				Meaning: "The first of the source's conditions: its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
 			},
-			{Name: FactOtherCount, Kind: health.FactNumber, Meaning: "The source's further conditions beyond cause."},
+			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "The source's further conditions beyond cause."},
 			{
 				Name: FactCatalogue, Kind: health.FactText, Values: []string{CatalogueTVDB, CatalogueTMDB}, Optional: true,
 				Meaning: "The catalogue of the root cause names, when cause is catalogue_refused or root_preserved: the one whose token was refused or that cannot place the order.",
@@ -183,7 +183,7 @@ var Codes = slices.Concat(health.Codes{
 		Name: string(CodeSourceOverlap), Subject: string(SubjectSource), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
 			{Name: FactOwner, Kind: health.FactText, Meaning: "The id of the first other source that already owns the videos or episodes."},
-			{Name: FactOwnerCount, Kind: health.FactNumber, Meaning: "The other sources that already own them."},
+			{Name: FactOwnerCount, Kind: health.FactNumber, Reading: true, Meaning: "The other sources that already own them."},
 		},
 		Meaning: "A media source reports videos or episodes another source already owns, so nothing is attached for them.",
 	},

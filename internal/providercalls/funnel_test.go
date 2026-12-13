@@ -3,9 +3,11 @@ package providercalls
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -836,6 +838,38 @@ func TestNewFunnelRequiresEveryArgument(t *testing.T) {
 	}
 }
 
+// TestResultLabelsDeclared maps every error a call can end in onto the
+// declared result values; recording any other value panics.
+func TestResultLabelsDeclared(t *testing.T) {
+	want := []string{"ok", "auth", "rate_limited", "transient", "permanent", "not_found", "skipped", "backoff", "disabled", "released", "canceled", "error"}
+	if got := newFunnelMetrics().calls.Declaration().Values["result"]; !slices.Equal(got, want) {
+		t.Fatalf("result declares %v, want %v", got, want)
+	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{nil, "ok"},
+		{&provider.Failure{Kind: provider.Auth}, "auth"},
+		{&provider.Failure{Kind: provider.RateLimited}, "rate_limited"},
+		{&provider.Failure{Kind: provider.Transient}, "transient"},
+		{&provider.Failure{Kind: provider.Permanent}, "permanent"},
+		{fmt.Errorf("fetch: %w", &provider.Failure{Kind: provider.NotFound}), "not_found"},
+		{&provider.Failure{}, "error"},
+		{&provider.Skipped{}, "skipped"},
+		{&BackoffError{Provider: prov}, "backoff"},
+		{ErrCredentialDisabled, "disabled"},
+		{ErrReleased, "released"},
+		{context.Canceled, "canceled"},
+		{context.DeadlineExceeded, "canceled"},
+		{errors.New("other"), "error"},
+	} {
+		if got := result(c.err); got != c.want {
+			t.Errorf("result(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
 func TestCollectors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -859,6 +893,9 @@ func TestCollectors(t *testing.T) {
 			`subflux_provider_call_duration_seconds_count{op="fetch",provider="example"} 1`,
 			`subflux_provider_health{health="degraded",provider="example"} 1`,
 			`subflux_provider_health{health="ok",provider="example"} 0`,
+			`subflux_provider_calls_total{op="test",provider="example",result="not_found"} 0`,
+			`subflux_provider_calls_total{op="search",provider="example",result="canceled"} 0`,
+			`subflux_provider_call_duration_seconds_count{op="test",provider="example"} 0`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("exposition lacks %s", want)

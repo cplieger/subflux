@@ -141,6 +141,7 @@ func (f *Funnel) provider(id provider.ProviderID) *providerState {
 	if !ok {
 		p = newProviderState(id)
 		f.providers[id] = p
+		f.metrics.seed(id)
 	}
 	return p
 }

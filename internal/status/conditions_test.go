@@ -36,6 +36,26 @@ func TestCodes(t *testing.T) {
 	}
 }
 
+// TestReadingFacts pins which facts move while their condition stands.
+func TestReadingFacts(t *testing.T) {
+	var got []string
+	for _, c := range Codes {
+		for _, f := range c.Facts {
+			if f.Reading {
+				got = append(got, c.Name+"/"+f.Name)
+			}
+		}
+	}
+	want := []string{
+		"store/failed_count", "store/last_ok_at",
+		"pending_writes/waiting_count", "pending_writes/removed_root_count", "pending_writes/unreadable_count",
+		"provider_data/refreshed_at", "source/other_count", "source_overlap/owner_count",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("reading facts = %v, want %v", got, want)
+	}
+}
+
 // sample is one condition per code, with every fact its code declares.
 func sample(c *health.Code) (id string, facts health.Facts) {
 	if c.Subject != "" {
