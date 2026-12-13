@@ -135,14 +135,19 @@ func Prefix(prefix string, errs []FieldError) []FieldError {
 	return out
 }
 
-// Child is key's path under the mapping at path: a member when key is a
-// member name of errcode's path grammar, else an element, so an API field
-// path stays in that grammar and every producer spells one key alike.
+// Child is key's path under the mapping at path, so every producer spells one
+// key alike: a member when key is a member name of errcode's path grammar,
+// else an element when key fits one, else path itself. At the root an element
+// stays outside errcode's grammar until Prefix puts a member before it.
 func Child(path, key string) string {
-	if strings.ContainsAny(key, ".[") || !(errcode.Field{Path: key, Code: errcode.FieldMalformed}).Valid() {
+	switch {
+	case !strings.ContainsAny(key, ".[") && (errcode.Field{Path: key, Code: errcode.FieldMalformed}).Valid():
+		return joinPath(path, key)
+	case (errcode.Field{Path: "k[" + key + "]", Code: errcode.FieldMalformed}).Valid():
 		return path + "[" + key + "]"
+	default:
+		return path
 	}
-	return joinPath(path, key)
 }
 
 func joinPath(prefix, path string) string {

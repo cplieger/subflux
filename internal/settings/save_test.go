@@ -635,7 +635,7 @@ func TestSaveBodyShapes(t *testing.T) {
 		{"an anchor and alias", node(t, "server: {log_level: &l debug, log_format: *l}\n"+validLanguages), []string{"server.log_level", "server.log_format"}, ""},
 		{"a merge key", node(t, "server: {<<: {log_level: debug}}\n"+validLanguages), []string{"server[<<]"}, ""},
 		{"an unchanged value with text", node(t, "server: {log_level: !unchanged debug}\n"+validLanguages), []string{"server.log_level"}, ""},
-		{"an unchanged key", node(t, "server: {!unchanged '': x}\n"+validLanguages), []string{"server[]"}, ""},
+		{"an unchanged key", node(t, "server: {!unchanged '': x}\n"+validLanguages), []string{"server"}, ""},
 		{"a binary scalar", node(t, "server: {log_level: !!binary ZGVidWc=}\n"+validLanguages), []string{"server.log_level"}, ""},
 		{"a binary scalar set in code", binary, []string{"server.log_level"}, msgTagged},
 		{"invalid UTF-8", &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{

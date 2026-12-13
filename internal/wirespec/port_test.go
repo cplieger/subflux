@@ -164,8 +164,7 @@ func parseNode(t *testing.T, text string) *yaml.Node {
 }
 
 // TestNullOptionalMemberRefused: a null on files.set_timing's optional
-// timing member answers invalid_body at that member before the handler,
-// where it read as absent.
+// timing member answers invalid_body at that member before the handler.
 func TestNullOptionalMemberRefused(t *testing.T) {
 	tbl := wirespec.Table()
 	i := slices.IndexFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return ep.Path == "/instances/{instance}/files/{name}/timing" })
@@ -183,6 +182,31 @@ func TestNullOptionalMemberRefused(t *testing.T) {
 		}), req)
 	if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || ran || !slices.Equal(fieldsOf(e), [][2]string{{"timing", "malformed"}}) {
 		t.Errorf("a null timing answered %d %s with fields %v, ran %v; want 400 invalid_body at timing malformed before the handler", rec.Code, e.Code, fieldsOf(e), ran)
+	}
+}
+
+// TestTimingRefusalAnswersInvalidBody: ToTiming's refusal from a
+// files.set_timing handler answers 400 invalid_body with its field.
+func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
+	tbl := wirespec.Table()
+	for _, c := range []struct {
+		w    wirespec.TimingWire
+		want [2]string
+	}{
+		{wirespec.TimingWire{Kind: wirespec.TimingShift}, [2]string{"ms", "required"}},
+		{wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(5))}, [2]string{"ms", "union"}},
+	} {
+		_, refusal := wirespec.ToTiming(c.w)
+		set := *row(t, tbl, "files.set_timing")
+		req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"proposal":"00000000000000000000000000000000"}`)
+		req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
+		rec, e := serveOne(t, set, httpwire.Bind(set.Name,
+			func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
+				return wirespec.FileDoc{}, refusal
+			}), req)
+		if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
+			t.Errorf("files.set_timing answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
+		}
 	}
 }
 
@@ -217,8 +241,7 @@ func TestUnchangedBindsAsSet(t *testing.T) {
 	}
 }
 
-// ownerCodes is every owner's sentinel and the code it answers, as the
-// owners mapped them before the dev.46 owner shape.
+// ownerCodes is every owner's sentinel and the code it answers.
 var ownerCodes = []struct {
 	owner *httpwire.Owner
 	codes map[error]errcode.Code

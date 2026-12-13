@@ -46,6 +46,18 @@ func statusOwners() []*httpwire.Owner { return []*httpwire.Owner{status.Owner} }
 func writeOwners() []*httpwire.Owner  { return []*httpwire.Owner{mediawrite.Owner, timing.Owner} }
 func searchOwners() []*httpwire.Owner { return []*httpwire.Owner{search.Owner, status.Owner} }
 func scanOwners() []*httpwire.Owner   { return []*httpwire.Owner{scan.Owner, status.Owner} }
+
+// timingOwners is writeOwners plus ToTiming's refusal, an
+// errcode.FieldErrors, answered as invalid_body with its fields. files.render
+// is a Raw row, whose producer's error always answers internal_error, so it
+// lists only writeOwners.
+func timingOwners() []*httpwire.Owner { return append(writeOwners(), timingFieldsOwner) }
+
+var timingFieldsOwner = &httpwire.Owner{
+	Name:  "wirespec",
+	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: "invalid_body"}},
+}
+
 func syncOwners() []*httpwire.Owner {
 	return []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner}
 }
@@ -191,7 +203,7 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.set_timing", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: writeOwners(),
+			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: timingOwners(),
 			Summary: "Save a file's timing", Description: "Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{

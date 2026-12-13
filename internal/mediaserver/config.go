@@ -195,7 +195,11 @@ func parseID(v *yaml.Node) (string, *formschema.FieldError) {
 	case v.Kind != yaml.ScalarNode:
 		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: msgScalar}
 	case !validID(v.Value):
-		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRange, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
+		code := errcode.FieldPattern
+		if v.Value == "" || len(v.Value) > maxServerID {
+			code = errcode.FieldRange
+		}
+		return "", &formschema.FieldError{Path: keyID, Code: code, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
 	}
 	return v.Value, nil
 }

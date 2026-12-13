@@ -221,7 +221,11 @@ func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError
 		case v.Kind != yaml.ScalarNode || formschema.IsNull(v):
 			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldMalformed, Message: msgScalar})
 		case !ValidPath(v.Value):
-			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldRange, Message: "must be an absolute, clean, single-line path of at most 4096 bytes"})
+			code := errcode.FieldMalformed
+			if len(v.Value) > maxPathBytes {
+				code = errcode.FieldRange
+			}
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: code, Message: "must be an absolute, clean, single-line path of at most 4096 bytes"})
 		default:
 			vals[k] = v.Value
 		}
