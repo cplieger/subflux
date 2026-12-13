@@ -7,6 +7,7 @@ require (
 	github.com/cplieger/animap/mapread v0.3.4-dev.1
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.17
 	github.com/cplieger/bolttable v1.3.0-dev.3
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.59
 	github.com/cplieger/go/apptest v1.0.0-dev.12
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.13
 	github.com/cplieger/go/errcode v1.0.0-dev.6
@@ -23,7 +24,7 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.5
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.4
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.9
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.10
 	github.com/cplieger/go/textsafe v1.2.0-dev.2
 	github.com/cplieger/go/yamlenv v1.2.0-dev.2
 	github.com/cplieger/jellyapi v1.0.0-dev.9
@@ -43,6 +44,7 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.0 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
+	github.com/cplieger/go/httpcache v1.2.0-dev.8 // indirect
 	github.com/cplieger/go/sealed v1.1.0-dev.3 // indirect
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.22 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
