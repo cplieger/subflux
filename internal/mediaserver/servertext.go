@@ -3,6 +3,7 @@ package mediaserver
 import (
 	"path/filepath"
 
+	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -27,15 +28,15 @@ func (t ServerText) under(dir string) ServerText { return ServerText(filepath.Jo
 // below answers t's path relative to base, and whether base contains t.
 func (t ServerText) below(base ServerText) (ServerText, bool) {
 	rel, err := filepath.Rel(string(base), string(t))
-	return ServerText(rel), err == nil && contains(string(base), string(t))
+	return ServerText(rel), err == nil && pathinside.Root(string(base)).Contains(string(t))
 }
 
 // holds reports whether t, a clean absolute path, contains p by
 // component.
-func (t ServerText) holds(p ServerText) bool { return contains(string(t), string(p)) }
+func (t ServerText) holds(p ServerText) bool { return pathinside.Root(string(t)).Contains(string(p)) }
 
 // inside reports whether the clean absolute dir contains t by component.
-func (t ServerText) inside(dir string) bool { return contains(dir, string(t)) }
+func (t ServerText) inside(dir string) bool { return pathinside.Root(dir).Contains(string(t)) }
 
 func (t ServerText) valid() bool        { return mediasource.ValidPath(string(t)) }
 func (t ServerText) segments() []string { return segments(string(t)) }

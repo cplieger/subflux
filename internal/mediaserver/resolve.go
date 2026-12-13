@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -196,12 +197,12 @@ func (r *resolution) lookup(local string) lookup {
 func (r *resolution) deepest(local string) (unit string, folder ServerText, amb int) {
 	amb = -1
 	for _, p := range r.pairs {
-		if contains(p.unit, local) && len(p.unit) > len(unit) {
+		if pathinside.Root(p.unit).Contains(local) && len(p.unit) > len(unit) {
 			unit, folder = p.unit, p.folder
 		}
 	}
 	for i, a := range r.ambiguous {
-		if contains(a.unit, local) && len(a.unit) > len(unit) {
+		if pathinside.Root(a.unit).Contains(local) && len(a.unit) > len(unit) {
 			unit, amb = a.unit, i
 		}
 	}
@@ -231,7 +232,7 @@ func (r *resolution) checkMapped(roots []string, mappings []mediasource.PathMapp
 	for _, root := range roots {
 		ranges := []string{root}
 		for _, m := range mappings {
-			if m.To != root && contains(root, m.To) {
+			if m.To != root && pathinside.Root(root).Contains(m.To) {
 				ranges = append(ranges, m.To)
 			}
 		}
@@ -264,7 +265,7 @@ func (r *resolution) served(rg string, ranges []string) (ServerText, bool) {
 	}
 	server := ServerText(mapped)
 	deeper := func(local ServerText) bool {
-		return slices.ContainsFunc(ranges, func(in string) bool { return in != rg && contains(rg, in) && local.inside(in) })
+		return slices.ContainsFunc(ranges, func(in string) bool { return in != rg && pathinside.Root(rg).Contains(in) && local.inside(in) })
 	}
 	for _, f := range r.folders {
 		if f.path.holds(server) {
@@ -654,11 +655,6 @@ func score(a, b []string) int {
 		n++
 	}
 	return n
-}
-
-// contains reports whether the clean absolute dir contains p by component.
-func contains(dir, p string) bool {
-	return dir == "/" || p == dir || strings.HasPrefix(p, dir+"/")
 }
 
 // MappingReport is a passing connection test's account of the path
