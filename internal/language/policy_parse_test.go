@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -147,52 +148,55 @@ func walkScalars(n *yaml.Node, f func(*yaml.Node)) {
 func TestParsePolicyRows(t *testing.T) {
 	const pre = "languages:\n  default:\n    - tag: en\n"
 	target := func(tag string) string { return "languages:\n  default:\n    - tag: " + tag + "\n" }
-	for _, r := range []struct{ name, doc, path, msg string }{
-		{"absent section", "other: 1\n", "languages", "configure at least one subtitle target"},
-		{"null section", "languages:\n", "languages", "configure at least one subtitle target"},
-		{"not a mapping", "languages: [en]\n", "languages", "must be a mapping"},
-		{"unknown key", pre + "  extra: 1\n", "languages", "unknown key extra"},
-		{"no target anywhere", "languages:\n  default: []\n  rules:\n    - audio: ja\n      targets: []\n", "languages", "configure at least one subtitle target"},
-		{"switch not a bool", pre + "  close_varieties: yes\n", "languages.close_varieties", "must be true or false"},
-		{"switch a list", pre + "  close_varieties: [true]\n", "languages.close_varieties", "must be true or false"},
-		{"default not a list", "languages:\n  default: en\n", "languages.default", "must be a list"},
-		{"target not a mapping", "languages:\n  default: [en]\n", "languages.default[0]", "must be a mapping"},
-		{"target unknown key", "languages:\n  default:\n    - tag: en\n      lang: en\n", "languages.default[0]", "unknown key lang"},
-		{"too many targets", "languages:\n  default: [" + strings.Repeat("{tag: en},", 17) + "]\n", "languages.default", "at most 16 targets"},
-		{"tag listed twice", "languages:\n  default:\n    - tag: en\n    - tag: en\n", "languages.default[1].tag", "en is listed twice"},
-		{"tag absent", "languages:\n  default:\n    - variants: [hi]\n", "languages.default[0].tag", "tag is required"},
-		{"tag empty", target(`""`), "languages.default[0].tag", "tag is required"},
-		{"tag a list", target("[en]"), "languages.default[0].tag", "must be a single value"},
-		{"bare zh", target("zh"), "languages.default[0].tag", "choose zh-Hans or zh-Hant"},
-		{"chi folds to bare zh", target("chi"), "languages.default[0].tag", "choose zh-Hans or zh-Hant"},
-		{"lat", target("lat"), "languages.default[0].tag", "use la"},
-		{"spa-la", target("spa-la"), "languages.default[0].tag", "use es-419"},
-		{"ku-IQ", target("ku-IQ"), "languages.default[0].tag", "use ku-Arab-IQ"},
-		{"zh-TW", target("zh-TW"), "languages.default[0].tag", "use zh-Hant"},
-		{"pb", target("pb"), "languages.default[0].tag", "use pt-BR"},
-		{"zht", target("zht"), "languages.default[0].tag", "use zh-Hant"},
-		{"cht", target("cht"), "languages.default[0].tag", "cht means Traditional Chinese in subtitle file names; choose zh-Hant"},
-		{"spl", target("spl"), "languages.default[0].tag", "spl means Latin American Spanish in subtitle file names; choose es-419"},
-		{"es-LA", target("es-LA"), "languages.default[0].tag", "es-LA means Latin American Spanish in subtitle file names; choose es-419"},
-		{"not a tag", target("klingon"), "languages.default[0].tag", "not a language tag"},
-		{"variants empty", "languages:\n  default:\n    - tag: en\n      variants: []\n", "languages.default[0].variants", "list at least one of standard, hi, forced"},
-		{"variants not a list", "languages:\n  default:\n    - tag: en\n      variants: hi\n", "languages.default[0].variants", "must be a list"},
-		{"unknown variant", "languages:\n  default:\n    - tag: en\n      variants: [sdh]\n", "languages.default[0].variants[0]", msgUnknownVariant},
-		{"variant listed twice", "languages:\n  default:\n    - tag: en\n      variants: [hi, hi]\n", "languages.default[0].variants[1]", "hi is listed twice"},
-		{"rules not a list", pre + "  rules: {audio: ja}\n", "languages.rules", "must be a list"},
-		{"too many rules", pre + "  rules: [" + rulesN(65) + "]\n", "languages.rules", "at most 64 rules"},
-		{"rule unknown key", pre + "  rules:\n    - audio: ja\n      targets: []\n      when: always\n", "languages.rules[0]", "unknown key when"},
-		{"targets absent", pre + "  rules:\n    - audio: ja\n", "languages.rules[0].targets", "targets is required"},
-		{"audio absent", pre + "  rules:\n    - targets: []\n", "languages.rules[0].audio", "audio is required"},
-		{"audio not canonical", pre + "  rules:\n    - audio: jpn\n      targets: []\n", "languages.rules[0].audio", "use ja"},
-		{"audio not a tag", pre + "  rules:\n    - audio: qq\n      targets: []\n", "languages.rules[0].audio", "not a language tag"},
-		{"audio twice", pre + "  rules:\n    - audio: ja\n      targets: []\n    - audio: ja\n      targets: []\n", "languages.rules[1].audio", "rule 0 already matches ja"},
-		{"rule target error", pre + "  rules:\n    - audio: ja\n      targets:\n        - tag: zh\n", "languages.rules[0].targets[0].tag", "choose zh-Hans or zh-Hant"},
-		{"33 distinct", "languages:\n  default: [" + targetsN(16, 0) + "]\n  rules:\n    - audio: ja\n      targets: [" + targetsN(16, 16) + "]\n    - audio: de\n      targets: [" + targetsN(1, 32) + "]\n", "languages", "at most 32 distinct subtitle languages"},
+	for _, r := range []struct {
+		name, doc, path, msg string
+		code                 errcode.Code
+	}{
+		{"absent section", "other: 1\n", "languages", "configure at least one subtitle target", errcode.FieldRequired},
+		{"null section", "languages:\n", "languages", "configure at least one subtitle target", errcode.FieldRequired},
+		{"not a mapping", "languages: [en]\n", "languages", "must be a mapping", errcode.FieldMalformed},
+		{"unknown key", pre + "  extra: 1\n", "languages.extra", "unknown key", errcode.FieldUnknown},
+		{"no target anywhere", "languages:\n  default: []\n  rules:\n    - audio: ja\n      targets: []\n", "languages", "configure at least one subtitle target", errcode.FieldRequired},
+		{"switch not a bool", pre + "  close_varieties: yes\n", "languages.close_varieties", "must be true or false", errcode.FieldMalformed},
+		{"switch a list", pre + "  close_varieties: [true]\n", "languages.close_varieties", "must be true or false", errcode.FieldMalformed},
+		{"default not a list", "languages:\n  default: en\n", "languages.default", "must be a list", errcode.FieldMalformed},
+		{"target not a mapping", "languages:\n  default: [en]\n", "languages.default[0]", "must be a mapping", errcode.FieldMalformed},
+		{"target unknown key", "languages:\n  default:\n    - tag: en\n      lang: en\n", "languages.default[0].lang", "unknown key", errcode.FieldUnknown},
+		{"too many targets", "languages:\n  default: [" + strings.Repeat("{tag: en},", 17) + "]\n", "languages.default", "at most 16 targets", errcode.FieldRange},
+		{"tag listed twice", "languages:\n  default:\n    - tag: en\n    - tag: en\n", "languages.default[1].tag", "en is listed twice", errcode.FieldDuplicate},
+		{"tag absent", "languages:\n  default:\n    - variants: [hi]\n", "languages.default[0].tag", "tag is required", errcode.FieldRequired},
+		{"tag empty", target(`""`), "languages.default[0].tag", "tag is required", errcode.FieldRequired},
+		{"tag a list", target("[en]"), "languages.default[0].tag", "must be a single value", errcode.FieldMalformed},
+		{"bare zh", target("zh"), "languages.default[0].tag", "choose zh-Hans or zh-Hant", errcode.FieldMalformed},
+		{"chi folds to bare zh", target("chi"), "languages.default[0].tag", "choose zh-Hans or zh-Hant", errcode.FieldMalformed},
+		{"lat", target("lat"), "languages.default[0].tag", "use la", errcode.FieldMalformed},
+		{"spa-la", target("spa-la"), "languages.default[0].tag", "use es-419", errcode.FieldMalformed},
+		{"ku-IQ", target("ku-IQ"), "languages.default[0].tag", "use ku-Arab-IQ", errcode.FieldMalformed},
+		{"zh-TW", target("zh-TW"), "languages.default[0].tag", "use zh-Hant", errcode.FieldMalformed},
+		{"pb", target("pb"), "languages.default[0].tag", "use pt-BR", errcode.FieldMalformed},
+		{"zht", target("zht"), "languages.default[0].tag", "use zh-Hant", errcode.FieldMalformed},
+		{"cht", target("cht"), "languages.default[0].tag", "cht means Traditional Chinese in subtitle file names; choose zh-Hant", errcode.FieldMalformed},
+		{"spl", target("spl"), "languages.default[0].tag", "spl means Latin American Spanish in subtitle file names; choose es-419", errcode.FieldMalformed},
+		{"es-LA", target("es-LA"), "languages.default[0].tag", "es-LA means Latin American Spanish in subtitle file names; choose es-419", errcode.FieldMalformed},
+		{"not a tag", target("klingon"), "languages.default[0].tag", "not a language tag", errcode.FieldMalformed},
+		{"variants empty", "languages:\n  default:\n    - tag: en\n      variants: []\n", "languages.default[0].variants", "list at least one of standard, hi, forced", errcode.FieldRange},
+		{"variants not a list", "languages:\n  default:\n    - tag: en\n      variants: hi\n", "languages.default[0].variants", "must be a list", errcode.FieldMalformed},
+		{"unknown variant", "languages:\n  default:\n    - tag: en\n      variants: [sdh]\n", "languages.default[0].variants[0]", msgUnknownVariant, errcode.FieldEnum},
+		{"variant listed twice", "languages:\n  default:\n    - tag: en\n      variants: [hi, hi]\n", "languages.default[0].variants[1]", "hi is listed twice", errcode.FieldDuplicate},
+		{"rules not a list", pre + "  rules: {audio: ja}\n", "languages.rules", "must be a list", errcode.FieldMalformed},
+		{"too many rules", pre + "  rules: [" + rulesN(65) + "]\n", "languages.rules", "at most 64 rules", errcode.FieldRange},
+		{"rule unknown key", pre + "  rules:\n    - audio: ja\n      targets: []\n      when: always\n", "languages.rules[0].when", "unknown key", errcode.FieldUnknown},
+		{"targets absent", pre + "  rules:\n    - audio: ja\n", "languages.rules[0].targets", "targets is required", errcode.FieldRequired},
+		{"audio absent", pre + "  rules:\n    - targets: []\n", "languages.rules[0].audio", "audio is required", errcode.FieldRequired},
+		{"audio not canonical", pre + "  rules:\n    - audio: jpn\n      targets: []\n", "languages.rules[0].audio", "use ja", errcode.FieldMalformed},
+		{"audio not a tag", pre + "  rules:\n    - audio: qq\n      targets: []\n", "languages.rules[0].audio", "not a language tag", errcode.FieldMalformed},
+		{"audio twice", pre + "  rules:\n    - audio: ja\n      targets: []\n    - audio: ja\n      targets: []\n", "languages.rules[1].audio", "rule 0 already matches ja", errcode.FieldDuplicate},
+		{"rule target error", pre + "  rules:\n    - audio: ja\n      targets:\n        - tag: zh\n", "languages.rules[0].targets[0].tag", "choose zh-Hans or zh-Hant", errcode.FieldMalformed},
+		{"33 distinct", "languages:\n  default: [" + targetsN(16, 0) + "]\n  rules:\n    - audio: ja\n      targets: [" + targetsN(16, 16) + "]\n    - audio: de\n      targets: [" + targetsN(1, 32) + "]\n", "languages", "at most 32 distinct subtitle languages", errcode.FieldRange},
 	} {
 		t.Run(r.name, func(t *testing.T) {
 			p, errs := ParsePolicy(section(t, r.doc))
-			want := formschema.FieldError{Path: r.path, Message: r.msg}
+			want := formschema.FieldError{Path: r.path, Code: r.code, Message: r.msg}
 			if !slices.Contains(errs, want) {
 				t.Errorf("errors %v; want %+v", errs, want)
 			}
@@ -203,7 +207,7 @@ func TestParsePolicyRows(t *testing.T) {
 	}
 	t.Run("nil node", func(t *testing.T) {
 		_, errs := ParsePolicy(nil)
-		if want := []formschema.FieldError{{Path: "languages", Message: "configure at least one subtitle target"}}; !slices.Equal(errs, want) {
+		if want := []formschema.FieldError{{Path: "languages", Code: errcode.FieldRequired, Message: "configure at least one subtitle target"}}; !slices.Equal(errs, want) {
 			t.Errorf("errors %v; want %v", errs, want)
 		}
 	})
@@ -221,26 +225,26 @@ func TestParsePolicySectionChecksBesideFieldErrors(t *testing.T) {
 		want      []formschema.FieldError
 	}{
 		{"no target beside a bad switch", "languages:\n  close_varieties: maybe\n", []formschema.FieldError{
-			{Path: "languages.close_varieties", Message: "must be true or false"},
-			{Path: "languages", Message: "configure at least one subtitle target"},
+			{Path: "languages.close_varieties", Code: errcode.FieldMalformed, Message: "must be true or false"},
+			{Path: "languages", Code: errcode.FieldRequired, Message: "configure at least one subtitle target"},
 		}},
 		{"a duplicate after a row with bad variants", "languages:\n  default:\n    - tag: en\n      variants: [loud]\n    - tag: en\n", []formschema.FieldError{
-			{Path: "languages.default[0].variants[0]", Message: msgUnknownVariant},
-			{Path: "languages.default[1].tag", Message: "en is listed twice"},
+			{Path: "languages.default[0].variants[0]", Code: errcode.FieldEnum, Message: msgUnknownVariant},
+			{Path: "languages.default[1].tag", Code: errcode.FieldDuplicate, Message: "en is listed twice"},
 		}},
 		{"33 distinct beside bad variants", "languages:\n  default: [" + targetsN(16, 0) + "]\n  rules:\n    - audio: ja\n      targets: [" + targetsN(16, 16) + "]\n    - audio: de\n      targets:\n        - tag: " + targetTags[32] + "\n          variants: [loud]\n", []formschema.FieldError{
-			{Path: "languages.rules[1].targets[0].variants[0]", Message: msgUnknownVariant},
-			{Path: "languages", Message: "at most 32 distinct subtitle languages"},
+			{Path: "languages.rules[1].targets[0].variants[0]", Code: errcode.FieldEnum, Message: msgUnknownVariant},
+			{Path: "languages", Code: errcode.FieldRange, Message: "at most 32 distinct subtitle languages"},
 		}},
 		{"a refused target still counts as written", "languages:\n  default:\n    - tag: klingon\n", []formschema.FieldError{
-			{Path: "languages.default[0].tag", Message: "not a language tag"},
+			{Path: "languages.default[0].tag", Code: errcode.FieldMalformed, Message: "not a language tag"},
 		}},
 		{"an over-long list still walks its rows", "languages:\n  default: [" + targetsN(16, 0) + ", {tag: " + targetTags[16] + ", variants: [loud]}]\n", []formschema.FieldError{
-			{Path: "languages.default", Message: "at most 16 targets"},
-			{Path: "languages.default[16].variants[0]", Message: msgUnknownVariant},
+			{Path: "languages.default", Code: errcode.FieldRange, Message: "at most 16 targets"},
+			{Path: "languages.default[16].variants[0]", Code: errcode.FieldEnum, Message: msgUnknownVariant},
 		}},
 		{"an over-long rules list still walks its targets", "languages:\n  rules: [" + rulesUnique(65, "[{tag: fr}]") + "]\n", []formschema.FieldError{
-			{Path: "languages.rules", Message: "at most 64 rules"},
+			{Path: "languages.rules", Code: errcode.FieldRange, Message: "at most 64 rules"},
 		}},
 	} {
 		t.Run(r.name, func(t *testing.T) {
@@ -255,8 +259,8 @@ func TestParsePolicySectionChecksBesideFieldErrors(t *testing.T) {
 // even one ending a list early, leaves their verdict unchanged.
 func TestParsePolicySectionChecksIndependentOfOtherErrors(t *testing.T) {
 	type verdict struct{ noTarget, tooManyTags bool }
-	noTarget := formschema.FieldError{Path: "languages", Message: "configure at least one subtitle target"}
-	tooMany := formschema.FieldError{Path: "languages", Message: "at most 32 distinct subtitle languages"}
+	noTarget := formschema.FieldError{Path: "languages", Code: errcode.FieldRequired, Message: "configure at least one subtitle target"}
+	tooMany := formschema.FieldError{Path: "languages", Code: errcode.FieldRange, Message: "at most 32 distinct subtitle languages"}
 	judge := func(t *testing.T, d sectionDoc) (verdict, int) {
 		t.Helper()
 		_, errs := ParsePolicy(section(t, d.text()))

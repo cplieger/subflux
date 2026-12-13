@@ -4,6 +4,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -23,17 +24,17 @@ const (
 // scalar, a tag (bodyTagged), invalid UTF-8.
 func bodyShape(n *yaml.Node, path string) []formschema.FieldError {
 	if n.Kind == yaml.AliasNode || n.Anchor != "" {
-		return []formschema.FieldError{{Path: path, Message: msgShared}}
+		return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgShared}}
 	}
 	switch {
 	case n.Tag == formschema.UnchangedTag && n.Kind == yaml.ScalarNode:
 		if n.Value != "" {
-			return []formschema.FieldError{{Path: path, Message: msgUnchanged}}
+			return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgUnchanged}}
 		}
 	case bodyTagged(n):
-		return []formschema.FieldError{{Path: path, Message: msgTagged}}
+		return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgTagged}}
 	case n.Kind == yaml.ScalarNode && !utf8.ValidString(n.Value):
-		return []formschema.FieldError{{Path: path, Message: msgUTF8}}
+		return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgUTF8}}
 	}
 	return nil
 }
@@ -74,7 +75,7 @@ func settleTags(merged *yaml.Node, path string) []formschema.FieldError {
 	}
 	errs := make([]formschema.FieldError, 0, len(bad))
 	for _, b := range bad {
-		errs = append(errs, formschema.FieldError{Path: b.path, Message: msgTagged})
+		errs = append(errs, formschema.FieldError{Path: b.path, Code: errcode.FieldMalformed, Message: msgTagged})
 	}
 	return errs
 }
@@ -117,7 +118,7 @@ func retagged(m, back *yaml.Node, path string, flow []*yaml.Node) []mismatch {
 	switch m.Kind {
 	case yaml.MappingNode:
 		for i := 0; i+1 < len(m.Content) && i+1 < len(back.Content); i += 2 {
-			at := child(path, m.Content[i].Value)
+			at := formschema.Child(path, m.Content[i].Value)
 			bad = append(bad, retagged(m.Content[i], back.Content[i], at, flow)...)
 			bad = append(bad, retagged(m.Content[i+1], back.Content[i+1], at, flow)...)
 		}
@@ -138,7 +139,7 @@ func retagged(m, back *yaml.Node, path string, flow []*yaml.Node) []mismatch {
 // the result refuses a body that is not a mapping.
 func mergeDocument(stored, body *yaml.Node) (*yaml.Node, []formschema.FieldError) {
 	if body == nil {
-		return nil, []formschema.FieldError{{Message: msgNoBody}}
+		return nil, []formschema.FieldError{{Code: errcode.FieldRequired, Message: msgNoBody}}
 	}
 	if errs := walkShapes(body, "", bodyShape); len(errs) > 0 {
 		return nil, errs
@@ -169,7 +170,7 @@ func mergeNode(b, st *yaml.Node, path string) (*yaml.Node, []formschema.FieldErr
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: b.Tag, Style: b.Style, Value: b.Value}, nil
 	}
 	if st == nil || st.Kind != yaml.ScalarNode || st.Anchor != "" || st.Style&yaml.TaggedStyle != 0 {
-		return nil, []formschema.FieldError{{Path: path, Message: msgEnterValue}}
+		return nil, []formschema.FieldError{{Path: path, Code: errcode.FieldRequired, Message: msgEnterValue}}
 	}
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: st.Tag, Style: st.Style, Value: st.Value}, nil
 }
@@ -179,7 +180,7 @@ func mergeMapping(b, st *yaml.Node, path string) (*yaml.Node, []formschema.Field
 	var errs []formschema.FieldError
 	for i := 0; i+1 < len(b.Content); i += 2 {
 		k := b.Content[i]
-		v, verrs := mergeNode(b.Content[i+1], mappingValue(st, k.Value), child(path, k.Value))
+		v, verrs := mergeNode(b.Content[i+1], mappingValue(st, k.Value), formschema.Child(path, k.Value))
 		errs = append(errs, verrs...)
 		n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: k.Tag, Style: k.Style, Value: k.Value}, inFlow(n, v))
 	}
@@ -194,7 +195,7 @@ func mergeSequence(b, st *yaml.Node, path string) (*yaml.Node, []formschema.Fiel
 		if holdsUnchanged(e) {
 			var ok bool
 			if se, ok = elementByID(e, b, st); !ok {
-				errs = append(errs, formschema.FieldError{Path: index(path, i), Message: msgEnterEntry})
+				errs = append(errs, formschema.FieldError{Path: index(path, i), Code: errcode.FieldRequired, Message: msgEnterEntry})
 				continue
 			}
 		}

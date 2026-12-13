@@ -3,6 +3,7 @@ package settings
 import (
 	"strconv"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -84,7 +85,7 @@ func walkShapes(n *yaml.Node, path string, rule nodeRule) []formschema.FieldErro
 				errs = append(errs, keyShape(k, path, nil, rule)...)
 				continue
 			}
-			p := child(path, k.Value)
+			p := formschema.Child(path, k.Value)
 			errs = append(errs, keyShape(k, p, seen, rule)...)
 			errs = append(errs, walkShapes(n.Content[i+1], p, rule)...)
 		}
@@ -100,10 +101,10 @@ func walkShapes(n *yaml.Node, path string, rule nodeRule) []formschema.FieldErro
 func fileShape(n *yaml.Node, path string) []formschema.FieldError {
 	var errs []formschema.FieldError
 	if n.Kind == yaml.AliasNode || n.Anchor != "" {
-		errs = append(errs, formschema.FieldError{Path: path, Message: msgShared})
+		errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldMalformed, Message: msgShared})
 	}
 	if n.Style&yaml.TaggedStyle != 0 || n.Tag == "!" {
-		errs = append(errs, formschema.FieldError{Path: path, Message: msgTagged})
+		errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldMalformed, Message: msgTagged})
 	}
 	return errs
 }
@@ -114,28 +115,21 @@ func fileShape(n *yaml.Node, path string) []formschema.FieldError {
 func keyShape(k *yaml.Node, path string, seen map[string]bool, rule nodeRule) []formschema.FieldError {
 	switch {
 	case k.Kind == yaml.ScalarNode && k.ShortTag() == tagMerge:
-		return []formschema.FieldError{{Path: child(path, k.Value), Message: msgShared}}
+		return []formschema.FieldError{{Path: formschema.Child(path, k.Value), Code: errcode.FieldMalformed, Message: msgShared}}
 	case k.Kind == yaml.AliasNode:
-		return []formschema.FieldError{{Path: path, Message: msgShared}}
+		return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgShared}}
 	case k.Kind != yaml.ScalarNode:
-		return []formschema.FieldError{{Path: path, Message: msgKeyText}}
+		return []formschema.FieldError{{Path: path, Code: errcode.FieldMalformed, Message: msgKeyText}}
 	}
 	errs := rule(k, path)
 	if seen[k.Value] {
-		errs = append(errs, formschema.FieldError{Path: path, Message: msgTwice})
+		errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldDuplicate, Message: msgTwice})
 	}
 	seen[k.Value] = true
 	return errs
 }
 
 func index(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]" }
-
-func child(path, key string) string {
-	if path == "" {
-		return key
-	}
-	return path + "." + key
-}
 
 // deepCopy copies n's tree, each node once, so an alias in the copy points at
 // the copy of its anchor and an alias bomb copies in linear time.

@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -255,7 +256,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 	defaults := accounts.MethodRecord(accounts.Config{})
 	t.Run("a restart over a refused document", func(t *testing.T) {
 		s := bootSite(t, validLanguages+"auth:\n  password_login: false\n", seedStore(&defaults, admin(t, "ada", true, "")))
-		s.failedWith(t, formschema.FieldError{Path: "auth.password_login", Message: stranded})
+		s.failedWith(t, formschema.FieldError{Path: "auth.password_login", Code: errcode.FieldEnum, Message: stranded})
 		if rec, _ := s.record(t); rec != defaults {
 			t.Errorf("record = %+v, want the stored one kept", rec)
 		}
@@ -279,7 +280,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 	t.Run("a Failed boot refusing its parsed auth section", func(t *testing.T) {
 		s := bootSite(t, "auth:\n  password_login: false\nlanguages: 7\n", seedStore(&defaults, admin(t, "bea", true, "")))
 		got, _ := s.svc.Snapshot().Failure()
-		if len(got) != 2 || got[1] != (formschema.FieldError{Path: "auth.password_login", Message: stranded}) || !strings.HasPrefix(got[0].Path, "languages") {
+		if len(got) != 2 || got[1] != (formschema.FieldError{Path: "auth.password_login", Code: errcode.FieldEnum, Message: stranded}) || !strings.HasPrefix(got[0].Path, "languages") {
 			t.Errorf("field errors = %v, want the languages one, then auth.password_login's count", got)
 		}
 		if _, ok := s.svc.Snapshot().Auth(); ok {
@@ -330,7 +331,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		// No mode stored: the first resolution stores SSOForLinked, under
 		// which eve's password is dormant and her link to A is her way in.
 		s := bootSite(t, textB, seed(false))
-		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_issuer", Message: stranded})
+		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_issuer", Code: errcode.FieldEnum, Message: stranded})
 		if rec, _ := s.record(t); rec != withA {
 			t.Errorf("record = %+v, want the stored one kept", rec)
 		}
@@ -350,7 +351,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		// which eve's password is dormant and her link to A cannot sign in
 		// at B.
 		s := bootSite(t, textB, linkedSeed(t, &off, false))
-		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Message: stranded})
+		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Code: errcode.FieldEnum, Message: stranded})
 		if rec, _ := s.record(t); rec != off {
 			t.Errorf("record = %+v, want the stored one kept", rec)
 		}
@@ -369,7 +370,7 @@ func TestMethodGuardRefusesStranding(t *testing.T) {
 		owner := admin(t, "dan", true, "")
 		owner.Owner = true
 		s := bootSite(t, "", seedStore(&offWithOIDC, owner, admin(t, "eve", false, issuerA)))
-		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Message: stranded})
+		s.failedWith(t, formschema.FieldError{Path: "auth.oidc_enabled", Code: errcode.FieldEnum, Message: stranded})
 		server, ok := s.svc.Snapshot().Server()
 		if !ok || len(server.AllowedHosts()) != 0 || len(server.TrustedProxies()) != 0 {
 			t.Errorf("Server() = %+v, %v; want the defaults", server, ok)
@@ -459,7 +460,7 @@ func TestBypassFollowsTheAuthSectionBootAccepted(t *testing.T) {
 	}
 	t.Run("a section the method guard refuses bypasses nothing", func(t *testing.T) {
 		s := bootSite(t, validLanguages+"auth:\n  password_login: false\n  disable_auth: true\n", seedStore(&defaults, admin(t, "ada", true, "")))
-		s.failedWith(t, formschema.FieldError{Path: "auth.password_login", Message: stranded})
+		s.failedWith(t, formschema.FieldError{Path: "auth.password_login", Code: errcode.FieldEnum, Message: stranded})
 		if p, err := anonymous(t, s); !errors.Is(err, access.ErrUnauthenticated) {
 			t.Errorf("an anonymous public request = %v (%v), want ErrUnauthenticated", p.Method, err)
 		}
@@ -519,7 +520,7 @@ func TestSaveCheckJoinsSourcesAndMethods(t *testing.T) {
 		Auth:    authOf(t, validLanguages+"auth:\n  password_login: false\n"),
 		Sources: []mediasource.Config{{ID: "tv", Type: "nope"}},
 	}
-	method := formschema.FieldError{Path: "auth.password_login", Message: stranded}
+	method := formschema.FieldError{Path: "auth.password_login", Code: errcode.FieldEnum, Message: stranded}
 	var asked int
 	check := saveCheck(sourceDeps(slog.New(slog.DiscardHandler), "", nil), func(_ context.Context, c accounts.Config) []formschema.FieldError {
 		asked++

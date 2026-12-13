@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -32,7 +33,7 @@ func (s Schema) Decode(n *yaml.Node) (Values, []FieldError) {
 			continue
 		}
 		if sharesNodes(v) {
-			errs = append(errs, FieldError{f.Key, "YAML anchors and aliases are not supported; repeat the value or use ${SUBFLUX_...}"})
+			errs = append(errs, FieldError{f.Key, errcode.FieldMalformed, "YAML anchors and aliases are not supported; repeat the value or use ${SUBFLUX_...}"})
 			continue
 		}
 		val, ferrs := decodeField(f, v)
@@ -55,18 +56,18 @@ func (s Schema) collect(n *yaml.Node) (map[string]*yaml.Node, []FieldError) {
 		return present, nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return present, []FieldError{{"", "must be a mapping"}}
+		return present, []FieldError{{"", errcode.FieldMalformed, "must be a mapping"}}
 	}
 	var errs []FieldError
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k := n.Content[i]
 		switch {
 		case k.Kind != yaml.ScalarNode:
-			errs = append(errs, FieldError{"", "keys must be plain names"})
+			errs = append(errs, FieldError{"", errcode.FieldMalformed, "keys must be plain names"})
 		case !slices.ContainsFunc(s.Fields, func(f Field) bool { return f.Key == k.Value }):
-			errs = append(errs, FieldError{k.Value, "unknown key"})
+			errs = append(errs, FieldError{Child("", k.Value), errcode.FieldUnknown, "unknown key"})
 		case present[k.Value] != nil:
-			errs = append(errs, FieldError{k.Value, "key is set twice"})
+			errs = append(errs, FieldError{Child("", k.Value), errcode.FieldDuplicate, "key is set twice"})
 		default:
 			present[k.Value] = n.Content[i+1]
 		}
@@ -78,16 +79,16 @@ func (s Schema) collect(n *yaml.Node) (map[string]*yaml.Node, []FieldError) {
 func (Schema) absent(f *Field, vals Values) []FieldError {
 	if f.Default == "" {
 		if f.Required {
-			return []FieldError{{f.Key, msgRequired}}
+			return []FieldError{{f.Key, errcode.FieldRequired, msgRequired}}
 		}
 		return nil
 	}
 	if f.Kind == StringList {
 		return defaultList(f, vals)
 	}
-	val, msg := parseText(f, f.Default)
+	val, _, msg := parseText(f, f.Default)
 	if msg != "" {
-		return []FieldError{{f.Key, "invalid default: " + msg}}
+		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: " + msg}}
 	}
 	vals[f.Key] = val
 	return nil
@@ -98,11 +99,11 @@ func (Schema) absent(f *Field, vals Values) []FieldError {
 func defaultList(f *Field, vals Values) []FieldError {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(f.Default), &doc); err != nil || len(doc.Content) != 1 {
-		return []FieldError{{f.Key, "invalid default: must be a YAML sequence"}}
+		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: must be a YAML sequence"}}
 	}
 	val, errs := decodeList(f, doc.Content[0])
 	if len(errs) > 0 {
-		return []FieldError{{f.Key, "invalid default: " + errs[0].Message}}
+		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: " + errs[0].Message}}
 	}
 	vals[f.Key] = val
 	return nil
@@ -113,34 +114,34 @@ func decodeField(f *Field, v *yaml.Node) (Value, []FieldError) {
 		return decodeList(f, v)
 	}
 	if v.Kind != yaml.ScalarNode {
-		return Value{}, []FieldError{{f.Key, "must be a single value"}}
+		return Value{}, []FieldError{{f.Key, errcode.FieldMalformed, "must be a single value"}}
 	}
-	val, msg := parseText(f, scalarText(v))
+	val, code, msg := parseText(f, scalarText(v))
 	if msg != "" {
-		return Value{}, []FieldError{{f.Key, msg}}
+		return Value{}, []FieldError{{f.Key, code, msg}}
 	}
 	return val, nil
 }
 
 func decodeList(f *Field, v *yaml.Node) (Value, []FieldError) {
 	if v.Kind != yaml.SequenceNode {
-		return Value{}, []FieldError{{f.Key, "must be a list"}}
+		return Value{}, []FieldError{{f.Key, errcode.FieldMalformed, "must be a list"}}
 	}
 	var errs []FieldError
 	list := make([]string, 0, len(v.Content))
 	for i, e := range v.Content {
 		if e.Kind != yaml.ScalarNode || IsNull(e) {
-			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), "must be a single value"})
+			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), errcode.FieldMalformed, "must be a single value"})
 			continue
 		}
 		if len(f.Enum) > 0 && !slices.Contains(f.Enum, scalarText(e)) {
-			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), "must be one of " + strings.Join(f.Enum, ", ")})
+			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), errcode.FieldEnum, "must be one of " + strings.Join(f.Enum, ", ")})
 			continue
 		}
 		list = append(list, scalarText(e))
 	}
 	if f.Required && len(list) == 0 && len(errs) == 0 {
-		errs = append(errs, FieldError{f.Key, msgRequired})
+		errs = append(errs, FieldError{f.Key, errcode.FieldRequired, msgRequired})
 	}
 	if len(errs) > 0 {
 		return Value{}, errs
@@ -152,51 +153,52 @@ func decodeList(f *Field, v *yaml.Node) (Value, []FieldError) {
 // api_key: 0123 stays 0123.
 func scalarText(n *yaml.Node) string { return n.Value }
 
-// parseText reads text by f's kind; a non-empty message refuses it.
-func parseText(f *Field, text string) (val Value, msg string) {
+// parseText reads text by f's kind; a non-empty message refuses it with
+// code.
+func parseText(f *Field, text string) (val Value, code errcode.Code, msg string) {
 	switch f.Kind {
 	case String, Secret:
 		if f.Required && text == "" {
-			return Value{}, msgRequired
+			return Value{}, errcode.FieldRequired, msgRequired
 		}
-		return Value{kind: f.Kind, text: text}, ""
+		return Value{kind: f.Kind, text: text}, "", ""
 	case Enum:
 		if !slices.Contains(f.Enum, text) {
-			return Value{}, "must be one of " + strings.Join(f.Enum, ", ")
+			return Value{}, errcode.FieldEnum, "must be one of " + strings.Join(f.Enum, ", ")
 		}
-		return Value{kind: Enum, text: text}, ""
+		return Value{kind: Enum, text: text}, "", ""
 	case Bool:
 		if b, ok := ParseBool(text); ok {
-			return Value{kind: Bool, b: b}, ""
+			return Value{kind: Bool, b: b}, "", ""
 		}
-		return Value{}, "must be true or false"
+		return Value{}, errcode.FieldMalformed, "must be true or false"
 	case Int:
 		i, err := strconv.ParseInt(text, 10, 64)
 		if err != nil {
-			return Value{}, "must be a whole number"
+			return Value{}, errcode.FieldMalformed, "must be a whole number"
 		}
 		if msg := f.bounds(i); msg != "" {
-			return Value{}, msg
+			return Value{}, errcode.FieldRange, msg
 		}
-		return Value{kind: Int, i: i}, ""
+		return Value{kind: Int, i: i}, "", ""
 	case DurationMs:
 		return parseDuration(f, text)
 	}
-	return Value{}, "unknown field kind"
+	return Value{}, errcode.FieldMalformed, "unknown field kind"
 }
 
-func parseDuration(f *Field, text string) (val Value, msg string) {
+func parseDuration(f *Field, text string) (val Value, code errcode.Code, msg string) {
 	d, err := time.ParseDuration(text)
 	if err != nil {
-		return Value{}, "must be a duration such as 500ms, 30s or 2h"
+		return Value{}, errcode.FieldMalformed, "must be a duration such as 500ms, 30s or 2h"
 	}
 	if d%time.Millisecond != 0 {
-		return Value{}, "must be whole milliseconds"
+		return Value{}, errcode.FieldMalformed, "must be whole milliseconds"
 	}
 	if msg := f.bounds(d.Milliseconds()); msg != "" {
-		return Value{}, msg
+		return Value{}, errcode.FieldRange, msg
 	}
-	return Value{kind: DurationMs, d: d}, ""
+	return Value{kind: DurationMs, d: d}, "", ""
 }
 
 func (f *Field) bounds(v int64) string {

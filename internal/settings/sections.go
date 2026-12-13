@@ -3,6 +3,7 @@ package settings
 import (
 	"slices"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/embedded"
@@ -150,7 +151,7 @@ func (s *section) run(r Registries, nodes []*yaml.Node, failed map[string]bool, 
 		if n == nil {
 			return nil, false
 		}
-		return []formschema.FieldError{{Path: s.key, Message: "depends on " + s.needs + ", which did not parse"}}, false
+		return []formschema.FieldError{{Path: s.key, Code: errcode.FieldMalformed, Message: "depends on " + s.needs + ", which did not parse"}}, false
 	}
 	errs := s.parse(n, r, a)
 	return errs, len(errs) == 0
@@ -179,7 +180,7 @@ func parseSections(r Registries, names []string, values map[string][]*yaml.Node,
 	}
 	for _, name := range names {
 		if !known[name] {
-			errs = append(errs, formschema.FieldError{Path: name, Message: "unknown section"})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child("", name), Code: errcode.FieldUnknown, Message: "unknown section"})
 		}
 	}
 	for _, c := range crossChecks {

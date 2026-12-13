@@ -7,6 +7,7 @@ package formschema
 import (
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -93,9 +94,15 @@ const (
 )
 
 // FieldError is one refused value: Path is relative to the node Decode was
-// given until Prefix makes it absolute. Path and Message hold subflux's
-// words and the owner's own config values, never server or library text.
-type FieldError struct{ Path, Message string }
+// given until Prefix makes it absolute, and Code is the errcode field code
+// the API answers for it. Path and Message hold subflux's words and the
+// owner's own config values, never server or library text; Message is for
+// logs and Failure reads, since the API words a field by its Code.
+type FieldError struct {
+	Path    string
+	Code    errcode.Code
+	Message string
+}
 
 // Error is "the setting <Path> is refused: <Message>", or Message alone at
 // the empty path, so a constructor can return the field it refuses as an
@@ -122,9 +129,20 @@ const (
 func Prefix(prefix string, errs []FieldError) []FieldError {
 	out := make([]FieldError, 0, len(errs))
 	for _, e := range errs {
-		out = append(out, FieldError{Path: joinPath(prefix, e.Path), Message: e.Message})
+		e.Path = joinPath(prefix, e.Path)
+		out = append(out, e)
 	}
 	return out
+}
+
+// Child is key's path under the mapping at path: a member when key is a
+// member name of errcode's path grammar, else an element, so an API field
+// path stays in that grammar and every producer spells one key alike.
+func Child(path, key string) string {
+	if strings.ContainsAny(key, ".[") || !(errcode.Field{Path: key, Code: errcode.FieldMalformed}).Valid() {
+		return path + "[" + key + "]"
+	}
+	return joinPath(path, key)
 }
 
 func joinPath(prefix, path string) string {

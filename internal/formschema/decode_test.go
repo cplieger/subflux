@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/errcode"
 )
 
 func TestKindText(t *testing.T) {
@@ -135,13 +137,13 @@ func TestDecodeRequired(t *testing.T) {
 func TestDecodeRefusesUnknownKey(t *testing.T) {
 	s := Schema{Fields: []Field{{Key: "a", Kind: String}}}
 	vals, errs := s.Decode(section(t, "a: x\nb: y\na: z\n"))
-	if !slices.Equal(errs, []FieldError{{"b", "unknown key"}, {"a", "key is set twice"}}) {
+	if !slices.Equal(errs, []FieldError{{"b", errcode.FieldUnknown, "unknown key"}, {"a", errcode.FieldDuplicate, "key is set twice"}}) {
 		t.Errorf("errors = %v", errs)
 	}
 	if got := vals.String("a"); got != "x" {
 		t.Errorf("a = %q, want the first value", got)
 	}
-	if _, errs := s.Decode(section(t, "- a\n")); !slices.Equal(errs, []FieldError{{"", "must be a mapping"}}) {
+	if _, errs := s.Decode(section(t, "- a\n")); !slices.Equal(errs, []FieldError{{"", errcode.FieldMalformed, "must be a mapping"}}) {
 		t.Errorf("a sequence section: errors %v", errs)
 	}
 	if _, errs := s.Decode(section(t, "? [k]\n: v\n")); len(errs) != 1 || errs[0].Path != "" {
@@ -210,7 +212,7 @@ func TestDecodeDurationWholeMilliseconds(t *testing.T) {
 		}
 	}
 	free := Schema{Fields: []Field{{Key: "d", Kind: DurationMs}}}
-	if _, errs := free.Decode(section(t, "d: 1500us")); !slices.Equal(errs, []FieldError{{"d", "must be whole milliseconds"}}) {
+	if _, errs := free.Decode(section(t, "d: 1500us")); !slices.Equal(errs, []FieldError{{"d", errcode.FieldMalformed, "must be whole milliseconds"}}) {
 		t.Errorf("1500us: errors %v, want whole milliseconds refused", errs)
 	}
 }
@@ -218,7 +220,7 @@ func TestDecodeDurationWholeMilliseconds(t *testing.T) {
 func TestDecodeNullIsAbsent(t *testing.T) {
 	s := Schema{Fields: []Field{{Key: "a", Kind: Int, Default: "3"}, {Key: "b", Kind: String}, {Key: "c", Kind: String, Required: true}}}
 	vals, errs := s.Decode(section(t, "a: ~\nb: null\nc:\n"))
-	if !slices.Equal(errs, []FieldError{{"c", "required"}}) {
+	if !slices.Equal(errs, []FieldError{{"c", errcode.FieldRequired, "required"}}) {
 		t.Errorf("errors = %v, want c required", errs)
 	}
 	if n := vals.Int("a"); n != 3 {
@@ -233,7 +235,7 @@ func TestDecodeNullIsAbsent(t *testing.T) {
 		t.Errorf("quoted null read as %q", b)
 	}
 	withList := Schema{Fields: append(slices.Clone(s.Fields), Field{Key: "l", Kind: StringList})}
-	if _, errs := withList.Decode(section(t, "c: x\nl: [~]\n")); !slices.Equal(errs, []FieldError{{"l[0]", "must be a single value"}}) {
+	if _, errs := withList.Decode(section(t, "c: x\nl: [~]\n")); !slices.Equal(errs, []FieldError{{"l[0]", errcode.FieldMalformed, "must be a single value"}}) {
 		t.Errorf("a null list element: errors %v, want it refused", errs)
 	}
 }
@@ -280,12 +282,12 @@ func TestDecodeRefusesSharedNodes(t *testing.T) {
 }
 
 func TestPrefixMakesPathsAbsolute(t *testing.T) {
-	got := Prefix("server", []FieldError{{"allowed_hosts[0]", "m"}, {"", "root"}, {"[2].id", "x"}})
-	want := []FieldError{{"server.allowed_hosts[0]", "m"}, {"server", "root"}, {"server[2].id", "x"}}
+	got := Prefix("server", []FieldError{{"allowed_hosts[0]", errcode.FieldMalformed, "m"}, {"", errcode.FieldMalformed, "root"}, {"[2].id", errcode.FieldRange, "x"}})
+	want := []FieldError{{"server.allowed_hosts[0]", errcode.FieldMalformed, "m"}, {"server", errcode.FieldMalformed, "root"}, {"server[2].id", errcode.FieldRange, "x"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("Prefix = %v, want %v", got, want)
 	}
-	if got := Prefix("", []FieldError{{"a", "m"}}); got[0].Path != "a" {
+	if got := Prefix("", []FieldError{{"a", errcode.FieldMalformed, "m"}}); got[0].Path != "a" {
 		t.Errorf("empty prefix: %v", got)
 	}
 }

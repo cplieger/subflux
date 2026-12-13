@@ -3,6 +3,7 @@ package tmdbcatalogue
 import (
 	"regexp"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -39,7 +40,7 @@ func ParseConfig(n *yaml.Node) (Config, []formschema.FieldError) {
 	c := Config{token: vals.Secret(fieldToken)}
 	if c.token != "" && (len(c.token) > maxTokenBytes || !tokenText.MatchString(c.token)) {
 		return Config{}, formschema.Prefix(SectionKey, []formschema.FieldError{{
-			Path: fieldToken, Message: "must be the API read access token from your TMDB account, copied whole: up to 2048 letters, digits and - . _ ~ + /, ending in any = signs",
+			Path: fieldToken, Code: errcode.FieldMalformed, Message: "must be the API read access token from your TMDB account, copied whole: up to 2048 letters, digits and - . _ ~ + /, ending in any = signs",
 		}})
 	}
 	return c, nil

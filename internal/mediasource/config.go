@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"go.yaml.in/yaml/v4"
@@ -32,18 +33,18 @@ func ParseConfigs(n *yaml.Node, kinds []AdapterKind) ([]Config, []formschema.Fie
 		return nil, nil
 	}
 	if n.Kind != yaml.SequenceNode {
-		return nil, []formschema.FieldError{{Path: "sources", Message: "must be a list of source entries"}}
+		return nil, []formschema.FieldError{{Path: "sources", Code: errcode.FieldMalformed, Message: "must be a list of source entries"}}
 	}
 	var errs []formschema.FieldError
 	if len(n.Content) > maxSources {
-		errs = append(errs, formschema.FieldError{Path: "sources", Message: fmt.Sprintf("must list at most %d sources", maxSources)})
+		errs = append(errs, formschema.FieldError{Path: "sources", Code: errcode.FieldRange, Message: fmt.Sprintf("must list at most %d sources", maxSources)})
 	}
 	var out []Config
 	first := map[media.SourceID]int{}
 	for i, e := range n.Content {
 		cfg, enabled, eerrs := parseEntry(e, kinds)
 		if j, dup := first[cfg.ID]; dup && cfg.ID != "" {
-			eerrs = append(eerrs, formschema.FieldError{Path: keyID, Message: fmt.Sprintf("repeats the id of sources[%d]", j)})
+			eerrs = append(eerrs, formschema.FieldError{Path: keyID, Code: errcode.FieldDuplicate, Message: fmt.Sprintf("repeats the id of sources[%d]", j)})
 		} else if cfg.ID != "" {
 			first[cfg.ID] = i
 		}
@@ -62,7 +63,7 @@ func ParseConfigs(n *yaml.Node, kinds []AdapterKind) ([]Config, []formschema.Fie
 // parseEntry reads one entry, its errors relative to it.
 func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.FieldError) {
 	if e.Kind != yaml.MappingNode {
-		return Config{}, false, []formschema.FieldError{{Message: "must be a mapping"}}
+		return Config{}, false, []formschema.FieldError{{Code: errcode.FieldMalformed, Message: "must be a mapping"}}
 	}
 	var cfg Config
 	enabled := true
@@ -79,7 +80,7 @@ func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.F
 	if v := envelope[keyEnabled]; v != nil && !formschema.IsNull(v) {
 		b, ok := formschema.ParseBool(v.Value)
 		if v.Kind != yaml.ScalarNode || !ok {
-			errs = append(errs, formschema.FieldError{Path: keyEnabled, Message: "must be true or false"})
+			errs = append(errs, formschema.FieldError{Path: keyEnabled, Code: errcode.FieldMalformed, Message: "must be true or false"})
 		}
 		enabled = b
 	}
@@ -111,7 +112,7 @@ func constructorError(err error) formschema.FieldError {
 	if fe, ok := errors.AsType[*formschema.FieldError](err); ok {
 		return *fe
 	}
-	return formschema.FieldError{Message: PublicText(err).String()}
+	return formschema.FieldError{Code: errcode.FieldMalformed, Message: PublicText(err).String()}
 }
 
 // splitEntry parts a mapping entry into its envelope values, by key, and
@@ -138,21 +139,21 @@ const (
 
 func parseID(v *yaml.Node) (media.SourceID, *formschema.FieldError) {
 	if v == nil || formschema.IsNull(v) {
-		return "", &formschema.FieldError{Path: keyID, Message: msgRequired}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRequired, Message: msgRequired}
 	}
 	if v.Kind != yaml.ScalarNode {
-		return "", &formschema.FieldError{Path: keyID, Message: msgScalar}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: msgScalar}
 	}
 	var id media.SourceID
 	if err := id.UnmarshalText([]byte(v.Value)); err != nil {
-		return "", &formschema.FieldError{Path: keyID, Message: err.Error()}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: err.Error()}
 	}
 	return id, nil
 }
 
 func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.FieldError) {
 	if v == nil || formschema.IsNull(v) {
-		return nil, &formschema.FieldError{Path: keyType, Message: msgRequired}
+		return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldRequired, Message: msgRequired}
 	}
 	if v.Kind == yaml.ScalarNode {
 		if i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == v.Value }); i >= 0 {
@@ -164,7 +165,7 @@ func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.Fie
 		known[i] = k.Type
 	}
 	slices.Sort(known)
-	return nil, &formschema.FieldError{Path: keyType, Message: "must be one of " + strings.Join(known, ", ")}
+	return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldEnum, Message: "must be one of " + strings.Join(known, ", ")}
 }
 
 // ParseMappings reads an entry's path_mappings, nil or null being none: at
@@ -175,10 +176,10 @@ func ParseMappings(v *yaml.Node) ([]PathMapping, []formschema.FieldError) {
 		return nil, nil
 	}
 	if v.Kind != yaml.SequenceNode {
-		return nil, []formschema.FieldError{{Path: keyPathMappings, Message: "must be a list of {from, to} mappings"}}
+		return nil, []formschema.FieldError{{Path: keyPathMappings, Code: errcode.FieldMalformed, Message: "must be a list of {from, to} mappings"}}
 	}
 	if len(v.Content) > maxMappings {
-		return nil, []formschema.FieldError{{Path: keyPathMappings, Message: fmt.Sprintf("must list at most %d mappings", maxMappings)}}
+		return nil, []formschema.FieldError{{Path: keyPathMappings, Code: errcode.FieldRange, Message: fmt.Sprintf("must list at most %d mappings", maxMappings)}}
 	}
 	var errs []formschema.FieldError
 	out := make([]PathMapping, 0, len(v.Content))
@@ -191,7 +192,7 @@ func ParseMappings(v *yaml.Node) ([]PathMapping, []formschema.FieldError) {
 			continue
 		}
 		if k, dup := froms[pm.From]; dup {
-			errs = append(errs, formschema.FieldError{Path: at + ".from", Message: fmt.Sprintf("repeats the from of %s[%d]", keyPathMappings, k)})
+			errs = append(errs, formschema.FieldError{Path: at + ".from", Code: errcode.FieldDuplicate, Message: fmt.Sprintf("repeats the from of %s[%d]", keyPathMappings, k)})
 			continue
 		}
 		froms[pm.From] = j
@@ -201,14 +202,14 @@ func ParseMappings(v *yaml.Node) ([]PathMapping, []formschema.FieldError) {
 		return nil, errs
 	}
 	if j := Injective(out); j >= 0 {
-		return nil, []formschema.FieldError{{Path: fmt.Sprintf("%s[%d].to", keyPathMappings, j), Message: "overlaps an earlier mapping's to without nesting exactly under it, so two source paths would map to one local path"}}
+		return nil, []formschema.FieldError{{Path: fmt.Sprintf("%s[%d].to", keyPathMappings, j), Code: errcode.FieldMalformed, Message: "overlaps an earlier mapping's to without nesting exactly under it, so two source paths would map to one local path"}}
 	}
 	return out, nil
 }
 
 func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError) {
 	if m.Kind != yaml.MappingNode {
-		return PathMapping{}, []formschema.FieldError{{Path: at, Message: "must be a {from, to} mapping"}}
+		return PathMapping{}, []formschema.FieldError{{Path: at, Code: errcode.FieldMalformed, Message: "must be a {from, to} mapping"}}
 	}
 	vals := map[string]string{}
 	var errs []formschema.FieldError
@@ -216,18 +217,18 @@ func parseMapping(m *yaml.Node, at string) (PathMapping, []formschema.FieldError
 		k, v := m.Content[i].Value, m.Content[i+1]
 		switch {
 		case k != "from" && k != "to":
-			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: "unknown key"})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldUnknown, Message: "unknown key"})
 		case v.Kind != yaml.ScalarNode || formschema.IsNull(v):
-			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: msgScalar})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldMalformed, Message: msgScalar})
 		case !ValidPath(v.Value):
-			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: "must be an absolute, clean, single-line path of at most 4096 bytes"})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldRange, Message: "must be an absolute, clean, single-line path of at most 4096 bytes"})
 		default:
 			vals[k] = v.Value
 		}
 	}
 	for _, k := range []string{"from", "to"} {
 		if _, ok := vals[k]; !ok && !slices.ContainsFunc(errs, func(e formschema.FieldError) bool { return e.Path == at+"."+k }) {
-			errs = append(errs, formschema.FieldError{Path: at + "." + k, Message: msgRequired})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(at, k), Code: errcode.FieldRequired, Message: msgRequired})
 		}
 	}
 	return PathMapping{From: vals["from"], To: vals["to"]}, errs
@@ -240,10 +241,10 @@ func parseExcludeTags(v *yaml.Node) ([]string, []formschema.FieldError) {
 		return nil, nil
 	}
 	if v.Kind != yaml.SequenceNode {
-		return nil, []formschema.FieldError{{Path: keyExcludeTags, Message: "must be a list of tag labels"}}
+		return nil, []formschema.FieldError{{Path: keyExcludeTags, Code: errcode.FieldMalformed, Message: "must be a list of tag labels"}}
 	}
 	if len(v.Content) > maxExcludeTags {
-		return nil, []formschema.FieldError{{Path: keyExcludeTags, Message: fmt.Sprintf("must list at most %d labels", maxExcludeTags)}}
+		return nil, []formschema.FieldError{{Path: keyExcludeTags, Code: errcode.FieldRange, Message: fmt.Sprintf("must list at most %d labels", maxExcludeTags)}}
 	}
 	var errs []formschema.FieldError
 	out := make([]string, 0, len(v.Content))
@@ -252,11 +253,11 @@ func parseExcludeTags(v *yaml.Node) ([]string, []formschema.FieldError) {
 		l := normLabel(e.Value)
 		switch {
 		case e.Kind != yaml.ScalarNode || formschema.IsNull(e):
-			errs = append(errs, formschema.FieldError{Path: at, Message: msgScalar})
+			errs = append(errs, formschema.FieldError{Path: at, Code: errcode.FieldMalformed, Message: msgScalar})
 		case l == "" || len(strings.TrimSpace(e.Value)) > maxTagLabel:
-			errs = append(errs, formschema.FieldError{Path: at, Message: fmt.Sprintf("must be 1 to %d characters", maxTagLabel)})
+			errs = append(errs, formschema.FieldError{Path: at, Code: errcode.FieldRange, Message: fmt.Sprintf("must be 1 to %d characters", maxTagLabel)})
 		case slices.Contains(out, l):
-			errs = append(errs, formschema.FieldError{Path: at, Message: "repeats another label, ignoring case"})
+			errs = append(errs, formschema.FieldError{Path: at, Code: errcode.FieldDuplicate, Message: "repeats another label, ignoring case"})
 		default:
 			out = append(out, l)
 		}

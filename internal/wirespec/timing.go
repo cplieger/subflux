@@ -1,15 +1,15 @@
 package wirespec
 
 import (
-	"fmt"
 	"slices"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
 // TimingWire is timing.Timing on the wire, a union tagged by kind whose
 // cases are TimingCases. A field another kind uses, or one its kind lists
-// and the body omits, is a *FieldError; ToTiming then validates
+// and the body omits, is an errcode.FieldErrors; ToTiming then validates
 // timing.Canonical's result, so a non-canonical form such as a zero shift
 // binds as its canonical value.
 type TimingWire struct {
@@ -71,13 +71,14 @@ const (
 	fieldSegments = "segments"
 )
 
-// ToTiming binds w: a *FieldError, with a path relative to w, for a field
-// outside its kind's case or one missing from it, else timing.Validate's
+// ToTiming binds w: an errcode.FieldErrors of one field, its path relative
+// to w, for a field outside its kind's case (union) or one missing from it
+// (required), else timing.Validate's
 // verdict on timing.Canonical's result, wrapping timing.ErrTimingInvalid.
 func ToTiming(w TimingWire) (timing.Timing, error) {
 	name, err := w.Kind.MarshalText()
 	if err != nil {
-		return nil, &FieldError{Path: "kind", Message: "must be identity, shift, linear or piecewise"}
+		return nil, errcode.FieldErrors{{Path: "kind", Code: errcode.FieldUnion}}
 	}
 	listed := TimingCases[string(name)]
 	for _, f := range []struct {
@@ -86,9 +87,9 @@ func ToTiming(w TimingWire) (timing.Timing, error) {
 	}{{fieldMs, w.Ms != nil}, {fieldScale, w.Scale != nil}, {fieldOffsetMs, w.OffsetMs != nil}, {fieldSegments, w.Segments != nil}} {
 		switch in := slices.Contains(listed, f.name); {
 		case f.present && !in:
-			return nil, &FieldError{Path: f.name, Message: fmt.Sprintf("is not a field of a %s timing", name)}
+			return nil, errcode.FieldErrors{{Path: f.name, Code: errcode.FieldUnion}}
 		case !f.present && in:
-			return nil, &FieldError{Path: f.name, Message: fmt.Sprintf("is required by a %s timing", name)}
+			return nil, errcode.FieldErrors{{Path: f.name, Code: errcode.FieldRequired}}
 		}
 	}
 	var t timing.Timing

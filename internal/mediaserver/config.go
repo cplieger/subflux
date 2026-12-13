@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -44,7 +45,7 @@ type AdapterKind struct {
 }
 
 var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
-	Path: "url", Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
+	Path: "url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
 }}}
 
 // CheckURL refuses raw unless it is an absolute http or https URL with a
@@ -89,18 +90,18 @@ func ParseConfigs(n *yaml.Node, kinds []AdapterKind) ([]Config, []formschema.Fie
 		return nil, nil
 	}
 	if n.Kind != yaml.SequenceNode {
-		return nil, []formschema.FieldError{{Path: section, Message: "must be a list of media server entries"}}
+		return nil, []formschema.FieldError{{Path: section, Code: errcode.FieldMalformed, Message: "must be a list of media server entries"}}
 	}
 	var errs []formschema.FieldError
 	if len(n.Content) > maxServers {
-		errs = append(errs, formschema.FieldError{Path: section, Message: fmt.Sprintf("must list at most %d media servers", maxServers)})
+		errs = append(errs, formschema.FieldError{Path: section, Code: errcode.FieldRange, Message: fmt.Sprintf("must list at most %d media servers", maxServers)})
 	}
 	var out []Config
 	first := map[string]int{}
 	for i, e := range n.Content {
 		cfg, enabled, eerrs := parseEntry(e, kinds)
 		if j, dup := first[cfg.ID]; dup && cfg.ID != "" {
-			eerrs = append(eerrs, formschema.FieldError{Path: keyID, Message: fmt.Sprintf("repeats the id of %s[%d]", section, j)})
+			eerrs = append(eerrs, formschema.FieldError{Path: keyID, Code: errcode.FieldDuplicate, Message: fmt.Sprintf("repeats the id of %s[%d]", section, j)})
 		} else if cfg.ID != "" {
 			first[cfg.ID] = i
 		}
@@ -117,7 +118,7 @@ func ParseConfigs(n *yaml.Node, kinds []AdapterKind) ([]Config, []formschema.Fie
 
 func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.FieldError) {
 	if e.Kind != yaml.MappingNode {
-		return Config{}, false, []formschema.FieldError{{Message: "must be a mapping"}}
+		return Config{}, false, []formschema.FieldError{{Code: errcode.FieldMalformed, Message: "must be a mapping"}}
 	}
 	var cfg Config
 	enabled := true
@@ -134,7 +135,7 @@ func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.F
 	if v := envelope[keyEnabled]; v != nil && !formschema.IsNull(v) {
 		b, ok := formschema.ParseBool(v.Value)
 		if v.Kind != yaml.ScalarNode || !ok {
-			errs = append(errs, formschema.FieldError{Path: keyEnabled, Message: "must be true or false"})
+			errs = append(errs, formschema.FieldError{Path: keyEnabled, Code: errcode.FieldMalformed, Message: "must be true or false"})
 		}
 		enabled = b
 	}
@@ -165,7 +166,7 @@ func newRefusals(kind *AdapterKind, cfg Config) []formschema.FieldError {
 		return r.Fields
 	}
 	if err != nil {
-		return []formschema.FieldError{{Message: errtext.Line(err)}}
+		return []formschema.FieldError{{Code: errcode.FieldMalformed, Message: errtext.Line(err)}}
 	}
 	return nil
 }
@@ -190,11 +191,11 @@ func splitEntry(e *yaml.Node) (envelope map[string]*yaml.Node, adapter *yaml.Nod
 func parseID(v *yaml.Node) (string, *formschema.FieldError) {
 	switch {
 	case v == nil || formschema.IsNull(v):
-		return "", &formschema.FieldError{Path: keyID, Message: msgRequired}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRequired, Message: msgRequired}
 	case v.Kind != yaml.ScalarNode:
-		return "", &formschema.FieldError{Path: keyID, Message: msgScalar}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: msgScalar}
 	case !validID(v.Value):
-		return "", &formschema.FieldError{Path: keyID, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
+		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRange, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
 	}
 	return v.Value, nil
 }
@@ -210,7 +211,7 @@ func validID(s string) bool {
 
 func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.FieldError) {
 	if v == nil || formschema.IsNull(v) {
-		return nil, &formschema.FieldError{Path: keyType, Message: msgRequired}
+		return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldRequired, Message: msgRequired}
 	}
 	if v.Kind == yaml.ScalarNode {
 		if i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == v.Value }); i >= 0 {
@@ -222,7 +223,7 @@ func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.Fie
 		known[i] = k.Type
 	}
 	slices.Sort(known)
-	return nil, &formschema.FieldError{Path: keyType, Message: "must be one of " + strings.Join(known, ", ")}
+	return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldEnum, Message: "must be one of " + strings.Join(known, ", ")}
 }
 
 // parseMappings is mediasource.ParseMappings plus the reverse check Refresh
@@ -233,7 +234,7 @@ func parseMappings(v *yaml.Node) ([]mediasource.PathMapping, []formschema.FieldE
 		return nil, errs
 	}
 	if j := mediasource.Injective(swapped(ms)); j >= 0 {
-		return nil, []formschema.FieldError{{Path: fmt.Sprintf("%s[%d].from", keyPathMappings, j), Message: "overlaps an earlier mapping's from without nesting exactly under it, so two local paths would map to one server path"}}
+		return nil, []formschema.FieldError{{Path: fmt.Sprintf("%s[%d].from", keyPathMappings, j), Code: errcode.FieldMalformed, Message: "overlaps an earlier mapping's from without nesting exactly under it, so two local paths would map to one server path"}}
 	}
 	return ms, nil
 }

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -165,19 +166,20 @@ func parse(n *yaml.Node) (*config, []formschema.FieldError) {
 	errs = append(errs, lerrs...)
 	if c.oidcEnabled {
 		errs = append(errs, c.checkOIDC(refused)...)
+		var code errcode.Code
 		var msg string
-		if c.providerName, msg = providerName(vals.String(keyOIDCName)); msg != "" {
-			errs = append(errs, formschema.FieldError{Path: keyOIDCName, Message: msg})
+		if c.providerName, code, msg = providerName(vals.String(keyOIDCName)); msg != "" {
+			errs = append(errs, formschema.FieldError{Path: keyOIDCName, Code: code, Message: msg})
 		}
 	}
 	var oerrs []formschema.FieldError
 	c.origins, c.hosts, c.rpID, oerrs = parseOrigins(vals.StringList(keyPasskeyOrigins))
 	errs = append(errs, oerrs...)
 	if c.idle > 0 && c.absolute > 0 && c.absolute < c.idle {
-		errs = append(errs, formschema.FieldError{Path: keyAbsoluteTimeout, Message: "must be at least " + keyIdleTimeout})
+		errs = append(errs, formschema.FieldError{Path: keyAbsoluteTimeout, Code: errcode.FieldRange, Message: "must be at least " + keyIdleTimeout})
 	}
 	if c.autoProvision && len(c.groups) == 0 {
-		errs = append(errs, formschema.FieldError{Path: keyAutoProvision, Message: "needs at least one " + keyAllowedGroups + " entry, or every identity the provider signs in gets an account"})
+		errs = append(errs, formschema.FieldError{Path: keyAutoProvision, Code: errcode.FieldEnum, Message: "needs at least one " + keyAllowedGroups + " entry, or every identity the provider signs in gets an account"})
 	}
 	return c, errs
 }
@@ -191,8 +193,8 @@ func (c *config) checkLoggedOIDC() (map[string]bool, []formschema.FieldError) {
 		if f.key == keyPasskeyOrigins {
 			continue
 		}
-		if msg := checkLogged(c.loggedValue(f.key), f.bound); msg != "" {
-			errs = append(errs, formschema.FieldError{Path: f.key, Message: msg})
+		if code, msg := checkLogged(c.loggedValue(f.key), f.bound); msg != "" {
+			errs = append(errs, formschema.FieldError{Path: f.key, Code: code, Message: msg})
 			refused[f.key] = true
 		}
 	}
@@ -208,38 +210,38 @@ func (c *config) checkOIDC(refused map[string]bool) []formschema.FieldError {
 	}
 	for _, r := range required {
 		if strings.TrimSpace(r.value) == "" {
-			errs = append(errs, formschema.FieldError{Path: r.key, Message: "required while " + keyOIDCEnabled + " is true"})
+			errs = append(errs, formschema.FieldError{Path: r.key, Code: errcode.FieldRequired, Message: "required while " + keyOIDCEnabled + " is true"})
 			refused[r.key] = true
 		}
 	}
 	if !refused[keyOIDCIssuer] {
 		if msg := settingURL(c.issuer, true); msg != "" {
-			errs = append(errs, formschema.FieldError{Path: keyOIDCIssuer, Message: msg})
+			errs = append(errs, formschema.FieldError{Path: keyOIDCIssuer, Code: errcode.FieldMalformed, Message: msg})
 		}
 	}
 	if !refused[keyOIDCRedirect] {
 		if msg := redirectURL(c.redirect); msg != "" {
-			errs = append(errs, formschema.FieldError{Path: keyOIDCRedirect, Message: msg})
+			errs = append(errs, formschema.FieldError{Path: keyOIDCRedirect, Code: errcode.FieldMalformed, Message: msg})
 		}
 	}
 	return errs
 }
 
-// providerName is oidc_provider_name's enforced form, or the message that
-// refuses it: oidc.Config.Name's rule, access.NormalizeDisplayName at 64
+// providerName is oidc_provider_name's enforced form, or the code and
+// message that refuse it: oidc.Config.Name's rule, access.NormalizeDisplayName at 64
 // code points (RFC 8266's Nickname profile). The message names the rule,
 // never the value.
-func providerName(raw string) (name, msg string) {
+func providerName(raw string) (name string, code errcode.Code, msg string) {
 	name, err := access.NormalizeDisplayName(raw, maxProviderNameRunes)
 	switch {
 	case errors.Is(err, access.ErrDisplayNameEmpty):
-		return "", "required while " + keyOIDCEnabled + " is true"
+		return "", errcode.FieldRequired, "required while " + keyOIDCEnabled + " is true"
 	case errors.Is(err, access.ErrDisplayNameTooLong):
-		return "", fmt.Sprintf("must be at most %d characters", maxProviderNameRunes)
+		return "", errcode.FieldRange, fmt.Sprintf("must be at most %d characters", maxProviderNameRunes)
 	case err != nil:
-		return "", "must be a name RFC 8266 allows: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector"
+		return "", errcode.FieldMalformed, "must be a name RFC 8266 allows: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector"
 	}
-	return name, ""
+	return name, "", ""
 }
 
 // redirectURL is the redirect's rule: settingURL's, then https, since a
@@ -339,19 +341,19 @@ const (
 	msgUnsafeRune = "must not hold a control, bidi or line-separator character"
 )
 
-// checkLogged refuses v, with its message, when it is not valid UTF-8, then
+// checkLogged refuses v, with its code and message, when it is not valid UTF-8, then
 // when it holds a rune textsafe.IsUnsafeSingleLine reports, then when it is
 // over bound bytes; "" accepts. UTF-8 runs first: ranging over invalid UTF-8
 // yields U+FFFD, which the rune check passes, and ${SUBFLUX_*} expansion
 // inserts environment bytes unchecked.
-func checkLogged(v string, bound int) string {
+func checkLogged(v string, bound int) (code errcode.Code, msg string) {
 	switch {
 	case !utf8.ValidString(v):
-		return msgNotUTF8
+		return errcode.FieldMalformed, msgNotUTF8
 	case strings.ContainsFunc(v, textsafe.IsUnsafeSingleLine):
-		return msgUnsafeRune
+		return errcode.FieldMalformed, msgUnsafeRune
 	case len(v) > bound:
-		return fmt.Sprintf("must be at most %d bytes", bound)
+		return errcode.FieldRange, fmt.Sprintf("must be at most %d bytes", bound)
 	}
-	return ""
+	return "", ""
 }

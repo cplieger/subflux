@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -201,7 +202,7 @@ func storedSection(doc *yaml.Node, name string) *yaml.Node {
 }
 
 func rootError(msg string) []formschema.FieldError {
-	return []formschema.FieldError{{Message: msg}}
+	return []formschema.FieldError{{Code: errcode.FieldMalformed, Message: msg}}
 }
 
 // encode is n as file text, two-space indented and never line-wrapped.

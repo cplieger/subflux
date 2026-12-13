@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/jellyapi"
@@ -26,7 +27,7 @@ var schema = formschema.Schema{Fields: []formschema.Field{
 }}
 
 var errBadKey = &formschema.RefusedError{Fields: []formschema.FieldError{{
-	Path: "api_key", Message: "must be printable characters with no space, quote or backslash",
+	Path: "api_key", Code: errcode.FieldMalformed, Message: "must be printable characters with no space, quote or backslash",
 }}}
 
 // adapter is one Jellyfin server. It is safe for concurrent use.

@@ -23,7 +23,7 @@ func scalars(n *yaml.Node, path string) []string {
 	case yaml.MappingNode:
 		var out []string
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			out = append(out, scalars(n.Content[i+1], child(path, n.Content[i].Value))...)
+			out = append(out, scalars(n.Content[i+1], formschema.Child(path, n.Content[i].Value))...)
 		}
 		return out
 	case yaml.SequenceNode:

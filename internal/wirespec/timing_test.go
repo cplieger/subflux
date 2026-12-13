@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -94,28 +96,26 @@ func TestToTimingEveryKind(t *testing.T) {
 	shape := map[string]struct {
 		in   wirespec.TimingWire
 		path string
+		code errcode.Code
 	}{
-		"no kind":                         {wirespec.TimingWire{}, "kind"},
-		"an identity with ms":             {wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(0))}, "ms"},
-		"a shift without ms":              {wirespec.TimingWire{Kind: wirespec.TimingShift}, "ms"},
-		"a shift with a scale":            {wirespec.TimingWire{Kind: wirespec.TimingShift, Ms: new(int64(1)), Scale: new(1.0)}, "scale"},
-		"a linear without offset_ms":      {wirespec.TimingWire{Kind: wirespec.TimingLinear, Scale: new(1.05)}, "offset_ms"},
-		"a linear with segments":          {wirespec.TimingWire{Kind: wirespec.TimingLinear, Scale: new(1.05), OffsetMs: new(int64(0)), Segments: segs(2)}, "segments"},
-		"a piecewise without a scale":     {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Segments: segs(2)}, "scale"},
-		"a piecewise with offset_ms":      {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Scale: new(1.0), OffsetMs: new(int64(0)), Segments: segs(2)}, "offset_ms"},
-		"a piecewise without segments":    {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Scale: new(1.0)}, "segments"},
-		"an out-of-range kind":            {wirespec.TimingWire{Kind: wirespec.TimingPiecewise + 1}, "kind"},
-		"a piecewise with ms and nothing": {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Ms: new(int64(0))}, "ms"},
+		"no kind":                         {wirespec.TimingWire{}, "kind", errcode.FieldUnion},
+		"an identity with ms":             {wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(0))}, "ms", errcode.FieldUnion},
+		"a shift without ms":              {wirespec.TimingWire{Kind: wirespec.TimingShift}, "ms", errcode.FieldRequired},
+		"a shift with a scale":            {wirespec.TimingWire{Kind: wirespec.TimingShift, Ms: new(int64(1)), Scale: new(1.0)}, "scale", errcode.FieldUnion},
+		"a linear without offset_ms":      {wirespec.TimingWire{Kind: wirespec.TimingLinear, Scale: new(1.05)}, "offset_ms", errcode.FieldRequired},
+		"a linear with segments":          {wirespec.TimingWire{Kind: wirespec.TimingLinear, Scale: new(1.05), OffsetMs: new(int64(0)), Segments: segs(2)}, "segments", errcode.FieldUnion},
+		"a piecewise without a scale":     {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Segments: segs(2)}, "scale", errcode.FieldRequired},
+		"a piecewise with offset_ms":      {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Scale: new(1.0), OffsetMs: new(int64(0)), Segments: segs(2)}, "offset_ms", errcode.FieldUnion},
+		"a piecewise without segments":    {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Scale: new(1.0)}, "segments", errcode.FieldRequired},
+		"an out-of-range kind":            {wirespec.TimingWire{Kind: wirespec.TimingPiecewise + 1}, "kind", errcode.FieldUnion},
+		"a piecewise with ms and nothing": {wirespec.TimingWire{Kind: wirespec.TimingPiecewise, Ms: new(int64(0))}, "ms", errcode.FieldUnion},
 	}
 	for name, c := range shape {
 		t.Run(name, func(t *testing.T) {
 			_, err := wirespec.ToTiming(c.in)
-			var fe *wirespec.FieldError
-			if !errors.As(err, &fe) {
-				t.Fatalf("ToTiming = %v, want a *FieldError", err)
-			}
-			if fe.Path != c.path {
-				t.Errorf("path = %q, want %q", fe.Path, c.path)
+			fe, ok := errors.AsType[errcode.FieldErrors](err)
+			if want := (errcode.FieldErrors{{Path: c.path, Code: c.code}}); !ok || !slices.Equal(fe, want) {
+				t.Errorf("ToTiming = %v, want %v", err, want)
 			}
 		})
 	}

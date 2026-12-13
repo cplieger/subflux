@@ -10,6 +10,7 @@ import (
 	"time"
 
 	arrradarr "github.com/cplieger/arrapi/v4/radarr"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -33,7 +34,7 @@ var _ mediasource.Adapter = (*Adapter)(nil)
 
 // errClient is arrapi's refusal of an entry ReadValues passed, whose text
 // subflux does not relay.
-var errClient = &formschema.FieldError{Message: "the client refuses url or api_key"}
+var errClient = &formschema.FieldError{Code: errcode.FieldMalformed, Message: "the client refuses url or api_key"}
 
 // newAdapter is Kind.New: it validates the entry and builds the client,
 // making no request. With no Deps.HTTP, arrapi's own client sends through
