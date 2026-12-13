@@ -75,18 +75,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#ErrClosed",
-      "path": "internal/settings/service.go",
-      "reason": "One of Save's sentinels: its first caller outside settings maps it to an HTTP code."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#ErrConflict",
-      "path": "internal/settings/service.go",
-      "reason": "One of Save's sentinels: its first caller outside settings maps it to an HTTP code."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/settings#Service.Merge",
       "path": "internal/settings/service.go",
       "reason": "Retained until AP-1 (internal/settings#Service.Merge): its first caller outside the package lands there."
@@ -222,12 +210,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ParseInstanceID",
       "path": "internal/statedb/ids.go",
       "reason": "Retained until AP-1b (internal/statedb#ParseInstanceID): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrNotLockable",
-      "path": "internal/statedb/locks.go",
-      "reason": "Retained until AP-1 (internal/statedb#ErrNotLockable): its first caller outside the package lands there."
     },
     {
       "code": "DS1501",
@@ -645,21 +627,9 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#LockParams",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): LockParams types the path parameters of instances.set_lock, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#InstanceParams",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): InstanceParams types the path parameters of files.upload, instances.candidates, instances.preview and instances.search, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#FileParams",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): FileParams types the path parameters of files.delete, files.render, files.set_timing and files.sync, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -687,12 +657,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#LockRequest",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): LockRequest types the request body of instances.set_lock, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#CandidatesRequest",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): CandidatesRequest types the request body of instances.candidates, which server.New binds once AP-1i lands."
@@ -711,12 +675,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#TimingRequest",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): TimingRequest types the request body of files.set_timing, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#RenderRequest",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): RenderRequest types the request body of files.render, which server.New binds once AP-1i lands."
@@ -726,18 +684,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SyncRequest",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): SyncRequest types the request body of files.sync, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SettingsSaveRequest",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SettingsSaveRequest types the request body of settings.save, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SettingsTestRequest",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SettingsTestRequest types the request body of settings.test, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -762,12 +708,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ItemRowDoc",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): ItemRowDoc types the answer of library.items, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#FileDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): FileDoc types the answer of files.set_timing, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -933,12 +873,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SettingsSaved",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SettingsSaved types the answer of settings.save, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SchemaDoc",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): SchemaDoc is the element type of SchemasDoc.MediaServers, SchemasDoc.Providers and SchemasDoc.Sources, which the handlers build once AP-1i lands."
@@ -954,12 +888,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SchemasDoc",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): SchemasDoc types the answer of settings.schemas, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#TestResult",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): TestResult types the answer of settings.test, which server.New binds once AP-1i lands."
     }
   ]
 }
