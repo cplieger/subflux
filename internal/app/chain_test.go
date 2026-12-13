@@ -149,7 +149,7 @@ func statusOf(t *testing.T, addr, path string) int {
 }
 
 func TestRefusalsUseCatalog(t *testing.T) {
-	markers := markRemediations(t, "host_not_allowed", "internal_error", "not_found")
+	markers := markRemediations(t, "host_not_allowed", "internal_error", "not_found", "non_canonical_path")
 	hostMarker, internalMarker, notFoundMarker := markers["host_not_allowed"], markers["internal_error"], markers["not_found"]
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 
@@ -157,6 +157,19 @@ func TestRefusalsUseCatalog(t *testing.T) {
 		rec := ask(h, remotePeer, "other.lan", "/api/ok")
 		if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusForbidden || e.Code != "host_not_allowed" || e.Remediation != hostMarker {
 			t.Errorf("= %d %+v, want 403 host_not_allowed with the catalog's remediation", rec.Code, e)
+		}
+	})
+	t.Run("a non-canonical path", func(t *testing.T) {
+		for _, path := range []string{"/api/%2e%2e/api/ok", "//api/ok", "/api/./ok"} {
+			rec := ask(h, remotePeer, "nas.lan", path)
+			if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusBadRequest || e.Code != "non_canonical_path" || e.Remediation != markers["non_canonical_path"] {
+				t.Errorf("%s = %d %+v, want 400 non_canonical_path with the catalog's remediation", path, rec.Code, e)
+			}
+		}
+	})
+	t.Run("a refused host on a non-canonical path", func(t *testing.T) {
+		if rec := ask(h, remotePeer, "other.lan", "//api/ok"); rec.Code != http.StatusForbidden {
+			t.Errorf("= %d, want 403: the host check runs first", rec.Code)
 		}
 	})
 	t.Run("a recovered panic", func(t *testing.T) {
