@@ -591,8 +591,9 @@ func transportWords(c httpclient.Cause) string {
 		return "the TLS handshake failed"
 	case httpclient.CauseTooLarge:
 		return "a body is over its limit"
+	default:
+		return "transport failed (" + c.String() + ")"
 	}
-	return "transport failed (" + c.String() + ")"
 }
 
 // TooLarge is the words for an answer over its limit of limit bytes.
@@ -638,8 +639,9 @@ func ssrfWords(k ssrf.ErrorKind) string {
 		return "not a public host"
 	case ssrf.KindBadPort:
 		return "a port outside the allowed ones"
+	default:
+		return "refused"
 	}
-	return "refused"
 }
 
 // Text is a line built only here: a Code word, the Line of an error (Of), a

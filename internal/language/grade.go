@@ -41,8 +41,9 @@ func closenessOf(t langtag.Tier) Closeness {
 		return Intelligible
 	case langtag.TierOtherScript:
 		return OtherScript
+	default:
+		return ClosenessUnrelated
 	}
-	return ClosenessUnrelated
 }
 
 // classOf is the only place a closeness becomes a class: no automatic class

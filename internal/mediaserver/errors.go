@@ -103,11 +103,10 @@ func (e *ServerError) IsTransient() bool {
 	case CauseDeadline, CauseRootsUnknown, CauseClosed:
 		return true
 	case CauseStatus:
-		if httpclient.IsRetryableStatus(e.Code) {
-			return true
-		}
+		return httpclient.IsRetryableStatus(e.Code) || httpclient.IsTransient(e.err)
+	default:
+		return httpclient.IsTransient(e.err)
 	}
-	return httpclient.IsTransient(e.err)
 }
 
 // fixedReasons are the texts of the causes that name nothing.
@@ -149,8 +148,9 @@ func (e *ServerError) reason() errtext.Said {
 			return errtext.Say("found no item at this path")
 		}
 		return errtext.Say("found no item named %s at this path", errtext.Own(e.Name))
+	default:
+		return errtext.Say("the request failed")
 	}
-	return errtext.Say("the request failed")
 }
 
 // ambiguous words a tie: one unit matching several folders equally, or

@@ -203,20 +203,21 @@ func runeAt(doc []byte, enc subtitleenc.Encoding, i, end int) (r rune, n int) {
 	switch enc {
 	case subtitleenc.UTF16LE, subtitleenc.UTF16BE:
 		return utf16RuneAt(b, enc == subtitleenc.UTF16LE)
-	}
-	if b[0] < utf8.RuneSelf {
-		return rune(b[0]), 1
-	}
-	if enc == subtitleenc.UTF8 {
-		return utf8.DecodeRune(b)
-	}
-	for n = 1; n <= min(utf8.UTFMax, len(b)); n++ {
-		d, err := enc.Decode(b[:n])
-		if r, k := utf8.DecodeRune(d); err == nil && k == len(d) && r != utf8.RuneError {
-			return r, n
+	default:
+		if b[0] < utf8.RuneSelf {
+			return rune(b[0]), 1
 		}
+		if enc == subtitleenc.UTF8 {
+			return utf8.DecodeRune(b)
+		}
+		for n = 1; n <= min(utf8.UTFMax, len(b)); n++ {
+			d, err := enc.Decode(b[:n])
+			if r, k := utf8.DecodeRune(d); err == nil && k == len(d) && r != utf8.RuneError {
+				return r, n
+			}
+		}
+		return utf8.RuneError, 1
 	}
-	return utf8.RuneError, 1
 }
 
 // utf16RuneAt reads one UTF-16 unit; a surrogate reads as U+FFFD, which no
@@ -261,8 +262,9 @@ func bomOf(enc subtitleenc.Encoding) []byte {
 		return bomUTF16LE
 	case subtitleenc.UTF16BE:
 		return bomUTF16BE
+	default:
+		return nil
 	}
-	return nil
 }
 
 // crlf writes every line break of doc, and a missing last one, as CRLF in

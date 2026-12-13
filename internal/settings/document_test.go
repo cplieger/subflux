@@ -32,11 +32,12 @@ func scalars(n *yaml.Node, path string) []string {
 			out = append(out, scalars(e, index(path, i))...)
 		}
 		return out
+	default:
+		if n.Tag == formschema.UnchangedTag {
+			return []string{path + "=" + formschema.UnchangedTag}
+		}
+		return []string{path + "=" + n.Value}
 	}
-	if n.Tag == formschema.UnchangedTag {
-		return []string{path + "=" + formschema.UnchangedTag}
-	}
-	return []string{path + "=" + n.Value}
 }
 
 func unchangedPaths(n *yaml.Node) []string {

@@ -78,13 +78,14 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 		return place{refs: refs, ok: len(refs) > 0}
 	case mapread.Credit, mapread.Promotion:
 		return place{offered: true, ok: p.has(anime, c.Kind)}
-	}
-	if single {
-		if refs := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
-			return place{refs: refs, ok: true}
+	default:
+		if single {
+			if refs := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
+				return place{refs: refs, ok: true}
+			}
 		}
+		return place{offered: true, ok: p.has(anime, mapread.Parody) || p.has(anime, mapread.Other)}
 	}
-	return place{offered: true, ok: p.has(anime, mapread.Parody) || p.has(anime, mapread.Other)}
 }
 
 // landed are the searched landings of anime claim c Lands on.

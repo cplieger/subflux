@@ -28,6 +28,8 @@ func schemeRoot(native string, id uint64, scheme media.Scheme, order mediasource
 		ids.TMDB = id
 	case media.IMDb:
 		ids.IMDb = id
+	case media.None:
+		// a root with no scheme carries no external id
 	}
 	r := mediasource.Root{Native: series(native), Title: "Show " + native, External: ids, Scheme: scheme, Order: order}
 	items := make([]mediasource.Item, 2)

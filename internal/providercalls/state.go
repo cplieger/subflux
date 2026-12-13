@@ -272,11 +272,12 @@ func (p *providerState) healthReason() string {
 		return host + " timed out"
 	case httpclient.CauseTooLarge:
 		return host + " sent a body over the limit"
+	default:
+		if p.status != 0 {
+			return host + " answered " + strconv.Itoa(p.status)
+		}
+		return host + " failed"
 	}
-	if p.status != 0 {
-		return host + " answered " + strconv.Itoa(p.status)
-	}
-	return host + " failed"
 }
 
 // state is what the status store shows for the provider now.

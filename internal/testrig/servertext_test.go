@@ -136,6 +136,8 @@ func (c serverTextRules) fileProblems(fset *token.FileSet, f *ast.File, info *ty
 					walk(n.X, "")
 					walk(n.Y, "")
 					return false
+				default:
+					// any other operator is walked with its context below
 				}
 			case *ast.CompositeLit:
 				if named := namedOf(info.Types[n].Type); named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == c.home {

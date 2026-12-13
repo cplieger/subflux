@@ -155,5 +155,7 @@ func checkCut(t *testing.T, r *caseRun, e cutExpect) {
 		if o.delivered() && o.aligned.Outcome.Verdict == timing.Verified {
 			t.Errorf("wrong film %s (%s) under %s Verified at %.3f", r.c.id, r.c.kind, text(r.action), o.aligned.Outcome.Confidence)
 		}
+	case expectExcluded:
+		// an excluded pair is never run
 	}
 }

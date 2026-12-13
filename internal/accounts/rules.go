@@ -103,6 +103,7 @@ func usableUnder(st *statedb.AuthMethodState, u *access.User, m access.Method, r
 		return st.OIDCIssuer != "" && u.OIDC.Issuer == st.OIDCIssuer
 	case access.MethodPasskey:
 		return st.RPID != "" && st.RPID == rpID()
+	default:
+		return false
 	}
-	return false
 }

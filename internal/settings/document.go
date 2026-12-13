@@ -60,6 +60,8 @@ func view(stored, parsed *yaml.Node) *yaml.Node {
 			n.Content = append(n.Content, view(e, counterpart(parsed, i)))
 		}
 		return n
+	case yaml.DocumentNode, yaml.AliasNode, yaml.StreamNode:
+		// shown below as an unchanged scalar, failing closed
 	}
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: formschema.UnchangedTag}
 }
