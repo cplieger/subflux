@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 )
@@ -36,7 +37,7 @@ func CheckSaved(ctx context.Context, kinds []AdapterKind, deps Deps, prev, next 
 	for i, err := range errs {
 		at := fmt.Sprintf("sources[%d]", due[i].Index)
 		if err != nil {
-			out = append(out, formschema.FieldError{Path: at, Message: pingMessage(err)})
+			out = append(out, formschema.FieldError{Path: at, Code: errcode.FieldMalformed, Message: pingMessage(err)})
 			continue
 		}
 		out = append(out, formschema.Prefix(at, unservedSettings(kinds, &due[i], &probes[i].Capabilities))...)
@@ -54,10 +55,10 @@ func unservedSettings(kinds []AdapterKind, cfg *Config, caps *Capabilities) []fo
 	}
 	var out []formschema.FieldError
 	if len(cfg.PathMappings) == 0 && !caps.Folders {
-		out = append(out, formschema.FieldError{Path: keyPathMappings, Message: display + " lists no folders: add path mappings"})
+		out = append(out, formschema.FieldError{Path: keyPathMappings, Code: errcode.FieldMalformed, Message: display + " lists no folders: add path mappings"})
 	}
 	if len(cfg.ExcludeTags) > 0 && !caps.Tags {
-		out = append(out, formschema.FieldError{Path: keyExcludeTags, Message: display + " lists no tags, so the excluded tags cannot be applied: clear the list"})
+		out = append(out, formschema.FieldError{Path: keyExcludeTags, Code: errcode.FieldMalformed, Message: display + " lists no tags, so the excluded tags cannot be applied: clear the list"})
 	}
 	return out
 }

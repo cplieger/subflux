@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -124,7 +125,7 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 		}
 	}
 	if stranded > 0 {
-		return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: strandedMessage(stranded)}}}
+		return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Code: errcode.FieldEnum, Message: strandedMessage(stranded)}}}
 	}
 	return s.keepsBreakGlass(ctx, key, next)
 }
@@ -148,7 +149,7 @@ func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *statedb
 	default:
 		return err
 	}
-	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Message: breakGlassMessage}}}
+	return &formschema.RefusedError{Fields: []formschema.FieldError{{Path: SectionKey + "." + key, Code: errcode.FieldEnum, Message: breakGlassMessage}}}
 }
 
 // rulesUnder is the rules in force with next's methods: password sign-in as

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -47,7 +48,7 @@ func ParseConfigs(n *yaml.Node, entries []Entry) ([]Config, []formschema.FieldEr
 		return nil, nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return nil, []formschema.FieldError{{Path: sectionKey, Message: "must be a mapping from provider id to its settings"}}
+		return nil, []formschema.FieldError{{Path: sectionKey, Code: errcode.FieldMalformed, Message: "must be a mapping from provider id to its settings"}}
 	}
 	var out []Config
 	var errs []formschema.FieldError
@@ -55,17 +56,17 @@ func ParseConfigs(n *yaml.Node, entries []Entry) ([]Config, []formschema.FieldEr
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
-			errs = append(errs, formschema.FieldError{Path: sectionKey, Message: "keys must be provider ids"})
+			errs = append(errs, formschema.FieldError{Path: sectionKey, Code: errcode.FieldMalformed, Message: "keys must be provider ids"})
 			continue
 		}
-		path := sectionKey + "." + k.Value
+		path := formschema.Child(sectionKey, k.Value)
 		j := slices.IndexFunc(entries, func(e Entry) bool { return string(e.ID) == k.Value })
 		switch {
 		case j < 0:
-			errs = append(errs, formschema.FieldError{Path: path, Message: "unknown provider; must be one of " + knownIDs(entries)})
+			errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldUnknown, Message: "unknown provider; must be one of " + knownIDs(entries)})
 			continue
 		case seen[entries[j].ID]:
-			errs = append(errs, formschema.FieldError{Path: path, Message: "key is set twice"})
+			errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldDuplicate, Message: "key is set twice"})
 			continue
 		}
 		seen[entries[j].ID] = true
@@ -89,12 +90,12 @@ func parseEntry(v *yaml.Node, e *Entry) (Config, []formschema.FieldError) {
 		v = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
 	if v.Kind != yaml.MappingNode {
-		return Config{}, []formschema.FieldError{{Message: "must be a mapping"}}
+		return Config{}, []formschema.FieldError{{Code: errcode.FieldMalformed, Message: "must be a mapping"}}
 	}
 	envelope, settings, twice := splitEntry(v)
 	env, errs := envelopeSchema.Decode(envelope)
 	if twice {
-		errs = append(errs, formschema.FieldError{Path: keySettings, Message: "key is set twice"})
+		errs = append(errs, formschema.FieldError{Path: keySettings, Code: errcode.FieldDuplicate, Message: "key is set twice"})
 	}
 	cfg := Config{ID: e.ID, Enabled: env.Bool(keyEnabled), Priority: int(env.Int(keyPriority))}
 	schema := e.Schema
@@ -106,7 +107,7 @@ func parseEntry(v *yaml.Node, e *Entry) (Config, []formschema.FieldError) {
 	errs = append(errs, formschema.Prefix(keySettings, serrs)...)
 	if len(errs) == 0 && cfg.Enabled {
 		if _, err := Build(*e, cfg, new(Robots), nil); err != nil {
-			errs = append(errs, formschema.FieldError{Path: keySettings, Message: errtext.Line(err)})
+			errs = append(errs, formschema.FieldError{Path: keySettings, Code: errcode.FieldMalformed, Message: errtext.Line(err)})
 		}
 	}
 	return cfg, errs

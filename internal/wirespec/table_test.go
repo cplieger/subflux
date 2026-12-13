@@ -18,11 +18,15 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
+// noGuardCodes is the guard's codes until subflux mounts one: none, so a
+// union holds only the codes the row and its owners give.
+func noGuardCodes(httpwire.Access) []errcode.Code { return nil }
+
 // derived is the table with every row's union filled, failing t when
 // Derive refuses it.
 func derived(t *testing.T) *httpwire.Table {
 	t.Helper()
-	d, err := httpwire.Derive(wirespec.Table(), nil)
+	d, err := httpwire.Derive(wirespec.Table(), noGuardCodes)
 	if err != nil {
 		t.Fatalf("Derive: %v", err)
 	}
@@ -106,7 +110,7 @@ func TestAdminSetPinned(t *testing.T) {
 		}
 	}
 	slices.Sort(admin)
-	want := []string{"settings.get", "settings.save", "settings.schemas", "settings.test", "sources.health", "sources.rootFolders", "sources.scan"}
+	want := []string{"settings.get", "settings.save", "settings.schemas", "settings.test", "sources.health", "sources.root_folders", "sources.scan"}
 	if !slices.Equal(admin, want) {
 		t.Errorf("admin rows %v, want %v", admin, want)
 	}
@@ -182,7 +186,7 @@ func TestListedCodesOwned(t *testing.T) {
 
 func TestFileWritesTakeIfMatch(t *testing.T) {
 	tbl := wirespec.Table()
-	for _, name := range []string{"files.setTiming", "files.delete"} {
+	for _, name := range []string{"files.set_timing", "files.delete"} {
 		if !row(t, tbl, name).IfMatch {
 			t.Errorf("%s is not an IfMatch row", name)
 		}
@@ -203,7 +207,7 @@ func TestFileWritesTakeIfMatch(t *testing.T) {
 			})
 		}
 	}
-	for _, name := range []string{"library.item", "files.setTiming", "files.render", "files.sync", "resyncs.start", "jobs.proposal"} {
+	for _, name := range []string{"library.item", "files.set_timing", "files.render", "files.sync", "resyncs.start", "jobs.proposal"} {
 		if !slices.Contains(withVersion, name) {
 			t.Errorf("%s carries no file version", name)
 		}
@@ -225,13 +229,13 @@ func TestNoOpsOrUIRows(t *testing.T) {
 func TestBodyCaps(t *testing.T) {
 	tbl := derived(t)
 	for name, want := range map[string]int{
-		"files.setTiming": 256 << 10,
-		"files.render":    256 << 10,
-		"resyncs.start":   1 << 20,
-		"settings.save":   1 << 20,
-		"settings.test":   1 << 20,
-		"files.upload":    13_398_872,
-		"downloads.start": 64 << 10,
+		"files.set_timing": 256 << 10,
+		"files.render":     256 << 10,
+		"resyncs.start":    1 << 20,
+		"settings.save":    1 << 20,
+		"settings.test":    1 << 20,
+		"files.upload":     13_398_872,
+		"downloads.start":  64 << 10,
 	} {
 		if got := cmp.Or(row(t, tbl, name).MaxBody, tbl.MaxBody); got != want {
 			t.Errorf("%s MaxBody %d, want %d", name, got, want)

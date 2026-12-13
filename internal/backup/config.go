@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -66,9 +67,9 @@ func ParseConfig(n *yaml.Node, storeDir string) (Config, []formschema.FieldError
 	}
 	switch {
 	case !filepath.IsAbs(c.path) || filepath.Clean(c.path) != c.path:
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Message: "must be an absolute folder with no trailing slash, . or .. part"})
+		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be an absolute folder with no trailing slash, . or .. part"})
 	case c.path == filepath.Clean(storeDir):
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Message: "must not be the database's own folder, " + storeDir})
+		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must not be the database's own folder, " + storeDir})
 	}
 	if len(errs) > 0 {
 		return Config{}, formschema.Prefix(SectionKey, errs)

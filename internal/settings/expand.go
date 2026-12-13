@@ -4,6 +4,7 @@ import (
 	"os"
 	"regexp"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -31,7 +32,7 @@ func expand(n *yaml.Node, path string) []formschema.FieldError {
 	case yaml.MappingNode:
 		var errs []formschema.FieldError
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			errs = append(errs, expand(n.Content[i+1], child(path, n.Content[i].Value))...)
+			errs = append(errs, expand(n.Content[i+1], formschema.Child(path, n.Content[i].Value))...)
 		}
 		return errs
 	case yaml.SequenceNode:
@@ -43,7 +44,7 @@ func expand(n *yaml.Node, path string) []formschema.FieldError {
 	case yaml.ScalarNode:
 		var errs []formschema.FieldError
 		for _, name := range yamlenv.ExpandWith(n, allowAll, lookupSubflux) {
-			errs = append(errs, formschema.FieldError{Path: path, Message: unresolvedMessage(name)})
+			errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldMalformed, Message: unresolvedMessage(name)})
 		}
 		return errs
 	}

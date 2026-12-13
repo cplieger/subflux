@@ -166,13 +166,20 @@ type ResyncRequest struct {
 type SettingsSaveRequest struct {
 	Base      string          `json:"base"` // the revision the editor loaded
 	Document  json.RawMessage `json:"document"`
-	Unchanged []string        `json:"unchanged"`
+	Unchanged SecretPaths     `json:"unchanged"`
 }
+
+// SecretPaths is the paths of the stored secrets a document keeps, a set:
+// httpwire binds and writes it sorted with its repeats dropped.
+type SecretPaths []string
+
+// Set marks SecretPaths a set for httpwire.
+func (SecretPaths) Set() bool { return true }
 
 // SettingsTestRequest tests one entry of Section before it is saved.
 type SettingsTestRequest struct {
 	Entry     json.RawMessage `json:"entry"`
-	Unchanged []string        `json:"unchanged"`
+	Unchanged SecretPaths     `json:"unchanged"`
 	Section   TestSection     `json:"section"`
 }
 
@@ -619,7 +626,7 @@ type MediaServerDoc struct {
 type SettingsDoc struct {
 	Revision  string          `json:"revision"` // settings.Snapshot.Revision
 	Document  json.RawMessage `json:"document"` // null when no file
-	Unchanged []string        `json:"unchanged"`
+	Unchanged SecretPaths     `json:"unchanged"`
 	Failure   []FieldErrorDoc `json:"failure,omitempty"`
 	Mode      settings.Mode   `json:"mode"`
 	Diverged  bool            `json:"diverged"`
@@ -670,16 +677,4 @@ type SchemasDoc struct {
 type TestResult struct {
 	Message string `json:"message,omitempty"`
 	OK      bool   `json:"ok"`
-}
-
-// FieldError refuses one request field by its JSON path.
-type FieldError struct {
-	Path, Message string
-}
-
-func (e *FieldError) Error() string { return e.Said().String() }
-
-// Said is the path and the message, both a request rule's own words.
-func (e *FieldError) Said() errtext.Said {
-	return errtext.Say("%s %s", errtext.Own(e.Path), errtext.Own(e.Message))
 }

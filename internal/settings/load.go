@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -64,7 +65,7 @@ func decodeDocument(data []byte) (root *yaml.Node, msg string) {
 func rootFailure(msg string, f fileState) Snapshot {
 	return Snapshot{&snapshot{
 		mode:     Failed,
-		failure:  []formschema.FieldError{{Message: msg}},
+		failure:  []formschema.FieldError{{Code: errcode.FieldMalformed, Message: msg}},
 		server:   denyAllServer(),
 		file:     f,
 		revision: rand.Text(),

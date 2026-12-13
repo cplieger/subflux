@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
@@ -35,9 +36,9 @@ func Schema(app string) formschema.Schema {
 }
 
 var (
-	errBadURL       = &formschema.FieldError{Path: "url", Message: "must be an absolute http or https URL with a host and no user name or password, query or fragment"}
-	errBadKey       = &formschema.FieldError{Path: "api_key", Message: "must hold only letters, digits, '.', '_' and '-'"}
-	errBadPublicURL = &formschema.FieldError{Path: "public_url", Message: "must be an absolute http or https URL with a host and no user name or password, query or fragment"}
+	errBadURL       = &formschema.FieldError{Path: "url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL with a host and no user name or password, query or fragment"}
+	errBadKey       = &formschema.FieldError{Path: "api_key", Code: errcode.FieldMalformed, Message: "must hold only letters, digits, '.', '_' and '-'"}
+	errBadPublicURL = &formschema.FieldError{Path: "public_url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL with a host and no user name or password, query or fragment"}
 )
 
 // keyAlphabet is every byte arrapi's client accepts in a key.

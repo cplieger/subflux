@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -33,7 +34,7 @@ func (k *arrKind) kind(typ string) mediasource.AdapterKind {
 		k.news = append(k.news, deps)
 		raw := cfg.Values.String("url")
 		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, &formschema.FieldError{Path: "url", Message: "must be an absolute http or https URL"}
+			return nil, &formschema.FieldError{Path: "url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL"}
 		}
 		if k.s == nil {
 			return &script{caps: allCaps}, nil
@@ -66,6 +67,14 @@ func errorAt(errs []formschema.FieldError, path string) (string, bool) {
 	return errs[i].Message, true
 }
 
+// codeAt is the code of errs' field at path.
+func codeAt(errs []formschema.FieldError, path string) errcode.Code {
+	if i := slices.IndexFunc(errs, func(e formschema.FieldError) bool { return e.Path == path }); i >= 0 {
+		return errs[i].Code
+	}
+	return ""
+}
+
 func TestConfigIDUsesSourceIDCheck(t *testing.T) {
 	var want media.SourceID
 	wantMsg := want.UnmarshalText([]byte("Sonarr")).Error()
@@ -96,6 +105,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 - {id: tomany, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /a, to: /b, via: /c}]}
 - {id: e16, type: sonarr, url: 'http://a', api_key: k}
 - {id: e17, type: sonarr, url: 'http://a', api_key: k}
+- {id: big, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /` + strings.Repeat("x", 4096) + `, to: /media}]}
 `)
 	_, errs := mediasource.ParseConfigs(parseYAML(t, doc.String()), arrKinds(&arrKind{}))
 	want := []string{
@@ -115,6 +125,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 		"sources[13].api_key",
 		"sources[14].enabled",
 		"sources[15].path_mappings[0].via",
+		"sources[18].path_mappings[0].from",
 	}
 	for _, p := range want {
 		if _, ok := errorAt(errs, p); !ok {
@@ -123,6 +134,11 @@ func TestParseConfigsRefusals(t *testing.T) {
 	}
 	if len(errs) != len(want) {
 		t.Errorf("%d errors, want %d: %v", len(errs), len(want), errs)
+	}
+	for path, want := range map[string]errcode.Code{"sources[4].path_mappings[0].from": errcode.FieldMalformed, "sources[18].path_mappings[0].from": errcode.FieldRange} {
+		if got := codeAt(errs, path); got != want {
+			t.Errorf("code at %s = %q, want %q", path, got, want)
+		}
 	}
 	if msg, _ := errorAt(errs, "sources[3].type"); msg != "must be one of radarr, sonarr" {
 		t.Errorf("unknown type message %q, want the known types listed", msg)

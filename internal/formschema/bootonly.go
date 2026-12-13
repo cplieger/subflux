@@ -3,6 +3,7 @@ package formschema
 import (
 	"slices"
 
+	"github.com/cplieger/go/errcode"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -18,7 +19,7 @@ func (s Schema) BootOnlyChanges(stored, next *yaml.Node) []FieldError {
 	for i := range s.Fields {
 		f := &s.Fields[i]
 		if f.BootOnly && !bootValue(f, stored).equal(bootValue(f, next)) {
-			errs = append(errs, FieldError{f.Key, msgBootOnly})
+			errs = append(errs, FieldError{f.Key, errcode.FieldEnum, msgBootOnly})
 		}
 	}
 	return errs

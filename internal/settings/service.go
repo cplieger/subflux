@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -109,7 +110,7 @@ func (s *Service) Diverged() bool { return s.diverged.Load() }
 // variable, never a value. parse's own errors are returned as it gave them.
 func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *yaml.Node) []formschema.FieldError) []formschema.FieldError {
 	if entry == nil {
-		return []formschema.FieldError{{Path: section, Message: msgEnterEntry}}
+		return []formschema.FieldError{{Path: section, Code: errcode.FieldRequired, Message: msgEnterEntry}}
 	}
 	if errs := walkShapes(entry, section, bodyShape); len(errs) > 0 {
 		return errs
@@ -120,7 +121,7 @@ func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *y
 		seq := &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{entry}}
 		var ok bool
 		if se, ok = elementByID(entry, seq, stored); !ok {
-			return []formschema.FieldError{{Path: section, Message: msgEnterEntry}}
+			return []formschema.FieldError{{Path: section, Code: errcode.FieldRequired, Message: msgEnterEntry}}
 		}
 	}
 	merged, errs := mergeNode(entry, se, section)
@@ -132,7 +133,7 @@ func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *y
 	}
 	out, err := reread(merged)
 	if err != nil {
-		return []formschema.FieldError{{Path: section, Message: msgUnreadable}}
+		return []formschema.FieldError{{Path: section, Code: errcode.FieldMalformed, Message: msgUnreadable}}
 	}
 	if errs := walkShapes(out, section, fileShape); len(errs) > 0 {
 		return errs

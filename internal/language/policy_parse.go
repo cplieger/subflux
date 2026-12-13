@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
 )
@@ -57,14 +58,14 @@ type policyWalk struct {
 	written  bool
 }
 
-func (w *policyWalk) fail(path, msg string) {
-	w.errs = append(w.errs, formschema.FieldError{Path: path, Message: msg})
+func (w *policyWalk) fail(path string, code errcode.Code, msg string) {
+	w.errs = append(w.errs, formschema.FieldError{Path: path, Code: code, Message: msg})
 }
 
 func walkPolicy(n *yaml.Node) (*policy, []formschema.FieldError) {
 	w := policyWalk{distinct: map[Tag]bool{}}
 	if n == nil || formschema.IsNull(n) {
-		w.fail(sectionKey, msgNoTarget)
+		w.fail(sectionKey, errcode.FieldRequired, msgNoTarget)
 		return nil, w.errs
 	}
 	fields, ok := w.mapping(n, sectionKey, "close_varieties", "default", "rules")
@@ -89,7 +90,7 @@ func walkPolicy(n *yaml.Node) (*policy, []formschema.FieldError) {
 // or repeated key and a key that is no plain scalar; a null value is absent.
 func (w *policyWalk) mapping(n *yaml.Node, path string, allowed ...string) (map[string]*yaml.Node, bool) {
 	if n.Kind != yaml.MappingNode {
-		w.fail(path, msgMapping)
+		w.fail(path, errcode.FieldMalformed, msgMapping)
 		return nil, false
 	}
 	fields := map[string]*yaml.Node{}
@@ -98,11 +99,11 @@ func (w *policyWalk) mapping(n *yaml.Node, path string, allowed ...string) (map[
 		k, v := n.Content[i], n.Content[i+1]
 		switch {
 		case k.Kind != yaml.ScalarNode:
-			w.fail(path, "keys must be plain names")
+			w.fail(path, errcode.FieldMalformed, "keys must be plain names")
 		case !slices.Contains(allowed, k.Value):
-			w.fail(path, "unknown key "+k.Value)
+			w.fail(formschema.Child(path, k.Value), errcode.FieldUnknown, "unknown key")
 		case seen[k.Value]:
-			w.fail(path+"."+k.Value, "key is set twice")
+			w.fail(formschema.Child(path, k.Value), errcode.FieldDuplicate, "key is set twice")
 		default:
 			seen[k.Value] = true
 			if !formschema.IsNull(v) {
@@ -119,7 +120,7 @@ func (w *policyWalk) boolean(n *yaml.Node, path string) bool {
 			return b
 		}
 	}
-	w.fail(path, "must be true or false")
+	w.fail(path, errcode.FieldMalformed, "must be true or false")
 	return false
 }
 
@@ -127,11 +128,11 @@ func (w *policyWalk) boolean(n *yaml.Node, path string) bool {
 // limit is refused and its elements are still returned.
 func (w *policyWalk) sequence(n *yaml.Node, path string, limit int, overLimit string) ([]*yaml.Node, bool) {
 	if n.Kind != yaml.SequenceNode {
-		w.fail(path, msgList)
+		w.fail(path, errcode.FieldMalformed, msgList)
 		return nil, false
 	}
 	if limit > 0 && len(n.Content) > limit {
-		w.fail(path, overLimit)
+		w.fail(path, errcode.FieldRange, overLimit)
 	}
 	return n.Content, true
 }
@@ -158,7 +159,7 @@ func (w *policyWalk) targetList(n *yaml.Node, path string) []Target {
 			continue
 		}
 		if listed[tag] {
-			w.fail(p+".tag", tag.String()+" is listed twice")
+			w.fail(p+".tag", errcode.FieldDuplicate, tag.String()+" is listed twice")
 			continue
 		}
 		listed[tag] = true
@@ -178,7 +179,11 @@ func (w *policyWalk) targetTag(n *yaml.Node, path string) (Tag, bool) {
 		return Tag{}, false
 	}
 	if msg := targetTagProblem(text); msg != "" {
-		w.fail(path, msg)
+		code := errcode.FieldMalformed
+		if text == "" {
+			code = errcode.FieldRequired
+		}
+		w.fail(path, code, msg)
 		return Tag{}, false
 	}
 	tag, _ := Parse(text)
@@ -228,7 +233,7 @@ func (w *policyWalk) variants(n *yaml.Node, path string) ([]Variant, bool) {
 		return nil, false
 	}
 	if len(elems) == 0 {
-		w.fail(path, "list at least one of standard, hi, forced")
+		w.fail(path, errcode.FieldRange, "list at least one of standard, hi, forced")
 		return nil, false
 	}
 	out := make([]Variant, 0, len(elems))
@@ -241,10 +246,10 @@ func (w *policyWalk) variants(n *yaml.Node, path string) ([]Variant, bool) {
 		case !ok:
 			valid = false
 		case !known:
-			w.fail(p, msgUnknownVariant)
+			w.fail(p, errcode.FieldEnum, msgUnknownVariant)
 			valid = false
 		case slices.Contains(out, v):
-			w.fail(p, text+" is listed twice")
+			w.fail(p, errcode.FieldDuplicate, text+" is listed twice")
 			valid = false
 		default:
 			out = append(out, v)
@@ -268,7 +273,7 @@ func (w *policyWalk) rules(n *yaml.Node, path string) []audioRule {
 		}
 		audio, audioOK := w.audioTag(fields["audio"], p+".audio")
 		if j, dup := first[audio]; audioOK && dup {
-			w.fail(p+".audio", fmt.Sprintf("rule %d already matches %s", j, audio))
+			w.fail(p+".audio", errcode.FieldDuplicate, fmt.Sprintf("rule %d already matches %s", j, audio))
 			audioOK = false
 		}
 		if audioOK {
@@ -276,7 +281,7 @@ func (w *policyWalk) rules(n *yaml.Node, path string) []audioRule {
 		}
 		v := fields["targets"]
 		if v == nil {
-			w.fail(p+".targets", "targets "+msgRequired)
+			w.fail(p+".targets", errcode.FieldRequired, "targets "+msgRequired)
 			continue
 		}
 		before := len(w.errs)
@@ -298,11 +303,11 @@ func (w *policyWalk) audioTag(n *yaml.Node, path string) (Tag, bool) {
 	tag, parsed := Parse(text)
 	switch {
 	case !parsed:
-		w.fail(path, "not a language tag")
+		w.fail(path, errcode.FieldMalformed, "not a language tag")
 	case tag == (Tag{}):
-		w.fail(path, "audio "+msgRequired)
+		w.fail(path, errcode.FieldRequired, "audio "+msgRequired)
 	case tag.String() != text:
-		w.fail(path, "use "+tag.String())
+		w.fail(path, errcode.FieldMalformed, "use "+tag.String())
 	default:
 		return tag, true
 	}
@@ -316,7 +321,7 @@ func (w *policyWalk) scalar(n *yaml.Node, path string) (string, bool) {
 	case n == nil:
 		return "", true
 	case n.Kind != yaml.ScalarNode:
-		w.fail(path, msgSingleValue)
+		w.fail(path, errcode.FieldMalformed, msgSingleValue)
 		return "", false
 	}
 	return n.Value, true
@@ -325,8 +330,8 @@ func (w *policyWalk) scalar(n *yaml.Node, path string) (string, bool) {
 func (w *policyWalk) checkTargetCount() {
 	switch {
 	case !w.written:
-		w.fail(sectionKey, msgNoTarget)
+		w.fail(sectionKey, errcode.FieldRequired, msgNoTarget)
 	case len(w.distinct) > maxDistinctTags:
-		w.fail(sectionKey, fmt.Sprintf("at most %d distinct subtitle languages", maxDistinctTags))
+		w.fail(sectionKey, errcode.FieldRange, fmt.Sprintf("at most %d distinct subtitle languages", maxDistinctTags))
 	}
 }

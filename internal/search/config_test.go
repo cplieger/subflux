@@ -65,7 +65,7 @@ func TestParseConfigRefusals(t *testing.T) {
 		{"a per-target value that is no fit", "min_fit_by_target: {en: [exact]}", "search.min_fit_by_target.en"},
 		{"a fit for a tag no target names", "min_fit_by_target: {fr: exact}", "search.min_fit_by_target.fr"},
 		{"a fit for a close variety of a target", "min_fit_by_target: {pt: exact}", "search.min_fit_by_target.pt"},
-		{"a key that is no tag", "min_fit_by_target: {'not a tag': exact}", "search.min_fit_by_target.not a tag"},
+		{"a key that is no tag", "min_fit_by_target: {'not a tag': exact}", "search.min_fit_by_target[not a tag]"},
 		{"one target spelled twice", "min_fit_by_target: {en: exact, EN: other}", "search.min_fit_by_target.EN"},
 		{"min_fit_by_target set twice", "min_fit_by_target: {en: exact}\nmin_fit_by_target: {en: other}", "search.min_fit_by_target"},
 		{"min_fit_by_target that is no mapping", "min_fit_by_target: [en]", "search.min_fit_by_target"},

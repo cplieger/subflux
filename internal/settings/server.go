@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -130,7 +131,7 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	for i, e := range proxies {
 		p, ok := parseProxy(e)
 		if !ok {
-			errs = append(errs, formschema.FieldError{Path: index(keyTrustedProxies, i), Message: "must be an IP address or a CIDR range such as 10.0.0.0/8"})
+			errs = append(errs, formschema.FieldError{Path: index(keyTrustedProxies, i), Code: errcode.FieldMalformed, Message: "must be an IP address or a CIDR range such as 10.0.0.0/8"})
 			continue
 		}
 		s.proxies = append(s.proxies, p)
@@ -138,7 +139,7 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	hosts := vals.StringList(keyAllowedHosts)
 	for i, e := range hosts {
 		if httpserver.CanonicalHost(strings.TrimSpace(e)) == "" {
-			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Message: "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"})
+			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"})
 		}
 	}
 	s.level = logLevels[vals.String(keyLogLevel)]

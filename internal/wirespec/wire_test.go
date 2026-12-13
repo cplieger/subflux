@@ -246,10 +246,3 @@ func TestEnumText(t *testing.T) {
 		t.Error("scopes are not ordered public < read < operate < admin")
 	}
 }
-
-func TestFieldErrorText(t *testing.T) {
-	err := &wirespec.FieldError{Path: "ms", Message: "is required by a shift timing"}
-	if got := err.Error(); got != "ms is required by a shift timing" {
-		t.Errorf("Error() = %q", got)
-	}
-}

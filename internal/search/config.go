@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
@@ -113,7 +114,7 @@ func splitSection(n *yaml.Node) (flat, byTarget *yaml.Node, errs []formschema.Fi
 		case k.Kind != yaml.ScalarNode || k.Value != keyTargetMinFit:
 			flat.Content = append(flat.Content, k, v)
 		case byTarget != nil:
-			errs = append(errs, formschema.FieldError{Path: keyTargetMinFit, Message: "key is set twice"})
+			errs = append(errs, formschema.FieldError{Path: keyTargetMinFit, Code: errcode.FieldDuplicate, Message: "key is set twice"})
 		default:
 			byTarget = v
 		}
@@ -128,7 +129,7 @@ func parseTargetFits(n *yaml.Node, p language.Policy) (map[language.Tag]rank.Fit
 		return nil, nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return nil, []formschema.FieldError{{Path: keyTargetMinFit, Message: "must be a mapping from target tag to fit"}}
+		return nil, []formschema.FieldError{{Path: keyTargetMinFit, Code: errcode.FieldMalformed, Message: "must be a mapping from target tag to fit"}}
 	}
 	targets := p.Targets()
 	out := map[language.Tag]rank.Fit{}
@@ -136,14 +137,13 @@ func parseTargetFits(n *yaml.Node, p language.Policy) (map[language.Tag]rank.Fit
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
-			errs = append(errs, formschema.FieldError{Path: keyTargetMinFit, Message: "keys must be language tags"})
+			errs = append(errs, formschema.FieldError{Path: keyTargetMinFit, Code: errcode.FieldMalformed, Message: "keys must be language tags"})
 			continue
 		}
-		path := keyTargetMinFit + "." + k.Value
-		fit, msg := targetFit(k.Value, v, targets, out)
+		fit, code, msg := targetFit(k.Value, v, targets, out)
 		formschema.MarkPlain(v)
 		if msg != "" {
-			errs = append(errs, formschema.FieldError{Path: path, Message: msg})
+			errs = append(errs, formschema.FieldError{Path: formschema.Child(keyTargetMinFit, k.Value), Code: code, Message: msg})
 			continue
 		}
 		tag, _ := language.Parse(k.Value)
@@ -156,21 +156,21 @@ func parseTargetFits(n *yaml.Node, p language.Policy) (map[language.Tag]rank.Fit
 }
 
 // targetFit reads one min_fit_by_target pair; a non-empty message refuses it.
-func targetFit(key string, v *yaml.Node, targets []language.Target, seen map[language.Tag]rank.Fit) (fit rank.Fit, msg string) {
+func targetFit(key string, v *yaml.Node, targets []language.Target, seen map[language.Tag]rank.Fit) (fit rank.Fit, code errcode.Code, msg string) {
 	tag, ok := language.Parse(key)
 	switch {
 	case !ok:
-		return 0, "is not a language tag"
+		return 0, errcode.FieldMalformed, "is not a language tag"
 	case !slices.ContainsFunc(targets, func(t language.Target) bool { return t.Tag == tag }):
-		return 0, "is not a target the languages section configures"
+		return 0, errcode.FieldEnum, "is not a target the languages section configures"
 	}
 	if _, twice := seen[tag]; twice {
-		return 0, "names a target set earlier"
+		return 0, errcode.FieldDuplicate, "names a target set earlier"
 	}
 	if v.Kind != yaml.ScalarNode || fit.UnmarshalText([]byte(v.Value)) != nil || !validFit(fit) {
-		return 0, "must be one of " + strings.Join(fitChoices, ", ")
+		return 0, errcode.FieldEnum, "must be one of " + strings.Join(fitChoices, ", ")
 	}
-	return fit, ""
+	return fit, "", ""
 }
 
 // errConfig is New's refusal of a Config no ParseConfig returns.

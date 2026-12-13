@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
@@ -45,6 +46,18 @@ func statusOwners() []*httpwire.Owner { return []*httpwire.Owner{status.Owner} }
 func writeOwners() []*httpwire.Owner  { return []*httpwire.Owner{mediawrite.Owner, timing.Owner} }
 func searchOwners() []*httpwire.Owner { return []*httpwire.Owner{search.Owner, status.Owner} }
 func scanOwners() []*httpwire.Owner   { return []*httpwire.Owner{scan.Owner, status.Owner} }
+
+// timingOwners is writeOwners plus ToTiming's refusal, an
+// errcode.FieldErrors, answered as invalid_body with its fields. files.render
+// is a Raw row, whose producer's error always answers internal_error, so it
+// lists only writeOwners.
+func timingOwners() []*httpwire.Owner { return append(writeOwners(), timingFieldsOwner) }
+
+var timingFieldsOwner = &httpwire.Owner{
+	Name:  "wirespec",
+	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: "invalid_body"}},
+}
+
 func syncOwners() []*httpwire.Owner {
 	return []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner}
 }
@@ -146,7 +159,7 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.",
 		}),
 		{
-			Name: "instances.setLock", Method: http.MethodPut, Path: "/instances/{instance}/locks/{target}/{variant}", Access: scoped(Operate),
+			Name: "instances.set_lock", Method: http.MethodPut, Path: "/instances/{instance}/locks/{target}/{variant}", Access: scoped(Operate),
 			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{"instance_unknown"}, Owners: storeOwners(),
 			Summary: "Lock or unlock a target", Description: "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
 		},
@@ -188,9 +201,9 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		{
-			Name: "files.setTiming", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
+			Name: "files.set_timing", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: writeOwners(),
+			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: timingOwners(),
 			Summary: "Save a file's timing", Description: "Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
@@ -201,7 +214,7 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: scoped(Operate),
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Propose a sync", Description: "Starts a sync job that proposes a timing for the file and writes nothing; read the result with jobs.proposal and apply it through files.setTiming.",
+			Summary: "Propose a sync", Description: "Starts a sync job that proposes a timing for the file and writes nothing; read the result with jobs.proposal and apply it through files.set_timing.",
 		}),
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
@@ -220,7 +233,7 @@ func jobRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(Read), Response: reflect.TypeFor[StatusDoc](),
-			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.list and mediaServers.list.",
+			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.list and media_servers.list.",
 		},
 		{
 			Name: "status.codes.get", Method: http.MethodGet, Path: "/status/codes", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
@@ -265,7 +278,7 @@ func configRows() []httpwire.Endpoint {
 			Summary: "Ping a source", Description: "Whether the source answers with its stored credentials, and the cause when it does not.",
 		},
 		{
-			Name: "sources.rootFolders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: scoped(Admin),
+			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: scoped(Admin),
 			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: slices.Concat([]errcode.Code{notConfigured}, sourceCodes),
 			Summary: "A source's root folders", Description: "The source's root folder paths, for path mapping.",
 		},
@@ -275,7 +288,7 @@ func configRows() []httpwire.Endpoint {
 			Summary: "Scan a source", Description: "Starts a full scan job of one source.",
 		}),
 		{
-			Name: "mediaServers.list", Method: http.MethodGet, Path: "/media-servers", Access: scoped(Read), Response: reflect.TypeFor[[]MediaServerDoc](),
+			Name: "media_servers.list", Method: http.MethodGet, Path: "/media-servers", Access: scoped(Read), Response: reflect.TypeFor[[]MediaServerDoc](),
 			Summary: "Media servers", Description: "Each configured media server with its type and media_server condition; empty outside active mode.",
 		},
 		{
@@ -285,8 +298,8 @@ func configRows() []httpwire.Endpoint {
 		{
 			Name: "settings.save", Method: http.MethodPut, Path: "/settings", Access: scoped(Admin), MaxBody: documentBody,
 			PersonActions: []string{"secret_retarget"},
-			Request:       reflect.TypeFor[SettingsSaveRequest](), Response: reflect.TypeFor[SettingsSaved](), Codes: []errcode.Code{"settings_invalid"},
-			Owners:  []*httpwire.Owner{settings.Owner},
+			Request:       reflect.TypeFor[SettingsSaveRequest](), Response: reflect.TypeFor[SettingsSaved](),
+			Owners:  []*httpwire.Owner{settings.Owner, formschema.Owner},
 			Summary: "Save settings", Description: "Validates, stores and activates the document; send a stored secret back as null with its path in unchanged to keep it. Sending a kept secret to a changed address needs a signed-in session. An API key cannot change the auth section. The body is at most 1 MiB.",
 		},
 		{
@@ -296,7 +309,7 @@ func configRows() []httpwire.Endpoint {
 		{
 			Name: "settings.test", Method: http.MethodPost, Path: "/settings/test", Access: scoped(Admin), MaxBody: documentBody,
 			PersonActions: []string{"secret_retarget"},
-			Request:       reflect.TypeFor[SettingsTestRequest](), Response: reflect.TypeFor[TestResult](), Codes: []errcode.Code{"settings_invalid"},
+			Request:       reflect.TypeFor[SettingsTestRequest](), Response: reflect.TypeFor[TestResult](), Owners: []*httpwire.Owner{formschema.Owner},
 			Summary: "Test a connection", Description: "Asks the service of one unsaved source, media server or provider entry, or of the metadata section's TMDB token, whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.",
 		},
 	}

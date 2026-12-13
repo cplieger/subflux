@@ -48,7 +48,6 @@ var subfluxCodes = map[errcode.Code]struct {
 	"source_failed":          {http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."},
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
-	"settings_invalid":       {http.StatusBadRequest, "Fix the settings listed in fields and save again."},
 	"activation_failed":      {http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."},
 	"settings_closing":       {http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."},
 }
@@ -94,7 +93,7 @@ func TestJobUnrecordedRetryAfter(t *testing.T) {
 
 // TestCatalogCodesUsed: every code subflux adds is in some row's union.
 func TestCatalogCodesUsed(t *testing.T) {
-	tbl, err := httpwire.Derive(wirespec.Table(), nil)
+	tbl, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
 		t.Fatalf("Derive: %v", err)
 	}

@@ -2,9 +2,11 @@ package mediaserver_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -25,6 +27,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 - {id: bad, type: fake, url: bad}
 - {id: onoff, type: fake, url: 'http://a', enabled: maybe}
 - {id: tags, type: fake, url: 'http://a', exclude_tags: []}
+- {id: ` + strings.Repeat("a", 33) + `, type: fake, url: 'http://a'}
 `
 	_, errs := mediaserver.ParseConfigs(parseYAML(t, doc), kinds())
 	want := []string{
@@ -39,6 +42,7 @@ func TestParseConfigsRefusals(t *testing.T) {
 		"media_servers[8]",
 		"media_servers[9].enabled",
 		"media_servers[10].exclude_tags",
+		"media_servers[11].id",
 	}
 	for _, p := range want {
 		if _, ok := errorAt(errs, p); !ok {
@@ -47,6 +51,12 @@ func TestParseConfigsRefusals(t *testing.T) {
 	}
 	if len(errs) != len(want) {
 		t.Errorf("%d errors, want %d: %v", len(errs), len(want), errs)
+	}
+	for i, want := range map[int]errcode.Code{0: errcode.FieldPattern, 11: errcode.FieldRange} {
+		path := fmt.Sprintf("media_servers[%d].id", i)
+		if j := slices.IndexFunc(errs, func(e formschema.FieldError) bool { return e.Path == path }); j < 0 || errs[j].Code != want {
+			t.Errorf("no %s error at %s: %v", want, path, errs)
+		}
 	}
 	if msg, _ := errorAt(errs, "media_servers"); msg != "must list at most 8 media servers" {
 		t.Errorf("count message %q", msg)
