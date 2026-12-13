@@ -1,6 +1,7 @@
 package errtext_test
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -219,6 +220,180 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLineNamesEachProxyFailureMidTunnel sends a request through an
+// httpclient-built transport to a proxy that fails after the connection is
+// up, its login, address and answer text kept out of the line.
+func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
+	cases := map[string]struct {
+		proxy  func(t *testing.T) string
+		client func(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client
+		answer string
+		want   string
+	}{
+		"an http proxy closing after CONNECT": {
+			proxy:  func(t *testing.T) string { return "http://MARKER:MARKER@" + connectProxy(t, nil) },
+			client: newClient,
+			want:   "the proxy closed the connection",
+		},
+		"an http proxy stalling after CONNECT": {
+			proxy: func(t *testing.T) string {
+				stall := make(chan struct{})
+				addr := connectProxy(t, stall)
+				t.Cleanup(func() { close(stall) })
+				return "http://MARKER:MARKER@" + addr
+			},
+			client: deadlineCappedClient,
+			want:   "the proxy timed out",
+		},
+		"a SOCKS5 proxy refusing the login": {
+			proxy:  func(t *testing.T) string { return "socks5://MARKER:MARKER@" + socksProxy(t, 1, 0) },
+			client: newClient,
+			answer: "username/password",
+			want:   "the proxy asked for credentials or refused them",
+		},
+		"a SOCKS5 proxy answering 05": {
+			proxy:  func(t *testing.T) string { return "socks5://MARKER:MARKER@" + socksProxy(t, 0, 5) },
+			client: newClient,
+			answer: "connection refused",
+			want:   "the proxy could not reach the site right now",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			proxyURL := c.proxy(t)
+			fn, err := httpclient.ProxyFunc("", proxyURL, "")
+			if err != nil {
+				t.Fatalf("ProxyFunc: %v", err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://h.example/MARKER", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := c.client(t, fn).Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatal("the request through the failing proxy succeeded")
+			}
+			got := errtext.Line(err)
+			if got != c.want {
+				t.Errorf("Line = %q, want %q", got, c.want)
+			}
+			u, _ := url.Parse(proxyURL)
+			if strings.Contains(strings.ToUpper(got), "MARKER") || strings.Contains(got, u.Port()) ||
+				(c.answer != "" && strings.Contains(got, c.answer)) {
+				t.Errorf("Line = %q holds the proxy's login, port or answer", got)
+			}
+		})
+	}
+}
+
+func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
+	return httpclient.New(10*time.Second, httpclient.WithProxy(fn))
+}
+
+// deadlineCappedClient is a CloneDefaultTransport client whose connections
+// cap every deadline set on them at 200ms, so httpclient's own bound on an
+// unanswered CONNECT, 59 seconds, fires in test time. It clones a swapped
+// http.DefaultTransport, so its test stays off t.Parallel.
+func deadlineCappedClient(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
+	orig := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = orig })
+	var d net.Dialer
+	http.DefaultTransport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := d.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return cappedConn{conn}, nil
+	}}
+	tr, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(fn))
+	http.DefaultTransport = orig
+	if err != nil {
+		t.Fatalf("CloneDefaultTransport: %v", err)
+	}
+	return &http.Client{Transport: tr}
+}
+
+type cappedConn struct{ net.Conn }
+
+func (c cappedConn) SetDeadline(deadline time.Time) error {
+	if limit := time.Now().Add(200 * time.Millisecond); deadline.After(limit) {
+		deadline = limit
+	}
+	return c.Conn.SetDeadline(deadline)
+}
+
+// connectProxy is a proxy that takes a CONNECT and closes the connection
+// without answering, after stall closes when it is not nil.
+func connectProxy(t *testing.T, stall <-chan struct{}) string {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		if stall != nil {
+			<-stall
+		}
+		_ = conn.Close()
+	}))
+	t.Cleanup(proxy.Close)
+	return proxy.Listener.Addr().String()
+}
+
+// socksProxy is a SOCKS5 proxy that asks for a login, answers it with the
+// RFC 1929 status login, and answers a CONNECT with the RFC 1928 reply.
+func socksProxy(t *testing.T, login, reply byte) string {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveSOCKS(conn, login, reply)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func serveSOCKS(conn net.Conn, login, reply byte) {
+	defer func() { _ = conn.Close() }()
+	r := bufio.NewReader(conn)
+	skip := func(n int) { _, _ = io.CopyN(io.Discard, r, int64(n)) }
+	sized := func() {
+		n, _ := r.ReadByte()
+		skip(int(n))
+	}
+	skip(1) // VER
+	sized() // METHODS
+	_, _ = conn.Write([]byte{5, 2})
+	skip(1) // VER
+	sized() // UNAME
+	sized() // PASSWD
+	_, _ = conn.Write([]byte{1, login})
+	if login != 0 {
+		return
+	}
+	head := make([]byte, 4) // VER CMD RSV ATYP
+	_, _ = io.ReadFull(r, head)
+	switch head[3] {
+	case 1:
+		skip(4)
+	case 3:
+		sized()
+	case 4:
+		skip(16)
+	}
+	skip(2) // DST.PORT
+	_, _ = conn.Write([]byte{5, reply, 0, 1, 0, 0, 0, 0, 0, 0})
 }
 
 // TestOneLineWhereverWrapped holds a caller's %w to adding nothing to Line,

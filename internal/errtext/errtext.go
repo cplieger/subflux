@@ -396,30 +396,32 @@ func proxyFacts(err error) (string, bool) {
 // and the others that would read its cause as the target's: a dial timeout
 // matches context.DeadlineExceeded. A cancel is still contextFacts'. A dial
 // failure keeps its timeout and reset, which httpclient folds into
-// proxy_dial_failed. net/http returns an http:// proxy's reset or hang-up
-// during CONNECT bare, so it reads as the connection's, not the proxy's.
+// ProxyDialFailed, as it does an http:// or https:// proxy closing or stalling
+// after CONNECT on a transport it builds. An https:// proxy's TLS close_notify
+// before its answer and a malformed answer stay untyped: the later facts read them.
 func proxyConnectFacts(err error) (string, bool) {
 	e, ok := httpclient.ProxyConnectErrorOf(err)
 	if !ok || errors.Is(err, context.Canceled) {
 		return "", false
 	}
 	switch e.ProxyConnectReason() {
-	case "proxy_auth_required":
+	case httpclient.ProxyAuthRequired:
 		return proxyWords(ssrf.ProxyAuthRequired), true
-	case "proxy_refused":
+	case httpclient.ProxyRefused:
 		return proxyWords(ssrf.ProxyRefused), true
-	case "proxy_unavailable":
+	case httpclient.ProxyUnavailable:
 		return proxyWords(ssrf.ProxyUnavailable), true
-	case "proxy_lookup_failed":
+	case httpclient.ProxyLookupFailed:
 		return proxyWords(ssrf.ProxyLookupFailed), true
-	case "proxy_tls_failed":
+	case httpclient.ProxyTLSFailed:
 		return proxyWords(ssrf.ProxyTLSFailed), true
-	}
-	switch {
-	case e.Timeout():
-		return proxyWords(ssrf.ProxyTimeout), true
-	case httpclient.CauseOf(e) == httpclient.CauseReset:
-		return proxyWords(ssrf.ProxyClosed), true
+	case httpclient.ProxyDialFailed:
+		switch {
+		case e.Timeout():
+			return proxyWords(ssrf.ProxyTimeout), true
+		case httpclient.CauseOf(e) == httpclient.CauseReset:
+			return proxyWords(ssrf.ProxyClosed), true
+		}
 	}
 	return proxyWords(ssrf.ProxyDialFailed), true
 }
