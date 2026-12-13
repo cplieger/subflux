@@ -42,8 +42,8 @@ func newProxySet(ctx context.Context, entries []string, alerts *status.Store) *p
 	return p
 }
 
-// Live is the prefixes trusted now, what each request resolves against.
-func (p *proxySet) Live() []netip.Prefix { return p.set.Live() }
+// live is the prefixes trusted now, what each request resolves against.
+func (p *proxySet) live() []netip.Prefix { return p.set.Live() }
 
 // apply swaps in entries through Replace when they differ from the set's,
 // with no restart, and re-derives the conditions. After run returns it

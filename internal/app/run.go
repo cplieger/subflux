@@ -251,7 +251,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if cfg.Settings != nil {
 		cfg.Settings(svc)
 	}
-	if accts, err = newAccounts(ctx, store, svc, m, p.proxy, proxies.Live); err != nil {
+	if accts, err = newAccounts(ctx, store, svc, m, p.proxy, proxies.live); err != nil {
 		slog.Error("could not build the account service", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, err
 	}
@@ -296,7 +296,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	srv := httpserver.New(handler(m, svc.Snapshot, proxies.Live, det, cfg.Routes), httpserver.WithSlogErrorLog(slog.LevelWarn))
+	srv := httpserver.New(handler(m, svc.Snapshot, proxies.live, det, cfg.Routes), httpserver.WithSlogErrorLog(slog.LevelWarn))
 	srv.ReadTimeout = readTimeout
 	srv.ReadHeaderTimeout = readHeaderTimeout
 	srv.WriteTimeout = writeTimeout

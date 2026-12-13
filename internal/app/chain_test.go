@@ -31,8 +31,8 @@ import (
 // noProxies is a trusted set that trusts no proxy.
 func noProxies() []netip.Prefix { return nil }
 
-// liveProxies is the Live of a proxy set over snap's trusted_proxies, closed
-// when t ends.
+// liveProxies is the live view of a proxy set over snap's trusted_proxies,
+// closed when t ends.
 func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
@@ -42,7 +42,7 @@ func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
 	srv, _ := snap.Server()
 	p := newProxySet(t.Context(), srv.TrustedProxies(), st)
 	t.Cleanup(func() { _ = p.close() })
-	return p.Live
+	return p.live
 }
 
 // chainRig is the product handler over a snapshot with a 200, a panicking
