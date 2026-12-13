@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/accounts"
@@ -79,57 +78,26 @@ func TestSaveRefusesDisableAuthChange(t *testing.T) {
 	})
 }
 
-func TestCheckOrigins(t *testing.T) {
-	const listed = "server: {allowed_hosts: [nas.example]}\nauth: {passkey_origins: ['https://nas.example']}\n" + validLanguages
-	const dropped = "server: {allowed_hosts: [other.example]}\nauth: {passkey_origins: ['https://nas.example']}\n" + validLanguages
-	t.Run("a Save changing only allowed_hosts is checked", func(t *testing.T) {
-		path := fixture(t, listed)
-		s := serve(path, nil, nil)
-		if m := s.Snapshot().Mode(); m != ModeActive {
-			t.Fatalf("mode %v, want Active", m)
-		}
-		_, errs, err := save(t, s, dropped)
-		if err != nil {
-			t.Fatal(err)
-		}
-		onlyError(t, errs, "auth.passkey_origins[0]")
-		if fileText(t, path) != listed {
-			t.Error("a refused Save wrote the file")
-		}
-	})
-	t.Run("Load of a file whose origin is not listed is Failed", func(t *testing.T) {
-		snap := loadText(t, dropped)
-		errs, ok := snap.Failure()
+func TestPublicURLHostsAdmitted(t *testing.T) {
+	const listed = "server: {allowed_hosts: [a.example]}\nauth: {passkey_origins: ['https://nas.example']}\n" + validLanguages
+	check := func(t *testing.T, snap Snapshot) {
+		t.Helper()
+		a, ok := snap.Active()
 		if !ok {
-			t.Fatalf("mode %v, want Failed", snap.Mode())
+			errs, _ := snap.Failure()
+			t.Fatalf("mode %v %v, want Active", snap.Mode(), errs)
 		}
-		onlyError(t, errs, "auth.passkey_origins[0]")
-		if auth, ok := snap.Auth(); ok || accounts.MethodRecord(auth) != accounts.MethodRecord(accounts.Config{}) {
-			t.Errorf("Auth() = %+v, %v; want the defaults, false, for a section its cross check refused", accounts.MethodRecord(auth), ok)
+		if !admits(a.Server, "nas.example") || !admits(a.Server, "a.example") || !baseHosts(a.Server) {
+			t.Error("the passkey origin's host is not admitted beside the listed alias")
 		}
-		if _, ok := snap.Server(); !ok {
-			t.Error("Server() lost a section that parsed")
+	}
+	t.Run("Load", func(t *testing.T) { check(t, loadText(t, listed)) })
+	t.Run("a Save", func(t *testing.T) {
+		s := serve(fixture(t, validLanguages), nil, nil)
+		if _, errs, err := save(t, s, listed); err != nil || errs != nil {
+			t.Fatalf("Save = %v, %v; want it committed", errs, err)
 		}
-	})
-	t.Run("the check runs beside a failed section", func(t *testing.T) {
-		snap := loadText(t, "server: {allowed_hosts: [other.example]}\nauth: {passkey_origins: ['https://nas.example']}\n")
-		errs, _ := snap.Failure()
-		if !slices.Contains(errPaths(errs), "auth.passkey_origins[0]") {
-			t.Errorf("errors %v, want the origin refused beside the absent languages section", errs)
-		}
-		if _, ok := snap.Auth(); ok {
-			t.Error("Auth() kept a section its cross check refused")
-		}
-	})
-	t.Run("a failed server section leaves the auth section unchecked", func(t *testing.T) {
-		snap := loadText(t, "server: {allowed_hosts: ['http://nas.example']}\nauth: {passkey_origins: ['https://nas.example']}\n"+validLanguages)
-		errs, _ := snap.Failure()
-		if !slices.Equal(errPaths(errs), []string{"server.allowed_hosts[0]"}) {
-			t.Errorf("errors %v, want only the server entry", errs)
-		}
-		if _, ok := snap.Auth(); !ok {
-			t.Error("Auth() dropped a section that parsed")
-		}
+		check(t, s.Snapshot())
 	})
 }
 
@@ -177,20 +145,13 @@ func TestFailedKeepsParsedAuth(t *testing.T) {
 	})
 }
 
-// TestFileAuthIsTheSectionAsParsed: FileAuth keeps a section a cross check
-// or Boot refused, and reads a section that failed to parse, or no file, as
-// the defaults.
+// TestFileAuthIsTheSectionAsParsed: FileAuth keeps a section Boot refused,
+// and reads a section that failed to parse, or no file, as the defaults.
 func TestFileAuthIsTheSectionAsParsed(t *testing.T) {
 	const bypass = "auth: {disable_auth: true}\n" + validLanguages
 	t.Run("an Active section", func(t *testing.T) {
 		if !accounts.BypassEnabled(loadText(t, bypass).FileAuth()) {
 			t.Error("FileAuth() lost disable_auth: true")
-		}
-	})
-	t.Run("a section its cross check refused", func(t *testing.T) {
-		snap := loadText(t, "server: {allowed_hosts: [other.example]}\nauth: {passkey_origins: ['https://nas.example'], disable_auth: true}\n"+validLanguages)
-		if _, ok := snap.Auth(); ok || !accounts.BypassEnabled(snap.FileAuth()) {
-			t.Error("FileAuth() lost the values of a section its cross check refused")
 		}
 	})
 	t.Run("a section Boot refused", func(t *testing.T) {

@@ -93,8 +93,8 @@ type snapshot struct {
 	// auth is the section in force; authOK is false only in Failed when the
 	// section did not parse, and auth is then the defaults.
 	auth accounts.Config
-	// fileAuth is the section as its own parse read it, kept when a cross
-	// check or Boot refuses it; the defaults when that parse failed.
+	// fileAuth is the section as its own parse read it, kept when Boot
+	// refuses it; the defaults when that parse failed.
 	fileAuth accounts.Config
 	// doc is the file's mapping as written, before expansion, and view is
 	// Document's node for it; both nil when there is no mapping.
@@ -135,18 +135,18 @@ func (s Snapshot) Failure() ([]formschema.FieldError, bool) {
 // Server is the server section in force: Active's, unconfigured's defaults,
 // or in Failed the section when its own parse succeeded; false only in Failed
 // when it did not. A false Server is still the fail-closed value with no
-// trusted proxy; failClosedServer and denyAllServer own its host policy.
+// trusted proxy; failClosedServer and rootFailedServer own its host policy.
 func (s Snapshot) Server() (Server, bool) {
 	if s.p == nil {
-		return denyAllServer(), false
+		return rootFailedServer(), false
 	}
 	return s.p.server, s.p.serverOK
 }
 
 // Auth is the auth section in force: Active's, unconfigured's defaults, or in
-// Failed the section when it parsed and passed its cross check; false only in
-// Failed when it did not, and the answer is then the defaults, which accounts
-// runs with password sign-in refused to every client that is not local.
+// Failed the section when it parsed; false only in Failed when it did not,
+// and the answer is then the defaults, which accounts runs with password
+// sign-in refused to every client that is not local.
 func (s Snapshot) Auth() (accounts.Config, bool) {
 	if s.p == nil {
 		return accounts.Config{}, false
@@ -155,9 +155,8 @@ func (s Snapshot) Auth() (accounts.Config, bool) {
 }
 
 // FileAuth is the auth section as config.yaml's own parse read it, the one
-// the next boot decodes, in force or not: a section a cross check or Boot
-// refused keeps its values, and one that failed to parse, or no file, reads
-// as the defaults.
+// the next boot decodes, in force or not: a section Boot refused keeps its
+// values, and one that failed to parse, or no file, reads as the defaults.
 func (s Snapshot) FileAuth() accounts.Config {
 	if s.p == nil {
 		return accounts.Config{}

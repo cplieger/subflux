@@ -240,8 +240,8 @@ groups:
           description: >
             A server.trusted_proxies entry is not one IP address, is a range,
             or is the host's default gateway, so subflux trusts no proxy and
-            reads every client as the proxy's own address. Replace the entry
-            with the proxy's own address and save the settings.
+            reads every client as the proxy's own address. Replace the entry in
+            config.yaml with the proxy's own address and restart subflux.
       - alert: SubfluxTrustedProxiesUnverifiable
         expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
         for: 15m

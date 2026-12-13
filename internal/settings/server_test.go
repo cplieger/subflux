@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/formschema"
 )
 
 func TestFailedServerSectionFailsClosed(t *testing.T) {
@@ -19,9 +20,6 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 		admit  []string
 		refuse []string
 		level  slog.Level
-		// unlisted is a section with no allowed_hosts, whose policy admits
-		// what an empty list admits, loopback's localhost included.
-		unlisted bool
 	}
 	cases := []struct {
 		name, text string
@@ -29,19 +27,19 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 	}{
 		{
 			"a bad log_format keeps the host list", "server: {allowed_hosts: [nas.lan], log_format: yaml}\n",
-			want{paths: []string{"server.log_format"}, admit: []string{"nas.lan"}, refuse: []string{"evil.example"}},
+			want{paths: []string{"server.log_format"}, admit: []string{"nas.lan"}},
 		},
 		{
 			"b only an invalid entry", "server: {allowed_hosts: [http://nas.lan]}\n",
-			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"nas.lan", "evil.example", "localhost"}},
+			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"nas.lan"}},
 		},
 		{
 			"b a valid entry beside an invalid one", "server: {allowed_hosts: [nas.lan, http://x]}\n",
-			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}, refuse: []string{"x", "evil.example"}},
+			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}, refuse: []string{"x"}},
 		},
 		{
 			"c not a list", "server: {allowed_hosts: nas.lan}\n",
-			want{paths: []string{"server.allowed_hosts"}, refuse: []string{"nas.lan", "evil.example"}},
+			want{paths: []string{"server.allowed_hosts"}, refuse: []string{"nas.lan"}},
 		},
 		{
 			"c a mapping", "server: {allowed_hosts: {nas.lan: 1}}\n",
@@ -49,47 +47,43 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 		},
 		{
 			"e a valid level beside a bad format", "server: {log_level: debug, log_format: yaml}\n",
-			want{paths: []string{"server.log_format"}, level: slog.LevelDebug, unlisted: true},
+			want{paths: []string{"server.log_format"}, level: slog.LevelDebug},
 		},
 		{
 			"e a bad level keeps the default", "server: {log_level: loud}\n",
-			want{paths: []string{"server.log_level"}, unlisted: true},
+			want{paths: []string{"server.log_level"}},
 		},
 		{
 			"f empty string alone", "server: {allowed_hosts: [\"\"]}\n",
-			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"nas.lan", "evil.example"}},
+			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"nas.lan"}},
 		},
 		{
 			"f blank beside a bad format", "server: {allowed_hosts: [\" \"], log_format: yaml}\n",
-			want{paths: []string{"server.allowed_hosts[0]", "server.log_format"}, refuse: []string{"nas.lan", "evil.example"}},
+			want{paths: []string{"server.allowed_hosts[0]", "server.log_format"}, refuse: []string{"nas.lan"}},
 		},
 		{
 			"f null element", "server: {allowed_hosts: [~]}\n",
-			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"evil.example"}},
+			want{paths: []string{"server.allowed_hosts[0]"}},
 		},
 		{
 			"f mapping element", "server: {allowed_hosts: [{}]}\n",
-			want{paths: []string{"server.allowed_hosts[0]"}, refuse: []string{"evil.example"}},
+			want{paths: []string{"server.allowed_hosts[0]"}},
 		},
 		{
 			"f blank element beside a valid one", "server: {allowed_hosts: [nas.lan, \"\"]}\n",
-			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}, refuse: []string{"evil.example"}},
-		},
-		{
-			"f blank proxy", "server: {trusted_proxies: [\" \"]}\n",
-			want{paths: []string{"server.trusted_proxies[0]"}, unlisted: true},
+			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}},
 		},
 		{
 			"f null proxy", "server: {trusted_proxies: [192.0.2.1, ~]}\n",
-			want{paths: []string{"server.trusted_proxies[1]"}, unlisted: true},
+			want{paths: []string{"server.trusted_proxies[1]"}},
 		},
 		{
 			"f mapping proxy", "server: {trusted_proxies: [{}]}\n",
-			want{paths: []string{"server.trusted_proxies[0]"}, unlisted: true},
+			want{paths: []string{"server.trusted_proxies[0]"}},
 		},
 		{
-			"server held twice", "server: {allowed_hosts: []}\nserver: {log_level: debug}\n",
-			want{paths: []string{"server"}, refuse: []string{"evil.example"}},
+			"server held twice", "server: {allowed_hosts: [nas.lan]}\nserver: {log_level: debug}\n",
+			want{paths: []string{"server"}, refuse: []string{"nas.lan"}},
 		},
 		{
 			"server not a mapping", "server: [nas.lan]\n",
@@ -105,7 +99,7 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 		},
 		{
 			"unresolved host reference", "server: {allowed_hosts: [nas.lan, '${SUBFLUX_UNSET}']}\n",
-			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}, refuse: []string{"evil.example"}},
+			want{paths: []string{"server.allowed_hosts[1]"}, admit: []string{"nas.lan"}},
 		},
 	}
 	for _, c := range cases {
@@ -118,27 +112,27 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 			if ok {
 				t.Error("Server() answered true for a failed section")
 			}
+			if !baseHosts(srv) {
+				t.Error("the fail-closed value does not admit IP literals and localhost alone beside its valid entries")
+			}
 			for _, h := range c.want.admit {
-				if !admits(srv, h) {
+				if !admits(srv, h) || !opsAdmits(srv, h) {
 					t.Errorf("Host %s refused", h)
 				}
 			}
 			for _, h := range c.want.refuse {
-				if admits(srv, h) {
+				if admits(srv, h) || opsAdmits(srv, h) {
 					t.Errorf("Host %s admitted", h)
 				}
+			}
+			if opsAdmits(srv, "192.0.2.5:8375") || opsAdmits(srv, "localhost") {
+				t.Error("the fail-closed ops policy admits an IP literal or localhost from a remote peer")
 			}
 			if srv.LogLevel() != c.want.level || srv.LogFormat() != "json" {
 				t.Errorf("log %v %s, want %v json", srv.LogLevel(), srv.LogFormat(), c.want.level)
 			}
 			if len(srv.TrustedProxies()) != 0 {
 				t.Errorf("trusted proxies %v, want none", srv.TrustedProxies())
-			}
-			if c.want.unlisted && !unlistedHosts(srv) {
-				t.Error("a failed section with no allowed_hosts does not admit what an empty list does")
-			}
-			if !c.want.unlisted && loopback(srv) {
-				t.Error("the fail-closed value exempts loopback")
 			}
 		})
 	}
@@ -148,9 +142,15 @@ func TestFailedServerSectionFailsClosed(t *testing.T) {
 			t.Errorf("format %s, want text", srv.LogFormat())
 		}
 	})
+	t.Run("a failed section admits the auth section's hosts", func(t *testing.T) {
+		srv, _ := loadText(t, "server: {allowed_hosts: [http://x]}\nauth: {passkey_origins: ['https://nas.example']}\n"+validLanguages).Server()
+		if !admits(srv, "nas.example") || !baseHosts(srv) {
+			t.Error("a failed server section dropped the passkey origin's host")
+		}
+	})
 }
 
-func TestRootFailureDeniesEveryHost(t *testing.T) {
+func TestRootFailureAdmitsOnlyIPLiteralsAndLocalhost(t *testing.T) {
 	dir := t.TempDir()
 	big := filepath.Join(dir, "big.yaml")
 	if err := os.WriteFile(big, []byte("server: {allowed_hosts: [nas.lan]}\n#"+strings.Repeat("x", maxFileBytes)), 0o600); err != nil {
@@ -165,8 +165,11 @@ func TestRootFailureDeniesEveryHost(t *testing.T) {
 	for name, load := range roots {
 		t.Run(name, func(t *testing.T) {
 			srv, ok := load(t).Server()
-			if ok || !srv.Hosts().Active() || admits(srv, "nas.lan") || admits(srv, "evil.example") || loopback(srv) {
-				t.Errorf("Server() = %v, active %v; want false, denying every Host", ok, srv.Hosts().Active())
+			if ok || !baseHosts(srv) || admits(srv, "nas.lan") {
+				t.Errorf("Server() = %v; want false, admitting only IP literals and localhost", ok)
+			}
+			if opsAdmits(srv, "nas.lan") || opsAdmits(srv, "192.0.2.5:8375") || opsAdmits(srv, "localhost") {
+				t.Error("the ops policy of a root failure admits a remote request")
 			}
 			if len(srv.TrustedProxies()) != 0 || srv.LogLevel() != slog.LevelInfo || srv.LogFormat() != "json" {
 				t.Errorf("server %+v, want defaults and no proxy", srv)
@@ -216,6 +219,17 @@ func TestServerSection(t *testing.T) {
 			t.Errorf("Active %v, proxies %q, want %q", ok, a.Server.TrustedProxies(), want)
 		}
 	})
+	t.Run("a blank proxy entry is skipped, as httpserver skips it", func(t *testing.T) {
+		a, ok := loadText(t, "server: {trusted_proxies: [' ', 192.0.2.7]}\n"+validLanguages).Active()
+		if !ok || !slices.Equal(a.Server.TrustedProxies(), []string{" ", "192.0.2.7"}) {
+			t.Fatalf("Active %v, proxies %q; want the section in force as written", ok, a.Server.TrustedProxies())
+		}
+		if errs := proxyRefusals(t.Context(), a.Server.TrustedProxies()); slices.ContainsFunc(errs, func(e formschema.FieldError) bool {
+			return e.Path == "server.trusted_proxies[0]"
+		}) {
+			t.Errorf("a Save refuses the blank entry: %v", errs)
+		}
+	})
 	t.Run("pasted URL", func(t *testing.T) {
 		errs, _ := loadText(t, "server: {allowed_hosts: [http://nas.lan]}\n"+validLanguages).Failure()
 		if len(errs) != 1 || errs[0].Path != "server.allowed_hosts[0]" || !strings.Contains(errs[0].Message, "host name") {
@@ -223,12 +237,9 @@ func TestServerSection(t *testing.T) {
 		}
 	})
 	t.Run("allowed hosts canonical once each in file order", func(t *testing.T) {
-		a, _ := loadText(t, "server: {allowed_hosts: [Nas.LAN, 192.168.1.5, 'nas.lan:8374']}\n"+validLanguages).Active()
-		if got := a.Server.AllowedHosts(); !slices.Equal(got, []string{"nas.lan", "192.168.1.5"}) {
+		a, _ := loadText(t, "server: {allowed_hosts: [Nas.LAN, 198.51.100.5, 'nas.lan:8374']}\n"+validLanguages).Active()
+		if got := a.Server.AllowedHosts(); !slices.Equal(got, []string{"nas.lan", "198.51.100.5"}) {
 			t.Errorf("AllowedHosts() = %v", got)
-		}
-		if !loopback(a.Server) {
-			t.Error("a parsed list does not exempt loopback")
 		}
 	})
 	t.Run("accepted entries of a failed list", func(t *testing.T) {
@@ -240,7 +251,7 @@ func TestServerSection(t *testing.T) {
 	for name, text := range map[string]string{"absent": "server: {}\n", "null": "server: {allowed_hosts: ~}\n", "empty": "server: {allowed_hosts: []}\n", "no section": ""} {
 		t.Run(name+" list admits IP literals and localhost", func(t *testing.T) {
 			a, ok := loadText(t, text+validLanguages).Active()
-			if !ok || a.Server.AllowedHosts() != nil || !unlistedHosts(a.Server) {
+			if !ok || a.Server.AllowedHosts() != nil || !baseHosts(a.Server) {
 				t.Errorf("Active %v, AllowedHosts %v", ok, a.Server.AllowedHosts())
 			}
 			if opsAdmits(a.Server, "192.0.2.5:8375") || opsAdmits(a.Server, "localhost") {
@@ -248,21 +259,26 @@ func TestServerSection(t *testing.T) {
 			}
 		})
 	}
-	t.Run("an empty list admits the hosts the auth section names", func(t *testing.T) {
-		auth := "auth: {passkey_origins: ['https://nas.example'], oidc_enabled: true, oidc_issuer: 'https://idp.example', " +
-			"oidc_client_id: subflux, oidc_client_secret: s3, oidc_provider_name: Login, oidc_redirect_url: 'https://sso.example/api/auth/oidc/callback'}\n"
-		s := loadText(t, auth+validLanguages)
-		a, ok := s.Active()
-		if errs, _ := s.Failure(); !ok || !admits(a.Server, "nas.example") || !admits(a.Server, "sso.example:443") || !unlistedHosts(a.Server) {
-			t.Errorf("Active %v %v; want nas.example and sso.example admitted beside IP literals and localhost", ok, errs)
-		}
-		if opsAdmits(a.Server, "nas.example") {
-			t.Error("the ops policy admits a passkey host it does not list")
-		}
-	})
-	t.Run("a listed host reaches the ops policy", func(t *testing.T) {
+	const auth = "auth: {passkey_origins: ['https://nas.example'], oidc_enabled: true, oidc_issuer: 'https://idp.example', " +
+		"oidc_client_id: subflux, oidc_client_secret: s3, oidc_provider_name: Login, oidc_redirect_url: 'https://sso.example/api/auth/oidc/callback'}\n"
+	for name, server := range map[string]string{"an empty list": "", "a listed alias": "server: {allowed_hosts: [subflux]}\n"} {
+		t.Run(name+" admits the hosts the auth section names", func(t *testing.T) {
+			s := loadText(t, server+auth+validLanguages)
+			a, ok := s.Active()
+			if errs, _ := s.Failure(); !ok || !admits(a.Server, "nas.example") || !admits(a.Server, "sso.example:443") || !baseHosts(a.Server) {
+				t.Errorf("Active %v %v; want nas.example and sso.example admitted beside IP literals and localhost", ok, errs)
+			}
+			if opsAdmits(a.Server, "nas.example") {
+				t.Error("the ops policy admits a passkey host it does not list")
+			}
+		})
+	}
+	t.Run("a listed host is an alias beside IP literals and localhost", func(t *testing.T) {
 		a, _ := loadText(t, "server: {allowed_hosts: [subflux]}\n"+validLanguages).Active()
-		if !opsAdmits(a.Server, "subflux:8375") || opsAdmits(a.Server, "evil.example") || opsAdmits(a.Server, "192.0.2.5:8375") {
+		if !admits(a.Server, "subflux:8374") || !baseHosts(a.Server) {
+			t.Error("the product policy of a listed section is not the list beside IP literals and localhost")
+		}
+		if !opsAdmits(a.Server, "subflux:8375") || opsAdmits(a.Server, "evil.example") || opsAdmits(a.Server, "192.0.2.5:8375") || opsAdmits(a.Server, "localhost") {
 			t.Error("the ops policy of a listed section is not the list")
 		}
 	})
@@ -278,10 +294,10 @@ func TestServerSection(t *testing.T) {
 			}
 		}
 	})
-	t.Run("the zero Snapshot denies every host", func(t *testing.T) {
+	t.Run("the zero Snapshot fails closed", func(t *testing.T) {
 		var snap Snapshot
 		srv, ok := snap.Server()
-		if _, active := snap.Active(); ok || active || snap.Mode() != 0 || !srv.Hosts().Active() || admits(srv, "nas.lan") {
+		if _, active := snap.Active(); ok || active || snap.Mode() != 0 || !baseHosts(srv) || admits(srv, "nas.lan") {
 			t.Error("the zero Snapshot is not fail-closed")
 		}
 		if errs, failed := snap.Failure(); failed || errs != nil {
@@ -296,7 +312,7 @@ func TestServerSection(t *testing.T) {
 	})
 }
 
-func TestHostsExemptLoopback(t *testing.T) {
+func TestHostsAdmitLoopbackFromAnyPeer(t *testing.T) {
 	served := func(srv Server, peer, host string) bool {
 		h := srv.Hosts().Middleware()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 		r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
@@ -305,44 +321,24 @@ func TestHostsExemptLoopback(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code == http.StatusNoContent
 	}
-	t.Run("a parsed list", func(t *testing.T) {
-		a, ok := loadText(t, "server: {allowed_hosts: [nas.lan]}\n"+validLanguages).Active()
-		if !ok {
-			t.Fatal("the section did not parse")
-		}
-		for _, tc := range []struct {
-			name, peer, host string
-			admit            bool
-		}{
-			{"IPv4 loopback peer naming itself", "127.0.0.1:50000", "127.0.0.1:8374", true},
-			{"IPv6 loopback peer naming itself", "[::1]:50000", "[::1]:8374", true},
-			{"a listed host", "192.0.2.7:50000", "nas.lan", true},
-			{"public peer naming loopback", "192.0.2.7:50000", "127.0.0.1:8374", false},
-			{"loopback peer naming an unlisted host", "127.0.0.1:50000", "evil.example", false},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				if got := served(a.Server, tc.peer, tc.host); got != tc.admit {
-					t.Errorf("served %v, want %v", got, tc.admit)
-				}
-			})
-		}
-	})
 	for _, tc := range []struct{ name, text string }{
+		{"a parsed list", "server: {allowed_hosts: [nas.lan]}\n" + validLanguages},
 		{"only an invalid entry", "server: {allowed_hosts: [http://nas.lan]}\n" + validLanguages},
 		{"not a list", "server: {allowed_hosts: nas.lan}\n" + validLanguages},
 		{"a blank element", "server: {allowed_hosts: [\"\"]}\n" + validLanguages},
-		{"a null element", "server: {allowed_hosts: [~]}\n" + validLanguages},
-		{"a mapping element", "server: {allowed_hosts: [{}]}\n" + validLanguages},
 		{"a second document", "server: {allowed_hosts: [nas.lan]}\n---\nx: 1\n"},
 		{"a non-mapping root", "[server]\n"},
 	} {
-		t.Run("fail-closed on "+tc.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			srv, _ := loadText(t, tc.text).Server()
 			for _, peer := range []string{"127.0.0.1:50000", "[::1]:50000", "192.0.2.7:50000"} {
-				for _, host := range []string{"127.0.0.1:8374", "[::1]:8374", "localhost", "nas.lan"} {
-					if served(srv, peer, host) {
-						t.Errorf("peer %s naming %s served", peer, host)
+				for _, host := range []string{"127.0.0.1:8374", "[::1]:8374", "localhost"} {
+					if !served(srv, peer, host) {
+						t.Errorf("peer %s naming %s refused", peer, host)
 					}
+				}
+				if served(srv, peer, "evil.example") {
+					t.Errorf("peer %s naming evil.example served", peer)
 				}
 			}
 		})
@@ -353,14 +349,6 @@ func TestHostsExemptLoopback(t *testing.T) {
 // a LAN peer.
 func opsAdmits(s Server, host string) bool {
 	return s.OpsHosts().Allows(httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil))
-}
-
-// loopback reports whether s's policy admits a loopback peer naming
-// localhost.
-func loopback(s Server) bool {
-	r := httptest.NewRequest(http.MethodGet, "http://localhost:8374/", nil)
-	r.RemoteAddr = "127.0.0.1:50000"
-	return s.Hosts().Allows(r) && s.Hosts().Active()
 }
 
 func TestServerEqual(t *testing.T) {

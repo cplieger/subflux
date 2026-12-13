@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"slices"
-
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/backup"
@@ -126,20 +124,6 @@ func bootOnlyChanges(stored, next *yaml.Node) []formschema.FieldError {
 	return errs
 }
 
-// crossCheck reads two or more sections: it runs once every section in reads
-// parsed, whatever else failed, so a section Failed keeps was checked, and
-// its errors fail owner.
-type crossCheck struct {
-	check func(Active) []formschema.FieldError
-	owner string
-	reads []string
-}
-
-var crossChecks = []crossCheck{{
-	reads: []string{"server", accounts.SectionKey}, owner: accounts.SectionKey,
-	check: func(a Active) []formschema.FieldError { return accounts.CheckHosts(a.Auth, a.Server.AllowedHosts()) },
-}}
-
 // run parses the row's one node, nil when absent, unless the row it needs
 // failed: then a present section reports one error and is not parsed.
 func (s *section) run(r Registries, nodes []*yaml.Node, failed map[string]bool, a *Active) ([]formschema.FieldError, bool) {
@@ -159,9 +143,8 @@ func (s *section) run(r Registries, nodes []*yaml.Node, failed map[string]bool, 
 
 // parseSections runs each table row over its section's one node, failing a
 // tainted row without running it, and a present row whose needed row failed
-// with one error, refuses each name in names no row holds, then runs each
-// cross check whose sections parsed. failed names each row that did not parse
-// or whose cross check refused it.
+// with one error, and refuses each name in names no row holds. failed names
+// each row that did not parse.
 func parseSections(r Registries, names []string, values map[string][]*yaml.Node, tainted map[string]bool) (Active, map[string]bool, []formschema.FieldError) {
 	var a Active
 	var errs []formschema.FieldError
@@ -181,15 +164,6 @@ func parseSections(r Registries, names []string, values map[string][]*yaml.Node,
 	for _, name := range names {
 		if !known[name] {
 			errs = append(errs, formschema.FieldError{Path: formschema.Child("", name), Code: errcode.FieldUnknown, Message: "unknown section"})
-		}
-	}
-	for _, c := range crossChecks {
-		if slices.ContainsFunc(c.reads, func(k string) bool { return failed[k] }) {
-			continue
-		}
-		if cerrs := c.check(a); len(cerrs) > 0 {
-			failed[c.owner] = true
-			errs = append(errs, cerrs...)
 		}
 	}
 	return a, failed, errs

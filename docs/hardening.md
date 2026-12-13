@@ -49,16 +49,16 @@ List the proxy before you expose subflux. Through a proxy that is not listed, ev
 
 ## Blocking DNS rebinding
 
-`server.allowed_hosts` lists the exact host names or addresses subflux answers for, each with an optional port. A request whose `Host` header is not on the list is refused with 403 `host_not_allowed` before it reaches any page or API route. Port 8375, which serves only `/healthz`, `/readyz` and `/metrics`, answers the same listed names and a request from inside the container to `localhost` or a loopback address, as the image's healthcheck sends, but no other name and no IP address or `localhost` from outside it; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
+Port 8374 answers an IP address, `localhost`, the hosts of `auth.passkey_origins` and, while OIDC is on, the host of `auth.oidc_redirect_url`, and the exact host names `server.allowed_hosts` lists, each with an optional port. A request whose `Host` header is none of these is refused with 403 `host_not_allowed` before it reaches any page or API route. Port 8375, which serves only `/healthz`, `/readyz` and `/metrics`, answers only the listed names and a request from inside the container to `localhost` or a loopback address, as the image's healthcheck sends, but no other name and no IP address or `localhost` from outside it; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
 
 ```yaml
 server:
   allowed_hosts:
-    - subflux.example.com
-    - 192.0.2.5
+    - nas.lan
+    - subflux
 ```
 
-This closes a gap the cross-origin check leaves open. In a DNS rebinding attack, a malicious page makes its own host name resolve to subflux's address. The browser's request then carries the attacker's name in both `Origin` and `Host`, they agree, and the cross-origin check lets it through. Only an exact `Host` check stops it. A request from inside the container to a loopback address, such as `http://127.0.0.1:8374`, passes while the server settings load, and no loopback request passes while they do not. The image's healthcheck GETs `/healthz` on port 8375 over loopback, which answers in every settings state. Leave `server.allowed_hosts` empty, the default, to accept an IP address, `localhost`, and the hosts of `auth.passkey_origins` and of `auth.oidc_redirect_url` while OIDC is on; any other name is refused, since an empty list never means every host. A `server.allowed_hosts` entry that does not parse is refused when the settings load. Until a save fixes it, only the entries that did parse are admitted, and a list with none admits no `Host`, so a typo never opens the list to every host.
+This closes a gap the cross-origin check leaves open. In a DNS rebinding attack, a malicious page makes its own host name resolve to subflux's address. The browser's request then carries the attacker's name in both `Origin` and `Host`, they agree, and the cross-origin check lets it through. Only an exact `Host` check stops it. An IP address names no one's domain, so admitting every one opens no rebinding path. The image's healthcheck GETs `/healthz` on port 8375 over loopback, which answers in every settings state. With `server.allowed_hosts` empty, the default, any name subflux does not always answer is refused, since an empty list never means every host. A `server.allowed_hosts` entry that does not parse is refused when the settings load. Until you fix `config.yaml` and restart subflux, port 8374 answers the entries that did parse beside an IP address, `localhost` and the passkey and OIDC hosts, and port 8375 only the entries that did parse, so a typo never opens the list to every host and never locks you out of the IP address.
 
 ## Passkeys
 
@@ -72,7 +72,7 @@ auth:
 
 Each entry is an `https` address with a host name and no path, `https://localhost` included. Passkeys never run over plain `http`, localhost included, so an `http` entry is refused. A passkey belongs to one host name, its relying party ID: the listed host that every other listed host equals or sits under, so `https://subflux.example.com` and `https://tv.subflux.example.com` together use `subflux.example.com`, and a list with no such host is refused. subflux accepts a passkey only from an address on the list, so a sibling host such as `https://other.example.com` cannot use it.
 
-A deployment reached by IP address cannot use passkeys, because an IP address is not a legal passkey host. With `server.allowed_hosts` set, every listed origin's host must be on it too.
+A deployment reached by IP address cannot use passkeys, because an IP address is not a legal passkey host. Port 8374 answers every listed origin's host with no `server.allowed_hosts` entry.
 
 Changing the list so the relying party ID moves makes the existing passkeys stop working, since each stays bound to the old ID. A save that would leave a user with no way to sign in, such as a user with only passkeys, is refused, and the same holds for turning off password sign-in or OIDC. Add a password or a passkey under the new address first.
 
@@ -85,7 +85,7 @@ An admin creates API keys for scripts and agents. A key carries the scopes ticke
 subflux is built for your own network. If you expose it to the internet anyway:
 
 - **Put it behind a reverse proxy that serves HTTPS only, and set HSTS there.** subflux serves plain HTTP, takes no credential over it, and does not send `Strict-Transport-Security` itself, so set that header at the proxy and redirect plain HTTP to HTTPS.
-- **List the proxy in `server.trusted_proxies` by its own IP address before exposing it**, and set `server.allowed_hosts` to the public host name.
+- **List the proxy in `server.trusted_proxies` by its own IP address before exposing it**, and list the public host name in `server.allowed_hosts` unless a passkey origin or the OIDC redirect URL already names it.
 - **Create the admin account before you expose it**, with `docker exec subflux /subflux create-user <name> --role admin`.
 - **Prefer OIDC, or a forward-auth gate at the proxy**, such as Authelia or Authentik, so a sign-in passes your identity provider's own protections first. With `auth.oidc_auto_provision`, only people whose `groups` claim holds one of `auth.oidc_allowed_groups` get an account; keep that list short. Prometheus scrapes `/metrics` on port 8375, which stays outside the proxy.
 - **Use passkeys** for the accounts that have no OIDC, with `auth.passkey_origins` set to the public address.

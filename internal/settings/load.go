@@ -66,7 +66,7 @@ func rootFailure(msg string, f fileState) Snapshot {
 	return Snapshot{&snapshot{
 		mode:     Failed,
 		failure:  []formschema.FieldError{{Code: errcode.FieldMalformed, Message: msg}},
-		server:   denyAllServer(),
+		server:   rootFailedServer(),
 		file:     f,
 		revision: rand.Text(),
 	}}
@@ -78,7 +78,8 @@ func rootFailure(msg string, f fileState) Snapshot {
 // a deep copy. A section whose subtree holds a shape or expansion error is
 // failed without its parse running, so no owner walks an alias; a top-level
 // key with no text (a merge key or a collection key) fails every section,
-// the server one denying every Host. f is the file root was read from.
+// the server one admitting only IP literals and localhost. f is the file root
+// was read from.
 func parse(root *yaml.Node, r Registries, f fileState) Snapshot {
 	mode, stored := ModeActive, root
 	if root == nil {
@@ -124,7 +125,7 @@ func parse(root *yaml.Node, r Registries, f fileState) Snapshot {
 	if len(errs) > 0 && mode != Unconfigured {
 		s.fail(errs, failed, sh.opaque, values["server"])
 	}
-	// An unlisted allowed_hosts admits the hosts the auth section in force names.
+	// The product listener admits the hosts the auth section in force names.
 	s.server = s.server.admitting(accounts.ConfiguredHosts(s.auth))
 	if s.mode != Failed {
 		s.active.Server = s.server
@@ -134,7 +135,7 @@ func parse(root *yaml.Node, r Registries, f fileState) Snapshot {
 
 // fail makes s Failed with errs, keeping each of the server and auth
 // sections that parsed: a failed server section is its fail-closed value, or
-// denies every Host when the file is opaque, and a failed auth section is the
+// rootFailedServer's when the file is opaque, and a failed auth section is the
 // defaults.
 func (s *snapshot) fail(errs []formschema.FieldError, failed map[string]bool, opaque bool, server []*yaml.Node) {
 	s.mode, s.failure, s.serverOK, s.authOK = Failed, errs, !failed["server"], !failed[accounts.SectionKey]
@@ -143,7 +144,7 @@ func (s *snapshot) fail(errs []formschema.FieldError, failed map[string]bool, op
 	}
 	switch {
 	case opaque:
-		s.server = denyAllServer()
+		s.server = rootFailedServer()
 	case failed["server"]:
 		s.server = failClosedServer(server)
 	}

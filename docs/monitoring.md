@@ -4,7 +4,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 ## What you get
 
-subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers the host names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so add the name your scraper uses, such as `subflux`, to `server.allowed_hosts`; with that list empty, a scrape from another container is refused with 403 `host_not_allowed`. A save that changes the list applies to the next scrape. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
+subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers the host names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so add the name your scraper uses, such as `subflux`, to `server.allowed_hosts`; with that list empty, a scrape from another container is refused with 403 `host_not_allowed`. Edit `config.yaml` and restart subflux to apply a change to the list; a name listed there is also answered on port 8374, which keeps answering IP addresses and `localhost`. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
 
 The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
 

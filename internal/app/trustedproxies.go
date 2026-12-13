@@ -47,20 +47,22 @@ func (p *proxySet) Live() []netip.Prefix { return p.set.Live() }
 
 // apply swaps in entries through Replace when they differ from the set's,
 // with no restart, and re-derives the conditions. After run returns it
-// changes nothing.
-func (p *proxySet) apply(entries []string) {
+// changes nothing and answers Replace's closed error, so the Save that
+// called it is not committed.
+func (p *proxySet) apply(entries []string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if slices.Equal(entries, p.entries) {
-		return
+		return nil
 	}
 	refused, err := p.set.Replace(entries)
 	if err != nil {
-		return
+		return err
 	}
 	p.entries = slices.Clone(entries)
 	warnRefused(refused)
 	p.reportLocked()
+	return nil
 }
 
 func warnRefused(positions []int) {

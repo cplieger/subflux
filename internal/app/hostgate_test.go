@@ -63,14 +63,18 @@ func TestHostGate(t *testing.T) {
 		{name: "listed host", snap: listed, peer: remotePeer, host: "nas.lan:8374", wantAllowed: true},
 		{name: "unlisted host", snap: listed, peer: remotePeer, host: "other.lan:8374"},
 		{name: "loopback peer and host", snap: listed, peer: loopbackPeer, host: "127.0.0.1:8374", wantAllowed: true},
-		{name: "public peer naming loopback", snap: listed, peer: remotePeer, host: "127.0.0.1:8374"},
+		{name: "listed section admits an IP literal", snap: listed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "listed section admits localhost", snap: listed, peer: remotePeer, host: "localhost:8374", wantAllowed: true},
 		{name: "loopback peer naming another host", snap: listed, peer: loopbackPeer, host: "evil.example"},
 		{name: "empty list admits an IP literal", snap: loaded(t, validLanguages), peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
 		{name: "empty list admits localhost", snap: loaded(t, validLanguages), peer: remotePeer, host: "localhost:8374", wantAllowed: true},
 		{name: "empty list refuses a name", snap: loaded(t, validLanguages), peer: remotePeer, host: "other.lan"},
 		{name: "failed section keeps its parsed entries", snap: failed, peer: remotePeer, host: "nas.lan", wantAllowed: true},
-		{name: "failed section exempts no loopback", snap: failed, peer: loopbackPeer, host: "127.0.0.1:8374"},
-		{name: "unreadable file denies every host", snap: loaded(t, "- not a mapping\n"), peer: loopbackPeer, host: "127.0.0.1:8374"},
+		{name: "failed section admits an IP literal", snap: failed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "failed section refuses an unlisted name", snap: failed, peer: remotePeer, host: "other.lan"},
+		{name: "unreadable file admits an IP literal", snap: loaded(t, "- not a mapping\n"), peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "unreadable file admits localhost", snap: loaded(t, "- not a mapping\n"), peer: remotePeer, host: "localhost", wantAllowed: true},
+		{name: "unreadable file refuses a name", snap: loaded(t, "- not a mapping\n"), peer: loopbackPeer, host: "nas.lan"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
