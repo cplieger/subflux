@@ -185,6 +185,15 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 			t.Errorf("%+v, want Permanent", f)
 		}
 	})
+	t.Run("an invalid host is Permanent", func(t *testing.T) {
+		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
+			return nil, fmt.Errorf("fetch: %w", ssrf.NewError(ssrf.KindInvalidHost, "URL host is not a valid host", nil))
+		}}
+		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		if f := failure(t, err); f.Kind != provider.Permanent {
+			t.Errorf("%+v, want Permanent", f)
+		}
+	})
 	t.Run("a failed lookup is Transient", func(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})

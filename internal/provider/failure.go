@@ -166,10 +166,12 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 // any lookup.
 func urlRefusal(k ssrf.ErrorKind) bool {
 	switch k {
-	case ssrf.KindInvalidURL, ssrf.KindBadScheme, ssrf.KindEmptyHost, ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindBadPort:
+	case ssrf.KindInvalidURL, ssrf.KindBadScheme, ssrf.KindEmptyHost, ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindBadPort,
+		ssrf.KindInvalidHost:
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 // statusText is net/http's fixed text for code.
