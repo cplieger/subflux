@@ -45,7 +45,7 @@ require (
 	github.com/cplieger/go/httpclient v1.2.1 // indirect
 	github.com/cplieger/go/pathinside v1.2.0-dev.4 // indirect
 	github.com/cplieger/go/sealed v1.1.0-dev.3 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.17 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.19 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
