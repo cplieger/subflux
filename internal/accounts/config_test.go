@@ -283,6 +283,8 @@ func TestLoggedFieldsCoverRecord(t *testing.T) {
 				fields = append(fields, prefix+f.Name)
 			case reflect.Struct:
 				walk(f.Type, prefix+f.Name+".")
+			default:
+				// no other kind holds a logged string field
 			}
 		}
 	}

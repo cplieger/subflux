@@ -190,6 +190,8 @@ func Absolute(name string) (episode int, ok bool) {
 			word = cmp.Or(word, u.nums[0])
 		case bySpace:
 			spaced = u.nums[0]
+		case byMarker, byRange:
+			// a marker's episode is no absolute number, and a range states no one episode
 		}
 	}
 	digits := cmp.Or(dash, word, spaced)

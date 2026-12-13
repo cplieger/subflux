@@ -87,6 +87,9 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 	case adminsock.Store:
 		fs.BoolVar(&req.Verify, "verify", false, "rescan every index, counter and derived row")
 		fs.BoolVar(&req.Repair, "repair", false, "with --verify, rewrite what differs")
+	case adminsock.TemporaryPassword, adminsock.ResetSecondFactor, adminsock.RelinkOIDC,
+		adminsock.SetupToken, adminsock.EnablePasswordLogin:
+		// these commands take no flags
 	}
 	return fs
 }

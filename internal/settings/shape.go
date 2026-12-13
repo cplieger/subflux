@@ -93,6 +93,8 @@ func walkShapes(n *yaml.Node, path string, rule nodeRule) []formschema.FieldErro
 		for i, e := range n.Content {
 			errs = append(errs, walkShapes(e, index(path, i), rule)...)
 		}
+	case yaml.ScalarNode, yaml.AliasNode, yaml.DocumentNode, yaml.StreamNode:
+		// rule already judged n, and nothing under it is walked
 	}
 	return errs
 }

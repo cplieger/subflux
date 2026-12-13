@@ -56,8 +56,9 @@ func (s Source) Family() Family {
 		return DVD
 	case Cam, Telesync, Telecine, Screener, Regional, Workprint:
 		return PreRelease
+	default:
+		return FamilyUnknown
 	}
-	return FamilyUnknown
 }
 
 // Cut is a set of cut tokens read from the movie grammar's EditionRegex

@@ -86,8 +86,9 @@ func unchecked(s *subject, c *provider.Candidate, fit titleFit) bool {
 		return c.MatchedID != s.identifying && fit != fitNamed
 	case rank.Title:
 		return fit == fitGrouped
+	default:
+		return false
 	}
-	return false
 }
 
 // places is identify's verdict on c's media and episodes once nothing it
@@ -260,6 +261,8 @@ func fitTitles(titles []string, name string, by func(t, name string) (titleFit, 
 			if fit == fitOther {
 				fit, year = f, y
 			}
+		case fitOther, fitUnknown:
+			// another title leaves fit as it is
 		}
 	}
 	switch {

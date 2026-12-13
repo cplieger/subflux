@@ -257,5 +257,7 @@ func walk(typ reflect.Type, seen map[reflect.Type]bool, f func(reflect.StructFie
 			f(field)
 			walk(field.Type, seen, f)
 		}
+	default:
+		// no other kind reaches a struct field
 	}
 }

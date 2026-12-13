@@ -183,8 +183,9 @@ func parseText(f *Field, text string) (val Value, code errcode.Code, msg string)
 		return Value{kind: Int, i: i}, "", ""
 	case DurationMs:
 		return parseDuration(f, text)
+	default:
+		return Value{}, errcode.FieldMalformed, "unknown field kind"
 	}
-	return Value{}, errcode.FieldMalformed, "unknown field kind"
 }
 
 func parseDuration(f *Field, text string) (val Value, code errcode.Code, msg string) {

@@ -130,6 +130,8 @@ func retagged(m, back *yaml.Node, path string, flow []*yaml.Node) []mismatch {
 		if readsAnother(m, back) {
 			bad = append(bad, mismatch{flow: flow, path: path})
 		}
+	case yaml.DocumentNode, yaml.AliasNode, yaml.StreamNode:
+		// mergeNode builds none of these, so none is compared
 	}
 	return bad
 }
@@ -165,14 +167,15 @@ func mergeNode(b, st *yaml.Node, path string) (*yaml.Node, []formschema.FieldErr
 		return mergeMapping(b, st, path)
 	case yaml.SequenceNode:
 		return mergeSequence(b, st, path)
+	default:
+		if b.Tag != formschema.UnchangedTag {
+			return &yaml.Node{Kind: yaml.ScalarNode, Tag: b.Tag, Style: b.Style, Value: b.Value}, nil
+		}
+		if st == nil || st.Kind != yaml.ScalarNode || st.Anchor != "" || st.Style&yaml.TaggedStyle != 0 {
+			return nil, []formschema.FieldError{{Path: path, Code: errcode.FieldRequired, Message: msgEnterValue}}
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: st.Tag, Style: st.Style, Value: st.Value}, nil
 	}
-	if b.Tag != formschema.UnchangedTag {
-		return &yaml.Node{Kind: yaml.ScalarNode, Tag: b.Tag, Style: b.Style, Value: b.Value}, nil
-	}
-	if st == nil || st.Kind != yaml.ScalarNode || st.Anchor != "" || st.Style&yaml.TaggedStyle != 0 {
-		return nil, []formschema.FieldError{{Path: path, Code: errcode.FieldRequired, Message: msgEnterValue}}
-	}
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: st.Tag, Style: st.Style, Value: st.Value}, nil
 }
 
 func mergeMapping(b, st *yaml.Node, path string) (*yaml.Node, []formschema.FieldError) {

@@ -160,6 +160,8 @@ func groupInEmptyLoop(re *syntax.Regexp, inLoop bool) bool {
 		inLoop = inLoop || nullable(re.Sub[0])
 	case syntax.OpRepeat:
 		inLoop = inLoop || (re.Max < 0 || re.Max > 1) && nullable(re.Sub[0])
+	default:
+		// only a capture or a loop changes the answer
 	}
 	for _, sub := range re.Sub {
 		if groupInEmptyLoop(sub, inLoop) {
@@ -185,8 +187,9 @@ func nullable(re *syntax.Regexp) bool {
 		return !slices.ContainsFunc(re.Sub, func(s *syntax.Regexp) bool { return !nullable(s) })
 	case syntax.OpAlternate:
 		return slices.ContainsFunc(re.Sub, nullable)
+	default:
+		return true
 	}
-	return true
 }
 
 // prefilter is tree with its lookarounds and word boundaries made empty,
@@ -201,13 +204,14 @@ func prefilter(re *syntax.Regexp) *syntax.Regexp {
 		return &syntax.Regexp{Op: syntax.OpEmptyMatch}
 	case syntax.OpBeginLine:
 		return &syntax.Regexp{Op: syntax.OpBeginText}
+	default:
+		cp := *re
+		cp.Sub = make([]*syntax.Regexp, len(re.Sub))
+		for i, sub := range re.Sub {
+			cp.Sub[i] = prefilter(sub)
+		}
+		return &cp
 	}
-	cp := *re
-	cp.Sub = make([]*syntax.Regexp, len(re.Sub))
-	for i, sub := range re.Sub {
-		cp.Sub[i] = prefilter(sub)
-	}
-	return &cp
 }
 
 // SubexpNames returns each group's name by its index in a match: index 0 is

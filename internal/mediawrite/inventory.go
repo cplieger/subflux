@@ -380,13 +380,14 @@ func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *state
 	case recordGone:
 		r.stale = rec
 		return sum, hashed, true
+	default:
+		if l.displaced(w, rec) {
+			l.pending[rec.Name] = true
+			return sum, hashed, true
+		}
+		r.stale = rec
+		return sum, hashed, false
 	}
-	if l.displaced(w, rec) {
-		l.pending[rec.Name] = true
-		return sum, hashed, true
-	}
-	r.stale = rec
-	return sum, hashed, false
 }
 
 // recordState is what the file at a managed name says of its record.

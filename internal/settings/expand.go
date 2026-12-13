@@ -47,8 +47,9 @@ func expand(n *yaml.Node, path string) []formschema.FieldError {
 			errs = append(errs, formschema.FieldError{Path: path, Code: errcode.FieldMalformed, Message: unresolvedMessage(name)})
 		}
 		return errs
+	default:
+		return nil
 	}
-	return nil
 }
 
 func unresolvedMessage(name string) string {

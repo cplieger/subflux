@@ -186,15 +186,16 @@ func newView(b []byte, enc subtitleenc.Encoding) (view, error) {
 	switch enc {
 	case subtitleenc.UTF16LE, subtitleenc.UTF16BE:
 		return utf16View(b, enc == subtitleenc.UTF16LE)
+	default:
+		if !enc.ASCIITransparent() {
+			return view{}, errtext.Errorf("%w: %s is not ASCII-transparent", ErrFormatUnsupported, errtext.Own(enc.String()))
+		}
+		base := 0
+		if bytes.HasPrefix(b, bomUTF8) {
+			base = len(bomUTF8)
+		}
+		return view{doc: b, b: b[base:], base: base, unit: 1}, nil
 	}
-	if !enc.ASCIITransparent() {
-		return view{}, errtext.Errorf("%w: %s is not ASCII-transparent", ErrFormatUnsupported, errtext.Own(enc.String()))
-	}
-	base := 0
-	if bytes.HasPrefix(b, bomUTF8) {
-		base = len(bomUTF8)
-	}
-	return view{doc: b, b: b[base:], base: base, unit: 1}, nil
 }
 
 func utf16View(b []byte, little bool) (view, error) {

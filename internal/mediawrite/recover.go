@@ -269,23 +269,24 @@ func (w *Writer) onDisk(s *staged, op statedb.Op) (bool, error) {
 		return at == holdsSum, nil
 	case statedb.Delete:
 		return at != holdsSum, nil
+	default:
+		if at != absent {
+			return at == holdsSum, nil
+		}
+		stage := s.stageName()
+		if st, serr := w.holds(s.l.dir, stage, s.sum); serr != nil || st != holdsSum {
+			return false, serr
+		}
+		err = w.publish(s, stage)
+		switch {
+		case errors.Is(err, ErrNameContended):
+			return false, nil
+		case err != nil:
+			return false, err
+		}
+		w.fs.Step("recover-published")
+		return true, nil
 	}
-	if at != absent {
-		return at == holdsSum, nil
-	}
-	stage := s.stageName()
-	if st, serr := w.holds(s.l.dir, stage, s.sum); serr != nil || st != holdsSum {
-		return false, serr
-	}
-	err = w.publish(s, stage)
-	switch {
-	case errors.Is(err, ErrNameContended):
-		return false, nil
-	case err != nil:
-		return false, err
-	}
-	w.fs.Step("recover-published")
-	return true, nil
 }
 
 // removeStage removes s's derived stage whatever it holds: a stage torn by

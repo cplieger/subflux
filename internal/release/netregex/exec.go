@@ -325,6 +325,8 @@ func (m *machine) step(in *input, runq, nextq *queue, pos, next int, c rune, md 
 			ok = c >= 0
 		case syntax.InstRuneAnyNotNL:
 			ok = c >= 0 && c != '\n'
+		default:
+			// add already followed every other instruction, so ok stays false
 		}
 		if ok {
 			m.add(in, nextq, int(i.Out), next, t.cap)

@@ -386,8 +386,9 @@ func (c *call) target(res *resolution, op, local string) (Target, error) {
 			e.Local = []string{res.unreadable}
 		}
 		return Target{}, e
+	default:
+		return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseConfig, err: lk.err}
 	}
-	return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseConfig, err: lk.err}
 }
 
 // Refresh asks server, one entry, to re-read the video at videoPath: one
