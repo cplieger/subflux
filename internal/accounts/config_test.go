@@ -78,6 +78,8 @@ func TestParseConfigFieldErrors(t *testing.T) {
 		{"a relative issuer", withOIDC(map[string]any{keyOIDCIssuer: "idp.example"}), "auth.oidc_issuer"},
 		{"an issuer with a query", withOIDC(map[string]any{keyOIDCIssuer: "https://idp.example/?tenant=a"}), "auth.oidc_issuer"},
 		{"an issuer with a user name", withOIDC(map[string]any{keyOIDCIssuer: "https://admin@idp.example"}), "auth.oidc_issuer"},
+		{"an issuer with an empty fragment", withOIDC(map[string]any{keyOIDCIssuer: "https://idp.example/a#"}), "auth.oidc_issuer"},
+		{"a redirect with an empty fragment", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example" + callbackPath + "#"}), "auth.oidc_redirect_url"},
 		{"a redirect with a fragment", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example" + callbackPath + "#x"}), "auth.oidc_redirect_url"},
 		{"a redirect with a non-ASCII host", withOIDC(map[string]any{keyOIDCRedirect: "https://\u212Aitchen.example" + callbackPath}), "auth.oidc_redirect_url"},
 		{"a redirect to another path", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example/callback"}), "auth.oidc_redirect_url"},

@@ -278,8 +278,9 @@ func (c *config) loggedValue(key string) string {
 }
 
 // settingURL is an issuer's or a redirect's rule: absolute, https or http on a
-// loopback host, with a host and no userinfo or fragment, and for an issuer
-// no query (OpenID Connect Discovery 1.0 section 4.1). "" accepts.
+// loopback host, with a host and no userinfo or '#', and for an issuer no
+// query (OpenID Connect Discovery 1.0 section 4.1). "" accepts. A bare
+// trailing '#' leaves u.Fragment empty, so the check reads raw.
 func settingURL(raw string, issuer bool) string {
 	u, err := url.Parse(raw)
 	switch {
@@ -287,7 +288,7 @@ func settingURL(raw string, issuer bool) string {
 		return "must be an absolute URL such as https://idp.example"
 	case u.Scheme != "https" && (u.Scheme != "http" || !loopbackHost(u.Hostname())):
 		return "must use https, or http on a loopback host"
-	case u.User != nil || u.Fragment != "" || u.RawFragment != "":
+	case u.User != nil || strings.ContainsRune(raw, '#'):
 		return "must not hold a user name or a #fragment"
 	case issuer && (u.RawQuery != "" || u.ForceQuery):
 		return "must not hold a ?query"
