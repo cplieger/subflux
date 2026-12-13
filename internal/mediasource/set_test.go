@@ -375,12 +375,14 @@ func TestAnswerTable(t *testing.T) {
 			}
 		})
 	}
-	t.Run("link: kept when an absolute http URL, else dropped", func(t *testing.T) {
+	t.Run("link: kept when an absolute http URL with no user information, else dropped", func(t *testing.T) {
 		for in, want := range map[string]string{
 			"https://sonarr.example.com/series/x": "https://sonarr.example.com/series/x",
 			"ftp://sonarr.example.com/x":          "",
 			"/series/x":                           "",
 			"https://a.example/\nx":               "",
+			"https://github.com@evil.example/":    "",
+			"https://@evil.example/":              "",
 		} {
 			s := &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 				return mediasource.Root{Native: series("A"), Link: in, Unidentified: mediasource.ReasonNoID}, nil, true, nil

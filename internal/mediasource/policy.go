@@ -338,14 +338,16 @@ func line(s string, n int) string {
 	return out
 }
 
-// link keeps an absolute http or https URL that is one safe line within
-// maxTitleBytes; cutting or cleaning a URL would change where it points.
+// link keeps an absolute http or https URL with no user information that
+// is one safe line within maxTitleBytes; cutting or cleaning a URL would
+// change where it points, and user information lets the shown text name
+// one host while the link opens another.
 func link(s string) string {
 	if s == "" || len(s) > maxTitleBytes || strings.ContainsFunc(s, textsafe.IsUnsafeSingleLine) {
 		return ""
 	}
 	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return ""
 	}
 	return s
