@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -246,7 +247,8 @@ func providerName(raw string) (name string, code errcode.Code, msg string) {
 
 // redirectURL is the redirect's rule: settingURL's, then https, since a
 // single sign-on callback never completes over plain http, loopback
-// included, and the callback path.
+// included, a host httpserver.CanonicalHost accepts, since it joins the
+// allowed hosts, and the callback path.
 func redirectURL(raw string) string {
 	if msg := settingURL(raw, false); msg != "" {
 		return msg
@@ -255,6 +257,8 @@ func redirectURL(raw string) string {
 	switch {
 	case u.Scheme != "https":
 		return "must use https: single sign-on never completes over plain http, loopback included"
+	case httpserver.CanonicalHost(u.Host) == "":
+		return "must name its host in ASCII letters, digits, hyphens and dots, or as an IP address, such as subflux.example"
 	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}
