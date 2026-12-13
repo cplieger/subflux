@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cplieger/access v1.0.0-dev.30
 	github.com/cplieger/animap/mapread v0.3.4-dev.1
-	github.com/cplieger/arrapi/v4 v4.0.0-dev.14
+	github.com/cplieger/arrapi/v4 v4.0.0-dev.16
 	github.com/cplieger/bolttable v1.3.0-dev.3
 	github.com/cplieger/go/apptest v1.0.0-dev.10
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.13
