@@ -139,8 +139,8 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `server.trusted_proxies` | `[]` | Your reverse proxies, each listed by the proxy's own single address, whose `X-Forwarded-For` subflux believes. Only a proxy listed this way makes a request HTTPS. See [Security](hardening.md#running-behind-a-reverse-proxy) |
-| `server.allowed_hosts` | `[]` | The host names or addresses subflux answers for, each with an optional port, such as `subflux.example.com` or `192.0.2.5:8374`. Leave empty to accept any. `/healthz`, `/readyz` and `/metrics`, on port 8375, answer every host |
+| `server.trusted_proxies` | `[]` | Your reverse proxies, each listed by the proxy's own IP address, whose `X-Forwarded-For` and `X-Forwarded-Proto` subflux believes. A range or the host's default gateway is refused on save; one stored in the file leaves no proxy trusted and raises the `trusted_proxies_refused` condition. See [Security](hardening.md#running-behind-a-reverse-proxy) |
+| `server.allowed_hosts` | `[]` | The host names or addresses subflux answers for, each with an optional port, such as `subflux.example.com` or `192.0.2.5:8374`. Empty admits IP addresses, `localhost` and the hosts of `auth.passkey_origins` and `auth.oidc_redirect_url`. Port 8375, which serves `/healthz`, `/readyz` and `/metrics`, answers the names listed here and a request from inside the container to `localhost` or a loopback address |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
 | `server.log_format` | `json` | `json` or `text`. A change takes effect at the next restart |
 

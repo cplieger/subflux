@@ -106,12 +106,12 @@ func TestHealthzRoute(t *testing.T) {
 	})
 }
 
-// TestOpsListenerAnswersEveryHost: the ops listener runs no host check,
-// since /healthz, /readyz and /metrics hold no secret, while the product listener
-// keeps refusing a Host outside server.allowed_hosts.
-func TestOpsListenerAnswersEveryHost(t *testing.T) {
+// TestOpsListenerAnswersListedHosts: the ops listener answers a Host
+// server.allowed_hosts lists and a loopback request naming localhost, and
+// refuses any other name or IP literal, as the product listener does.
+func TestOpsListenerAnswersListedHosts(t *testing.T) {
 	r := Start(t, Options{Config: []byte("server:\n  allowed_hosts: [nas.lan]\n" + mediaLanguages)})
-	for _, host := range []string{"other.lan", "nas.lan", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
+	for _, host := range []string{"nas.lan", "localhost"} {
 		if code, body := fetch(t, r, r.OpsURL+"/healthz", host); code != http.StatusOK || !strings.Contains(body, `"status":"ok"`) {
 			t.Errorf("/healthz with Host %s = %d %q, want 200 ok", host, code, body)
 		}
@@ -120,6 +120,13 @@ func TestOpsListenerAnswersEveryHost(t *testing.T) {
 		}
 		if code, body := fetch(t, r, r.OpsURL+"/metrics", host); code != http.StatusOK || !strings.Contains(body, "subflux_build_info{") {
 			t.Errorf("/metrics with Host %s = %d, want 200 with build_info", host, code)
+		}
+	}
+	for _, host := range []string{"other.lan", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
+		for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
+			if code, body := fetch(t, r, r.OpsURL+path, host); code != http.StatusForbidden || !strings.Contains(body, `"code":"host_not_allowed"`) {
+				t.Errorf("%s with Host %s = %d %q, want 403 host_not_allowed", path, host, code, body)
+			}
 		}
 	}
 	if code, _ := fetch(t, r, r.URL+"/", "other.lan"); code != http.StatusForbidden {

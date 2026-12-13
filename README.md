@@ -72,7 +72,7 @@ services:
     ports:
       - "8374:8374"  # the web page and the API
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
-      # every host name, so publish this port only where those reach it.
+      # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
       - "8375:8375"
 
     volumes:
@@ -125,7 +125,7 @@ Every other setting, the command line and environment references in `config.yaml
 
 ## Security
 
-Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own single address before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and set `server.allowed_hosts`. `/healthz`, `/readyz` and `/metrics` answer without a login. Port 8375 answers every host name, since those three hold no secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own IP address, never a range, before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and set `server.allowed_hosts`. `/healthz`, `/readyz` and `/metrics` answer without a login. Port 8375 answers the names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so list the name Prometheus scrapes it by. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 

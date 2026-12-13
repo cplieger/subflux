@@ -121,10 +121,14 @@ func parse(root *yaml.Node, r Registries, f fileState) Snapshot {
 	// With no file there is nothing to refuse: unconfigured runs each section
 	// at its owner's defaults even where the owner refuses an absent section,
 	// as languages does.
-	if len(errs) == 0 || mode == Unconfigured {
-		return Snapshot{s}
+	if len(errs) > 0 && mode != Unconfigured {
+		s.fail(errs, failed, sh.opaque, values["server"])
 	}
-	s.fail(errs, failed, sh.opaque, values["server"])
+	// An unlisted allowed_hosts admits the hosts the auth section in force names.
+	s.server = s.server.admitting(accounts.ConfiguredHosts(s.auth))
+	if s.mode != Failed {
+		s.active.Server = s.server
+	}
 	return Snapshot{s}
 }
 

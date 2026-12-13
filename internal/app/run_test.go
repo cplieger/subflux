@@ -565,7 +565,7 @@ func TestTerminationDrains(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close()
-		if _, err := io.WriteString(conn, "POST /upload HTTP/1.1\r\nHost: x\r\nContent-Length: 1048576\r\n\r\n"); err != nil {
+		if _, err := io.WriteString(conn, "POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048576\r\n\r\n"); err != nil {
 			t.Fatal(err)
 		}
 		stop := make(chan struct{})
@@ -1213,11 +1213,11 @@ func TestExposureResetOnServerSave(t *testing.T) {
 		reset      bool
 	}{
 		{"another section changed", validLanguages + "auth:\n  breached_passwords: true\n", false},
-		{"the server section failed, its fail-closed values the defaults", validLanguages + "server:\n  trusted_proxies: [nope]\n", true},
+		{"the server section failed, its fail-closed values the defaults", validLanguages + "server:\n  trusted_proxies: [~]\n", true},
 		{"the server section absent again", validLanguages, true},
-		{"trusted_proxies changed", validLanguages + "server:\n  trusted_proxies: [10.0.0.0/8]\n", true},
-		{"the same server section again", validLanguages + "server:\n  trusted_proxies: [10.0.0.0/8]\n", false},
-		{"log_level changed", validLanguages + "server:\n  trusted_proxies: [10.0.0.0/8]\n  log_level: debug\n", true},
+		{"trusted_proxies changed", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n", true},
+		{"the same server section again", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n", false},
+		{"log_level changed", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n  log_level: debug\n", true},
 	} {
 		expose()
 		f.snap = load(c.text)
@@ -1248,7 +1248,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	snap := settings.Load(path, settings.Registries{})
 	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
 	m := obs.New()
-	accts, err := newAccounts(t.Context(), store, svc, m, nil)
+	accts, err := newAccounts(t.Context(), store, svc, m, nil, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}

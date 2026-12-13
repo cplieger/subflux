@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -24,12 +25,12 @@ var placeholder []byte
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 // handler is the product listener's chain over the page and routes. The
-// address middleware is outermost, so the access log and every later reader
-// see one client address; the headers are set before anything below answers,
+// address middleware is outermost, resolving against trusted's set per
+// request, so the access log and every later reader see one client address; the headers are set before anything below answers,
 // so a refused host and a recovered panic carry them; the host gate is inside
 // the logger, so a refusal is logged and counted. /healthz, /readyz and
 // /metrics are the ops listener's (opsConfig).
-func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
+func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -39,17 +40,14 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, det *clientaddr.
 	if routes != nil {
 		routes(mux)
 	}
-	resolver := func() clientaddr.Resolver {
-		srv, _ := snapshot().Server()
-		return clientaddr.New(srv.TrustedProxies())
-	}
+	resolver := func() clientaddr.Resolver { return clientaddr.New(trusted()) }
 	logOpt, recoverOpt := httpMetrics(m)
 	return httpserver.Chain(mux,
 		clientaddr.Middleware(resolver, det),
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
 		httpserver.SecurityHeaders(httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")),
 		httpserver.NoStore(),
-		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(httpserver.ErrorResponder(wirecodes.Catalog.Responder()))),
+		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
 		hostGate(snapshot),
 		httpserver.Gzip(),
 	)
@@ -65,15 +63,20 @@ func clientIP(r *http.Request) string {
 }
 
 // opsConfig is the ops listener on addr: GET /healthz over healthz, GET
-// /readyz over readyz and GET /metrics. Its empty Hosts runs no host check,
-// since no route holds a secret, and its requests stay out of
+// /readyz over readyz and GET /metrics. It admits the Hosts of the server
+// section in force (settings.Server.OpsHosts), read per request so a save
+// applies to the next scrape, and its requests stay out of
 // http_requests_total, which counts the product listener's alone.
-func opsConfig(addr string, m *obs.Metrics, healthz, readyz []health.Check) httpserver.OpsConfig {
+func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, healthz, readyz []health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
+		HostPolicy: func() *httpserver.HostPolicy {
+			srv, _ := snapshot().Server()
+			return srv.OpsHosts()
+		},
 		Metrics: m.Handler(),
 		Healthz: health.CheckHandler(healthz...),
 		Readyz:  health.CheckHandler(readyz...),
-		Errors:  httpserver.ErrorResponder(wirecodes.Catalog.Responder()),
+		Errors:  wirecodes.Catalog.Responder(),
 		Setting: OpsAddrSetting,
 		Addr:    addr,
 	}

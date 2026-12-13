@@ -78,6 +78,17 @@ func sharedHost(hosts []string) (string, bool) {
 	return "", false
 }
 
+// ConfiguredHosts is the hosts c names subflux by: each passkey origin's and,
+// while OIDC is on, the redirect URL's, in CheckHosts' form.
+func ConfiguredHosts(c Config) []string {
+	cfg := c.get()
+	hosts := slices.Clone(cfg.hosts)
+	if cfg.oidcEnabled {
+		hosts = append(hosts, callbackHost(cfg.redirect))
+	}
+	return hosts
+}
+
 // CheckHosts refuses each passkey origin whose host is outside a non-empty
 // allowedHosts, which holds httpserver.CanonicalHost forms (an origin's host
 // is already one: lowercase, no port, never an IP), with paths at

@@ -216,6 +216,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if cfg.Status != nil {
 		cfg.Status(st)
 	}
+	loaded, _ := p.snap.Server()
+	proxies := newProxySet(ctx, loaded.TrustedProxies(), st)
+	defer func() { rerr = stopOnError(rerr, proxies.close) }()
 	m, err := newMetrics(conditionRead(st))
 	if err != nil {
 		return nil, err
@@ -242,13 +245,13 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return accts.PreCheckMethods(ctx, c)
 	}
 	retired := &retirements{}
-	activate := wrapActivate(newActivate(store, st, writer, guard, retired))
+	activate := wrapActivate(newActivate(store, st, writer, guard, retired, proxies))
 	deps := sourceDeps(slog.Default(), cfg.Paths.Store, p.proxy)
 	svc := settings.NewService(cfg.Paths.Config, p.registries, p.snap, activate, newActivateAuth(store, guard), saveCheck(deps, methods))
 	if cfg.Settings != nil {
 		cfg.Settings(svc)
 	}
-	if accts, err = newAccounts(ctx, store, svc, m, p.proxy); err != nil {
+	if accts, err = newAccounts(ctx, store, svc, m, p.proxy, proxies.Live); err != nil {
 		slog.Error("could not build the account service", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, err
 	}
@@ -289,11 +292,11 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	loop.server, loop.serverOK = svc.Snapshot().Server()
 	loop.reconcileRestart(svc.Snapshot())
 
-	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, healthChecks(p.health, svc), readyChecks(p.health)))
+	ln, ops, err := bindListeners(ctx, cfg, opsConfig(cfg.OpsAddr, m, svc.Snapshot, healthChecks(p.health, svc), readyChecks(p.health)))
 	if err != nil {
 		return nil, err
 	}
-	srv := httpserver.New(handler(m, svc.Snapshot, det, cfg.Routes), httpserver.WithSlogErrorLog(slog.LevelWarn))
+	srv := httpserver.New(handler(m, svc.Snapshot, proxies.Live, det, cfg.Routes), httpserver.WithSlogErrorLog(slog.LevelWarn))
 	srv.ReadTimeout = readTimeout
 	srv.ReadHeaderTimeout = readHeaderTimeout
 	srv.WriteTimeout = writeTimeout
@@ -305,6 +308,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "media refresh", run: refresher.Run},
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
+		{name: "trusted proxies", run: proxies.run},
 	}
 	if sockLn, ok := bindAdminSocket(cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
@@ -462,16 +466,22 @@ func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
 }
 
+// stopOnError is err joined with stop's error when err is set, for a defer
+// that stops what a failed serve started; nil stays nil and stop never runs.
+func stopOnError(err error, stop func() error) error {
+	if err == nil {
+		return nil
+	}
+	return errors.Join(err, stop())
+}
+
 // newAccounts builds the account service over store, its getters reading
-// svc's snapshot in force and disable_auth svc's booted one.
-func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Service, m *obs.Metrics, proxy proxyFunc) (*accounts.Service, error) {
+// svc's snapshot in force, disable_auth svc's booted one and the client
+// address the trusted set in force resolves.
+func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Service, m *obs.Metrics, proxy proxyFunc, trusted func() []netip.Prefix) (*accounts.Service, error) {
 	secrets, err := store.AuthSecrets(ctx)
 	if err != nil {
 		return nil, err
-	}
-	server := func() settings.Server {
-		s, _ := svc.Snapshot().Server()
-		return s
 	}
 	return accounts.New(ctx, accounts.Deps{
 		Store:   store.Accounts(),
@@ -481,7 +491,7 @@ func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Servic
 			_, ok := svc.Snapshot().Server()
 			return ok
 		},
-		Resolver:  func() clientaddr.Resolver { return clientaddr.New(server().TrustedProxies()) },
+		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
 		Metrics:   m,
 		Breach:    authClient(proxy),

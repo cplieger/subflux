@@ -71,6 +71,12 @@ func admits(s Server, host string) bool {
 	return s.Hosts().Allows(httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil))
 }
 
+// unlistedHosts reports whether s's host policy admits what an allowed_hosts
+// with no entry admits, an IP literal and localhost, and refuses a name.
+func unlistedHosts(s Server) bool {
+	return s.Hosts().Active() && admits(s, "192.0.2.5:8374") && admits(s, "localhost") && !admits(s, "evil.example")
+}
+
 func TestLoadModes(t *testing.T) {
 	t.Run("absent file is unconfigured and writes nothing", func(t *testing.T) {
 		dir := t.TempDir()
@@ -78,7 +84,7 @@ func TestLoadModes(t *testing.T) {
 		if s.Mode() != Unconfigured {
 			t.Errorf("mode %v, want unconfigured", s.Mode())
 		}
-		if srv, ok := s.Server(); !ok || srv.Hosts().Active() || srv.LogFormat() != "json" {
+		if srv, ok := s.Server(); !ok || !unlistedHosts(srv) || srv.LogFormat() != "json" {
 			t.Errorf("Server() = %+v, %v; want defaults", srv, ok)
 		}
 		entries, err := os.ReadDir(dir)
@@ -93,7 +99,7 @@ func TestLoadModes(t *testing.T) {
 			if errs, ok := s.Failure(); !ok || !slices.Equal(errs, absent) {
 				t.Errorf("Failure() = %v, %v; want the absent languages section's %v", errs, ok, absent)
 			}
-			if srv, ok := s.Server(); !ok || srv.Hosts().Active() {
+			if srv, ok := s.Server(); !ok || !unlistedHosts(srv) {
 				t.Errorf("Server() = %+v, %v; want the server defaults", srv, ok)
 			}
 		})

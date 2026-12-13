@@ -23,6 +23,7 @@ func TestAlertRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Configure(status.SubjectProvider, []string{"a", "b"})
+	st.Configure(status.SubjectTrustedProxy, []string{"0"})
 	var reason health.Facts
 	reason.SetText(status.FactReason, status.ReasonDNS)
 	st.Report(status.CodeProvider, "a", true, reason)
@@ -58,23 +59,25 @@ func TestAlertRules(t *testing.T) {
 			string(status.CodeBackup):         "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
 		},
 		Released: map[string]string{
-			"SubfluxTargetDown":            "",
-			"SubfluxTargetAbsent":          "",
-			"SubfluxHTTP5xx":               "",
-			"SubfluxProviderUnusable":      "",
-			"SubfluxMediaUnavailable":      "",
-			"SubfluxSourceUnreachable":     "",
-			"SubfluxScanStalled":           "",
-			"SubfluxStoreWriteFailing":     "",
-			"SubfluxBackupStale":           "",
-			"SubfluxConfigNotLive":         "",
-			"SubfluxAdminSocketFailed":     "",
-			"SubfluxJobRecordsUnsaved":     "",
-			"SubfluxSubtitleWritesWaiting": "",
-			"SubfluxProviderDataStale":     "",
-			"SubfluxSourceDegraded":        "",
-			"SubfluxSourceOverlapping":     "",
-			"SubfluxMediaServerUnusable":   "",
+			"SubfluxTargetDown":                 "",
+			"SubfluxTargetAbsent":               "",
+			"SubfluxHTTP5xx":                    "",
+			"SubfluxProviderUnusable":           "",
+			"SubfluxMediaUnavailable":           "",
+			"SubfluxSourceUnreachable":          "",
+			"SubfluxScanStalled":                "",
+			"SubfluxStoreWriteFailing":          "",
+			"SubfluxBackupStale":                "",
+			"SubfluxConfigNotLive":              "",
+			"SubfluxAdminSocketFailed":          "",
+			"SubfluxJobRecordsUnsaved":          "",
+			"SubfluxSubtitleWritesWaiting":      "",
+			"SubfluxProviderDataStale":          "",
+			"SubfluxSourceDegraded":             "",
+			"SubfluxSourceOverlapping":          "",
+			"SubfluxMediaServerUnusable":        "",
+			"SubfluxTrustedProxyRefused":        "",
+			"SubfluxTrustedProxiesUnverifiable": "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +
 				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded, " +
 				"SubfluxSourceOverlapping and SubfluxMediaServerUnusable",

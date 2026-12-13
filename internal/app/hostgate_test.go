@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,7 +65,9 @@ func TestHostGate(t *testing.T) {
 		{name: "loopback peer and host", snap: listed, peer: loopbackPeer, host: "127.0.0.1:8374", wantAllowed: true},
 		{name: "public peer naming loopback", snap: listed, peer: remotePeer, host: "127.0.0.1:8374"},
 		{name: "loopback peer naming another host", snap: listed, peer: loopbackPeer, host: "evil.example"},
-		{name: "empty list", snap: loaded(t, validLanguages), peer: remotePeer, host: "other.lan", wantAllowed: true},
+		{name: "empty list admits an IP literal", snap: loaded(t, validLanguages), peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "empty list admits localhost", snap: loaded(t, validLanguages), peer: remotePeer, host: "localhost:8374", wantAllowed: true},
+		{name: "empty list refuses a name", snap: loaded(t, validLanguages), peer: remotePeer, host: "other.lan"},
 		{name: "failed section keeps its parsed entries", snap: failed, peer: remotePeer, host: "nas.lan", wantAllowed: true},
 		{name: "failed section exempts no loopback", snap: failed, peer: loopbackPeer, host: "127.0.0.1:8374"},
 		{name: "unreadable file denies every host", snap: loaded(t, "- not a mapping\n"), peer: loopbackPeer, host: "127.0.0.1:8374"},
@@ -106,22 +109,22 @@ func TestHostGate(t *testing.T) {
 
 func TestHostGateReadsSnapshotPerRequest(t *testing.T) {
 	var snap atomic.Pointer[settings.Snapshot]
-	listed, open := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), loaded(t, validLanguages)
+	listed, other := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), loaded(t, "server:\n  allowed_hosts: [other.lan]\n"+validLanguages)
 	snap.Store(&listed)
-	h := handler(obs.New(), func() settings.Snapshot { return *snap.Load() }, clientaddr.NewDetector(), nil)
+	h := handler(obs.New(), func() settings.Snapshot { return *snap.Load() }, noProxies, clientaddr.NewDetector(), nil)
 	if code := ask(h, remotePeer, "other.lan", "/").Code; code != http.StatusForbidden {
 		t.Fatalf("before the save = %d, want 403", code)
 	}
-	snap.Store(&open)
+	snap.Store(&other)
 	if code := ask(h, remotePeer, "other.lan", "/").Code; code != http.StatusOK {
-		t.Errorf("after the save emptied the list = %d, want 200", code)
+		t.Errorf("after the save listed other.lan = %d, want 200", code)
 	}
 }
 
 func TestHostGateCoversEveryRoute(t *testing.T) {
 	listed := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages)
 	m := obs.New()
-	h := handler(m, func() settings.Snapshot { return listed }, clientaddr.NewDetector(), func(mux *http.ServeMux) {
+	h := handler(m, func() settings.Snapshot { return listed }, noProxies, clientaddr.NewDetector(), func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/probe", func(http.ResponseWriter, *http.Request) {})
 	})
 	for _, path := range []string{"/", "/api/probe", "/elsewhere"} {
@@ -176,5 +179,37 @@ func TestBootSnapshotRefusalLogsThroughTheInstalledLogger(t *testing.T) {
 	}
 	if refusals != 1 {
 		t.Errorf("%d refusal lines at log_level warn, want 1:\n%s", refusals, out.String())
+	}
+}
+
+// TestOpsHostsFollowSave scrapes the ops listener by a name: refused while
+// allowed_hosts lists nothing, admitted from the Save that lists it, with no
+// restart.
+func TestOpsHostsFollowSave(t *testing.T) {
+	opsAddr := make(chan net.Addr, 1)
+	b := boot(t, validLanguages, func(c *Config) {
+		c.OpsAddr = "127.0.0.1:0"
+		c.Ops = func(a net.Addr) { opsAddr <- a }
+	})
+	addr := (<-opsAddr).String()
+	scrape := func() int {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/metrics", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "subflux:8375"
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := scrape(); code != http.StatusForbidden {
+		t.Fatalf("a scrape naming subflux with no allowed host = %d, want 403", code)
+	}
+	saveText(t, b.svc, validLanguages+"server:\n  allowed_hosts: [subflux]\n")
+	if code := scrape(); code != http.StatusOK {
+		t.Errorf("a scrape naming subflux after the Save listed it = %d, want 200", code)
 	}
 }

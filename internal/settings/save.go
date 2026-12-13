@@ -86,14 +86,18 @@ func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapsh
 }
 
 // prepare refuses next, the merged document's snapshot, for its own field
-// errors, a change to a BootOnly field, then the save check's answer; from
-// Failed or unconfigured the check's prev is the zero Active.
+// errors, a change to a BootOnly field, a trusted proxy entry
+// proxyRefusals refuses, then the save check's answer; from Failed or
+// unconfigured the check's prev is the zero Active.
 func (s *Service) prepare(ctx context.Context, cur, next Snapshot) (Active, []formschema.FieldError) {
 	if errs, failed := next.Failure(); failed {
 		return Active{}, errs
 	}
 	active, _ := next.Active()
 	if errs := bootOnlyChanges(cur.p.doc, next.p.doc); len(errs) > 0 {
+		return Active{}, errs
+	}
+	if errs := proxyRefusals(ctx, active.Server.TrustedProxies()); len(errs) > 0 {
 		return Active{}, errs
 	}
 	if s.check != nil {
