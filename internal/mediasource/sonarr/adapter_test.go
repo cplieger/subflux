@@ -390,6 +390,10 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 	}
 }
 
+func TestPosterAnswers(t *testing.T) {
+	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster.jpg", ref(firefly))
+}
+
 func TestHeaderlessAnswerCostsOneDetection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)

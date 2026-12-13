@@ -22,7 +22,6 @@ var Kind = mediasource.AdapterKind{Type: "sonarr", Display: "Sonarr", Schema: ar
 // Adapter answers for one Sonarr entry. It is safe for concurrent use.
 type Adapter struct {
 	c       *arrsonarr.Client
-	poster  *arr.Poster
 	log     *slog.Logger
 	v       arr.Values
 	version arr.Version
@@ -60,5 +59,5 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	if err != nil {
 		return nil, errClient
 	}
-	return &Adapter{c: c, poster: arr.NewPoster(deps.HTTP, deps.Proxy), log: log, v: v}, nil
+	return &Adapter{c: c, log: log, v: v}, nil
 }
