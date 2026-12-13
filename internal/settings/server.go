@@ -85,10 +85,10 @@ func (s Server) Hosts() *httpserver.HostPolicy {
 	return s.p.hosts
 }
 
-// OpsHosts is the ops listener's policy over the same entries as Hosts, with
-// no IP literal, localhost or loopback widening: a list with no entry admits
-// no Host, and httpserver.ListenOps passes a request LoopbackRequest holds
-// whatever it answers. The zero Server's is nil, which ListenOps reads as
+// OpsHosts is the ops listener's policy over the AllowedHosts entries alone,
+// with no IP literal, localhost or loopback widening: a list with no entry
+// admits no Host, and httpserver.ListenOps passes a request LoopbackRequest
+// holds whatever it answers. The zero Server's is nil, which ListenOps reads as
 // refusing every Host.
 func (s Server) OpsHosts() *httpserver.HostPolicy {
 	if s.p == nil {
