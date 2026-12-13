@@ -51,7 +51,8 @@ func TestRefusalUnwrapsToAPIFields(t *testing.T) {
 	}}
 	got, ok := errors.AsType[errcode.FieldErrors](r)
 	want := errcode.FieldErrors{
-		{Path: "auth.bogus", Code: errcode.FieldUnknown}, {Path: "search.min_fit_by_target[pt-BR]", Code: errcode.FieldEnum},
+		{Path: "auth.bogus", Code: errcode.FieldUnknown},
+		{Path: "search.min_fit_by_target[pt-BR]", Code: errcode.FieldEnum},
 		{Path: "server.log_level", Code: errcode.FieldMalformed},
 	}
 	if !ok || !slices.Equal(got, want) {
