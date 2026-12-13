@@ -13,45 +13,34 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-// Resolver is one trusted-proxy list; its zero value trusts no proxy.
+// Resolver is one trusted-proxy set; its zero value trusts no proxy.
 type Resolver struct{ trusted []netip.Prefix }
 
-// New takes settings.Server's trusted-proxy prefixes; nil trusts no proxy.
+// New takes the live trusted-proxy set, httpserver.TrustedProxies.Live; nil
+// trusts no proxy.
 func New(trusted []netip.Prefix) Resolver {
 	return Resolver{trusted: slices.Clone(trusted)}
 }
 
 // Client is the one client resolver access is given: the
-// httpserver.ResolveClient walk over the trusted list, with its provenance.
+// httpserver.ResolveClient walk over the trusted set, with its provenance.
 func (r Resolver) Client(req *http.Request) access.ClientAddr {
-	return r.addrOf(req, r.resolve(req))
+	return addrOf(req, r.resolve(req))
 }
 
 func (r Resolver) resolve(req *http.Request) httpserver.ClientResolution {
 	return httpserver.ResolveClient(req, r.trusted...)
 }
 
-// https is access.ClientAddr.Secure for req, resolved as res, and the
-// exposure detector's plain-HTTP rule. A trusted peer's request is HTTPS when
-// the peer says the client reached it over TLS (res.ForwardedHTTPS) and a
-// single-address entry lists it: port 8374 serves plain HTTP, so a wider
-// entry would let any host inside it vouch for a plain request. Any other
-// peer's request is HTTPS only over TLS.
-func (r Resolver) https(req *http.Request, res httpserver.ClientResolution) bool {
+// secure is access.ClientAddr.Secure for req, resolved as res, and the
+// exposure detector's plain-HTTP rule, as access's resolver guide maps it: a
+// trusted peer's request is HTTPS when the peer says the client reached it
+// over TLS (res.ForwardedHTTPS), any other peer's only over TLS.
+func secure(req *http.Request, res httpserver.ClientResolution) bool {
 	if res.PeerTrusted {
-		return res.ForwardedHTTPS && r.listsAlone(res.Peer)
+		return res.ForwardedHTTPS
 	}
 	return req.TLS != nil
-}
-
-// listsAlone reports a single-address trusted entry holding peer, matched as
-// httpserver.ResolveClient matches it, an IPv4 peer against its IPv4-mapped
-// form too.
-func (r Resolver) listsAlone(peer netip.Addr) bool {
-	mapped := netip.AddrFrom16(peer.As16())
-	return slices.ContainsFunc(r.trusted, func(p netip.Prefix) bool {
-		return p.IsSingleIP() && (p.Contains(peer) || (peer.Is4() && p.Contains(mapped)))
-	})
 }
 
 func forwardedHTTPS(req *http.Request) bool {
@@ -61,9 +50,9 @@ func forwardedHTTPS(req *http.Request) bool {
 
 // addrOf maps res onto access's provenance: a trusted peer either forwarded
 // a client or none, and an untrusted one either sent forwarding headers or
-// is the client. Secure is https's answer for req.
-func (r Resolver) addrOf(req *http.Request, res httpserver.ClientResolution) access.ClientAddr {
-	c := access.ClientAddr{Peer: res.Peer, Secure: r.https(req, res)}
+// is the client. Secure is secure's answer for req.
+func addrOf(req *http.Request, res httpserver.ClientResolution) access.ClientAddr {
+	c := access.ClientAddr{Peer: res.Peer, Secure: secure(req, res)}
 	switch {
 	case res.Forwarded:
 		c.Via, c.Forwarded = access.ViaProxy, res.IP

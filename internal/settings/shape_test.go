@@ -40,8 +40,8 @@ func TestLoadRefusesShapes(t *testing.T) {
 		if got := failurePaths(t, s); !slices.Equal(got, []string{"[<<]"}) {
 			t.Errorf("paths %v, want [<<]", got)
 		}
-		if srv, ok := s.Server(); ok || admits(srv, "nas.lan") || !srv.Hosts().Active() {
-			t.Errorf("Server() = %v; want false, denying every Host", ok)
+		if srv, ok := s.Server(); ok || admits(srv, "nas.lan") || !baseHosts(srv) {
+			t.Errorf("Server() = %v; want false, admitting only IP literals and localhost", ok)
 		}
 	})
 	t.Run("a refused shape leaves other sections parsing", func(t *testing.T) {

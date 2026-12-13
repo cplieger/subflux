@@ -656,19 +656,15 @@ func TestSessionCookieNeedsTrustedProxy(t *testing.T) {
 	})
 }
 
-// TestInterimSecureNeedsSingleAddressProxy: while port 8374 serves plain
-// HTTP, a trusted proxy's X-Forwarded-Proto makes a request HTTPS only when a
-// single-address entry lists the proxy. A wider entry still forwards the
-// client address, but the request reads plain and its sign-in is refused.
-func TestInterimSecureNeedsSingleAddressProxy(t *testing.T) {
+// TestInterimSecureThroughTrustedProxy: while port 8374 serves plain HTTP, a
+// trusted proxy's X-Forwarded-Proto: https makes a request HTTPS, so its
+// sign-in succeeds.
+func TestInterimSecureThroughTrustedProxy(t *testing.T) {
 	for _, c := range []struct {
 		name, entry, proxy, client string
-		secure                     bool
 	}{
-		{"an IPv4 /32 entry", "10.0.0.5/32", "10.0.0.5", "198.51.100.7", true},
-		{"an IPv4 /24 entry", "10.0.0.0/24", "10.0.0.5", "198.51.100.7", false},
-		{"an IPv6 /128 entry", "fd00::5/128", "fd00::5", "2001:db8::7", true},
-		{"an IPv6 /64 entry", "fd00::/64", "fd00::5", "2001:db8::7", false},
+		{"an IPv4 proxy", "192.0.2.5/32", "192.0.2.5", "198.51.100.7"},
+		{"an IPv6 proxy", "2001:db8::5/128", "2001:db8::5", "2001:db8:1::7"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv()
@@ -678,19 +674,16 @@ func TestInterimSecureNeedsSingleAddressProxy(t *testing.T) {
 			hdr := http.Header{"X-Forwarded-Proto": {"https"}, "X-Forwarded-For": {c.client}}
 			r := httptest.NewRequest(http.MethodGet, "http://nas.example/api/session", nil)
 			r.RemoteAddr, r.Header = netip.AddrPortFrom(netip.MustParseAddr(c.proxy), 40000).String(), hdr.Clone()
-			if got := st.s.clientAddr(r); got.Via != access.ViaProxy || got.Forwarded != netip.MustParseAddr(c.client) || got.Secure != c.secure {
-				t.Errorf("client = %+v, want %s forwarded through the proxy with Secure %v", got, c.client, c.secure)
+			if got := st.s.clientAddr(r); got.Via != access.ViaProxy || got.Forwarded != netip.MustParseAddr(c.client) || !got.Secure {
+				t.Errorf("client = %+v, want %s forwarded through the proxy, secure", got, c.client)
 			}
 			body, err := json.Marshal(accesshttp.LoginRequest{Username: "admin", Password: testPassword})
 			if err != nil {
 				t.Fatal(err)
 			}
 			w := newBrowser(t, "https://nas.example", c.proxy).sendWith(st, http.MethodPost, "http://nas.example"+st.path(t, routeLoginPassword), string(body), hdr)
-			switch {
-			case c.secure && w.Code != http.StatusOK:
+			if w.Code != http.StatusOK {
 				t.Errorf("sign-in through the proxy = %d %s, want 200", w.Code, w.Body)
-			case !c.secure && (w.Code != http.StatusForbidden || codeOf(t, w) != string(access.CodeHTTPSRequired)):
-				t.Errorf("sign-in through the proxy = %d %s, want 403 %s", w.Code, w.Body, access.CodeHTTPSRequired)
 			}
 		})
 	}

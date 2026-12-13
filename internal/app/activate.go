@@ -13,8 +13,9 @@ import (
 
 // newActivate makes a parsed configuration live: the store's activation,
 // its auth record judged by guard's method guard, recorded in retired, then
-// the condition subjects it configures, then the writer's section.
-func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements) activateFunc {
+// the condition subjects it configures, the trusted-proxy entries, so a Save
+// returns with its proxies in force, and the writer's section.
+func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		act := activationOf(&a)
 		act.Guard = guard()
@@ -24,6 +25,9 @@ func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writ
 		retired.activated(act.Sources)
 		retainSources(st, act.Sources)
 		retainProviders(st, a.Providers)
+		if err := proxies.apply(a.Server.TrustedProxies()); err != nil {
+			return err
+		}
 		// Last, so a refused activation leaves the writer's section as it was.
 		writer.SetConfig(a.Media)
 		return nil

@@ -16,7 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-const proxyAddr = "10.0.0.2"
+const proxyAddr = "192.0.2.2"
 
 var listedProxy = []netip.Prefix{netip.MustParsePrefix(proxyAddr + "/32")}
 
@@ -140,7 +140,7 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 }
 
 func TestClientCarriesProvenance(t *testing.T) {
-	r := New(append(slices.Clone(listedProxy), netip.MustParsePrefix("10.0.0.3/32")))
+	r := New(append(slices.Clone(listedProxy), netip.MustParsePrefix("192.0.2.3/32")))
 	proxy, peer := netip.MustParseAddr(proxyAddr), netip.MustParseAddr("192.168.1.5")
 	cases := []struct {
 		name string
@@ -159,7 +159,7 @@ func TestClientCarriesProvenance(t *testing.T) {
 		},
 		{
 			name: "a listed proxy forwarding only listed hops",
-			req:  request(proxyAddr+":443", "X-Forwarded-For", "10.0.0.3"),
+			req:  request(proxyAddr+":443", "X-Forwarded-For", "192.0.2.3"),
 			want: access.ClientAddr{Peer: proxy, Via: access.ViaProxyNoClient},
 		},
 		{
@@ -191,36 +191,44 @@ func TestNewCopiesTrusted(t *testing.T) {
 	}
 }
 
-func TestHTTPSPredicate(t *testing.T) {
-	r := New(listedProxy)
-	tlsReq := request("203.0.113.7:5000")
-	tlsReq.TLS = &tls.ConnectionState{}
-	// A trusted peer's own TLS hop says nothing of the client's.
-	listedTLS := request(proxyAddr + ":443")
-	listedTLS.TLS = &tls.ConnectionState{}
+// TestSecureFollowsTheMap pins access's map: a trusted peer's request is
+// secure when the peer forwarded https, any other peer's only over TLS. The
+// trusted set is the resolver's input, whatever its prefixes.
+func TestSecureFollowsTheMap(t *testing.T) {
+	overTLS := func(req *http.Request) *http.Request {
+		req.TLS = &tls.ConnectionState{}
+		return req
+	}
+	const peer = "198.51.100.2"
+	sets := map[string][]netip.Prefix{
+		"one address":                    {netip.MustParsePrefix(peer + "/32")},
+		"the peer within a wider prefix": {netip.MustParsePrefix("198.51.100.0/30")},
+	}
 	cases := []struct {
 		name string
 		req  *http.Request
 		want bool
 	}{
-		{"TLS connection", tlsReq, true},
-		{"plain connection", request("203.0.113.7:5000"), false},
-		{"listed peer forwarding https", request(proxyAddr+":80", "X-Forwarded-Proto", "https"), true},
-		{"listed peer forwarding HTTPS in any case", request(proxyAddr+":80", "X-Forwarded-Proto", " HTTPS "), true},
-		{"listed peer forwarding a list starting https", request(proxyAddr+":80", "X-Forwarded-Proto", "https, http"), false},
-		{"listed peer forwarding http first", request(proxyAddr+":80", "X-Forwarded-Proto", "http, https"), false},
-		{"listed peer's first header field counts", request(proxyAddr+":80", "X-Forwarded-Proto", "http", "X-Forwarded-Proto", "https"), false},
-		{"listed peer forwarding nothing", request(proxyAddr + ":80"), false},
-		{"unlisted peer forwarding https", request("192.168.1.5:80", "X-Forwarded-Proto", "https"), false},
-		{"zoned IPv4-mapped peer inside the list forwarding https", request("[::ffff:"+proxyAddr+"%eth0]:80", "X-Forwarded-Proto", "https"), false},
-		{"listed peer over TLS forwarding nothing", listedTLS, false},
-		{"IPv4-mapped listed peer forwarding https", request("[::ffff:"+proxyAddr+"]:80", "X-Forwarded-Proto", "https"), true},
+		{"trusted peer forwarding https", request(peer+":80", "X-Forwarded-Proto", "https"), true},
+		{"trusted peer forwarding http", request(peer+":80", "X-Forwarded-Proto", "http"), false},
+		{"trusted peer over TLS forwarding nothing", overTLS(request(peer + ":443")), false},
+		{"untrusted peer over TLS", overTLS(request("203.0.113.7:5000")), true},
+		{"untrusted peer forwarding https", request("203.0.113.7:80", "X-Forwarded-Proto", "https"), false},
+		{"untrusted plain peer", request("203.0.113.7:5000"), false},
+		{"trusted peer forwarding HTTPS in any case", request(peer+":80", "X-Forwarded-Proto", " HTTPS "), true},
+		{"trusted peer forwarding a list starting https", request(peer+":80", "X-Forwarded-Proto", "https, http"), false},
+		{"trusted peer repeating the field", request(peer+":80", "X-Forwarded-Proto", "https", "X-Forwarded-Proto", "https"), false},
+		{"IPv4-mapped trusted peer forwarding https", request("[::ffff:"+peer+"]:80", "X-Forwarded-Proto", "https"), true},
+		{"zoned IPv4-mapped peer forwarding https", request("[::ffff:"+peer+"%eth0]:80", "X-Forwarded-Proto", "https"), false},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := r.https(c.req, r.resolve(c.req)); got != c.want {
-				t.Errorf("https = %v, want %v", got, c.want)
-			}
-		})
+	for set, trusted := range sets {
+		r := New(trusted)
+		for _, c := range cases {
+			t.Run(set+" "+c.name, func(t *testing.T) {
+				if got := r.Client(c.req).Secure; got != c.want {
+					t.Errorf("Secure = %v, want %v", got, c.want)
+				}
+			})
+		}
 	}
 }

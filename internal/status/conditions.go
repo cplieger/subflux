@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 // ConditionCode names one kind of condition; its values are Codes' names.
@@ -31,6 +32,9 @@ const (
 	CodeSourceOverlap  ConditionCode = "source_overlap"
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
+
+	CodeTrustedProxiesRefused      ConditionCode = "trusted_proxies_refused"
+	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 )
 
 // Subject is what a condition's id names.
@@ -38,10 +42,11 @@ type Subject string
 
 // The subjects, each the Subject of its codes in Codes.
 const (
-	SubjectProvider    Subject = "provider"
-	SubjectSource      Subject = "source"
-	SubjectMediaServer Subject = "media_server"
-	SubjectMediaRoot   Subject = "media_root"
+	SubjectProvider     Subject = "provider"
+	SubjectSource       Subject = "source"
+	SubjectMediaServer  Subject = "media_server"
+	SubjectMediaRoot    Subject = "media_root"
+	SubjectTrustedProxy Subject = "trusted_proxy"
 )
 
 // Fact names and closed text values the reporters set.
@@ -88,8 +93,9 @@ const (
 	StateRefreshFailed = "refresh_failed"
 )
 
-// Codes is subflux's closed list of condition codes.
-var Codes = health.Codes{
+// Codes is subflux's closed list of condition codes: its own, then the
+// trusted-proxy codes httpserver declares (proxyCodes).
+var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
 		Meaning: "config.yaml holds settings that are not live; saving the settings replaces it.",
@@ -196,6 +202,15 @@ var Codes = health.Codes{
 		Name: string(CodeMediaRoot), Subject: string(SubjectMediaRoot), Level: health.LevelProblem,
 		Meaning: "A media root cannot be read, so the share is likely unmounted or hung.",
 	},
+}, proxyCodes())
+
+// proxyCodes is httpserver.ConditionCodes' trusted-proxy codes, the ones its
+// TrustedProxies.Refused facts raise; subflux runs none of its TLS or host
+// list machinery.
+func proxyCodes() health.Codes {
+	return slices.DeleteFunc(httpserver.ConditionCodes(), func(c health.Code) bool {
+		return c.Name != string(CodeTrustedProxiesRefused) && c.Name != string(CodeTrustedProxiesUnverifiable)
+	})
 }
 
 // Values lists every code, in Codes' order.

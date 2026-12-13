@@ -15,7 +15,38 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
         values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_refused",id="0"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_unverifiable"}'
+        values: '1x30'
     alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxTrustedProxyRefused
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTrustedProxyRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: trusted_proxies_refused, id: "0"}
+            exp_annotations:
+              summary: subflux refuses the trusted_proxies entry at position 0
+              description: >
+                A server.trusted_proxies entry is not one IP address, is a range,
+                or is the host's default gateway, so subflux trusts no proxy and
+                reads every client as the proxy's own address. Replace the entry in
+                config.yaml with the proxy's own address and restart subflux.
+      - eval_time: 14m
+        alertname: SubfluxTrustedProxiesUnverifiable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTrustedProxiesUnverifiable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: trusted_proxies_unverifiable}
+            exp_annotations:
+              summary: subflux cannot check its trusted proxies
+              description: >
+                subflux cannot read or watch the host's default gateway addresses,
+                so it cannot tell whether a trusted_proxies entry is the gateway,
+                and it trusts no proxy. The subflux log names the error.
       - eval_time: 14m
         alertname: SubfluxConfigNotLive
         exp_alerts: []

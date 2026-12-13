@@ -4,7 +4,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 ## What you get
 
-subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz` and answers every host name, `server.allowed_hosts` aside, since none holds a secret. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers the host names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so add the name your scraper uses, such as `subflux`, to `server.allowed_hosts`; with that list empty, a scrape from another container is refused with 403 `host_not_allowed`. Edit `config.yaml` and restart subflux to apply a change to the list; a name listed there is also answered on port 8374, which keeps answering IP addresses and `localhost`. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
 
 The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
 
@@ -60,6 +60,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
 | `SubfluxSourceOverlapping` | a media source has reported videos another source owns for 15m | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
+| `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so no proxy is trusted | warning |
+| `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no proxy is trusted | warning |
 
 `SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
 
@@ -85,5 +87,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `source_overlap` | a media source reports videos or episodes another source already owns | `SubfluxSourceOverlapping` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
+| `trusted_proxies_refused` | a `server.trusted_proxies` entry is not one IP address, is a range or is the host's default gateway, so no proxy is trusted. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
+| `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no proxy is trusted | `SubfluxTrustedProxiesUnverifiable` |
 
 `restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.

@@ -1,8 +1,8 @@
 package settings
 
 import (
+	"context"
 	"log/slog"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -26,11 +26,6 @@ const (
 	keyLogFormat      = "log_format"
 )
 
-// rootEntry is the host-list entry a root-level failure passes to
-// httpserver.ParseHostList: non-blank so the policy engages, and refused by
-// CanonicalHost so it admits no Host.
-const rootEntry = "(root)"
-
 var logLevels = map[string]slog.Level{
 	"debug": slog.LevelDebug, levelInfo: slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError,
 }
@@ -39,11 +34,11 @@ var logLevels = map[string]slog.Level{
 var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	{
 		Key: keyTrustedProxies, Label: "Trusted proxies", Kind: formschema.StringList,
-		Help: "Addresses or CIDR ranges of reverse proxies whose forwarded client address is believed.",
+		Help: "Each reverse proxy's own IP address, whose forwarded client address is believed; never a range or the default gateway.",
 	},
 	{
 		Key: keyAllowedHosts, Label: "Allowed hosts", Kind: formschema.StringList,
-		Help: "Host names the web interface answers to; empty answers every host.",
+		Help: "Other host names the web interface answers to; it always answers IP addresses, localhost, the passkey origins' hosts and, while OIDC is on, the OIDC redirect URL's host.",
 	},
 	{
 		Key: keyLogLevel, Label: "Log level", Kind: formschema.Enum,
@@ -55,37 +50,51 @@ var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	},
 }}
 
-// Server is the server section; its zero value trusts no proxy, allows every
-// host and logs at INFO in JSON.
+// Server is the server section; its zero value trusts no proxy, has no host
+// policy, so admits every Host, and logs at INFO in JSON.
 type Server struct{ p *server }
 
 type server struct {
 	hosts   *httpserver.HostPolicy
+	ops     *httpserver.HostPolicy
 	format  string
-	proxies []netip.Prefix
+	proxies []string
 	allowed []string
 	level   slog.Level
 }
 
-// TrustedProxies answers a copy of the proxies whose forwarded address is
-// believed.
-func (s Server) TrustedProxies() []netip.Prefix {
+// TrustedProxies answers a copy of the trusted_proxies entries as stored.
+// httpserver.NewTrustedProxies is their one validator: settings refuses a
+// Save it refuses (proxyRefusals), and a stored entry it refuses leaves the
+// section in force, trusting no proxy.
+func (s Server) TrustedProxies() []string {
 	if s.p == nil {
 		return nil
 	}
 	return slices.Clone(s.p.proxies)
 }
 
-// Hosts is httpserver.ParseHostList over allowed_hosts: inactive only when no
-// file exists or it is one mapping whose list is absent, null or empty. A valid
-// section's list takes WithLoopbackExempt(true), so a loopback peer naming a
-// loopback Host is admitted. A failed file's policy never exempts loopback;
-// failClosedServer and denyAllServer own which Hosts it admits.
+// Hosts is the product listener's httpserver.ParseHostList policy, always
+// active: IP literals, localhost, the passkey and OIDC callback hosts of the
+// auth section in force, and AllowedHosts. The zero Server's is nil, which
+// admits every Host.
 func (s Server) Hosts() *httpserver.HostPolicy {
 	if s.p == nil {
 		return nil
 	}
 	return s.p.hosts
+}
+
+// OpsHosts is the ops listener's policy over the AllowedHosts entries alone,
+// with no IP literal, localhost or loopback widening: a list with no entry
+// admits no Host, and httpserver.ListenOps passes a request LoopbackRequest
+// holds whatever it answers. The zero Server's is nil, which ListenOps reads as
+// refusing every Host.
+func (s Server) OpsHosts() *httpserver.HostPolicy {
+	if s.p == nil {
+		return nil
+	}
+	return s.p.ops
 }
 
 // AllowedHosts is the canonical hosts of the allowed_hosts entries
@@ -114,28 +123,19 @@ func (s Server) LogFormat() string {
 }
 
 // Equal reports whether s and o hold the same proxies, allowed hosts, log
-// level and log format; Hosts follows from AllowedHosts and how the section
-// parsed, which Snapshot.Server's ok tells.
+// level and log format; Hosts and OpsHosts follow from AllowedHosts and the
+// auth section's hosts.
 func (s Server) Equal(o Server) bool {
 	return slices.Equal(s.TrustedProxies(), o.TrustedProxies()) && slices.Equal(s.AllowedHosts(), o.AllowedHosts()) &&
 		s.LogLevel() == o.LogLevel() && s.LogFormat() == o.LogFormat()
 }
 
-// parseServer reads the server section, nil when absent. Each list entry its
-// parser refuses is a field error at its index, so a Server never runs a
-// partial list.
+// parseServer reads the server section, nil when absent. Each allowed_hosts
+// entry CanonicalHost refuses is a field error at its index, so a parsed
+// Server never runs a partial host list.
 func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	vals, errs := serverSchema.Decode(n)
-	s := &server{}
-	proxies := vals.StringList(keyTrustedProxies)
-	for i, e := range proxies {
-		p, ok := parseProxy(e)
-		if !ok {
-			errs = append(errs, formschema.FieldError{Path: index(keyTrustedProxies, i), Code: errcode.FieldMalformed, Message: "must be an IP address or a CIDR range such as 10.0.0.0/8"})
-			continue
-		}
-		s.proxies = append(s.proxies, p)
-	}
+	s := &server{proxies: vals.StringList(keyTrustedProxies)}
 	hosts := vals.StringList(keyAllowedHosts)
 	for i, e := range hosts {
 		if httpserver.CanonicalHost(strings.TrimSpace(e)) == "" {
@@ -150,8 +150,28 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 		})
 		return Server{}, formschema.Prefix("server", errs)
 	}
-	s.hosts, s.allowed = hostPolicy(hosts, true)
+	s.setHosts(hosts)
 	return Server{s}, nil
+}
+
+// proxyMessage is the field error at a refused trusted_proxies entry.
+const proxyMessage = "must be one IP address, the proxy's, never a range or the default gateway"
+
+// proxyRefusals is a field error at each trusted_proxies entry
+// httpserver.NewTrustedProxies refuses now: malformed, a range or one of the
+// host's default gateway addresses. The set it builds is closed before it
+// returns.
+func proxyRefusals(ctx context.Context, entries []string) []formschema.FieldError {
+	if len(entries) == 0 {
+		return nil
+	}
+	set, refused := httpserver.NewTrustedProxies(ctx, entries, slog.New(slog.DiscardHandler))
+	_ = set.Close()
+	errs := make([]formschema.FieldError, 0, len(refused))
+	for _, i := range refused {
+		errs = append(errs, formschema.FieldError{Path: "server." + index(keyTrustedProxies, i), Code: errcode.FieldMalformed, Message: proxyMessage})
+	}
+	return errs
 }
 
 // fieldOrder is the schema position of the field a section-relative path
@@ -161,67 +181,79 @@ func fieldOrder(path string) int {
 	return slices.IndexFunc(serverSchema.Fields, func(f formschema.Field) bool { return f.Key == key })
 }
 
-func parseProxy(e string) (netip.Prefix, bool) {
-	e = strings.TrimSpace(e)
-	if p, err := netip.ParsePrefix(e); err == nil {
-		return p.Masked(), true
-	}
-	if a, err := netip.ParseAddr(e); err == nil && a.Zone() == "" {
-		return netip.PrefixFrom(a, a.BitLen()), true
-	}
-	return netip.Prefix{}, false
-}
-
-// hostPolicy is ParseHostList over entries, answering a refused Host through
-// the catalog, and the canonical hosts it accepted, once each in file order:
-// the keys its policy matches, a port dropped.
-func hostPolicy(entries []string, loopbackExempt bool) (policy *httpserver.HostPolicy, allowed []string) {
-	policy, _ = httpserver.ParseHostList(entries,
-		httpserver.WithHostResponder(httpserver.ErrorResponder(wirecodes.Catalog.Responder())),
-		httpserver.WithLoopbackExempt(loopbackExempt))
+// setHosts records the canonical hosts of entries CanonicalHost accepts, once
+// each in file order, a port dropped, and builds s's policies over them: ops
+// admits only them, the product policy also the hosts productPolicy adds.
+func (s *server) setHosts(entries []string) {
+	s.allowed = nil
 	for _, e := range entries {
-		if h := httpserver.CanonicalHost(strings.TrimSpace(e)); h != "" && !slices.Contains(allowed, h) {
-			allowed = append(allowed, h)
+		if h := httpserver.CanonicalHost(strings.TrimSpace(e)); h != "" && !slices.Contains(s.allowed, h) {
+			s.allowed = append(s.allowed, h)
 		}
 	}
-	return policy, allowed
+	s.ops, _ = httpserver.ParseHostList(s.allowed, hostResponder())
+	s.hosts = productPolicy(s.allowed)
 }
 
-// denyAllServer is a root-level failure's fail-closed value: default log
-// fields, no trusted proxy, every Host refused.
-func denyAllServer() Server {
-	p, _ := hostPolicy([]string{rootEntry}, false)
-	return Server{&server{hosts: p, level: slog.LevelInfo, format: formatJSON}}
+// productPolicy is the product listener's policy: hosts, localhost and every
+// IP literal (access rule 5.4), each refused Host answered through the
+// catalog.
+func productPolicy(hosts []string) *httpserver.HostPolicy {
+	p, _ := httpserver.ParseHostList(append([]string{"localhost"}, hosts...), hostResponder(), httpserver.WithIPLiteralHosts(true))
+	return p
+}
+
+func hostResponder() httpserver.HostAllowlistOption {
+	return httpserver.WithHostResponder(wirecodes.Catalog.Responder())
+}
+
+// admitting is s with configured, the auth section's passkey and OIDC
+// callback hosts, also admitted on the product listener.
+func (s Server) admitting(configured []string) Server {
+	if s.p == nil || len(configured) == 0 {
+		return s
+	}
+	c := *s.p
+	c.hosts = productPolicy(append(slices.Clone(c.allowed), configured...))
+	return Server{&c}
+}
+
+// rootFailedServer is a root-level failure's fail-closed value: default log
+// fields, no trusted proxy, only IP literals and localhost on the product
+// listener and no Host on the ops listener (access rule 12.1).
+func rootFailedServer() Server {
+	s := &server{level: slog.LevelInfo, format: formatJSON}
+	s.setHosts(nil)
+	return Server{s}
 }
 
 // failClosedServer is a failed server section's value, read from its nodes as
 // written (two when the key is repeated): no trusted proxy, each log field its
-// own value when valid, else its default, and a host policy of the entries as
-// written. Each refused element passes its path text, which CanonicalHost
-// refuses, so a list with no valid entry denies every Host; a list it cannot
-// read, an alias or a merge key denies every Host. It follows no alias. A
-// null is formschema.IsNull's, a tag rule, so a written !!str ~ is a string
-// and denies every Host as any unreadable list does.
+// own value when valid, else its default, and host policies of the valid
+// entries as written. A list it cannot read, an alias or a merge key gives
+// rootFailedServer's policies. A null is formschema.IsNull's, a tag rule, so
+// a written !!str ~ is a string, an unreadable list.
 func failClosedServer(nodes []*yaml.Node) Server {
 	if len(nodes) != 1 {
-		return denyAllServer()
+		return rootFailedServer()
 	}
 	n := nodes[0]
+	s := &server{level: slog.LevelInfo, format: formatJSON}
 	if formschema.IsNull(n) {
-		return Server{}
+		s.setHosts(nil)
+		return Server{s}
 	}
 	if n.Kind != yaml.MappingNode {
-		return denyAllServer()
+		return rootFailedServer()
 	}
 	fields := map[string][]*yaml.Node{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k := n.Content[i]
 		if k.Kind != yaml.ScalarNode || k.ShortTag() == tagMerge {
-			return denyAllServer()
+			return rootFailedServer()
 		}
 		fields[k.Value] = append(fields[k.Value], n.Content[i+1])
 	}
-	s := &server{level: slog.LevelInfo, format: formatJSON}
 	if v, ok := enumText(fields[keyLogLevel]); ok {
 		if l, ok := logLevels[v]; ok {
 			s.level = l
@@ -230,11 +262,7 @@ func failClosedServer(nodes []*yaml.Node) Server {
 	if v, ok := enumText(fields[keyLogFormat]); ok && (v == formatJSON || v == formatText) {
 		s.format = v
 	}
-	entries, ok := writtenHosts(fields[keyAllowedHosts])
-	if !ok {
-		entries = []string{rootEntry}
-	}
-	s.hosts, s.allowed = hostPolicy(entries, false)
+	s.setHosts(writtenHosts(fields[keyAllowedHosts]))
 	return Server{s}
 }
 
@@ -246,30 +274,17 @@ func enumText(nodes []*yaml.Node) (string, bool) {
 	return nodes[0].Value, true
 }
 
-// writtenHosts is allowed_hosts as written, each element that is not a
-// non-blank scalar replaced by its path text; false when the list is repeated
-// or not a list.
-func writtenHosts(nodes []*yaml.Node) ([]string, bool) {
-	switch {
-	case len(nodes) == 0:
-		return nil, true
-	case len(nodes) > 1:
-		return nil, false
+// writtenHosts is the scalar elements of allowed_hosts as written, none when
+// the list is repeated or not a list.
+func writtenHosts(nodes []*yaml.Node) []string {
+	if len(nodes) != 1 || nodes[0].Kind != yaml.SequenceNode {
+		return nil
 	}
-	n := nodes[0]
-	if formschema.IsNull(n) {
-		return nil, true
-	}
-	if n.Kind != yaml.SequenceNode {
-		return nil, false
-	}
-	entries := make([]string, 0, len(n.Content))
-	for i, e := range n.Content {
-		text := strings.TrimSpace(e.Value)
-		if e.Kind != yaml.ScalarNode || formschema.IsNull(e) || text == "" {
-			text = index("server."+keyAllowedHosts, i)
+	var entries []string
+	for _, e := range nodes[0].Content {
+		if e.Kind == yaml.ScalarNode && !formschema.IsNull(e) {
+			entries = append(entries, e.Value)
 		}
-		entries = append(entries, text)
 	}
-	return entries, true
+	return entries
 }

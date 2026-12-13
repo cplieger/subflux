@@ -139,8 +139,8 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `server.trusted_proxies` | `[]` | Your reverse proxies, each listed by the proxy's own single address, whose `X-Forwarded-For` subflux believes. Only a proxy listed this way makes a request HTTPS. See [Security](hardening.md#running-behind-a-reverse-proxy) |
-| `server.allowed_hosts` | `[]` | The host names or addresses subflux answers for, each with an optional port, such as `subflux.example.com` or `192.0.2.5:8374`. Leave empty to accept any. `/healthz`, `/readyz` and `/metrics`, on port 8375, answer every host |
+| `server.trusted_proxies` | `[]` | Your reverse proxies, each listed by the proxy's own IP address, whose `X-Forwarded-For` and `X-Forwarded-Proto` subflux believes. An entry that is not one IP address, a range or the host's default gateway is refused by a save that changes the list; one stored in the file leaves no proxy trusted and raises the `trusted_proxies_refused` condition. See [Security](hardening.md#running-behind-a-reverse-proxy) |
+| `server.allowed_hosts` | `[]` | Other host names subflux answers for, each with an optional port, such as `nas.lan` or `subflux.example.com:8374`. Port 8374 always answers an IP address, `localhost`, the hosts of `auth.passkey_origins` and, while OIDC is on, the host of `auth.oidc_redirect_url`, so list only another name, such as the reverse proxy's public name when no origin names it. Port 8375, which serves `/healthz`, `/readyz` and `/metrics`, answers only the names listed here and a request from inside the container to `localhost` or a loopback address |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
 | `server.log_format` | `json` | `json` or `text`. A change takes effect at the next restart |
 
@@ -158,7 +158,7 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 | `auth.oidc_issuer` | _(unset)_ | The provider's issuer URL, over `https` or `http` to a loopback address. Required while `oidc_enabled` is on, at most 255 bytes. subflux follows no redirect from the provider, so give its final address |
 | `auth.oidc_client_id` | _(unset)_ | The client ID the provider gave subflux. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_client_secret` | _(unset)_ | The client secret. Required while `oidc_enabled` is on |
-| `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` only: single sign-on never completes over plain `http`, a loopback address included. With `server.allowed_hosts` set, its host must be listed there too. Required while `oidc_enabled` is on, at most 255 bytes |
+| `auth.oidc_redirect_url` | _(unset)_ | subflux's own address followed by `/api/auth/oidc/callback`, such as `https://subflux.example.com/api/auth/oidc/callback`, over `https` only: single sign-on never completes over plain `http`, a loopback address included. Required while `oidc_enabled` is on, at most 255 bytes |
 | `auth.oidc_provider_name` | _(unset)_ | The provider's name as the sign-in screens show it, such as `Authelia`. Required while `oidc_enabled` is on, at most 64 characters. It follows RFC 8266's rules for names people read: no control, invisible, bidi or private-use character, and no emoji built with a joiner or a variation selector |
 | `auth.oidc_auto_provision` | `false` | Create an account at a person's first OIDC sign-in. While it is on, every OIDC sign-in, link and step-up also needs a `groups` claim that holds one of `oidc_allowed_groups`. Without it, an OIDC identity signs in only once it is linked to an existing account |
 | `auth.oidc_allowed_groups` | `[]` | The `groups` claim values that may sign in by OIDC while `oidc_auto_provision` is on. Required while `oidc_auto_provision` is on |

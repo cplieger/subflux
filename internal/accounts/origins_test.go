@@ -62,37 +62,26 @@ func TestCheckOrigins(t *testing.T) {
 	})
 
 	c := originsConfig(t, "https://nas.example", "https://app.nas.example:8443")
-	t.Run("an origin outside allowed_hosts", func(t *testing.T) {
-		only(t, CheckHosts(c, []string{"nas.example"}), "auth.passkey_origins[1]", "")
-	})
-	t.Run("every origin listed", func(t *testing.T) {
-		if errs := CheckHosts(c, []string{"app.nas.example", "nas.example"}); errs != nil {
-			t.Errorf("errors %v, want none", errs)
+	t.Run("the configured hosts are the origins' and, while OIDC is on, the callback's", func(t *testing.T) {
+		if got := ConfiguredHosts(c); !slices.Equal(got, []string{"nas.example", "app.nas.example"}) {
+			t.Errorf("ConfiguredHosts = %v, want both origins' hosts", got)
 		}
-	})
-	t.Run("an empty allowed_hosts lists every host", func(t *testing.T) {
-		if errs := CheckHosts(c, nil); errs != nil {
-			t.Errorf("errors %v, want none", errs)
-		}
-	})
-	t.Run("the OIDC callback's host outside allowed_hosts", func(t *testing.T) {
 		on := parsed(t, map[string]any{
 			keyOIDCEnabled: yes, keyOIDCIssuer: "https://idp.example", keyOIDCClientID: "subflux", keyOIDCSecret: "s3cret",
 			keyOIDCRedirect: "https://Login.Example." + callbackPath, keyOIDCName: testProviderName,
 		})
-		only(t, CheckHosts(on, []string{"nas.example"}), "auth.oidc_redirect_url", "its host login.example must be listed in server.allowed_hosts")
-		if errs := CheckHosts(on, []string{"nas.example", "login.example"}); errs != nil {
-			t.Errorf("errors %v with the callback's host listed, want none", errs)
+		if got := ConfiguredHosts(on); !slices.Equal(got, []string{"login.example"}) {
+			t.Errorf("ConfiguredHosts with OIDC on = %v, want [login.example]", got)
 		}
 		off := parsed(t, map[string]any{keyOIDCRedirect: "https://login.example" + callbackPath})
-		if errs := CheckHosts(off, []string{"nas.example"}); errs != nil {
-			t.Errorf("errors %v with OIDC off, want none", errs)
+		if got := ConfiguredHosts(off); len(got) != 0 {
+			t.Errorf("ConfiguredHosts with OIDC off = %v, want none", got)
 		}
 	})
-	t.Run("each origin's host is compared in canonical form", func(t *testing.T) {
+	t.Run("each origin's host is in canonical form", func(t *testing.T) {
 		upper := originsConfig(t, "https://NAS.Example")
-		if errs := CheckHosts(upper, []string{"nas.example"}); errs != nil {
-			t.Errorf("errors %v, want none", errs)
+		if got := ConfiguredHosts(upper); !slices.Equal(got, []string{"nas.example"}) {
+			t.Errorf("ConfiguredHosts = %v, want [nas.example]", got)
 		}
 		if got := upper.get().origins; !slices.Equal(got, []string{"https://nas.example"}) {
 			t.Errorf("origins %v, want the lowercase origin", got)

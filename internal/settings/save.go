@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/filesafe"
@@ -86,8 +87,13 @@ func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapsh
 }
 
 // prepare refuses next, the merged document's snapshot, for its own field
-// errors, a change to a BootOnly field, then the save check's answer; from
-// Failed or unconfigured the check's prev is the zero Active.
+// errors, a change to a BootOnly field, a trusted proxy entry
+// proxyRefusals refuses when the save changes server.trusted_proxies, then
+// the save check's answer; from Failed or unconfigured the check's prev is
+// the zero Active. An unchanged list is let through whatever it holds: a
+// refused entry already stored trusts no proxy and stays reported by the
+// trusted_proxies_refused condition, so a save of another field, the
+// enable-password-login recovery included, is not blocked by it.
 func (s *Service) prepare(ctx context.Context, cur, next Snapshot) (Active, []formschema.FieldError) {
 	if errs, failed := next.Failure(); failed {
 		return Active{}, errs
@@ -95,6 +101,11 @@ func (s *Service) prepare(ctx context.Context, cur, next Snapshot) (Active, []fo
 	active, _ := next.Active()
 	if errs := bootOnlyChanges(cur.p.doc, next.p.doc); len(errs) > 0 {
 		return Active{}, errs
+	}
+	if stored, ok := cur.Server(); !ok || !slices.Equal(stored.TrustedProxies(), active.Server.TrustedProxies()) {
+		if errs := proxyRefusals(ctx, active.Server.TrustedProxies()); len(errs) > 0 {
+			return Active{}, errs
+		}
 	}
 	if s.check != nil {
 		prev, ok := cur.Active()

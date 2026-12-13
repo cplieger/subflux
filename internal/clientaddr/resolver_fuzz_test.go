@@ -2,6 +2,7 @@ package clientaddr
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/access"
@@ -18,17 +19,17 @@ func FuzzLocal_untrustedHeadersNeverLocalize(f *testing.F) {
 	f.Add(public6, "::1", "fd00::1", `for="[::1]:80"`, "")
 	f.Add(public4, "[::ffff:192.168.1.9]", "unknown", "for=_hidden;proto=https", "https")
 	f.Add([]byte{100, 64, 0, 1}, "127.0.0.1", "10.0.0.2", "for=127.0.0.1", "")
+	trusted := []netip.Prefix{netip.MustParsePrefix("192.0.2.2/32"), netip.MustParsePrefix("2001:db8::2/128")}
+	r := New(trusted)
 	f.Fuzz(func(t *testing.T, peerBytes []byte, xff, realIP, forwarded, proto string) {
 		peer, ok := netip.AddrFromSlice(peerBytes)
 		if !ok || !peer.IsGlobalUnicast() || peer.IsPrivate() {
 			t.Skip()
 		}
 		peer = peer.Unmap()
-		r := New([]netip.Prefix{
-			netip.MustParsePrefix("10.0.0.0/8"),
-			netip.MustParsePrefix("192.168.0.0/16"),
-			netip.MustParsePrefix("fd00::/8"),
-		})
+		if slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(peer) }) {
+			t.Skip()
+		}
 		req := request(netip.AddrPortFrom(peer, 443).String(),
 			"X-Forwarded-For", xff, "X-Real-IP", realIP, "Forwarded", forwarded, "X-Forwarded-Proto", proto)
 		c := r.Client(req)

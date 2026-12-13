@@ -171,7 +171,7 @@ var sectionFixtures = map[string]struct {
 	secrets []string
 }{
 	"server": {
-		text:    "server:\n  trusted_proxies: [10.0.0.0/8, 192.168.1.5]\n  allowed_hosts: [nas.lan, 'nas.lan:8374']\n  log_level: \"debug\"\n  log_format: text\n",
+		text:    "server:\n  trusted_proxies: [192.0.2.7, '2001:db8::7']\n  allowed_hosts: [nas.lan, 'nas.lan:8374']\n  log_level: \"debug\"\n  log_format: text\n",
 		secrets: nil,
 	},
 	"auth": {
