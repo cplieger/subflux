@@ -446,6 +446,9 @@ func TestCollectorsLabelsClosed(t *testing.T) {
 		`subflux_sync_queue_depth{class="interactive"} 0`,
 		`subflux_sync_queue_depth{class="automatic"} 0`,
 		`subflux_sync_queue_depth{class="batch"} 0`,
+		`subflux_sync_runs_total{method="audio",origin="batch",verdict="canceled"} 0`,
+		`subflux_sync_failures_total{stage="pcm"} 0`,
+		`subflux_sync_run_seconds_count{method="audio"} 0`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("exposition lacks %s", want)

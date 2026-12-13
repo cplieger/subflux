@@ -29,12 +29,7 @@ type slot struct {
 	shared class // the automatic or batch class served last; guarded by mu
 }
 
-func newSlot(m *metrics) *slot {
-	for c := classInteractive; c <= classBatch; c++ {
-		m.depth.Set(0, classNames[c])
-	}
-	return &slot{m: m}
-}
+func newSlot(m *metrics) *slot { return &slot{m: m} }
 
 // acquire waits for the slot in class c and returns its release, which is
 // safe to call more than once; a context that ends first returns its error.
