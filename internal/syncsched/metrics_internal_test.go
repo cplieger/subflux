@@ -12,8 +12,9 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// TestRecordingSitesDeclared records every value each recording site can
-// produce; an undeclared one panics.
+// TestRecordingSitesDeclared pins each family's declared values and
+// verdictLabel's answer on every path, then records every origin, method,
+// stage and class constant, since recording an undeclared value panics.
 func TestRecordingSitesDeclared(t *testing.T) {
 	m := newMetrics()
 	methods := []string{"none", "reference", "audio"}
