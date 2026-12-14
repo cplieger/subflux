@@ -251,7 +251,7 @@ func TestProvenanceRefused(t *testing.T) {
 			t.Errorf("%d record, %d sidecar and %d document requests; want the record once and no asset",
 				g.count("/tags/"+first), g.count(onAssetHost(mapread.SidecarName)), g.count(onAssetHost(mapread.AssetName)))
 		}
-		for _, want := range []string{"class=permanent", "err=\"the release was not made by animap's publish workflow\""} {
+		for _, want := range []string{"class=permanent", "err=\"the release record does not show that a workflow in animap's repository made it\""} {
 			if !strings.Contains(logs.String(), want) {
 				t.Errorf("logs %q; want %s", logs.String(), want)
 			}

@@ -52,7 +52,7 @@ func causeLine(err error) string {
 	}
 	switch {
 	case errors.Is(err, mapread.ErrProvenance):
-		return "the release was not made by animap's publish workflow"
+		return "the release record does not show that a workflow in animap's repository made it"
 	case errors.Is(err, mapread.ErrRedirect) && status != "":
 		return "a redirect was refused (" + status + ")"
 	case errors.Is(err, mapread.ErrRedirect):
