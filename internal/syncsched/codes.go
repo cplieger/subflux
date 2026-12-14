@@ -46,7 +46,7 @@ var Owner = &httpwire.Owner{
 	Outside: map[string]string{
 		"ErrSyncFailed":    "only Align returns it, only search calls Align, and jobs report causes instead",
 		"ErrDifferentCut":  "only Align returns it; jobs report the different_cut cause",
-		"ErrBatchTooLarge": "the resyncs.start row bounds its files to MaxBatch, so the binder refuses a larger batch before Resync runs",
+		"ErrBatchTooLarge": "the files.resync row bounds its files to MaxBatch, so the binder refuses a larger batch before Resync runs",
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrSyncCapacity, Code: "sync_capacity"},

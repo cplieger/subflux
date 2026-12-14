@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/errcode"
@@ -39,8 +40,7 @@ func serveOne(t *testing.T, ep httpwire.Endpoint, b httpwire.Binding, req *http.
 	if ep.Response == reflect.TypeFor[wirespec.JobDoc]() {
 		ep.Response = nil
 	}
-	tbl := &httpwire.Table{Catalog: wirecodes.Catalog, Prefix: "/api", Endpoints: []httpwire.Endpoint{ep}}
-	api, err := httpwire.New(tbl, []httpwire.Binding{b}, httpwire.WithSchema([]byte("{}")))
+	api, err := httpwire.New(tableOf(ep), []httpwire.Binding{b}, httpwire.WithSchema([]byte("{}")))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -53,6 +53,19 @@ func serveOne(t *testing.T, ep httpwire.Endpoint, b httpwire.Binding, req *http.
 		}
 	}
 	return rec, e
+}
+
+// tableOf is a table serving rows alone, describing each area they use,
+// since Derive refuses an area no row is in.
+func tableOf(rows ...httpwire.Endpoint) *httpwire.Table {
+	tbl := &httpwire.Table{Catalog: wirecodes.Catalog, Prefix: "/api", Endpoints: rows}
+	for _, ep := range rows {
+		area, _, _ := strings.Cut(ep.Name, ".")
+		if !slices.ContainsFunc(tbl.Areas, func(a httpwire.Area) bool { return a.Name == area }) {
+			tbl.Areas = append(tbl.Areas, httpwire.Area{Name: area, Description: "Rows under test."})
+		}
+	}
+	return tbl
 }
 
 func jsonRequest(method, target, body string) *http.Request {
@@ -83,9 +96,9 @@ func TestRowNamesSnakeCase(t *testing.T) {
 	}
 	for camel, snake := range map[string]string{
 		"instances.setLock":   "instances.set_lock",
-		"files.setTiming":     "files.set_timing",
+		"files.setTiming":     "files.timing.save",
 		"sources.rootFolders": "sources.root_folders",
-		"mediaServers.list":   "media_servers.list",
+		"mediaServers.list":   "media_servers.all",
 	} {
 		if slices.ContainsFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return ep.Name == camel }) {
 			t.Errorf("the table still holds %s", camel)
@@ -103,7 +116,7 @@ func TestRowNamesSnakeCase(t *testing.T) {
 		func(_ context.Context, c httpwire.Call[wirespec.LockParams, httpwire.None, wirespec.LockRequest, httpwire.None]) (httpwire.None, error) {
 			ran = c.Body.Locked
 			return httpwire.None{}, nil
-		}), jsonRequest(http.MethodPut, "/api/instances/7/locks/en/standard", `{"locked":true}`))
+		}), jsonRequest(http.MethodPost, "/api/instances/7/locks/en/standard/set-lock", `{"locked":true}`))
 	if rec.Code != http.StatusNoContent || !ran {
 		t.Errorf("instances.set_lock answered %d %s, ran %v; want 204 from the handler", rec.Code, e.Code, ran)
 	}
@@ -127,7 +140,7 @@ func TestSettingsRefusalAnswersInvalidBody(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ep := *row(t, tbl, name)
 			var b httpwire.Binding
-			target, body := "/api/settings", `{"base":"r","document":{},"unchanged":[]}`
+			target, body := "/api/settings", `{"document":{},"unchanged":[]}`
 			if name == "settings.save" {
 				b = httpwire.Bind(name, func(context.Context, httpwire.Call[httpwire.None, httpwire.None, wirespec.SettingsSaveRequest, httpwire.None]) (wirespec.SettingsSaved, error) {
 					return wirespec.SettingsSaved{}, refusal
@@ -138,7 +151,11 @@ func TestSettingsRefusalAnswersInvalidBody(t *testing.T) {
 					return wirespec.TestResult{}, refusal
 				})
 			}
-			rec, e := serveOne(t, ep, b, jsonRequest(ep.Method, target, body))
+			req := jsonRequest(ep.Method, target, body)
+			if ep.IfMatch {
+				req.Header.Set("If-Match", `"r"`)
+			}
+			rec, e := serveOne(t, ep, b, req)
 			got := fieldsOf(e)
 			slices.SortFunc(got, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
 			if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || !slices.Equal(got, want) {
@@ -163,7 +180,7 @@ func parseNode(t *testing.T, text string) *yaml.Node {
 	return doc.Content[0]
 }
 
-// TestNullOptionalMemberRefused: a null on files.set_timing's optional
+// TestNullOptionalMemberRefused: a null on files.timing.save's optional
 // timing member answers invalid_body at that member before the handler.
 func TestNullOptionalMemberRefused(t *testing.T) {
 	tbl := wirespec.Table()
@@ -186,7 +203,7 @@ func TestNullOptionalMemberRefused(t *testing.T) {
 }
 
 // TestTimingRefusalAnswersInvalidBody: ToTiming's refusal from a
-// files.set_timing handler answers 400 invalid_body with its field.
+// files.timing.save handler answers 400 invalid_body with its field.
 func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
 	tbl := wirespec.Table()
 	for _, c := range []struct {
@@ -197,7 +214,7 @@ func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
 		{wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(5))}, [2]string{"ms", "union"}},
 	} {
 		_, refusal := wirespec.ToTiming(c.w)
-		set := *row(t, tbl, "files.set_timing")
+		set := *row(t, tbl, "files.timing.save")
 		req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"proposal":"00000000000000000000000000000000"}`)
 		req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
 		rec, e := serveOne(t, set, httpwire.Bind(set.Name,
@@ -205,7 +222,7 @@ func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
 				return wirespec.FileDoc{}, refusal
 			}), req)
 		if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
-			t.Errorf("files.set_timing answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
+			t.Errorf("files.timing.save answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
 		}
 	}
 }
@@ -225,7 +242,9 @@ func TestUnchangedBindsAsSet(t *testing.T) {
 			got = c.Body.Unchanged
 			return wirespec.SettingsSaved{Mode: settings.ModeActive}, nil
 		})
-		rec, e := serveOne(t, *row(t, tbl, "settings.save"), save, jsonRequest(http.MethodPut, "/api/settings", `{"base":"r","document":{},"unchanged":`+order+`}`))
+		req := jsonRequest(http.MethodPut, "/api/settings", `{"document":{},"unchanged":`+order+`}`)
+		req.Header.Set("If-Match", `"r"`)
+		rec, e := serveOne(t, *row(t, tbl, "settings.save"), save, req)
 		if rec.Code != http.StatusOK || !slices.Equal(got, want) {
 			t.Errorf("settings.save with %s answered %d %s and bound %v, want 200 and %v", order, rec.Code, e.Code, got, want)
 		}

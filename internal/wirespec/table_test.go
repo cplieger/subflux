@@ -49,7 +49,7 @@ func TestTableDerives(t *testing.T) {
 func TestTableHasUpload(t *testing.T) {
 	ep := row(t, wirespec.Table(), "files.upload")
 	switch {
-	case ep.Method != http.MethodPost || ep.Path != "/instances/{instance}/files":
+	case ep.Method != http.MethodPost || ep.Path != "/instances/{instance}/files/upload":
 		t.Errorf("files.upload is %s %s", ep.Method, ep.Path)
 	case ep.Access.Class != httpwire.Scoped || ep.Access.Scope != "operate":
 		t.Errorf("files.upload access %+v, want Scoped at operate", ep.Access)
@@ -75,7 +75,7 @@ func TestTableHasUpload(t *testing.T) {
 	}
 }
 
-var jobStarts = []string{"downloads.start", "files.upload", "instances.search", "library.rescan", "sources.scan", "files.sync", "resyncs.start"}
+var jobStarts = []string{"candidates.download", "files.upload", "instances.search", "library.rescan", "sources.scan", "files.sync", "files.resync"}
 
 func TestJobStarts(t *testing.T) {
 	tbl := derived(t)
@@ -99,6 +99,24 @@ func TestJobStarts(t *testing.T) {
 					ep.Keyed, ep.Method, ep.Status, ep.Response)
 			}
 		})
+	}
+}
+
+// reservedVerbs is app API layer guide rule 1.1's verbs, each held to a
+// shape of its own; any other verb is a custom method.
+var reservedVerbs = []string{"list", "get", "create", "save", "delete", "start", "cancel", "stream"}
+
+// TestCustomMethodPathEndsInVerb: rule 1.1 ends a custom method's path in
+// its verb with each _ written as -, which Derive does not check.
+func TestCustomMethodPathEndsInVerb(t *testing.T) {
+	for _, ep := range wirespec.Table().Endpoints {
+		verb := ep.Name[strings.LastIndexByte(ep.Name, '.')+1:]
+		if slices.Contains(reservedVerbs, verb) {
+			continue
+		}
+		if last := ep.Path[strings.LastIndexByte(ep.Path, '/')+1:]; last != strings.ReplaceAll(verb, "_", "-") {
+			t.Errorf("%s's path %s ends in %q, not its verb", ep.Name, ep.Path, last)
+		}
 	}
 }
 
@@ -186,7 +204,7 @@ func TestListedCodesOwned(t *testing.T) {
 
 func TestFileWritesTakeIfMatch(t *testing.T) {
 	tbl := wirespec.Table()
-	for _, name := range []string{"files.set_timing", "files.delete"} {
+	for _, name := range []string{"files.timing.save", "files.delete", "settings.save"} {
 		if !row(t, tbl, name).IfMatch {
 			t.Errorf("%s is not an IfMatch row", name)
 		}
@@ -207,7 +225,7 @@ func TestFileWritesTakeIfMatch(t *testing.T) {
 			})
 		}
 	}
-	for _, name := range []string{"library.item", "files.set_timing", "files.render", "files.sync", "resyncs.start", "jobs.proposal"} {
+	for _, name := range []string{"library.item.get", "files.timing.save", "files.render", "files.sync", "files.resync", "jobs.proposal"} {
 		if !slices.Contains(withVersion, name) {
 			t.Errorf("%s carries no file version", name)
 		}
@@ -229,13 +247,13 @@ func TestNoOpsOrUIRows(t *testing.T) {
 func TestBodyCaps(t *testing.T) {
 	tbl := derived(t)
 	for name, want := range map[string]int{
-		"files.set_timing": 256 << 10,
-		"files.render":     256 << 10,
-		"resyncs.start":    1 << 20,
-		"settings.save":    1 << 20,
-		"settings.test":    1 << 20,
-		"files.upload":     13_398_872,
-		"downloads.start":  64 << 10,
+		"files.timing.save":   256 << 10,
+		"files.render":        256 << 10,
+		"files.resync":        1 << 20,
+		"settings.save":       1 << 20,
+		"settings.test":       1 << 20,
+		"files.upload":        13_398_872,
+		"candidates.download": 64 << 10,
 	} {
 		if got := cmp.Or(row(t, tbl, name).MaxBody, tbl.MaxBody); got != want {
 			t.Errorf("%s MaxBody %d, want %d", name, got, want)

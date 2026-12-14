@@ -161,10 +161,9 @@ type ResyncRequest struct {
 	Method timing.Method `json:"method"`
 }
 
-// SettingsSaveRequest saves a settings document over revision Base,
-// keeping the secrets Unchanged names.
+// SettingsSaveRequest saves a settings document, keeping the secrets
+// Unchanged names; the revision it replaces travels as If-Match.
 type SettingsSaveRequest struct {
-	Base      string          `json:"base"` // the revision the editor loaded
 	Document  json.RawMessage `json:"document"`
 	Unchanged SecretPaths     `json:"unchanged"`
 }
