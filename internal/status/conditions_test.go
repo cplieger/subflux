@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/slogx/capture"
 )
 
@@ -202,5 +203,25 @@ func TestConditionsAreCopies(t *testing.T) {
 	again, configuredAgain := s.Conditions()
 	if v, _ := again[0].Facts.Number(FactFailedCount); v != 1 || configuredAgain[string(SubjectSource)][0] != "tv" {
 		t.Errorf("a caller's edit reached the store: failed_count %v, configured %v", v, configuredAgain)
+	}
+}
+
+func TestCodesHoldHTTPServerConditions(t *testing.T) {
+	for _, c := range httpserver.ConditionCodes() {
+		i := slices.IndexFunc(Codes, func(o health.Code) bool { return o.Name == c.Name })
+		if i < 0 || Codes[i].Subject != c.Subject || Codes[i].Level != c.Level {
+			t.Errorf("Codes lacks httpserver's %s as declared", c.Name)
+		}
+	}
+	for _, code := range []ConditionCode{CodeTLSRootExpiring, CodeTLSReissueFailed, CodeTLSLeafFileUnwritten, CodeTLSCandidateRootInvalid, CodeHostListRefused, CodeTrustedProxiesRefused, CodeTrustedProxiesUnverifiable} {
+		if codeOf(code) == nil {
+			t.Errorf("%s is not in Codes", code)
+		}
+	}
+	if c := codeOf(CodeHostListRefused); c != nil && c.Subject != string(SubjectHostEntry) {
+		t.Errorf("host_list_refused's subject %q, want %q", c.Subject, SubjectHostEntry)
+	}
+	if c := codeOf(CodeTLSRootExpiring); c != nil && !slices.EqualFunc(c.Facts, []string{FactNotAfterAt, FactRootFingerprint}, func(f health.FactSpec, n string) bool { return f.Name == n }) {
+		t.Errorf("tls_root_expiring's facts %v, want %s and %s", c.Facts, FactNotAfterAt, FactRootFingerprint)
 	}
 }

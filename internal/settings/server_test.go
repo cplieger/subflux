@@ -375,3 +375,62 @@ func TestServerEqual(t *testing.T) {
 		}
 	}
 }
+
+func TestServerAuthorities(t *testing.T) {
+	aliases := func(s Server) []string {
+		t.Helper()
+		a, refused := s.Authorities()
+		if a == nil || len(refused.Aliases) != 0 || len(refused.PublicURLs) != 0 {
+			t.Fatalf("Authorities() = %v, %+v; want a list with no refusal", a, refused)
+		}
+		return s.AuthorityAliases()
+	}
+	t.Run("one alias for each allowed host", func(t *testing.T) {
+		a, _ := loadText(t, "server: {allowed_hosts: [nas.lan, 192.0.2.10, 'nas.lan:8374', '::1']}\n"+validLanguages).Active()
+		if got, want := aliases(a.Server), []string{"https://nas.lan", "https://192.0.2.10", "https://[::1]"}; !slices.Equal(got, want) {
+			t.Errorf("AuthorityAliases() = %q, want %q", got, want)
+		}
+	})
+	t.Run("the auth section's hosts follow", func(t *testing.T) {
+		const auth = "auth: {passkey_origins: ['https://nas.example'], oidc_enabled: true, oidc_issuer: 'https://idp.example', " +
+			"oidc_client_id: subflux, oidc_client_secret: s3, oidc_provider_name: Login, oidc_redirect_url: 'https://sso.example/api/auth/oidc/callback'}\n"
+		a, ok := loadText(t, "server: {allowed_hosts: [nas.lan]}\n"+auth+validLanguages).Active()
+		if got, want := aliases(a.Server), []string{"https://nas.lan", "https://nas.example", "https://sso.example"}; !ok || !slices.Equal(got, want) {
+			t.Errorf("Active %v, AuthorityAliases() = %q, want %q", ok, got, want)
+		}
+	})
+	snaps := map[string]func(t *testing.T) Server{
+		"an empty list": func(t *testing.T) Server {
+			a, _ := loadText(t, "server: {}\n"+validLanguages).Active()
+			return a.Server
+		},
+		"a root failure":  func(t *testing.T) Server { s, _ := loadText(t, "[server]\n").Server(); return s },
+		"the zero Server": func(*testing.T) Server { return Server{} },
+	}
+	for name, server := range snaps {
+		t.Run(name+" has no alias", func(t *testing.T) {
+			if got := aliases(server(t)); len(got) != 0 {
+				t.Errorf("AuthorityAliases() = %q, want none", got)
+			}
+		})
+	}
+	t.Run("a failed section keeps its accepted hosts' aliases", func(t *testing.T) {
+		srv, _ := loadText(t, "server: {allowed_hosts: [nas.lan, http://x]}\n"+validLanguages).Server()
+		if got := aliases(srv); !slices.Equal(got, []string{"https://nas.lan"}) {
+			t.Errorf("AuthorityAliases() = %q, want [https://nas.lan]", got)
+		}
+	})
+}
+
+// TestAllowedHostAliasRefused pins that an entry CanonicalHost accepts and
+// the authority list refuses is a field error at its index.
+func TestAllowedHostAliasRefused(t *testing.T) {
+	for _, entry := range []string{"nas_lan", "nas.123", "nas-.lan"} {
+		t.Run(entry, func(t *testing.T) {
+			errs, _ := loadText(t, "server: {allowed_hosts: [nas.lan, '"+entry+"']}\n"+validLanguages).Failure()
+			if len(errs) != 1 || errs[0].Path != "server.allowed_hosts[1]" || !strings.Contains(errs[0].Message, "host name") {
+				t.Errorf("Failure() = %v, want one error at server.allowed_hosts[1]", errs)
+			}
+		})
+	}
+}

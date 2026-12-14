@@ -35,6 +35,11 @@ const (
 
 	CodeTrustedProxiesRefused      ConditionCode = "trusted_proxies_refused"
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
+	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
+	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
+	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
+	CodeTLSCandidateRootInvalid    ConditionCode = "tls_candidate_root_invalid"
+	CodeHostListRefused            ConditionCode = "host_list_refused"
 )
 
 // Subject is what a condition's id names.
@@ -47,6 +52,7 @@ const (
 	SubjectMediaServer  Subject = "media_server"
 	SubjectMediaRoot    Subject = "media_root"
 	SubjectTrustedProxy Subject = "trusted_proxy"
+	SubjectHostEntry    Subject = "host_entry"
 )
 
 // Fact names and closed text values the reporters set.
@@ -58,6 +64,8 @@ const (
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
 	FactUnreadableCount  = "unreadable_count"
+	FactNotAfterAt       = "not_after_at"
+	FactRootFingerprint  = "root_fingerprint"
 	FactReason           = "reason"
 	FactRefreshedAt      = "refreshed_at"
 	FactCause            = "cause"
@@ -93,8 +101,8 @@ const (
 	StateRefreshFailed = "refresh_failed"
 )
 
-// Codes is subflux's closed list of condition codes: its own, then the
-// trusted-proxy codes httpserver declares (proxyCodes).
+// Codes is subflux's closed list of condition codes: its own, then every code
+// httpserver.ConditionCodes declares.
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
@@ -202,16 +210,7 @@ var Codes = slices.Concat(health.Codes{
 		Name: string(CodeMediaRoot), Subject: string(SubjectMediaRoot), Level: health.LevelProblem,
 		Meaning: "A media root cannot be read, so the share is likely unmounted or hung.",
 	},
-}, proxyCodes())
-
-// proxyCodes is httpserver.ConditionCodes' trusted-proxy codes, the ones its
-// TrustedProxies.Refused facts raise; subflux runs none of its TLS or host
-// list machinery.
-func proxyCodes() health.Codes {
-	return slices.DeleteFunc(httpserver.ConditionCodes(), func(c health.Code) bool {
-		return c.Name != string(CodeTrustedProxiesRefused) && c.Name != string(CodeTrustedProxiesUnverifiable)
-	})
-}
+}, httpserver.ConditionCodes())
 
 // Values lists every code, in Codes' order.
 func (ConditionCode) Values() []string { return Codes.Names() }
