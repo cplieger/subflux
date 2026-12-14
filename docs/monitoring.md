@@ -16,6 +16,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_config_mode{mode}` | settings | 1 for the current state of `config.yaml` (`unconfigured`, `failed` or `active`), 0 for the others |
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
+| `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/config/tls` expires, negative once it has; the root is created valid for ten years |
 | `subflux_auth_events_dropped_total` | accounts | sign-in audit lines (failed sign-ins, refusals and rate limits) dropped because their log queue was full; a rising count means a burst of refused requests outran the log |
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
@@ -62,6 +63,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
 | `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so no proxy is trusted | warning |
 | `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no proxy is trusted | warning |
+| `SubfluxTLSRootExpiring` | the local TLS root has been inside its last 90 days for 15m | warning |
+| `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
 
 `SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
 
@@ -89,5 +92,12 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | a `server.trusted_proxies` entry is not one IP address, is a range or is the host's default gateway, so no proxy is trusted. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no proxy is trusted | `SubfluxTrustedProxiesUnverifiable` |
+| `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint | `SubfluxTLSRootExpiring` |
+| `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
+| `tls_leaf_file_unwritten` | the HTTPS certificate in use could not be written to its file in `/config/tls`; the next save, renewal or start writes it | none |
+| `tls_candidate_root_invalid` | a candidate root file in `/config/tls` does not load; subflux never writes one, so remove the file | none |
+| `host_list_refused` | a host in `server.allowed_hosts`, or one the passkey or single sign-on settings name, cannot be named in the HTTPS certificate, so it is left out. Its `id` is `alias.` and the host's position, from 0, in that list: the allowed hosts in order, each once, then the others | none |
+| `host_list_empty` | never raised: an empty `server.allowed_hosts` is a supported setup, reached by IP address | none |
+| `host_setting_refused` | never raised: each `server.allowed_hosts` entry is checked when `config.yaml` loads | none |
 
-`restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.
+`restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `tls_leaf_file_unwritten`, `tls_candidate_root_invalid` and `host_list_refused` page nobody either, since the certificate in use still serves and the status header shows each one. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.

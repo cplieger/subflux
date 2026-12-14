@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/status"
@@ -15,7 +16,7 @@ import (
 // conditionMetrics is the registry serve builds over st.
 func conditionMetrics(t *testing.T, st *status.Store) *obs.Metrics {
 	t.Helper()
-	m, err := newMetrics(conditionRead(st))
+	m, err := newMetrics(conditionRead(st), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

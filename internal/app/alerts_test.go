@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/health/v2"
@@ -31,7 +32,7 @@ func TestAlertRules(t *testing.T) {
 
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
 		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
-			m, err := newMetrics(read)
+			m, err := newMetrics(read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,8 +58,6 @@ func TestAlertRules(t *testing.T) {
 			string(status.CodeRestartPending):          "a requested restart, which the operator makes when convenient",
 			string(status.CodeAuthDisabled):            "a chosen setting, shown in the status header",
 			string(status.CodeBackup):                  "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
-			string(status.CodeTLSRootExpiring):         "not raised until subflux serves HTTPS",
-			string(status.CodeTLSReissueFailed):        "not raised until subflux serves HTTPS",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
 			string(status.CodeTLSCandidateRootInvalid): "subflux stages no candidate root, so only a file placed by hand raises it, and the status header shows it",
 			string(status.CodeHostListRefused):         "an allowed_hosts entry the owner wrote into config.yaml, which a Save refuses, shown in the status header",
@@ -85,6 +84,8 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxMediaServerUnusable":        "",
 			"SubfluxTrustedProxyRefused":        "",
 			"SubfluxTrustedProxiesUnverifiable": "",
+			"SubfluxTLSRootExpiring":            "",
+			"SubfluxTLSReissueFailing":          "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +
 				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded, " +
 				"SubfluxSourceOverlapping and SubfluxMediaServerUnusable",

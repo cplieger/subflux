@@ -253,3 +253,31 @@ groups:
             subflux cannot read or watch the host's default gateway addresses,
             so it cannot tell whether a trusted_proxies entry is the gateway,
             and it trusts no proxy. The subflux log names the error.
+      # The root lasts ten years and nothing replaces it automatically, so this
+      # pages once, 90 days ahead, with time to rotate it and re-trust it.
+      - alert: SubfluxTLSRootExpiring
+        expr: subflux_condition{code="tls_root_expiring"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux's local TLS root expires within 90 days"
+          description: >
+            The local root that signs subflux's HTTPS certificate expires within
+            90 days, and subflux does not replace it by itself. Rotate it as
+            docs/hardening.md describes, then point every proxy and client at the
+            new trust bundle and compare the root fingerprint.
+      # A failed re-issue is retried every 10m while the previous certificate
+      # still serves, so 15m outlasts one retry that succeeds.
+      - alert: SubfluxTLSReissueFailing
+        expr: subflux_condition{code="tls_reissue_failed"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot renew its HTTPS certificate"
+          description: >
+            Re-issuing the certificate port 8374 serves has failed for 15m, and
+            the previous certificate is still served until it expires. Check
+            that the TLS directory under /config is writable and has free space;
+            the subflux log names the error.

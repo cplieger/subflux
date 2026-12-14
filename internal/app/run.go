@@ -194,10 +194,11 @@ type process struct {
 }
 
 // newMetrics builds the registry serve serves, read as its condition
-// family's read; the sources loop adds each Scanner's series to it.
-func newMetrics(read func(context.Context) ([]health.Condition, map[string][]string, error)) (*obs.Metrics, error) {
+// family's read and rootExpiry as the TLS root's expiry; the sources loop
+// adds each Scanner's series to it.
+func newMetrics(read func(context.Context) ([]health.Condition, map[string][]string, error), rootExpiry func() time.Time) (*obs.Metrics, error) {
 	m := obs.New()
-	if err := m.Register(obs.ConditionCollector(status.Codes, read)); err != nil {
+	if err := m.Register(obs.ConditionCollector(status.Codes, read), obs.TLSRootExpiry(rootExpiry)); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -230,7 +231,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	defer func() { rerr = stopOnError(rerr, func() error { return errors.Join(certs.Close(), proxies.close()) }) }()
 	hosts := newHostList(certs, st, loaded)
-	m, err := newMetrics(conditionRead(st))
+	tlsConds := newTLSConditions(certs, st)
+	m, err := newMetrics(conditionRead(st), certs.RootExpiry)
 	if err != nil {
 		return nil, err
 	}
@@ -309,10 +311,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
 		{name: "trusted proxies", run: proxies.run},
-		{name: "tls certificates", run: func(ctx context.Context) error {
-			<-ctx.Done()
-			return certs.Close()
-		}},
+		{name: "tls certificates", run: tlsConds.run},
 	}
 	if sockLn, ok := bindAdminSocket(cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
