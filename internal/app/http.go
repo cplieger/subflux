@@ -92,7 +92,7 @@ func clientIP(r *http.Request) string {
 // /readyz over readyz and GET /metrics. It admits the Hosts of the server
 // section in force (settings.Server.OpsHosts), read per request so a save
 // applies to the next scrape, and its requests stay out of
-// http_requests_total, which counts the product listener's alone.
+// http_requests_total, which counts the product ports' alone.
 func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, healthz, readyz []health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
 		HostPolicy: func() *httpserver.HostPolicy {
@@ -141,8 +141,8 @@ func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()
 }
 
 // servingCheck is the process's own verdict: Run sets it once the store is
-// open and the product listener is bound, so the listener serves from the
-// first request the kernel queues, and the drain clears it before the product
+// open and both product listeners are bound, so each serves from the first
+// request the kernel queues, and the drain clears it before either product
 // listener stops serving. Its reason is a fixed sentence, since the ops
 // routes answer with no sign-in.
 func servingCheck(verdict *health.Status) health.Check {

@@ -184,7 +184,7 @@ func (r *Rig) Stop() error {
 }
 
 // StartDraining is Start with a product request held open and Stop begun, so
-// the app is draining: /healthz answers 503 while the product listener waits
+// the app is draining: /healthz answers 503 while the HTTPS listener waits
 // on the held request. release ends the request and waits for Stop; call it
 // within the app's 5 s HTTP grace, or Run returns the grace overrun.
 func StartDraining(tb testing.TB) (r *Rig, release func()) {

@@ -39,7 +39,7 @@ var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	},
 	{
 		Key: keyAllowedHosts, Label: "Allowed hosts", Kind: formschema.StringList,
-		Help: "Other host names the web interface answers to; it always answers IP addresses, localhost, the passkey origins' hosts and, while OIDC is on, the OIDC redirect URL's host.",
+		Help: "Other host names the web interface answers to, each also named in its HTTPS certificate, which a save re-issues; it always answers IP addresses, localhost, the passkey origins' hosts and, while OIDC is on, the OIDC redirect URL's host.",
 	},
 	{
 		Key: keyLogLevel, Label: "Log level", Kind: formschema.Enum,
