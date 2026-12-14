@@ -33,10 +33,11 @@ const (
 	feedHost    = "feed.animetosho.net"
 	storageHost = "storage.animetosho.net"
 	ghHost      = "github.com"
+	apiHost     = "api.github.com"
 	assetHost   = "release-assets.githubusercontent.com"
 )
 
-var hosts = []string{feedHost, storageHost, ghHost, "objects.githubusercontent.com", assetHost}
+var hosts = []string{feedHost, storageHost, ghHost, apiHost, "objects.githubusercontent.com", assetHost}
 
 func tag(t testing.TB, s string) language.Tag {
 	t.Helper()
@@ -84,9 +85,9 @@ type release struct {
 	sidecar *string
 }
 
-// github fakes animap's releases on github.com, an asset download
-// redirecting to the asset host. latest answers releases/latest; fail, when
-// set, answers a request first.
+// github fakes animap's releases on github.com: each release's record on
+// the API host, and an asset download redirecting to the asset host. latest
+// answers releases/latest; fail, when set, answers a request first.
 type github struct {
 	fail     func(w http.ResponseWriter, r *http.Request) bool
 	releases map[string]release
@@ -151,6 +152,16 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Host == ghHost && strings.HasPrefix(p, "download/"):
 		w.Header().Set("Location", "https://"+assetHost+"/"+strings.TrimPrefix(p, "download/"))
 		w.WriteHeader(http.StatusFound)
+	case r.Host == apiHost && strings.HasPrefix(r.URL.Path, "/repos"+repo+"tags/"):
+		tg := strings.TrimPrefix(r.URL.Path, "/repos"+repo+"tags/")
+		g.mu.Lock()
+		rel, ok := g.releases[tg]
+		g.mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		writeRecord(w, tg, rel.body)
 	case r.Host == assetHost:
 		tg, file, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		g.mu.Lock()
@@ -172,6 +183,16 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// writeRecord answers GitHub's record of release tag, made by its publish
+// workflow and listing animap.json with body's digest and its sidecar.
+func writeRecord(w http.ResponseWriter, tag string, body []byte) {
+	const bot = "github-actions[bot]"
+	sum := sha256.Sum256(body)
+	_, _ = fmt.Fprintf(w, `{"tag_name":%q,"author":{"login":%q},"assets":[`+
+		`{"name":"animap.json","digest":"sha256:%x","uploader":{"login":%q}},`+
+		`{"name":"animap.json.sha256","uploader":{"login":%q}}]}`, tag, bot, sum, bot, bot)
 }
 
 // tosho fakes AnimeTosho's feed and storage: lists answers a search by its

@@ -28,7 +28,7 @@ const foreign = "foreign.example.test"
 // wantHosts is each provider's allowed hosts, the download-link hosts the
 // 2026-11-06 capture recorded included.
 var wantHosts = map[provider.ProviderID][]string{
-	"animetosho":     {"feed.animetosho.net", "storage.animetosho.net", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
+	"animetosho":     {"feed.animetosho.net", "storage.animetosho.net", "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
 	"assrt":          {"api.assrt.net", "file0.assrt.net"},
 	"betaseries":     {"api.betaseries.com", "www.betaseries.com", "subtitles.betaseries.com"},
 	"gestdown":       {"api.gestdown.info"},
@@ -40,7 +40,7 @@ var wantHosts = map[provider.ProviderID][]string{
 	"subsource":      {"api.subsource.net"},
 	"subsro":         {"api.subs.ro"},
 	"subx":           {"subx-api.duckdns.org"},
-	"tsukihime":      {"api.tsukihime.org", "storage.tsukihime.org", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
+	"tsukihime":      {"api.tsukihime.org", "storage.tsukihime.org", "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"},
 	"tvsubtitles":    {"www.tvsubtitles.net"},
 	"yifysubtitles":  {"yifysubtitles.ch"},
 }
