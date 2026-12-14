@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -63,6 +64,9 @@ type Config struct {
 	// HTTPS, when set, is a bound TCP listener serve serves TLS on in place
 	// of binding the HTTPS port (tests).
 	HTTPS net.Listener
+	// Plain, when set, is a bound TCP listener serve serves the HTTP port on
+	// in place of binding it (tests).
+	Plain net.Listener
 	// Ops, when set, receives the ops listener's bound address, nil when
 	// OpsAddr is blank (tests).
 	Ops func(net.Addr)
@@ -114,6 +118,7 @@ const (
 // The process's address, budgets and read bound; tests shorten them.
 var (
 	httpsAddr = ":8374"
+	plainAddr = ":8373"
 	// drainBudget is the whole shutdown, both phases, below compose's 10 s
 	// stop grace.
 	drainBudget = 8 * time.Second
@@ -147,7 +152,7 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 	snap := settings.Load(cfg.Paths.Config, reg)
 	level, format := setupLogging(snap, cfg.LogOutput)
 	logLoad(snap)
-	if err := checkListenAddrs(cfg.HTTPS, cfg.OpsAddr); err != nil {
+	if err := checkListenAddrs(cfg.HTTPS, cfg.Plain, cfg.OpsAddr); err != nil {
 		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
@@ -208,8 +213,8 @@ func conditionRead(st *status.Store) func(context.Context) ([]health.Condition, 
 }
 
 // serve builds every component over the open store, opens the TLS
-// certificates and binds the HTTPS port and the ops listener, returning the
-// supervision Run drains; on an error nothing is running.
+// certificates and binds the HTTPS port, the HTTP port and the ops listener,
+// returning the supervision Run drains; on an error nothing is running.
 func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr error) {
 	store := p.store
 	st, err := status.New(ctx, statusPersister(store))
@@ -288,16 +293,16 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	loop.server, loop.serverOK = svc.Snapshot().Server()
 	loop.reconcileRestart(svc.Snapshot())
 
-	srv, err := productServer(m, certs, proxies, det, cfg.Routes)
+	https, plain, err := productServers(m, certs, proxies, det, cfg)
 	if err != nil {
 		return nil, err
 	}
-	ln, ops, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, svc.Snapshot, healthChecks(p.health, svc), readyChecks(p.health)))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, svc.Snapshot, healthChecks(p.health, svc), readyChecks(p.health)))
 	if err != nil {
 		return nil, err
 	}
 	producers := []component{
-		httpProducer(srv, ln, ops, p.health.BeginDrain),
+		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},
@@ -312,7 +317,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if sockLn, ok := bindAdminSocket(cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
 	}
-	slog.Info("HTTP server listening", "https_addr", ln.Addr().String(), "ops_listener", ops.Addr() != nil)
+	slog.Info("HTTP server listening", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
 	return &supervision{
 		producers: producers,
 		sinks: []component{
@@ -385,27 +390,63 @@ func bootSettings(ctx context.Context, svc *settings.Service, sources *sourcesLo
 	return nil
 }
 
-// httpsListener names the HTTPS port in httpserver's listener calls, since
-// no setting holds its address.
-const httpsListener = "the HTTPS port"
+// The product ports' names in httpserver's listener calls, since no setting
+// holds their addresses.
+const (
+	httpsListener = "the HTTPS port"
+	plainListener = "the HTTP port"
+)
 
 // tlsFixedName is the DNS name every serving certificate carries, the TLS
 // server name a proxy on another machine sends.
 const tlsFixedName = "subflux.internal"
 
-// productServer is the HTTPS port's server over the page and routes, behind
-// its gate.
-func productServer(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, routes func(*http.ServeMux)) (*http.Server, error) {
-	gate, err := httpserver.HTTPSGate(gateConfig(certs, proxies.set))
+// productServers are the HTTPS and the HTTP port's servers over the page
+// and cfg's routes, each behind its gate; the HTTP port's redirects to the
+// HTTPS port's number.
+func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, cfg *Config) (https, plain *http.Server, err error) {
+	port, err := listenPort(cfg.HTTPS, httpsAddr)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	srv := httpserver.New(handler(m, gate, proxies.live, det, routes), httpserver.WithSlogErrorLog(slog.LevelWarn))
+	gc := gateConfig(certs, proxies.set)
+	httpsGate, err := httpserver.HTTPSGate(gc)
+	if err != nil {
+		return nil, nil, err
+	}
+	httpGate, err := httpserver.HTTPGate(gc, port)
+	if err != nil {
+		return nil, nil, err
+	}
+	mux := productMux(cfg.Routes)
+	return productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux)), nil
+}
+
+// productServer is one product port's server over h.
+func productServer(h http.Handler) *http.Server {
+	srv := httpserver.New(h, httpserver.WithSlogErrorLog(slog.LevelWarn))
 	srv.ReadTimeout = readTimeout
 	srv.ReadHeaderTimeout = readHeaderTimeout
 	srv.WriteTimeout = writeTimeout
 	srv.MaxHeaderBytes = maxHeaderBytes
-	return srv, nil
+	return srv
+}
+
+// listenAddr is ln's address when set, else def.
+func listenAddr(ln net.Listener, def string) string {
+	if ln != nil {
+		return ln.Addr().String()
+	}
+	return def
+}
+
+// listenPort is the port number of listenAddr(ln, def).
+func listenPort(ln net.Listener, def string) (int, error) {
+	_, port, err := net.SplitHostPort(listenAddr(ln, def))
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(port)
 }
 
 // openTransport builds the trusted-proxy set over srv's entries, then opens
@@ -464,9 +505,9 @@ func refusalFingerprints(rr *httpserver.RootRefusalError) slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
-// listen is ln serving TLS from certs, or the HTTPS port bound when ln is
-// nil.
-func listen(ctx context.Context, ln net.Listener, certs *httpserver.Certs) (net.Listener, error) {
+// listenHTTPS is ln serving TLS from certs, or the HTTPS port bound when ln
+// is nil.
+func listenHTTPS(ctx context.Context, ln net.Listener, certs *httpserver.Certs) (net.Listener, error) {
 	if ln != nil {
 		return tls.NewListener(ln, certs.TLSConfig()), nil
 	}
@@ -478,46 +519,76 @@ func listen(ctx context.Context, ln net.Listener, certs *httpserver.Certs) (net.
 	return ln, nil
 }
 
-// bindListeners binds the HTTPS port, then the ops listener of oc; on an
-// error neither is open.
-func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc httpserver.OpsConfig) (net.Listener, *httpserver.Ops, error) { //nolint:gocritic // hugeParam: oc is built inline and read once
-	ln, err := listen(ctx, cfg.HTTPS, certs)
+// listenPlain is ln, or the HTTP port bound when ln is nil.
+func listenPlain(ctx context.Context, ln net.Listener) (net.Listener, error) {
+	if ln != nil {
+		return ln, nil
+	}
+	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: plainListener, Addr: plainAddr})
 	if err != nil {
-		return nil, nil, err
+		slog.Error("could not bind the HTTP port", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
+	}
+	return ln, nil
+}
+
+// boundPorts are the listeners serve hands RunWithOps.
+type boundPorts struct {
+	https, plain net.Listener
+	ops          *httpserver.Ops
+}
+
+// bindListeners binds the HTTPS port, the HTTP port, then the ops listener
+// of oc; on an error none is open.
+func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc httpserver.OpsConfig) (boundPorts, error) { //nolint:gocritic // hugeParam: oc is built inline and read once
+	https, err := listenHTTPS(ctx, cfg.HTTPS, certs)
+	if err != nil {
+		return boundPorts{}, err
+	}
+	plain, err := listenPlain(ctx, cfg.Plain)
+	if err != nil {
+		return boundPorts{}, errors.Join(err, https.Close())
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
 		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return nil, nil, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), ln.Close())
+		return boundPorts{}, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), https.Close(), plain.Close())
 	}
 	if cfg.Ops != nil {
 		cfg.Ops(ops.Addr())
 	}
-	return ln, ops, nil
+	return boundPorts{https: https, plain: plain, ops: ops}, nil
 }
 
-// checkListenAddrs refuses an ops address that would share the HTTPS port's
-// socket (ln's address when set, httpsAddr otherwise). The refusal names the
-// setting and the HTTPS port, not the ops value.
-func checkListenAddrs(ln net.Listener, opsAddr string) error {
-	addr := httpsAddr
-	if ln != nil {
-		addr = ln.Addr().String()
+// checkListenAddrs refuses an ops address that would share a product port's
+// socket (https's or plain's address when set, httpsAddr or plainAddr
+// otherwise). The refusal names the setting and that port, not the ops value.
+func checkListenAddrs(https, plain net.Listener, opsAddr string) error {
+	for _, p := range []struct{ name, addr string }{
+		{httpsListener, listenAddr(https, httpsAddr)},
+		{plainListener, listenAddr(plain, plainAddr)},
+	} {
+		if httpserver.CheckListenAddrs(
+			httpserver.ListenSetting{Name: p.name, Addr: p.addr},
+			httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
+		) != nil {
+			return listenClash(p.name, p.addr, opsAddr)
+		}
 	}
-	if httpserver.CheckListenAddrs(
-		httpserver.ListenSetting{Name: httpsListener, Addr: addr},
-		httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
-	) == nil {
-		return nil
-	}
+	return nil
+}
+
+// listenClash is the refusal of an ops address sharing the socket of the
+// product port name listens on at addr.
+func listenClash(name, addr, opsAddr string) error {
 	_, port, _ := net.SplitHostPort(addr)
 	if host, _, err := net.SplitHostPort(httpserver.ListenAddr(opsAddr, "")); err == nil && host != "" {
 		if _, err := netip.ParseAddr(host); err != nil {
-			return errtext.Errorf(OpsAddrSetting+" and the HTTPS port would listen on one socket at port %s: give "+OpsAddrSetting+
-				" another port, or set its host as an IP literal, since a host name may resolve to the HTTPS port's address", errtext.Numeric(port))
+			return errtext.Errorf(OpsAddrSetting+" and %s would listen on one socket at port %s: give "+OpsAddrSetting+
+				" another port, or set its host as an IP literal, since a host name may resolve to %s's address", errtext.Own(name), errtext.Numeric(port), errtext.Own(name))
 		}
 	}
-	return errtext.Errorf(OpsAddrSetting+" and the HTTPS port would listen on one socket at port %s: give "+OpsAddrSetting+" another port", errtext.Numeric(port))
+	return errtext.Errorf(OpsAddrSetting+" and %s would listen on one socket at port %s: give "+OpsAddrSetting+" another port", errtext.Own(name), errtext.Numeric(port))
 }
 
 // bindAdminSocket binds the admin socket at path. A failure logs ERROR and

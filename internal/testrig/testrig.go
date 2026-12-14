@@ -75,15 +75,13 @@ func Start(tb testing.TB, o Options) *Rig {
 			tb.Fatal(err)
 		}
 	}
-	ln, err := (&net.ListenConfig{}).Listen(tb.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		tb.Fatal(err)
-	}
+	ln, plain := loopback(tb), loopback(tb)
 	r.URL = "https://" + ln.Addr().String()
 	got, gotHealth, gotOps := make(chan *settings.Service, 1), make(chan *health.Status, 1), make(chan net.Addr, 1)
 	cfg := app.Config{
 		Paths:     r.Paths,
 		HTTPS:     ln,
+		Plain:     plain,
 		OpsAddr:   "127.0.0.1:0",
 		Ops:       func(a net.Addr) { gotOps <- a },
 		LogOutput: io.Discard,
@@ -109,6 +107,16 @@ func Start(tb testing.TB, o Options) *Rig {
 		tb.Fatal(err)
 	}
 	return r
+}
+
+// loopback is a TCP listener on a free loopback port.
+func loopback(tb testing.TB) net.Listener {
+	tb.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(tb.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return ln
 }
 
 // trustBundle makes Client trust the bundle boot wrote, so it verifies the

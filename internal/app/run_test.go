@@ -81,7 +81,8 @@ type booted struct {
 	cancel context.CancelFunc
 	health *health.Status
 	paths  Paths
-	addr   string
+	// addr is the HTTPS port's address, plainAddr the HTTP port's.
+	addr, plainAddr string
 }
 
 // boot runs Run on a temp directory with config text (absent when empty)
@@ -102,17 +103,11 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 		Paths: b.paths, LogOutput: io.Discard, Settings: func(s *settings.Service) { got <- s },
 		Status: func(s *status.Store) { gotStatus <- s }, Health: func(h *health.Status) { gotHealth <- h },
 	}
-	if cfg.HTTPS == nil {
-		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.HTTPS = ln
-	}
+	cfg.HTTPS, cfg.Plain = loopbackListener(t), loopbackListener(t)
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	b.addr = cfg.HTTPS.Addr().String()
+	b.addr, b.plainAddr = cfg.HTTPS.Addr().String(), cfg.Plain.Addr().String()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	b.cancel = cancel
 	go func() { b.done <- Run(ctx, cfg) }()
@@ -130,6 +125,18 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 		t.Fatal("the health verdict never turned healthy")
 	}
 	return b
+}
+
+// loopbackListener is a TCP listener on a free loopback port, closed when t
+// ends unless Run took it.
+func loopbackListener(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
 }
 
 // testPaths lays the files out in dir and the admin socket in a short
@@ -243,6 +250,20 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port %s", err, port)
 		}
 	})
+	t.Run("default_http_port", func(t *testing.T) {
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: ":8373"})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port 8373") {
+			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port 8373", err)
+		}
+	})
+	t.Run("given_http_listener", func(t *testing.T) {
+		plain := loopbackListener(t)
+		_, port, _ := net.SplitHostPort(plain.Addr().String())
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), HTTPS: loopbackListener(t), Plain: plain, LogOutput: io.Discard, OpsAddr: ":" + port})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port "+port) {
+			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port %s", err, port)
+		}
+	})
 	t.Run("host_name", func(t *testing.T) {
 		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: "MARKER.invalid:8374"})
 		if err == nil || !strings.Contains(err.Error(), "set its host as an IP literal") || strings.Contains(err.Error(), "MARKER") {
@@ -266,16 +287,44 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	_, port, _ := net.SplitHostPort(held.Addr().String())
 	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, LogOutput: &logs, OpsAddr: held.Addr().String()})
+	plain := loopbackListener(t)
+	err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, Plain: plain, LogOutput: &logs, OpsAddr: held.Addr().String()})
 	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
 	}
 	if !strings.Contains(logs.String(), "could not bind the ops port") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
+	for name, l := range map[string]net.Listener{"HTTPS": ln, "HTTP": plain} {
+		if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", l.Addr().String()); dialErr == nil {
+			_ = c.Close()
+			t.Errorf("the %s port is still open after the ops bind failed", name)
+		}
+	}
+	storeReleased(t, paths)
+}
+
+// TestRunReturnsHTTPPortBindError pins a held HTTP port: Run returns the
+// bind's errno with no address, and the HTTPS port bound before it is closed.
+func TestRunReturnsHTTPPortBindError(t *testing.T) {
+	held := loopbackListener(t)
+	shorten(t, &plainAddr, held.Addr().String())
+	_, port, _ := net.SplitHostPort(held.Addr().String())
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
+	paths := testPaths(t, t.TempDir())
+	ln := loopbackListener(t)
+	err := Run(t.Context(), Config{Paths: paths, HTTPS: ln, LogOutput: &logs, OpsAddr: "127.0.0.1:0"})
+	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "could not bind the HTTP port") || strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %v, want the HTTP port's bind error holding EADDRINUSE and no port", err)
+	}
+	if !strings.Contains(logs.String(), "could not bind the HTTP port") || strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
+	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
-		t.Error("the product listener is still open after the ops bind failed")
+		t.Error("the HTTPS port is still open after the HTTP port's bind failed")
 	}
 	storeReleased(t, paths)
 }
@@ -329,7 +378,7 @@ func TestBootFailureClosesStore(t *testing.T) {
 			}
 			defer ln.Close()
 			var verdict *health.Status
-			err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, LogOutput: io.Discard, Health: func(h *health.Status) { verdict = h }})
+			err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, Plain: loopbackListener(t), LogOutput: io.Discard, Health: func(h *health.Status) { verdict = h }})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Run = %v, want an error naming %q", err, c.want)
 			}

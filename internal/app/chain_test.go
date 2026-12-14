@@ -47,7 +47,7 @@ func gatedHandler(t *testing.T, m *obs.Metrics, snap settings.Snapshot, routes f
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler(m, gate, p.live, clientaddr.NewDetector(), routes)
+	return handler(m, gate, p.live, clientaddr.NewDetector(), productMux(routes))
 }
 
 // chainRig is the HTTPS port's handler over a snapshot with a 200, a

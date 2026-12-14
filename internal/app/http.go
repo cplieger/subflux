@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"time"
@@ -26,13 +25,9 @@ var placeholder []byte
 // csp is every product answer's Content-Security-Policy.
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
-// handler is a product port's chain over the page and routes, behind gate.
-// The address middleware is outermost, resolving against trusted's set per
-// request, so the access log and every later reader see one client address;
-// it replaces the request, so it sits above Logging, whose request the gate
-// copies the matched route back to. /healthz, /readyz and /metrics are the
-// ops listener's (opsConfig).
-func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
+// productMux is the mux both product ports serve: the page, and the routes
+// routes adds.
+func productMux(routes func(*http.ServeMux)) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -42,6 +37,16 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 	if routes != nil {
 		routes(mux)
 	}
+	return mux
+}
+
+// handler is a product port's chain over mux, behind gate. The address
+// middleware is outermost, resolving against trusted's set per request, so
+// the access log and every later reader see one client address; it replaces
+// the request, so it sits above Logging, whose request the gate copies the
+// matched route back to. /healthz, /readyz and /metrics are the ops
+// listener's (opsConfig).
+func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.Prefix, det *clientaddr.Detector, mux http.Handler) http.Handler {
 	resolver := func() clientaddr.Resolver { return clientaddr.New(trusted()) }
 	logOpt, recoverOpt := httpMetrics(m)
 	return httpserver.Chain(mux,
@@ -108,24 +113,25 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 		httpserver.WithPanicHook(func(any, []byte) { m.RecordPanic() })
 }
 
-// httpProducer serves srv on ln, the HTTPS port, and ops beside it, through
-// httpserver.RunWithOps: on ctx's end it waits within httpGrace for the
-// product requests in flight while /healthz keeps answering, then stops ops
-// within that listener's own grace. Serve returning first (a failed Accept)
-// drains the same way before Run returns that error, so drain runs as either
-// shutdown starts and the verdict turns unhealthy before the requests in
-// flight finish. Its stop waits for RunWithOps, so a product overrun is Run's
-// own ErrShutdownGraceExpired.
-func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain func()) component {
-	srv.RegisterOnShutdown(drain)
+// httpProducer serves the product ports, the HTTPS and the HTTP one, and ops
+// beside them, through httpserver.RunWithOps: on ctx's end it waits within
+// httpGrace for the product requests in flight while /healthz keeps
+// answering, then stops ops within that listener's own grace. Either Serve
+// returning first (a failed Accept) drains the same way before Run returns
+// that error, so drain runs as the first shutdown starts and the verdict turns
+// unhealthy before the requests in flight finish. Its stop waits for
+// RunWithOps, so a product overrun is Run's own ErrShutdownGraceExpired.
+func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()) component {
+	for i := range product {
+		product[i].Server.RegisterOnShutdown(drain)
+		product[i].Options = []httpserver.RunOption{httpserver.WithShutdownGrace(httpGrace)}
+	}
 	returned := make(chan struct{})
 	return component{
 		name: "http server",
 		run: func(ctx context.Context) error {
 			defer close(returned)
-			return httpserver.RunWithOps(ctx, ops, httpserver.Served{Server: srv, Listener: ln, Options: []httpserver.RunOption{
-				httpserver.WithShutdownGrace(httpGrace),
-			}})
+			return httpserver.RunWithOps(ctx, ops, product...)
 		},
 		stop: func(context.Context) error {
 			<-returned

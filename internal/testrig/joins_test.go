@@ -86,7 +86,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		t.Cleanup(func() { _ = ln.Close() })
 		return ln
 	}
-	taken, product := listen(), listen()
+	taken, product, plain := listen(), listen(), listen()
 	dir := t.TempDir()
 	// A Unix socket path is bounded at 108 bytes, which a test's TempDir
 	// can pass.
@@ -103,7 +103,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 	if err := os.WriteFile(paths.Config, []byte(mediaLanguages+unmapped), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Run(t.Context(), app.Config{Paths: paths, HTTPS: product, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
+	if err := app.Run(t.Context(), app.Config{Paths: paths, HTTPS: product, Plain: plain, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
 		t.Fatal("app.Run succeeded with its ops address taken")
 	}
 	var left []string

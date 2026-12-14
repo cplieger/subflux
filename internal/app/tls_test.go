@@ -2,13 +2,17 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,11 +20,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
+	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -106,30 +112,218 @@ func TestProductPortServesHTTPS(t *testing.T) {
 }
 
 // TestHSTSOnlyOnHTTPS pins Strict-Transport-Security on every answer to a
-// request that counts as HTTPS, refusals included.
+// request that counts as HTTPS, refusals included, and on no other: a direct
+// TLS request, or the trusted proxy's with one X-Forwarded-Proto: https.
 func TestHSTSOnlyOnHTTPS(t *testing.T) {
-	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages, nil)
+	b := boot(t, plainConfig, nil)
 	c := bundleClient(t, b)
-	for name, r := range map[string]struct {
-		path, host string
-		code       int
-	}{
-		"a 200":          {"/", "nas.lan", http.StatusOK},
-		"a 404":          {"/nothing", "nas.lan", http.StatusNotFound},
-		"a refused host": {"/", "other.lan", http.StatusForbidden},
-	} {
-		t.Run(name, func(t *testing.T) {
-			code, h, body := get(t, c, "https://"+b.addr+r.path, r.host)
-			if code != r.code {
-				t.Errorf("= %d %q, want %d", code, body, r.code)
-			}
-			if r.code == http.StatusForbidden {
-				if e := envelope(t, h, body); e.Code != httpwire.CodeHostNotAllowed {
-					t.Errorf("code %q, want host_not_allowed", e.Code)
+	forwarded := http.Header{"X-Forwarded-Proto": {"https"}}
+	t.Run("the HTTPS port", func(t *testing.T) {
+		for name, r := range map[string]struct {
+			path, host string
+			code       int
+		}{
+			"a 200":          {"/", "nas.lan", http.StatusOK},
+			"a 404":          {"/nothing", "nas.lan", http.StatusNotFound},
+			"a refused host": {"/", "other.lan", http.StatusForbidden},
+		} {
+			t.Run(name, func(t *testing.T) {
+				code, h, body := get(t, c, "https://"+b.addr+r.path, r.host)
+				if code != r.code {
+					t.Errorf("= %d %q, want %d", code, body, r.code)
 				}
+				if r.code == http.StatusForbidden {
+					if e := envelope(t, h, body); e.Code != httpwire.CodeHostNotAllowed {
+						t.Errorf("code %q, want host_not_allowed", e.Code)
+					}
+				}
+				if got := h.Get("Strict-Transport-Security"); got != "max-age=31536000" {
+					t.Errorf("Strict-Transport-Security %q, want max-age=31536000", got)
+				}
+			})
+		}
+	})
+	t.Run("the HTTP port", func(t *testing.T) {
+		for name, r := range map[string]struct {
+			ask  plainAsk
+			code int
+			hsts bool
+		}{
+			"the proxy's HTTPS 200":         {plainAsk{path: "/", host: "nas.lan", from: proxyPeer, header: forwarded}, http.StatusOK, true},
+			"the proxy's HTTPS 404":         {plainAsk{path: "/nothing", host: "nas.lan", from: proxyPeer, header: forwarded}, http.StatusNotFound, true},
+			"the proxy's HTTPS 403":         {plainAsk{path: "/", host: "other.lan", from: proxyPeer, header: forwarded}, http.StatusForbidden, true},
+			"the proxy with no proto":       {plainAsk{path: "/", host: "nas.lan", from: proxyPeer}, http.StatusBadRequest, false},
+			"a direct redirect":             {plainAsk{path: "/", host: "nas.lan"}, http.StatusPermanentRedirect, false},
+			"an untrusted peer claiming it": {plainAsk{path: "/", host: "nas.lan", header: forwarded}, http.StatusPermanentRedirect, false},
+			"a direct write":                {plainAsk{method: http.MethodPost, path: "/", host: "nas.lan", body: []byte("{}")}, http.StatusForbidden, false},
+			"a direct refused host":         {plainAsk{path: "/", host: "other.lan"}, http.StatusForbidden, false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				a := r.ask.send(t, b)
+				code, h, body := a.code, a.header, a.body
+				if code != r.code {
+					t.Errorf("= %d %q, want %d", code, body, r.code)
+				}
+				if got, want := h.Get("Strict-Transport-Security"), map[bool]string{true: "max-age=31536000"}[r.hsts]; got != want {
+					t.Errorf("Strict-Transport-Security %q, want %q", got, want)
+				}
+			})
+		}
+	})
+}
+
+// proxyPeer is the trusted proxy's one address in the HTTP port's tests;
+// every other plain request comes from 127.0.0.1, a direct client.
+const proxyPeer = "127.0.0.2"
+
+// plainConfig trusts proxyPeer and lists nas.lan.
+const plainConfig = "server:\n  trusted_proxies: [" + proxyPeer + "]\n  allowed_hosts: [nas.lan]\n" + validLanguages
+
+// plainClient follows no redirect and dials from the loopback address from.
+func plainClient(from string) *http.Client {
+	d := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}}
+	return &http.Client{
+		Timeout:       waitBudget,
+		Transport:     &http.Transport{DialContext: d.DialContext},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// plainAsk is one request to the HTTP port: method, path, Host, headers and a
+// body (nil for none).
+type plainAsk struct {
+	header             http.Header
+	method, path, host string
+	from               string
+	body               []byte
+}
+
+// plainAnswer is the HTTP port's answer to one plainAsk; closed reports a
+// Connection: close, which Go's client takes out of header.
+type plainAnswer struct {
+	header http.Header
+	body   []byte
+	code   int
+	closed bool
+}
+
+// send answers a on b's HTTP port.
+func (a plainAsk) send(t *testing.T, b *booted) plainAnswer {
+	t.Helper()
+	var body io.Reader = http.NoBody
+	if a.body != nil {
+		body = bytes.NewReader(a.body)
+	}
+	method, from := cmp.Or(a.method, http.MethodGet), cmp.Or(a.from, "127.0.0.1")
+	req, err := http.NewRequestWithContext(t.Context(), method, "http://"+b.plainAddr+a.path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = a.host
+	maps.Copy(req.Header, a.header)
+	resp, err := plainClient(from).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plainAnswer{header: resp.Header, body: got, code: resp.StatusCode, closed: resp.Close}
+}
+
+// TestHTTPPortServesTwoThings pins the HTTP port: a redirect to the HTTPS
+// port for a credential-free direct read, the trusted proxy's HTTPS request
+// served, and every other request refused before any route or body read.
+func TestHTTPPortServesTwoThings(t *testing.T) {
+	b := boot(t, plainConfig, nil)
+	_, httpsPort, _ := net.SplitHostPort(b.addr)
+	const secret = "SECRETVALUE"
+	cookie := func(name string) http.Header { return http.Header{"Cookie": {name + "=" + secret}} }
+	t.Run("redirects", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			ask  plainAsk
+			want string
+		}{
+			"an IP literal":      {plainAsk{path: "/setup?x=1", host: "192.0.2.10"}, "https://192.0.2.10:" + httpsPort + "/setup?x=1"},
+			"a listed host":      {plainAsk{path: "/setup?x=1", host: "nas.lan"}, "https://nas.lan:" + httpsPort + "/setup?x=1"},
+			"another cookie":     {plainAsk{path: "/", host: "nas.lan", header: cookie("theme")}, "https://nas.lan:" + httpsPort + "/"},
+			"an untrusted claim": {plainAsk{path: "/", host: "nas.lan", header: http.Header{"X-Forwarded-Proto": {"https"}}}, "https://nas.lan:" + httpsPort + "/"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				a := c.ask.send(t, b)
+				code, h, body := a.code, a.header, a.body
+				if code != http.StatusPermanentRedirect || h.Get("Location") != c.want {
+					t.Errorf("= %d to %q %q, want 308 to %s", code, h.Get("Location"), body, c.want)
+				}
+			})
+		}
+	})
+	t.Run("refusals", func(t *testing.T) {
+		big := bytes.Repeat([]byte("a"), 70<<10)
+		for name, c := range map[string]struct {
+			ask   plainAsk
+			code  int
+			want  errcode.Code
+			close bool
+		}{
+			"an unlisted host":        {plainAsk{path: "/", host: "evil.example"}, http.StatusForbidden, httpwire.CodeHostNotAllowed, false},
+			"an Authorization header": {plainAsk{path: "/", host: "nas.lan", header: http.Header{"Authorization": {"Bearer " + secret}}}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
+			"the session cookie":      {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-sfx_session")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
+			"the device cookie":       {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-sfx_session_device")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
+			"a write over its limit": {
+				plainAsk{method: http.MethodPost, path: "/api/auth/setup/password", host: "nas.lan", body: big},
+				http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true,
+			},
+			"the proxy with no X-Forwarded-Proto": {plainAsk{path: "/", host: "nas.lan", from: proxyPeer}, http.StatusBadRequest, httpwire.CodeForwardedProtoRequired, true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				a := c.ask.send(t, b)
+				code, h, body := a.code, a.header, a.body
+				if code != c.code {
+					t.Errorf("= %d %q, want %d", code, body, c.code)
+				}
+				if e := envelope(t, h, body); e.Code != c.want {
+					t.Errorf("code %q, want %s", e.Code, c.want)
+				}
+				if spec, _ := wirecodes.Catalog.Lookup(c.want); !strings.Contains(string(body), spec.Remediation) {
+					t.Errorf("body %q, want the catalog's remediation %q", body, spec.Remediation)
+				}
+				if a.closed != c.close {
+					t.Errorf("Connection: close %v, want %v", a.closed, c.close)
+				}
+				if strings.Contains(string(body), secret) || strings.Contains(fmt.Sprint(h), secret) {
+					t.Errorf("the answer echoes the credential: %v %q", h, body)
+				}
+			})
+		}
+	})
+	t.Run("the proxy's HTTPS request", func(t *testing.T) {
+		a := plainAsk{path: "/", host: "nas.lan", from: proxyPeer, header: http.Header{"X-Forwarded-Proto": {"https"}}}.send(t, b)
+		if a.code != http.StatusOK || !bytes.Equal(a.body, placeholder) {
+			t.Errorf("= %d %q, want 200 and the placeholder", a.code, a.body)
+		}
+	})
+}
+
+// TestHTTPPortRefusalsInCatalog pins the HTTP port's two transport refusals
+// to wirecodes.Catalog: each answers the catalog's status and remediation.
+func TestHTTPPortRefusalsInCatalog(t *testing.T) {
+	markers := markRemediations(t, httpwire.CodeAuthHTTPSRequired, httpwire.CodeForwardedProtoRequired)
+	b := boot(t, plainConfig, nil)
+	for code, ask := range map[errcode.Code]plainAsk{
+		httpwire.CodeAuthHTTPSRequired:      {method: http.MethodPost, path: "/", host: "nas.lan", body: []byte("{}")},
+		httpwire.CodeForwardedProtoRequired: {path: "/", host: "nas.lan", from: proxyPeer},
+	} {
+		t.Run(string(code), func(t *testing.T) {
+			spec, ok := wirecodes.Catalog.Lookup(code)
+			if !ok {
+				t.Fatalf("%s is not in the catalog", code)
 			}
-			if got := h.Get("Strict-Transport-Security"); got != "max-age=31536000" {
-				t.Errorf("Strict-Transport-Security %q, want max-age=31536000", got)
+			a := ask.send(t, b)
+			if e := envelope(t, a.header, a.body); a.code != spec.Status || e.Code != code || e.Remediation != markers[code] {
+				t.Errorf("= %d %+v, want %d %s with the catalog's remediation", a.code, e, spec.Status, code)
 			}
 		})
 	}
