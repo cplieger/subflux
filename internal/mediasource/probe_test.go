@@ -3,6 +3,7 @@ package mediasource_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -322,17 +323,27 @@ func TestSubscribeBeforeReadMissesNothing(t *testing.T) {
 
 func TestSubscriberNeverBlocksTheSet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		set, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{})
+		var version atomic.Int64
+		set, _ := oneSet(t, &script{answer: func(context.Context) (mediasource.Probe, error) {
+			return mediasource.Probe{Version: strconv.FormatInt(version.Add(1), 10), Capabilities: allCaps}, nil
+		}}, mediasource.Config{})
+		synctest.Wait()
 		ch, cancel := set.Subscribe()
 		defer cancel()
+		before, _ := set.Snapshot("src")
 		for range 10 {
 			if _, err := set.Probe(t.Context(), "src"); err != nil {
 				t.Fatal(err)
 			}
+			synctest.Wait()
 		}
-		synctest.Wait()
+		after, _ := set.Snapshot("src")
+		if changes := after.Generation - before.Generation; changes != 10 {
+			t.Fatalf("%d changes from 10 distinct probes, want 10", changes)
+		}
 		n := 0
 		for {
+			synctest.Wait()
 			select {
 			case <-ch:
 				n++
@@ -342,7 +353,7 @@ func TestSubscriberNeverBlocksTheSet(t *testing.T) {
 			break
 		}
 		if n < 1 || n > 2 {
-			t.Errorf("%d wakes from 11 unread changes, want them coalesced to at most 2", n)
+			t.Errorf("%d wakes from 10 unread changes, want them coalesced to at most 2", n)
 		}
 	})
 }
