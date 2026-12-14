@@ -23,9 +23,8 @@ const (
 	// staleAfter is the age of the last good refresh at which a failed
 	// refresh raises the provider_data condition.
 	staleAfter = 24 * time.Hour
-	// refreshTimeout bounds one refresh, every try of its requests included:
-	// the file is about 13 MB, and mapread's waits between its 3 tries of a
-	// step add at most 3 seconds.
+	// refreshTimeout bounds one refresh, mapread's retries included: the file
+	// is about 13 MB.
 	refreshTimeout = 2 * time.Minute
 	// callerWait keeps 20 of a search's 30 seconds for the search itself.
 	callerWait = 10 * time.Second
@@ -143,14 +142,12 @@ func (m *Map) finish(r *result) {
 // logFailure logs WARN for each tag refused anew and once per streak of
 // other failures, and DEBUG for the rest.
 func (m *Map) logFailure(r *result) {
-	class := "transient"
-	if _, ok := errors.AsType[*mapread.RefusedError](r.err); ok || mapread.Refusal(r.err) != nil {
-		class = "permanent"
+	class := "permanent"
+	if r.out == mapread.Failed {
+		class = "transient"
 	}
 	attrs := []any{"class", class, "held", r.held.Tag, "err", causeLine(r.err)}
-	if re, ok := errors.AsType[*mapread.RefusedError](r.err); ok {
-		attrs = append(attrs, "tag", re.Tag)
-	} else if r.out == mapread.Rejected {
+	if r.out != mapread.Failed {
 		attrs = append(attrs, "tag", r.held.Refused.Tag)
 	}
 	if se, ok := errors.AsType[*mapread.StatusError](r.err); ok {
