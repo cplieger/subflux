@@ -6,8 +6,8 @@ github.com/cplieger/access v1.0.0-dev.31 h1:xhASLNHr6jhzABQZ+bn5dLulhqOd2p7sxyhb
 github.com/cplieger/access v1.0.0-dev.31/go.mod h1:bG1Y/7wohOsHqhi3JXt6rtoNIvl/mcDNxdfPZSbGmGM=
 github.com/cplieger/animap/mapread v0.3.4-dev.1 h1:8CtEdxpCDrD9fh5vMKQPo04EtKvd7qxoZcbSbNRCEhE=
 github.com/cplieger/animap/mapread v0.3.4-dev.1/go.mod h1:WhxIhdMbiDgHy1oK5kOvW9yB4Qn9wxTaCZEMLSbFKhw=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.19 h1:QtIH/86Xa9k1R7s7VKJ8jYbDrtDbBQjucjrvgCVnM3k=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.19/go.mod h1:D2CK4W7sHInebbCuyRi3iAjpVxFet7pcQV/cj0g7y5I=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.21 h1:dBdwh5DeLYLwa0w8NeAUG8iGLr0xU/bMJZKJbavyEag=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.21/go.mod h1:Yrb5PMO0wt/kudx6iqLV1ib2hzndVu9EHa5wFtzkVrc=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.66 h1:wajNdUxvr3H/RfRkzm2OGye3YSKoXKqGXLw1EgsBfqE=
@@ -18,8 +18,8 @@ github.com/cplieger/go/envx/v3 v3.0.0-dev.13 h1:3sbP9b7HCA1Ftgo2B6z2weA2s3+LzOBo
 github.com/cplieger/go/envx/v3 v3.0.0-dev.13/go.mod h1:WFj+/itc4ZzupZ6KYPmHHPAh5MakMhyOBrADpiR4pRI=
 github.com/cplieger/go/errcode v1.0.0-dev.6 h1:YK5stXyInNNgEnwFKswcOSZVjgh+aPznsSq0kqmwqYs=
 github.com/cplieger/go/errcode v1.0.0-dev.6/go.mod h1:kyOTv+X5E9WRY3yS184oHZSnwU0g2m83IScx8a1mqMw=
-github.com/cplieger/go/filesafe v1.3.0-dev.4 h1:bz46exX3Iy9bcv77y1YtjBA7NUM5wqyL4/w2FRJiX+8=
-github.com/cplieger/go/filesafe v1.3.0-dev.4/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
+github.com/cplieger/go/filesafe v1.3.0-dev.5 h1:QbaG1BTH7+CpITbz/fHmRzRzR/qBxdHjlWYlhnVlMQE=
+github.com/cplieger/go/filesafe v1.3.0-dev.5/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.6 h1:4AaYQ+y26/2R/yW0x+GXpnjGnWkCpFth/O79Pmgmia8=
 github.com/cplieger/go/health/v2 v2.1.0-dev.6/go.mod h1:X9I5HLjT+ENlg61hNPZWNDldiW3wXPG3anNmcBRNPPM=
 github.com/cplieger/go/httpcache v1.2.0-dev.13 h1:iVQYpu7FPeosIp14YF5N8jGxgvAYD3WY3ICed6ljlzw=
