@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/status"
@@ -36,7 +38,7 @@ func (p *refusing) InsertJob(context.Context, status.Job, status.JobLimits) (sta
 func TestCodesCoverFailureTable(t *testing.T) {
 	type arm struct {
 		run  func(t *testing.T) error
-		code string
+		code errcode.Code
 	}
 	propose := func(r *rig, f syncsched.Target, key *status.JobKey) error {
 		_, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference, Key: key})
@@ -56,7 +58,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			f := r.subtitle(t, "Show S01E01.en.srt", payload)
 			r.subtitle(t, "Show S01E01.en.srt", srt(episode(61, 30)))
 			return propose(r, f, nil)
-		}, "stale_version"},
+		}, httpwire.CodeStaleVersion},
 		"Propose: an unknown instance": {func(t *testing.T) error {
 			r := newRig(t)
 			f := r.subtitle(t, "Show S01E01.en.srt", payload)
@@ -65,7 +67,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Fatal(err)
 			}
 			return propose(r, syncsched.Target{File: ref, Expect: f.Expect}, nil)
-		}, "not_found"},
+		}, httpwire.CodeNotFound},
 		"Propose: an unreadable subtitle": {func(t *testing.T) error {
 			r := newRig(t)
 			return propose(r, r.subtitle(t, "Show S01E01.en.srt", []byte("no cues")), nil)
@@ -91,7 +93,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Fatal(err)
 			}
 			return propose(r, f, &status.JobKey{Key: "k", Fingerprint: [32]byte{2}})
-		}, "idempotency_key_reused"},
+		}, httpwire.CodeIdempotencyKeyReused},
 		"Propose: job records full": {func(t *testing.T) error {
 			r := newRig(t, withPersister(status.ErrJobCapacity))
 			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload), nil)
@@ -117,7 +119,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Fatal(err)
 			}
 			return resync(r, &status.JobKey{Key: "k", Fingerprint: [32]byte{2}}, f)
-		}, "idempotency_key_reused"},
+		}, httpwire.CodeIdempotencyKeyReused},
 		"Resync: a job not recorded": {func(t *testing.T) error {
 			r := newRig(t, withPersister(errors.New("disk full")))
 			return resync(r, nil, r.subtitle(t, "Show S01E01.en.srt", payload))

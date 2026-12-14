@@ -13,6 +13,6 @@ var Owner = &httpwire.Owner{
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrActivation, Code: "activation_failed"},
 		{Err: ErrClosed, Code: "settings_closing"},
-		{Err: ErrConflict, Code: "stale_version"},
+		{Err: ErrConflict, Code: httpwire.CodeStaleVersion},
 	},
 }

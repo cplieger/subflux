@@ -55,7 +55,7 @@ func timingOwners() []*httpwire.Owner { return append(writeOwners(), timingField
 
 var timingFieldsOwner = &httpwire.Owner{
 	Name:  "wirespec",
-	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: "invalid_body"}},
+	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: httpwire.CodeInvalidBody}},
 }
 
 func syncOwners() []*httpwire.Owner {

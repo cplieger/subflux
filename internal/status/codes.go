@@ -18,7 +18,7 @@ var Owner = &httpwire.Owner{
 		jobNotOwned:         ErrJobNotOwned,
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrKeyReused, Code: "idempotency_key_reused"},
+		{Err: ErrKeyReused, Code: httpwire.CodeIdempotencyKeyReused},
 		{Err: ErrJobCapacity, Code: "job_capacity"},
 		{Err: ErrJobUnrecorded, Code: "job_unrecorded"},
 		{Err: ErrUnknownJob, Code: "job_unknown"},

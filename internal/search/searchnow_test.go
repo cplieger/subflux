@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -75,11 +76,11 @@ func (r *rig) searchNow(e *search.Engine, inst statedb.InstanceID, idem *status.
 
 // codeOf is the code a job-start row answers for err through its owners,
 // search.Owner then status.Owner, "" for none.
-func codeOf(err error) string {
+func codeOf(err error) errcode.Code {
 	for _, o := range []*httpwire.Owner{search.Owner, status.Owner} {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return string(c.Code)
+				return c.Code
 			}
 		}
 	}
@@ -156,7 +157,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				return err
 			}},
 		}
-		covered := map[string]bool{}
+		covered := map[errcode.Code]bool{}
 		for _, arm := range arms {
 			err := arm.run()
 			code := codeOf(err)
@@ -166,11 +167,11 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			covered[code] = true
 		}
 		for _, c := range search.Owner.Codes {
-			if !covered[string(c.Code)] {
+			if !covered[c.Code] {
 				t.Errorf("search.Owner.Codes holds %s, which no arm returns", c.Code)
 			}
 		}
-		for _, code := range []string{"idempotency_key_reused", "job_capacity", "job_unrecorded"} {
+		for _, code := range []errcode.Code{httpwire.CodeIdempotencyKeyReused, "job_capacity", "job_unrecorded"} {
 			if !covered[code] {
 				t.Errorf("no arm returns status's start code %s", code)
 			}

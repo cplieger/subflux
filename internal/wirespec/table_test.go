@@ -88,7 +88,7 @@ func TestJobStarts(t *testing.T) {
 				if ep.Keyed {
 					t.Error("Keyed, but not a job start")
 				}
-				if !slices.Contains(ep.Errors, "idempotency_key_unsupported") {
+				if !slices.Contains(ep.Errors, httpwire.CodeIdempotencyKeyUnsupported) {
 					t.Error("its union lacks idempotency_key_unsupported")
 				}
 				return
@@ -138,12 +138,12 @@ func TestOwnerCodesListed(t *testing.T) {
 	tbl := derived(t)
 	for name, code := range map[string]errcode.Code{
 		"instances.preview":    "media_root_unavailable",
-		"files.delete":         "stale_version",
+		"files.delete":         httpwire.CodeStaleVersion,
 		"instances.search":     "instance_unknown",
 		"instances.candidates": "target_unconfigured",
 		"library.rescan":       "scan_capacity",
 		"jobs.cancel":          "job_not_cancellable",
-		"library.roots":        "cursor_invalid",
+		"library.roots":        httpwire.CodeCursorInvalid,
 		"settings.save":        "activation_failed",
 	} {
 		if !slices.Contains(row(t, tbl, name).Errors, code) {

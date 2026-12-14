@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -18,7 +20,7 @@ import (
 type failureArm struct {
 	call func() error
 	name string
-	want string
+	want errcode.Code
 }
 
 // failureArms builds a library with one root of each state and drives
@@ -76,32 +78,32 @@ func failureArms(t *testing.T) []failureArm {
 		}
 	}
 	return []failureArm{
-		{name: "OpenVideo unknown instance", call: openVideo(insts[1] + 100), want: "not_found"},
+		{name: "OpenVideo unknown instance", call: openVideo(insts[1] + 100), want: httpwire.CodeNotFound},
 		{name: "OpenVideo outside every root", call: openVideo(insts[0]), want: "outside_root"},
 		{name: "OpenVideo root unavailable", call: openVideo(insts[1]), want: "media_root_unavailable"},
-		{name: "List unknown instance", call: list(insts[1] + 100), want: "not_found"},
+		{name: "List unknown instance", call: list(insts[1] + 100), want: httpwire.CodeNotFound},
 		{name: "List outside every root", call: list(insts[0]), want: "outside_root"},
 		{name: "List root unavailable", call: list(insts[1]), want: "media_root_unavailable"},
-		{name: "DecodeRef zero instance", call: func() error { _, err := mediawrite.DecodeRef(0, "a.en.srt"); return err }, want: "not_found"},
-		{name: "DecodeRef bad name", call: func() error { _, err := mediawrite.DecodeRef(insts[0], "../a.en.srt"); return err }, want: "not_found"},
-		{name: "ValidName", call: func() error { return mediawrite.ValidName("a.vtt") }, want: "not_found"},
-		{name: "Retime zero reference", call: retime(mediawrite.FileRef{}, hashed, shift), want: "not_found"},
+		{name: "DecodeRef zero instance", call: func() error { _, err := mediawrite.DecodeRef(0, "a.en.srt"); return err }, want: httpwire.CodeNotFound},
+		{name: "DecodeRef bad name", call: func() error { _, err := mediawrite.DecodeRef(insts[0], "../a.en.srt"); return err }, want: httpwire.CodeNotFound},
+		{name: "ValidName", call: func() error { return mediawrite.ValidName("a.vtt") }, want: httpwire.CodeNotFound},
+		{name: "Retime zero reference", call: retime(mediawrite.FileRef{}, hashed, shift), want: httpwire.CodeNotFound},
 		{name: "Retime outside every root", call: retime(ref(insts[0], "S01E01.en.srt"), hashed, shift), want: "outside_root"},
 		{name: "Retime root unavailable", call: retime(ref(insts[1], "S01E02.en.srt"), hashed, shift), want: "media_root_unavailable"},
-		{name: "Retime zero expectation", call: retime(en, mediawrite.Expectation{}, shift), want: "stale_version"},
+		{name: "Retime zero expectation", call: retime(en, mediawrite.Expectation{}, shift), want: httpwire.CodeStaleVersion},
 		{name: "Retime invalid timing", call: retime(en, hashed, timing.Shift{Ms: 7 * 3_600_000}), want: "timing_invalid"},
 		{name: "Retime pending", call: retime(pending, hashed, shift), want: "write_pending"},
 		{name: "Retime .sub", call: retime(sub, subHash, shift), want: "format_unsupported"},
-		{name: "Delete zero reference", call: del(mediawrite.FileRef{}, hashed), want: "not_found"},
+		{name: "Delete zero reference", call: del(mediawrite.FileRef{}, hashed), want: httpwire.CodeNotFound},
 		{name: "Delete outside every root", call: del(ref(insts[0], "S01E01.en.srt"), hashed), want: "outside_root"},
 		{name: "Delete root unavailable", call: del(ref(insts[1], "S01E02.en.srt"), hashed), want: "media_root_unavailable"},
-		{name: "Delete zero expectation", call: del(en, mediawrite.Expectation{}), want: "stale_version"},
+		{name: "Delete zero expectation", call: del(en, mediawrite.Expectation{}), want: httpwire.CodeStaleVersion},
 		{name: "Delete pending", call: del(pending, hashed), want: "write_pending"},
 		{name: "Delete .sub", call: del(sub, subHash), want: "format_unsupported"},
-		{name: "Current zero reference", call: current(mediawrite.FileRef{}, hashed), want: "not_found"},
+		{name: "Current zero reference", call: current(mediawrite.FileRef{}, hashed), want: httpwire.CodeNotFound},
 		{name: "Current outside every root", call: current(ref(insts[0], "S01E01.en.srt"), hashed), want: "outside_root"},
 		{name: "Current root unavailable", call: current(ref(insts[1], "S01E02.en.srt"), hashed), want: "media_root_unavailable"},
-		{name: "Current zero expectation", call: current(en, mediawrite.Expectation{}), want: "stale_version"},
+		{name: "Current zero expectation", call: current(en, mediawrite.Expectation{}), want: httpwire.CodeStaleVersion},
 		{name: "Current pending", call: current(pending, hashed), want: "write_pending"},
 		{name: "Current .sub", call: current(sub, subHash), want: "format_unsupported"},
 	}
@@ -110,10 +112,10 @@ func failureArms(t *testing.T) []failureArm {
 // codeOf is the code of the first entry of mediawrite's, then timing's,
 // Owner.Codes that err matches by errors.Is, "" when none does: the lookup
 // httpwire's answer mapping makes for a row whose owners are those two.
-func codeOf(err error) string {
+func codeOf(err error) errcode.Code {
 	for _, c := range slices.Concat(mediawrite.Owner.Codes, timing.Owner.Codes) {
 		if errors.Is(err, c.Err) {
-			return string(c.Code)
+			return c.Code
 		}
 	}
 	return ""

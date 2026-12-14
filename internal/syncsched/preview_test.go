@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
@@ -128,11 +129,11 @@ func coded(err error) bool {
 
 // codeOf is the code the sync rows answer for err through their owners, in
 // their order: syncsched's, then those it passes on.
-func codeOf(err error) (string, bool) {
+func codeOf(err error) (errcode.Code, bool) {
 	for _, o := range []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner} {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return string(c.Code), true
+				return c.Code, true
 			}
 		}
 	}

@@ -15,7 +15,7 @@ var Owner = &httpwire.Owner{
 		"RefusedError": reflect.TypeFor[*RefusedError](),
 	},
 	Codes: []httpwire.OwnerCode{
-		{Type: reflect.TypeFor[*RefusedError](), Code: "invalid_body"},
-		{Type: reflect.TypeFor[*FieldError](), Code: "invalid_body"},
+		{Type: reflect.TypeFor[*RefusedError](), Code: httpwire.CodeInvalidBody},
+		{Type: reflect.TypeFor[*FieldError](), Code: httpwire.CodeInvalidBody},
 	},
 }

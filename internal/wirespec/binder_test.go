@@ -79,7 +79,7 @@ func TestResyncBatchBoundedBeforeHandler(t *testing.T) {
 	}
 	ran = false
 	rec, e := post(syncsched.MaxBatch + 1)
-	if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || ran {
+	if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran {
 		t.Errorf("a batch of %d answered %d %s, ran %v; want 400 invalid_body before the handler", syncsched.MaxBatch+1, rec.Code, e.Code, ran)
 	}
 }

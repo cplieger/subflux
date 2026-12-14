@@ -158,7 +158,7 @@ func TestSettingsRefusalAnswersInvalidBody(t *testing.T) {
 			rec, e := serveOne(t, ep, b, req)
 			got := fieldsOf(e)
 			slices.SortFunc(got, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
-			if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || !slices.Equal(got, want) {
+			if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || !slices.Equal(got, want) {
 				t.Errorf("answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, got, want)
 			}
 			if slices.Contains(row(t, derived(t), name).Errors, "settings_invalid") {
@@ -197,7 +197,7 @@ func TestNullOptionalMemberRefused(t *testing.T) {
 			ran = true
 			return wirespec.FileDoc{}, nil
 		}), req)
-	if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || ran || !slices.Equal(fieldsOf(e), [][2]string{{"timing", "malformed"}}) {
+	if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran || !slices.Equal(fieldsOf(e), [][2]string{{"timing", "malformed"}}) {
 		t.Errorf("a null timing answered %d %s with fields %v, ran %v; want 400 invalid_body at timing malformed before the handler", rec.Code, e.Code, fieldsOf(e), ran)
 	}
 }
@@ -221,7 +221,7 @@ func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
 			func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
 				return wirespec.FileDoc{}, refusal
 			}), req)
-		if rec.Code != http.StatusBadRequest || e.Code != "invalid_body" || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
+		if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
 			t.Errorf("files.timing.save answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
 		}
 	}
@@ -267,12 +267,12 @@ var ownerCodes = []struct {
 }{
 	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable"}},
 	{status.Owner, map[error]errcode.Code{
-		status.ErrKeyReused: "idempotency_key_reused", status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
+		status.ErrKeyReused: httpwire.CodeIdempotencyKeyReused, status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
 		status.ErrUnknownJob: "job_unknown", status.ErrNotCancellable: "job_not_cancellable",
 	}},
 	{status.CancelOwner, map[error]errcode.Code{status.ErrJobNotOwned: "job_not_owned"}},
 	{mediawrite.Owner, map[error]errcode.Code{
-		mediawrite.ErrInvalidRef: "not_found", mediawrite.ErrExpectation: "stale_version", mediawrite.ErrPathPending: "write_pending",
+		mediawrite.ErrInvalidRef: httpwire.CodeNotFound, mediawrite.ErrExpectation: httpwire.CodeStaleVersion, mediawrite.ErrPathPending: "write_pending",
 		mediawrite.ErrOutsideRoot: "outside_root", mediawrite.ErrRootUnavailable: "media_root_unavailable", mediawrite.ErrOrderUnavailable: "order_unavailable",
 	}},
 	{timing.Owner, map[error]errcode.Code{timing.ErrTimingInvalid: "timing_invalid", timing.ErrFormatUnsupported: "format_unsupported"}},
@@ -284,7 +284,7 @@ var ownerCodes = []struct {
 	{syncsched.Owner, map[error]errcode.Code{
 		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range",
 	}},
-	{settings.Owner, map[error]errcode.Code{settings.ErrActivation: "activation_failed", settings.ErrClosed: "settings_closing", settings.ErrConflict: "stale_version"}},
+	{settings.Owner, map[error]errcode.Code{settings.ErrActivation: "activation_failed", settings.ErrClosed: "settings_closing", settings.ErrConflict: httpwire.CodeStaleVersion}},
 }
 
 // TestOwnerCodesAnswer: each owner sentinel, wrapped as a handler passes it
