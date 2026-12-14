@@ -495,6 +495,43 @@ func TestHostListApply(t *testing.T) {
 	}
 }
 
+// TestHostListApplyLeafUnwritten pins a serving certificate file write that
+// fails after persist stored the list: apply returns nil, the new list is
+// live and the store records the unwritten file.
+func TestHostListApplyLeafUnwritten(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages).Server()
+	after, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages).Server()
+	dir := filepath.Join(t.TempDir(), "tls")
+	a, _ := before.Authorities()
+	certs, err := httpserver.OpenCerts(t.Context(), httpserver.CertConfig{
+		Dir: dir, TrustBundleFile: filepath.Join(filepath.Dir(dir), "bundle.pem"), FixedName: tlsFixedName,
+	}, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = certs.Close() })
+	leaf := filepath.Join(dir, "leaf.pem")
+	if err := os.Remove(leaf); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(leaf, "block"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := newHostList(certs, st, before).apply(after, func() error { return nil }); err != nil {
+		t.Fatalf("apply = %v, want nil", err)
+	}
+	if want, _ := after.Authorities(); certs.Authorities() != want {
+		t.Error("the new list is not live after the leaf file write failed")
+	}
+	if certs.Facts().LeafFileUnwrittenSince.IsZero() {
+		t.Error("Facts().LeafFileUnwrittenSince is zero after the leaf file write failed")
+	}
+}
+
 // TestGateCredentialNamesCoverTable pins the gates' credential names to the
 // API table's schemes: each cookie a scheme carries a key in is one the
 // gates test for, and a mutual-TLS scheme sets EveryWrite.

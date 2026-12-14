@@ -151,8 +151,15 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	s := &server{proxies: vals.StringList(keyTrustedProxies)}
 	hosts := vals.StringList(keyAllowedHosts)
 	for i, e := range hosts {
-		if h := httpserver.CanonicalHost(strings.TrimSpace(e)); h == "" || aliasRefused(h) {
-			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"})
+		msg := ""
+		switch h := httpserver.CanonicalHost(strings.TrimSpace(e)); {
+		case h == "":
+			msg = "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"
+		case aliasRefused(h):
+			msg = "must be letters, digits and hyphens in dot-separated labels, the last not all digits, because the HTTPS certificate names it"
+		}
+		if msg != "" {
+			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: msg})
 		}
 	}
 	s.level = logLevels[vals.String(keyLogLevel)]
