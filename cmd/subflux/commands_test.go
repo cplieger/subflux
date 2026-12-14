@@ -101,9 +101,16 @@ func (f *socketFake) Inspect(_ context.Context, o statedb.InspectOptions) (state
 	return statedb.Inspection{Rev: 9, Commits: 3, FileBytes: 8192, Mismatches: []statedb.Mismatch{{Name: "media.items", Missing: 1}}}, f.err
 }
 
-// The fake's fingerprints: 0x0a then zeros, 0x0b then zeros.
+// The fake's fingerprints: root 0x0a, serving 0x0b and candidate 0x0c,
+// each then zeros.
 func (*socketFake) RootFingerprint() [32]byte    { return [32]byte{0x0a} }
 func (*socketFake) ServingFingerprint() [32]byte { return [32]byte{0x0b} }
+
+func (f *socketFake) StageRoot() ([32]byte, error) { return [32]byte{0x0c}, f.record("stage") }
+
+func (f *socketFake) ActivateRoot(c [32]byte) error {
+	return f.record("activate %s", adminsock.FingerprintText(c))
+}
 
 // serveSocket serves d on a socket the CLI's paths point at.
 func serveSocket(t *testing.T, d adminsock.Deps) {
@@ -269,6 +276,26 @@ func TestFingerprintCommandPrintsBothLines(t *testing.T) {
 	}
 }
 
+// TestRootCommandsPrintFingerprints pins stage-root's three lines, the
+// candidate last, and activate-root passing its argument and printing the
+// live root's two.
+func TestRootCommandsPrintFingerprints(t *testing.T) {
+	f := &socketFake{}
+	fakeSocket(t, f)
+	zeros := strings.Repeat(":00", 31)
+	code, out, errOut := cli(t, "stage-root")
+	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\ncandidate: 0C" + zeros + "\n"; code != 0 || out != want || errOut != "" {
+		t.Errorf("stage-root: exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
+	}
+	code, out, errOut = cli(t, "activate-root", "0c"+zeros)
+	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\n"; code != 0 || out != want || errOut != "" {
+		t.Errorf("activate-root: exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
+	}
+	if calls, _ := f.take(); !slices.Equal(calls, []string{"stage", "activate 0C" + zeros}) {
+		t.Errorf("calls = %q, want the stage and the activation of the candidate", calls)
+	}
+}
+
 func TestCommandsWithoutSocketFail(t *testing.T) {
 	prev := paths
 	paths.Socket = filepath.Join(t.TempDir(), "absent.sock")
@@ -286,7 +313,7 @@ func TestEachWordDispatches(t *testing.T) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}, {"fingerprint", "x"}} {
+	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}, {"fingerprint", "x"}, {"stage-root", "x"}, {"activate-root"}, {"activate-root", "a", "b"}} {
 		if code, _, _ := cli(t, args...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}

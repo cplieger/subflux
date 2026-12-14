@@ -92,10 +92,10 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | a `server.trusted_proxies` entry is not one IP address, is a range or is the host's default gateway, so no proxy is trusted. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no proxy is trusted | `SubfluxTrustedProxiesUnverifiable` |
-| `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint | `SubfluxTLSRootExpiring` |
+| `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](hardening.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
 | `tls_leaf_file_unwritten` | the HTTPS certificate in use could not be written to its file in `/config/tls`; the next save, renewal or start writes it | none |
-| `tls_candidate_root_invalid` | a candidate root file in `/config/tls` does not load; subflux never writes one, so remove the file | none |
+| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load; remove it and stage again, as [Rotating the root](hardening.md#rotating-the-root) describes | none |
 | `host_list_refused` | a host in `server.allowed_hosts`, or one the passkey or single sign-on settings name, cannot be named in the HTTPS certificate, so it is left out. Its `id` is `alias.` and the host's position, from 0, in that list: the allowed hosts in order, each once, then the others | none |
 | `host_list_empty` | never raised: an empty `server.allowed_hosts` is a supported setup, reached by IP address | none |
 | `host_setting_refused` | never raised: each `server.allowed_hosts` entry is checked when `config.yaml` loads | none |

@@ -553,8 +553,8 @@ func TestGateCredentialNamesCoverTable(t *testing.T) {
 }
 
 // TestRunRefusesUnloadableRoot pins a root file that does not load: Run
-// returns before serving, its log line names the file, and the store is
-// closed.
+// returns before serving, in subflux's words and with no path, its log line
+// names the file, and the store is closed.
 func TestRunRefusesUnloadableRoot(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -566,19 +566,54 @@ func TestRunRefusesUnloadableRoot(t *testing.T) {
 	if err := os.WriteFile(root, []byte("not a certificate\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	runRefusesRoot(t, paths, "root.pem", "root.pem in the TLS directory does not load; restore your copy of it")
+}
+
+// TestRunRefusesCandidateWithoutRoot pins a staged candidate whose root
+// file is gone: Run refuses to start, saying how to recover, and its log
+// line names the candidate file.
+func TestRunRefusesCandidateWithoutRoot(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	paths := testPaths(t, t.TempDir())
+	a, _ := httpserver.NewAuthorities(nil, nil)
+	certs, err := httpserver.OpenCerts(t.Context(), httpserver.CertConfig{Dir: paths.TLSDir, TrustBundleFile: paths.TrustBundle, FixedName: tlsFixedName}, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := certs.StageRoot(); err != nil {
+		t.Fatal(err)
+	}
+	if err := certs.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(paths.TLSDir, "root.pem")); err != nil {
+		t.Fatal(err)
+	}
+	runRefusesRoot(t, paths, "root.candidate.pem", "root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem, which makes it the root and costs every proxy and client a re-pin")
+}
+
+// runRefusesRoot runs over paths and requires the TLS certificates'
+// refusal: words in Run's error with no path, the same words and file in
+// its log line, and the store closed.
+func runRefusesRoot(t *testing.T, paths Paths, file, words string) {
+	t.Helper()
 	var logs syncBuffer
 	err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
-	if err == nil || !strings.Contains(err.Error(), "could not open the TLS certificates") || strings.Contains(err.Error(), root) {
-		t.Errorf("Run = %v, want the certificates' refusal with no path", err)
+	if want := "could not open the TLS certificates: " + words; err == nil || err.Error() != want {
+		t.Errorf("Run = %v, want %q", err, want)
 	}
-	var line struct{ Msg, File, Error string }
+	var line struct {
+		Msg, Error string
+		Refusal    adminsock.RootRefusal
+	}
 	for l := range strings.Lines(logs.String()) {
 		if json.Unmarshal([]byte(l), &line) == nil && line.Msg == "could not open the TLS certificates" {
 			break
 		}
 	}
-	if line.File != "root.pem" || line.Error == "" || line.Error == "an unexpected error" {
-		t.Errorf("the refusal line names file %q and error %q, want root.pem and the refusal's sentence:\n%s", line.File, line.Error, logs.String())
+	if line.Refusal.File != file || line.Error != words {
+		t.Errorf("the refusal line names file %q and error %q, want %s and %q:\n%s", line.Refusal.File, line.Error, file, words, logs.String())
 	}
 	storeReleased(t, paths)
 }

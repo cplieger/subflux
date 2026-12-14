@@ -27,7 +27,7 @@ import (
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store", "fingerprint"}
+	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store", "fingerprint", "stage-root", "activate-root"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -42,7 +42,7 @@ func TestCommandWords(t *testing.T) {
 			t.Errorf("%q marshals as %s, %v", w, b, err)
 		}
 	}
-	for _, c := range []Command{0, Fingerprint + 1} {
+	for _, c := range []Command{0, ActivateRoot + 1} {
 		if _, err := c.MarshalText(); !errors.Is(err, errUnknownCommand) {
 			t.Errorf("Command(%d).MarshalText: %v, want errUnknownCommand", c, err)
 		}
@@ -117,12 +117,18 @@ func (f *fakes) EnablePasswordLogin(context.Context) (PasswordLogin, error) {
 	return f.login, f.record("enable")
 }
 
-// The fake's root and serving fingerprints: 0x0a then zeros, 0x0b then
-// zeros.
-var fakeRoot, fakeServing = [32]byte{0x0a}, [32]byte{0x0b}
+// The fake's root, serving and candidate fingerprints: 0x0a, 0x0b and
+// 0x0c, each then zeros.
+var fakeRoot, fakeServing, fakeCandidate = [32]byte{0x0a}, [32]byte{0x0b}, [32]byte{0x0c}
 
 func (*fakes) RootFingerprint() [32]byte    { return fakeRoot }
 func (*fakes) ServingFingerprint() [32]byte { return fakeServing }
+
+func (f *fakes) StageRoot() ([32]byte, error) { return fakeCandidate, f.record("stage") }
+
+func (f *fakes) ActivateRoot(c [32]byte) error {
+	return f.record("activate %s", FingerprintText(c))
+}
 
 func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
 	f.mu.Lock()
@@ -211,12 +217,20 @@ func members(raw []byte) (map[string]string, error) {
 // log it writes.
 func served(t *testing.T, f *fakes) (string, *capture.Recorder) {
 	t.Helper()
-	logger, rec := capture.New()
+	return servedDeps(t, Deps{Accounts: f, Settings: f, Store: f, Certs: f})
+}
+
+// servedDeps serves a Server over d, its Logger a capture, on a socket,
+// answering its path and the log it writes.
+func servedDeps(t *testing.T, d Deps) (string, *capture.Recorder) {
+	t.Helper()
+	var rec *capture.Recorder
+	d.Logger, rec = capture.New()
 	_, path := sockPaths(t)
 	ln := listens(t, path)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- New(Deps{Accounts: f, Settings: f, Store: f, Certs: f, Logger: logger}).Serve(ctx, ln) }()
+	go func() { done <- New(d).Serve(ctx, ln) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -256,6 +270,8 @@ func TestServerRunsEachCommand(t *testing.T) {
 		{Request{Command: CreateKey, Username: "bob", Label: "ci", Scopes: []string{"read"}}, "key bob ci [read]", "sfx_key", false},
 		{Request{Command: SetupToken}, "setup", "setup", false},
 		{Request{Command: EnablePasswordLogin}, "enable", "", true},
+		{Request{Command: StageRoot}, "stage", "", false},
+		{Request{Command: ActivateRoot, Fingerprint: FingerprintText(fakeCandidate)}, "activate " + FingerprintText(fakeCandidate), "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.req.Command.String(), func(t *testing.T) {

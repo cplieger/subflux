@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"io"
@@ -461,8 +460,8 @@ func openTransport(ctx context.Context, paths *Paths, srv settings.Server, st *s
 }
 
 // openCerts opens the local root and the serving certificate under paths
-// for srv's authority list. A refusal is logged with the key file names and
-// the fingerprints the library's RootRefusalError holds, never in its text.
+// for srv's authority list. A root refusal is answered in subflux's words
+// and logged with the file names and fingerprints it names.
 func openCerts(ctx context.Context, paths *Paths, srv settings.Server) (*httpserver.Certs, error) {
 	a, _ := srv.Authorities()
 	certs, err := httpserver.OpenCerts(ctx, httpserver.CertConfig{
@@ -471,37 +470,13 @@ func openCerts(ctx context.Context, paths *Paths, srv settings.Server) (*httpser
 	if err == nil {
 		return certs, nil
 	}
-	if rr, ok := errors.AsType[*httpserver.RootRefusalError](err); ok {
-		// The refusal's text is the library's fixed sentence, with no path or
-		// fingerprint, which errtext.Line cannot read.
-		slog.Error("could not open the TLS certificates", "error", rr.Error(), "error_type", errtext.Type(err),
-			"file", rr.File(), "sibling", rr.Sibling(), "fingerprints", refusalFingerprints(rr))
-	} else {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(err), "error_type", errtext.Type(err))
+	err = adminsock.RootError(err)
+	attrs := []any{"error", errtext.Line(err), "error_type", errtext.Type(err)}
+	if r := adminsock.RootRefusalOf(err); r != nil {
+		attrs = append(attrs, "refusal", r)
 	}
+	slog.Error("could not open the TLS certificates", attrs...)
 	return nil, errtext.Errorf("could not open the TLS certificates: %w", err)
-}
-
-// refusalFingerprints is a group of rr's non-zero fingerprint fields, the
-// ones its refusal names.
-func refusalFingerprints(rr *httpserver.RootRefusalError) slog.Value {
-	var attrs []slog.Attr
-	for _, f := range []struct {
-		name string
-		fp   [sha256.Size]byte
-	}{
-		{"root_file", rr.RootFile},
-		{"live", rr.Live},
-		{"candidate", rr.Candidate},
-		{"given", rr.Given},
-		{"intended", rr.Intended},
-		{"found", rr.Found},
-	} {
-		if f.fp != ([sha256.Size]byte{}) {
-			attrs = append(attrs, slog.String(f.name, adminsock.FingerprintText(f.fp)))
-		}
-	}
-	return slog.GroupValue(attrs...)
 }
 
 // listenHTTPS is ln serving TLS from certs, or the HTTPS port bound when ln

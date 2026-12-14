@@ -19,20 +19,31 @@ const maxReply = 1 << 20
 // maxMessage bounds a refusal's Message, in bytes: errtext's Line bound.
 const maxMessage = 256
 
-// Error is the server's refusal of a command: Code is stable, and Message
-// is the server's text for the refusal, cleaned to one line. It is no
-// errtext.Sentence: the client reads it off a socket.
+// Error is the server's refusal of a command: Code is stable, Message is
+// the server's text for the refusal, cleaned to one line, and Root is what
+// a TLS root refusal names. It is no errtext.Sentence: the client reads it
+// off a socket.
 type Error struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Root    *RootRefusal `json:"root,omitempty"`
+	Code    string       `json:"code"`
+	Message string       `json:"message"`
 }
 
 func (e *Error) Error() string { return e.Message }
 
+// texts is every text field of e, Root's included.
+func (e *Error) texts() []*string {
+	t := []*string{&e.Message}
+	if r := e.Root; r != nil {
+		t = append(t, &r.File, &r.Sibling, &r.RootFile, &r.Live, &r.Candidate, &r.Given, &r.Intended, &r.Found)
+	}
+	return t
+}
+
 // Call sends r over the socket at path and answers the server's Reply, or
 // its refusal as an *Error whose Code is a wire code word and whose Message
-// is cleaned to one line of at most 256 bytes; a refusal with another Code
-// answers the HTTP status alone.
+// is cleaned to one line of at most 256 bytes, as is each of Root's
+// fields; a refusal with another Code answers the HTTP status alone.
 func Call(ctx context.Context, path string, r *Request) (Reply, error) {
 	body, err := json.Marshal(r)
 	if err != nil {
@@ -54,7 +65,9 @@ func Call(ctx context.Context, path string, r *Request) (Reply, error) {
 		if err := dec.Decode(e); err != nil || errtext.Code(e.Code).String() == "" {
 			return Reply{}, errtext.Errorf("the admin socket answered HTTP %d", resp.StatusCode)
 		}
-		e.Message, _ = textsafe.SanitizeSingleLineCapped(e.Message, maxMessage, "…")
+		for _, f := range e.texts() {
+			*f, _ = textsafe.SanitizeSingleLineCapped(*f, maxMessage, "…")
+		}
 		return Reply{}, e
 	}
 	var reply Reply

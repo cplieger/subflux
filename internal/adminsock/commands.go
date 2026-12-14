@@ -27,6 +27,8 @@ const (
 	EnablePasswordLogin
 	Store
 	Fingerprint
+	StageRoot
+	ActivateRoot
 )
 
 var words = [...]string{
@@ -39,6 +41,8 @@ var words = [...]string{
 	EnablePasswordLogin: "enable-password-login",
 	Store:               "store",
 	Fingerprint:         "fingerprint",
+	StageRoot:           "stage-root",
+	ActivateRoot:        "activate-root",
 }
 
 // errUnknownCommand is a Command or a word outside Words.
@@ -75,20 +79,22 @@ func Words() []string { return slices.Clone(words[1:]) }
 
 // Request is one command and its arguments.
 type Request struct {
-	Username string   `json:"username,omitempty"`
-	Role     string   `json:"role,omitempty"`   // CreateUser: admin or user
-	Label    string   `json:"label,omitempty"`  // CreateKey
-	Scopes   []string `json:"scopes,omitempty"` // CreateKey; none is full access
-	Command  Command  `json:"command"`
-	Verify   bool     `json:"verify,omitempty"` // Store
-	Repair   bool     `json:"repair,omitempty"` // Store, with Verify
+	Username    string   `json:"username,omitempty"`
+	Role        string   `json:"role,omitempty"`        // CreateUser: admin or user
+	Label       string   `json:"label,omitempty"`       // CreateKey
+	Fingerprint string   `json:"fingerprint,omitempty"` // ActivateRoot, in FingerprintText's form
+	Scopes      []string `json:"scopes,omitempty"`      // CreateKey; none is full access
+	Command     Command  `json:"command"`
+	Verify      bool     `json:"verify,omitempty"` // Store
+	Repair      bool     `json:"repair,omitempty"` // Store, with Verify
 }
 
 // Reply is a command's answer.
 type Reply struct {
 	// Inspection is Store's answer.
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
-	// Fingerprints is Fingerprint's answer.
+	// Fingerprints is the answer of Fingerprint, StageRoot and
+	// ActivateRoot.
 	Fingerprints *Fingerprints `json:"fingerprints,omitempty"`
 	// Secret is the key, temporary password or token, shown once.
 	Secret string `json:"secret,omitempty"`
@@ -103,12 +109,13 @@ type Reply struct {
 	AlreadyOn bool `json:"already_on,omitempty"`
 }
 
-// Fingerprints are the SHA-256 fingerprints of the local TLS root and of
-// the certificate the HTTPS port serves a new connection now, each in
-// FingerprintText's form.
+// Fingerprints are the SHA-256 fingerprints of the local TLS root, of the
+// certificate the HTTPS port serves a new connection now and, in StageRoot's
+// answer, of the staged candidate root, each in FingerprintText's form.
 type Fingerprints struct {
-	Root    string `json:"root"`
-	Serving string `json:"serving"`
+	Root      string `json:"root"`
+	Serving   string `json:"serving"`
+	Candidate string `json:"candidate,omitempty"`
 }
 
 // Issued is how a temporary password is used, as its issue decided.

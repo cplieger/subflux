@@ -67,20 +67,21 @@ Use the address and not a host name. subflux sends `Strict-Transport-Security` o
 
 ### Keeping the root safe
 
-`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux creates a new root at its next start, and every proxy and client must trust the new bundle. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link, has another owner or a wider mode.
+`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux creates a new root at its next start, and every proxy and client must trust the new bundle; while a candidate root is staged it refuses to start instead, as [Rotating the root](#rotating-the-root) explains. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link, has another owner or a wider mode.
 
 A file in `/config/tls` whose name holds `.refused-` is one subflux refused and moved aside after a failed write. It never reads that file again. Inspect it and remove it.
 
 ### Rotating the root
 
-In the root's last 90 days subflux logs a warning and raises the `tls_root_expiring` condition, which the `SubfluxTLSRootExpiring` alert pages for. `subflux_tls_root_expiry_seconds` gives the time left at every scrape. To replace the root:
+In the root's last 90 days subflux logs a warning and raises the `tls_root_expiring` condition, which the `SubfluxTLSRootExpiring` alert pages for. `subflux_tls_root_expiry_seconds` gives the time left at every scrape. Rotate the root in two phases, so every proxy and client trusts the new root before it signs anything:
 
-1. Stop subflux.
-2. Move `/config/tls/root.pem` out of `/config/tls`, to a private place.
-3. Start subflux. It creates a new root, writes its certificate to `/config/tls-public/bundle.pem` and issues a new serving certificate.
-4. Point every proxy and local client at the new bundle. Until one does, it refuses to connect.
-5. On the host, compare `openssl x509 -in bundle.pem -noout -fingerprint -sha256` for the bundle each proxy trusts with the `root:` line of `docker exec subflux /subflux fingerprint`.
-6. Back up the new `root.pem`, and delete the old one.
+1. **Stage.** Run `docker exec subflux /subflux stage-root`. subflux creates a new root, writes it as `/config/tls/root.candidate.pem` and adds its certificate to `/config/tls-public/bundle.pem` beside the live root's. The live root keeps signing. The command prints the `root:` and `serving:` lines and a `candidate:` line with the new root's fingerprint. Run it again and it prints the same candidate.
+2. **Distribute.** Give every proxy and local client the bundle as it is now, holding both roots. Each still connects, since the live root is in it.
+3. **Compare.** For the copy of the bundle each proxy and client trusts, compare the SHA-256 fingerprints of the two certificates it holds with the `root:` and `candidate:` lines, read on the host and carried to that machine by another channel than the one the bundle travelled. `openssl storeutl -noout -certs bundle.pem` lists them, and `openssl x509 -noout -fingerprint -sha256` prints one.
+4. **Activate.** Run `docker exec subflux /subflux activate-root <candidate>`, with the fingerprint from the `candidate:` line. subflux makes the candidate the root, serves a certificate it signed from the next connection, removes `root.candidate.pem` and leaves only the new root in the bundle. It prints the new `root:` and `serving:` lines. Back up the new `/config/tls/root.pem` at once. If the command fails partway, run it again with the same fingerprint and it finishes.
+5. **Drop the old root.** Once every proxy and client has reconnected under a certificate the new root signed, give each the bundle as it is now, which holds the new root alone, and delete the copy of the old `root.pem`.
+
+`activate-root` refuses with `root_refused` a fingerprint other than the staged candidate's, and, when no candidate is staged, any fingerprint but the live root's. If `root.pem` is gone while a candidate is staged, subflux refuses to start: restore your copy of `root.pem`, or rename `root.candidate.pem` to `root.pem`, which makes the candidate the root and costs every proxy and client a re-pin. A `root_refused` answer and that start refusal name the key files and fingerprints the state holds.
 
 ## Running behind a reverse proxy
 
