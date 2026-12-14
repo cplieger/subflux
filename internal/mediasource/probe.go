@@ -450,7 +450,7 @@ type subscriber struct {
 // first Snapshot, so no change between the two is missed, and reads the
 // state with Snapshot, never from the channel.
 func (s *Set) Subscribe() (changed <-chan media.SourceID, cancel func()) {
-	sub := &subscriber{out: make(chan media.SourceID, 1), wake: make(chan struct{}, 1), done: make(chan struct{})}
+	sub := &subscriber{out: make(chan media.SourceID), wake: make(chan struct{}, 1), done: make(chan struct{})}
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
 	if s.closed {
@@ -478,6 +478,8 @@ func (sub *subscriber) mark(id media.SourceID) {
 
 // pump pops a dirty source before sending it, so a change marked during
 // the send is delivered again rather than folded into one already read.
+// out is unbuffered, so a send is a read and an unread source holds at
+// most two wakes: the one being sent and one marked after it was popped.
 func (sub *subscriber) pump() {
 	defer close(sub.out)
 	for {
