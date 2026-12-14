@@ -27,6 +27,7 @@ const (
 	apiHost     = "api.tsukihime.org"
 	storageHost = "storage.tsukihime.org"
 	ghHost      = "github.com"
+	ghAPIHost   = "api.github.com"
 	assetHost   = "release-assets.githubusercontent.com"
 
 	// The recorded animes: AniDB id and its TVDB series as a test maps it.
@@ -39,7 +40,7 @@ const (
 	filmTMDB    = 1300100
 )
 
-var hosts = []string{apiHost, storageHost, ghHost, "objects.githubusercontent.com", assetHost}
+var hosts = []string{apiHost, storageHost, ghHost, ghAPIHost, "objects.githubusercontent.com", assetHost}
 
 func tag(t testing.TB, s string) language.Tag {
 	t.Helper()
@@ -83,8 +84,9 @@ func recordedDoc() *mapread.Document {
 	return doc(tv(frieren, series, 1, 1, 28), tv(sasaki2, sasakiTVDB, 2, 1, 12), tv(frierenS2, series, 2, 1, 10), film(dangersFilm, filmTMDB))
 }
 
-// github serves animap's release d on github.com, the asset redirecting to
-// the asset host, and counts releases/latest requests.
+// github serves animap's release d on github.com, its record on the API host
+// and the asset redirecting to the asset host, and counts releases/latest
+// requests.
 type github struct {
 	fail   atomic.Bool
 	body   []byte
@@ -115,6 +117,12 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Host == ghHost && strings.HasPrefix(p, "download/"):
 		w.Header().Set("Location", "https://"+assetHost+"/"+strings.TrimPrefix(p, "download/"))
 		w.WriteHeader(http.StatusFound)
+	case r.Host == ghAPIHost && r.URL.Path == "/repos"+repo+"tags/v2026.11.01":
+		const bot = "github-actions[bot]"
+		sum := sha256.Sum256(g.body)
+		_, _ = fmt.Fprintf(w, `{"tag_name":"v2026.11.01","author":{"login":%q},"assets":[`+
+			`{"name":"animap.json","digest":"sha256:%x","uploader":{"login":%q}},`+
+			`{"name":"animap.json.sha256","uploader":{"login":%q}}]}`, bot, sum, bot, bot)
 	case r.Host == assetHost && strings.HasSuffix(r.URL.Path, "/animap.json.sha256"):
 		sum := sha256.Sum256(g.body)
 		_, _ = fmt.Fprintf(w, "%s  animap.json\n", hex.EncodeToString(sum[:]))

@@ -252,7 +252,7 @@ func TestAnimapRefreshClassifies(t *testing.T) {
 	tests := map[string]failure{
 		"503":              {answer: onAsset(func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }), status: 503},
 		"429":              {answer: onAsset(func(w http.ResponseWriter) { w.WriteHeader(http.StatusTooManyRequests) }), status: 429},
-		"404 on the asset": {answer: onAsset(func(w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) }), permanent: true, status: 404},
+		"404 on the asset": {answer: onAsset(func(w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) }), status: 404},
 		"redirect to elsewhere": {answer: func(w http.ResponseWriter, r *http.Request) bool {
 			if r.Host == ghHost && strings.Contains(r.URL.Path, "/download/") {
 				w.Header().Set("Location", "https://evil.example/animap.json")
@@ -294,8 +294,14 @@ func TestAnimapRefreshClassifies(t *testing.T) {
 				}
 				const msg = "anime map refresh failed"
 				class := map[bool]string{true: "permanent", false: "transient"}[tt.permanent]
-				if !rec.HasAttr(msg, "class", class) || !rec.HasAttr(msg, "tag", "v2026.11.02") || rec.CountLevel(slog.LevelWarn, msg) != 1 {
-					t.Errorf("log %q; want one WARN of class %s naming the tag", rec.Messages(), class)
+				if !rec.HasAttr(msg, "class", class) || !rec.HasAttr(msg, "held", "v2026.11.01") || rec.CountLevel(slog.LevelWarn, msg) != 1 {
+					t.Errorf("log %q; want one WARN of class %s naming the held tag", rec.Messages(), class)
+				}
+				if _, named := rec.AttrValue(msg, "tag"); named != tt.permanent {
+					t.Errorf("log names a refused tag %v; want %v", named, tt.permanent)
+				}
+				if tt.permanent && !rec.HasAttr(msg, "tag", "v2026.11.02") {
+					t.Error("log does not name the refused tag")
 				}
 				if tt.status != 0 && !rec.HasAttr(msg, "status", strconv.Itoa(tt.status)) {
 					t.Errorf("log names no status %d", tt.status)
@@ -353,8 +359,8 @@ func TestAnimapRefreshOnDemand(t *testing.T) {
 				}
 				time.Sleep(100 * time.Second)
 			}
-			if n := g.count("/latest"); n != 1 {
-				t.Errorf("%d attempts in 10 minutes; want one", n)
+			if n := g.count("/latest"); n != 3 {
+				t.Errorf("%d latest requests in 10 minutes; want one refresh's 3 tries", n)
 			}
 		})
 	})
