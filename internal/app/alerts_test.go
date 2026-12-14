@@ -59,7 +59,7 @@ func TestAlertRules(t *testing.T) {
 			string(status.CodeAuthDisabled):            "a chosen setting, shown in the status header",
 			string(status.CodeBackup):                  "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
-			string(status.CodeTLSCandidateRootInvalid): "subflux stages no candidate root, so only a file placed by hand raises it, and the status header shows it",
+			string(status.CodeTLSCandidateRootInvalid): "the live root keeps signing, stage-root and activate-root refuse the candidate in words, and the status header shows it",
 			string(status.CodeHostListRefused):         "an allowed_hosts entry the owner wrote into config.yaml, which a Save refuses, shown in the status header",
 			"host_list_empty":                          "never raised: an empty host list is the supported first-run setup, reached by the IP address",
 			"host_setting_refused":                     "never raised: each allowed_hosts entry is checked before the ops host check is built",
