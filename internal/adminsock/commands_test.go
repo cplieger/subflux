@@ -27,7 +27,7 @@ import (
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store"}
+	want := []string{"temporary-password", "reset-second-factor", "relink-oidc", "create-user", "create-key", "setup-token", "enable-password-login", "store", "fingerprint"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -42,7 +42,7 @@ func TestCommandWords(t *testing.T) {
 			t.Errorf("%q marshals as %s, %v", w, b, err)
 		}
 	}
-	for _, c := range []Command{0, Store + 1} {
+	for _, c := range []Command{0, Fingerprint + 1} {
 		if _, err := c.MarshalText(); !errors.Is(err, errUnknownCommand) {
 			t.Errorf("Command(%d).MarshalText: %v, want errUnknownCommand", c, err)
 		}
@@ -116,6 +116,13 @@ func (f *fakes) SetupToken(context.Context) (string, error) { return "setup", f.
 func (f *fakes) EnablePasswordLogin(context.Context) (PasswordLogin, error) {
 	return f.login, f.record("enable")
 }
+
+// The fake's root and serving fingerprints: 0x0a then zeros, 0x0b then
+// zeros.
+var fakeRoot, fakeServing = [32]byte{0x0a}, [32]byte{0x0b}
+
+func (f *fakes) RootFingerprint() [32]byte    { return fakeRoot }
+func (f *fakes) ServingFingerprint() [32]byte { return fakeServing }
 
 func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
 	f.mu.Lock()
@@ -209,7 +216,7 @@ func served(t *testing.T, f *fakes) (string, *capture.Recorder) {
 	ln := listens(t, path)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- New(Deps{Accounts: f, Settings: f, Store: f, Logger: logger}).Serve(ctx, ln) }()
+	go func() { done <- New(Deps{Accounts: f, Settings: f, Store: f, Certs: f, Logger: logger}).Serve(ctx, ln) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -431,6 +438,36 @@ func TestServerRefusals(t *testing.T) {
 // refusal's carries the username the request named, since an owner can
 // paste a secret into it: the line names the peer and the IDs the store
 // resolved.
+// TestFingerprintVerb pins the fingerprint command: both fingerprints in
+// FingerprintText's form, and a log line naming only the command and the
+// peer.
+func TestFingerprintVerb(t *testing.T) {
+	path, rec := served(t, &fakes{})
+	reply, err := Call(t.Context(), path, &Request{Command: Fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Fingerprints{Root: FingerprintText(fakeRoot), Serving: FingerprintText(fakeServing)}
+	if reply.Fingerprints == nil || *reply.Fingerprints != want || reply.Secret != "" {
+		t.Errorf("reply = %+v with fingerprints %+v, want %+v alone", reply, reply.Fingerprints, want)
+	}
+	records := rec.Records()
+	if len(records) != 1 || records[0].Message != "admin socket command" {
+		t.Fatalf("log:\n%s", logged(rec))
+	}
+	var keys []string
+	records[0].Attrs(func(a slog.Attr) bool {
+		keys = append(keys, a.Key)
+		if a.Key == "command" && a.Value.String() != "fingerprint" {
+			t.Errorf("command = %s, want fingerprint", a.Value)
+		}
+		return true
+	})
+	if !slices.Equal(keys, []string{"command", "peer_uid"}) {
+		t.Errorf("log attributes %v, want command and peer_uid alone", keys)
+	}
+}
+
 func TestServerLogsNoUsername(t *testing.T) {
 	const pasted = "SECRET-MARKER-0123-4567"
 	t.Run("a command", func(t *testing.T) {

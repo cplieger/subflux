@@ -27,6 +27,7 @@ var commandUsage = map[adminsock.Command]string{
 	adminsock.SetupToken:          "",
 	adminsock.EnablePasswordLogin: "",
 	adminsock.Store:               "[--verify [--repair]]",
+	adminsock.Fingerprint:         "",
 }
 
 // errUsage is a command line its parser refused; the parser printed why.
@@ -88,7 +89,7 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 		fs.BoolVar(&req.Verify, "verify", false, "rescan every index, counter and derived row")
 		fs.BoolVar(&req.Repair, "repair", false, "with --verify, rewrite what differs")
 	case adminsock.TemporaryPassword, adminsock.ResetSecondFactor, adminsock.RelinkOIDC,
-		adminsock.SetupToken, adminsock.EnablePasswordLogin:
+		adminsock.SetupToken, adminsock.EnablePasswordLogin, adminsock.Fingerprint:
 		// these commands take no flags
 	}
 	return fs
@@ -120,6 +121,9 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r.Inspection)
+	case adminsock.Fingerprint:
+		_, _ = fmt.Fprintln(stdout, "root: "+r.Fingerprints.Root)
+		_, _ = fmt.Fprintln(stdout, "serving: "+r.Fingerprints.Serving)
 	default:
 		_, _ = fmt.Fprintln(stdout, r.Secret)
 	}

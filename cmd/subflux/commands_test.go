@@ -101,6 +101,10 @@ func (f *socketFake) Inspect(_ context.Context, o statedb.InspectOptions) (state
 	return statedb.Inspection{Rev: 9, Commits: 3, FileBytes: 8192, Mismatches: []statedb.Mismatch{{Name: "media.items", Missing: 1}}}, f.err
 }
 
+// The fake's fingerprints: 0x0a then zeros, 0x0b then zeros.
+func (f *socketFake) RootFingerprint() [32]byte    { return [32]byte{0x0a} }
+func (f *socketFake) ServingFingerprint() [32]byte { return [32]byte{0x0b} }
+
 // serveSocket serves d on a socket the CLI's paths point at.
 func serveSocket(t *testing.T, d adminsock.Deps) {
 	t.Helper()
@@ -130,7 +134,7 @@ func serveSocket(t *testing.T, d adminsock.Deps) {
 
 func fakeSocket(t *testing.T, f *socketFake) {
 	t.Helper()
-	serveSocket(t, adminsock.Deps{Accounts: f, Settings: f, Store: f})
+	serveSocket(t, adminsock.Deps{Accounts: f, Settings: f, Store: f, Certs: f})
 }
 
 // cli runs args and answers the exit code, stdout and stderr.
@@ -256,6 +260,15 @@ func TestCommandsReachTheSocket(t *testing.T) {
 	})
 }
 
+func TestFingerprintCommandPrintsBothLines(t *testing.T) {
+	fakeSocket(t, &socketFake{})
+	zeros := strings.Repeat(":00", 31)
+	code, out, errOut := cli(t, "fingerprint")
+	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\n"; code != 0 || out != want || errOut != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
+	}
+}
+
 func TestCommandsWithoutSocketFail(t *testing.T) {
 	prev := paths
 	paths.Socket = filepath.Join(t.TempDir(), "absent.sock")
@@ -273,7 +286,7 @@ func TestEachWordDispatches(t *testing.T) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}} {
+	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}, {"fingerprint", "x"}} {
 		if code, _, _ := cli(t, args...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}

@@ -86,7 +86,8 @@ type booted struct {
 }
 
 // boot runs Run on a temp directory with config text (absent when empty)
-// and waits for a healthy verdict; mutate edits the Config first.
+// and waits for a healthy verdict; mutate edits the Config first, and the
+// text is written before it, at the temp directory's paths.
 func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 	t.Helper()
 	prev := slog.Default()
@@ -107,6 +108,7 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 	if mutate != nil {
 		mutate(&cfg)
 	}
+	b.paths = cfg.Paths
 	b.addr, b.plainAddr = cfg.HTTPS.Addr().String(), cfg.Plain.Addr().String()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	b.cancel = cancel

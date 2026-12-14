@@ -2,6 +2,7 @@ package adminsock
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -54,9 +55,15 @@ type inspector interface {
 	Inspect(ctx context.Context, o statedb.InspectOptions) (statedb.Inspection, error)
 }
 
+type fingerprinter interface {
+	RootFingerprint() [sha256.Size]byte
+	ServingFingerprint() [sha256.Size]byte
+}
+
 var (
 	_ accountActions = (*accounts.Service)(nil)
 	_ inspector      = (*statedb.Store)(nil)
+	_ fingerprinter  = (*httpserver.Certs)(nil)
 )
 
 // Deps is what the socket's commands run through. Every field but Logger
@@ -65,6 +72,7 @@ type Deps struct {
 	Accounts accountActions
 	Settings passwordLogin
 	Store    inspector
+	Certs    fingerprinter
 	Logger   *slog.Logger
 }
 
@@ -183,6 +191,11 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, target, error) {
 			return Reply{}, target{}, &inspectError{err}
 		}
 		return Reply{Inspection: &in}, target{}, nil
+	case Fingerprint:
+		c := s.deps.Certs
+		return Reply{Fingerprints: &Fingerprints{
+			Root: FingerprintText(c.RootFingerprint()), Serving: FingerprintText(c.ServingFingerprint()),
+		}}, target{}, nil
 	}
 	return Reply{}, target{}, errUnknownCommand
 }

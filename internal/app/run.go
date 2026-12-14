@@ -263,7 +263,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		a, _ := svc.Snapshot().Active()
 		return a.Backup
 	}})
-	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store, Logger: slog.Default()})
+	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store, Certs: certs, Logger: slog.Default()})
 	orders := orderCatalogues(cfg.Orders)
 	if orders == nil {
 		orders = catalogues(deps, store)

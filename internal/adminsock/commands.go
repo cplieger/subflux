@@ -26,6 +26,7 @@ const (
 	SetupToken
 	EnablePasswordLogin
 	Store
+	Fingerprint
 )
 
 var words = [...]string{
@@ -37,6 +38,7 @@ var words = [...]string{
 	SetupToken:          "setup-token",
 	EnablePasswordLogin: "enable-password-login",
 	Store:               "store",
+	Fingerprint:         "fingerprint",
 }
 
 // errUnknownCommand is a Command or a word outside Words.
@@ -86,6 +88,8 @@ type Request struct {
 type Reply struct {
 	// Inspection is Store's answer.
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
+	// Fingerprints is Fingerprint's answer.
+	Fingerprints *Fingerprints `json:"fingerprints,omitempty"`
 	// Secret is the key, temporary password or token, shown once.
 	Secret string `json:"secret,omitempty"`
 	// Issued is what the issue of TemporaryPassword, RelinkOIDC or
@@ -97,6 +101,14 @@ type Reply struct {
 	// AlreadyOn is EnablePasswordLogin with no file: password sign-in is on
 	// and nothing was written.
 	AlreadyOn bool `json:"already_on,omitempty"`
+}
+
+// Fingerprints are the SHA-256 fingerprints of the local TLS root and of
+// the certificate the HTTPS port serves a new connection now, each in
+// FingerprintText's form.
+type Fingerprints struct {
+	Root    string `json:"root"`
+	Serving string `json:"serving"`
 }
 
 // Issued is how a temporary password is used, as its issue decided.
