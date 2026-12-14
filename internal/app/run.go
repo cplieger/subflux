@@ -470,13 +470,13 @@ func openCerts(ctx context.Context, paths *Paths, srv settings.Server) (*httpser
 	if err == nil {
 		return certs, nil
 	}
-	err = adminsock.RootError(err)
-	attrs := []any{"error", errtext.Line(err), "error_type", errtext.Type(err)}
+	said := adminsock.RootError(err)
 	if r := adminsock.RootRefusalOf(err); r != nil {
-		attrs = append(attrs, "refusal", r)
+		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "error_type", errtext.Type(err), "refusal", r)
+	} else {
+		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "error_type", errtext.Type(err))
 	}
-	slog.Error("could not open the TLS certificates", attrs...)
-	return nil, errtext.Errorf("could not open the TLS certificates: %w", err)
+	return nil, errtext.Errorf("could not open the TLS certificates: %w", said)
 }
 
 // listenHTTPS is ln serving TLS from certs, or the HTTPS port bound when ln

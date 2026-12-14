@@ -135,9 +135,7 @@ tests:
               description: >
                 The local root that signs subflux's HTTPS certificate expires within
                 90 days, and subflux does not replace it by itself. Rotate it in the
-                five steps of "Rotating the root" in docs/hardening.md: stage-root,
-                give every proxy and client the two-root bundle, compare the
-                candidate fingerprint, activate-root, then drop the old root.
+                five steps of "Rotating the root" in docs/hardening.md.
       - eval_time: 14m
         alertname: SubfluxTLSReissueFailing
         exp_alerts: []

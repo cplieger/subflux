@@ -202,13 +202,13 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, target, error) {
 	return Reply{}, target{}, errUnknownCommand
 }
 
-// rotate runs StageRoot or ActivateRoot, answering a root refusal in
+// rotate runs StageRoot or ActivateRoot; fail answers a root refusal in
 // subflux's words.
 func (s *Server) rotate(req *Request) (Reply, error) {
 	if req.Command == StageRoot {
 		candidate, err := s.deps.Certs.StageRoot()
 		if err != nil {
-			return Reply{}, RootError(err)
+			return Reply{}, err
 		}
 		return s.fingerprints(FingerprintText(candidate)), nil
 	}
@@ -217,7 +217,7 @@ func (s *Server) rotate(req *Request) (Reply, error) {
 		return Reply{}, err
 	}
 	if err := s.deps.Certs.ActivateRoot(fp); err != nil {
-		return Reply{}, RootError(err)
+		return Reply{}, err
 	}
 	return s.fingerprints(""), nil
 }

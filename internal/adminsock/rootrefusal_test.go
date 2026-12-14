@@ -134,7 +134,7 @@ func TestRootVerbRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		e := rootRefusal(t, serveRoot(t, s), &Request{Command: StageRoot})
-		if e.Message != "the staged candidate root, root.candidate.pem, does not load; remove it and run stage-root again" || e.Root.File != "root.candidate.pem" {
+		if e.Message != "the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again" || e.Root.File != "root.candidate.pem" {
 			t.Errorf("refusal = %q %+v", e.Message, e.Root)
 		}
 	})
