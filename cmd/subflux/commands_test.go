@@ -102,8 +102,8 @@ func (f *socketFake) Inspect(_ context.Context, o statedb.InspectOptions) (state
 }
 
 // The fake's fingerprints: 0x0a then zeros, 0x0b then zeros.
-func (f *socketFake) RootFingerprint() [32]byte    { return [32]byte{0x0a} }
-func (f *socketFake) ServingFingerprint() [32]byte { return [32]byte{0x0b} }
+func (*socketFake) RootFingerprint() [32]byte    { return [32]byte{0x0a} }
+func (*socketFake) ServingFingerprint() [32]byte { return [32]byte{0x0b} }
 
 // serveSocket serves d on a socket the CLI's paths point at.
 func serveSocket(t *testing.T, d adminsock.Deps) {

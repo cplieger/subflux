@@ -121,8 +121,8 @@ func (f *fakes) EnablePasswordLogin(context.Context) (PasswordLogin, error) {
 // zeros.
 var fakeRoot, fakeServing = [32]byte{0x0a}, [32]byte{0x0b}
 
-func (f *fakes) RootFingerprint() [32]byte    { return fakeRoot }
-func (f *fakes) ServingFingerprint() [32]byte { return fakeServing }
+func (*fakes) RootFingerprint() [32]byte    { return fakeRoot }
+func (*fakes) ServingFingerprint() [32]byte { return fakeServing }
 
 func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
 	f.mu.Lock()
