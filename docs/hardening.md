@@ -49,7 +49,7 @@ List the proxy before you expose subflux. Through a proxy that is not listed, ev
 
 ## Blocking DNS rebinding
 
-Port 8374 answers an IP address, `localhost`, the hosts of `auth.passkey_origins` and, while OIDC is on, the host of `auth.oidc_redirect_url`, and the exact host names `server.allowed_hosts` lists, each with an optional port. A request whose `Host` header is none of these is refused with 403 `host_not_allowed` before it reaches any page or API route. Port 8375, which serves only `/healthz`, `/readyz` and `/metrics`, answers only the listed names and a request from inside the container to `localhost` or a loopback address, as the image's healthcheck sends, but no other name and no IP address or `localhost` from outside it; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
+Port 8374 answers an IP address, `localhost`, the hosts of `auth.passkey_origins` and, while OIDC is on, the host of `auth.oidc_redirect_url`, and the exact host names `server.allowed_hosts` lists, each with an optional port. A request whose `Host` header is none of these is refused with 403 `host_not_allowed` before it reaches any page or API route. A request on an allowed host whose path is not in its canonical spelling, such as `//settings`, `/api/./jobs` or a segment that decodes to `..`, is refused with 400 `non_canonical_path`. Port 8375, which serves only `/healthz`, `/readyz` and `/metrics`, answers only the listed names and a request from inside the container to `localhost` or a loopback address, as the image's healthcheck sends, but no other name and no IP address or `localhost` from outside it; to keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port:
 
 ```yaml
 server:

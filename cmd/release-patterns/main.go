@@ -25,9 +25,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/filesafe"
 )
 
@@ -216,11 +216,6 @@ func loadManifest(name string) (*manifest, error) {
 	return &m, nil
 }
 
-var (
-	repoRE   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	branchRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$`)
-)
-
 func (m *manifest) validate() error {
 	if err := m.validateUpstreams(); err != nil {
 		return err
@@ -260,8 +255,11 @@ func (m *manifest) validateUpstreams() error {
 		if !watchKeyRE.MatchString(name) {
 			return fmt.Errorf("upstream %q: a name is of [a-z0-9-]", name)
 		}
-		if !repoRE.MatchString(u.Repo) || !branchRE.MatchString(u.Branch) {
-			return fmt.Errorf("upstream %s: repo %q or branch %q is not one GitHub accepts", name, u.Repo, u.Branch)
+		if err := forgeapi.ValidateSelector(forgeapi.FamilyGitHub, u.Repo); err != nil {
+			return fmt.Errorf("upstream %s: repo %q: %w", name, u.Repo, err)
+		}
+		if err := forgeapi.ValidateRef(u.Branch); err != nil {
+			return fmt.Errorf("upstream %s: branch %q: %w", name, u.Branch, err)
 		}
 		if prev, ok := repos[u.Repo]; ok {
 			return fmt.Errorf("upstreams %s and %s both name %s", prev, name, u.Repo)

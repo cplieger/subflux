@@ -161,18 +161,14 @@ func (*Adapter) Watch(context.Context, func(), func(mediasource.Hint)) error {
 	return &mediasource.SourceError{Cause: mediasource.Unsupported}
 }
 
-// Poster fetches the URL MediaCoverURL builds for poster.jpg through
-// arr.Poster.
+// Poster reads poster.jpg through arrapi's MediaCover, up to
+// arr.MaxPosterBytes.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
 	id, err := arr.ID(ref, media.Episode)
 	if err != nil {
 		return nil, "", false, err
 	}
-	u, err := a.c.MediaCoverURL(ctx, id, "poster.jpg")
-	if err != nil {
-		return nil, "", false, arr.Classify(err)
-	}
-	return a.poster.Fetch(ctx, u, a.v.APIKey)
+	return arr.Poster(a.c.MediaCover(ctx, id, "poster.jpg", arr.MaxPosterBytes))
 }
 
 // root maps a series: TVDB for a series with a TVDB id. One with a TMDB id

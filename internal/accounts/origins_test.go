@@ -73,6 +73,13 @@ func TestCheckOrigins(t *testing.T) {
 		if got := ConfiguredHosts(on); !slices.Equal(got, []string{"login.example"}) {
 			t.Errorf("ConfiguredHosts with OIDC on = %v, want [login.example]", got)
 		}
+		ported := parsed(t, map[string]any{
+			keyOIDCEnabled: yes, keyOIDCIssuer: "https://idp.example", keyOIDCClientID: "subflux", keyOIDCSecret: "s3cret",
+			keyOIDCRedirect: "https://Login.Example:8443" + callbackPath, keyOIDCName: testProviderName,
+		})
+		if got := ConfiguredHosts(ported); !slices.Equal(got, []string{"login.example"}) {
+			t.Errorf("ConfiguredHosts with a port on the callback = %v, want [login.example]", got)
+		}
 		off := parsed(t, map[string]any{keyOIDCRedirect: "https://login.example" + callbackPath})
 		if got := ConfiguredHosts(off); len(got) != 0 {
 			t.Errorf("ConfiguredHosts with OIDC off = %v, want none", got)

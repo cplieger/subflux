@@ -74,7 +74,7 @@ func (s Server) TrustedProxies() []string {
 	return slices.Clone(s.p.proxies)
 }
 
-// Hosts is the product listener's httpserver.ParseHostList policy, always
+// Hosts is the product listener's httpserver.ParseHostSetting policy, always
 // active: IP literals, localhost, the passkey and OIDC callback hosts of the
 // auth section in force, and AllowedHosts. The zero Server's is nil, which
 // admits every Host.
@@ -98,7 +98,7 @@ func (s Server) OpsHosts() *httpserver.HostPolicy {
 }
 
 // AllowedHosts is the canonical hosts of the allowed_hosts entries
-// ParseHostList accepted, once each in file order, nil for none.
+// CanonicalHost accepted, once each in file order, nil for none.
 func (s Server) AllowedHosts() []string {
 	if s.p == nil {
 		return nil
@@ -191,7 +191,7 @@ func (s *server) setHosts(entries []string) {
 			s.allowed = append(s.allowed, h)
 		}
 	}
-	s.ops, _ = httpserver.ParseHostList(s.allowed, hostResponder())
+	s.ops, _ = httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, s.allowed, hostResponder())
 	s.hosts = productPolicy(s.allowed)
 }
 
@@ -199,7 +199,7 @@ func (s *server) setHosts(entries []string) {
 // IP literal (access rule 5.4), each refused Host answered through the
 // catalog.
 func productPolicy(hosts []string) *httpserver.HostPolicy {
-	p, _ := httpserver.ParseHostList(append([]string{"localhost"}, hosts...), hostResponder(), httpserver.WithIPLiteralHosts(true))
+	p, _ := httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, append([]string{"localhost"}, hosts...), hostResponder(), httpserver.WithIPLiteralHosts(true))
 	return p
 }
 

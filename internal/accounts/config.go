@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/formschema"
 	"go.yaml.in/yaml/v4"
@@ -246,7 +247,8 @@ func providerName(raw string) (name string, code errcode.Code, msg string) {
 
 // redirectURL is the redirect's rule: settingURL's, then https, since a
 // single sign-on callback never completes over plain http, loopback
-// included, and the callback path.
+// included, a host httpserver.CanonicalHost accepts, since it joins the
+// allowed hosts, and the callback path.
 func redirectURL(raw string) string {
 	if msg := settingURL(raw, false); msg != "" {
 		return msg
@@ -255,6 +257,8 @@ func redirectURL(raw string) string {
 	switch {
 	case u.Scheme != "https":
 		return "must use https: single sign-on never completes over plain http, loopback included"
+	case httpserver.CanonicalHost(u.Host) == "":
+		return "must name its host as ASCII letters, digits, hyphens, underscores and dots, or as an IP address, with a port from 1 to 65535 if any, such as subflux.example"
 	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}
@@ -274,8 +278,9 @@ func (c *config) loggedValue(key string) string {
 }
 
 // settingURL is an issuer's or a redirect's rule: absolute, https or http on a
-// loopback host, with a host and no userinfo or fragment, and for an issuer
-// no query (OpenID Connect Discovery 1.0 section 4.1). "" accepts.
+// loopback host, with a host and no userinfo or '#', and for an issuer no
+// query (OpenID Connect Discovery 1.0 section 4.1). "" accepts. A bare
+// trailing '#' leaves u.Fragment empty, so the check reads raw.
 func settingURL(raw string, issuer bool) string {
 	u, err := url.Parse(raw)
 	switch {
@@ -283,7 +288,7 @@ func settingURL(raw string, issuer bool) string {
 		return "must be an absolute URL such as https://idp.example"
 	case u.Scheme != "https" && (u.Scheme != "http" || !loopbackHost(u.Hostname())):
 		return "must use https, or http on a loopback host"
-	case u.User != nil || u.Fragment != "" || u.RawFragment != "":
+	case u.User != nil || strings.ContainsRune(raw, '#'):
 		return "must not hold a user name or a #fragment"
 	case issuer && (u.RawQuery != "" || u.ForceQuery):
 		return "must not hold a ?query"

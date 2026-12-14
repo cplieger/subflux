@@ -180,7 +180,7 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 ## Outbound proxy
 
-subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the subtitle sites, SkyHook, TMDB, poster images and the sign-in checks, through the proxy these container variables name. It reads them once at start, so a change takes effect at the next restart. With none set, every request goes direct.
+subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the subtitle sites, SkyHook, TMDB and the sign-in checks, through the proxy these container variables name. It reads them once at start, so a change takes effect at the next restart. With none set, every request goes direct.
 
 | Variable | Description |
 | --- | --- |
@@ -190,7 +190,7 @@ subflux sends every request it makes, to Sonarr, Radarr, Plex, Jellyfin, the sub
 
 Each variable is also read in lowercase, `https_proxy`, `http_proxy` and `no_proxy`, and the lowercase form wins when both are set.
 
-A proxy is an `http://`, `https://` or `socks5://` URL with a host, an optional port, no path other than `/`, no query and no fragment other than an empty `#`. The host is an IP address without a zone, an IPv4 one in dotted decimal, or a DNS name of letters, digits, hyphens and underscores whose last label is not a number, an internationalized one in its `xn--` form. Each label of a name is 1 to 63 bytes and does not start or end with a hyphen, and the name is at most 253 bytes. Through a `socks5://` proxy, subflux names the subtitle sites, SkyHook and TMDB to the proxy by their built-in host names, and looks up a poster image's address itself, refusing one on your LAN before the proxy sees it. `socks5h://`, which has the proxy look up every name, is refused, because the poster check could not run. A SOCKS login's user name is 1 to 255 bytes and its password at most 255 bytes, and an `http://` or `https://` proxy's user name holds no colon. A value that breaks one of these rules stops subflux at start with an error naming the variable and the rule, such as `could not use the outbound proxy settings: environment variable HTTPS_PROXY: scheme_refused`, and never the value.
+A proxy is an `http://`, `https://` or `socks5://` URL with a host, an optional port, no path other than `/`, no query and no fragment other than an empty `#`. The host is an IP address without a zone, an IPv4 one in dotted decimal, or a DNS name of letters, digits, hyphens and underscores whose last label is not a number, an internationalized one in its `xn--` form. Each label of a name is 1 to 63 bytes and does not start or end with a hyphen, and the name is at most 253 bytes. Through a `socks5://` proxy, subflux names the subtitle sites, SkyHook and TMDB to the proxy by their built-in host names. `socks5h://`, which has the proxy look up every name, is refused. A SOCKS login's user name is 1 to 255 bytes and its password at most 255 bytes, and an `http://` or `https://` proxy's user name holds no colon. A value that breaks one of these rules stops subflux at start with an error naming the variable and the rule, such as `could not use the outbound proxy settings: environment variable HTTPS_PROXY: scheme_refused`, and never the value.
 
 For a proxy that asks for a login, put it in the URL, such as `http://user:password@proxy.lan:3128`. The URL is then a secret, so subflux never writes it to the log, an alert or an error. At start it logs only which of the variables are set.
 

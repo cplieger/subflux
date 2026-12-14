@@ -503,7 +503,7 @@ func TestMediaRootsOneInstant(t *testing.T) {
 
 // A folder that is or holds the state directory never becomes a root.
 func TestFoldersRefuseStateDir(t *testing.T) {
-	s := &script{caps: allCaps, folders: folders("/", "/config", "/config/media", "/tv")}
+	s := &script{caps: allCaps, folders: folders("/", "/config", "/config/media", "/configx", "/tv")}
 	log, rec := capture.New()
 	set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{{ID: "src", Type: "script"}},
 		mediasource.Deps{Logger: log, StateDir: "/config"}, sourcetest.TVDBPlaces())
@@ -511,8 +511,8 @@ func TestFoldersRefuseStateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer set.Close()
-	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/config/media", "/tv"}) {
-		t.Errorf("MediaRoots = %q, want [/config/media /tv]", got)
+	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/config/media", "/configx", "/tv"}) {
+		t.Errorf("MediaRoots = %q, want [/config/media /configx /tv]", got)
 	}
 	if rec.Count("source folders dropped") != 1 {
 		t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())

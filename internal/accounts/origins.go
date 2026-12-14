@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
@@ -89,17 +90,12 @@ func ConfiguredHosts(c Config) []string {
 	return hosts
 }
 
-// callbackHost is the host of redirect, which redirectURL accepted, in
-// httpserver.CanonicalHost's form: lowercase, no port, brackets or
-// trailing dot, and an IP in its canonical spelling.
+// callbackHost is httpserver.CanonicalHost of redirect's host, or empty when
+// redirect does not parse or its host is refused.
 func callbackHost(redirect string) string {
 	u, err := url.Parse(redirect)
 	if err != nil {
 		return ""
 	}
-	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	if ip, err := netip.ParseAddr(h); err == nil {
-		return ip.Unmap().String()
-	}
-	return h
+	return httpserver.CanonicalHost(u.Host)
 }

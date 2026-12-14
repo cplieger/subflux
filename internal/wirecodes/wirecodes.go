@@ -9,10 +9,13 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 )
 
-const allowedHostsRemediation = "Open subflux at a host server.allowed_hosts lists, or add this host to it."
+// AllowedHostsSetting names the setting both listeners' host policies parse,
+// which host_not_allowed's remediation names.
+const AllowedHostsSetting = "server.allowed_hosts"
 
 // Catalog is the catalog every listener and the API answer through.
 var Catalog = mustCatalog()
@@ -25,11 +28,9 @@ func refused(status int, remediation string) httpwire.Spec {
 // retrying a job record the store failed to write.
 const jobUnrecordedDelay = 5 * time.Second
 
-// codes are subflux's own codes, and host_not_allowed in subflux's words with
-// httpserver's status and flags; httpwire.NewCatalog holds the rest.
+// codes are subflux's own codes; httpwire.NewCatalog holds the rest.
 var codes = map[errcode.Code]httpwire.Spec{
-	"host_not_allowed": {Status: http.StatusForbidden, Remediation: allowedHostsRemediation},
-	"not_configured":   refused(http.StatusServiceUnavailable, "Finish setup in Settings, then retry."),
+	"not_configured": refused(http.StatusServiceUnavailable, "Finish setup in Settings, then retry."),
 	// Jobs.
 	"job_unrecorded": {
 		Status: http.StatusServiceUnavailable, NoEffect: true, RetryAfter: jobUnrecordedDelay,
@@ -73,7 +74,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a
 // build bug every test run reports.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(codes)
+	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)))
 	if err != nil {
 		panic(err)
 	}

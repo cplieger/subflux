@@ -239,6 +239,10 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 	})
 }
 
+func TestPosterAnswers(t *testing.T) {
+	arrtest.Posters(t, radarr.Kind, dir, base, "/api/v3/mediacover/"+itoa(totoro)+"/poster.jpg", ref(totoro))
+}
+
 func TestAudioTracksFromList(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		got, _, err := walkItems(t, first(adapter(t, arrtest.Load(t, dir), "")))

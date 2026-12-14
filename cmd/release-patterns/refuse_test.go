@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cplieger/forgeapi/v3"
 )
 
 const (
@@ -328,12 +330,27 @@ func TestGenerateWritesTheTable(t *testing.T) {
 	}
 }
 
+// TestUpstreamsTakeGitHubNames accepts the owner/repo and branch names the
+// arrs' own repositories carry, a dash in a branch included.
+func TestUpstreamsTakeGitHubNames(t *testing.T) {
+	m := &manifest{Upstreams: map[string]upstreamDecl{
+		upstreamTrash: {Repo: "TRaSH-Guides/Guides", Branch: "master"},
+		"sonarr":      {Repo: "Sonarr/Sonarr", Branch: "v5-develop"},
+	}}
+	if err := m.validateUpstreams(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestImportRefusesDrift has one subtest per refusal: generate exits
 // non-zero, names the reason and leaves every byte of the package directory
 // as it was.
 func TestImportRefusesDrift(t *testing.T) {
 	setSymbol := func(f *fixture, i int, key string, v any) {
 		f.manifest["symbols"].([]any)[i].(map[string]any)[key] = v
+	}
+	setUpstream := func(f *fixture, repo, branch string) {
+		f.manifest["upstreams"].(map[string]any)["sonarr"] = map[string]any{"repo": repo, "branch": branch}
 	}
 	cfFile := func(f *fixture) map[string]any {
 		formats := f.manifest["custom_formats"].([]any)
@@ -351,6 +368,9 @@ func TestImportRefusesDrift(t *testing.T) {
 			f.manifest["upstreams"].(map[string]any)["other"] = map[string]any{"repo": fixtureRepo, "branch": "main"}
 		}, "both name " + fixtureRepo},
 		{"no trash-guides upstream", func(f *fixture) { delete(f.manifest["upstreams"].(map[string]any), "trash-guides") }, "no trash-guides upstream"},
+		{"a repository with a dot-dot segment", func(f *fixture) { setUpstream(f, "../..", "develop") }, `repo "../..": ` + forgeapi.CodeRepoRefInvalid},
+		{"a repository with a dot segment", func(f *fixture) { setUpstream(f, "a/.", "develop") }, `repo "a/.": ` + forgeapi.CodeRepoRefInvalid},
+		{"a branch with a dot-dot segment", func(f *fixture) { setUpstream(f, fixtureRepo, "../x") }, `branch "../x": ` + forgeapi.CodeRefInvalid},
 		{"fetch not 200", func(f *fixture) { f.statuses[fixtureRepo+"/"+enumPath] = http.StatusBadGateway }, "status 502"},
 		{"cf path missing", func(f *fixture) { delete(f.files, trashRepo+"/"+cfPath) }, "streaming/amzn: " + cfPath + " missing"},
 		{"cf path moved", func(f *fixture) {

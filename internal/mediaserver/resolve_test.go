@@ -333,6 +333,26 @@ func TestResolveNotHeld(t *testing.T) {
 	wantTarget(t, r, "/m/Movies/Film/Film.mkv", "/data/Movies/Film/Film.mkv")
 }
 
+// TestResolveContainsByComponent: a root contains a path by whole
+// components, so a name starting with ".." is inside it and a sibling
+// sharing its prefix is not.
+func TestResolveContainsByComponent(t *testing.T) {
+	r := resolve([]string{"/data"}, nil, folders("/srv/data"), noDir(), nil)
+	for _, tc := range []struct {
+		local, want string
+	}{
+		{"/data/..foo/f.mkv", "/srv/data/..foo/f.mkv"},
+		{"/data/f.mkv", "/srv/data/f.mkv"},
+		{"/datax/f.mkv", ""},
+	} {
+		if tc.want == "" {
+			wantKind(t, r, tc.local, lookupNotHeld)
+		} else {
+			wantTarget(t, r, tc.local, tc.want)
+		}
+	}
+}
+
 func TestResolveConfigured(t *testing.T) {
 	ms := []mediasource.PathMapping{{From: "/srv", To: "/local"}}
 	r := resolve(nil, nil, folders("/srv/a", "/elsewhere/b"), noDir(), ms)

@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
@@ -693,9 +693,5 @@ func (src *source) secrets() []string {
 // holdsState reports whether folder is the state directory or a parent
 // of it.
 func (s *Set) holdsState(folder string) bool {
-	if s.stateDir == "" {
-		return false
-	}
-	rel, err := filepath.Rel(folder, s.stateDir)
-	return err == nil && filepath.IsLocal(rel)
+	return s.stateDir != "" && pathinside.Root(folder).Contains(s.stateDir)
 }

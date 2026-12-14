@@ -28,7 +28,8 @@ const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 
 // address middleware is outermost, resolving against trusted's set per
 // request, so the access log and every later reader see one client address; the headers are set before anything below answers,
 // so a refused host and a recovered panic carry them; the host gate is inside
-// the logger, so a refusal is logged and counted. /healthz, /readyz and
+// the logger, so a refusal is logged and counted, and CanonicalPaths sits
+// directly below it, above the mux's path matching. /healthz, /readyz and
 // /metrics are the ops listener's (opsConfig).
 func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
@@ -49,6 +50,7 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() [
 		httpserver.NoStore(),
 		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
 		hostGate(snapshot),
+		httpserver.CanonicalPaths(wirecodes.Catalog.Responder()),
 		httpserver.Gzip(),
 	)
 }
