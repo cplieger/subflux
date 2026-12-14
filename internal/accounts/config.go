@@ -258,7 +258,7 @@ func redirectURL(raw string) string {
 	case u.Scheme != "https":
 		return "must use https: single sign-on never completes over plain http, loopback included"
 	case httpserver.CanonicalHost(u.Host) == "":
-		return "must name its host in ASCII letters, digits, hyphens and dots, or as an IP address, such as subflux.example"
+		return "must name its host as ASCII letters, digits, hyphens, underscores and dots, or as an IP address, with a port from 1 to 65535 if any, such as subflux.example"
 	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}

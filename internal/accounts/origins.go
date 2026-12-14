@@ -90,8 +90,8 @@ func ConfiguredHosts(c Config) []string {
 	return hosts
 }
 
-// callbackHost is the host of redirect, which redirectURL accepted, in
-// httpserver.CanonicalHost's form.
+// callbackHost is httpserver.CanonicalHost of redirect's host, or empty when
+// redirect does not parse or its host is refused.
 func callbackHost(redirect string) string {
 	u, err := url.Parse(redirect)
 	if err != nil {

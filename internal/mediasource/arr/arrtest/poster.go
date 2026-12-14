@@ -19,7 +19,7 @@ import (
 // up to arr.MaxPosterBytes is read whole, a larger one is Protocol, a 404
 // is not found, a 503 is Unreachable, and a read that never answers ends
 // Unreachable at the caller's deadline or, with none, inside two minutes,
-// the adapters' three 30 s attempts and their backoff.
+// the bound the adapters' client options set.
 func Posters(t *testing.T, kind mediasource.AdapterKind, dir, base, cover string, ref mediasource.NativeRef) {
 	t.Helper()
 	r := &posterRig{kind: kind, dir: dir, base: base, cover: cover, ref: ref}

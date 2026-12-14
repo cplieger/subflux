@@ -82,6 +82,7 @@ func TestParseConfigFieldErrors(t *testing.T) {
 		{"a redirect with an empty fragment", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example" + callbackPath + "#"}), "auth.oidc_redirect_url"},
 		{"a redirect with a fragment", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example" + callbackPath + "#x"}), "auth.oidc_redirect_url"},
 		{"a redirect with a non-ASCII host", withOIDC(map[string]any{keyOIDCRedirect: "https://\u212Aitchen.example" + callbackPath}), "auth.oidc_redirect_url"},
+		{"a redirect with a port out of range", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example:99999" + callbackPath}), "auth.oidc_redirect_url"},
 		{"a redirect to another path", withOIDC(map[string]any{keyOIDCRedirect: "https://nas.example/callback"}), "auth.oidc_redirect_url"},
 		{"a 1 s idle timeout", map[string]any{keyIdleTimeout: "1s"}, "auth.session_idle_timeout"},
 		{"a negative idle timeout", map[string]any{keyIdleTimeout: "-1h"}, "auth.session_idle_timeout"},
