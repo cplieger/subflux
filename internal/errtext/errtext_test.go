@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -270,7 +271,7 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 				t.Cleanup(func() { close(stall) })
 				return "http://MARKER:MARKER@" + addr
 			},
-			client: deadlineCappedClient,
+			client: connectDeadlineClient,
 			want:   "the proxy timed out",
 		},
 		"a SOCKS5 proxy refusing the login": {
@@ -321,35 +322,31 @@ func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Cli
 	return httpclient.New(10*time.Second, httpclient.WithProxy(fn))
 }
 
-// deadlineCappedClient is a CloneDefaultTransport client whose connections
-// cap every deadline set on them at 200ms, so httpclient's own bound on an
-// unanswered CONNECT fires in test time. It clones a swapped
-// http.DefaultTransport, so its test stays off t.Parallel.
-func deadlineCappedClient(t *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
-	orig := http.DefaultTransport
-	var d net.Dialer
-	http.DefaultTransport = &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := d.DialContext(ctx, network, addr)
+// connectDeadlineClient is a Transport client whose connections take a 200ms
+// deadline at their first write, the CONNECT, in place of httpclient's 59s
+// bound on its answer, so a stalled tunnel fails in test time. Its DialContext
+// delegates to the built one, which types the failure; replacing it would not.
+func connectDeadlineClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
+	tr := httpclient.Transport(httpclient.WithProxy(fn))
+	dial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dial(ctx, network, addr)
 		if err != nil {
 			return nil, err
 		}
-		return cappedConn{conn}, nil
-	}}
-	tr, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(fn))
-	http.DefaultTransport = orig
-	if err != nil {
-		t.Fatalf("CloneDefaultTransport: %v", err)
+		return &connectDeadlineConn{Conn: conn}, nil
 	}
 	return &http.Client{Transport: tr}
 }
 
-type cappedConn struct{ net.Conn }
+type connectDeadlineConn struct {
+	net.Conn
+	once sync.Once
+}
 
-func (c cappedConn) SetDeadline(deadline time.Time) error {
-	if limit := time.Now().Add(200 * time.Millisecond); deadline.After(limit) {
-		deadline = limit
-	}
-	return c.Conn.SetDeadline(deadline)
+func (c *connectDeadlineConn) Write(b []byte) (int, error) {
+	c.once.Do(func() { _ = c.SetDeadline(time.Now().Add(200 * time.Millisecond)) })
+	return c.Conn.Write(b)
 }
 
 // connectProxy is an http proxy serving connectHandler(stall, answer).
