@@ -36,7 +36,7 @@ func TestShutdownClosesSilentConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	al := &acceptLog{Listener: ln, second: make(chan struct{})}
-	b := boot(t, "", func(c *Config) { c.Listener = al })
+	b := boot(t, "", func(c *Config) { c.HTTPS = al })
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", b.addr)
 	if err != nil {
 		t.Fatal(err)

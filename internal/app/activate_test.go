@@ -73,7 +73,7 @@ func TestActivateRefusedOnceTheProxySetIsClosed(t *testing.T) {
 	if !ok {
 		t.Fatal("the fixture is not Active")
 	}
-	if err := newActivate(store, st, writer, accept, &retirements{}, proxies)(t.Context(), a); err == nil {
+	if err := newActivate(store, st, writer, accept, &retirements{}, proxies, newHostList(testCerts(t, a.Server), st, a.Server))(t.Context(), a); err == nil {
 		t.Fatal("activate = nil after the proxy set closed, want its closed error")
 	}
 	if !slices.Equal(proxies.entries, []string{"192.0.2.7"}) {

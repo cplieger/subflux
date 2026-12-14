@@ -2,6 +2,8 @@ package testrig
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -35,11 +37,12 @@ type Rig struct {
 	// Settings is the app's settings service, for saves before an HTTP
 	// route exists.
 	Settings *settings.Service
-	Client   *http.Client
-	done     chan error
-	cancel   context.CancelFunc
-	err      error
-	// URL is the product listener's base URL; OpsURL is the ops listener's
+	// Client trusts the app's TLS trust bundle once Start returns.
+	Client *http.Client
+	done   chan error
+	cancel context.CancelFunc
+	err    error
+	// URL is the HTTPS port's base URL; OpsURL is the ops listener's
 	// (/healthz, /readyz and /metrics), at OpsAddr.
 	URL, OpsURL, OpsAddr string
 	Paths                app.Paths
@@ -62,6 +65,7 @@ func Start(tb testing.TB, o Options) *Rig {
 		Paths: app.Paths{
 			Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
 			Socket: filepath.Join(sock, "admin.sock"),
+			TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 		},
 		Client: &http.Client{Timeout: readyBudget},
 		done:   make(chan error, 1),
@@ -75,11 +79,11 @@ func Start(tb testing.TB, o Options) *Rig {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	r.URL = "http://" + ln.Addr().String()
+	r.URL = "https://" + ln.Addr().String()
 	got, gotHealth, gotOps := make(chan *settings.Service, 1), make(chan *health.Status, 1), make(chan net.Addr, 1)
 	cfg := app.Config{
 		Paths:     r.Paths,
-		Listener:  ln,
+		HTTPS:     ln,
 		OpsAddr:   "127.0.0.1:0",
 		Ops:       func(a net.Addr) { gotOps <- a },
 		LogOutput: io.Discard,
@@ -89,6 +93,7 @@ func Start(tb testing.TB, o Options) *Rig {
 	if o.Mutate != nil {
 		o.Mutate(&cfg)
 	}
+	r.Paths = cfg.Paths
 	ctx, cancel := context.WithCancel(context.WithoutCancel(tb.Context()))
 	r.cancel = cancel
 	go func() { r.done <- app.Run(ctx, cfg) }()
@@ -100,7 +105,25 @@ func Start(tb testing.TB, o Options) *Rig {
 	if err := r.awaitReady(got, gotHealth, gotOps); err != nil {
 		tb.Fatal(err)
 	}
+	if err := r.trustBundle(); err != nil {
+		tb.Fatal(err)
+	}
 	return r
+}
+
+// trustBundle makes Client trust the bundle boot wrote, so it verifies the
+// HTTPS port's serving certificate.
+func (r *Rig) trustBundle() error {
+	data, err := os.ReadFile(r.Paths.TrustBundle)
+	if err != nil {
+		return err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(data) {
+		return errors.New("testrig: the trust bundle holds no certificate")
+	}
+	r.Client.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
+	return nil
 }
 
 func (r *Rig) awaitReady(got <-chan *settings.Service, gotHealth <-chan *health.Status, gotOps <-chan net.Addr) error {

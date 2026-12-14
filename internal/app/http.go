@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
@@ -24,14 +26,13 @@ var placeholder []byte
 // csp is every product answer's Content-Security-Policy.
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
-// handler is the product listener's chain over the page and routes. The
-// address middleware is outermost, resolving against trusted's set per
-// request, so the access log and every later reader see one client address; the headers are set before anything below answers,
-// so a refused host and a recovered panic carry them; the host gate is inside
-// the logger, so a refusal is logged and counted, and CanonicalPaths sits
-// directly below it, above the mux's path matching. /healthz, /readyz and
-// /metrics are the ops listener's (opsConfig).
-func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
+// handler is a product port's chain over the page and routes, behind gate.
+// The address middleware is outermost, resolving against trusted's set per
+// request, so the access log and every later reader see one client address;
+// it replaces the request, so it sits above Logging, whose request the gate
+// copies the matched route back to. /healthz, /readyz and /metrics are the
+// ops listener's (opsConfig).
+func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -46,13 +47,31 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() [
 	return httpserver.Chain(mux,
 		clientaddr.Middleware(resolver, det),
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
-		httpserver.SecurityHeaders(httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")),
-		httpserver.NoStore(),
 		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
-		hostGate(snapshot),
-		httpserver.CanonicalPaths(wirecodes.Catalog.Responder()),
+		gate,
+		httpserver.NoStore(),
 		httpserver.Gzip(),
 	)
+}
+
+// hstsMaxAge is the Strict-Transport-Security max-age, the one year
+// httpserver's gates take at least.
+const hstsMaxAge = 365 * 24 * time.Hour
+
+// gateConfig is the one GateConfig both product ports' gates take: the
+// authority list certs holds, the trusted set, the account service's cookie
+// names as the credentials, the security headers and HSTS, every refusal
+// answered through the catalog.
+func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies) httpserver.GateConfig {
+	return httpserver.GateConfig{
+		Certs:           certs,
+		Trusted:         trusted,
+		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
+		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
+		Errors:          wirecodes.Catalog.Responder(),
+		Logger:          slog.Default(),
+	}
 }
 
 // clientIP is the address clientaddr.Middleware resolved for r.
@@ -84,24 +103,12 @@ func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, h
 	}
 }
 
-// hostGate serves next behind the host policy of the server section in
-// force, read per request so a save changing allowed_hosts applies to the
-// next request; the policy answers a refused Host 403 host_not_allowed.
-func hostGate(snapshot func() settings.Snapshot) httpserver.Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			srv, _ := snapshot().Server()
-			srv.Hosts().Middleware()(next).ServeHTTP(w, r)
-		})
-	}
-}
-
 func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption) {
 	return httpserver.WithRecordRouteMetric(m.RecordHTTP),
 		httpserver.WithPanicHook(func(any, []byte) { m.RecordPanic() })
 }
 
-// httpProducer serves srv on ln, and ops beside it, through
+// httpProducer serves srv on ln, the HTTPS port, and ops beside it, through
 // httpserver.RunWithOps: on ctx's end it waits within httpGrace for the
 // product requests in flight while /healthz keeps answering, then stops ops
 // within that listener's own grace. Serve returning first (a failed Accept)

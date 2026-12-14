@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -8,12 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -31,12 +30,17 @@ func loaded(t *testing.T, text string) settings.Snapshot {
 	return settings.Load(path, registries(providers.New(), filepath.Join(dir, "subflux.bolt")))
 }
 
-// ask sends method path from peer with host through h.
-func ask(h http.Handler, peer, host, path string) *httptest.ResponseRecorder {
+// tlsRequest is a GET of path from peer with host, over a TLS connection.
+func tlsRequest(peer, host, path string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
-	req.RemoteAddr, req.Host = peer, host
+	req.RemoteAddr, req.Host, req.TLS = peer, host, &tls.ConnectionState{}
+	return req
+}
+
+// ask sends a tlsRequest through h.
+func ask(h http.Handler, peer, host, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	h.ServeHTTP(rec, tlsRequest(peer, host, path))
 	return rec
 }
 
@@ -78,12 +82,9 @@ func TestHostGate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h := hostGate(func() settings.Snapshot { return c.snap })(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(http.StatusTeapot)
-			}))
-			rec := ask(h, c.peer, c.host, "/")
+			rec := ask(gatedHandler(t, obs.New(), c.snap, nil), c.peer, c.host, "/")
 			if c.wantAllowed {
-				if rec.Code != http.StatusTeapot {
+				if rec.Code != http.StatusOK {
 					t.Errorf("= %d, want the request passed on", rec.Code)
 				}
 				return
@@ -111,16 +112,16 @@ func TestHostGate(t *testing.T) {
 	}
 }
 
-func TestHostGateReadsSnapshotPerRequest(t *testing.T) {
-	var snap atomic.Pointer[settings.Snapshot]
-	listed, other := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), loaded(t, "server:\n  allowed_hosts: [other.lan]\n"+validLanguages)
-	snap.Store(&listed)
-	h := handler(obs.New(), func() settings.Snapshot { return *snap.Load() }, noProxies, clientaddr.NewDetector(), nil)
-	if code := ask(h, remotePeer, "other.lan", "/").Code; code != http.StatusForbidden {
+// TestHostListSaveMovesCertificate pins a Save of allowed_hosts: the next
+// request naming the added host is admitted, with no restart.
+func TestHostListSaveMovesCertificate(t *testing.T) {
+	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages, nil)
+	c := bundleClient(t, b)
+	if code, _, _ := get(t, c, "https://"+b.addr+"/", "other.lan"); code != http.StatusForbidden {
 		t.Fatalf("before the save = %d, want 403", code)
 	}
-	snap.Store(&other)
-	if code := ask(h, remotePeer, "other.lan", "/").Code; code != http.StatusOK {
+	saveText(t, b.svc, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages)
+	if code, _, _ := get(t, c, "https://"+b.addr+"/", "other.lan"); code != http.StatusOK {
 		t.Errorf("after the save listed other.lan = %d, want 200", code)
 	}
 }
@@ -128,7 +129,7 @@ func TestHostGateReadsSnapshotPerRequest(t *testing.T) {
 func TestHostGateCoversEveryRoute(t *testing.T) {
 	listed := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages)
 	m := obs.New()
-	h := handler(m, func() settings.Snapshot { return listed }, noProxies, clientaddr.NewDetector(), func(mux *http.ServeMux) {
+	h := gatedHandler(t, m, listed, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/probe", func(http.ResponseWriter, *http.Request) {})
 	})
 	for _, path := range []string{"/", "/api/probe", "/elsewhere"} {
@@ -157,18 +158,8 @@ func TestHostGateCoversEveryRoute(t *testing.T) {
 func TestBootSnapshotRefusalLogsThroughTheInstalledLogger(t *testing.T) {
 	out := &syncBuffer{}
 	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n  log_level: warn\n"+validLanguages, func(c *Config) { c.LogOutput = out })
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+b.addr+"/", http.NoBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Host = "evil.example"
-	resp, err := http.DefaultTransport.RoundTrip(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("an unlisted Host = %d, want 403", resp.StatusCode)
+	if code, _, _ := get(t, bundleClient(t, b), "https://"+b.addr+"/", "evil.example"); code != http.StatusForbidden {
+		t.Fatalf("an unlisted Host = %d, want 403", code)
 	}
 	refusals := 0
 	for line := range strings.Lines(out.String()) {

@@ -51,12 +51,11 @@ var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	},
 }}
 
-// Server is the server section; its zero value trusts no proxy, has no host
-// policy, so admits every Host, and logs at INFO in JSON.
+// Server is the server section; its zero value trusts no proxy, has an empty
+// authority list and no ops host, and logs at INFO in JSON.
 type Server struct{ p *server }
 
 type server struct {
-	hosts       *httpserver.HostPolicy
 	ops         *httpserver.HostPolicy
 	authorities *httpserver.Authorities
 	refusals    httpserver.AuthorityRefusals
@@ -76,17 +75,6 @@ func (s Server) TrustedProxies() []string {
 		return nil
 	}
 	return slices.Clone(s.p.proxies)
-}
-
-// Hosts is the product listener's httpserver.ParseHostSetting policy, always
-// active: IP literals, localhost, the passkey and OIDC callback hosts of the
-// auth section in force, and AllowedHosts. The zero Server's is nil, which
-// admits every Host.
-func (s Server) Hosts() *httpserver.HostPolicy {
-	if s.p == nil {
-		return nil
-	}
-	return s.p.hosts
 }
 
 // Authorities is the product listeners' authority list over AuthorityAliases,
@@ -147,7 +135,7 @@ func (s Server) LogFormat() string {
 }
 
 // Equal reports whether s and o hold the same proxies, allowed hosts, log
-// level and log format; Hosts, OpsHosts and Authorities follow from
+// level and log format; OpsHosts and Authorities follow from
 // AllowedHosts and the auth section's hosts.
 func (s Server) Equal(o Server) bool {
 	return slices.Equal(s.TrustedProxies(), o.TrustedProxies()) && slices.Equal(s.AllowedHosts(), o.AllowedHosts()) &&
@@ -207,9 +195,8 @@ func fieldOrder(path string) int {
 }
 
 // setHosts records the canonical hosts of entries CanonicalHost accepts, once
-// each in file order, a port dropped, and builds s's policies over them: ops
-// admits only them, the product policy also the hosts productPolicy adds, and
-// the authority list their aliases.
+// each in file order, a port dropped: the ops policy admits only them, and
+// the authority list is built over their aliases.
 func (s *server) setHosts(entries []string) {
 	s.allowed = nil
 	for _, e := range entries {
@@ -218,7 +205,6 @@ func (s *server) setHosts(entries []string) {
 		}
 	}
 	s.ops, _ = httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, s.allowed, hostResponder())
-	s.hosts = productPolicy(s.allowed)
 	s.setAuthorities(s.allowed)
 }
 
@@ -251,35 +237,26 @@ func aliasRefused(host string) bool {
 	return len(refused.Aliases) > 0
 }
 
-// productPolicy is the product listener's policy: hosts, localhost and every
-// IP literal (access rule 5.4), each refused Host answered through the
-// catalog.
-func productPolicy(hosts []string) *httpserver.HostPolicy {
-	p, _ := httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, append([]string{"localhost"}, hosts...), hostResponder(), httpserver.WithIPLiteralHosts(true))
-	return p
-}
-
 func hostResponder() httpserver.HostAllowlistOption {
 	return httpserver.WithHostResponder(wirecodes.Catalog.Responder())
 }
 
 // admitting is s with configured, the auth section's passkey and OIDC
-// callback hosts, also admitted on the product listener and in its authority
-// list.
+// callback hosts, also in its authority list.
 func (s Server) admitting(configured []string) Server {
 	if s.p == nil || len(configured) == 0 {
 		return s
 	}
 	c := *s.p
 	hosts := append(slices.Clone(c.allowed), configured...)
-	c.hosts = productPolicy(hosts)
 	c.setAuthorities(hosts)
 	return Server{&c}
 }
 
 // rootFailedServer is a root-level failure's fail-closed value: default log
-// fields, no trusted proxy, only IP literals and localhost on the product
-// listener and no Host on the ops listener (access rule 12.1).
+// fields, no trusted proxy, an empty authority list, which admits only IP
+// literals and localhost on the product ports, and no Host on the ops
+// listener (access rule 12.1).
 func rootFailedServer() Server {
 	s := &server{level: slog.LevelInfo, format: formatJSON}
 	s.setHosts(nil)

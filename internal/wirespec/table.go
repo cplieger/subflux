@@ -79,7 +79,7 @@ const (
 )
 
 var schemes = []httpwire.Scheme{
-	{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie},
+	{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
 	{Name: schemeAPIKey, Kind: httpwire.SchemeBearer},
 }
 

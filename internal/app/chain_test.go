@@ -31,9 +31,10 @@ import (
 // noProxies is a trusted set that trusts no proxy.
 func noProxies() []netip.Prefix { return nil }
 
-// liveProxies is the live view of a proxy set over snap's trusted_proxies,
-// closed when t ends.
-func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
+// gatedHandler is the HTTPS port's handler over snap's server section: its
+// gate over certificates for the section's authority list and a proxy set
+// over its trusted_proxies, both closed when t ends.
+func gatedHandler(t *testing.T, m *obs.Metrics, snap settings.Snapshot, routes func(*http.ServeMux)) http.Handler {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
@@ -42,14 +43,18 @@ func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
 	srv, _ := snap.Server()
 	p := newProxySet(t.Context(), srv.TrustedProxies(), st)
 	t.Cleanup(func() { _ = p.close() })
-	return p.live
+	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, srv), p.set))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler(m, gate, p.live, clientaddr.NewDetector(), routes)
 }
 
-// chainRig is the product handler over a snapshot with a 200, a panicking
-// and a large JSON test route, and a stream and a video route.
+// chainRig is the HTTPS port's handler over a snapshot with a 200, a
+// panicking and a large JSON test route, and a stream and a video route.
 func chainRig(t *testing.T, snap settings.Snapshot, seen func(*http.Request)) http.Handler {
 	t.Helper()
-	return handler(obs.New(), func() settings.Snapshot { return snap }, liveProxies(t, snap), clientaddr.NewDetector(), func(mux *http.ServeMux) {
+	return gatedHandler(t, obs.New(), snap, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/ok", func(w http.ResponseWriter, r *http.Request) {
 			if seen != nil {
 				seen(r)
@@ -243,9 +248,9 @@ func TestProxiedClientOneAddress(t *testing.T) {
 			inner = a.IP().String()
 		}
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/ok", http.NoBody)
-	req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+	req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	req.Header.Set("X-Forwarded-Proto", "https")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	if inner != "203.0.113.9" {
 		t.Errorf("the handler read %q, want the forwarded client 203.0.113.9", inner)
@@ -273,8 +278,7 @@ func TestRangePeerForwardingNotBelieved(t *testing.T) {
 			inner = a.IP().String()
 		}
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/ok", http.NoBody)
-	req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+	req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	if inner != "192.0.2.7" {
@@ -285,8 +289,7 @@ func TestRangePeerForwardingNotBelieved(t *testing.T) {
 func TestGzipSkipsStreams(t *testing.T) {
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 	for path, want := range map[string]string{"/api/big": "gzip", "/api/stream": "", "/api/video": ""} {
-		req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
-		req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+		req := tlsRequest(remotePeer, "nas.lan", path)
 		req.Header.Set("Accept-Encoding", "gzip")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)

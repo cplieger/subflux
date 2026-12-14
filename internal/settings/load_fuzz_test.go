@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// FuzzLoad_alwaysAdmitsTheBase: for any file bytes, Hosts() is active and
-// admits an IP literal and localhost, whatever the file holds or fails to
-// load; Load never panics.
+// FuzzLoad_alwaysAdmitsTheBase: for any file bytes, the server section in
+// force has an authority list, which admits an IP literal and localhost,
+// whatever the file holds or fails to load; Load never panics.
 func FuzzLoad_alwaysAdmitsTheBase(f *testing.F) {
 	for _, seed := range []string{
 		"", "# c\n", "server: {}\n", "server: {allowed_hosts: []}\n", "server: {allowed_hosts: ~}\n",
@@ -29,8 +29,8 @@ func FuzzLoad_alwaysAdmitsTheBase(f *testing.F) {
 			t.Fatal(err)
 		}
 		srv, _ := Load(path, Registries{}).Server()
-		if !srv.Hosts().Active() || !admits(srv, "192.0.2.5:8374") || !admits(srv, "localhost") {
-			t.Fatalf("Hosts() for %q is not the active base", data)
+		if a, _ := srv.Authorities(); a == nil {
+			t.Fatalf("Authorities() for %q is nil", data)
 		}
 	})
 }

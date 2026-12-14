@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/formschema"
 )
 
@@ -185,31 +184,6 @@ func TestRootFailureAdmitsOnlyIPLiteralsAndLocalhost(t *testing.T) {
 	})
 }
 
-func TestHostRefusalLogsThroughTheLoggerInstalledAfterTheParse(t *testing.T) {
-	snaps := map[string]Snapshot{
-		"listed":         loadText(t, "server: {allowed_hosts: [nas.lan]}\n"+validLanguages),
-		"failed section": loadText(t, "server: {allowed_hosts: [nas.lan, http://x]}\n"+validLanguages),
-		"root failure":   loadText(t, "[server]\n"),
-	}
-	for name, snap := range snaps {
-		t.Run(name, func(t *testing.T) {
-			rec := capture.Default(t)
-			srv, _ := snap.Server()
-			w := httptest.NewRecorder()
-			srv.Hosts().Middleware()(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://evil.example/", nil))
-			if w.Code != http.StatusForbidden {
-				t.Fatalf("= %d, want 403", w.Code)
-			}
-			if n := rec.CountLevel(slog.LevelWarn, "httpserver: host not allowed"); n != 1 {
-				t.Errorf("%d WARN refusal lines, want 1", n)
-			}
-			if host, _ := rec.AttrValue("httpserver: host not allowed", "host"); host != "evil.example" {
-				t.Errorf("refusal host %q, want evil.example", host)
-			}
-		})
-	}
-}
-
 func TestServerSection(t *testing.T) {
 	t.Run("proxies stored as written, a range included", func(t *testing.T) {
 		s := loadText(t, "server: {trusted_proxies: [192.0.2.7, '2001:db8::7', 198.51.100.0/24, bogus]}\n"+validLanguages)
@@ -304,23 +278,15 @@ func TestServerSection(t *testing.T) {
 			t.Errorf("Failure() = %v, %v", errs, failed)
 		}
 	})
-	t.Run("the zero Server allows every host", func(t *testing.T) {
+	t.Run("the zero Server has an empty authority list", func(t *testing.T) {
 		var srv Server
-		if srv.Hosts().Active() || srv.LogLevel() != slog.LevelInfo || srv.LogFormat() != "json" || srv.TrustedProxies() != nil {
+		if a, refused := srv.Authorities(); a == nil || len(refused.Aliases) != 0 || srv.AuthorityAliases() != nil || srv.LogLevel() != slog.LevelInfo || srv.LogFormat() != "json" || srv.TrustedProxies() != nil {
 			t.Error("the zero Server is not the documented default")
 		}
 	})
 }
 
-func TestHostsAdmitLoopbackFromAnyPeer(t *testing.T) {
-	served := func(srv Server, peer, host string) bool {
-		h := srv.Hosts().Middleware()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-		r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
-		r.RemoteAddr = peer
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w.Code == http.StatusNoContent
-	}
+func TestEveryServerHasAnAuthorityList(t *testing.T) {
 	for _, tc := range []struct{ name, text string }{
 		{"a parsed list", "server: {allowed_hosts: [nas.lan]}\n" + validLanguages},
 		{"only an invalid entry", "server: {allowed_hosts: [http://nas.lan]}\n" + validLanguages},
@@ -330,16 +296,8 @@ func TestHostsAdmitLoopbackFromAnyPeer(t *testing.T) {
 		{"a non-mapping root", "[server]\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, _ := loadText(t, tc.text).Server()
-			for _, peer := range []string{"127.0.0.1:50000", "[::1]:50000", "192.0.2.7:50000"} {
-				for _, host := range []string{"127.0.0.1:8374", "[::1]:8374", "localhost"} {
-					if !served(srv, peer, host) {
-						t.Errorf("peer %s naming %s refused", peer, host)
-					}
-				}
-				if served(srv, peer, "evil.example") {
-					t.Errorf("peer %s naming evil.example served", peer)
-				}
+			if srv, _ := loadText(t, tc.text).Server(); !baseHosts(srv) {
+				t.Errorf("aliases %v, want an authority list naming no unlisted host", srv.AuthorityAliases())
 			}
 		})
 	}
