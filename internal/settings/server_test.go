@@ -384,10 +384,10 @@ func TestServerAuthorities(t *testing.T) {
 // the authority list refuses is a field error at its index naming the
 // certificate as the reason.
 func TestAllowedHostAliasRefused(t *testing.T) {
-	for _, entry := range []string{"nas_lan", "nas.123", "nas-.lan"} {
+	for _, entry := range []string{"nas_lan", "nas.123", "nas-.lan", "-nas.lan", "nas.0x1f"} {
 		t.Run(entry, func(t *testing.T) {
 			errs, _ := loadText(t, "server: {allowed_hosts: [nas.lan, '"+entry+"']}\n"+validLanguages).Failure()
-			if len(errs) != 1 || errs[0].Path != "server.allowed_hosts[1]" || !strings.Contains(errs[0].Message, "certificate names it") {
+			if len(errs) != 1 || errs[0].Path != "server.allowed_hosts[1]" || !strings.Contains(errs[0].Message, "none starting or ending with a hyphen") || !strings.Contains(errs[0].Message, "certificate names it") {
 				t.Errorf("Failure() = %v, want one error at server.allowed_hosts[1]", errs)
 			}
 		})
