@@ -233,10 +233,13 @@ func holdTime(t *testing.T, n int) time.Duration {
 
 // TestHoldCostIgnoresUnrelatedOverlaps: holding a write's lost keys
 // reads only the overlaps naming them, so its cost does not grow with
-// the overlaps a shared library stores for other keys.
+// the overlaps a shared library stores for other keys. A cost that read
+// every overlap would take about 8 times as long at eight times the rows;
+// the bound of 4 is half that, so a loaded host slowing the large sample
+// up to fourfold passes while such a read still fails.
 func TestHoldCostIgnoresUnrelatedOverlaps(t *testing.T) {
 	small, large := bestOf3(t, 2000, holdTime), bestOf3(t, 16000, holdTime)
-	if ratio := float64(large) / float64(small); ratio > 2 {
-		t.Errorf("16000 overlaps took %v, %.1f times the %v of 2000; want about 1", large, ratio, small)
+	if ratio := float64(large) / float64(small); ratio > 4 {
+		t.Errorf("16000 overlaps took %v, %.1f times the %v of 2000; want about 1, never near the 8 of a read of every overlap", large, ratio, small)
 	}
 }
