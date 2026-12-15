@@ -84,6 +84,60 @@ func TestGoodProbeRefreshesFolders(t *testing.T) {
 	})
 }
 
+// A good probe's refresh reaching a source whose folders were already read
+// under that probe reads nothing more: MediaRoots' read can finish between
+// the probe publishing and its refresh, and a second read would only
+// repeat the first, WARNs included.
+func TestRefreshAfterReadUnderSameProbeReadsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int64
+		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			reads.Add(1)
+			return []string{"/tv", "tv/"}, nil
+		}}
+		set, rec := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("MediaRoots = %q, want [/tv]", got)
+		}
+		mediasource.RefreshFolders(set, "src")
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Errorf("%d folder reads, want 1: the refresh came under the probe the read ran under", n)
+		}
+		if n := rec.Count("source folders dropped"); n != 1 {
+			t.Errorf("%d dropped-folders WARNs, want 1", n)
+		}
+	})
+}
+
+// A refused answer stands for the probe it was read under too: the refresh
+// does not read and refuse it again.
+func TestRefreshAfterRefusalUnderSameProbeReadsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int64
+		many := make([]string, 65)
+		for i := range many {
+			many[i] = fmt.Sprintf("/m%d", i)
+		}
+		s := &script{caps: allCaps, folders: func(context.Context) ([]string, error) {
+			reads.Add(1)
+			return many, nil
+		}}
+		set, rec := oneSet(t, s, mediasource.Config{})
+		synctest.Wait()
+		set.MediaRoots(t.Context())
+		mediasource.RefreshFolders(set, "src")
+		synctest.Wait()
+		if n := reads.Load(); n != 1 {
+			t.Errorf("%d folder reads, want 1: the refusal came under the probe the refresh names", n)
+		}
+		if n := rec.Count("source folders refused: too many"); n != 1 {
+			t.Errorf("%d too-many WARNs, want 1", n)
+		}
+	})
+}
+
 // A good probe answering what the last good one did reads no folders
 // within five minutes of the last read and wakes no subscriber; a probe
 // that changed something, or the first good one after a failure, does both
