@@ -4,8 +4,8 @@ github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
 github.com/cplieger/access v1.0.0-dev.31 h1:xhASLNHr6jhzABQZ+bn5dLulhqOd2p7sxyhb4nE/p8E=
 github.com/cplieger/access v1.0.0-dev.31/go.mod h1:bG1Y/7wohOsHqhi3JXt6rtoNIvl/mcDNxdfPZSbGmGM=
-github.com/cplieger/animap/mapread v0.4.0-dev.2 h1:9dPZfyHzVqwDUFsduuVW5N+xM23Wl/DHc2od2xunVhE=
-github.com/cplieger/animap/mapread v0.4.0-dev.2/go.mod h1:4HsCKClXH3+oF8qJktG7ORasxMLViOj5OHgQpR31wl0=
+github.com/cplieger/animap/mapread v0.4.0-dev.3 h1:MUOniGAk/1WXC7bQ/eGlZtWsI44T35T1Na0+VnYAsiE=
+github.com/cplieger/animap/mapread v0.4.0-dev.3/go.mod h1:r2Kg+WK1tgOagT9CbVmkcTGTBbqODmGrUQVxodohbKQ=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.22 h1:4qW3IpPWAn1D1sGwf2ksdkqe8JWHxZeAcYfmejTSP5U=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.22/go.mod h1:OWbsRE9DBPtirzmYlUP9FwguWky2rdYOFFeKglC1haQ=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
