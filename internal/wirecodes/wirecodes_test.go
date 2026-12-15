@@ -75,7 +75,7 @@ func TestCatalog(t *testing.T) {
 			}
 		})
 	}
-	host, ok := wirecodes.Catalog.Lookup("host_not_allowed")
+	host, ok := wirecodes.Catalog.Lookup(httpwire.CodeHostNotAllowed)
 	if want := "Add this request's host name to server.allowed_hosts, or use a host name it lists."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
 		t.Errorf("host_not_allowed = %+v, %v; want 403 with %q", host, ok, want)
 	}

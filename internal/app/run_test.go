@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"go/ast"
@@ -80,11 +81,13 @@ type booted struct {
 	cancel context.CancelFunc
 	health *health.Status
 	paths  Paths
-	addr   string
+	// addr is the HTTPS port's address, plainAddr the HTTP port's.
+	addr, plainAddr string
 }
 
 // boot runs Run on a temp directory with config text (absent when empty)
-// and waits for a healthy verdict; mutate edits the Config first.
+// and waits for a healthy verdict; mutate edits the Config first, and the
+// text is written before it, at the temp directory's paths.
 func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 	t.Helper()
 	prev := slog.Default()
@@ -101,17 +104,12 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 		Paths: b.paths, LogOutput: io.Discard, Settings: func(s *settings.Service) { got <- s },
 		Status: func(s *status.Store) { gotStatus <- s }, Health: func(h *health.Status) { gotHealth <- h },
 	}
-	if cfg.Listener == nil {
-		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.Listener = ln
-	}
+	cfg.HTTPS, cfg.Plain = loopbackListener(t), loopbackListener(t)
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	b.addr = cfg.Listener.Addr().String()
+	b.paths = cfg.Paths
+	b.addr, b.plainAddr = cfg.HTTPS.Addr().String(), cfg.Plain.Addr().String()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	b.cancel = cancel
 	go func() { b.done <- Run(ctx, cfg) }()
@@ -131,6 +129,18 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 	return b
 }
 
+// loopbackListener is a TCP listener on a free loopback port, closed when t
+// ends unless Run took it.
+func loopbackListener(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
+}
+
 // testPaths lays the files out in dir and the admin socket in a short
 // directory of its own, since a Unix socket path is bounded at 108 bytes.
 func testPaths(t *testing.T, dir string) Paths {
@@ -143,6 +153,7 @@ func testPaths(t *testing.T, dir string) Paths {
 	return Paths{
 		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
 		Socket: filepath.Join(sock, "admin.sock"),
+		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 }
 
@@ -194,7 +205,7 @@ func TestRunReturnsBindError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	shorten(t, &listenAddr, held.Addr().String())
+	shorten(t, &httpsAddr, held.Addr().String())
 	_, port, _ := net.SplitHostPort(held.Addr().String())
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -207,7 +218,7 @@ func TestRunReturnsBindError(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %q, want no address or port", err)
 	}
-	if !strings.Contains(logs.String(), "could not bind the HTTP port") {
+	if !strings.Contains(logs.String(), "could not bind the HTTPS port") {
 		t.Errorf("logs = %q, want the bind failure logged", logs.String())
 	}
 	if strings.Contains(logs.String(), port) {
@@ -236,9 +247,23 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 		}
 		defer ln.Close()
 		_, port, _ := net.SplitHostPort(ln.Addr().String())
-		err = Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), Listener: ln, LogOutput: io.Discard, OpsAddr: ":" + port})
+		err = Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), HTTPS: ln, LogOutput: io.Discard, OpsAddr: ":" + port})
 		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port "+port) {
 			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port %s", err, port)
+		}
+	})
+	t.Run("default_http_port", func(t *testing.T) {
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: ":8373"})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port 8373") {
+			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port 8373", err)
+		}
+	})
+	t.Run("given_http_listener", func(t *testing.T) {
+		plain := loopbackListener(t)
+		_, port, _ := net.SplitHostPort(plain.Addr().String())
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), HTTPS: loopbackListener(t), Plain: plain, LogOutput: io.Discard, OpsAddr: ":" + port})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port "+port) {
+			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port %s", err, port)
 		}
 	})
 	t.Run("host_name", func(t *testing.T) {
@@ -264,16 +289,44 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	_, port, _ := net.SplitHostPort(held.Addr().String())
 	var logs syncBuffer
 	paths := testPaths(t, t.TempDir())
-	err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: &logs, OpsAddr: held.Addr().String()})
+	plain := loopbackListener(t)
+	err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, Plain: plain, LogOutput: &logs, OpsAddr: held.Addr().String()})
 	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
 	}
 	if !strings.Contains(logs.String(), "could not bind the ops port") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
+	for name, l := range map[string]net.Listener{"HTTPS": ln, "HTTP": plain} {
+		if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", l.Addr().String()); dialErr == nil {
+			_ = c.Close()
+			t.Errorf("the %s port is still open after the ops bind failed", name)
+		}
+	}
+	storeReleased(t, paths)
+}
+
+// TestRunReturnsHTTPPortBindError pins a held HTTP port: Run returns the
+// bind's errno with no address, and the HTTPS port bound before it is closed.
+func TestRunReturnsHTTPPortBindError(t *testing.T) {
+	held := loopbackListener(t)
+	shorten(t, &plainAddr, held.Addr().String())
+	_, port, _ := net.SplitHostPort(held.Addr().String())
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
+	paths := testPaths(t, t.TempDir())
+	ln := loopbackListener(t)
+	err := Run(t.Context(), Config{Paths: paths, HTTPS: ln, LogOutput: &logs, OpsAddr: "127.0.0.1:0"})
+	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "could not bind the HTTP port") || strings.Contains(err.Error(), port) {
+		t.Errorf("Run = %v, want the HTTP port's bind error holding EADDRINUSE and no port", err)
+	}
+	if !strings.Contains(logs.String(), "could not bind the HTTP port") || strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
+	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
-		t.Error("the product listener is still open after the ops bind failed")
+		t.Error("the HTTPS port is still open after the HTTP port's bind failed")
 	}
 	storeReleased(t, paths)
 }
@@ -327,7 +380,7 @@ func TestBootFailureClosesStore(t *testing.T) {
 			}
 			defer ln.Close()
 			var verdict *health.Status
-			err = Run(t.Context(), Config{Paths: paths, Listener: ln, LogOutput: io.Discard, Health: func(h *health.Status) { verdict = h }})
+			err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, Plain: loopbackListener(t), LogOutput: io.Discard, Health: func(h *health.Status) { verdict = h }})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Run = %v, want an error naming %q", err, c.want)
 			}
@@ -392,9 +445,10 @@ func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan st
 			mutate(c)
 		}
 	})
+	c := bundleClient(t, b)
 	go func() {
-		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, "http://"+b.addr+"/slow", http.NoBody)
-		if resp, err := http.DefaultTransport.RoundTrip(req); err == nil {
+		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, "https://"+b.addr+"/slow", http.NoBody)
+		if resp, err := c.Do(req); err == nil {
 			_ = resp.Body.Close()
 		}
 	}()
@@ -452,7 +506,7 @@ func TestReadyzFollowsServing(t *testing.T) {
 			t.Fatal(err)
 		}
 		fl := &failingListener{Listener: ln, fail: make(chan struct{})}
-		readyz, use := readyzOn(t, func(c *Config) { c.Listener = fl })
+		readyz, use := readyzOn(t, func(c *Config) { c.HTTPS = fl })
 		_, release := holdRequest(t, use)
 		defer close(release)
 		if code := readyz(); code != http.StatusOK {
@@ -490,7 +544,7 @@ func TestListenerFailureAfterReadiness(t *testing.T) {
 			t.Fatal(err)
 		}
 		fl := &failingListener{Listener: ln, fail: make(chan struct{})}
-		return fl, func(c *Config) { c.Listener = fl }
+		return fl, func(c *Config) { c.HTTPS = fl }
 	}
 	t.Run("active_request_finishes", func(t *testing.T) {
 		shorten(t, &drainBudget, 2*time.Second)
@@ -560,7 +614,7 @@ func TestTerminationDrains(t *testing.T) {
 				})
 			}
 		})
-		conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", b.addr)
+		conn, err := (&tls.Dialer{Config: bundleClient(t, b).Transport.(*http.Transport).TLSClientConfig}).DialContext(t.Context(), "tcp", b.addr)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -844,9 +898,10 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	})
 	st.Store(b.status)
 	faulty.putFails.Store(1)
+	c := bundleClient(t, b)
 	go func() {
-		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "http://"+b.addr+"/job", http.NoBody)
-		if resp, err := http.DefaultTransport.RoundTrip(req); err == nil {
+		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "https://"+b.addr+"/job", http.NoBody)
+		if resp, err := c.Do(req); err == nil {
 			_ = resp.Body.Close()
 		}
 	}()
@@ -1062,9 +1117,10 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 		}
 	})
 	<-ready
+	c := bundleClient(t, b)
 	go func() {
-		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "http://"+b.addr+"/hold", http.NoBody)
-		if resp, err := http.DefaultTransport.RoundTrip(req); err == nil {
+		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "https://"+b.addr+"/hold", http.NoBody)
+		if resp, err := c.Do(req); err == nil {
 			_ = resp.Body.Close()
 		}
 	}()

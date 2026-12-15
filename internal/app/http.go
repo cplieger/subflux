@@ -4,7 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"io"
-	"net"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"time"
@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/settings"
@@ -24,14 +25,9 @@ var placeholder []byte
 // csp is every product answer's Content-Security-Policy.
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
-// handler is the product listener's chain over the page and routes. The
-// address middleware is outermost, resolving against trusted's set per
-// request, so the access log and every later reader see one client address; the headers are set before anything below answers,
-// so a refused host and a recovered panic carry them; the host gate is inside
-// the logger, so a refusal is logged and counted, and CanonicalPaths sits
-// directly below it, above the mux's path matching. /healthz, /readyz and
-// /metrics are the ops listener's (opsConfig).
-func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() []netip.Prefix, det *clientaddr.Detector, routes func(*http.ServeMux)) http.Handler {
+// productMux is the mux both product ports serve: the page, and the routes
+// routes adds.
+func productMux(routes func(*http.ServeMux)) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -41,18 +37,46 @@ func handler(m *obs.Metrics, snapshot func() settings.Snapshot, trusted func() [
 	if routes != nil {
 		routes(mux)
 	}
+	return mux
+}
+
+// handler is a product port's chain over mux, behind gate. The address
+// middleware is outermost, resolving against trusted's set per request, so
+// the access log and every later reader see one client address; it replaces
+// the request, so it sits above Logging, whose request the gate copies the
+// matched route back to. /healthz, /readyz and /metrics are the ops
+// listener's (opsConfig).
+func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.Prefix, det *clientaddr.Detector, mux http.Handler) http.Handler {
 	resolver := func() clientaddr.Resolver { return clientaddr.New(trusted()) }
 	logOpt, recoverOpt := httpMetrics(m)
 	return httpserver.Chain(mux,
 		clientaddr.Middleware(resolver, det),
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
-		httpserver.SecurityHeaders(httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")),
-		httpserver.NoStore(),
 		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
-		hostGate(snapshot),
-		httpserver.CanonicalPaths(wirecodes.Catalog.Responder()),
+		gate,
+		httpserver.NoStore(),
 		httpserver.Gzip(),
 	)
+}
+
+// hstsMaxAge is the Strict-Transport-Security max-age, the one year
+// httpserver's gates take at least.
+const hstsMaxAge = 365 * 24 * time.Hour
+
+// gateConfig is the one GateConfig both product ports' gates take: the
+// authority list certs holds, the trusted set, the account service's cookie
+// names as the credentials, the security headers and HSTS, every refusal
+// answered through the catalog.
+func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies) httpserver.GateConfig {
+	return httpserver.GateConfig{
+		Certs:           certs,
+		Trusted:         trusted,
+		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
+		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
+		Errors:          wirecodes.Catalog.Responder(),
+		Logger:          slog.Default(),
+	}
 }
 
 // clientIP is the address clientaddr.Middleware resolved for r.
@@ -68,7 +92,7 @@ func clientIP(r *http.Request) string {
 // /readyz over readyz and GET /metrics. It admits the Hosts of the server
 // section in force (settings.Server.OpsHosts), read per request so a save
 // applies to the next scrape, and its requests stay out of
-// http_requests_total, which counts the product listener's alone.
+// http_requests_total, which counts the product ports' alone.
 func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, healthz, readyz []health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
 		HostPolicy: func() *httpserver.HostPolicy {
@@ -84,41 +108,30 @@ func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, h
 	}
 }
 
-// hostGate serves next behind the host policy of the server section in
-// force, read per request so a save changing allowed_hosts applies to the
-// next request; the policy answers a refused Host 403 host_not_allowed.
-func hostGate(snapshot func() settings.Snapshot) httpserver.Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			srv, _ := snapshot().Server()
-			srv.Hosts().Middleware()(next).ServeHTTP(w, r)
-		})
-	}
-}
-
 func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption) {
 	return httpserver.WithRecordRouteMetric(m.RecordHTTP),
 		httpserver.WithPanicHook(func(any, []byte) { m.RecordPanic() })
 }
 
-// httpProducer serves srv on ln, and ops beside it, through
-// httpserver.RunWithOps: on ctx's end it waits within httpGrace for the
-// product requests in flight while /healthz keeps answering, then stops ops
-// within that listener's own grace. Serve returning first (a failed Accept)
-// drains the same way before Run returns that error, so drain runs as either
-// shutdown starts and the verdict turns unhealthy before the requests in
-// flight finish. Its stop waits for RunWithOps, so a product overrun is Run's
-// own ErrShutdownGraceExpired.
-func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain func()) component {
-	srv.RegisterOnShutdown(drain)
+// httpProducer serves the product ports, the HTTPS and the HTTP one, and ops
+// beside them, through httpserver.RunWithOps: on ctx's end it waits within
+// httpGrace for the product requests in flight while /healthz keeps
+// answering, then stops ops within that listener's own grace. Either Serve
+// returning first (a failed Accept) drains the same way before Run returns
+// that error, so drain runs as the first shutdown starts and the verdict turns
+// unhealthy before the requests in flight finish. Its stop waits for
+// RunWithOps, so a product overrun is Run's own ErrShutdownGraceExpired.
+func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()) component {
+	for i := range product {
+		product[i].Server.RegisterOnShutdown(drain)
+		product[i].Options = []httpserver.RunOption{httpserver.WithShutdownGrace(httpGrace)}
+	}
 	returned := make(chan struct{})
 	return component{
 		name: "http server",
 		run: func(ctx context.Context) error {
 			defer close(returned)
-			return httpserver.RunWithOps(ctx, ops, httpserver.Served{Server: srv, Listener: ln, Options: []httpserver.RunOption{
-				httpserver.WithShutdownGrace(httpGrace),
-			}})
+			return httpserver.RunWithOps(ctx, ops, product...)
 		},
 		stop: func(context.Context) error {
 			<-returned
@@ -128,8 +141,8 @@ func httpProducer(srv *http.Server, ln net.Listener, ops *httpserver.Ops, drain 
 }
 
 // servingCheck is the process's own verdict: Run sets it once the store is
-// open and the product listener is bound, so the listener serves from the
-// first request the kernel queues, and the drain clears it before the product
+// open and both product listeners are bound, so each serves from the first
+// request the kernel queues, and the drain clears it before either product
 // listener stops serving. Its reason is a fixed sentence, since the ops
 // routes answer with no sign-in.
 func servingCheck(verdict *health.Status) health.Check {

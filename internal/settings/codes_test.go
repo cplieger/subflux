@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 )
@@ -14,7 +15,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 	arms := []struct {
 		call func(*testing.T) error
 		name string
-		want string
+		want errcode.Code
 	}{
 		{func(t *testing.T) error {
 			s := serve(fixture(t, ""), func(context.Context, Active) error { return errActivate }, nil)
@@ -33,7 +34,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			s := serve(fixture(t, ""), nil, nil)
 			_, _, err := s.Save(t.Context(), node(t, text), "a revision never read")
 			return err
-		}, "Save from another revision", "stale_version"},
+		}, "Save from another revision", httpwire.CodeStaleVersion},
 	}
 	for _, arm := range arms {
 		t.Run(arm.name, func(t *testing.T) {
@@ -50,11 +51,11 @@ func TestOwnerSentinels(t *testing.T) {
 
 // codeOf is the code of the first entry of owners' Codes that err matches by
 // errors.Is, "" when none does: the lookup httpwire's answer mapping makes.
-func codeOf(err error, owners ...*httpwire.Owner) string {
+func codeOf(err error, owners ...*httpwire.Owner) errcode.Code {
 	for _, o := range owners {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return string(c.Code)
+				return c.Code
 			}
 		}
 	}

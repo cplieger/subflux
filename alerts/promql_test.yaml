@@ -112,6 +112,56 @@ tests:
                 reached, could not be used with subflux's folders, or failed a
                 refresh. Check its address, its credentials and its library paths.
 
+  # The TLS rules page once their code has stood for 15m; a failed re-issue
+  # that the next retry, 10m later, repairs pages nobody.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_condition{job="subflux",instance="a",code="tls_root_expiring"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="tls_reissue_failed"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="b",code="tls_reissue_failed"}'
+        values: '1x9 0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxTLSRootExpiring
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTLSRootExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: tls_root_expiring}
+            exp_annotations:
+              summary: subflux's local TLS root expires within 90 days
+              description: >
+                The local root that signs subflux's HTTPS certificate expires within
+                90 days, and subflux does not replace it by itself. Rotate it in the
+                five steps of "Rotating the root" in docs/hardening.md.
+      - eval_time: 14m
+        alertname: SubfluxTLSReissueFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTLSReissueFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: tls_reissue_failed}
+            exp_annotations:
+              summary: subflux cannot renew its HTTPS certificate
+              description: >
+                Re-issuing the certificate port 8374 serves has failed for 15m, and
+                the previous certificate is still served until it expires. Check
+                that the TLS directory under /config is writable and has free space;
+                the subflux log names the error.
+      - eval_time: 30m
+        alertname: SubfluxTLSReissueFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: tls_reissue_failed}
+            exp_annotations:
+              summary: subflux cannot renew its HTTPS certificate
+              description: >
+                Re-issuing the certificate port 8374 serves has failed for 15m, and
+                the previous certificate is still served until it expires. Check
+                that the TLS directory under /config is writable and has free space;
+                the subflux log names the error.
+
   # job_records and pending_writes page beside their cause's series at 0,
   # and stay silent while their cause is active on the same instance.
   - interval: 1m

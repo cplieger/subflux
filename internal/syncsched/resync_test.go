@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/status"
@@ -113,7 +114,7 @@ func TestResyncReadsAtTurn(t *testing.T) {
 	r.subtitle(t, "Show S01E01.en.srt", users)
 	r.startRun()
 	job := r.wait(t, (<-started).ID)
-	if !ended(&job, status.Partial, "stale_version") {
+	if !ended(&job, status.Partial, string(httpwire.CodeStaleVersion)) {
 		t.Errorf("job %+v, want Partial, stale_version", job)
 	}
 	if !bytes.Equal(r.read(t, edited), users) {

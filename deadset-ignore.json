@@ -473,13 +473,13 @@
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Found.Ordinal",
       "path": "internal/mediawrite/inventory.go",
-      "reason": "Retained until AP-1 (internal/mediawrite#Found.Ordinal): api's library.item FileDoc, its first reader, lands there."
+      "reason": "Retained until AP-1 (internal/mediawrite#Found.Ordinal): api's library.item.get FileDoc, its first reader, lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Inventory.Unparsed",
       "path": "internal/mediawrite/inventory.go",
-      "reason": "Retained until AP-1 (internal/mediawrite#Inventory.Unparsed): api's library.item, which lists the unparsed names, lands there."
+      "reason": "Retained until AP-1 (internal/mediawrite#Inventory.Unparsed): api's library.item.get, which lists the unparsed names, lands there."
     },
     {
       "code": "DS1301",
@@ -617,13 +617,13 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#RootParams",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): RootParams types the path parameters of library.items, library.rescan and library.root, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): RootParams types the path parameters of library.items, library.rescan and library.root.get, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ItemParams",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): ItemParams types the path parameters of library.item, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): ItemParams types the path parameters of library.item.get, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -665,7 +665,7 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#DownloadRequest",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): DownloadRequest types the request body of downloads.start, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): DownloadRequest types the request body of candidates.download, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -689,7 +689,7 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#RootDoc",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): RootDoc types the answer of library.root and library.roots, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): RootDoc types the answer of library.root.get and library.roots, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -731,7 +731,7 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ItemDoc",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): ItemDoc types the answer of library.item, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): ItemDoc types the answer of library.item.get, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -839,7 +839,7 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SourceDoc",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SourceDoc types the answer of sources.list, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): SourceDoc types the answer of sources.all, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -863,7 +863,7 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#MediaServerDoc",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): MediaServerDoc types the answer of media_servers.list, which server.New binds once AP-1i lands."
+      "reason": "Retained until AP-1i (internal/wirespec#*): MediaServerDoc types the answer of media_servers.all, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",

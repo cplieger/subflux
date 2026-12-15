@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/status"
@@ -15,16 +16,16 @@ import (
 type codeArm struct {
 	call func() error
 	name string
-	want string
+	want errcode.Code
 }
 
 // codeOf is the code of the first entry of owners' Codes that err matches by
 // errors.Is, "" when none does: the lookup httpwire's answer mapping makes.
-func codeOf(err error, owners ...*httpwire.Owner) string {
+func codeOf(err error, owners ...*httpwire.Owner) errcode.Code {
 	for _, o := range owners {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return string(c.Code)
+				return c.Code
 			}
 		}
 	}
@@ -51,7 +52,7 @@ func startArms(t *testing.T) []codeArm {
 		{func() error {
 			_, _, err := keyed.Keyed(t.Context(), 7, status.JobKey{Key: "K", Fingerprint: [32]byte{2}})
 			return err
-		}, "Keyed with a used key and another fingerprint", "idempotency_key_reused"},
+		}, "Keyed with a used key and another fingerprint", httpwire.CodeIdempotencyKeyReused},
 		{func() error {
 			_, _, err := full.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
 			return err

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -529,7 +530,7 @@ func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
 	_, rerr := w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
 	derr := w.Delete(t.Context(), ref, expect)
 	for name, err := range map[string]error{"Retime": rerr, "Delete": derr} {
-		if !errors.Is(err, mediawrite.ErrInvalidRef) || codeOf(err) != "not_found" {
+		if !errors.Is(err, mediawrite.ErrInvalidRef) || codeOf(err) != httpwire.CodeNotFound {
 			t.Errorf("%s = %v, code %q; want ErrInvalidRef, not_found", name, err, codeOf(err))
 		}
 	}

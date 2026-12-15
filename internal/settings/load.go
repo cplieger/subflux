@@ -125,7 +125,7 @@ func parse(root *yaml.Node, r Registries, f fileState) Snapshot {
 	if len(errs) > 0 && mode != Unconfigured {
 		s.fail(errs, failed, sh.opaque, values["server"])
 	}
-	// The product listener admits the hosts the auth section in force names.
+	// The product ports admit the hosts the auth section in force names.
 	s.server = s.server.admitting(accounts.ConfiguredHosts(s.auth))
 	if s.mode != Failed {
 		s.active.Server = s.server

@@ -1,14 +1,13 @@
 package settings
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"go.yaml.in/yaml/v4"
@@ -65,16 +64,16 @@ func failurePaths(t *testing.T, s Snapshot) []string {
 	return paths
 }
 
-// admits reports whether s's host policy admits a request naming host from a
-// LAN peer.
+// admits reports whether s's authority list names host, its port dropped.
 func admits(s Server, host string) bool {
-	return s.Hosts().Allows(httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil))
+	return slices.Contains(s.AuthorityAliases(), "https://"+httpserver.CanonicalHost(host))
 }
 
-// baseHosts reports whether s's product policy admits what every one admits,
-// an IP literal and localhost, and refuses an unlisted name.
+// baseHosts reports whether s has an authority list, which admits every IP
+// literal and localhost by itself, and names no unlisted host.
 func baseHosts(s Server) bool {
-	return s.Hosts().Active() && admits(s, "192.0.2.5:8374") && admits(s, "localhost") && !admits(s, "evil.example")
+	a, _ := s.Authorities()
+	return a != nil && !admits(s, "evil.example")
 }
 
 func TestLoadModes(t *testing.T) {

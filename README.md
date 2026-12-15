@@ -70,7 +70,12 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
 
     ports:
-      - "8374:8374"  # the web page and the API
+      # The web page and the API, over HTTPS. Keep the same number on both sides: the
+      # HTTP port's redirect names 8374.
+      - "8374:8374"
+      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # that server.trusted_proxies lists.
+      - "8373:8373"
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
       - "8375:8375"
@@ -88,6 +93,8 @@ services:
 5. Write your sources into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
 
 Run `docker logs subflux`. You should see `HTTP server listening`.
+
+Port 8374 serves HTTPS under a local root subflux creates in `/config/tls`, so a browser warns at `https://<host address>:8374`. Compare the fingerprint it shows with the `serving:` line of `docker exec subflux /subflux fingerprint` before you type anything, and back up `/config/tls/root.pem`, as [Security](docs/hardening.md#https-and-the-two-ports) explains.
 
 When one root folder holds several shares mounted separately, such as `/media/tv` and `/media/anime` from two NAS shares, give the source one path mapping per share with the same path on both sides. Each share is then its own media root, so an unmounted share pauses only its own folder instead of looking empty. [Configuration](docs/configuration.md#sources) shows the mapping.
 
@@ -110,26 +117,27 @@ Every other setting, the command line and environment references in `config.yaml
 | Variable | Description | Default |
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8374 | `:8375` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
 | --- | --- |
-| `/config` | `config.yaml` and the `subflux.bolt` database |
+| `/config` | `config.yaml`, the `subflux.bolt` database, the TLS keys in `tls/` and the public trust bundle in `tls-public/` |
 | `/media` | Your media, where subflux writes subtitle files next to each video |
 
 | Port | Description |
 | --- | --- |
-| `8374` | The web page and the API |
+| `8374` | The web page and the API, over HTTPS |
+| `8373` | Plain HTTP: a redirect to port 8374, and a reverse proxy on the same host |
 | `8375` | `/healthz`, `/readyz` and `/metrics`, for an uptime prober and Prometheus |
 
 ## Security
 
-Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. Behind a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md), list the proxy in `server.trusted_proxies` by its own IP address, never a range, before you expose subflux. Sign-in needs HTTPS, so reach port 8374 through that proxy, and list its public name in `server.allowed_hosts` unless a passkey origin or the OIDC redirect URL already names it. `/healthz`, `/readyz` and `/metrics` answer without a login. Port 8375 answers the names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so list the name Prometheus scrapes it by. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. No password, cookie or key crosses plain HTTP. A [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md) in a container on subflux's host reaches `http://subflux:8373` from one fixed address listed in `server.trusted_proxies`. One on the host outside a container reaches `https://127.0.0.1:8374`, and one on another machine `https://<subflux host address>:8374`. Both trust `/config/tls-public/bundle.pem` and verify the TLS server name `subflux.internal`. A proxy that pointed at `http://subflux:8374` moves to one of these. List its public name in `server.allowed_hosts` unless a passkey origin or the OIDC redirect URL already names it. `/healthz`, `/readyz` and `/metrics` answer without a login. Port 8375 answers the names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so list the name Prometheus scrapes it by. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
 Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 
-The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers the first admin account, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
+The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers the first admin account, HTTPS, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
 
 ## Troubleshooting
 
@@ -150,7 +158,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 
 - [Configuration](docs/configuration.md) lists every setting and command, for anyone writing `config.yaml` by hand.
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
-- [Security](docs/hardening.md) covers the first admin account, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
+- [Security](docs/hardening.md) covers the first admin account, HTTPS, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers format resets, a database that cannot be opened and compaction.
 

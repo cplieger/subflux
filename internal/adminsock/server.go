@@ -2,6 +2,7 @@ package adminsock
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -54,9 +55,17 @@ type inspector interface {
 	Inspect(ctx context.Context, o statedb.InspectOptions) (statedb.Inspection, error)
 }
 
+type rootCerts interface {
+	RootFingerprint() [sha256.Size]byte
+	ServingFingerprint() [sha256.Size]byte
+	StageRoot() ([sha256.Size]byte, error)
+	ActivateRoot(candidate [sha256.Size]byte) error
+}
+
 var (
 	_ accountActions = (*accounts.Service)(nil)
 	_ inspector      = (*statedb.Store)(nil)
+	_ rootCerts      = (*httpserver.Certs)(nil)
 )
 
 // Deps is what the socket's commands run through. Every field but Logger
@@ -65,6 +74,7 @@ type Deps struct {
 	Accounts accountActions
 	Settings passwordLogin
 	Store    inspector
+	Certs    rootCerts
 	Logger   *slog.Logger
 }
 
@@ -183,8 +193,42 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, target, error) {
 			return Reply{}, target{}, &inspectError{err}
 		}
 		return Reply{Inspection: &in}, target{}, nil
+	case Fingerprint:
+		return s.fingerprints(""), target{}, nil
+	case StageRoot, ActivateRoot:
+		reply, err := s.rotate(req)
+		return reply, target{}, err
 	}
 	return Reply{}, target{}, errUnknownCommand
+}
+
+// rotate runs StageRoot or ActivateRoot; fail answers a root refusal in
+// subflux's words.
+func (s *Server) rotate(req *Request) (Reply, error) {
+	if req.Command == StageRoot {
+		candidate, err := s.deps.Certs.StageRoot()
+		if err != nil {
+			return Reply{}, err
+		}
+		return s.fingerprints(FingerprintText(candidate)), nil
+	}
+	fp, err := parseFingerprint(req.Fingerprint)
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := s.deps.Certs.ActivateRoot(fp); err != nil {
+		return Reply{}, err
+	}
+	return s.fingerprints(""), nil
+}
+
+// fingerprints answers the live root's and the serving certificate's
+// fingerprints beside candidate's text.
+func (s *Server) fingerprints(candidate string) Reply {
+	c := s.deps.Certs
+	return Reply{Fingerprints: &Fingerprints{
+		Root: FingerprintText(c.RootFingerprint()), Serving: FingerprintText(c.ServingFingerprint()), Candidate: candidate,
+	}}
 }
 
 func issuedReply(pw accounts.IssuedPassword, err error) (Reply, target, error) {
@@ -270,6 +314,12 @@ func textReason(r, otherwise string) string {
 	return otherwise
 }
 
+// rootRefused answers subflux's words for an httpserver root refusal.
+func rootRefused(err error) (string, bool) {
+	words, ok := rootWords(err)
+	return words.String(), ok
+}
+
 // inspected answers an inspectError's line.
 func inspected(err error) (string, bool) {
 	e, ok := errors.AsType[*inspectError](err)
@@ -299,15 +349,17 @@ func policyRefused(err error) (string, bool) {
 }
 
 const (
+	codeBadRequest       = "bad_request"
 	codeUsernameInvalid  = "username_invalid"
 	codeNoRecoveryMethod = "no_recovery_method"
 )
 
 var refusals = []refusal{
 	{own(errTooLarge), "body_too_large", http.StatusRequestEntityTooLarge, slog.LevelInfo},
-	{own(errMalformed), "bad_request", http.StatusBadRequest, slog.LevelInfo},
+	{own(errMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{own(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
-	{own(errRepairNeedsVerify), "bad_request", http.StatusBadRequest, slog.LevelInfo},
+	{own(errRepairNeedsVerify), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
+	{own(errFingerprintMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{refused(account.ErrNotFound, "no user has that username"), "not_found", http.StatusNotFound, slog.LevelInfo},
 	{refused(access.ErrUsernameEmpty, "the username is empty"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
 	{refused(access.ErrUsernameInvalid, "the username holds a disallowed character"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},
@@ -329,16 +381,18 @@ var refusals = []refusal{
 	{own(accounts.ErrNotLinked), "not_linked", http.StatusConflict, slog.LevelInfo},
 	{refused(account.ErrOwnerNeedsBreakGlass, "the owner would be left without a password to sign in with if their other sign-in methods stop working; issue them a temporary password instead"), "owner_needs_break_glass", http.StatusConflict, slog.LevelInfo},
 	{policyRefused, "forbidden", http.StatusForbidden, slog.LevelInfo},
+	{rootRefused, "root_refused", http.StatusConflict, slog.LevelWarn},
 	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }
 
-// fail answers err. Its log names the command, the peer and the refusal,
-// never the request's username.
+// fail answers err, with the file names and fingerprints of a root
+// refusal. Its log names the command, the peer and the refusal, never the
+// request's username.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, uid int, req *Request, err error) {
 	for _, f := range refusals {
 		if msg, ok := f.match(err); ok {
 			s.deps.Logger.Log(r.Context(), f.level, "an admin socket command was refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "error_type", errtext.Type(err))
-			writeJSON(w, f.status, &Error{Code: f.code, Message: msg})
+			writeJSON(w, f.status, &Error{Code: f.code, Message: msg, Root: RootRefusalOf(err)})
 			return
 		}
 	}

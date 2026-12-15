@@ -87,12 +87,13 @@ func forwardedClient(t *testing.T, b *booted, logs *syncBuffer) bool {
 		return out
 	}
 	before := len(lines())
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+b.addr+"/", http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+b.addr+"/", http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
-	resp, err := http.DefaultClient.Do(req)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	resp, err := bundleClient(t, b).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,10 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-const userArg = "<user>"
+const (
+	userArg        = "<user>"
+	fingerprintArg = "<fingerprint>"
+)
 
 // commandUsage is each local command's argument line.
 var commandUsage = map[adminsock.Command]string{
@@ -27,6 +30,9 @@ var commandUsage = map[adminsock.Command]string{
 	adminsock.SetupToken:          "",
 	adminsock.EnablePasswordLogin: "",
 	adminsock.Store:               "[--verify [--repair]]",
+	adminsock.Fingerprint:         "",
+	adminsock.StageRoot:           "",
+	adminsock.ActivateRoot:        fingerprintArg,
 }
 
 // errUsage is a command line its parser refused; the parser printed why.
@@ -57,17 +63,29 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 // parse reads c's arguments into a Request.
 func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Request, error) {
 	req := &adminsock.Request{Command: c}
-	if strings.HasPrefix(commandUsage[c], userArg) {
+	if arg := positional(req); arg != nil {
 		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 			return nil, errUsage
 		}
-		req.Username, args = args[0], args[1:]
+		*arg, args = args[0], args[1:]
 	}
 	fs := flags(req, stderr)
 	if fs.Parse(args) != nil || fs.NArg() != 0 || (req.Repair && !req.Verify) || (c == adminsock.CreateKey && req.Label == "") {
 		return nil, errUsage
 	}
 	return req, nil
+}
+
+// positional is the field req's command reads its first argument into, nil
+// when it takes none.
+func positional(req *adminsock.Request) *string {
+	switch {
+	case strings.HasPrefix(commandUsage[req.Command], userArg):
+		return &req.Username
+	case commandUsage[req.Command] == fingerprintArg:
+		return &req.Fingerprint
+	}
+	return nil
 }
 
 // flags is the flag set of req's command, each flag writing into req.
@@ -88,7 +106,8 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 		fs.BoolVar(&req.Verify, "verify", false, "rescan every index, counter and derived row")
 		fs.BoolVar(&req.Repair, "repair", false, "with --verify, rewrite what differs")
 	case adminsock.TemporaryPassword, adminsock.ResetSecondFactor, adminsock.RelinkOIDC,
-		adminsock.SetupToken, adminsock.EnablePasswordLogin:
+		adminsock.SetupToken, adminsock.EnablePasswordLogin, adminsock.Fingerprint,
+		adminsock.StageRoot, adminsock.ActivateRoot:
 		// these commands take no flags
 	}
 	return fs
@@ -120,6 +139,12 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r.Inspection)
+	case adminsock.Fingerprint, adminsock.StageRoot, adminsock.ActivateRoot:
+		_, _ = fmt.Fprintln(stdout, "root: "+r.Fingerprints.Root)
+		_, _ = fmt.Fprintln(stdout, "serving: "+r.Fingerprints.Serving)
+		if r.Fingerprints.Candidate != "" {
+			_, _ = fmt.Fprintln(stdout, "candidate: "+r.Fingerprints.Candidate)
+		}
 	default:
 		_, _ = fmt.Fprintln(stdout, r.Secret)
 	}

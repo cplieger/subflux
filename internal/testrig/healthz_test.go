@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/httpwire"
 )
 
 type healthBody struct {
@@ -124,7 +126,7 @@ func TestOpsListenerAnswersListedHosts(t *testing.T) {
 	}
 	for _, host := range []string{"other.lan", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
 		for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
-			if code, body := fetch(t, r, r.OpsURL+path, host); code != http.StatusForbidden || !strings.Contains(body, `"code":"host_not_allowed"`) {
+			if code, body := fetch(t, r, r.OpsURL+path, host); code != http.StatusForbidden || !strings.Contains(body, `"code":"`+string(httpwire.CodeHostNotAllowed)+`"`) {
 				t.Errorf("%s with Host %s = %d %q, want 403 host_not_allowed", path, host, code, body)
 			}
 		}

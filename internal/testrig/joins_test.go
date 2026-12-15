@@ -86,7 +86,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		t.Cleanup(func() { _ = ln.Close() })
 		return ln
 	}
-	taken, product := listen(), listen()
+	taken, product, plain := listen(), listen(), listen()
 	dir := t.TempDir()
 	// A Unix socket path is bounded at 108 bytes, which a test's TempDir
 	// can pass.
@@ -95,12 +95,15 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
-	paths := app.Paths{Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"), Socket: filepath.Join(sock, "admin.sock")}
+	paths := app.Paths{
+		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"), Socket: filepath.Join(sock, "admin.sock"),
+		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+	}
 	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.Start(t) + "', api_key: " + arrtest.Key + "}\n"
 	if err := os.WriteFile(paths.Config, []byte(mediaLanguages+unmapped), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Run(t.Context(), app.Config{Paths: paths, Listener: product, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
+	if err := app.Run(t.Context(), app.Config{Paths: paths, HTTPS: product, Plain: plain, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
 		t.Fatal("app.Run succeeded with its ops address taken")
 	}
 	var left []string

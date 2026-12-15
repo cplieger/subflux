@@ -11,7 +11,12 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
 
     ports:
-      - "8374:8374"  # the web page and the API
+      # The web page and the API, over HTTPS. Keep the same number on both sides: the
+      # HTTP port's redirect names 8374.
+      - "8374:8374"
+      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # that server.trusted_proxies lists.
+      - "8373:8373"
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
       - "8375:8375"

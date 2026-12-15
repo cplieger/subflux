@@ -5,6 +5,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -39,11 +40,11 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		for _, arm := range []struct {
 			err  error
 			name string
-			want string
+			want errcode.Code
 		}{
 			{start(ownerFull, refetch(1, 5)), "Start past the owner's queue bound", "scan_capacity"},
 			{start(sourceFull, refetch(17, 17)), "Start past the source's queue bound", "scan_capacity"},
-			{start(keyed, scan.Request{Owner: 1, Source: src, Key: key(2)}), "Start with a used key and another request", "idempotency_key_reused"},
+			{start(keyed, scan.Request{Owner: 1, Source: src, Key: key(2)}), "Start with a used key and another request", httpwire.CodeIdempotencyKeyReused},
 		} {
 			if got := codeOf(arm.err, scan.Owner, status.Owner); got != arm.want {
 				t.Errorf("%s: code %q, want %q", arm.name, got, arm.want)
@@ -66,11 +67,11 @@ func TestOwnerSentinels(t *testing.T) {
 
 // codeOf is the code of the first entry of owners' Codes that err matches by
 // errors.Is, "" when none does: the lookup httpwire's answer mapping makes.
-func codeOf(err error, owners ...*httpwire.Owner) string {
+func codeOf(err error, owners ...*httpwire.Owner) errcode.Code {
 	for _, o := range owners {
 		for _, c := range o.Codes {
 			if errors.Is(err, c.Err) {
-				return string(c.Code)
+				return c.Code
 			}
 		}
 	}

@@ -31,9 +31,10 @@ import (
 // noProxies is a trusted set that trusts no proxy.
 func noProxies() []netip.Prefix { return nil }
 
-// liveProxies is the live view of a proxy set over snap's trusted_proxies,
-// closed when t ends.
-func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
+// gatedHandler is the HTTPS port's handler over snap's server section: its
+// gate over certificates for the section's authority list and a proxy set
+// over its trusted_proxies, both closed when t ends.
+func gatedHandler(t *testing.T, m *obs.Metrics, snap settings.Snapshot, routes func(*http.ServeMux)) http.Handler {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
@@ -42,14 +43,18 @@ func liveProxies(t *testing.T, snap settings.Snapshot) func() []netip.Prefix {
 	srv, _ := snap.Server()
 	p := newProxySet(t.Context(), srv.TrustedProxies(), st)
 	t.Cleanup(func() { _ = p.close() })
-	return p.live
+	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, srv), p.set))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler(m, gate, p.live, clientaddr.NewDetector(), productMux(routes))
 }
 
-// chainRig is the product handler over a snapshot with a 200, a panicking
-// and a large JSON test route, and a stream and a video route.
+// chainRig is the HTTPS port's handler over a snapshot with a 200, a
+// panicking and a large JSON test route, and a stream and a video route.
 func chainRig(t *testing.T, snap settings.Snapshot, seen func(*http.Request)) http.Handler {
 	t.Helper()
-	return handler(obs.New(), func() settings.Snapshot { return snap }, liveProxies(t, snap), clientaddr.NewDetector(), func(mux *http.ServeMux) {
+	return gatedHandler(t, obs.New(), snap, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/ok", func(w http.ResponseWriter, r *http.Request) {
 			if seen != nil {
 				seen(r)
@@ -149,20 +154,20 @@ func statusOf(t *testing.T, addr, path string) int {
 }
 
 func TestRefusalsUseCatalog(t *testing.T) {
-	markers := markRemediations(t, "host_not_allowed", "internal_error", "not_found", "non_canonical_path")
-	hostMarker, internalMarker, notFoundMarker := markers["host_not_allowed"], markers["internal_error"], markers["not_found"]
+	markers := markRemediations(t, httpwire.CodeHostNotAllowed, httpwire.CodeInternalError, httpwire.CodeNotFound, httpwire.CodeNonCanonicalPath)
+	hostMarker, internalMarker, notFoundMarker := markers[httpwire.CodeHostNotAllowed], markers[httpwire.CodeInternalError], markers[httpwire.CodeNotFound]
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 
 	t.Run("a refused host", func(t *testing.T) {
 		rec := ask(h, remotePeer, "other.lan", "/api/ok")
-		if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusForbidden || e.Code != "host_not_allowed" || e.Remediation != hostMarker {
+		if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusForbidden || e.Code != httpwire.CodeHostNotAllowed || e.Remediation != hostMarker {
 			t.Errorf("= %d %+v, want 403 host_not_allowed with the catalog's remediation", rec.Code, e)
 		}
 	})
 	t.Run("a non-canonical path", func(t *testing.T) {
 		for _, path := range []string{"/api/%2e%2e/api/ok", "//api/ok", "/api/./ok"} {
 			rec := ask(h, remotePeer, "nas.lan", path)
-			if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusBadRequest || e.Code != "non_canonical_path" || e.Remediation != markers["non_canonical_path"] {
+			if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeNonCanonicalPath || e.Remediation != markers[httpwire.CodeNonCanonicalPath] {
 				t.Errorf("%s = %d %+v, want 400 non_canonical_path with the catalog's remediation", path, rec.Code, e)
 			}
 		}
@@ -174,7 +179,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 	})
 	t.Run("a recovered panic", func(t *testing.T) {
 		rec := ask(h, remotePeer, "nas.lan", "/api/panic")
-		if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusInternalServerError || e.Code != "internal_error" || e.Remediation != internalMarker {
+		if e := envelope(t, rec.Header(), rec.Body.Bytes()); rec.Code != http.StatusInternalServerError || e.Code != httpwire.CodeInternalError || e.Remediation != internalMarker {
 			t.Errorf("= %d %+v, want 500 internal_error with the catalog's remediation", rec.Code, e)
 		}
 	})
@@ -192,7 +197,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if e := envelope(t, resp.Header, body); resp.StatusCode != http.StatusNotFound || e.Code != "not_found" || e.Remediation != notFoundMarker {
+		if e := envelope(t, resp.Header, body); resp.StatusCode != http.StatusNotFound || e.Code != httpwire.CodeNotFound || e.Remediation != notFoundMarker {
 			t.Errorf("= %d %+v, want 404 not_found with the catalog's remediation", resp.StatusCode, e)
 		}
 	})
@@ -243,9 +248,9 @@ func TestProxiedClientOneAddress(t *testing.T) {
 			inner = a.IP().String()
 		}
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/ok", http.NoBody)
-	req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+	req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	req.Header.Set("X-Forwarded-Proto", "https")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	if inner != "203.0.113.9" {
 		t.Errorf("the handler read %q, want the forwarded client 203.0.113.9", inner)
@@ -273,8 +278,7 @@ func TestRangePeerForwardingNotBelieved(t *testing.T) {
 			inner = a.IP().String()
 		}
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/ok", http.NoBody)
-	req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+	req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	if inner != "192.0.2.7" {
@@ -285,8 +289,7 @@ func TestRangePeerForwardingNotBelieved(t *testing.T) {
 func TestGzipSkipsStreams(t *testing.T) {
 	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
 	for path, want := range map[string]string{"/api/big": "gzip", "/api/stream": "", "/api/video": ""} {
-		req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
-		req.RemoteAddr, req.Host = remotePeer, "nas.lan"
+		req := tlsRequest(remotePeer, "nas.lan", path)
 		req.Header.Set("Accept-Encoding", "gzip")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)

@@ -20,8 +20,8 @@ var Owner = &httpwire.Owner{
 		"ErrNameContended": "only Deliver returns it, and only search calls Deliver",
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrInvalidRef, Code: "not_found"},
-		{Err: ErrExpectation, Code: "stale_version"},
+		{Err: ErrInvalidRef, Code: httpwire.CodeNotFound},
+		{Err: ErrExpectation, Code: httpwire.CodeStaleVersion},
 		{Err: ErrPathPending, Code: "write_pending"},
 		{Err: ErrOutsideRoot, Code: "outside_root"},
 		{Err: ErrRootUnavailable, Code: "media_root_unavailable"},

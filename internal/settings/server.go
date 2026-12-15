@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -38,7 +39,7 @@ var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	},
 	{
 		Key: keyAllowedHosts, Label: "Allowed hosts", Kind: formschema.StringList,
-		Help: "Other host names the web interface answers to; it always answers IP addresses, localhost, the passkey origins' hosts and, while OIDC is on, the OIDC redirect URL's host.",
+		Help: "Other host names the web interface answers to, each also named in its HTTPS certificate, which a save re-issues; it always answers IP addresses, localhost, the passkey origins' hosts and, while OIDC is on, the OIDC redirect URL's host.",
 	},
 	{
 		Key: keyLogLevel, Label: "Log level", Kind: formschema.Enum,
@@ -50,17 +51,19 @@ var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	},
 }}
 
-// Server is the server section; its zero value trusts no proxy, has no host
-// policy, so admits every Host, and logs at INFO in JSON.
+// Server is the server section; its zero value trusts no proxy, has an empty
+// authority list and no ops host, and logs at INFO in JSON.
 type Server struct{ p *server }
 
 type server struct {
-	hosts   *httpserver.HostPolicy
-	ops     *httpserver.HostPolicy
-	format  string
-	proxies []string
-	allowed []string
-	level   slog.Level
+	ops         *httpserver.HostPolicy
+	authorities *httpserver.Authorities
+	refusals    httpserver.AuthorityRefusals
+	format      string
+	proxies     []string
+	allowed     []string
+	aliases     []string
+	level       slog.Level
 }
 
 // TrustedProxies answers a copy of the trusted_proxies entries as stored.
@@ -74,15 +77,24 @@ func (s Server) TrustedProxies() []string {
 	return slices.Clone(s.p.proxies)
 }
 
-// Hosts is the product listener's httpserver.ParseHostSetting policy, always
-// active: IP literals, localhost, the passkey and OIDC callback hosts of the
-// auth section in force, and AllowedHosts. The zero Server's is nil, which
-// admits every Host.
-func (s Server) Hosts() *httpserver.HostPolicy {
+// Authorities is the product listeners' authority list over AuthorityAliases,
+// and the alias positions httpserver.NewAuthorities refused. The zero
+// Server's is the empty list, which admits only IP literals and localhost.
+func (s Server) Authorities() (*httpserver.Authorities, httpserver.AuthorityRefusals) {
+	if s.p == nil {
+		return httpserver.NewAuthorities(nil, nil)
+	}
+	return s.p.authorities, s.p.refusals
+}
+
+// AuthorityAliases is the owner aliases the authority list is built from:
+// an https origin for each AllowedHosts entry, then for each host the auth
+// section in force names, in that order.
+func (s Server) AuthorityAliases() []string {
 	if s.p == nil {
 		return nil
 	}
-	return s.p.hosts
+	return slices.Clone(s.p.aliases)
 }
 
 // OpsHosts is the ops listener's policy over the AllowedHosts entries alone,
@@ -123,23 +135,31 @@ func (s Server) LogFormat() string {
 }
 
 // Equal reports whether s and o hold the same proxies, allowed hosts, log
-// level and log format; Hosts and OpsHosts follow from AllowedHosts and the
-// auth section's hosts.
+// level and log format; OpsHosts and Authorities follow from
+// AllowedHosts and the auth section's hosts.
 func (s Server) Equal(o Server) bool {
 	return slices.Equal(s.TrustedProxies(), o.TrustedProxies()) && slices.Equal(s.AllowedHosts(), o.AllowedHosts()) &&
 		s.LogLevel() == o.LogLevel() && s.LogFormat() == o.LogFormat()
 }
 
 // parseServer reads the server section, nil when absent. Each allowed_hosts
-// entry CanonicalHost refuses is a field error at its index, so a parsed
-// Server never runs a partial host list.
+// entry CanonicalHost refuses, or whose alias httpserver.NewAuthorities
+// refuses, is a field error at its index, so a parsed Server never runs a
+// partial host list.
 func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	vals, errs := serverSchema.Decode(n)
 	s := &server{proxies: vals.StringList(keyTrustedProxies)}
 	hosts := vals.StringList(keyAllowedHosts)
 	for i, e := range hosts {
-		if httpserver.CanonicalHost(strings.TrimSpace(e)) == "" {
-			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"})
+		msg := ""
+		switch h := httpserver.CanonicalHost(strings.TrimSpace(e)); {
+		case h == "":
+			msg = "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"
+		case aliasRefused(h):
+			msg = "must be letters, digits and hyphens in dot-separated labels, the last not all digits, because the HTTPS certificate names it"
+		}
+		if msg != "" {
+			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: msg})
 		}
 	}
 	s.level = logLevels[vals.String(keyLogLevel)]
@@ -182,8 +202,8 @@ func fieldOrder(path string) int {
 }
 
 // setHosts records the canonical hosts of entries CanonicalHost accepts, once
-// each in file order, a port dropped, and builds s's policies over them: ops
-// admits only them, the product policy also the hosts productPolicy adds.
+// each in file order, a port dropped: the ops policy admits only them, and
+// the authority list is built over their aliases.
 func (s *server) setHosts(entries []string) {
 	s.allowed = nil
 	for _, e := range entries {
@@ -192,15 +212,36 @@ func (s *server) setHosts(entries []string) {
 		}
 	}
 	s.ops, _ = httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, s.allowed, hostResponder())
-	s.hosts = productPolicy(s.allowed)
+	s.setAuthorities(s.allowed)
 }
 
-// productPolicy is the product listener's policy: hosts, localhost and every
-// IP literal (access rule 5.4), each refused Host answered through the
-// catalog.
-func productPolicy(hosts []string) *httpserver.HostPolicy {
-	p, _ := httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, append([]string{"localhost"}, hosts...), hostResponder(), httpserver.WithIPLiteralHosts(true))
-	return p
+// setAuthorities builds the authority list over an alias for each of hosts.
+func (s *server) setAuthorities(hosts []string) {
+	s.aliases = make([]string, len(hosts))
+	for i, h := range hosts {
+		s.aliases[i] = hostAlias(h)
+	}
+	s.authorities, s.refusals = httpserver.NewAuthorities(nil, s.aliases)
+}
+
+// hostAlias is the https origin of a CanonicalHost value, an IPv6 address in
+// brackets, and "" for "", a blank entry NewAuthorities skips.
+func hostAlias(host string) string {
+	if host == "" {
+		return ""
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Is6() {
+		return "https://[" + host + "]"
+	}
+	return "https://" + host
+}
+
+// aliasRefused reports whether httpserver.NewAuthorities refuses host's
+// alias, which it does for a name CanonicalHost admits outside the LDH
+// grammar, such as one holding an underscore.
+func aliasRefused(host string) bool {
+	_, refused := httpserver.NewAuthorities(nil, []string{hostAlias(host)})
+	return len(refused.Aliases) > 0
 }
 
 func hostResponder() httpserver.HostAllowlistOption {
@@ -208,19 +249,21 @@ func hostResponder() httpserver.HostAllowlistOption {
 }
 
 // admitting is s with configured, the auth section's passkey and OIDC
-// callback hosts, also admitted on the product listener.
+// callback hosts, also in its authority list.
 func (s Server) admitting(configured []string) Server {
 	if s.p == nil || len(configured) == 0 {
 		return s
 	}
 	c := *s.p
-	c.hosts = productPolicy(append(slices.Clone(c.allowed), configured...))
+	hosts := append(slices.Clone(c.allowed), configured...)
+	c.setAuthorities(hosts)
 	return Server{&c}
 }
 
 // rootFailedServer is a root-level failure's fail-closed value: default log
-// fields, no trusted proxy, only IP literals and localhost on the product
-// listener and no Host on the ops listener (access rule 12.1).
+// fields, no trusted proxy, an empty authority list, which admits only IP
+// literals and localhost on the product ports, and no Host on the ops
+// listener (access rule 12.1).
 func rootFailedServer() Server {
 	s := &server{level: slog.LevelInfo, format: formatJSON}
 	s.setHosts(nil)

@@ -93,7 +93,7 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			paths := testPaths(t, t.TempDir())
 			ctx, cancel := context.WithTimeout(t.Context(), waitBudget)
 			defer cancel()
-			err = Run(ctx, Config{Paths: paths, Listener: ln, LogOutput: &logs})
+			err = Run(ctx, Config{Paths: paths, HTTPS: ln, LogOutput: &logs})
 			if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || !strings.Contains(err.Error(), c.reason) {
 				t.Fatalf("Run = %v, want a refusal naming HTTPS_PROXY and %s", err, c.reason)
 			}
