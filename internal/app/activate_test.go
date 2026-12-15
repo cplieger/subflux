@@ -45,10 +45,13 @@ func TestActivateRetainsProviderAlerts(t *testing.T) {
 	}
 }
 
-// TestActivateRefusedOnceTheProxySetIsClosed: a Save activated after the
-// proxy watch closed answers an error, so commit restores config.yaml, and
-// the set keeps the entries it had.
-func TestActivateRefusedOnceTheProxySetIsClosed(t *testing.T) {
+// TestActivateCommitsOnceTheProxySetIsClosed: a Save that lands after the
+// proxy watch closed, during shutdown, commits whole. The store has already
+// taken the activation by the time the proxies are applied, so refusing
+// there would leave config.yaml restored over a store that kept the new
+// sources; with nothing serving, the saved entries take effect at the next
+// start and the closed set keeps the entries it had.
+func TestActivateCommitsOnceTheProxySetIsClosed(t *testing.T) {
 	store, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +76,8 @@ func TestActivateRefusedOnceTheProxySetIsClosed(t *testing.T) {
 	if !ok {
 		t.Fatal("the fixture is not Active")
 	}
-	if err := newActivate(store, st, writer, accept, &retirements{}, proxies, newHostList(testCerts(t, a.Server), st, a.Server))(t.Context(), a); err == nil {
-		t.Fatal("activate = nil after the proxy set closed, want its closed error")
+	if err := newActivate(store, st, writer, accept, &retirements{}, proxies, newHostList(testCerts(t, a.Server), st, a.Server))(t.Context(), a); err != nil {
+		t.Fatalf("activate after the proxy set closed = %v, want nil: the store already took it", err)
 	}
 	if !slices.Equal(proxies.entries, []string{"192.0.2.7"}) {
 		t.Errorf("entries %v, want the set's own [192.0.2.7]", proxies.entries)

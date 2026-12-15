@@ -19,8 +19,10 @@ import (
 // newActivate makes a parsed configuration live under its authority list
 // (hostList.apply): the store's activation, its auth record judged by
 // guard's method guard, recorded in retired, then the condition subjects it
-// configures, the trusted-proxy entries, so a Save returns with its proxies
-// in force, and the writer's section.
+// configures, the trusted-proxy entries (in force on return while the proxy
+// watch runs; proxySet.apply owns the shutdown case), and the writer's
+// section. Nothing after store.Activate may fail: the store has taken the
+// activation, and an error would make the Save restore config.yaml over it.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		return hosts.apply(a.Server, func() error {
@@ -32,10 +34,9 @@ func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writ
 			retired.activated(act.Sources)
 			retainSources(st, act.Sources)
 			retainProviders(st, a.Providers)
-			if err := proxies.apply(a.Server.TrustedProxies()); err != nil {
-				return err
-			}
-			// Last, so a refused activation leaves the writer's section as it was.
+			proxies.apply(a.Server.TrustedProxies())
+			// Last, so an activation the store refused leaves the writer's
+			// section as it was.
 			writer.SetConfig(a.Media)
 			return nil
 		})

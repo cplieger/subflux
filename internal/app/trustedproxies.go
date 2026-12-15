@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -46,23 +47,24 @@ func newProxySet(ctx context.Context, entries []string, alerts *status.Store) *p
 func (p *proxySet) live() []netip.Prefix { return p.set.Live() }
 
 // apply swaps in entries through Replace when they differ from the set's,
-// with no restart, and re-derives the conditions. After run returns it
-// changes nothing and answers Replace's closed error, so the Save that
-// called it is not committed.
-func (p *proxySet) apply(entries []string) error {
+// with no restart, and re-derives the conditions. A Replace error (the set
+// closed at shutdown) leaves the set and its conditions as they were and is
+// logged: the activation that called apply has already reached the store,
+// so the saved entries take effect at the next start.
+func (p *proxySet) apply(entries []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if slices.Equal(entries, p.entries) {
-		return nil
+		return
 	}
 	refused, err := p.set.Replace(entries)
 	if err != nil {
-		return err
+		slog.Info("the trusted_proxies change takes effect at the next start", "err", errtext.Line(err), "error_type", errtext.Type(err))
+		return
 	}
 	p.entries = slices.Clone(entries)
 	warnRefused(refused)
 	p.reportLocked()
-	return nil
 }
 
 func warnRefused(positions []int) {
