@@ -32,9 +32,7 @@ func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writ
 			retired.activated(act.Sources)
 			retainSources(st, act.Sources)
 			retainProviders(st, a.Providers)
-			if err := proxies.apply(a.Server.TrustedProxies()); err != nil {
-				return err
-			}
+			proxies.apply(a.Server.TrustedProxies())
 			// Last, so a refused activation leaves the writer's section as it was.
 			writer.SetConfig(a.Media)
 			return nil

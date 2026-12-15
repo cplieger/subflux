@@ -46,23 +46,23 @@ func newProxySet(ctx context.Context, entries []string, alerts *status.Store) *p
 func (p *proxySet) live() []netip.Prefix { return p.set.Live() }
 
 // apply swaps in entries through Replace when they differ from the set's,
-// with no restart, and re-derives the conditions. After run returns it
-// changes nothing and answers Replace's closed error, so the Save that
-// called it is not committed.
-func (p *proxySet) apply(entries []string) error {
+// with no restart, and re-derives the conditions. After close it changes
+// nothing: nothing serves any more, the activation that called it has
+// already reached the store, and the saved entries take effect at the next
+// start. Replace's only error is that closed one, so apply has none.
+func (p *proxySet) apply(entries []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if slices.Equal(entries, p.entries) {
-		return nil
+		return
 	}
 	refused, err := p.set.Replace(entries)
 	if err != nil {
-		return err
+		return
 	}
 	p.entries = slices.Clone(entries)
 	warnRefused(refused)
 	p.reportLocked()
-	return nil
 }
 
 func warnRefused(positions []int) {
