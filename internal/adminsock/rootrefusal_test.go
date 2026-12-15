@@ -161,6 +161,39 @@ func TestRootVerbRefusals(t *testing.T) {
 	})
 }
 
+// TestRootReasonWords: every reason the pinned httpserver names has its
+// own words, and a reason past those falls back to the general sentence.
+// The walk stops at the first value String does not name, so a reason a
+// bumped httpserver adds fails here until it has words.
+func TestRootReasonWords(t *testing.T) {
+	want := map[httpserver.RootRefusalReason]string{
+		httpserver.RootFileUnreadable:       "root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it",
+		httpserver.RootCandidateWithoutRoot: "root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin",
+		httpserver.RootCandidateUnreadable:  "the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again",
+		httpserver.RootFingerprintUnknown:   "no candidate root is staged and the fingerprint is not the live root's; run stage-root first",
+		httpserver.RootFingerprintNotStaged: "the fingerprint is not the staged candidate root's; give the candidate line stage-root prints",
+		httpserver.RootFileNotLive:          "root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names",
+		httpserver.RootStatesDisagree:       "root.pem, the root subflux serves and the staged candidate root are three different roots; put back your copy of root.pem whose fingerprint the live field names",
+		httpserver.RootKeyFileMovedAside:    "a key file write found another file and moved it aside to the sibling name; inspect and remove it, then run the command again",
+		httpserver.RootKeyFileNotMoved:      "a key file write found another file and could not move it aside; remove the named file by hand before the next command or start",
+	}
+	r := httpserver.RootFileUnreadable
+	for ; !strings.HasPrefix(r.String(), "RootRefusalReason("); r++ {
+		words, ok := rootReasonWords(r)
+		if w, listed := want[r]; !listed {
+			t.Errorf("%v has no expected words in this table; give it words of its own", r)
+		} else if !ok || words.String() != w {
+			t.Errorf("%v words %q (%v), want %q", r, words.String(), ok, w)
+		}
+	}
+	if n := int(r - httpserver.RootFileUnreadable); n != len(want) {
+		t.Errorf("httpserver names %d reasons, the table %d", n, len(want))
+	}
+	if _, ok := rootReasonWords(r); ok {
+		t.Errorf("%v, past the named reasons, has words; want the general sentence", r)
+	}
+}
+
 func TestParseFingerprint(t *testing.T) {
 	fp := [sha256.Size]byte{0x0a, 0xf1, 31: 0xff}
 	for _, s := range []string{FingerprintText(fp), strings.ToLower(FingerprintText(fp))} {

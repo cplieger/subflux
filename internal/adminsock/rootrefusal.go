@@ -49,29 +49,40 @@ func namedFingerprint(fp [sha256.Size]byte) string {
 // which errtext.Line cannot read.
 func RootError(err error) error { return errtext.Wrap(err, rootWords) }
 
-// rootSentences keys subflux's words on a root refusal's text: httpserver
-// exports no refusal kind, and its Error is one fixed sentence per kind
-// (httpserver docs/listener.md, "Root rotation").
-var rootSentences = map[string]errtext.Said{
-	"httpserver: the root file does not load":                                                                                              errtext.Say("root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it"),
-	"httpserver: a candidate root file has no root file beside it":                                                                         errtext.Say("root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin"),
-	"httpserver: the candidate root file does not load":                                                                                    errtext.Say("the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again"),
-	"httpserver: no candidate root is staged and the fingerprint is not the live root's":                                                   errtext.Say("no candidate root is staged and the fingerprint is not the live root's; run stage-root first"),
-	"httpserver: the fingerprint is not the staged candidate root's":                                                                       errtext.Say("the fingerprint is not the staged candidate root's; give the candidate line stage-root prints"),
-	"httpserver: the root file and the live generation name different roots":                                                               errtext.Say("root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names"),
-	"httpserver: the root file, the live generation and the candidate root disagree":                                                       errtext.Say("root.pem, the root subflux serves and the staged candidate root are three different roots; put back your copy of root.pem whose fingerprint the live field names"),
-	"httpserver: a commit write found an unexpected key file and moved it aside":                                                           errtext.Say("a key file write found another file and moved it aside to the sibling name; inspect and remove it, then run the command again"),
-	"httpserver: a commit write found an unexpected key file and could not move it aside; remove it by hand before the next call or start": errtext.Say("a key file write found another file and could not move it aside; remove the named file by hand before the next command or start"),
+// rootReasonWords is subflux's words for a root refusal's reason, false
+// for a reason a later httpserver adds.
+func rootReasonWords(r httpserver.RootRefusalReason) (errtext.Said, bool) {
+	switch r {
+	case httpserver.RootFileUnreadable:
+		return errtext.Say("root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it"), true
+	case httpserver.RootCandidateWithoutRoot:
+		return errtext.Say("root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin"), true
+	case httpserver.RootCandidateUnreadable:
+		return errtext.Say("the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again"), true
+	case httpserver.RootFingerprintUnknown:
+		return errtext.Say("no candidate root is staged and the fingerprint is not the live root's; run stage-root first"), true
+	case httpserver.RootFingerprintNotStaged:
+		return errtext.Say("the fingerprint is not the staged candidate root's; give the candidate line stage-root prints"), true
+	case httpserver.RootFileNotLive:
+		return errtext.Say("root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names"), true
+	case httpserver.RootStatesDisagree:
+		return errtext.Say("root.pem, the root subflux serves and the staged candidate root are three different roots; put back your copy of root.pem whose fingerprint the live field names"), true
+	case httpserver.RootKeyFileMovedAside:
+		return errtext.Say("a key file write found another file and moved it aside to the sibling name; inspect and remove it, then run the command again"), true
+	case httpserver.RootKeyFileNotMoved:
+		return errtext.Say("a key file write found another file and could not move it aside; remove the named file by hand before the next command or start"), true
+	}
+	return errtext.Said{}, false
 }
 
-// rootWords is the words of the root refusal in err's chain: its sentence's,
-// else one sentence for a refusal a later httpserver adds.
+// rootWords is the words of the root refusal in err's chain: its reason's,
+// else one sentence for a reason a later httpserver adds.
 func rootWords(err error) (errtext.Said, bool) {
 	rr, ok := errors.AsType[*httpserver.RootRefusalError](err)
 	if !ok {
 		return errtext.Said{}, false
 	}
-	if words, ok := rootSentences[rr.Error()]; ok {
+	if words, ok := rootReasonWords(rr.Reason()); ok {
 		return words, true
 	}
 	return errtext.Say("the TLS root files are refused; the file names and fingerprints name the state"), true

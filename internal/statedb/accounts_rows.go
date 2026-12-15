@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -16,9 +17,9 @@ import (
 // back through access.NewHash. access's string enums are open sets, so rows
 // keep their text.
 
-// maxID is the largest ID a create assigns (rule 17): 2^53 - 1, the largest
-// integer a JSON number carries exactly to a browser.
-const maxID = 1<<53 - 1
+// maxID is the largest ID a create assigns (rule 17), the largest integer a
+// JSON number carries exactly to a browser.
+const maxID = jsonx.MaxSafeInteger
 
 var errRowID = errtext.New("a stored account id is out of range")
 

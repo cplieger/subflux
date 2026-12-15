@@ -4,7 +4,11 @@
 // two sources naming one item agree on its key.
 package media
 
-import "math"
+import (
+	"math"
+
+	"github.com/cplieger/go/jsonx"
+)
 
 // Kind is what a key names.
 type Kind uint8
@@ -34,7 +38,7 @@ type ExternalIDs struct{ TVDB, TMDB, IMDb uint64 }
 // ValidExternalID reports whether id lies in 1 to 2^53-1, the ids a key
 // holds, so every id survives a round trip through a JavaScript number on the
 // wire.
-func ValidExternalID(id uint64) bool { return id >= 1 && id < 1<<53 }
+func ValidExternalID(id uint64) bool { return id >= 1 && id <= jsonx.MaxSafeInteger }
 
 // Numbering is an episode's season and episode and the Scheme whose id keys
 // it; each number passes ValidEpisodeNumber. A key's numbering is its root
