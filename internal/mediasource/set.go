@@ -629,10 +629,12 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	a.note(nil)
 	if len(folders) > maxFolders {
 		s.log.Warn("source folders refused: too many; the last answer stays", "source", id, "folders", len(folders), "max", maxFolders)
+		a.src.roots.refused(a.gen)
 		return nil, a.gen, a.refuse(errtext.Errorf("%d folders listed, more than %d", len(folders), maxFolders))
 	}
 	if n := a.src.holdingSecret(folders); n > 0 {
 		s.log.Warn("source folders refused: a folder holds the entry's credential; the last answer stays", "source", id, "folders", n)
+		a.src.roots.refused(a.gen)
 		return nil, a.gen, a.refuse(errtext.Errorf("%d folders hold the entry's credential", n))
 	}
 	out = make([]string, 0, len(folders))
@@ -653,7 +655,7 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	s.lifeMu.Lock()
 	before, beforeOK := a.src.served()
 	if !lostFolders(a.src) {
-		a.src.roots.store(out)
+		a.src.roots.store(out, a.gen)
 	}
 	s.lifeMu.Unlock()
 	s.rootsMoved(a.src, before, beforeOK)

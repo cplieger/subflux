@@ -119,6 +119,32 @@ func instanced(instance string) func(context.Context) (mediasource.Probe, error)
 	}
 }
 
+// A held answer is the old connection's, so the first probe that settles it
+// reads the folders once and serves the new answer.
+func TestHeldRootsRereadOnSettle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+		prev := rebuild(t, &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv")}, cfg)
+		defer prev.Close()
+		if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
+			t.Fatalf("old MediaRoots = %q, want [/tv]", got)
+		}
+		var reads atomic.Int64
+		rekeyed := cfg
+		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+		next := rebuild(t, &script{caps: allCaps, answer: instanced("i1"), folders: func(context.Context) ([]string, error) {
+			reads.Add(1)
+			return []string{"/tv2"}, nil
+		}}, rekeyed)
+		defer next.Close()
+		next.Inherit(prev, nil)
+		synctest.Wait()
+		if got := rootsOnly(next.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv2"}) || reads.Load() != 1 {
+			t.Errorf("MediaRoots = %q after %d reads, want [/tv2] after 1: the settling probe rereads a held answer", got, reads.Load())
+		}
+	})
+}
+
 func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1"), ExcludeTags: []string{"no-subflux"}}
 	up := &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {

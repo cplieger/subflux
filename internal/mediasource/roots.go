@@ -19,22 +19,32 @@ import (
 // the first read, as readAt, when the latest read started, is zero. asked
 // is set once MediaRoots wanted the folders, trail when a refresh came
 // during a read, which then reads once more if it ran under an older probe
-// than the one that asked.
+// than the one that asked. gen is the probe Generation the latest stored
+// or refused read ran under, 0 for an inherited or held answer.
 type rootCache struct {
 	readAt time.Time
 	fill   chan struct{}
 	cancel context.CancelFunc
 	last   []string
+	gen    uint64
 	mu     sync.Mutex
 	ok     bool
 	asked  bool
 	trail  bool
 }
 
-func (c *rootCache) store(folders []string) {
+func (c *rootCache) store(folders []string, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.last, c.ok = slices.Clone(folders), true
+	c.last, c.gen, c.ok = slices.Clone(folders), gen, true
+}
+
+// refused records that a read under the probe Generation gen was refused,
+// so that probe's refresh does not read and refuse it again.
+func (c *rootCache) refused(gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen = gen
 }
 
 // wanted reports whether MediaRoots asked for the folders or an answer was
@@ -88,7 +98,7 @@ func (s *Set) MediaRoots(ctx context.Context) (roots []string, unknown []media.S
 		if src.known() {
 			continue
 		}
-		if fill := s.startRead(src, false); fill != nil {
+		if fill := s.startRead(src, false, 0); fill != nil {
 			fills = append(fills, fill)
 		}
 	}
@@ -214,18 +224,18 @@ func (s *Set) Unserved(id media.SourceID) *SourceError {
 // again false, one ever started, and answers the channel closed at the
 // read's end; nil when the Set closed before any read. A refresh, again,
 // arriving during a read has one more read follow it unless that read ran
-// under the newest probe. Only a failed first
-// read with no inherited answer logs, so a source down at every probe warns
-// at most once per Set.
-func (s *Set) startRead(src *source, again bool) chan struct{} {
+// under the newest probe. A refresh under a non-zero probe Generation,
+// under, starts nothing once a read under it stored or refused its answer,
+// checked under the lock that starts the read, so a read finishing between
+// a probe's publication and its refresh is not repeated. Only a failed
+// first read with no inherited answer logs, so a source down at every
+// probe warns at most once per Set.
+func (s *Set) startRead(src *source, again bool, under uint64) chan struct{} {
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
 	src.roots.mu.Lock()
 	defer src.roots.mu.Unlock()
-	if f := src.roots.fill; s.closed || f != nil && (!again || !closed(f)) {
-		if again && f != nil && !s.closed {
-			src.roots.trail = true
-		}
+	if f, stands := src.roots.standing(s.closed, again, under); stands {
 		return f
 	}
 	done, first := make(chan struct{}), src.roots.fill == nil
@@ -249,11 +259,27 @@ func (s *Set) startRead(src *source, again bool) chan struct{} {
 	return done
 }
 
+// standing answers the fill startRead returns with no read and whether one
+// stands: the Set closed, a read running or, with again false, ever
+// started, or an answer stored or refused under the Generation under. A
+// refresh arriving during a read marks the trail; c.mu is held.
+func (c *rootCache) standing(setClosed, again bool, under uint64) (chan struct{}, bool) {
+	f := c.fill
+	if setClosed || f != nil && (!again || !closed(f)) {
+		if again && f != nil && !setClosed {
+			c.trail = true
+		}
+		return f, true
+	}
+	return f, under != 0 && c.gen == under
+}
+
 // refreshFolders rereads src's folders after a good probe declaring them,
 // for an unmapped source whose folders MediaRoots read or inherited, so a
 // Set nobody asks for roots makes no folder call; a failed read keeps the
 // last answer. Unless force, a held answer whose read started within
-// foldersMaxAge stands.
+// foldersMaxAge stands; with force, an answer stored or refused by a read
+// under the current probe stands (startRead).
 func (s *Set) refreshFolders(src *source, force bool) {
 	snap := src.probe.snapshot()
 	if len(src.cfg.PathMappings) > 0 || snap.Err != nil || !snap.Probe.Capabilities.Folders || !src.roots.wanted() {
@@ -262,7 +288,11 @@ func (s *Set) refreshFolders(src *source, force bool) {
 	if !force && src.roots.fresh(foldersMaxAge) {
 		return
 	}
-	s.startRead(src, true)
+	var under uint64
+	if force {
+		under = snap.Generation
+	}
+	s.startRead(src, true, under)
 }
 
 func closed(c chan struct{}) bool {
@@ -325,7 +355,7 @@ func (src *source) settleHeld(instance string) {
 		return
 	}
 	if h.rootsOK {
-		src.roots.store(h.roots)
+		src.roots.store(h.roots, 0)
 	}
 	src.tags.inherit(&h.tags)
 }
@@ -355,7 +385,7 @@ func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 		case EntrySame, EntryCosmetic:
 			s.lifeMu.Lock()
 			if last, ok := old.roots.load(); ok {
-				src.roots.store(last)
+				src.roots.store(last, 0)
 			}
 			src.tags.inherit(&old.tags)
 			src.probe.inherit(&old.probe)
