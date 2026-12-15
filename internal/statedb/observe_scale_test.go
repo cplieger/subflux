@@ -42,10 +42,7 @@ func walkTime(t *testing.T, roots int, idLost bool) time.Duration {
 func TestWalkCostIsLinear(t *testing.T) {
 	for _, idLost := range []bool{false, true} {
 		t.Run("id lost "+strconv.FormatBool(idLost), func(t *testing.T) {
-			small, large := walkTime(t, 50, idLost), walkTime(t, 400, idLost)
-			if ratio := float64(large) / float64(small); ratio > 24 {
-				t.Errorf("a walk over 400 series took %v, %.0f times the %v of 50 series; want about 8", large, ratio, small)
-			}
+			linear(t, 50, func(t *testing.T, roots int) time.Duration { return walkTime(t, roots, idLost) })
 		})
 	}
 }

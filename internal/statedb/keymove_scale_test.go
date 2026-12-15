@@ -23,15 +23,22 @@ func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) 
 	return b
 }
 
-// linear fails t unless cost at eight times base takes at most twice
-// eight times as long as at base.
+// linear fails t unless cost at eight times base takes at most four times
+// eight times as long as at base: a quadratic cost shows about 64, and the
+// bound of 32 is half that, so a loaded host slowing the large sample up to
+// fourfold passes while such a cost still fails. noiseFactor is that four,
+// shared with TestHoldCostIgnoresUnrelatedOverlaps.
 func linear(t *testing.T, base int, cost func(t *testing.T, n int) time.Duration) {
 	t.Helper()
 	small, large := bestOf3(t, base, cost), bestOf3(t, 8*base, cost)
-	if ratio := float64(large) / float64(small); ratio > 16 {
-		t.Errorf("%d took %v, %.0f times the %v of %d; want about 8", 8*base, large, ratio, small, base)
+	if ratio := float64(large) / float64(small); ratio > 8*noiseFactor {
+		t.Errorf("%d took %v, %.0f times the %v of %d; want about 8, never near the 64 of a quadratic cost", 8*base, large, ratio, small, base)
 	}
 }
+
+// noiseFactor is how many times longer a loaded host may make the large
+// sample of a scale test than its cost alone would.
+const noiseFactor = 4
 
 // inWrite runs fn ten times on one observing write of sonarr in s,
 // answering how long the runs took; ten keep a sample long enough to time.
@@ -235,11 +242,11 @@ func holdTime(t *testing.T, n int) time.Duration {
 // reads only the overlaps naming them, so its cost does not grow with
 // the overlaps a shared library stores for other keys. A cost that read
 // every overlap would take about 8 times as long at eight times the rows;
-// the bound of 4 is half that, so a loaded host slowing the large sample
-// up to fourfold passes while such a read still fails.
+// the bound of noiseFactor is half that, so a loaded host slowing the large
+// sample up to fourfold passes while such a read still fails.
 func TestHoldCostIgnoresUnrelatedOverlaps(t *testing.T) {
 	small, large := bestOf3(t, 2000, holdTime), bestOf3(t, 16000, holdTime)
-	if ratio := float64(large) / float64(small); ratio > 4 {
+	if ratio := float64(large) / float64(small); ratio > noiseFactor {
 		t.Errorf("16000 overlaps took %v, %.1f times the %v of 2000; want about 1, never near the 8 of a read of every overlap", large, ratio, small)
 	}
 }
