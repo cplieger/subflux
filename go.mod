@@ -7,7 +7,7 @@ require (
 	github.com/cplieger/animap/mapread v0.4.0-dev.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.29
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.73
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.75
 	github.com/cplieger/go/apptest v1.0.0-dev.15
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.14
 	github.com/cplieger/go/errcode v1.0.0-dev.7
