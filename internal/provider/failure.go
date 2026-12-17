@@ -153,6 +153,11 @@ func quirkFailure(err error, host string, status int) *Failure {
 // carrying the context error when the call's context ended it.
 func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if f := (*Failure)(nil); errors.As(err, &f) {
+		if httpclient.IsPermanent(err) && !f.final {
+			marked := *f
+			marked.final = true
+			return &marked
+		}
 		return f
 	}
 	kind := Transient
@@ -162,14 +167,16 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 	return &Failure{Kind: kind, final: !resendable(ctx, err), Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx)}
 }
 
-// resendable is httpclient's retry rule for err, which the Failure hides from
-// it, a Permanent mark first, plus what only the Client knows: a proxy's
-// reason, which httpclient does
-// not read, resent for an outage on the way to or at the proxy and never for a
-// refused setting, login, tunnel, handshake or answer; an address the resolver
-// answered that ssrf refused, which the next lookup can change; and a deadline
-// while ctx lives, a resolver's or a dialer's bound below the call, which
-// httpclient cannot tell from the caller's own.
+// resendable is whether the Client resends err, which the Failure hides from
+// httpclient's retry rule: never under a Permanent mark; then what only the
+// Client knows: a proxy's reason, which httpclient does not read, resent for
+// an outage on the way to or at the proxy and never for a refused setting,
+// login, tunnel, handshake or answer; an address the resolver answered that
+// ssrf refused, which the next lookup can change; and a deadline while ctx
+// lives, a resolver's or a dialer's bound below the call, which httpclient
+// cannot tell from the caller's own (an error joining such a deadline with
+// another verdict takes this rule); else httpclient.IsTransient. The resend
+// waits the Client's backoff, not a delay err may hint.
 func resendable(ctx context.Context, err error) bool {
 	if httpclient.IsPermanent(err) {
 		return false
@@ -206,8 +213,8 @@ func urlRefusal(k ssrf.ErrorKind) bool {
 func statusText(code int) errtext.Said { return errtext.Say("%s", errtext.Own(http.StatusText(code))) }
 
 // ctxErr is ctx's error once it has ended. A deadline err carries while ctx
-// lives is a bound below the call, a resolver's or a dialer's, so the
-// failure stays retryable.
+// lives is a bound below the call, a resolver's or a dialer's, which
+// resendable resends unless it is marked Permanent.
 func ctxErr(ctx context.Context) error {
 	if ctx == nil {
 		return nil

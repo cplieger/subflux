@@ -56,11 +56,11 @@ type Client struct {
 
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
-// sets the entry's User-Agent, drops Referer and refuses a credential on a
-// hop to another host, and for an Exception entry holds each call to
+// drops Referer on every hop, refuses a credential on a hop to another host,
+// sets the entry's User-Agent, and for an Exception entry holds each call to
 // its request cap and each host to its robots.txt, read under credential
-// from robots. Every request it sends, each redirect hop and retry a round
-// trip of its own, counts toward the call's cap.
+// from robots. Every request it admits, each redirect hop and retry a round
+// trip of its own, counts toward the cap of a call not Detached.
 type pinned struct {
 	base       *http.Transport
 	robots     *Robots
@@ -111,12 +111,15 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	from := origin(req)
 	ctx := req.Context()
 	req = req.Clone(ctx)
-	req.Header.Set("User-Agent", p.ua)
+	if req.Response != nil {
+		dropHeader(req.Header, "Referer")
+	}
 	if from != host {
 		if err := p.leave(req, from); err != nil {
 			return nil, err
 		}
 	}
+	req.Header.Set("User-Agent", p.ua)
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
 	switch {
 	case p.exception:
@@ -132,12 +135,11 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	return p.base.RoundTrip(req)
 }
 
-// leave readies req, a hop from the chain's first host from to another: it
-// drops Referer, since the URL a hop comes from can hold a key (ssrf's
-// redirect policy drops it too; this covers a caller whose CheckRedirect
-// keeps it), and refuses a hop that still carries a credential.
+// leave refuses req, a hop from the chain's first host from to another,
+// when it carries a credential. RoundTrip has dropped its Referer by then,
+// since the URL a hop comes from can hold a key (ssrf's redirect policy drops
+// it too; RoundTrip covers a caller whose CheckRedirect keeps it).
 func (p *pinned) leave(req *http.Request, from string) error {
-	req.Header.Del("Referer")
 	if !p.carriesCredential(req) {
 		return nil
 	}
@@ -156,31 +158,74 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header of any value, or one of the entry's Secret values in a header
-// or in a reading of its URL a recipient may decode: the path as sent and
-// percent-decoded, the query as sent, percent-decoded and form-decoded.
+// Cookie header under any letter case, a part the check does not read (an
+// opaque target, a Host of its own, trailers), or one of the entry's Secret
+// values in a header value, the path or the query, as sent or as a recipient
+// reads it after one or two decoding passes (views). A Secret in an encoding
+// of the adapter's own, base64 and the like, is beyond any such check.
 func (p *pinned) carriesCredential(req *http.Request) bool {
-	if req.Body != nil && req.Body != http.NoBody || len(req.Header.Values("Authorization")) > 0 || len(req.Header.Values("Cookie")) > 0 {
+	if req.Body != nil && req.Body != http.NoBody || req.URL.Opaque != "" || req.Host != "" && req.Host != req.URL.Host || len(req.Trailer) > 0 {
 		return true
 	}
-	path, query := req.URL.EscapedPath(), req.URL.RawQuery
-	if slices.ContainsFunc([]string{path, decoded(path, false), query, decoded(query, false), decoded(query, true)}, p.holdsSecret) {
+	if hasHeader(req.Header, "Authorization") || hasHeader(req.Header, "Cookie") {
 		return true
 	}
+	return len(p.secrets) > 0 && p.secretIn(req)
+}
+
+// secretIn reports whether one of the entry's Secret values is in a view of
+// req's path (percent decoding only, as a path is read), its query or a
+// header value.
+func (p *pinned) secretIn(req *http.Request) bool {
+	seen := append(views(req.URL.EscapedPath(), false), views(req.URL.RawQuery, true)...)
 	for _, vs := range req.Header {
-		if slices.ContainsFunc(vs, p.holdsSecret) {
+		for _, v := range vs {
+			seen = append(seen, views(v, true)...)
+		}
+	}
+	return slices.ContainsFunc(seen, func(v string) bool {
+		return slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" && strings.Contains(v, s) })
+	})
+}
+
+// views is v as sent and after one and two decoding passes, each pass
+// percent-only or, when form, also form decoding ('+' read as a space), in
+// every order: the readings a recipient that decodes up to twice may make.
+func views(v string, form bool) []string {
+	modes := []bool{false}
+	if form {
+		modes = append(modes, true)
+	}
+	out := make([]string, 0, 1+(1+len(modes))*len(modes))
+	out = append(out, v)
+	for _, first := range modes {
+		once := decoded(v, first)
+		out = append(out, once)
+		for _, second := range modes {
+			out = append(out, decoded(once, second))
+		}
+	}
+	return out
+}
+
+// hasHeader reports whether h holds a value under name in any letter case: a
+// key set in the map itself goes on the wire as written.
+func hasHeader(h http.Header, name string) bool {
+	for k, vs := range h {
+		if len(vs) > 0 && strings.EqualFold(k, name) {
 			return true
 		}
 	}
 	return false
 }
 
-// holdsSecret reports whether v holds one of the entry's Secret values, raw or
-// query-escaped, so a value escaped twice still shows it once decoded.
-func (p *pinned) holdsSecret(v string) bool {
-	return slices.ContainsFunc(p.secrets, func(s string) bool {
-		return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
-	})
+// dropHeader deletes name from h under every letter case.
+func dropHeader(h http.Header, name string) {
+	for k := range h {
+		if strings.EqualFold(k, name) {
+			delete(h, k)
+		}
+	}
 }
 
 // decoded is v with each valid %XX escape decoded and, when form, each '+'
@@ -303,9 +348,9 @@ func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeou
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying
 // If-None-Match or If-Modified-Since; any other answer is closed and returned
-// as a *Failure. A GET or HEAD is retried on a Transient failure, 3 attempts
-// from 2 seconds; any other method is sent once, so a quota-spending POST
-// never spends twice. An Exception entry's 403, 429 or 503 is RateLimited
+// as a *Failure. A GET or HEAD is retried on a Transient failure that is not
+// final, 3 attempts from 2 seconds; any other method is never retried, so a
+// POST that spent quota is not sent again on a failure. An Exception entry's 403, 429 or 503 is RateLimited
 // for at least an hour, Whole, and never retried.
 func (c Client) Do(req *http.Request) (*http.Response, error) { return c.do(req, true) }
 

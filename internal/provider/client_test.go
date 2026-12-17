@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -126,11 +127,13 @@ func TestRefusedRedirect(t *testing.T) {
 }
 
 // TestCredentialedRedirectRefused redirects a to its subdomain x, a hop
-// net/http keeps Authorization and Cookie on: a hop that would send a
-// credential, or a Secret in a reading of x's URL, is refused Transient
-// before x sees a request, and a is asked once. Each reading has a row only
-// it catches: the path as sent, the path decoded, the query as sent, decoded,
-// and form-decoded, and a key escaped twice.
+// net/http keeps Authorization and Cookie on, under the header key as the
+// caller wrote it: a hop that would send a credential, or a Secret in a view
+// of x's URL, is refused Transient before x sees a request, and a is asked
+// once. Each view has a row that fails without it: the URL as sent, after one
+// pass (a Secret holding an escape), after two (a Secret escaped twice), form
+// decoding and percent-only decoding of the query; and each header name has a
+// row in another letter case.
 func TestCredentialedRedirectRefused(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, tc := range map[string]struct {
@@ -138,21 +141,33 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 		next, secret                string
 		code                        int
 	}{
-		"an Authorization header":             {http.MethodGet, "Authorization", "Basic zzz", "", "/file", "", http.StatusFound},
-		"an Authorization after an empty one": {http.MethodGet, "Authorization", "|Basic zzz", "", "/file", "", http.StatusFound},
-		"a Cookie header":                     {http.MethodGet, "Cookie", "s=1", "", "/file", "", http.StatusFound},
-		"a body":                              {http.MethodPost, "", "", "p=1", "/file", "", http.StatusTemporaryRedirect},
-		"a Secret in a header":                {http.MethodGet, "X-Key", key, "", "/file", key, http.StatusFound},
-		"a Secret in the next URL's query":    {http.MethodGet, "", "", "", "/file?k=" + key, key, http.StatusFound},
-		"a Secret in the next URL's path":     {http.MethodGet, "", "", "", "/" + key + "/file", key, http.StatusFound},
-		"a Secret query-escaped in its path":  {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
-		"a Secret the decoded path holds":     {http.MethodGet, "", "", "", "/abc+def%2Fghi=/file", escapedSecret, http.StatusFound},
-		"a Secret the path holds as sent":     {http.MethodGet, "", "", "", "/" + percentSecret + "/file", percentSecret, http.StatusFound},
-		"a Secret the query holds as sent":    {http.MethodGet, "", "", "", "/file?k=" + percentSecret, percentSecret, http.StatusFound},
-		"a Secret the decoded query holds":    {http.MethodGet, "", "", "", "/file?k=abc%2bdef%2fghi%3d", escapedSecret, http.StatusFound},
-		"a Secret whose + the query keeps":    {http.MethodGet, "", "", "", "/file?k=abc+def%2Fghi%3D", escapedSecret, http.StatusFound},
-		"a Secret's space the query sends +":  {http.MethodGet, "", "", "", "/file?k=ab+cd%2fef", spacedSecret, http.StatusFound},
-		"a Secret escaped twice":              {http.MethodGet, "", "", "", "/file?k=" + url.QueryEscape(url.QueryEscape(escapedSecret)), escapedSecret, http.StatusFound},
+		"an Authorization header":              {http.MethodGet, "Authorization", "Basic zzz", "", "/file", "", http.StatusFound},
+		"an Authorization after an empty one":  {http.MethodGet, "Authorization", "|Basic zzz", "", "/file", "", http.StatusFound},
+		"an authorization key in lower case":   {http.MethodGet, "authorization", "Basic zzz", "", "/file", "", http.StatusFound},
+		"a Cookie header":                      {http.MethodGet, "Cookie", "s=1", "", "/file", "", http.StatusFound},
+		"a cookie key in lower case":           {http.MethodGet, "cookie", "s=1", "", "/file", "", http.StatusFound},
+		"a body":                               {http.MethodPost, "", "", "p=1", "/file", "", http.StatusTemporaryRedirect},
+		"a Secret in a header":                 {http.MethodGet, "X-Key", key, "", "/file", key, http.StatusFound},
+		"a Secret escaped in a header":         {http.MethodGet, "X-Key", url.QueryEscape(escapedSecret), "", "/file", escapedSecret, http.StatusFound},
+		"a Secret in the next URL's query":     {http.MethodGet, "", "", "", "/file?k=" + key, key, http.StatusFound},
+		"a Secret in the next URL's path":      {http.MethodGet, "", "", "", "/" + key + "/file", key, http.StatusFound},
+		"a Secret query-escaped in its path":   {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
+		"a Secret the decoded path holds":      {http.MethodGet, "", "", "", "/abc+def%2Fghi=/file", escapedSecret, http.StatusFound},
+		"a Secret the path holds as sent":      {http.MethodGet, "", "", "", "/" + percentSecret + "/file", percentSecret, http.StatusFound},
+		"a Secret the query holds as sent":     {http.MethodGet, "", "", "", "/file?k=" + percentSecret, percentSecret, http.StatusFound},
+		"a Secret the decoded query holds":     {http.MethodGet, "", "", "", "/file?k=abc%2bdef%2fghi%3d", escapedSecret, http.StatusFound},
+		"a Secret whose + the query keeps":     {http.MethodGet, "", "", "", "/file?k=abc+def%2Fghi%3D", escapedSecret, http.StatusFound},
+		"a Secret's space the query sends +":   {http.MethodGet, "", "", "", "/file?k=ab+cd%2fef", spacedSecret, http.StatusFound},
+		"a Secret escaped twice":               {http.MethodGet, "", "", "", "/file?k=" + url.QueryEscape(url.QueryEscape(escapedSecret)), escapedSecret, http.StatusFound},
+		"a Secret escaped twice in lower case": {http.MethodGet, "", "", "", "/file?k=abc%252bdef%252fghi%253d", escapedSecret, http.StatusFound},
+		"a Secret escaped twice in the path":   {http.MethodGet, "", "", "", "/abc%252bdef%252fghi%253d/file", escapedSecret, http.StatusFound},
+		"an unreserved byte escaped twice":     {http.MethodGet, "", "", "", "/file?k=%2561bc%252Bdef%252Fghi%253D", escapedSecret, http.StatusFound},
+		"an escape of the Secret's own, sent once escaped": {
+			http.MethodGet, "", "", "", "/file?k=ab%2541cd", percentSecret, http.StatusFound,
+		},
+		"an escape of the Secret's own in the path": {
+			http.MethodGet, "", "", "", "/ab%2541cd/file", percentSecret, http.StatusFound,
+		},
 		"a Secret beside a field that does not decode": {
 			http.MethodGet, "", "", "", "/file?" + malformedQuery, escapedSecret, http.StatusFound,
 		},
@@ -180,7 +195,12 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 				}
 				if tc.header != "" {
 					for v := range strings.SplitSeq(tc.value, "|") {
-						req.Header.Add(tc.header, v)
+						req.Header[tc.header] = append(req.Header[tc.header], v)
+					}
+				}
+				if tc.next == "/file?"+malformedQuery {
+					if v, _ := url.ParseQuery(malformedQuery); v.Get("k") != tc.secret {
+						t.Fatalf("url.ParseQuery(%q) k = %q, want %q: the row tests nothing", malformedQuery, v.Get("k"), tc.secret)
 					}
 				}
 				_, err = send(s.c, req)
@@ -210,76 +230,147 @@ const spacedSecret = "ab cd/ef"
 // decode, which url.ParseQuery skips while it still decodes k.
 const malformedQuery = "x=%zz&k=abc%2bdef%2fghi%3d"
 
-func TestMalformedQueryStillDecodesTheKey(t *testing.T) {
-	if v, _ := url.ParseQuery(malformedQuery); v.Get("k") != escapedSecret {
-		t.Errorf("url.ParseQuery(%q) k = %q, want %q", malformedQuery, v.Get("k"), escapedSecret)
+// TestKeylessHopFollowed: a hop to the entry's other host whose URL holds no
+// Secret is sent, for an entry with a Secret or none, its query well formed
+// or holding a field that does not decode, and for a Secret the User-Agent
+// spells, which the hop sends but the adapter did not set.
+func TestKeylessHopFollowed(t *testing.T) {
+	const a, x = "a.example.test", "x.a.example.test"
+	for name, tc := range map[string]struct{ secret, next string }{
+		"no Secret, a malformed query":       {"", "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
+		"a Secret, a malformed query":        {key, "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
+		"a Secret, a well-formed query":      {key, "/file.srt?id=42&lang=en"},
+		"a Secret the User-Agent spells":     {"cplieger/subflux", "/file.srt"},
+		"a Secret a path's + does not spell": {"Movie Night Cut", "/Movie+Night%20Cut.srt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var atX atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Host == x {
+						atX.Add(1)
+						return
+					}
+					http.Redirect(w, r, "https://"+x+tc.next, http.StatusFound)
+				}), a, x)
+				s := &scripted{}
+				if tc.secret != "" {
+					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+tc.secret)
+				} else {
+					providertest.Build(t, entry(s, []string{a, x}), "")
+				}
+				if _, err := get(t, ctx, s.c, "https://"+a+"/start"); err != nil {
+					t.Fatalf("the keyless hop was refused: %v", err)
+				}
+				if n := atX.Load(); n != 1 {
+					t.Errorf("%d requests at %s, want 1", n, x)
+				}
+			})
+		})
 	}
 }
 
-// TestKeylessHopFollowed: a keyed entry's hop to its other host whose URL
-// holds no Secret is sent, a field that does not decode and a '+' included.
-func TestKeylessHopFollowed(t *testing.T) {
+// TestHTTPClientRefusesUncheckedHopParts: a caller's CheckRedirect that
+// gives a hop to another host an opaque target, a Host of its own or
+// trailers sends parts the credential check does not read, so the hop is
+// refused before it reaches a server, for an entry with no Secret too.
+func TestHTTPClientRefusesUncheckedHopParts(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
-	synctest.Test(t, func(t *testing.T) {
-		var atX atomic.Int64
-		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Host == x {
-				atX.Add(1)
-				return
-			}
-			http.Redirect(w, r, "https://"+x+"/Movie+Night%20Cut.srt?x=%zz&q=movie+night", http.StatusFound)
-		}), a, x)
-		s := &scripted{}
-		providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+key)
-		if _, err := get(t, ctx, s.c, "https://"+a+"/start"); err != nil {
-			t.Fatalf("the keyless hop was refused: %v", err)
-		}
-		if n := atX.Load(); n != 1 {
-			t.Errorf("%d requests at %s, want 1", n, x)
-		}
-	})
+	for name, set := range map[string]func(*http.Request){
+		"an opaque target":  func(r *http.Request) { r.URL.Opaque = "//" + x + "/file" },
+		"a Host of its own": func(r *http.Request) { r.Host = "elsewhere.example.test" },
+		"trailers":          func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var atX atomic.Int64
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Host == a && r.URL.Path == "/start" {
+						http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
+						return
+					}
+					atX.Add(1)
+				}), a, x)
+				s := &scripted{}
+				providertest.Build(t, entry(s, []string{a, x}), "")
+				hc := s.c.HTTPClient()
+				hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+					set(req)
+					return nil
+				}
+				resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start"))
+				if err == nil {
+					resp.Body.Close()
+					t.Fatal("the hop was sent")
+				}
+				if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
+					t.Errorf("%+v, want Transient on %s", f, a)
+				}
+				if n := atX.Load(); n != 0 {
+					t.Errorf("%d requests at %s, want 0", n, x)
+				}
+			})
+		})
+	}
 }
 
-// TestHTTPClientDropsRefererAcrossHosts: a caller's CheckRedirect that keeps
-// net/http's Referer would put the first URL, its query holding the Secret
-// query-escaped, on the hop to the next host; the hop goes without it.
-func TestHTTPClientDropsRefererAcrossHosts(t *testing.T) {
+// TestHTTPClientDropsReferer: a caller's CheckRedirect that keeps net/http's
+// Referer, or sets one under a lower-case key, would put the URL a hop comes
+// from on it: the first URL, its query holding the Secret query-escaped, on
+// the hop to x, and x's URL on the hop back to a. Every hop goes without it.
+func TestHTTPClientDropsReferer(t *testing.T) {
 	const a, x, secret = "a.example.test", "x.a.example.test", escapedSecret
-	synctest.Test(t, func(t *testing.T) {
-		var atX atomic.Int64
-		var atXReferer atomic.Pointer[string]
-		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Host == x {
-				atX.Add(1)
-				ref := r.Header.Get("Referer")
-				atXReferer.Store(&ref)
-				return
-			}
-			http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
-		}), a, x)
-		s := &scripted{}
-		providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+secret)
-		hc := s.c.HTTPClient()
-		var referer string
-		hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-			referer = req.Header.Get("Referer")
-			return nil
-		}
-		resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start?k="+url.QueryEscape(secret)))
-		if err != nil {
-			t.Fatalf("the hop was refused: %v", err)
-		}
-		resp.Body.Close()
-		if !strings.Contains(referer, url.QueryEscape(secret)) {
-			t.Errorf("the hop's Referer %q holds no query-escaped Secret, so nothing here tests the drop", referer)
-		}
-		if n := atX.Load(); n != 1 {
-			t.Errorf("%d requests at %s, want 1", n, x)
-		}
-		if got := atXReferer.Load(); got == nil || *got != "" {
-			t.Errorf("%s got Referer %v, want none", x, got)
-		}
-	})
+	for name, lower := range map[string]bool{"net/http's Referer": false, "a lower-case referer key": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				got := map[string][]string{}
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/start" {
+						mu.Lock()
+						got[r.Host+r.URL.Path] = r.Header.Values("Referer")
+						mu.Unlock()
+					}
+					switch {
+					case r.Host == x:
+						http.Redirect(w, r, "https://"+a+"/back", http.StatusFound)
+					case r.URL.Path == "/start":
+						http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
+					}
+				}), a, x)
+				s := &scripted{}
+				providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+secret)
+				hc := s.c.HTTPClient()
+				var first string
+				hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+					ref := req.Header.Get("Referer")
+					if len(via) == 1 {
+						first = ref
+					}
+					if lower {
+						delete(req.Header, "Referer")
+						req.Header["referer"] = []string{ref}
+					}
+					return nil
+				}
+				resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start?k="+url.QueryEscape(secret)))
+				if err != nil {
+					t.Fatalf("the chain was refused: %v", err)
+				}
+				resp.Body.Close()
+				if !strings.Contains(first, url.QueryEscape(secret)) {
+					t.Errorf("the first hop's Referer %q holds no query-escaped Secret, so nothing here tests the drop", first)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				for _, hop := range []string{x + "/file", a + "/back"} {
+					if vs, ok := got[hop]; !ok || len(vs) != 0 {
+						t.Errorf("%s: reached %v, Referer %q; want reached with none", hop, ok, vs)
+					}
+				}
+			})
+		})
+	}
 }
 
 // TestTransportFailureResent counts the dials a GET makes, since no request
@@ -298,11 +389,14 @@ func TestTransportFailureResent(t *testing.T) {
 			&net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}), resent},
 		"a resolver deadline": {ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
 			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}), resent},
-		"a dial deadline below the call": {&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}, resent},
-		"a deadline marked Permanent":    {httpclient.Permanent(&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}), once},
-		"a refused connection":           {&net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, resent},
-		"an untrusted certificate":       {&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, once},
-		"an error no cause names":        {errors.New("the peer spoke no HTTP"), once},
+		"a dial deadline below the call":    {&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}, resent},
+		"a deadline marked Permanent":       {httpclient.Permanent(&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}), once},
+		"a proxy outage marked Permanent":   {httpclient.Permanent(&ssrf.ProxyError{Reason: ssrf.ProxyTimeout}), once},
+		"a refused answer marked Permanent": {httpclient.Permanent(ssrf.NewError(ssrf.KindNonPublicIP, "SSRF dial: resolved IP is not public", nil)), once},
+		"a Failure marked Permanent":        {httpclient.Permanent(&provider.Failure{Kind: provider.Transient, Host: host, Msg: errtext.Say("a resendable failure")}), once},
+		"a refused connection":              {&net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, resent},
+		"an untrusted certificate":          {&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, once},
+		"an error no cause names":           {errors.New("the peer spoke no HTTP"), once},
 	}
 	proxy := map[ssrf.ProxyReason]int64{
 		ssrf.ProxyFuncFailed: once, ssrf.ProxyInvalidURL: once, ssrf.ProxySchemeRefused: once, ssrf.ProxyFixedHostInvalid: once,
@@ -310,8 +404,9 @@ func TestTransportFailureResent(t *testing.T) {
 		ssrf.ProxyLookupFailed: resent, ssrf.ProxyDialFailed: resent, ssrf.ProxyTimeout: resent, ssrf.ProxyClosed: resent,
 		ssrf.ProxyUnavailable: resent,
 	}
-	// ssrf exports no list of its reasons, so the walk ends at the first one
-	// without a label: a reason ssrf adds with no label is not seen here.
+	// ssrf exports no list of its reasons, so the walk ends at the first value
+	// past ssrf's label table: a reason ssrf appends without a label is not
+	// seen here.
 	for r := ssrf.ProxyFuncFailed; !strings.HasPrefix(r.String(), "ProxyReason("); r++ {
 		dials, ok := proxy[r]
 		if !ok {
