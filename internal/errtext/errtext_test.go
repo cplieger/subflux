@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -132,7 +134,7 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an fs sentinel":             {fmt.Errorf("MARKER %s: %w", "/srv/MARKER", fs.ErrExist), "file already exists"},
 		"a JSON syntax error":        {decodeErr(t, `{MARKER`, new(map[string]int)), "invalid JSON at byte 2"},
 		"a withheld JSON position":   {&json.SyntaxError{Offset: 0}, "invalid JSON"},
-		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "JSON does not decode into int"},
+		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "a JSON string where a number belongs at byte 18"},
 		"an ssrf refusal":            {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindNonPublicIP, "MARKER", marker)), "the address is refused (not a public host)"},
 		"an ssrf refusal's host":     {ssrfRefusal(t, "https://MARKER/", true), "the address is refused (not a public host)"},
 		"an ssrf refusal's value":    {ssrfRefusal(t, "https://[fe80::1%25MARKER]/", false), "the address is refused (not a valid URL)"},
@@ -554,4 +556,45 @@ func dialErr(ctx context.Context, deadline time.Time) error {
 // proxy: a "proxyconnect" *net.OpError inside the request's *url.Error.
 func proxyConnect(err error) error {
 	return &url.Error{Op: "Get", URL: "https://u:MARKER@h.example/MARKER", Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}}
+}
+
+// TestDecodeNamesThePathNotTheValues: Decode words a decode failure by its
+// class, the JSON kinds, the declared path through the destination type and
+// the byte offset, so neither a value nor a map key the document sent shows.
+func TestDecodeNamesThePathNotTheValues(t *testing.T) {
+	type item struct {
+		Tags map[string]int `json:"tags"`
+		N    int            `json:"n"`
+	}
+	type doc struct {
+		Items []item `json:"items"`
+	}
+	into := reflect.TypeFor[doc]()
+	for name, c := range map[string]struct {
+		err  error
+		dst  reflect.Type
+		want string
+	}{
+		"a kind its field refuses":     {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].n at byte 23"},
+		"a value its kind cannot hold": {decodeErr(t, `{"items":[{"n":1.5}]}`, new(doc)), into, "a JSON number that does not fit its field in items[0].n at byte 18"},
+		"a map key":                    {decodeErr(t, `{"items":[{"tags":{"MARKER":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags[*] at byte 31"},
+		"an object for an array":       {decodeErr(t, `{"items":{}}`, new(doc)), into, "a JSON object where an array belongs in items at byte 10"},
+		"no destination type":          {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), nil, "a JSON string where a number belongs at byte 23"},
+		"malformed JSON":               {decodeErr(t, `{"items":[MARKER]}`, new(doc)), into, "invalid JSON at byte 11"},
+		"a repeated name":              {&jsonx.OffsetError{Err: jsonx.ErrDuplicateKey, Offset: 7}, into, "a JSON object with a repeated name at byte 7"},
+		"a limit":                      {&jsonx.LimitError{Kind: jsonx.KindDepth, Limit: 2, Offset: 9}, into, "JSON over its size limits at byte 9"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			said, ok := errtext.Decode(c.err, c.dst)
+			if !ok || said.String() != c.want {
+				t.Errorf("Decode = %q, %v; want %q", said.String(), ok, c.want)
+			}
+			if strings.Contains(said.String(), "MARKER") {
+				t.Errorf("Decode %q holds the document's text", said.String())
+			}
+		})
+	}
+	if said, ok := errtext.Decode(errors.New("MARKER"), into); ok {
+		t.Errorf("Decode of an error Fault does not read = %q, want false", said.String())
+	}
 }

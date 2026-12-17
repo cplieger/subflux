@@ -2,7 +2,7 @@ package skyhook
 
 import (
 	"encoding/json"
-	"errors"
+	"reflect"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -116,15 +116,8 @@ func deref[T any](p *T) T {
 // decodeError names where the answer broke, never what it held, so no
 // SkyHook text reaches a log line.
 func decodeError(err error) error {
-	var (
-		syntax *json.SyntaxError
-		typ    *json.UnmarshalTypeError
-	)
-	switch {
-	case errors.As(err, &syntax):
-		return errtext.Errorf("the answer is not JSON at byte %d", syntax.Offset)
-	case errors.As(err, &typ):
-		return errtext.Errorf("the answer holds a value that is not a %s", errtext.Own(typ.Type.String()))
+	if said, ok := errtext.Decode(err, reflect.TypeFor[wireShow]()); ok {
+		return errtext.Errorf("the answer does not decode: %s", said)
 	}
 	return errtext.New("the answer is not a SkyHook show")
 }
