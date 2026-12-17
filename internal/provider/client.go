@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -55,7 +56,8 @@ type Client struct {
 
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
-// sets the entry's User-Agent, and for an Exception entry holds each call to
+// sets the entry's User-Agent, drops Referer and refuses a credential on a
+// hop to another host, and for an Exception entry holds each call to
 // its request cap and each host to its robots.txt, read under credential
 // from robots. Every request it sends, each redirect hop and retry a round
 // trip of its own, counts toward the call's cap.
@@ -106,15 +108,15 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
 	}
-	if from := origin(req); from != host && p.carriesCredential(req) {
-		if req.Body != nil {
-			_ = req.Body.Close()
-		}
-		return nil, &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
-	}
+	from := origin(req)
 	ctx := req.Context()
 	req = req.Clone(ctx)
 	req.Header.Set("User-Agent", p.ua)
+	if from != host {
+		if err := p.leave(req, from); err != nil {
+			return nil, err
+		}
+	}
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
 	switch {
 	case p.exception:
@@ -130,6 +132,21 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	return p.base.RoundTrip(req)
 }
 
+// leave readies req, a hop from the chain's first host from to another: it
+// drops Referer, since the URL a hop comes from can hold a key (ssrf's
+// redirect policy drops it too; this covers a caller whose CheckRedirect
+// keeps it), and refuses a hop that still carries a credential.
+func (p *pinned) leave(req *http.Request, from string) error {
+	req.Header.Del("Referer")
+	if !p.carriesCredential(req) {
+		return nil
+	}
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
+}
+
 // origin is the host of the request that began req's redirect chain.
 func origin(req *http.Request) string {
 	for req.Response != nil && req.Response.Request != nil {
@@ -139,23 +156,15 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header, or one of the entry's Secret values in any header or in its
-// URL's path, decoded or as sent, or query, as sent or decoded, raw or
-// query-escaped as a Referer carries a query's. A query that does not decode
-// whole counts as holding a Secret when the entry has one: its recipient can
-// still decode each field apart, as url.ParseQuery does.
+// Cookie header of any value, or one of the entry's Secret values in a header
+// or in a reading of its URL a recipient may decode: the path as sent and
+// percent-decoded, the query as sent, percent-decoded and form-decoded.
 func (p *pinned) carriesCredential(req *http.Request) bool {
-	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
+	if req.Body != nil && req.Body != http.NoBody || len(req.Header.Values("Authorization")) > 0 || len(req.Header.Values("Cookie")) > 0 {
 		return true
 	}
-	if !slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" }) {
-		return false
-	}
-	query, err := url.QueryUnescape(req.URL.RawQuery)
-	if err != nil {
-		return true
-	}
-	if slices.ContainsFunc([]string{req.URL.Path, req.URL.EscapedPath(), req.URL.RawQuery, query}, p.holdsSecret) {
+	path, query := req.URL.EscapedPath(), req.URL.RawQuery
+	if slices.ContainsFunc([]string{path, decoded(path, false), query, decoded(query, false), decoded(query, true)}, p.holdsSecret) {
 		return true
 	}
 	for _, vs := range req.Header {
@@ -167,11 +176,35 @@ func (p *pinned) carriesCredential(req *http.Request) bool {
 }
 
 // holdsSecret reports whether v holds one of the entry's Secret values, raw or
-// query-escaped.
+// query-escaped, so a value escaped twice still shows it once decoded.
 func (p *pinned) holdsSecret(v string) bool {
 	return slices.ContainsFunc(p.secrets, func(s string) bool {
 		return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
 	})
+}
+
+// decoded is v with each valid %XX escape decoded and, when form, each '+'
+// read as a space, as a form's query is. An invalid escape stays as it is, so
+// it hides no other field, which a recipient decoding each field apart
+// (url.ParseQuery) still reads.
+func decoded(v string, form bool) string {
+	var b strings.Builder
+	b.Grow(len(v))
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if c == '%' && i+2 < len(v) {
+			if n, err := strconv.ParseUint(v[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 2
+				continue
+			}
+		}
+		if c == '+' && form {
+			c = ' '
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // admitException is the host's robots.txt, then the call's request cap,
