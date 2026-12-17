@@ -53,7 +53,7 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	spent bool
 	// final makes a Transient failure one the Client does not resend: a
 	// refused redirect chain or credentialed hop, or a transport failure
-	// resendable says a resend at once meets again.
+	// resendable does not admit.
 	final bool
 }
 
@@ -163,13 +163,17 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 }
 
 // resendable is httpclient's retry rule for err, which the Failure hides from
-// it, plus what only the Client knows: a proxy's reason, which httpclient does
+// it, a Permanent mark first, plus what only the Client knows: a proxy's
+// reason, which httpclient does
 // not read, resent for an outage on the way to or at the proxy and never for a
 // refused setting, login, tunnel, handshake or answer; an address the resolver
 // answered that ssrf refused, which the next lookup can change; and a deadline
 // while ctx lives, a resolver's or a dialer's bound below the call, which
 // httpclient cannot tell from the caller's own.
 func resendable(ctx context.Context, err error) bool {
+	if httpclient.IsPermanent(err) {
+		return false
+	}
 	if e, ok := errors.AsType[*ssrf.ProxyError](err); ok {
 		switch e.Reason {
 		case ssrf.ProxyLookupFailed, ssrf.ProxyDialFailed, ssrf.ProxyTimeout, ssrf.ProxyClosed, ssrf.ProxyUnavailable:

@@ -18,6 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
@@ -298,6 +299,7 @@ func TestTransportFailureResent(t *testing.T) {
 		"a resolver deadline": {ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
 			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}), resent},
 		"a dial deadline below the call": {&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}, resent},
+		"a deadline marked Permanent":    {httpclient.Permanent(&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}), once},
 		"a refused connection":           {&net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, resent},
 		"an untrusted certificate":       {&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, once},
 		"an error no cause names":        {errors.New("the peer spoke no HTTP"), once},
@@ -308,6 +310,8 @@ func TestTransportFailureResent(t *testing.T) {
 		ssrf.ProxyLookupFailed: resent, ssrf.ProxyDialFailed: resent, ssrf.ProxyTimeout: resent, ssrf.ProxyClosed: resent,
 		ssrf.ProxyUnavailable: resent,
 	}
+	// ssrf exports no list of its reasons, so the walk ends at the first one
+	// without a label: a reason ssrf adds with no label is not seen here.
 	for r := ssrf.ProxyFuncFailed; !strings.HasPrefix(r.String(), "ProxyReason("); r++ {
 		dials, ok := proxy[r]
 		if !ok {
