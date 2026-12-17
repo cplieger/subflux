@@ -374,29 +374,39 @@ func TestEntryDeclares(t *testing.T) {
 	}
 }
 
-// TestRedirectedSearchSendsNoKey: a search the API host redirects to the
-// download host reaches it with the key, raw or query-escaped, in neither its
-// URL nor any header.
+// TestRedirectedSearchSendsNoKey: a search that carries the key to the API
+// host, which redirects it to the download host, reaches that host with the
+// key, raw or query-escaped, in neither its path, its query, nor any header
+// name or value.
 func TestRedirectedSearchSendsNoKey(t *testing.T) {
 	const escapedKey = "abc+def/ghi="
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
 		var seen []string
+		var keyed bool
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
 			if r.Host == apiHost {
+				keyed = keyed || r.URL.Query().Get("api_key") == escapedKey
 				http.Redirect(w, r, "https://"+dlHost+"/file.zip", http.StatusFound)
 				return
 			}
-			mu.Lock()
-			seen = append(seen, r.URL.String())
-			for _, vs := range r.Header {
+			query, _ := url.QueryUnescape(r.URL.RawQuery)
+			seen = append(seen, r.URL.Path, r.URL.EscapedPath(), r.URL.RawQuery, query)
+			for name, vs := range r.Header {
+				seen = append(seen, name)
 				seen = append(seen, vs...)
 			}
-			mu.Unlock()
 		}), apiHost, dlHost)
 		a := providertest.Build(t, subdl.NewEntry(), "api_key: "+escapedKey)
 		if _, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")}); err == nil {
 			t.Error("Search answered the download host's empty body as results")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !keyed {
+			t.Fatalf("the search reached %s without the key, so nothing here tests the redirect", apiHost)
 		}
 		if len(seen) == 0 {
 			t.Fatalf("%s got no request", dlHost)
