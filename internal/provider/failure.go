@@ -167,16 +167,12 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 	return &Failure{Kind: kind, final: !resendable(ctx, err), Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx)}
 }
 
-// resendable is whether the Client resends err, which the Failure hides from
-// httpclient's retry rule: never under a Permanent mark; then what only the
-// Client knows: a proxy's reason, which httpclient does not read, resent for
-// an outage on the way to or at the proxy and never for a refused setting,
-// login, tunnel, handshake or answer; an address the resolver answered that
-// ssrf refused, which the next lookup can change; and a deadline while ctx
-// lives, a resolver's or a dialer's bound below the call, which httpclient
-// cannot tell from the caller's own (an error joining such a deadline with
-// another verdict takes this rule); else httpclient.IsTransient. The resend
-// waits the Client's backoff, not a delay err may hint.
+// resendable is whether the Client resends err, which its Failure hides from
+// httpclient's retry rule. The first rule that matches decides: never under a
+// Permanent mark; a proxy error by its reason, resent for an outage and never
+// for a refusal; an address ssrf refused after the lookup, resent since the
+// next lookup can differ; a deadline while ctx lives, a bound below the call,
+// resent; else httpclient.IsTransient. A resend waits the Client's backoff.
 func resendable(ctx context.Context, err error) bool {
 	if httpclient.IsPermanent(err) {
 		return false
@@ -212,9 +208,7 @@ func urlRefusal(k ssrf.ErrorKind) bool {
 // statusText is net/http's fixed text for code.
 func statusText(code int) errtext.Said { return errtext.Say("%s", errtext.Own(http.StatusText(code))) }
 
-// ctxErr is ctx's error once it has ended. A deadline err carries while ctx
-// lives is a bound below the call, a resolver's or a dialer's, which
-// resendable resends unless it is marked Permanent.
+// ctxErr is ctx's error once it has ended.
 func ctxErr(ctx context.Context) error {
 	if ctx == nil {
 		return nil

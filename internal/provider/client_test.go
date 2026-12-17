@@ -141,17 +141,21 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 		next, secret                string
 		code                        int
 	}{
-		"an Authorization header":              {http.MethodGet, "Authorization", "Basic zzz", "", "/file", "", http.StatusFound},
-		"an Authorization after an empty one":  {http.MethodGet, "Authorization", "|Basic zzz", "", "/file", "", http.StatusFound},
-		"an authorization key in lower case":   {http.MethodGet, "authorization", "Basic zzz", "", "/file", "", http.StatusFound},
-		"a Cookie header":                      {http.MethodGet, "Cookie", "s=1", "", "/file", "", http.StatusFound},
-		"a cookie key in lower case":           {http.MethodGet, "cookie", "s=1", "", "/file", "", http.StatusFound},
-		"a body":                               {http.MethodPost, "", "", "p=1", "/file", "", http.StatusTemporaryRedirect},
-		"a Secret in a header":                 {http.MethodGet, "X-Key", key, "", "/file", key, http.StatusFound},
-		"a Secret escaped in a header":         {http.MethodGet, "X-Key", url.QueryEscape(escapedSecret), "", "/file", escapedSecret, http.StatusFound},
+		"an Authorization header":             {http.MethodGet, "Authorization", "Basic zzz", "", "/file", "", http.StatusFound},
+		"an Authorization after an empty one": {http.MethodGet, "Authorization", "|Basic zzz", "", "/file", "", http.StatusFound},
+		"an authorization key in lower case":  {http.MethodGet, "authorization", "Basic zzz", "", "/file", "", http.StatusFound},
+		"a Cookie header":                     {http.MethodGet, "Cookie", "s=1", "", "/file", "", http.StatusFound},
+		"a cookie key in lower case":          {http.MethodGet, "cookie", "s=1", "", "/file", "", http.StatusFound},
+		"a body":                              {http.MethodPost, "", "", "p=1", "/file", "", http.StatusTemporaryRedirect},
+		"a Secret in a header":                {http.MethodGet, "X-Key", key, "", "/file", key, http.StatusFound},
+		"a Secret escaped in a header":        {http.MethodGet, "X-Key", url.QueryEscape(escapedSecret), "", "/file", escapedSecret, http.StatusFound},
+		"a Secret escaped twice in a header":  {http.MethodGet, "X-Key", url.QueryEscape(url.QueryEscape(escapedSecret)), "", "/file", escapedSecret, http.StatusFound},
+		"a query form-decoded, then percent-decoded": {
+			http.MethodGet, "", "", "", "/file?k=a+b%2Bc%252Fd", mixedSecret, http.StatusFound,
+		},
 		"a Secret in the next URL's query":     {http.MethodGet, "", "", "", "/file?k=" + key, key, http.StatusFound},
 		"a Secret in the next URL's path":      {http.MethodGet, "", "", "", "/" + key + "/file", key, http.StatusFound},
-		"a Secret query-escaped in its path":   {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
+		"a Secret percent-escaped in its path": {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
 		"a Secret the decoded path holds":      {http.MethodGet, "", "", "", "/abc+def%2Fghi=/file", escapedSecret, http.StatusFound},
 		"a Secret the path holds as sent":      {http.MethodGet, "", "", "", "/" + percentSecret + "/file", percentSecret, http.StatusFound},
 		"a Secret the query holds as sent":     {http.MethodGet, "", "", "", "/file?k=" + percentSecret, percentSecret, http.StatusFound},
@@ -199,8 +203,8 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 					}
 				}
 				if tc.next == "/file?"+malformedQuery {
-					if v, _ := url.ParseQuery(malformedQuery); v.Get("k") != tc.secret {
-						t.Fatalf("url.ParseQuery(%q) k = %q, want %q: the row tests nothing", malformedQuery, v.Get("k"), tc.secret)
+					if v, err := url.ParseQuery(malformedQuery); err == nil || v.Get("k") != tc.secret {
+						t.Fatalf("url.ParseQuery(%q) = k %q, %v; want %q and an error: the row tests nothing", malformedQuery, v.Get("k"), err, tc.secret)
 					}
 				}
 				_, err = send(s.c, req)
@@ -226,29 +230,39 @@ const percentSecret = "ab%41cd"
 // spacedSecret holds a space, which a form's query sends as '+'.
 const spacedSecret = "ab cd/ef"
 
+// mixedSecret holds a space and a '+', so only a form pass then a percent
+// pass reads it back from a+b%2Bc%252Fd: a second form pass turns its '+'
+// into a space, a first percent pass keeps the first '+'.
+const mixedSecret = "a b+c/d"
+
 // malformedQuery holds escapedSecret in k beside a field x that does not
 // decode, which url.ParseQuery skips while it still decodes k.
 const malformedQuery = "x=%zz&k=abc%2bdef%2fghi%3d"
 
 // TestKeylessHopFollowed: a hop to the entry's other host whose URL holds no
 // Secret is sent, for an entry with a Secret or none, its query well formed
-// or holding a field that does not decode, and for a Secret the User-Agent
-// spells, which the hop sends but the adapter did not set.
+// or holding a field that does not decode; for a Secret the entry's
+// User-Agent spells, which the hop sends but the adapter did not set; and for
+// a Secret only a User-Agent the adapter set spells, which x never gets.
 func TestKeylessHopFollowed(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
-	for name, tc := range map[string]struct{ secret, next string }{
-		"no Secret, a malformed query":       {"", "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
-		"a Secret, a malformed query":        {key, "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
-		"a Secret, a well-formed query":      {key, "/file.srt?id=42&lang=en"},
-		"a Secret the User-Agent spells":     {"cplieger/subflux", "/file.srt"},
-		"a Secret a path's + does not spell": {"Movie Night Cut", "/Movie+Night%20Cut.srt"},
+	for name, tc := range map[string]struct{ secret, ua, next string }{
+		"no Secret, a malformed query":                  {"", "", "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
+		"a Secret, a malformed query":                   {key, "", "/Movie+Night%20Cut.srt?x=%zz&q=movie+night"},
+		"a Secret, a well-formed query":                 {key, "", "/file.srt?id=42&lang=en"},
+		"a Secret the User-Agent spells":                {"cplieger/subflux", "", "/file.srt"},
+		"a Secret a path's + does not spell":            {"Movie Night Cut", "", "/Movie+Night%20Cut.srt"},
+		"a Secret only the adapter's User-Agent spells": {key, "probe " + key, "/file.srt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var atX atomic.Int64
+				var agent atomic.Pointer[string]
 				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Host == x {
 						atX.Add(1)
+						ua := r.UserAgent()
+						agent.Store(&ua)
 						return
 					}
 					http.Redirect(w, r, "https://"+x+tc.next, http.StatusFound)
@@ -259,11 +273,18 @@ func TestKeylessHopFollowed(t *testing.T) {
 				} else {
 					providertest.Build(t, entry(s, []string{a, x}), "")
 				}
-				if _, err := get(t, ctx, s.c, "https://"+a+"/start"); err != nil {
+				req := request(t, ctx, http.MethodGet, "https://"+a+"/start")
+				if tc.ua != "" {
+					req.Header.Set("User-Agent", tc.ua)
+				}
+				if _, err := send(s.c, req); err != nil {
 					t.Fatalf("the keyless hop was refused: %v", err)
 				}
 				if n := atX.Load(); n != 1 {
 					t.Errorf("%d requests at %s, want 1", n, x)
+				}
+				if ua := agent.Load(); tc.ua != "" && (ua == nil || strings.Contains(*ua, tc.ua)) {
+					t.Errorf("%s got User-Agent %v, want the entry's", x, ua)
 				}
 			})
 		})
@@ -277,9 +298,9 @@ func TestKeylessHopFollowed(t *testing.T) {
 func TestHTTPClientRefusesUncheckedHopParts(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, set := range map[string]func(*http.Request){
-		"an opaque target":  func(r *http.Request) { r.URL.Opaque = "//" + x + "/file" },
-		"a Host of its own": func(r *http.Request) { r.Host = "elsewhere.example.test" },
-		"trailers":          func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} },
+		"an opaque target":   func(r *http.Request) { r.URL.Opaque = "//" + x + "/file" },
+		"a Host of its own":  func(r *http.Request) { r.Host = "elsewhere.example.test" },
+		"a declared trailer": func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

@@ -111,6 +111,11 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	from := origin(req)
 	ctx := req.Context()
 	req = req.Clone(ctx)
+	// The entry's User-Agent replaces the request's after the check, so a
+	// Secret only the replaced one spells refuses no hop. A hop drops
+	// Referer, since the URL it comes from can hold a key (ssrf's redirect
+	// policy drops it too; this covers a caller whose CheckRedirect keeps it).
+	dropHeader(req.Header, "User-Agent")
 	if req.Response != nil {
 		dropHeader(req.Header, "Referer")
 	}
@@ -136,9 +141,7 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // leave refuses req, a hop from the chain's first host from to another,
-// when it carries a credential. RoundTrip has dropped its Referer by then,
-// since the URL a hop comes from can hold a key (ssrf's redirect policy drops
-// it too; RoundTrip covers a caller whose CheckRedirect keeps it).
+// when it carries a credential.
 func (p *pinned) leave(req *http.Request, from string) error {
 	if !p.carriesCredential(req) {
 		return nil
@@ -174,8 +177,8 @@ func (p *pinned) carriesCredential(req *http.Request) bool {
 }
 
 // secretIn reports whether one of the entry's Secret values is in a view of
-// req's path (percent decoding only, as a path is read), its query or a
-// header value.
+// req's path (percent decoding only, as a path is read: its '+' stays a '+'),
+// its query or a header value.
 func (p *pinned) secretIn(req *http.Request) bool {
 	seen := append(views(req.URL.EscapedPath(), false), views(req.URL.RawQuery, true)...)
 	for _, vs := range req.Header {
@@ -209,7 +212,7 @@ func views(v string, form bool) []string {
 }
 
 // hasHeader reports whether h holds a value under name in any letter case: a
-// key set in the map itself goes on the wire as written.
+// key set in the map itself escapes Header.Values' canonical lookup.
 func hasHeader(h http.Header, name string) bool {
 	for k, vs := range h {
 		if len(vs) > 0 && strings.EqualFold(k, name) {
@@ -219,7 +222,7 @@ func hasHeader(h http.Header, name string) bool {
 	return false
 }
 
-// dropHeader deletes name from h under every letter case.
+// dropHeader is Header.Del for name in any letter case.
 func dropHeader(h http.Header, name string) {
 	for k := range h {
 		if strings.EqualFold(k, name) {
@@ -348,10 +351,10 @@ func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeou
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying
 // If-None-Match or If-Modified-Since; any other answer is closed and returned
-// as a *Failure. A GET or HEAD is retried on a Transient failure that is not
-// final, 3 attempts from 2 seconds; any other method is never retried, so a
-// POST that spent quota is not sent again on a failure. An Exception entry's 403, 429 or 503 is RateLimited
-// for at least an hour, Whole, and never retried.
+// as a *Failure. Its retry loop resends a GET or HEAD on a Transient failure
+// that is not final, 3 attempts from 2 seconds, and no other method, so it
+// never sends a quota-spending POST again. An Exception entry's 403, 429 or
+// 503 is RateLimited for at least an hour, Whole, and never retried.
 func (c Client) Do(req *http.Request) (*http.Response, error) { return c.do(req, true) }
 
 // DoNoRedirect is Do for a provider whose answers never redirect: a 3xx is
