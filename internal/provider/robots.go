@@ -297,7 +297,7 @@ type robotsKey struct{}
 
 // robotsGate refuses req before dialing when its host's robots.txt, fetched
 // first when unknown or a day old, disallows its path or could not be read.
-func (p *pinned) robotsGate(req *http.Request) error {
+func (p *pinned) robotsGate(req *http.Request, first string) error {
 	host := req.URL.Hostname()
 	h := p.robots.host(p.id, host)
 	ctx := req.Context()
@@ -313,7 +313,7 @@ func (p *pinned) robotsGate(req *http.Request) error {
 	}
 	v := h.verdict(p.credential)
 	if v.checked.IsZero() || now.Sub(v.checked) >= robotsTTL {
-		if err := p.fetchRobots(req, h, v); err != nil {
+		if err := p.fetchRobots(req, h, v, first); err != nil {
 			return err
 		}
 		h.keep(v)
@@ -331,7 +331,7 @@ func (p *pinned) robotsGate(req *http.Request) error {
 // hold in h; h.turn is held.
 // A 429 records nothing, so the GET is sent again once the pause it returns
 // lifts.
-func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict) error {
+func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict, first string) error {
 	ctx := req.Context()
 	host := req.URL.Hostname()
 	rreq, err := http.NewRequestWithContext(context.WithValue(ctx, robotsKey{}, true), http.MethodGet, "https://"+req.URL.Host+"/robots.txt", http.NoBody) // #nosec G704 -- req's host, which p pinned before this gate ran
@@ -343,7 +343,7 @@ func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict)
 	rreq.Header.Del("Content-Length")
 	rreq.Header.Del("If-None-Match")
 	rreq.Header.Del("If-Modified-Since")
-	c := &http.Client{Transport: p, CheckRedirect: ssrf.SafeRedirectPolicy(func(_ *http.Request, via []*http.Request) error {
+	c := &http.Client{Transport: sender{p, first}, CheckRedirect: ssrf.SafeRedirectPolicy(func(_ *http.Request, via []*http.Request) error {
 		if len(via) >= robotsRedirects {
 			return http.ErrUseLastResponse
 		}
