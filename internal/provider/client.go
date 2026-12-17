@@ -164,8 +164,10 @@ func origin(req *http.Request) string {
 // Cookie header under any letter case, a part the check does not read (an
 // opaque target, a Host of its own, trailers), or one of the entry's Secret
 // values in a header value, the path or the query, as sent or as a recipient
-// reads it after one or two decoding passes (views). A Secret in an encoding
-// of the adapter's own, base64 and the like, is beyond any such check.
+// reads it after one or two decoding passes (views). It reads req before the
+// entry's User-Agent is set and before net/http adds what it sends unasked
+// (the "/" of an empty path, Accept-Encoding). A Secret in an encoding of the
+// adapter's own, base64 and the like, is beyond any such check.
 func (p *pinned) carriesCredential(req *http.Request) bool {
 	if req.Body != nil && req.Body != http.NoBody || req.URL.Opaque != "" || req.Host != "" && req.Host != req.URL.Host || len(req.Trailer) > 0 {
 		return true
@@ -180,39 +182,42 @@ func (p *pinned) carriesCredential(req *http.Request) bool {
 // req's path (percent decoding only, as a path is read: its '+' stays a '+'),
 // its query or a header value.
 func (p *pinned) secretIn(req *http.Request) bool {
-	seen := append(views(req.URL.EscapedPath(), false), views(req.URL.RawQuery, true)...)
+	if p.spelled(req.URL.EscapedPath(), false) || p.spelled(req.URL.RawQuery, true) {
+		return true
+	}
 	for _, vs := range req.Header {
 		for _, v := range vs {
-			seen = append(seen, views(v, true)...)
+			if p.spelled(v, true) {
+				return true
+			}
 		}
 	}
-	return slices.ContainsFunc(seen, func(v string) bool {
-		return slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" && strings.Contains(v, s) })
+	return false
+}
+
+func (p *pinned) spelled(v string, form bool) bool {
+	return slices.ContainsFunc(views(v, form), func(seen string) bool {
+		return slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" && strings.Contains(seen, s) })
 	})
 }
 
 // views is v as sent and after one and two decoding passes, each pass
-// percent-only or, when form, also form decoding ('+' read as a space), in
-// every order: the readings a recipient that decodes up to twice may make.
+// percent-only or, when form, also form decoding ('+' read as a space): the
+// readings a recipient that decodes up to twice may make. Form then form is
+// left out: it reads as percent then form, since neither '+' nor ' ' is
+// part of an escape.
 func views(v string, form bool) []string {
-	modes := []bool{false}
+	once := decoded(v, false)
+	out := []string{v, once, decoded(once, false)}
 	if form {
-		modes = append(modes, true)
-	}
-	out := make([]string, 0, 1+(1+len(modes))*len(modes))
-	out = append(out, v)
-	for _, first := range modes {
-		once := decoded(v, first)
-		out = append(out, once)
-		for _, second := range modes {
-			out = append(out, decoded(once, second))
-		}
+		formed := decoded(v, true)
+		out = append(out, decoded(once, true), formed, decoded(formed, false))
 	}
 	return out
 }
 
-// hasHeader reports whether h holds a value under name in any letter case: a
-// key set in the map itself escapes Header.Values' canonical lookup.
+// hasHeader reports whether h holds a value under name in any letter case:
+// Header.Values looks up only the canonical spelling.
 func hasHeader(h http.Header, name string) bool {
 	for k, vs := range h {
 		if len(vs) > 0 && strings.EqualFold(k, name) {
@@ -345,8 +350,12 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // HTTPClient is a new http.Client over the Client's pinned round tripper, for
-// a library that takes one. Every hop is pinned whatever CheckRedirect the
-// caller sets; its Timeout is 3 minutes.
+// a library that takes one; its Timeout is 3 minutes. Every hop is held to
+// the entry's hosts whatever CheckRedirect the caller sets. A hop of
+// net/http's own redirect loop to a host other than its chain's first gets
+// the credential check, the first host found through req.Response; a request
+// the caller builds to follow a Location has no Response, so it starts a
+// chain of its own.
 func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeout) }
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying

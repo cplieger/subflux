@@ -7,15 +7,15 @@ require (
 	github.com/cplieger/animap/mapread v0.4.0-dev.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.32
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.75
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.76
 	github.com/cplieger/go/apptest v1.0.0-dev.16
-	github.com/cplieger/go/envx/v3 v3.0.0-dev.15
+	github.com/cplieger/go/envx/v3 v3.0.0-dev.16
 	github.com/cplieger/go/errcode v1.0.0-dev.8
 	github.com/cplieger/go/filesafe v1.3.0-dev.7
-	github.com/cplieger/go/health/v2 v2.1.0-dev.11
+	github.com/cplieger/go/health/v2 v2.1.0-dev.12
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.18
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.53
-	github.com/cplieger/go/httpwire v1.0.0-dev.70
+	github.com/cplieger/go/httpwire v1.0.0-dev.71
 	github.com/cplieger/go/jsonx v1.2.0-dev.10
 	github.com/cplieger/go/keyenc v1.4.0-dev.2
 	github.com/cplieger/go/keylock v1.2.0-dev.2
@@ -24,12 +24,12 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.12
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.6
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.13
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.14
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
-	github.com/cplieger/jellyapi v1.0.0-dev.24
+	github.com/cplieger/jellyapi v1.0.0-dev.26
 	github.com/cplieger/langtag/v3 v3.3.0-dev.10
-	github.com/cplieger/plexapi/v4 v4.0.0-dev.26
+	github.com/cplieger/plexapi/v4 v4.0.0-dev.28
 	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18

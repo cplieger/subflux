@@ -162,6 +162,12 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 		"a Secret the decoded query holds":     {http.MethodGet, "", "", "", "/file?k=abc%2bdef%2fghi%3d", escapedSecret, http.StatusFound},
 		"a Secret whose + the query keeps":     {http.MethodGet, "", "", "", "/file?k=abc+def%2Fghi%3D", escapedSecret, http.StatusFound},
 		"a Secret's space the query sends +":   {http.MethodGet, "", "", "", "/file?k=ab+cd%2fef", spacedSecret, http.StatusFound},
+		"a Secret's space sent as an escaped +": {
+			http.MethodGet, "", "", "", "/file?k=ab%2Bcd%2Fef", spacedSecret, http.StatusFound,
+		},
+		"a space and an escape of the Secret's own, form-decoded once": {
+			http.MethodGet, "", "", "", "/file?k=a+b%2541", "a b%41", http.StatusFound,
+		},
 		"a Secret escaped twice":               {http.MethodGet, "", "", "", "/file?k=" + url.QueryEscape(url.QueryEscape(escapedSecret)), escapedSecret, http.StatusFound},
 		"a Secret escaped twice in lower case": {http.MethodGet, "", "", "", "/file?k=abc%252bdef%252fghi%253d", escapedSecret, http.StatusFound},
 		"a Secret escaped twice in the path":   {http.MethodGet, "", "", "", "/abc%252bdef%252fghi%253d/file", escapedSecret, http.StatusFound},
@@ -243,7 +249,8 @@ const malformedQuery = "x=%zz&k=abc%2bdef%2fghi%3d"
 // Secret is sent, for an entry with a Secret or none, its query well formed
 // or holding a field that does not decode; for a Secret the entry's
 // User-Agent spells, which the hop sends but the adapter did not set; and for
-// a Secret only a User-Agent the adapter set spells, which x never gets.
+// a Secret only a User-Agent the adapter set spells. x gets subflux's own
+// User-Agent alone in every row.
 func TestKeylessHopFollowed(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, tc := range map[string]struct{ secret, ua, next string }{
@@ -257,12 +264,12 @@ func TestKeylessHopFollowed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var atX atomic.Int64
-				var agent atomic.Pointer[string]
+				var agents atomic.Pointer[[]string]
 				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Host == x {
 						atX.Add(1)
-						ua := r.UserAgent()
-						agent.Store(&ua)
+						uas := r.Header.Values("User-Agent")
+						agents.Store(&uas)
 						return
 					}
 					http.Redirect(w, r, "https://"+x+tc.next, http.StatusFound)
@@ -283,8 +290,8 @@ func TestKeylessHopFollowed(t *testing.T) {
 				if n := atX.Load(); n != 1 {
 					t.Errorf("%d requests at %s, want 1", n, x)
 				}
-				if ua := agent.Load(); tc.ua != "" && (ua == nil || strings.Contains(*ua, tc.ua)) {
-					t.Errorf("%s got User-Agent %v, want the entry's", x, ua)
+				if uas := agents.Load(); uas == nil || len(*uas) != 1 || !ownAgent((*uas)[0]) {
+					t.Errorf("%s got User-Agent %v, want subflux's own alone", x, uas)
 				}
 			})
 		})
@@ -564,7 +571,7 @@ func TestClientOwnsUserAgent(t *testing.T) {
 	if _, err := send(clientFor(t, host), req); err != nil {
 		t.Fatal(err)
 	}
-	if ua, _ := got.Load().(string); !strings.HasPrefix(ua, "subflux/") || !strings.HasSuffix(ua, " (+https://github.com/cplieger/subflux)") {
+	if ua, _ := got.Load().(string); !ownAgent(ua) {
 		t.Errorf("User-Agent %q, want subflux's own over the adapter's", ua)
 	}
 	e := entry(&scripted{}, []string{host})
