@@ -119,19 +119,23 @@ func TestRefusedRedirect(t *testing.T) {
 }
 
 // TestCredentialedRedirectRefused redirects a to its subdomain x, a hop
-// net/http keeps Authorization and Cookie on: each credential stays on a,
-// the refusal Transient and the chain sent once.
+// net/http keeps Authorization and Cookie on: each credential, and a Secret
+// the next URL holds, stays on a, the refusal Transient and the chain sent
+// once.
 func TestCredentialedRedirectRefused(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, tc := range map[string]struct {
 		method, header, value, body string
+		next, secret                string
 		code                        int
-		secret                      bool
 	}{
-		"an Authorization header": {http.MethodGet, "Authorization", "Basic zzz", "", http.StatusFound, false},
-		"a Cookie header":         {http.MethodGet, "Cookie", "s=1", "", http.StatusFound, false},
-		"a body":                  {http.MethodPost, "", "", "p=1", http.StatusTemporaryRedirect, false},
-		"a Secret in a header":    {http.MethodGet, "X-Key", key, "", http.StatusFound, true},
+		"an Authorization header":            {http.MethodGet, "Authorization", "Basic zzz", "", "/file", "", http.StatusFound},
+		"a Cookie header":                    {http.MethodGet, "Cookie", "s=1", "", "/file", "", http.StatusFound},
+		"a body":                             {http.MethodPost, "", "", "p=1", "/file", "", http.StatusTemporaryRedirect},
+		"a Secret in a header":               {http.MethodGet, "X-Key", key, "", "/file", key, http.StatusFound},
+		"a Secret in the next URL's query":   {http.MethodGet, "", "", "", "/file?k=" + key, key, http.StatusFound},
+		"a Secret in the next URL's path":    {http.MethodGet, "", "", "", "/" + key + "/file", key, http.StatusFound},
+		"a Secret query-escaped in its path": {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -142,11 +146,11 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 						return
 					}
 					atA.Add(1)
-					http.Redirect(w, r, "https://"+x+"/file", tc.code)
+					http.Redirect(w, r, "https://"+x+tc.next, tc.code)
 				}), a, x)
 				s := &scripted{}
-				if tc.secret {
-					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+key)
+				if tc.secret != "" {
+					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+tc.secret)
 				} else {
 					providertest.Build(t, entry(s, []string{a, x}), "")
 				}
@@ -169,11 +173,16 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 	}
 }
 
+// escapedSecret is a Secret that query-escaping changes, so a check that
+// looks for its raw form alone misses it in a Referer or a URL.
+const escapedSecret = "abc+def/ghi="
+
 // TestHTTPClientRefusesKeyInReferer: a caller's CheckRedirect that keeps
-// net/http's Referer sends the first URL, its query holding the Secret
-// query-escaped, to the next host, and that hop is refused before it is sent.
+// net/http's Referer puts the first URL, its query holding the Secret
+// query-escaped, on the hop to the next host, and that hop is refused before
+// it is sent.
 func TestHTTPClientRefusesKeyInReferer(t *testing.T) {
-	const a, x, secret = "a.example.test", "x.a.example.test", "abc+def/ghi="
+	const a, x, secret = "a.example.test", "x.a.example.test", escapedSecret
 	synctest.Test(t, func(t *testing.T) {
 		var atX atomic.Int64
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -186,11 +195,18 @@ func TestHTTPClientRefusesKeyInReferer(t *testing.T) {
 		s := &scripted{}
 		providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+secret)
 		hc := s.c.HTTPClient()
-		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
+		var referer string
+		hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+			referer = req.Header.Get("Referer")
+			return nil
+		}
 		resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start?k="+url.QueryEscape(secret)))
 		if err == nil {
 			resp.Body.Close()
 			t.Fatal("the hop carrying the key in its Referer answered")
+		}
+		if !strings.Contains(referer, url.QueryEscape(secret)) {
+			t.Errorf("the hop's Referer %q holds no query-escaped Secret, so nothing here tests the header check", referer)
 		}
 		if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
 			t.Errorf("%+v, want Transient on %s", f, a)

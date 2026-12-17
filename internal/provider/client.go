@@ -139,8 +139,9 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header, or one of the entry's Secret values in any header, raw or
-// query-escaped as a Referer carries a query's.
+// Cookie header, or one of the entry's Secret values in its URL's path or
+// query or in any header, raw or query-escaped as a Referer carries a
+// query's.
 func (p *pinned) carriesCredential(req *http.Request) bool {
 	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
 		return true
@@ -148,6 +149,12 @@ func (p *pinned) carriesCredential(req *http.Request) bool {
 	in := func(v string) func(string) bool {
 		return func(s string) bool {
 			return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
+		}
+	}
+	query, _ := url.QueryUnescape(req.URL.RawQuery)
+	for _, v := range []string{req.URL.Path, req.URL.EscapedPath(), req.URL.RawQuery, query} {
+		if slices.ContainsFunc(p.secrets, in(v)) {
+			return true
 		}
 	}
 	for _, vs := range req.Header {
