@@ -55,10 +55,8 @@ type Client struct {
 }
 
 // pinned is what a Client's round trippers share: the entry's hosts,
-// Secrets and User-Agent, and for an Exception entry its robots.txt reads,
-// under credential from robots, and the call's request cap, which every
-// request it admits counts toward, each redirect hop and retry a round trip
-// of its own, unless the call is Detached.
+// Secrets and User-Agent, the transport, and for an Exception entry its
+// robots.txt reads, under credential from robots.
 type pinned struct {
 	base       *http.Transport
 	robots     *Robots
@@ -107,11 +105,8 @@ type sender struct {
 	first string
 }
 
-func (s sender) RoundTrip(req *http.Request) (*http.Response, error) { return s.p.send(req, s.first) }
-
-// send refuses req before dialing when its host is not one of the entry's or
-// it carries a credential where none may go, and sets the entry's User-Agent.
-func (p *pinned) send(req *http.Request, first string) (*http.Response, error) {
+func (s sender) RoundTrip(req *http.Request) (*http.Response, error) {
+	p := s.p
 	host := req.URL.Hostname()
 	if req.URL.Scheme != "https" || !slices.Contains(p.hosts, host) {
 		closeBody(req)
@@ -126,17 +121,17 @@ func (p *pinned) send(req *http.Request, first string) (*http.Response, error) {
 	// redirect policy deletes only the canonical key, a caller's CheckRedirect
 	// perhaps none.
 	dropHeader(req.Header, "User-Agent")
-	if first == "" || req.Response != nil {
+	if s.first == "" || req.Response != nil {
 		dropHeader(req.Header, "Referer")
 	}
-	if err := p.admitCredential(req, host, first); err != nil {
+	if err := s.admitCredential(req, host); err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", p.ua)
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
 	switch {
 	case p.exception:
-		if err := p.admitException(req, sent, first); err != nil {
+		if err := p.admitException(req, sent, s); err != nil {
 			closeBody(req)
 			return nil, err
 		}
@@ -146,17 +141,15 @@ func (p *pinned) send(req *http.Request, first string) (*http.Response, error) {
 	return p.base.RoundTrip(req)
 }
 
-// admitCredential refuses req, a request to host, when it carries a
-// credential and host is not first.
-func (p *pinned) admitCredential(req *http.Request, host, first string) error {
-	if host == first || !p.carriesCredential(req) {
+func (s sender) admitCredential(req *http.Request, host string) error {
+	if host == s.first || !s.p.carriesCredential(req) {
 		return nil
 	}
 	closeBody(req)
-	if first == "" {
+	if s.first == "" {
 		return &Failure{Kind: Permanent, Host: host, Msg: errtext.Say("a request through HTTPClient carries a credential")}
 	}
-	return &Failure{Kind: Transient, final: true, Host: first, Msg: errtext.Say("a credentialed request was redirected to another host")}
+	return &Failure{Kind: Transient, final: true, Host: s.first, Msg: errtext.Say("a credentialed request was redirected to another host")}
 }
 
 func closeBody(req *http.Request) {
@@ -265,13 +258,13 @@ func decoded(v string, form bool) string {
 // admitException is the host's robots.txt, then the call's request cap,
 // which the robots.txt GET may have spent; a robots.txt GET passes the cap
 // only.
-func (p *pinned) admitException(req *http.Request, sent *atomic.Int64, first string) error {
+func (p *pinned) admitException(req *http.Request, sent *atomic.Int64, s sender) error {
 	host := req.URL.Hostname()
 	if req.Context().Value(robotsKey{}) == nil {
 		if spent(sent) {
 			return spentFailure(host)
 		}
-		if err := p.robotsGate(req, first); err != nil {
+		if err := p.robotsGate(req, s); err != nil {
 			return err
 		}
 	}
@@ -382,6 +375,12 @@ func (c Client) do(req *http.Request, follow bool) (*http.Response, error) {
 
 func (c Client) once(req *http.Request, follow bool) (*http.Response, error) {
 	host := req.URL.Hostname()
+	if req.Response != nil {
+		// A request cloned from an answered chain keeps its Response, which
+		// the round tripper reads as a hop's.
+		req = req.Clone(req.Context())
+		req.Response = nil
+	}
 	hc := c.httpClient(0, host)
 	if !follow {
 		hc.CheckRedirect = refuseRedirect

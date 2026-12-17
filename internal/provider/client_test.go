@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -296,8 +298,6 @@ func TestKeylessHopFollowed(t *testing.T) {
 	}
 }
 
-// TestHTTPClientRefusesCredential: each request is refused Permanent on its
-// own host before a server sees it.
 func TestHTTPClientRefusesCredential(t *testing.T) {
 	keyed := func(r *http.Request) { r.Header.Set("Authorization", "Basic zzz") }
 	for name, tc := range map[string]struct {
@@ -395,9 +395,6 @@ func TestHTTPClientRefusesCredential(t *testing.T) {
 	})
 }
 
-// TestHTTPClientFollowsKeylessHop: mapread's GET, given a Referer in lower
-// case and a CheckRedirect that keeps net/http's, reaches both hosts with no
-// Referer.
 func TestHTTPClientFollowsKeylessHop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		k := keyedSite(t)
@@ -418,30 +415,29 @@ func TestHTTPClientFollowsKeylessHop(t *testing.T) {
 	})
 }
 
-// TestHTTPClientRobotsRedirect: an Exception entry's first HTTPClient request
-// reads robots.txt through a redirect to the entry's other host; one whose
-// Location holds the Secret is refused before that host sees it, and the
-// host is then held.
 func TestHTTPClientRobotsRedirect(t *testing.T) {
+	keyed := "/rules.txt?k=" + url.QueryEscape(escapedSecret)
 	for name, tc := range map[string]struct {
-		next string
-		sent bool
+		to, next string
+		sent     bool
 	}{
-		"a keyless robots.txt hop": {"/robots.txt", true},
-		"a keyed robots.txt hop":   {"/robots.txt?k=" + url.QueryEscape(escapedSecret), false},
+		"a keyless hop to the other host":   {hostX, "/rules.txt", true},
+		"a keyed hop to the other host":     {hostX, keyed, false},
+		"a keyed hop back to the same host": {hostA, keyed, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var atA, atX atomic.Int64
+				var robots, rules, files atomic.Int64
 				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					switch {
-					case r.Host == hostX:
-						atX.Add(1)
+					switch r.URL.Path {
+					case "/robots.txt":
+						robots.Add(1)
+						http.Redirect(w, r, "https://"+tc.to+tc.next, http.StatusFound)
+					case "/rules.txt":
+						rules.Add(1)
 						_, _ = io.WriteString(w, "User-agent: *\nAllow: /\n")
-					case r.URL.Path == "/robots.txt":
-						http.Redirect(w, r, "https://"+hostX+tc.next, http.StatusFound)
 					default:
-						atA.Add(1)
+						files.Add(1)
 					}
 				}), hostA, hostX)
 				s := &scripted{}
@@ -465,37 +461,31 @@ func TestHTTPClientRobotsRedirect(t *testing.T) {
 						}
 					}
 				}
-				wantA, wantX := int64(0), int64(0)
+				want := [3]int64{1, 0, 0}
 				if tc.sent {
-					wantA, wantX = 2, 1
+					want = [3]int64{1, 1, 2}
 				}
-				if n, m := atA.Load(), atX.Load(); n != wantA || m != wantX {
-					t.Errorf("%d requests at %s and %d at %s, want %d and %d", n, hostA, m, hostX, wantA, wantX)
+				if got := [3]int64{robots.Load(), rules.Load(), files.Load()}; got != want {
+					t.Errorf("robots.txt, rules and file requests %v, want %v", got, want)
 				}
 			})
 		})
 	}
 }
 
-// TestDoFollowsKeyedReturn: a Do chain that leaves its first host with no
-// credential comes back to it with the Secret, and its hop to the other host
-// goes without the adapter's lower-case Referer.
 func TestDoFollowsKeyedReturn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var atA, atX, referredAtX atomic.Int64
+		var mu sync.Mutex
+		var seen []string
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			seen = append(seen, fmt.Sprintf("%s%s key=%t referer=%t", r.Host, r.URL.Path, r.URL.Query().Get("k") == escapedSecret, hasReferer(r.Header)))
+			mu.Unlock()
 			switch {
 			case r.Host == hostX:
-				atX.Add(1)
-				if hasReferer(r.Header) {
-					referredAtX.Add(1)
-				}
 				http.Redirect(w, r, "https://"+hostA+"/back?k="+url.QueryEscape(escapedSecret), http.StatusFound)
 			case r.URL.Path == "/start":
-				atA.Add(1)
 				http.Redirect(w, r, "https://"+hostX+"/clean", http.StatusFound)
-			default:
-				atA.Add(1)
 			}
 		}), hostA, hostX)
 		s := &scripted{}
@@ -505,8 +495,15 @@ func TestDoFollowsKeyedReturn(t *testing.T) {
 		if _, err := send(s.c, req); err != nil {
 			t.Fatalf("the chain back to the first host was refused: %v", err)
 		}
-		if n, m, r := atA.Load(), atX.Load(), referredAtX.Load(); n != 2 || m != 1 || r != 0 {
-			t.Errorf("%d requests at %s and %d at %s, %d of them with a Referer; want 2, 1 and 0", n, hostA, m, hostX, r)
+		mu.Lock()
+		defer mu.Unlock()
+		want := []string{
+			hostA + "/start key=false referer=true",
+			hostX + "/clean key=false referer=false",
+			hostA + "/back key=true referer=false",
+		}
+		if !slices.Equal(seen, want) {
+			t.Errorf("requests %q, want %q", seen, want)
 		}
 	})
 }
@@ -520,8 +517,6 @@ type keyedHosts struct {
 	referred atomic.Int64
 }
 
-// keyedSite serves hostA, which redirects to hostX, for an entry over both
-// whose Secret is escapedSecret.
 func keyedSite(t *testing.T) *keyedHosts {
 	t.Helper()
 	k := &keyedHosts{s: &scripted{}}
