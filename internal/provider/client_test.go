@@ -247,6 +247,33 @@ func TestResolvedRefusalRetried(t *testing.T) {
 	}
 }
 
+// TestProxyRefusalSentOnce: a proxy that refuses the tunnel or its login
+// answers a resend the same way, so the GET is not retried; the call still
+// fails Transient, so a later call tries again.
+func TestProxyRefusalSentOnce(t *testing.T) {
+	for reason, want := range map[ssrf.ProxyReason]string{
+		ssrf.ProxyRefused:      "the proxy refused the tunnel",
+		ssrf.ProxyAuthRequired: "the proxy asked for credentials or refused them",
+	} {
+		t.Run(reason.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var dials atomic.Int64
+				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
+					dials.Add(1)
+					return nil, &ssrf.ProxyError{Reason: reason}
+				})
+				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
+				if f := failure(t, err); f.Kind != provider.Transient || f.Msg.String() != want {
+					t.Errorf("%+v, want Transient with %q", f, want)
+				}
+				if n := dials.Load(); n != 1 {
+					t.Errorf("%d dials, want 1: the refusal is not sent again", n)
+				}
+			})
+		})
+	}
+}
+
 func TestProxyOutageRetried(t *testing.T) {
 	for reason, want := range map[ssrf.ProxyReason]string{
 		ssrf.ProxyDialFailed:  "the proxy did not take the connection",
