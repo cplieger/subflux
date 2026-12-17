@@ -4,7 +4,24 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/health/v2"
+	"pgregory.net/rapid"
 )
+
+// TestValidIDIsAConditionID: every id ValidID's own grammar admits, the
+// longest included, is a health condition id too.
+func TestValidIDIsAConditionID(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		id := rapid.StringMatching(`[a-z0-9-]{1,32}`).Draw(t, "id")
+		if !ValidID(id) || !health.ValidID(id) {
+			t.Fatalf("ValidID(%q) = %v, health.ValidID = %v; want both true", id, ValidID(id), health.ValidID(id))
+		}
+	})
+	if id := strings.Repeat("a-9", 11)[:MaxID]; !ValidID(id) || !health.ValidID(id) {
+		t.Errorf("the %d-byte id %q is refused", MaxID, id)
+	}
+}
 
 func TestSourceIDText(t *testing.T) {
 	refused := map[string]string{

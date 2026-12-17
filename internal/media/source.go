@@ -1,36 +1,23 @@
 package media
 
-import "github.com/cplieger/subflux/internal/errtext"
+import (
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/subflux/internal/errtext"
+)
 
-// SourceID names one configured media source: 1 to 32 bytes of [a-z0-9-].
+// SourceID names one configured media source; ValidID is its grammar.
 type SourceID string
 
-const maxSourceID = 32
+// MaxID is the longest id ValidID admits.
+const MaxID = 32
 
-// errSourceID is the one refusal of a source id, worded as the field error the
-// sources section reports at an entry's id.
-var errSourceID = errtext.New("must be 1 to 32 characters of a-z, 0-9 and -, such as tv-4k")
-
-// MarshalText refuses an id outside [a-z0-9-]{1,32}, so no id is written that
-// UnmarshalText would refuse.
-func (id SourceID) MarshalText() ([]byte, error) {
-	if !validSourceID(string(id)) {
-		return nil, errSourceID
-	}
-	return []byte(id), nil
-}
-
-// UnmarshalText refuses anything outside [a-z0-9-]{1,32}, leaving id unchanged.
-func (id *SourceID) UnmarshalText(b []byte) error {
-	if !validSourceID(string(b)) {
-		return errSourceID
-	}
-	*id = SourceID(b)
-	return nil
-}
-
-func validSourceID(s string) bool {
-	if s == "" || len(s) > maxSourceID {
+// ValidID reports whether s is an id an operator configures, a media
+// source's or a media server's: 1 to MaxID bytes of [a-z0-9-]. That is
+// narrower than a health condition id, since the id also goes in paths, URLs
+// and scope digests, and every condition about the source or server carries
+// it, so s must pass health.ValidID as well.
+func ValidID(s string) bool {
+	if s == "" || len(s) > MaxID {
 		return false
 	}
 	for i := range len(s) {
@@ -38,5 +25,27 @@ func validSourceID(s string) bool {
 			return false
 		}
 	}
-	return true
+	return health.ValidID(s)
+}
+
+// errSourceID is the one refusal of a source id, worded as the field error the
+// sources section reports at an entry's id.
+var errSourceID = errtext.New("must be 1 to 32 characters of a-z, 0-9 and -, such as tv-4k")
+
+// MarshalText refuses an id ValidID refuses, so no id is written that
+// UnmarshalText would refuse.
+func (id SourceID) MarshalText() ([]byte, error) {
+	if !ValidID(string(id)) {
+		return nil, errSourceID
+	}
+	return []byte(id), nil
+}
+
+// UnmarshalText refuses anything ValidID refuses, leaving id unchanged.
+func (id *SourceID) UnmarshalText(b []byte) error {
+	if !ValidID(string(b)) {
+		return errSourceID
+	}
+	*id = SourceID(b)
+	return nil
 }

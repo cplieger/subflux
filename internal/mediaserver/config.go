@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"go.yaml.in/yaml/v4"
 )
@@ -71,7 +72,6 @@ type Config struct {
 const (
 	section         = "media_servers"
 	maxServers      = 8
-	maxServerID     = 32
 	keyID           = "id"
 	keyType         = "type"
 	keyEnabled      = "enabled"
@@ -194,23 +194,14 @@ func parseID(v *yaml.Node) (string, *formschema.FieldError) {
 		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRequired, Message: msgRequired}
 	case v.Kind != yaml.ScalarNode:
 		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: msgScalar}
-	case !validID(v.Value):
+	case !media.ValidID(v.Value):
 		code := errcode.FieldPattern
-		if v.Value == "" || len(v.Value) > maxServerID {
+		if v.Value == "" || len(v.Value) > media.MaxID {
 			code = errcode.FieldRange
 		}
-		return "", &formschema.FieldError{Path: keyID, Code: code, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", maxServerID)}
+		return "", &formschema.FieldError{Path: keyID, Code: code, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", media.MaxID)}
 	}
 	return v.Value, nil
-}
-
-func validID(s string) bool {
-	if s == "" || len(s) > maxServerID {
-		return false
-	}
-	return !strings.ContainsFunc(s, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
-	})
 }
 
 func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.FieldError) {
