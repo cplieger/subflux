@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 // maxInFlight is each provider's call slots, both classes together.
@@ -65,17 +67,7 @@ func (p *providerState) pace(ctx context.Context) error {
 	p.mu.Lock()
 	d := time.Until(p.lastStart.Add(p.interval))
 	p.mu.Unlock()
-	if d <= 0 {
-		return nil
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return httpclient.SleepCtx(ctx, d)
 }
 
 // startAutomatic records an Automatic start now, false while the interval

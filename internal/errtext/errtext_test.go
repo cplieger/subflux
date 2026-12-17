@@ -17,7 +17,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -322,31 +321,30 @@ func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Cli
 	return httpclient.New(10*time.Second, httpclient.WithProxy(fn))
 }
 
-// connectDeadlineClient is a Transport client whose connections take a 200ms
-// deadline at their first write, the CONNECT, in place of httpclient's 59s
-// bound on its answer, so a stalled tunnel fails in test time. Its DialContext
-// delegates to the built one, which types the failure; replacing it would not.
+// connectDeadlineClient is a client whose connections cap every deadline set
+// on them at 200ms, so httpclient's 59s bound on a CONNECT answer fires in
+// test time; httpclient types the stall over the dialer WithDialContext sets.
 func connectDeadlineClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
-	tr := httpclient.Transport(httpclient.WithProxy(fn))
-	dial := tr.DialContext
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := dial(ctx, network, addr)
+	var d net.Dialer
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := d.DialContext(ctx, network, addr)
 		if err != nil {
 			return nil, err
 		}
-		return &connectDeadlineConn{Conn: conn}, nil
+		return cappedDeadlineConn{conn}, nil
 	}
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: httpclient.Transport(httpclient.WithProxy(fn), httpclient.WithDialContext(dial))}
 }
 
-type connectDeadlineConn struct {
-	net.Conn
-	once sync.Once
-}
+// cappedDeadlineConn sets no deadline later than 200ms from now; a cleared
+// deadline stays cleared.
+type cappedDeadlineConn struct{ net.Conn }
 
-func (c *connectDeadlineConn) Write(b []byte) (int, error) {
-	c.once.Do(func() { _ = c.SetDeadline(time.Now().Add(200 * time.Millisecond)) })
-	return c.Conn.Write(b)
+func (c cappedDeadlineConn) SetDeadline(t time.Time) error {
+	if limit := time.Now().Add(200 * time.Millisecond); !t.IsZero() && t.After(limit) {
+		t = limit
+	}
+	return c.Conn.SetDeadline(t)
 }
 
 // connectProxy is an http proxy serving connectHandler(stall, answer).

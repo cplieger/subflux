@@ -1,9 +1,6 @@
 package mediarefresh
 
-import (
-	"context"
-	"time"
-)
+import "time"
 
 // A sink's retry delays, for a failed feed read, an outage and a root's own
 // failure alike.
@@ -24,15 +21,3 @@ func (b *backoff) next() time.Duration {
 
 // reset starts the delays over at retryFloor.
 func (b *backoff) reset() { b.last = 0 }
-
-// sleep waits d; false when ctx ends first.
-func sleep(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
-}
