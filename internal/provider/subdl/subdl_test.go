@@ -374,27 +374,37 @@ func TestEntryDeclares(t *testing.T) {
 	}
 }
 
-// TestEncodedKeyNotRedirected: a search the API host redirects to the
-// download host carries the key query-escaped in its Referer, and is refused
-// before the download host gets it.
-func TestEncodedKeyNotRedirected(t *testing.T) {
+// TestRedirectedSearchSendsNoKey: a search the API host redirects to the
+// download host reaches it with the key, raw or query-escaped, in neither its
+// URL nor any header.
+func TestRedirectedSearchSendsNoKey(t *testing.T) {
 	const escapedKey = "abc+def/ghi="
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
-		var leaked []string
+		var seen []string
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Host == apiHost {
 				http.Redirect(w, r, "https://"+dlHost+"/file.zip", http.StatusFound)
 				return
 			}
 			mu.Lock()
-			leaked = append(leaked, r.Header.Get("Referer"))
+			seen = append(seen, r.URL.String())
+			for _, vs := range r.Header {
+				seen = append(seen, vs...)
+			}
 			mu.Unlock()
 		}), apiHost, dlHost)
 		a := providertest.Build(t, subdl.NewEntry(), "api_key: "+escapedKey)
-		_, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")})
-		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Transient || len(leaked) != 0 {
-			t.Errorf("Search = %v and %s got %q, want Transient and nothing sent there", err, dlHost, leaked)
+		if _, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")}); err == nil {
+			t.Error("Search answered the download host's empty body as results")
+		}
+		if len(seen) == 0 {
+			t.Fatalf("%s got no request", dlHost)
+		}
+		for _, v := range seen {
+			if strings.Contains(v, escapedKey) || strings.Contains(v, url.QueryEscape(escapedKey)) {
+				t.Errorf("%s got %q, which holds the key", dlHost, v)
+			}
 		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -166,6 +167,38 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestHTTPClientRefusesKeyInReferer: a caller's CheckRedirect that keeps
+// net/http's Referer sends the first URL, its query holding the Secret
+// query-escaped, to the next host, and that hop is refused before it is sent.
+func TestHTTPClientRefusesKeyInReferer(t *testing.T) {
+	const a, x, secret = "a.example.test", "x.a.example.test", "abc+def/ghi="
+	synctest.Test(t, func(t *testing.T) {
+		var atX atomic.Int64
+		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host == x {
+				atX.Add(1)
+				return
+			}
+			http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
+		}), a, x)
+		s := &scripted{}
+		providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+secret)
+		hc := s.c.HTTPClient()
+		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
+		resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start?k="+url.QueryEscape(secret)))
+		if err == nil {
+			resp.Body.Close()
+			t.Fatal("the hop carrying the key in its Referer answered")
+		}
+		if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
+			t.Errorf("%+v, want Transient on %s", f, a)
+		}
+		if n := atX.Load(); n != 0 {
+			t.Errorf("%d requests at %s, want 0", n, x)
+		}
+	})
 }
 
 // TestResolvedRefusalRetried counts Serve's failed dials, since no request
