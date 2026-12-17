@@ -321,9 +321,10 @@ func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Cli
 	return httpclient.New(10*time.Second, httpclient.WithProxy(fn))
 }
 
-// connectDeadlineClient is a client whose connections cap every deadline set
-// on them at 200ms, so httpclient's 59s bound on a CONNECT answer fires in
-// test time; httpclient types the stall over the dialer WithDialContext sets.
+// connectDeadlineClient is a client whose connections cap a SetDeadline at
+// 200ms and keep a cleared one cleared: httpclient bounds a CONNECT answer
+// with SetDeadline, so its 59s bound fires in test time, and it types the
+// stall over the dialer WithDialContext sets.
 func connectDeadlineClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
 	var d net.Dialer
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -336,8 +337,6 @@ func connectDeadlineClient(_ *testing.T, fn func(*http.Request) (*url.URL, error
 	return &http.Client{Transport: httpclient.Transport(httpclient.WithProxy(fn), httpclient.WithDialContext(dial))}
 }
 
-// cappedDeadlineConn sets no deadline later than 200ms from now; a cleared
-// deadline stays cleared.
 type cappedDeadlineConn struct{ net.Conn }
 
 func (c cappedDeadlineConn) SetDeadline(t time.Time) error {

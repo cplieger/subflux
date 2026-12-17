@@ -417,8 +417,8 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 			return true, nil
 		}
 		m.log.Error("could not record the media source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
-		if httpclient.SleepCtx(ctx, wait) != nil {
-			return false, ctx.Err()
+		if err := httpclient.SleepCtx(ctx, wait); err != nil {
+			return false, err
 		}
 	}
 }
