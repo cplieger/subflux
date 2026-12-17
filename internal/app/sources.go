@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -153,7 +154,7 @@ func (l *liveSources) rescope(ctx context.Context, id media.SourceID) {
 func (l *liveSources) position(ctx context.Context) mediarefresh.Position {
 	var err error
 	for try := range positionTries {
-		if try > 0 && !sleepCtx(ctx, positionWait) {
+		if try > 0 && httpclient.SleepCtx(ctx, positionWait) != nil {
 			break
 		}
 		var d statedb.Delta
@@ -165,18 +166,6 @@ func (l *liveSources) position(ctx context.Context) mediarefresh.Position {
 		l.log.Warn("could not read the change feed position for the media sources; new sources' rescans start from the next write", "err", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	return mediarefresh.Position{}
-}
-
-// sleepCtx waits d; false once ctx ends first.
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
 }
 
 func (l *liveSources) load() *mediasource.Set { return l.set.Load() }
@@ -428,8 +417,8 @@ func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.C
 			return true, nil
 		}
 		m.log.Error("could not record the media source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
-		if !sleepCtx(ctx, wait) {
-			return false, ctx.Err()
+		if err := httpclient.SleepCtx(ctx, wait); err != nil {
+			return false, err
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -147,7 +148,7 @@ func (s *sink) wait(ctx context.Context, changed <-chan struct{}) bool {
 		case <-ctx.Done():
 			return false
 		case <-changed:
-			return sleep(ctx, debounce)
+			return httpclient.SleepCtx(ctx, debounce) == nil
 		case <-s.swapped:
 		case id, open := <-s.probed:
 			if !open {
@@ -310,7 +311,7 @@ func (s *sink) backOff(ctx context.Context, what string, err error) bool {
 	}
 	d := s.retry.next()
 	s.log.Warn(what+"; retrying", "in", d, "error", errtext.Line(err), "error_type", errtext.Type(err))
-	return sleep(ctx, d)
+	return httpclient.SleepCtx(ctx, d) == nil
 }
 
 // transient is a source's Unreachable failure, the only one a retry can

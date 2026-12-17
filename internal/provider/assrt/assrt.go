@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
@@ -222,7 +223,7 @@ func (p *pacer) rate(ctx context.Context, token string, read func(context.Contex
 		if !due {
 			return lim, nil
 		}
-		if err := sleepUntil(ctx, after); err != nil {
+		if err := httpclient.SleepCtx(ctx, time.Until(after)); err != nil {
 			return nil, err
 		}
 		n, err := read(ctx)
@@ -252,19 +253,4 @@ func (p *pacer) spent() {
 	p.mu.Lock()
 	p.stale, p.readAfter = true, time.Now().Add(quotaWindow)
 	p.mu.Unlock()
-}
-
-func sleepUntil(ctx context.Context, t time.Time) error {
-	d := time.Until(t)
-	if d <= 0 {
-		return nil
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
