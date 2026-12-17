@@ -46,7 +46,7 @@ require (
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/httpcache v1.2.0-dev.18 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.11 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.31 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.32 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
