@@ -73,8 +73,9 @@ func TestDialHookKeepsHostPin(t *testing.T) {
 	})
 }
 
-// TestRefusedRedirect counts retries as requests at the server: the
-// transport sends a retry on the kept-alive connection.
+// TestRefusedRedirect counts requests at the server, not dials, since a
+// retry would reuse the kept-alive connection: the refused chain is sent
+// once.
 func TestRefusedRedirect(t *testing.T) {
 	const (
 		from          = "/from-9b1e/start?sig=orig-tok-55"

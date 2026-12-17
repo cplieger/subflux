@@ -238,9 +238,9 @@ func (c Client) httpClient(timeout time.Duration) *http.Client {
 var safeRedirect = ssrf.SafeRedirectPolicy(nil)
 
 // checkRedirect is ssrf's redirect policy, its refusal classed here, before
-// any lookup: a loop or an invalid host is what the chain answered,
-// Transient but never sent again, and any other refusal is of the URL alone,
-// Permanent.
+// any lookup: the hop limit, which a loop reaches, or an invalid host is what
+// the chain answered, Transient but never sent again, and any other refusal
+// is of the URL alone, Permanent.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	err := safeRedirect(req, via)
 	e, ok := errors.AsType[*ssrf.Error](err)
