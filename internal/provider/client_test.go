@@ -2,13 +2,18 @@ package provider_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -230,81 +235,54 @@ func TestHTTPClientRefusesKeyInReferer(t *testing.T) {
 	})
 }
 
-// TestResolvedRefusalRetried counts Serve's failed dials, since no request
-// reaches a server: a refusal of what the resolver answered can pass next
-// time.
-func TestResolvedRefusalRetried(t *testing.T) {
-	for name, refusal := range map[string]error{
-		"a private answer during a router outage": ssrf.NewError(ssrf.KindNonPublicIP, "SSRF dial: resolved IP is not public", nil),
-		"a SERVFAIL": ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
-			&net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}),
-		"a resolver deadline": ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
-			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}),
-	} {
+// TestTransportFailureResent counts the dials a GET makes, since no request
+// reaches a server: a failure a resend can pass is sent 3 times, one a resend
+// meets again once, both Transient, and every ssrf proxy reason has a row.
+func TestTransportFailureResent(t *testing.T) {
+	const once, resent = 1, 3
+	type row struct {
+		err   error
+		dials int64
+	}
+	rows := map[string]row{
+		"a private answer during a router outage": {ssrf.NewError(ssrf.KindNonPublicIP, "SSRF dial: resolved IP is not public", nil), resent},
+		"an answer the address policy refused":    {ssrf.NewError(ssrf.KindPolicyDenied, "SSRF dial: policy denied the resolved IP", nil), resent},
+		"a SERVFAIL": {ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
+			&net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}), resent},
+		"a resolver deadline": {ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed",
+			&net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true, UnwrapErr: context.DeadlineExceeded}), resent},
+		"a dial deadline below the call": {&net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}, resent},
+		"a refused connection":           {&net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, resent},
+		"an untrusted certificate":       {&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, once},
+		"an error no cause names":        {errors.New("the peer spoke no HTTP"), once},
+	}
+	proxy := map[ssrf.ProxyReason]int64{
+		ssrf.ProxyFuncFailed: once, ssrf.ProxyInvalidURL: once, ssrf.ProxySchemeRefused: once, ssrf.ProxyFixedHostInvalid: once,
+		ssrf.ProxyTLSFailed: once, ssrf.ProxyAuthRequired: once, ssrf.ProxyRefused: once, ssrf.ProxyBadResponse: once,
+		ssrf.ProxyLookupFailed: resent, ssrf.ProxyDialFailed: resent, ssrf.ProxyTimeout: resent, ssrf.ProxyClosed: resent,
+		ssrf.ProxyUnavailable: resent,
+	}
+	for r := ssrf.ProxyFuncFailed; !strings.HasPrefix(r.String(), "ProxyReason("); r++ {
+		dials, ok := proxy[r]
+		if !ok {
+			t.Fatalf("no row for the proxy reason %v: say whether a resend can pass it", r)
+		}
+		rows["the proxy's "+r.String()] = row{&ssrf.ProxyError{Reason: r}, dials}
+	}
+	for name, tc := range rows {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var dials atomic.Int64
 				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
 					dials.Add(1)
-					return nil, refusal
+					return nil, tc.err
 				})
 				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
 				if f := failure(t, err); f.Kind != provider.Transient || f.Host != host {
 					t.Errorf("%+v, want Transient on %s", f, host)
 				}
-				if n := dials.Load(); n != 3 {
-					t.Errorf("%d dials, want 3: the GET is retried", n)
-				}
-			})
-		})
-	}
-}
-
-// TestProxyRefusalSentOnce: a proxy that refuses the tunnel or its login
-// answers a resend the same way, so the GET is not retried; the call still
-// fails Transient, so a later call tries again.
-func TestProxyRefusalSentOnce(t *testing.T) {
-	for reason, want := range map[ssrf.ProxyReason]string{
-		ssrf.ProxyRefused:      "the proxy refused the tunnel",
-		ssrf.ProxyAuthRequired: "the proxy asked for credentials or refused them",
-	} {
-		t.Run(reason.String(), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var dials atomic.Int64
-				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
-					dials.Add(1)
-					return nil, &ssrf.ProxyError{Reason: reason}
-				})
-				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
-				if f := failure(t, err); f.Kind != provider.Transient || f.Msg.String() != want {
-					t.Errorf("%+v, want Transient with %q", f, want)
-				}
-				if n := dials.Load(); n != 1 {
-					t.Errorf("%d dials, want 1: the refusal is not sent again", n)
-				}
-			})
-		})
-	}
-}
-
-func TestProxyOutageRetried(t *testing.T) {
-	for reason, want := range map[ssrf.ProxyReason]string{
-		ssrf.ProxyDialFailed:  "the proxy did not take the connection",
-		ssrf.ProxyUnavailable: "the proxy could not reach the site right now",
-	} {
-		t.Run(reason.String(), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var dials atomic.Int64
-				ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
-					dials.Add(1)
-					return nil, &ssrf.ProxyError{Reason: reason}
-				})
-				_, err := get(t, ctx, clientFor(t, host), "https://"+host+"/")
-				if f := failure(t, err); f.Kind != provider.Transient || f.Msg.String() != want {
-					t.Errorf("%+v, want Transient with %q", f, want)
-				}
-				if n := dials.Load(); n != 3 {
-					t.Errorf("%d dials, want 3: the GET is retried", n)
+				if n := dials.Load(); n != tc.dials {
+					t.Errorf("%d dials, want %d", n, tc.dials)
 				}
 			})
 		})

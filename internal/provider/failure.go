@@ -52,8 +52,8 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	Whole bool
 	spent bool
 	// final makes a Transient failure one the Client does not resend: a
-	// redirect chain's refused answer, or a proxy's refusal of the tunnel or
-	// of its login, which a resend meets again at once.
+	// refused redirect chain or credentialed hop, or a transport failure
+	// resendable says a resend at once meets again.
 	final bool
 }
 
@@ -92,7 +92,7 @@ func (f *Failure) Spent() bool { return f.spent }
 func (f *Failure) Unwrap() error { return f.ctxErr }
 
 // IsTransient lets httpclient.Do, inside the Client, retry a GET or HEAD on a
-// Transient failure only, never on a refused redirect hop or proxy tunnel.
+// Transient failure that is not final.
 func (f *Failure) IsTransient() bool { return f.Kind == Transient && !f.final }
 
 // Fail is how an adapter reports a fault a 200 body carries; the wrapper
@@ -146,10 +146,8 @@ func quirkFailure(err error, host string, status int) *Failure {
 }
 
 // transportFailure classifies an error below HTTP: Permanent for an ssrf
-// refusal of the URL itself, which a retry meets again, else Transient, a
-// failed or refused lookup included, since the next answer can differ, and
-// final for a proxy's refusal of the tunnel or of its login, which the next
-// call may pass but a resend at once does not; with its cause and its
+// refusal of the URL itself, which a retry meets again, else Transient, since
+// a later call can pass, and final unless resendable; with its cause and its
 // errtext line as Msg, which names no URL a *url.Error printed (a download
 // link's path or query can hold a one-time token no redaction knows),
 // carrying the context error when the call's context ended it.
@@ -161,11 +159,31 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 	if e, ok := errors.AsType[*ssrf.Error](err); ok && urlRefusal(e.Kind) {
 		kind = Permanent
 	}
-	final := false
+	return &Failure{Kind: kind, final: !resendable(ctx, err), Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx)}
+}
+
+// resendable is httpclient's retry rule for err, which the Failure hides from
+// it, plus what only the Client knows: a proxy's reason, which httpclient does
+// not read, resent for an outage on the way to or at the proxy and never for a
+// refused setting, login, tunnel, handshake or answer; an address the resolver
+// answered that ssrf refused, which the next lookup can change; and a deadline
+// while ctx lives, a resolver's or a dialer's bound below the call, which
+// httpclient cannot tell from the caller's own.
+func resendable(ctx context.Context, err error) bool {
 	if e, ok := errors.AsType[*ssrf.ProxyError](err); ok {
-		final = e.Reason == ssrf.ProxyRefused || e.Reason == ssrf.ProxyAuthRequired
+		switch e.Reason {
+		case ssrf.ProxyLookupFailed, ssrf.ProxyDialFailed, ssrf.ProxyTimeout, ssrf.ProxyClosed, ssrf.ProxyUnavailable:
+			return true
+		}
+		return false
 	}
-	return &Failure{Kind: kind, final: final, Cause: httpclient.CauseOf(err), Host: host, Msg: errtext.Say("%w", err), ctxErr: ctxErr(ctx)}
+	if e, ok := errors.AsType[*ssrf.Error](err); ok && (e.Kind == ssrf.KindNonPublicIP || e.Kind == ssrf.KindPolicyDenied) {
+		return true
+	}
+	if ctxErr(ctx) == nil && errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	return httpclient.IsTransient(err)
 }
 
 // urlRefusal reports whether ssrf refuses with k for the URL alone, before
