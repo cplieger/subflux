@@ -547,15 +547,21 @@ var opNames = []struct {
 }
 
 // decodeFacts names a JSON decode failure as Decode does with no
-// destination type, so with no field path.
+// destination type, so with no field path. A decode its reader cut short
+// (jsontext wraps io.ErrUnexpectedEOF) is left to endFacts' words.
 func decodeFacts(err error) (string, bool) {
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", false
+	}
 	said, ok := Decode(err, nil)
 	return said.s, ok
 }
 
 // Decode words a JSON decode failure into a value of type dst, read through
 // jsonx.Fault, which takes no document bytes: the failure's class and JSON
-// kinds, the field path through dst (a map key as [*]) and the byte offset.
+// kinds, the field path through dst and the byte offset. The path ends
+// before a map element, since Fault splits encoding/json's dotted Field on
+// a key's own dots and could show what follows one as a member or an index.
 // An offset of 0 is no position: encoding/json reports at least 1, and a
 // library that withholds the position (arrapi does, since the answer's bytes
 // choose it) zeroes it. It answers false for an error Fault does not read.
@@ -565,7 +571,7 @@ func Decode(err error, dst reflect.Type) (Said, bool) {
 		return Said{}, false
 	}
 	line := faultWords(f)
-	if p := f.Path(nil); p != "" {
+	if p := f.Path(endAtKey); p != "" {
 		line += " in " + p
 	}
 	if f.Offset > 0 {
@@ -574,16 +580,20 @@ func Decode(err error, dst reflect.Type) (Said, bool) {
 	return Said{s: line}, true
 }
 
+// endAtKey is a DecodeFault.Path hook that ends the path before a map
+// element.
+func endAtKey(string) (string, bool) { return "", false }
+
 // faultWords is f's class in words, with the JSON kinds for a value its
-// field refuses.
+// type refuses.
 func faultWords(f *jsonx.DecodeFault) string {
 	switch {
 	case errors.Is(f.Class, jsonx.ErrWrongKind):
 		switch {
 		case f.Want == "" || f.Got == "":
-			return "a JSON value that does not fit its field"
+			return "a JSON value that does not fit the expected type"
 		case f.Want == f.Got:
-			return "a JSON " + f.Got + " that does not fit its field"
+			return "a JSON " + f.Got + " that does not fit the expected type"
 		}
 		return "a JSON " + f.Got + " where " + article(f.Want) + " " + f.Want + " belongs"
 	case errors.Is(f.Class, jsonx.ErrMalformed):
@@ -597,7 +607,7 @@ func faultWords(f *jsonx.DecodeFault) string {
 	case errors.Is(f.Class, jsonx.ErrTrailingData):
 		return "data after the JSON value"
 	case errors.Is(f.Class, jsonx.ErrLimit):
-		return "JSON over its size limits"
+		return "JSON over a decoding limit"
 	}
 	return "JSON that does not decode"
 }
