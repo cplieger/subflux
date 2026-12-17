@@ -139,32 +139,39 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header, or one of the entry's Secret values in its URL's path or
-// query or in any header, raw or query-escaped as a Referer carries a
-// query's.
+// Cookie header, or one of the entry's Secret values in any header or in its
+// URL's path, decoded or as sent, or query, as sent or decoded, raw or
+// query-escaped as a Referer carries a query's. A query that does not decode
+// whole counts as holding a Secret when the entry has one: its recipient can
+// still decode each field apart, as url.ParseQuery does.
 func (p *pinned) carriesCredential(req *http.Request) bool {
 	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
 		return true
 	}
-	in := func(v string) func(string) bool {
-		return func(s string) bool {
-			return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
-		}
+	if !slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" }) {
+		return false
 	}
-	query, _ := url.QueryUnescape(req.URL.RawQuery)
-	for _, v := range []string{req.URL.Path, req.URL.EscapedPath(), req.URL.RawQuery, query} {
-		if slices.ContainsFunc(p.secrets, in(v)) {
+	query, err := url.QueryUnescape(req.URL.RawQuery)
+	if err != nil {
+		return true
+	}
+	if slices.ContainsFunc([]string{req.URL.Path, req.URL.EscapedPath(), req.URL.RawQuery, query}, p.holdsSecret) {
+		return true
+	}
+	for _, vs := range req.Header {
+		if slices.ContainsFunc(vs, p.holdsSecret) {
 			return true
 		}
 	}
-	for _, vs := range req.Header {
-		for _, v := range vs {
-			if slices.ContainsFunc(p.secrets, in(v)) {
-				return true
-			}
-		}
-	}
 	return false
+}
+
+// holdsSecret reports whether v holds one of the entry's Secret values, raw or
+// query-escaped.
+func (p *pinned) holdsSecret(v string) bool {
+	return slices.ContainsFunc(p.secrets, func(s string) bool {
+		return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
+	})
 }
 
 // admitException is the host's robots.txt, then the call's request cap,

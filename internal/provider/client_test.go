@@ -120,9 +120,10 @@ func TestRefusedRedirect(t *testing.T) {
 }
 
 // TestCredentialedRedirectRefused redirects a to its subdomain x, a hop
-// net/http keeps Authorization and Cookie on: each credential, and a Secret
-// the next URL holds, stays on a, the refusal Transient and the chain sent
-// once.
+// net/http keeps Authorization and Cookie on: a hop that would send a
+// credential, or a Secret in one reading of x's URL, is refused Transient
+// before x sees a request, and a is asked once. Each Secret row but the first
+// two is caught by one reading alone.
 func TestCredentialedRedirectRefused(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, tc := range map[string]struct {
@@ -137,6 +138,13 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 		"a Secret in the next URL's query":   {http.MethodGet, "", "", "", "/file?k=" + key, key, http.StatusFound},
 		"a Secret in the next URL's path":    {http.MethodGet, "", "", "", "/" + key + "/file", key, http.StatusFound},
 		"a Secret query-escaped in its path": {http.MethodGet, "", "", "", "/" + url.QueryEscape(escapedSecret) + "/file", escapedSecret, http.StatusFound},
+		"a Secret the decoded path holds":    {http.MethodGet, "", "", "", "/abc+def%2Fghi=/file", escapedSecret, http.StatusFound},
+		"a Secret the path holds as sent":    {http.MethodGet, "", "", "", "/" + percentSecret + "/file", percentSecret, http.StatusFound},
+		"a Secret the query holds as sent":   {http.MethodGet, "", "", "", "/file?k=" + percentSecret, percentSecret, http.StatusFound},
+		"a Secret the decoded query holds":   {http.MethodGet, "", "", "", "/file?k=abc%2bdef%2fghi%3d", escapedSecret, http.StatusFound},
+		"a Secret beside a field that does not decode": {
+			http.MethodGet, "", "", "", "/file?x=%zz&k=abc%2bdef%2fghi%3d", escapedSecret, http.StatusFound,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -177,6 +185,10 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 // escapedSecret is a Secret that query-escaping changes, so a check that
 // looks for its raw form alone misses it in a Referer or a URL.
 const escapedSecret = "abc+def/ghi="
+
+// percentSecret holds an escape, so only the URL as sent holds it: decoding
+// turns %41 into A.
+const percentSecret = "ab%41cd"
 
 // TestHTTPClientRefusesKeyInReferer: a caller's CheckRedirect that keeps
 // net/http's Referer puts the first URL, its query holding the Secret
