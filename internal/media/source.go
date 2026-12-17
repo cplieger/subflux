@@ -8,14 +8,14 @@ import (
 // SourceID names one configured media source; ValidID is its grammar.
 type SourceID string
 
-// MaxID is the longest id ValidID admits.
+// MaxID is the byte limit of a configured media id, a source's or a server's.
 const MaxID = 32
 
-// ValidID reports whether s is an id an operator configures, a media
-// source's or a media server's: 1 to MaxID bytes of [a-z0-9-]. That is
-// narrower than a health condition id, since the id also goes in paths, URLs
-// and scope digests, and every condition about the source or server carries
-// it, so s must pass health.ValidID as well.
+// ValidID reports whether s is a configured media id, a media source's or a
+// media server's: 1 to MaxID bytes of [a-z0-9-] that also pass health.ValidID,
+// since a health condition may be named after the id. The [a-z0-9-] grammar
+// is narrower than health's because the id also goes in paths, URLs and scope
+// digests.
 func ValidID(s string) bool {
 	if s == "" || len(s) > MaxID {
 		return false
