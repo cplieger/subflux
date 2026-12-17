@@ -56,11 +56,12 @@ type Client struct {
 
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
-// drops Referer on every hop, refuses a credential on a hop to another host,
-// sets the entry's User-Agent, and for an Exception entry holds each call to
-// its request cap and each host to its robots.txt, read under credential
-// from robots. Every request it admits, each redirect hop and retry a round
-// trip of its own, counts toward the cap of a call not Detached.
+// a credential on a hop of a Do call to a host other than the call's first,
+// and a credential on any request of HTTPClient's; it sets the entry's
+// User-Agent, and for an Exception entry holds each call to its request cap
+// and each host to its robots.txt, read under credential from robots. Every
+// request it admits, each redirect hop and retry a round trip of its own,
+// counts toward the cap of a call not Detached.
 type pinned struct {
 	base       *http.Transport
 	robots     *Robots
@@ -103,35 +104,23 @@ func direct(*http.Request) (*url.URL, error) { return nil, nil }
 func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	host := req.URL.Hostname()
 	if req.URL.Scheme != "https" || !slices.Contains(p.hosts, host) {
-		if req.Body != nil {
-			_ = req.Body.Close()
-		}
+		closeBody(req)
 		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
 	}
-	from := origin(req)
 	ctx := req.Context()
 	req = req.Clone(ctx)
 	// The entry's User-Agent replaces the request's after the check, so a
-	// Secret only the replaced one spells refuses no hop. A hop drops
-	// Referer, since the URL it comes from can hold a key (ssrf's redirect
-	// policy drops it too; this covers a caller whose CheckRedirect keeps it).
+	// Secret only the replaced one spells refuses no request.
 	dropHeader(req.Header, "User-Agent")
-	if req.Response != nil {
-		dropHeader(req.Header, "Referer")
-	}
-	if from != host {
-		if err := p.leave(req, from); err != nil {
-			return nil, err
-		}
+	if err := p.admitCredential(req, host); err != nil {
+		return nil, err
 	}
 	req.Header.Set("User-Agent", p.ua)
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
 	switch {
 	case p.exception:
 		if err := p.admitException(req, sent); err != nil {
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
+			closeBody(req)
 			return nil, err
 		}
 	case sent != nil:
@@ -140,34 +129,41 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	return p.base.RoundTrip(req)
 }
 
-// leave refuses req, a hop from the chain's first host from to another,
-// when it carries a credential.
-func (p *pinned) leave(req *http.Request, from string) error {
-	if !p.carriesCredential(req) {
+// callKey carries the host a Do call began on. net/http gives every hop of
+// its redirect loop the first request's context (net/http/client.go,
+// Client.do), so the hops read the call's first host whatever CheckRedirect
+// does to them.
+type callKey struct{}
+
+// admitCredential refuses req, host's request, when it carries a credential
+// where none may go: on a Do call, to a host other than the call's first; on
+// a request of HTTPClient's, which has no callKey, anywhere: its caller may
+// set its own CheckRedirect or follow a Location by hand, so a hop and a
+// first request look the same.
+func (p *pinned) admitCredential(req *http.Request, host string) error {
+	from, call := req.Context().Value(callKey{}).(string)
+	if call && from == host || !p.carriesCredential(req) {
 		return nil
 	}
-	if req.Body != nil {
-		_ = req.Body.Close()
+	closeBody(req)
+	if !call {
+		return &Failure{Kind: Permanent, Host: host, Msg: errtext.Say("a request through HTTPClient carries a credential")}
 	}
 	return &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
 }
 
-// origin is the host of the request that began req's redirect chain.
-func origin(req *http.Request) string {
-	for req.Response != nil && req.Response.Request != nil {
-		req = req.Response.Request
+func closeBody(req *http.Request) {
+	if req.Body != nil {
+		_ = req.Body.Close()
 	}
-	return req.URL.Hostname()
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
 // Cookie header under any letter case, a part the check does not read (an
 // opaque target, a Host of its own, trailers), or one of the entry's Secret
 // values in a header value, the path or the query, as sent or as a recipient
-// reads it after one or two decoding passes (views). It reads req before the
-// entry's User-Agent is set and before net/http adds what it sends unasked
-// (the "/" of an empty path, Accept-Encoding). A Secret in an encoding of the
-// adapter's own, base64 and the like, is beyond any such check.
+// reads it after one or two decoding passes (views). A Secret in an encoding
+// of the adapter's own, base64 and the like, is beyond any such check.
 func (p *pinned) carriesCredential(req *http.Request) bool {
 	if req.Body != nil && req.Body != http.NoBody || req.URL.Opaque != "" || req.Host != "" && req.Host != req.URL.Host || len(req.Trailer) > 0 {
 		return true
@@ -201,23 +197,21 @@ func (p *pinned) spelled(v string, form bool) bool {
 	})
 }
 
-// views is v as sent and after one and two decoding passes, each pass
-// percent-only or, when form, also form decoding ('+' read as a space): the
-// readings a recipient that decodes up to twice may make. Form then form is
-// left out: it reads as percent then form, since neither '+' nor ' ' is
-// part of an escape.
+// views is v as a recipient that decodes up to twice may read it, each pass
+// percent-only or, when form, also reading '+' as a space. Form then form
+// reads as percent then form, since neither '+' nor ' ' is part of an
+// escape, so it is left out.
 func views(v string, form bool) []string {
 	once := decoded(v, false)
-	out := []string{v, once, decoded(once, false)}
-	if form {
-		formed := decoded(v, true)
-		out = append(out, decoded(once, true), formed, decoded(formed, false))
+	if !form {
+		return []string{v, once, decoded(once, false)}
 	}
-	return out
+	formed := decoded(v, true)
+	return []string{v, once, decoded(once, false), decoded(once, true), formed, decoded(formed, false)}
 }
 
-// hasHeader reports whether h holds a value under name in any letter case:
-// Header.Values looks up only the canonical spelling.
+// hasHeader is a value under name in any letter case, which Header.Values,
+// reading only the canonical key, misses.
 func hasHeader(h http.Header, name string) bool {
 	for k, vs := range h {
 		if len(vs) > 0 && strings.EqualFold(k, name) {
@@ -350,12 +344,10 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // HTTPClient is a new http.Client over the Client's pinned round tripper, for
-// a library that takes one; its Timeout is 3 minutes. Every hop is held to
-// the entry's hosts whatever CheckRedirect the caller sets. A hop of
-// net/http's own redirect loop to a host other than its chain's first gets
-// the credential check, the first host found through req.Response; a request
-// the caller builds to follow a Location has no Response, so it starts a
-// chain of its own.
+// a library that takes one; its Timeout is 3 minutes. Every request, each
+// hop included, is held to the entry's hosts whatever CheckRedirect the
+// caller sets, and none may carry a credential (carriesCredential): one that
+// does is refused, Permanent, before it is sent.
 func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeout) }
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying
@@ -385,7 +377,7 @@ func (c Client) once(req *http.Request, follow bool) (*http.Response, error) {
 	if !follow {
 		hc.CheckRedirect = refuseRedirect
 	}
-	resp, err := hc.Do(req) // #nosec G704 -- pinned refuses every host outside the entry's Hosts before dialing
+	resp, err := hc.Do(req.WithContext(context.WithValue(req.Context(), callKey{}, host))) // #nosec G704 -- pinned refuses every host outside the entry's Hosts before dialing
 	if err != nil {
 		return nil, transportFailure(req.Context(), host, err)
 	}

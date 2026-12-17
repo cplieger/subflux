@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -249,8 +248,7 @@ const malformedQuery = "x=%zz&k=abc%2bdef%2fghi%3d"
 // Secret is sent, for an entry with a Secret or none, its query well formed
 // or holding a field that does not decode; for a Secret the entry's
 // User-Agent spells, which the hop sends but the adapter did not set; and for
-// a Secret only a User-Agent the adapter set spells. x gets subflux's own
-// User-Agent alone in every row.
+// a Secret only a User-Agent the adapter set spells.
 func TestKeylessHopFollowed(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
 	for name, tc := range map[string]struct{ secret, ua, next string }{
@@ -298,107 +296,126 @@ func TestKeylessHopFollowed(t *testing.T) {
 	}
 }
 
-// TestHTTPClientRefusesUncheckedHopParts: a caller's CheckRedirect that
-// gives a hop to another host an opaque target, a Host of its own or
-// trailers sends parts the credential check does not read, so the hop is
-// refused before it reaches a server, for an entry with no Secret too.
-func TestHTTPClientRefusesUncheckedHopParts(t *testing.T) {
+// TestHTTPClientRefusesCredential: a request through HTTPClient that carries
+// a credential, or a part the check does not read, is refused Permanent on
+// its own host before a server sees it: a first request, a hop its
+// CheckRedirect keys with the chain's Response kept or cleared, and a request
+// the caller builds to follow a Location by hand.
+func TestHTTPClientRefusesCredential(t *testing.T) {
 	const a, x = "a.example.test", "x.a.example.test"
-	for name, set := range map[string]func(*http.Request){
-		"an opaque target":   func(r *http.Request) { r.URL.Opaque = "//" + x + "/file" },
-		"a Host of its own":  func(r *http.Request) { r.Host = "elsewhere.example.test" },
-		"a declared trailer": func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} },
+	keyed := func(r *http.Request) { r.Header.Set("Authorization", "Basic zzz") }
+	for name, tc := range map[string]struct {
+		hop bool
+		set func(*http.Request)
+	}{
+		"an Authorization header":    {false, keyed},
+		"a cookie key in lower case": {false, func(r *http.Request) { r.Header["cookie"] = []string{"s=1"} }},
+		"a body": {false, func(r *http.Request) {
+			r.Method, r.Body = http.MethodPost, io.NopCloser(strings.NewReader("p=1"))
+		}},
+		"a Secret in the query":          {false, func(r *http.Request) { r.URL.RawQuery = "k=" + url.QueryEscape(escapedSecret) }},
+		"an opaque target":               {false, func(r *http.Request) { r.URL.Opaque = "//" + a + "/start" }},
+		"a Host of its own":              {false, func(r *http.Request) { r.Host = "elsewhere.example.test" }},
+		"a declared trailer":             {false, func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} }},
+		"a keyed hop":                    {true, keyed},
+		"a keyed hop with no Response":   {true, func(r *http.Request) { r.Response = nil; keyed(r) }},
+		"a hop given a Host of its own":  {true, func(r *http.Request) { r.Host = "elsewhere.example.test" }},
+		"a hop given a declared trailer": {true, func(r *http.Request) { r.Trailer = http.Header{"X-Key": nil} }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var atX atomic.Int64
-				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.Host == a && r.URL.Path == "/start" {
-						http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
-						return
-					}
-					atX.Add(1)
-				}), a, x)
-				s := &scripted{}
-				providertest.Build(t, entry(s, []string{a, x}), "")
+				s, ctx, atA, atX := keyedSite(t, a, x)
 				hc := s.c.HTTPClient()
-				hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-					set(req)
-					return nil
+				req := request(t, ctx, http.MethodGet, "https://"+a+"/start")
+				refused, reachedA := a, int64(0)
+				if tc.hop {
+					refused, reachedA = x, 1
+					hc.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+						tc.set(r)
+						return nil
+					}
+				} else {
+					tc.set(req)
 				}
-				resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start"))
+				resp, err := hc.Do(req)
 				if err == nil {
 					resp.Body.Close()
-					t.Fatal("the hop was sent")
+					t.Fatal("the request was sent")
 				}
-				if f := failure(t, err); f.Kind != provider.Transient || f.Host != a {
-					t.Errorf("%+v, want Transient on %s", f, a)
+				if f := failure(t, err); f.Kind != provider.Permanent || f.Host != refused {
+					t.Errorf("%+v, want Permanent on %s", f, refused)
 				}
-				if n := atX.Load(); n != 0 {
-					t.Errorf("%d requests at %s, want 0", n, x)
+				if n, m := atA.Load(), atX.Load(); n != reachedA || m != 0 {
+					t.Errorf("%d requests at %s and %d at %s, want %d and 0", n, a, m, x, reachedA)
 				}
 			})
 		})
 	}
+	t.Run("a Location followed by hand", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s, ctx, _, atX := keyedSite(t, a, x)
+			hc := s.c.HTTPClient()
+			hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			next := request(t, ctx, http.MethodGet, resp.Header.Get("Location"))
+			keyed(next)
+			if resp, err = hc.Do(next); err == nil {
+				resp.Body.Close()
+				t.Fatal("the hand-built hop was sent")
+			}
+			if f := failure(t, err); f.Kind != provider.Permanent || f.Host != x {
+				t.Errorf("%+v, want Permanent on %s", f, x)
+			}
+			if m := atX.Load(); m != 0 {
+				t.Errorf("%d requests at %s, want 0", m, x)
+			}
+		})
+	})
 }
 
-// TestHTTPClientDropsReferer: a caller's CheckRedirect that keeps net/http's
-// Referer, or sets one under a lower-case key, would put the URL a hop comes
-// from on it: the first URL, its query holding the Secret query-escaped, on
-// the hop to x, and x's URL on the hop back to a. Every hop goes without it.
-func TestHTTPClientDropsReferer(t *testing.T) {
-	const a, x, secret = "a.example.test", "x.a.example.test", escapedSecret
-	for name, lower := range map[string]bool{"net/http's Referer": false, "a lower-case referer key": true} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var mu sync.Mutex
-				got := map[string][]string{}
-				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path != "/start" {
-						mu.Lock()
-						got[r.Host+r.URL.Path] = r.Header.Values("Referer")
-						mu.Unlock()
-					}
-					switch {
-					case r.Host == x:
-						http.Redirect(w, r, "https://"+a+"/back", http.StatusFound)
-					case r.URL.Path == "/start":
-						http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
-					}
-				}), a, x)
-				s := &scripted{}
-				providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+secret)
-				hc := s.c.HTTPClient()
-				var first string
-				hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-					ref := req.Header.Get("Referer")
-					if len(via) == 1 {
-						first = ref
-					}
-					if lower {
-						delete(req.Header, "Referer")
-						req.Header["referer"] = []string{ref}
-					}
-					return nil
-				}
-				resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+a+"/start?k="+url.QueryEscape(secret)))
-				if err != nil {
-					t.Fatalf("the chain was refused: %v", err)
-				}
-				resp.Body.Close()
-				if !strings.Contains(first, url.QueryEscape(secret)) {
-					t.Errorf("the first hop's Referer %q holds no query-escaped Secret, so nothing here tests the drop", first)
-				}
-				mu.Lock()
-				defer mu.Unlock()
-				for _, hop := range []string{x + "/file", a + "/back"} {
-					if vs, ok := got[hop]; !ok || len(vs) != 0 {
-						t.Errorf("%s: reached %v, Referer %q; want reached with none", hop, ok, vs)
-					}
-				}
-			})
-		})
-	}
+// TestHTTPClientFollowsKeylessHop: a library's GET that carries no
+// credential, a CheckRedirect of its own keeping net/http's Referer, reaches
+// the entry's other host for an entry with a Secret.
+func TestHTTPClientFollowsKeylessHop(t *testing.T) {
+	const a, x = "a.example.test", "x.a.example.test"
+	synctest.Test(t, func(t *testing.T) {
+		s, ctx, atA, atX := keyedSite(t, a, x)
+		hc := s.c.HTTPClient()
+		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
+		req := request(t, ctx, http.MethodGet, "https://"+a+"/start")
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-Github-Api-Version", "2022-11-28")
+		resp, err := hc.Do(req)
+		if err != nil {
+			t.Fatalf("the keyless chain was refused: %v", err)
+		}
+		resp.Body.Close()
+		if n, m := atA.Load(), atX.Load(); n != 1 || m != 1 {
+			t.Errorf("%d requests at %s and %d at %s, want 1 and 1", n, a, m, x)
+		}
+	})
+}
+
+// keyedSite serves a, which redirects to x/file, and x, counting each one's
+// requests, for an entry over both hosts whose Secret is escapedSecret.
+func keyedSite(t *testing.T, a, x string) (*scripted, context.Context, *atomic.Int64, *atomic.Int64) {
+	t.Helper()
+	var atA, atX atomic.Int64
+	ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == x {
+			atX.Add(1)
+			return
+		}
+		atA.Add(1)
+		http.Redirect(w, r, "https://"+x+"/file", http.StatusFound)
+	}), a, x)
+	s := &scripted{}
+	providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+escapedSecret)
+	return s, ctx, &atA, &atX
 }
 
 // TestTransportFailureResent counts the dials a GET makes, since no request

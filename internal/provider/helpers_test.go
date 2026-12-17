@@ -41,7 +41,6 @@ func (s *scripted) Fetch(ctx context.Context, r provider.Ref) ([]byte, error) {
 	return s.fetch(ctx, s.c, r)
 }
 
-// ownAgent reports whether ua is subflux's own User-Agent.
 func ownAgent(ua string) bool {
 	return ua == "subflux/"+buildinfo.Version()+" (+https://github.com/cplieger/subflux)"
 }
