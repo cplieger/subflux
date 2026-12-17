@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -55,10 +56,11 @@ type Client struct {
 
 // pinned is the Client's round tripper, which http.Client runs on every
 // redirect hop: it refuses a request to a host outside hosts before dialing,
+// drops Referer on every hop, refuses a credential on a hop to another host,
 // sets the entry's User-Agent, and for an Exception entry holds each call to
 // its request cap and each host to its robots.txt, read under credential
-// from robots. Every request it sends, each redirect hop and retry a round
-// trip of its own, counts toward the call's cap.
+// from robots. Every request it admits, each redirect hop and retry a round
+// trip of its own, counts toward the cap of a call not Detached.
 type pinned struct {
 	base       *http.Transport
 	robots     *Robots
@@ -106,14 +108,22 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, &Failure{Kind: Permanent, Msg: errtext.Say("the request's host is not one of the provider's hosts")}
 	}
-	if from := origin(req); from != host && p.carriesCredential(req) {
-		if req.Body != nil {
-			_ = req.Body.Close()
-		}
-		return nil, &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
-	}
+	from := origin(req)
 	ctx := req.Context()
 	req = req.Clone(ctx)
+	// The entry's User-Agent replaces the request's after the check, so a
+	// Secret only the replaced one spells refuses no hop. A hop drops
+	// Referer, since the URL it comes from can hold a key (ssrf's redirect
+	// policy drops it too; this covers a caller whose CheckRedirect keeps it).
+	dropHeader(req.Header, "User-Agent")
+	if req.Response != nil {
+		dropHeader(req.Header, "Referer")
+	}
+	if from != host {
+		if err := p.leave(req, from); err != nil {
+			return nil, err
+		}
+	}
 	req.Header.Set("User-Agent", p.ua)
 	sent, _ := ctx.Value(sentKey{}).(*atomic.Int64)
 	switch {
@@ -130,6 +140,18 @@ func (p *pinned) RoundTrip(req *http.Request) (*http.Response, error) {
 	return p.base.RoundTrip(req)
 }
 
+// leave refuses req, a hop from the chain's first host from to another,
+// when it carries a credential.
+func (p *pinned) leave(req *http.Request, from string) error {
+	if !p.carriesCredential(req) {
+		return nil
+	}
+	if req.Body != nil {
+		_ = req.Body.Close()
+	}
+	return &Failure{Kind: Transient, final: true, Host: from, Msg: errtext.Say("a credentialed request was redirected to another host")}
+}
+
 // origin is the host of the request that began req's redirect chain.
 func origin(req *http.Request) string {
 	for req.Response != nil && req.Response.Request != nil {
@@ -139,25 +161,98 @@ func origin(req *http.Request) string {
 }
 
 // carriesCredential reports whether req sends a body, an Authorization or
-// Cookie header, or one of the entry's Secret values in any header, raw or
-// query-escaped as a Referer carries a query's.
+// Cookie header under any letter case, a part the check does not read (an
+// opaque target, a Host of its own, trailers), or one of the entry's Secret
+// values in a header value, the path or the query, as sent or as a recipient
+// reads it after one or two decoding passes (views). A Secret in an encoding
+// of the adapter's own, base64 and the like, is beyond any such check.
 func (p *pinned) carriesCredential(req *http.Request) bool {
-	if req.Body != nil && req.Body != http.NoBody || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" {
+	if req.Body != nil && req.Body != http.NoBody || req.URL.Opaque != "" || req.Host != "" && req.Host != req.URL.Host || len(req.Trailer) > 0 {
 		return true
 	}
-	in := func(v string) func(string) bool {
-		return func(s string) bool {
-			return s != "" && (strings.Contains(v, s) || strings.Contains(v, url.QueryEscape(s)))
-		}
+	if hasHeader(req.Header, "Authorization") || hasHeader(req.Header, "Cookie") {
+		return true
 	}
+	return len(p.secrets) > 0 && p.secretIn(req)
+}
+
+// secretIn reports whether one of the entry's Secret values is in a view of
+// req's path (percent decoding only, as a path is read: its '+' stays a '+'),
+// its query or a header value.
+func (p *pinned) secretIn(req *http.Request) bool {
+	seen := append(views(req.URL.EscapedPath(), false), views(req.URL.RawQuery, true)...)
 	for _, vs := range req.Header {
 		for _, v := range vs {
-			if slices.ContainsFunc(p.secrets, in(v)) {
-				return true
-			}
+			seen = append(seen, views(v, true)...)
+		}
+	}
+	return slices.ContainsFunc(seen, func(v string) bool {
+		return slices.ContainsFunc(p.secrets, func(s string) bool { return s != "" && strings.Contains(v, s) })
+	})
+}
+
+// views is v as sent and after one and two decoding passes, each pass
+// percent-only or, when form, also form decoding ('+' read as a space), in
+// every order: the readings a recipient that decodes up to twice may make.
+func views(v string, form bool) []string {
+	modes := []bool{false}
+	if form {
+		modes = append(modes, true)
+	}
+	out := make([]string, 0, 1+(1+len(modes))*len(modes))
+	out = append(out, v)
+	for _, first := range modes {
+		once := decoded(v, first)
+		out = append(out, once)
+		for _, second := range modes {
+			out = append(out, decoded(once, second))
+		}
+	}
+	return out
+}
+
+// hasHeader reports whether h holds a value under name in any letter case: a
+// key set in the map itself escapes Header.Values' canonical lookup.
+func hasHeader(h http.Header, name string) bool {
+	for k, vs := range h {
+		if len(vs) > 0 && strings.EqualFold(k, name) {
+			return true
 		}
 	}
 	return false
+}
+
+// dropHeader is Header.Del for name in any letter case.
+func dropHeader(h http.Header, name string) {
+	for k := range h {
+		if strings.EqualFold(k, name) {
+			delete(h, k)
+		}
+	}
+}
+
+// decoded is v with each valid %XX escape decoded and, when form, each '+'
+// read as a space, as a form's query is. An invalid escape stays as it is, so
+// it hides no other field, which a recipient decoding each field apart
+// (url.ParseQuery) still reads.
+func decoded(v string, form bool) string {
+	var b strings.Builder
+	b.Grow(len(v))
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if c == '%' && i+2 < len(v) {
+			if n, err := strconv.ParseUint(v[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 2
+				continue
+			}
+		}
+		if c == '+' && form {
+			c = ' '
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // admitException is the host's robots.txt, then the call's request cap,
@@ -231,9 +326,9 @@ func (c Client) httpClient(timeout time.Duration) *http.Client {
 var safeRedirect = ssrf.SafeRedirectPolicy(nil)
 
 // checkRedirect is ssrf's redirect policy, its refusal classed here, before
-// any lookup: a loop or an invalid host is what the chain answered,
-// Transient but never sent again, and any other refusal is of the URL alone,
-// Permanent.
+// any lookup: the hop limit, which a loop reaches, or an invalid host is what
+// the chain answered, Transient but never sent again, and any other refusal
+// is of the URL alone, Permanent.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	err := safeRedirect(req, via)
 	e, ok := errors.AsType[*ssrf.Error](err)
@@ -256,10 +351,10 @@ func (c Client) HTTPClient() *http.Client { return c.httpClient(httpClientTimeou
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying
 // If-None-Match or If-Modified-Since; any other answer is closed and returned
-// as a *Failure. A GET or HEAD is retried on a Transient failure, 3 attempts
-// from 2 seconds; any other method is sent once, so a quota-spending POST
-// never spends twice. An Exception entry's 403, 429 or 503 is RateLimited
-// for at least an hour, Whole, and never retried.
+// as a *Failure. Its retry loop resends a GET or HEAD on a Transient failure
+// that is not final, 3 attempts from 2 seconds, and no other method, so it
+// never sends a quota-spending POST again. An Exception entry's 403, 429 or
+// 503 is RateLimited for at least an hour, Whole, and never retried.
 func (c Client) Do(req *http.Request) (*http.Response, error) { return c.do(req, true) }
 
 // DoNoRedirect is Do for a provider whose answers never redirect: a 3xx is

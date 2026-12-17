@@ -374,27 +374,47 @@ func TestEntryDeclares(t *testing.T) {
 	}
 }
 
-// TestEncodedKeyNotRedirected: a search the API host redirects to the
-// download host carries the key query-escaped in its Referer, and is refused
-// before the download host gets it.
-func TestEncodedKeyNotRedirected(t *testing.T) {
+// TestRedirectedSearchSendsNoKey: a search that carries the key to the API
+// host, which redirects it to the download host, reaches that host with the
+// key, raw or query-escaped, in neither its path, its query, nor any header
+// name or value.
+func TestRedirectedSearchSendsNoKey(t *testing.T) {
 	const escapedKey = "abc+def/ghi="
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
-		var leaked []string
+		var seen []string
+		var keyed bool
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
 			if r.Host == apiHost {
+				keyed = keyed || r.URL.Query().Get("api_key") == escapedKey
 				http.Redirect(w, r, "https://"+dlHost+"/file.zip", http.StatusFound)
 				return
 			}
-			mu.Lock()
-			leaked = append(leaked, r.Header.Get("Referer"))
-			mu.Unlock()
+			query, _ := url.QueryUnescape(r.URL.RawQuery)
+			seen = append(seen, r.URL.Path, r.URL.EscapedPath(), r.URL.RawQuery, query)
+			for name, vs := range r.Header {
+				seen = append(seen, name)
+				seen = append(seen, vs...)
+			}
 		}), apiHost, dlHost)
 		a := providertest.Build(t, subdl.NewEntry(), "api_key: "+escapedKey)
-		_, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")})
-		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Transient || len(leaked) != 0 {
-			t.Errorf("Search = %v and %s got %q, want Transient and nothing sent there", err, dlHost, leaked)
+		if _, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")}); err == nil {
+			t.Error("Search answered the download host's empty body as results")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !keyed {
+			t.Fatalf("the search reached %s without the key, so nothing here tests the redirect", apiHost)
+		}
+		if len(seen) == 0 {
+			t.Fatalf("%s got no request", dlHost)
+		}
+		for _, v := range seen {
+			if strings.Contains(v, escapedKey) || strings.Contains(v, url.QueryEscape(escapedKey)) {
+				t.Errorf("%s got %q, which holds the key", dlHost, v)
+			}
 		}
 	})
 }

@@ -186,6 +186,7 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 		"a 403":         {http.StatusForbidden, "the proxy refused the tunnel"},
 		"a 2xx not 200": {http.StatusNoContent, "the proxy refused the tunnel"},
 		"a 503":         {http.StatusServiceUnavailable, "the proxy could not reach the site right now"},
+		"a 501":         {http.StatusNotImplemented, "the proxy refused the tunnel"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
