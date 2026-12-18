@@ -435,3 +435,17 @@ func TestShowLogsNameNoUpstreamText(t *testing.T) {
 		})
 	}
 }
+
+// TestShowDecodeFailureNamesTheField: an answer whose value its field
+// refuses fails naming the field by its declared path and the kinds, never
+// the value.
+func TestShowDecodeFailureNamesTheField(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeSkyHook{answers: []answer{ok([]byte(envelope + `"episodes":[{"tvdbId":"leak-me"}]}`))}}
+		_, _, err := fakeClient(f).Show(t.Context(), 121361, "eng", "markerorder")
+		const want = "the answer does not decode: a JSON string where a number belongs in episodes[0].tvdbId at byte "
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "leak-me") {
+			t.Errorf("Show error %v, want it to hold %q and not the value", err, want)
+		}
+	})
+}

@@ -5,7 +5,6 @@ package errtext
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/jsonx"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/go/textsafe"
 )
@@ -545,20 +546,78 @@ var opNames = []struct {
 	{"a network socket operation failed", []string{"socket", "setsockopt", "bind", "listen", "accept", "accept4"}},
 }
 
-// decodeFacts names a JSON decode failure. A syntax error's Offset of 0 is no
-// position: encoding/json reports at least 1, and a library that withholds the
-// position (arrapi does, since the answer's bytes choose it) zeroes it.
+// decodeFacts names a JSON decode failure as Decode does with no
+// destination type, so with no field path. A decode its reader cut short
+// (jsontext wraps io.ErrUnexpectedEOF) is left to endFacts' words.
 func decodeFacts(err error) (string, bool) {
-	if e, ok := errors.AsType[*json.SyntaxError](err); ok {
-		if e.Offset <= 0 {
-			return "invalid JSON", true
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", false
+	}
+	said, ok := Decode(err, nil)
+	return said.s, ok
+}
+
+// Decode words a JSON decode failure into a value of type dst, read through
+// jsonx.Fault, which takes no document bytes: the failure's class and JSON
+// kinds, the field path through dst and the byte offset. The path ends
+// before a map element, since Fault splits encoding/json's dotted Field on
+// a key's own dots and could show what follows one as a member or an index.
+// An offset of 0 is no position: encoding/json reports at least 1, and a
+// library that withholds the position (arrapi does, since the answer's bytes
+// choose it) zeroes it. It answers false for an error Fault does not read.
+func Decode(err error, dst reflect.Type) (Said, bool) {
+	f, ok := jsonx.Fault(err, dst)
+	if !ok {
+		return Said{}, false
+	}
+	line := faultWords(f)
+	if p := f.Path(endAtKey); p != "" {
+		line += " in " + p
+	}
+	if f.Offset > 0 {
+		line += " at byte " + strconv.FormatInt(f.Offset, 10)
+	}
+	return Said{s: line}, true
+}
+
+// endAtKey is a DecodeFault.Path hook that ends the path before a map
+// element.
+func endAtKey(string) (string, bool) { return "", false }
+
+// faultWords is f's class in words, with the JSON kinds for a value its
+// type refuses.
+func faultWords(f *jsonx.DecodeFault) string {
+	switch {
+	case errors.Is(f.Class, jsonx.ErrWrongKind):
+		switch {
+		case f.Want == "" || f.Got == "":
+			return "a JSON value that does not fit the expected type"
+		case f.Want == f.Got:
+			return "a JSON " + f.Got + " that does not fit the expected type"
 		}
-		return "invalid JSON at byte " + strconv.FormatInt(e.Offset, 10), true
+		return "a JSON " + f.Got + " where " + article(f.Want) + " " + f.Want + " belongs"
+	case errors.Is(f.Class, jsonx.ErrMalformed):
+		return "invalid JSON"
+	case errors.Is(f.Class, jsonx.ErrInvalidUTF8):
+		return "JSON with invalid UTF-8"
+	case errors.Is(f.Class, jsonx.ErrDuplicateKey):
+		return "a JSON object with a repeated name"
+	case errors.Is(f.Class, jsonx.ErrUnknownField):
+		return "a JSON object with an unknown name"
+	case errors.Is(f.Class, jsonx.ErrTrailingData):
+		return "data after the JSON value"
+	case errors.Is(f.Class, jsonx.ErrLimit):
+		return "JSON over a decoding limit"
 	}
-	if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		return "JSON does not decode into " + e.Type.String(), true
+	return "JSON that does not decode"
+}
+
+// article is the indefinite article of a JSON kind word.
+func article(kind string) string {
+	if kind == "object" || kind == "array" {
+		return "an"
 	}
-	return "", false
+	return "a"
 }
 
 // locationFacts is net/http's error for a redirect whose Location does not
