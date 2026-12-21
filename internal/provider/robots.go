@@ -331,7 +331,7 @@ func (p *pinned) robotsGate(req *http.Request, s sender) error {
 // hold in h; h.turn is held.
 // A 429 records nothing, so the GET is sent again once the pause it returns
 // lifts.
-func (p *pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict, s sender) error {
+func (*pinned) fetchRobots(req *http.Request, h *robotsHost, v *robotsVerdict, s sender) error {
 	ctx := req.Context()
 	host := req.URL.Hostname()
 	rreq, err := http.NewRequestWithContext(context.WithValue(ctx, robotsKey{}, true), http.MethodGet, "https://"+req.URL.Host+"/robots.txt", http.NoBody) // #nosec G704 -- req's host, which p pinned before this gate ran
