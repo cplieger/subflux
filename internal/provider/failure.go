@@ -41,7 +41,7 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	// context ended it, so errors.Is sees the cause without exposing the
 	// unredacted error the Client was handed.
 	ctxErr     error
-	Host       string        // an entry host the request was sent to; "" for any other
+	Host       string        // the entry host the failure is attributed to; "" when none is
 	Msg        errtext.Said  // one line, at most 256 bytes, secrets redacted once the wrapper returns it
 	RetryAfter time.Duration // RateLimited only; 0: none given
 	Status     int           // 0: no HTTP answer
