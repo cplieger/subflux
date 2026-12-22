@@ -27,7 +27,7 @@ require (
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
-	github.com/cplieger/jellyapi v1.0.0-dev.26
+	github.com/cplieger/jellyapi v1.0.0-dev.35
 	github.com/cplieger/langtag/v3 v3.3.0-dev.10
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.28
 	github.com/dlclark/regexp2/v2 v2.15.1
