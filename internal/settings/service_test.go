@@ -53,13 +53,13 @@ func TestSaveRefusedByActivation(t *testing.T) {
 	})
 }
 
-// booted is a Service over text's load with fakes counting each call.
-// logsName reports whether an attribute of a record rec captured renders s.
+// logsName reports whether a record rec captured holds s in its message or
+// in an attribute's key or rendered value.
 func logsName(rec *capture.Recorder, s string) bool {
 	for _, r := range rec.Records() {
-		found := false
+		found := strings.Contains(r.Message, s)
 		r.Attrs(func(a slog.Attr) bool {
-			found = strings.Contains(a.Value.String(), s)
+			found = found || strings.Contains(a.Key, s) || strings.Contains(a.Value.String(), s)
 			return !found
 		})
 		if found {
@@ -69,6 +69,7 @@ func logsName(rec *capture.Recorder, s string) bool {
 	return false
 }
 
+// booted is a Service over text's load with fakes counting each call.
 type booted struct {
 	svc               *Service
 	path              string

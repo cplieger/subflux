@@ -227,8 +227,28 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
+// logsName reports whether a JSON log record in logs holds dir in its message
+// or in any key or string value, read after decoding so an escaped character
+// in dir cannot hide it.
+func logsName(t *testing.T, logs []byte, dir string) bool {
+	t.Helper()
+	for line := range bytes.Lines(logs) {
+		var rec map[string]any
+		if err := json.Unmarshal(line, &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		for k, v := range rec {
+			if s, ok := v.(string); strings.Contains(k, dir) || ok && strings.Contains(s, dir) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // TestRunStoreFailureNamesNoPath pins the state store's open failure: the
-// ERROR line and the returned error name no part of the store's path.
+// ERROR line and the returned error name no part of the configured store
+// directory.
 func TestRunStoreFailureNamesNoPath(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -245,7 +265,7 @@ func TestRunStoreFailureNamesNoPath(t *testing.T) {
 	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open the state store"`) {
 		t.Errorf("no ERROR for the store:\n%s", logs.String())
 	}
-	if strings.Contains(logs.String(), dir) {
+	if logsName(t, []byte(logs.String()), dir) {
 		t.Errorf("a log line names the store's directory:\n%s", logs.String())
 	}
 }
@@ -1183,7 +1203,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
 		}
-		if strings.Contains(logs.String(), filepath.Dir(b.paths.Socket)) {
+		if logsName(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {
 			t.Errorf("a log line names the socket's directory:\n%s", logs.String())
 		}
 	})

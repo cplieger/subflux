@@ -147,7 +147,7 @@ func TestListenCustody(t *testing.T) {
 			if !errors.Is(err, filesafe.ErrNoCustody) {
 				t.Errorf("Listen: %v, want ErrNoCustody", err)
 			}
-			if said := errtext.Line(err); !strings.Contains(said, "the admin socket's directory or lock file is not under this server's exclusive control") {
+			if said := errtext.Line(err); !strings.Contains(said, "the admin socket's directory, a directory above it, or its lock file is not under this server's exclusive control") {
 				t.Errorf("Listen words = %q, want the custody sentence", said)
 			}
 			fi, err := os.Lstat(dir)
@@ -179,7 +179,7 @@ func TestListenCustody(t *testing.T) {
 			t.Errorf("Listen words = %q, want the symlink sentence", said)
 		}
 	})
-	t.Run("a lock file others can reach in a directory they can reach is refused", func(t *testing.T) {
+	t.Run("a 0644 lock file in a 0750 directory is refused", func(t *testing.T) {
 		dir, path := sockPaths(t)
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -197,7 +197,7 @@ func TestListenCustody(t *testing.T) {
 		if !errors.Is(err, filesafe.ErrNoCustody) {
 			t.Errorf("Listen: %v, want ErrNoCustody", err)
 		}
-		if said := errtext.Line(err); said != "the admin socket's directory or lock file is not under this server's exclusive control" {
+		if said := errtext.Line(err); said != "the admin socket's directory, a directory above it, or its lock file is not under this server's exclusive control" {
 			t.Errorf("Listen words = %q, want the custody sentence", said)
 		}
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
@@ -225,15 +225,19 @@ func TestListenCustody(t *testing.T) {
 		if err := os.MkdirAll(path+".lock", 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Listen(path, slog.New(slog.DiscardHandler))
+		before, err := os.Lstat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Listen(path, slog.New(slog.DiscardHandler))
 		if !errors.Is(err, filesafe.ErrNotRegular) {
 			t.Errorf("Listen: %v, want ErrNotRegular", err)
 		}
 		if said := errtext.Line(err); said != "the admin socket's lock file is not a regular file" {
 			t.Errorf("Listen words = %q, want the lock file sentence", said)
 		}
-		if fi, err := os.Lstat(dir); err != nil || fi.Mode().Perm() != 0o700 {
-			t.Errorf("the directory = %v, %v; want it unchanged", fi, err)
+		if fi, err := os.Lstat(dir); err != nil || fi.Mode() != before.Mode() {
+			t.Errorf("the directory = %v, %v; want its mode %v unchanged", fi, err, before.Mode())
 		}
 	})
 	t.Run("a directory of another owner is refused", func(t *testing.T) {
@@ -257,29 +261,32 @@ func TestListenCustody(t *testing.T) {
 	})
 }
 
-// TestListenWords pins the words of each refusal ownersock.Listen can give,
-// including those a test cannot cause cheaply: a lease held past the
-// 10-second wait, a race, an unsynced parent and a bare errno.
+// TestListenWords pins the words of each listenSentinels row, the errno arm
+// and the fallback, including refusals a test cannot cause cheaply: a lease
+// held past the 10-second wait, a race and an unsynced parent.
 func TestListenWords(t *testing.T) {
 	for _, tc := range []struct {
+		name string
 		err  error
 		want string
 	}{
-		{filesafe.ErrNoCustody, "the admin socket's directory or lock file is not under this server's exclusive control"},
-		{filesafe.ErrNotOwned, "another user owns the admin socket's directory or lock file"},
-		{filesafe.ErrSymlinkTarget, "the admin socket's directory or lock file is a symlink"},
-		{errors.Join(filesafe.ErrSymlinkTarget, filesafe.ErrRaced), "the admin socket's directory or lock file is a symlink"},
-		{filesafe.ErrNotDirectory, "the admin socket's directory is not a directory"},
-		{filesafe.ErrNotRegular, "the admin socket's lock file is not a regular file"},
-		{filesafe.ErrRaced, "the admin socket's directory or lock file changed while it was checked; a restart tries again"},
-		{filesafe.ErrParentNotSynced, "the admin socket's directory was made but could not be flushed to disk; a restart tries again"},
-		{filesafe.ErrLeaseHeld, "the admin socket's lock stayed held by another holder for the whole wait"},
-		{&os.PathError{Op: "open", Path: "/MARKER", Err: syscall.EACCES}, "could not set up the admin socket: permission denied"},
-		{errors.New("MARKER: a server is already listening on the socket path"), "the admin socket's path is refused: a server may already listen on it, a file there may be no socket, or the path may be unusable"},
+		{"custody", filesafe.ErrNoCustody, "the admin socket's directory, a directory above it, or its lock file is not under this server's exclusive control"},
+		{"owner", filesafe.ErrNotOwned, "another user owns the admin socket's directory or lock file"},
+		{"symlink", filesafe.ErrSymlinkTarget, "the admin socket's directory or lock file is a symlink"},
+		{"symlink swapped in during the lease", errors.Join(filesafe.ErrSymlinkTarget, filesafe.ErrRaced), "the admin socket's directory or lock file is a symlink"},
+		{"not a directory", filesafe.ErrNotDirectory, "the admin socket's directory is not a directory"},
+		{"lock file not regular", filesafe.ErrNotRegular, "the admin socket's lock file is not a regular file"},
+		{"race", filesafe.ErrRaced, "the admin socket's directory or lock file changed while it was checked; a restart tries again"},
+		{"parent not synced", filesafe.ErrParentNotSynced, "the parent of the admin socket's directory could not be flushed to disk; a restart tries again"},
+		{"lease wait", filesafe.ErrLeaseHeld, "timed out waiting for the admin socket's lock"},
+		{"errno", &os.PathError{Op: "open", Path: "/MARKER", Err: syscall.EACCES}, "could not set up the admin socket: permission denied"},
+		{"fallback", errors.New("MARKER: a server is already listening on the socket path"), "the admin socket's path is refused: a server may already listen on it, a file there may be no socket, or the path may be unusable"},
 	} {
-		err := errtext.Wrap(fmt.Errorf("MARKER: %w", tc.err), listenWords)
-		if got := errtext.Line(err); got != tc.want {
-			t.Errorf("words of %v = %q, want %q", tc.err, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			err := errtext.Wrap(fmt.Errorf("MARKER: %w", tc.err), listenWords)
+			if got := errtext.Line(err); got != tc.want {
+				t.Errorf("words = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

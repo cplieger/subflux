@@ -73,8 +73,9 @@ var ErrCommit = bolttable.ErrCommit
 // Open opens or creates the store at path, holding path.lock until Close. A
 // format change resets the changed namespaces after keeping the whole file
 // as path.<8 hex>.<stamp>.old; another holder of the lock fails it with
-// ErrLocked after 5 s. Every error leaves the live file unreset, and none
-// names path, which the caller holds.
+// ErrLocked after 5 s. A failed open leaves the live file unreset; a failure
+// reading the stored work after the open keeps the reset the open made. No
+// error names path, which the caller holds.
 func Open(path string) (*Store, error) {
 	cfg := productionConfig()
 	return open(path, &cfg)
@@ -105,8 +106,9 @@ func open(path string, cfg *config) (*Store, error) {
 // Close closes the file and releases its lock; a second Close returns nil.
 func (s *Store) Close() error { return s.db.close() }
 
-// logOpenReport logs what Open changed in the file. The reset WARN names the
-// .old copy by its base name, which sits beside the store.
+// logOpenReport logs the open's reset, compaction and compaction failure.
+// The reset WARN names a kept .old copy by its base name, since the copy sits
+// beside the store.
 func logOpenReport(r *bolttable.OpenReport) {
 	if len(r.Reset) > 0 {
 		names := make([]string, 0, len(r.Reset))
