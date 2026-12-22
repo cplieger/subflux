@@ -103,44 +103,27 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 	s := newStore(t)
 	ctx := t.Context()
 	t.Run("one_revision_wakes_both", func(t *testing.T) {
-		var woke sync.WaitGroup
-		got := make(chan int, 2)
-		for i := range 2 {
-			ch := s.Changed()
-			since(t, s, headRev(t, s))
-			woke.Go(func() {
-				select {
-				case <-ch:
-					got <- i
-				case <-time.After(time.Second):
-				}
-			})
-		}
+		chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
 		update(t, s, putItem(s, movieKey(t, 1)))
-		woke.Wait()
-		if len(got) != 2 {
-			t.Errorf("%d of 2 observers woke within 1 s", len(got))
+		for i, ch := range chs {
+			if !isClosed(ch) {
+				t.Errorf("observer %d's channel is open after the commit", i)
+			}
 		}
 	})
 	t.Run("a_burst_wakes_each_and_reaches_the_head", func(t *testing.T) {
 		start := headRev(t, s)
 		target := start + 100
-		var observers sync.WaitGroup
+		var ready, observers sync.WaitGroup
 		wakes := make([]int, 2)
 		reached := make([]uint64, 2)
+		ready.Add(2)
 		for i := range 2 {
 			observers.Go(func() {
+				ch := s.Changed()
+				ready.Done()
 				after := start
 				for after < target {
-					ch := s.Changed()
-					d, err := s.Since(ctx, s.db.epoch(), after)
-					if err != nil {
-						t.Errorf("observer %d Since: %v", i, err)
-						return
-					}
-					if after = d.Rev; after >= target {
-						break
-					}
 					select {
 					case <-ch:
 						wakes[i]++
@@ -148,10 +131,18 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 						t.Errorf("observer %d slept past 5 s at rev %d", i, after)
 						return
 					}
+					ch = s.Changed()
+					d, err := s.Since(ctx, s.db.epoch(), after)
+					if err != nil {
+						t.Errorf("observer %d Since: %v", i, err)
+						return
+					}
+					after = d.Rev
 				}
 				reached[i] = after
 			})
 		}
+		ready.Wait()
 		for i := range 100 {
 			update(t, s, putItem(s, movieKey(t, 100+i)))
 		}

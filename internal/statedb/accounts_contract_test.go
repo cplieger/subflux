@@ -87,7 +87,6 @@ func accountContract() accesstest.ContractConfig {
 }
 
 func TestStoreContract(t *testing.T) {
-	t.Parallel()
 	accesstest.StoreContract(t, func(t *testing.T) account.Store {
 		return contractStore(t, productionConfig()).Accounts()
 	}, accountContract())

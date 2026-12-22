@@ -10,14 +10,14 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// bestOf3 is cost's shortest time at n of three runs, which bounds host
-// load more tightly than one sample. A race-detector build skips t: the
-// detector's own cost, several times the store's, would set the times,
-// so the scale tests run in the builds without it.
+// bestOf3 is cost's shortest time at n of three runs, which damps host
+// load better than one sample. A race-detector build skips t: race
+// instrumentation distorts the scale ratios, and the builds without the
+// race detector run these tests.
 func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) time.Duration {
 	t.Helper()
 	if raceDetector {
-		t.Skip("wall-time scale samples run without the race detector")
+		t.Skip("race instrumentation distorts the scale ratios")
 	}
 	var b time.Duration
 	for i := range 3 {
@@ -47,7 +47,8 @@ const noiseFactor = 4
 
 // inWrite runs fn ten times on one observing write of sonarr in s,
 // answering how long the runs took; ten keep a sample long enough to time.
-// fn must leave the write as it found it.
+// The runs share the write, so each run after the first sees what the
+// earlier ones wrote.
 func inWrite(t *testing.T, s *Store, prepare, fn func(o *observation) error) time.Duration {
 	t.Helper()
 	var took time.Duration
