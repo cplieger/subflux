@@ -89,10 +89,12 @@ func movieKey(t *testing.T, id int) media.Key {
 	return mustKey(t, "tmdb-"+strconv.Itoa(id))
 }
 
+// isClosed reports whether ch is closed: a receive that does not wait and
+// reports no value sent.
 func isClosed(ch <-chan struct{}) bool {
 	select {
-	case <-ch:
-		return true
+	case _, ok := <-ch:
+		return !ok
 	default:
 		return false
 	}
@@ -113,20 +115,30 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 	t.Run("a_burst_wakes_each_and_reaches_the_head", func(t *testing.T) {
 		start := headRev(t, s)
 		after := start
+		roots := make([]media.RootKey, 0, 100)
 		for i := range 100 {
 			chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
-			update(t, s, putItem(s, movieKey(t, 100+i)))
+			for j, ch := range chs {
+				if isClosed(ch) {
+					t.Fatalf("observer %d's channel was closed before commit %d", j, i+1)
+				}
+			}
+			k := movieKey(t, 100+i)
+			update(t, s, putItem(s, k))
 			for j, ch := range chs {
 				if !isClosed(ch) {
 					t.Fatalf("commit %d left observer %d's channel open", i+1, j)
 				}
 			}
-			if after = since(t, s, after).Rev; after != start+uint64(i)+1 {
-				t.Fatalf("after commit %d the reader is at rev %d, want %d", i+1, after, start+uint64(i)+1)
+			roots = append(roots, k.Root())
+			d := since(t, s, after)
+			if d.Full || d.Rev != start+uint64(i)+1 || !slices.Equal(d.Roots, roots[i:]) {
+				t.Fatalf("after commit %d: rev %d, full %v, roots %v; want rev %d and only %v", i+1, d.Rev, d.Full, d.Roots, start+uint64(i)+1, k.Root())
 			}
+			after = d.Rev
 		}
-		if late := since(t, s, start).Rev; late != after {
-			t.Errorf("a reader asleep through the burst reached rev %d in one read, want the head %d", late, after)
+		if d := since(t, s, start); d.Full || d.Rev != after || !slices.Equal(d.Roots, roots) {
+			t.Errorf("a reader asleep through the burst read rev %d, full %v, %d roots in one read; want the head %d and all 100", d.Rev, d.Full, len(d.Roots), after)
 		}
 	})
 	t.Run("a_channel_read_between_commits_closes_on_the_next", func(t *testing.T) {
