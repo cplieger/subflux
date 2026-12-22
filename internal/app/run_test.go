@@ -227,6 +227,29 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
+// TestRunStoreFailureNamesNoPath pins the state store's open failure: the
+// ERROR line and the returned error name no part of the store's path.
+func TestRunStoreFailureNamesNoPath(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
+	dir := t.TempDir()
+	paths := testPaths(t, dir)
+	if err := os.Mkdir(paths.Store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
+	if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
+		t.Errorf("Run = %v, want the store's failure with no path", err)
+	}
+	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open the state store"`) {
+		t.Errorf("no ERROR for the store:\n%s", logs.String())
+	}
+	if strings.Contains(logs.String(), dir) {
+		t.Errorf("a log line names the store's directory:\n%s", logs.String())
+	}
+}
+
 func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -1159,6 +1182,9 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		}
 		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
+		}
+		if strings.Contains(logs.String(), filepath.Dir(b.paths.Socket)) {
+			t.Errorf("a log line names the socket's directory:\n%s", logs.String())
 		}
 	})
 	t.Run("a bound socket answers", func(t *testing.T) {

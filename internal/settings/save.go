@@ -133,7 +133,7 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 		if err := s.activate(sctx, *active); err != nil {
 			s.restore()
 			if refused, ok := errors.AsType[*formschema.RefusedError](err); ok {
-				slog.Warn("the save was refused on activation; config.yaml is restored", "path", s.path, "fields", fieldText(refused.Fields))
+				slog.Warn("the save was refused on activation; config.yaml is restored", "fields", fieldText(refused.Fields))
 				return cur, refused.Fields, nil
 			}
 			return cur, nil, errtext.Errorf("%w: %w", ErrActivation, err)

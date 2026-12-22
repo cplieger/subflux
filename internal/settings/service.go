@@ -169,7 +169,7 @@ func (s *Service) Boot(ctx context.Context) error {
 	switch {
 	case isRefusal:
 		slog.Warn("the sign-in settings in force are refused; sign-in keeps the stored ones until a Save repairs them",
-			"path", s.path, "fields", fieldText(refused.Fields))
+			"fields", fieldText(refused.Fields))
 		cur = cur.refuseAuth(refused.Fields)
 		s.cur.Store(cur)
 	case err != nil:

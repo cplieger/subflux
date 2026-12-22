@@ -165,7 +165,7 @@ func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam
 
 	store, err := statedb.Open(cfg.Paths.Store)
 	if err != nil {
-		slog.Error("could not open the state store", "path", cfg.Paths.Store, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not open the state store", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
 	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, health: verdict, level: level, format: format, proxy: proxy})

@@ -90,8 +90,22 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 		cfg := productionConfig()
 		cfg.opts.LockWait = 0
 		_, err = open(path, &cfg)
-		if got := errtext.Line(err); !strings.HasSuffix(got, ": the store file is locked") {
-			t.Errorf("Line = %q, want it to end in the lock's words", got)
+		if got, want := errtext.Line(err), "the state store is held by another process: the store file is locked"; got != want {
+			t.Errorf("Line = %q, want %q", got, want)
+		}
+	})
+	t.Run("a file that does not open", func(t *testing.T) {
+		path := tempPath(t)
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Open(path)
+		got := errtext.Line(err)
+		if !strings.HasPrefix(got, "could not open the state store: ") || strings.Contains(got, filepath.Dir(path)) {
+			t.Errorf("Line = %q, want the open's words with no path", got)
+		}
+		if err != nil && strings.Contains(err.Error(), filepath.Dir(path)) {
+			t.Errorf("Error() = %q, want no path", err)
 		}
 	})
 }

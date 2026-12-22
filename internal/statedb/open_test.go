@@ -309,6 +309,7 @@ func TestOpenReportLogs(t *testing.T) {
 		{"compact_failed", bolttable.OpenReport{CompactErr: compactErr}, lines{warn: 1}},
 		{"compacted_then_dir_fsync_failed", bolttable.OpenReport{Compacted: true, CompactErr: compactErr}, lines{info: 1, warn: 1}},
 		{"reset", bolttable.OpenReport{Reset: reset, Kept: "/config/subflux.bolt.0a1b2c3d.x.old"}, lines{warn: 1}},
+		{"reset_with_no_copy", bolttable.OpenReport{Reset: reset}, lines{warn: 1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -327,8 +328,12 @@ func TestOpenReportLogs(t *testing.T) {
 						t.Errorf("reset WARN lacks %q", sub)
 					}
 				}
-				if v, ok := rec.AttrValue("reset", "kept"); !ok || v != tc.r.Kept {
-					t.Errorf("reset WARN kept %q, want %q", v, tc.r.Kept)
+				v, ok := rec.AttrValue("reset", "kept")
+				if want := filepath.Base(tc.r.Kept); tc.r.Kept != "" && (!ok || v != want) {
+					t.Errorf("reset WARN kept %q, want the base name %q", v, want)
+				}
+				if tc.r.Kept == "" && ok {
+					t.Errorf("reset WARN kept %q, want no kept field when no copy was taken", v)
 				}
 			}
 		})
