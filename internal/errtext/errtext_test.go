@@ -25,7 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -571,7 +571,8 @@ func proxyConnect(err error) error {
 
 // TestDecodeNamesThePathNotTheValues: Decode words a decode failure by its
 // class, the JSON kinds, the declared path through the destination type and
-// the byte offset, so neither a value nor a map key the document sent shows.
+// the byte offset, so neither a value nor a map key the document sent shows:
+// a map element is [*], and a key's own dots never become path segments.
 func TestDecodeNamesThePathNotTheValues(t *testing.T) {
 	type item struct {
 		Tags map[string]int `json:"tags"`
@@ -591,7 +592,8 @@ func TestDecodeNamesThePathNotTheValues(t *testing.T) {
 	}{
 		"a kind its field refuses":     {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].n at byte 23"},
 		"a value its kind cannot hold": {decodeErr(t, `{"items":[{"n":1.5}]}`, new(doc)), into, "a JSON number that does not fit the expected type in items[0].n at byte 18"},
-		"a map key":                    {decodeErr(t, `{"items":[{"tags":{"MARKER":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags at byte 31"},
+		"a map key":                    {decodeErr(t, `{"items":[{"tags":{"MARKER":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags[*] at byte 31"},
+		"a dotted map key's value":     {decodeErr(t, `{"items":[{"tags":{"MARKER.0.n":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags[*] at byte 35"},
 		"a dotted map key":             {decodeErr(t, `{"m":{"MARKER.123":[]}}`, new(keyed)), reflect.TypeFor[keyed](), "a JSON number that does not fit the expected type in m at byte 18"},
 		"an object for an array":       {decodeErr(t, `{"items":{}}`, new(doc)), into, "a JSON object where an array belongs in items at byte 10"},
 		"no destination type":          {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), nil, "a JSON string where a number belongs at byte 23"},

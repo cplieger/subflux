@@ -7,7 +7,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
-	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 

@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
 	"github.com/cplieger/subflux/internal/errtext"

@@ -7,7 +7,7 @@ package media
 import (
 	"math"
 
-	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/go/jsonx/v2"
 )
 
 // Kind is what a key names.
