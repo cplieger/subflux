@@ -27,6 +27,8 @@ var importRules = []importrules.Rule{
 		Because("the in-memory provider server stays out of every production build"),
 	importrules.OnlyFrom("./internal/proxytest").Production().
 		Because("the proxy test rig stays out of every production build"),
+	importrules.OnlyFrom("./internal/logtest").Production().
+		Because("the log reader for tests stays out of every production build"),
 	importrules.OnlyFrom("os/exec", "./internal/subsync/ffmpeg", "./cmd/release-patterns", "./internal/proxytest").Production().
 		Because("the ffmpeg runner owns its children's deadlines and output caps; release-patterns, never shipped, runs the go toolchain; proxytest restarts the test binary"),
 	importrules.OnlyFrom("golang.org/x/sys/...", "./internal/mediawrite").Production().

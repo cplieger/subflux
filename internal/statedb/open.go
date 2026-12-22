@@ -106,8 +106,8 @@ func open(path string, cfg *config) (*Store, error) {
 // Close closes the file and releases its lock; a second Close returns nil.
 func (s *Store) Close() error { return s.db.close() }
 
-// logOpenReport logs the open's reset and compaction. The reset WARN names a
-// kept .old copy by its base name, since the copy sits beside the store.
+// The reset WARN names a kept .old copy by its base name, since the copy
+// sits beside the store, whose path the caller holds.
 func logOpenReport(r *bolttable.OpenReport) {
 	if len(r.Reset) > 0 {
 		names := make([]string, 0, len(r.Reset))
@@ -133,7 +133,6 @@ func logOpenReport(r *bolttable.OpenReport) {
 	}
 }
 
-// shortDigest is d's first 8 hex digits, or "none" for a zero digest.
 func shortDigest(d [32]byte) string {
 	if d == ([32]byte{}) {
 		return "none"

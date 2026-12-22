@@ -9,10 +9,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/subflux/internal/logtest"
 	"github.com/cplieger/subflux/internal/settings"
 )
 
@@ -33,7 +35,7 @@ func TestBootLoggingFollowsServerSection(t *testing.T) {
 		boot(t, "server:\n  log_level: debug\n  log_format: yaml\n", func(c *Config) { c.LogOutput = out })
 		slog.Debug("probe-debug")
 		got := out.String()
-		if !strings.HasPrefix(got, "{") || !strings.Contains(got, `"level":"WARN"`) {
+		if !slices.ContainsFunc(logtest.Records(t, []byte(got)), func(r map[string]any) bool { return r["level"] == "WARN" }) {
 			t.Errorf("a broken server section logged:\n%s", got)
 		}
 		if strings.Contains(got, "probe-debug") {

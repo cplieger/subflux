@@ -36,6 +36,7 @@ import (
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/logtest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
@@ -227,29 +228,6 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// logsName reports whether a JSON log record in logs holds dir in any key or
-// string, its message included, read token by token so a repeated key and an
-// escaped character in dir cannot hide it.
-func logsName(t *testing.T, logs []byte, dir string) bool {
-	t.Helper()
-	for line := range bytes.Lines(logs) {
-		dec := json.NewDecoder(bytes.NewReader(line))
-		for {
-			tok, err := dec.Token()
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				t.Fatalf("log line %q: %v", line, err)
-			}
-			if s, ok := tok.(string); ok && strings.Contains(s, dir) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // TestRunStoreFailureNamesNoPath pins the state store's open failure: the
 // ERROR line and the returned error never name the test's data directory,
 // which holds the store.
@@ -266,10 +244,10 @@ func TestRunStoreFailureNamesNoPath(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
 		t.Errorf("Run = %v, want the store's failure with no path", err)
 	}
-	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open the state store"`) {
+	if len(logtest.Find(t, []byte(logs.String()), slog.LevelError, "could not open the state store")) != 1 {
 		t.Errorf("no ERROR for the store:\n%s", logs.String())
 	}
-	if logsName(t, []byte(logs.String()), dir) {
+	if logtest.Names(t, []byte(logs.String()), dir) {
 		t.Errorf("a log line names the store's directory:\n%s", logs.String())
 	}
 }
@@ -1192,7 +1170,7 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 	}
 }
 
-func TestSocketBindFailureDegrades(t *testing.T) {
+func TestSocketSetupFailureDegrades(t *testing.T) {
 	t.Run("a refused socket directory", func(t *testing.T) {
 		logs := &syncBuffer{}
 		b := boot(t, "", func(c *Config) {
@@ -1204,17 +1182,17 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		if !hasCondition(b.status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
-		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not set up the admin socket; the local commands are unavailable"`) {
+		if len(logtest.Find(t, []byte(logs.String()), slog.LevelError, "could not set up the admin socket; the local commands are unavailable")) != 1 {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
 		}
-		if logsName(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {
+		if logtest.Names(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {
 			t.Errorf("a log line names the socket's directory:\n%s", logs.String())
 		}
 	})
-	t.Run("a bound socket answers", func(t *testing.T) {
+	t.Run("a socket set up answers", func(t *testing.T) {
 		b := boot(t, "", nil)
 		if hasCondition(b.status, status.CodeAdminSocket) {
-			t.Error("admin_socket raised with the socket bound")
+			t.Error("admin_socket raised with the socket set up")
 		}
 		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.SetupToken})
 		if err != nil || reply.Secret == "" {

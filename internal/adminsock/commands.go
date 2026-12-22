@@ -102,10 +102,10 @@ type Reply struct {
 	// CreateUser decided, beside its Secret.
 	Issued *Issued `json:"issued,omitempty"`
 	// Fields are EnablePasswordLogin's refusal: the Save's field errors, or
-	// the load's when there is no document to save.
+	// the snapshot's when the settings in force hold no document to save.
 	Fields []formschema.FieldError `json:"fields,omitempty"`
-	// AlreadyOn is EnablePasswordLogin with no file: password sign-in is on
-	// and nothing was written.
+	// AlreadyOn is EnablePasswordLogin when the settings in force came from
+	// no config.yaml: password sign-in is on and nothing was written.
 	AlreadyOn bool `json:"already_on,omitempty"`
 }
 

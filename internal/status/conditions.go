@@ -106,7 +106,7 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml may not match the live settings after a failed restore; saving the settings replaces it.",
+		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it; when saves are refused because config.yaml cannot be read, fix the file by hand and restart.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
@@ -130,7 +130,7 @@ var Codes = slices.Concat(health.Codes{
 	},
 	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,
-		Meaning: "The admin socket could not bind, so the local admin commands are unavailable.",
+		Meaning: "The admin socket could not be set up, so the local admin commands are unavailable.",
 	},
 	{
 		Name: string(CodeRestartPending), Level: health.LevelWarning,

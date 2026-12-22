@@ -9,7 +9,7 @@ A release that changes how subflux stores its data resets the database instead o
 1. keeps the whole old file beside the new one as `subflux.bolt.<8 hex digits>.<UTC time>.old`, such as `subflux.bolt.0a1b2c3d.20261103T120000.000000000Z.old`,
 2. deletes all but the two newest `.old` copies,
 3. recreates the parts of the database whose format changed, empty,
-4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy.
+4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy, once the database has opened.
 
 The next scan refills the library from your sources and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
 
@@ -41,12 +41,12 @@ To recover a damaged file:
 
 1. Stop the container with `docker compose stop subflux`.
 2. Move the damaged file aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.corrupt`.
-3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step, and subflux starts with an empty database.
+3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step, and subflux creates an empty database at its next start.
 4. Start the container. An empty database is refilled by the next scan, and loses the same things a reset does.
 
 ## Compaction
 
-The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux starts on the uncompacted file. If the compacted file is in place but its folder cannot be flushed to disk, subflux logs `the state store was compacted, but its folder could not be flushed to disk` and goes on to open the compacted file. You never need to compact it by hand.
+The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux goes on to open the uncompacted file. If the compacted file is in place but its folder cannot be flushed to disk, subflux logs `the state store was compacted, but its folder could not be flushed to disk` and goes on to open the compacted file. You never need to compact it by hand.
 
 ## Inspecting the database
 

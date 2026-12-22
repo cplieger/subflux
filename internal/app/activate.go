@@ -22,7 +22,8 @@ import (
 // configures, the trusted-proxy entries (in force on return while the proxy
 // watch runs; proxySet.apply owns the shutdown case), and the writer's
 // section. Nothing after store.Activate may fail: the store has taken the
-// activation, and an error would make the Save restore config.yaml over it.
+// activation, and an error would make the Save attempt to restore
+// config.yaml over it.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		return hosts.apply(a.Server, func() error {

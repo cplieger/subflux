@@ -221,6 +221,6 @@ func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 	case errors.Is(err, mediawrite.ErrOrderUnavailable):
 		return causeOrderUnavailable
 	}
-	e.log.Warn("a download was not written", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the download did not finish", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
 	return causeWriteFailed
 }

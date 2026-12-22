@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/logtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -210,8 +210,25 @@ func TestSaveRefusesFileChangedBeforeSave(t *testing.T) {
 		path := fixture(t, strings.Repeat("#", maxFileBytes+1))
 		s := serve(path, nil, nil)
 		_, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages)
-		if err != nil || len(errs) != 1 || errs[0].Message != msgUnreadAtStart {
-			t.Fatalf("Save = %v, %v; want the unread-at-start error", errs, err)
+		if err != nil || len(errs) != 1 || errs[0].Message != msgBaselineUnknown {
+			t.Fatalf("Save = %v, %v; want the unknown-baseline error", errs, err)
+		}
+	})
+	t.Run("a file unreadable now is refused until it reads again", func(t *testing.T) {
+		const text = "server: {log_level: info}\n" + validLanguages
+		path := fixture(t, text)
+		s := serve(path, nil, nil)
+		if err := os.WriteFile(path, []byte(strings.Repeat("#", maxFileBytes+1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgUnreadNow {
+			t.Fatalf("Save = %v, %v; want the unread-now error", errs, err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || errs != nil {
+			t.Fatalf("Save once the file reads again = %v, %v; want it accepted", errs, err)
 		}
 	})
 }
@@ -240,7 +257,7 @@ func TestSaveRefusesDocumentOverLimit(t *testing.T) {
 
 func TestFailedRestoreRecordsReread(t *testing.T) {
 	path := fixture(t, "server: {log_level: info}\n"+validLanguages)
-	rec := capture.Default(t)
+	logs := logtest.Install(t)
 	failActivate := true
 	s := serve(path, func(context.Context, Active) error {
 		if failActivate {
@@ -264,8 +281,8 @@ func TestFailedRestoreRecordsReread(t *testing.T) {
 	if sig := signalled(s); !s.Diverged() || !sig {
 		t.Errorf("Diverged %v and Changed signalled %v after a failed restore; want both", s.Diverged(), sig)
 	}
-	if rec.CountLevel(slog.LevelError, "could not be restored") != 1 {
-		t.Errorf("logged %q, want one ERROR naming the failed restore", rec.Messages())
+	if len(logtest.Find(t, logs.Bytes(), slog.LevelError, "config.yaml could not be restored after a failed save; it may not match the live settings")) != 1 {
+		t.Errorf("logged %s, want one ERROR naming the failed restore", logs.Bytes())
 	}
 	failActivate = false
 	if _, errs, err := save(t, s, "server: {log_level: warn}\n"+validLanguages); err != nil || errs != nil {
@@ -481,7 +498,7 @@ func TestMergeTakesStoredSecret(t *testing.T) {
 func TestExpandedSecretStaysInParse(t *testing.T) {
 	const secret = "resolved-secret-value"
 	t.Setenv("SUBFLUX_SRC_KEY", secret)
-	rec := capture.Default(t)
+	logs := logtest.Install(t)
 	const stored = "sources: [{id: a, url: 'http://x', api_key: '${SUBFLUX_SRC_KEY}'}]\n"
 	s := serve(fixture(t, stored), nil, nil)
 	leaks := func(t *testing.T, where, text string) {
@@ -531,13 +548,8 @@ func TestExpandedSecretStaysInParse(t *testing.T) {
 		}
 		leaks(t, "the Document", encoded(t, next.Document()))
 	})
-	for _, r := range rec.Records() {
-		line := r.Message
-		r.Attrs(func(a slog.Attr) bool {
-			line += " " + a.String()
-			return true
-		})
-		leaks(t, "a log line", line)
+	if logtest.Names(t, logs.Bytes(), secret) {
+		t.Errorf("a log line holds the resolved value:\n%s", logs.Bytes())
 	}
 }
 
@@ -670,7 +682,7 @@ func TestNewServiceOfZeroSnapshotRefusesSaves(t *testing.T) {
 	if s.Snapshot().Mode() != Failed {
 		t.Errorf("mode %v, want Failed", s.Snapshot().Mode())
 	}
-	if _, errs, err := save(t, s, "server: {}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgUnreadAtStart {
+	if _, errs, err := save(t, s, "server: {}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgBaselineUnknown {
 		t.Errorf("Save = %v, %v; want the unread-at-start error", errs, err)
 	}
 }
