@@ -36,8 +36,8 @@ func TestCodecVersionFoldsTimingCodec(t *testing.T) {
 func TestRowTagDecodesThroughParse(t *testing.T) {
 	t.Run("an alias reads as its representative", func(t *testing.T) {
 		var r rowTag
-		if err := json.Unmarshal([]byte(`"mo"`), &r); err != nil || r.t.String() != "ro-MD" {
-			t.Errorf("decode mo = %q, %v; want ro-MD", r.t, err)
+		if err := json.Unmarshal([]byte(`"mo"`), &r); err != nil || r.t.String() != "ro" {
+			t.Errorf("decode mo = %q, %v; want ro", r.t, err)
 		}
 	})
 	t.Run("text naming no language fails", func(t *testing.T) {

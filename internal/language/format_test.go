@@ -197,9 +197,9 @@ func TestFormatComparatorCatchesRespelling(t *testing.T) {
 }
 
 // TestFormatGoldenCoversLangtagRespellings reads inputs langtag
-// v3.3.0-dev.1 respelled, and inputs only formatAliasExamples holds, from
-// the current golden, so a corpus that drops one of them fails here and not
-// only at the next respelling.
+// v3.3.0-dev.1 and v3.3.0-dev.12 respelled, and inputs only
+// formatAliasExamples holds, from the current golden, so a corpus that
+// drops one of them fails here and not only at the next respelling.
 func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 	golden, err := os.ReadFile(formatGoldenPath(FormatVersion))
 	if err != nil {
@@ -222,6 +222,8 @@ func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 		"ja-hepburn": "!", "en-USA": "!", "i-default": "!",
 		"sv-aaland": "sv-AX", "en-1234": "en", "aa-ET-saaho": "ssy-ET",
 		"fr-1996": "!", "de-DEU": "!", "en-Latn-USA": "!",
+		"bh": "bih", "bih": "bih", "dek": "sqm", "mrd": "mgp", "nte": "eko",
+		"shl": "mrh", "yol": "enm", "mo": "ro", "mol": "ro",
 	} {
 		got, ok := read[in]
 		if !ok {

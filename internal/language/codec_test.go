@@ -20,7 +20,7 @@ var (
 
 func TestTagUnmarshalRefusesNonCanonical(t *testing.T) {
 	for in, wantErr := range map[string]string{
-		"zh-TW": `use "zh-Hant"`, "mo": `use "ro-MD"`, "pt-br": `use "pt-BR"`, "pb": "not a language tag", "und": "not a language tag",
+		"zh-TW": `use "zh-Hant"`, "mo": `use "ro"`, "pt-br": `use "pt-BR"`, "pb": "not a language tag", "und": "not a language tag",
 	} {
 		t.Run(in, func(t *testing.T) {
 			tag := mustParse(t, "en")

@@ -46,10 +46,6 @@ func EnglishName(t Tag) string {
 	return t.String()
 }
 
-// unpickable are two-letter codes that name no selectable target: bare zh
-// claims no script, and bh is a collective code.
-var unpickable = map[string]bool{"zh": true, "bh": true}
-
 // varieties are the region and script tags offered beside the languages,
 // the ones providers label or readers need apart; extras are the pickable
 // languages with no two-letter code.
@@ -59,11 +55,12 @@ var (
 )
 
 // pickableTags is every two-letter language subtag langtag names whose Parse
-// text is itself, but unpickable, then extras and varieties.
+// text is itself, but bare zh, which claims no script, then extras and
+// varieties.
 func pickableTags() []Tag {
 	var tags []Tag
 	for _, l := range names.Languages() {
-		if len(l.Code) != 2 || unpickable[l.Code] {
+		if len(l.Code) != 2 || l.Code == chineseLanguage {
 			continue
 		}
 		if t, ok := Parse(l.Code); ok && t.String() == l.Code {
