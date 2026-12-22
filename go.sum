@@ -68,8 +68,8 @@ github.com/cplieger/langtag/v3 v3.3.0-dev.10 h1:YSv4Sv3JKKNqW0s3qpQIAgwAtDLNp+jw
 github.com/cplieger/langtag/v3 v3.3.0-dev.10/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.28 h1:5tRrpaGFrYJBw80evOxJVYlLwr1b+AZiv0q15Ci8oJU=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.28/go.mod h1:mJodbil3FP54d/74T82apvKh2DQ0ox2Z6cmbVFekRv0=
-github.com/dlclark/regexp2/v2 v2.15.0 h1:7RSGElS8SAn31aSs31sLVHriJj93ev4DClV544W/l6M=
-github.com/dlclark/regexp2/v2 v2.15.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
+github.com/dlclark/regexp2/v2 v2.15.1 h1:snM7tr9B5wX+NScqrQG3O6I0u55YOSmYEuTLpfKhRmQ=
+github.com/dlclark/regexp2/v2 v2.15.1/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=
 github.com/nwaples/rardecode/v2 v2.4.6/go.mod h1:7uz379lSxPe6j9nvzxUZ+n7mnJNgjsRNb6IbvGVHRmw=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
