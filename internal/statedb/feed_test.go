@@ -101,7 +101,6 @@ func isClosed(ch <-chan struct{}) bool {
 func TestChangedWakesEveryObserver(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
-	ctx := t.Context()
 	t.Run("one_revision_wakes_both", func(t *testing.T) {
 		chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
 		update(t, s, putItem(s, movieKey(t, 1)))
@@ -113,44 +112,21 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 	})
 	t.Run("a_burst_wakes_each_and_reaches_the_head", func(t *testing.T) {
 		start := headRev(t, s)
-		target := start + 100
-		var ready, observers sync.WaitGroup
-		wakes := make([]int, 2)
-		reached := make([]uint64, 2)
-		ready.Add(2)
-		for i := range 2 {
-			observers.Go(func() {
-				ch := s.Changed()
-				ready.Done()
-				after := start
-				for after < target {
-					select {
-					case <-ch:
-						wakes[i]++
-					case <-time.After(5 * time.Second):
-						t.Errorf("observer %d slept past 5 s at rev %d", i, after)
-						return
-					}
-					ch = s.Changed()
-					d, err := s.Since(ctx, s.db.epoch(), after)
-					if err != nil {
-						t.Errorf("observer %d Since: %v", i, err)
-						return
-					}
-					after = d.Rev
-				}
-				reached[i] = after
-			})
-		}
-		ready.Wait()
+		after := start
 		for i := range 100 {
+			chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
 			update(t, s, putItem(s, movieKey(t, 100+i)))
-		}
-		observers.Wait()
-		for i := range 2 {
-			if wakes[i] < 1 || reached[i] != target {
-				t.Errorf("observer %d: %d wakes, reached rev %d, want at least 1 and %d", i, wakes[i], reached[i], target)
+			for j, ch := range chs {
+				if !isClosed(ch) {
+					t.Fatalf("commit %d left observer %d's channel open", i+1, j)
+				}
 			}
+			if after = since(t, s, after).Rev; after != start+uint64(i)+1 {
+				t.Fatalf("after commit %d the reader is at rev %d, want %d", i+1, after, start+uint64(i)+1)
+			}
+		}
+		if late := since(t, s, start).Rev; late != after {
+			t.Errorf("a reader asleep through the burst reached rev %d in one read, want the head %d", late, after)
 		}
 	})
 	t.Run("a_channel_read_between_commits_closes_on_the_next", func(t *testing.T) {

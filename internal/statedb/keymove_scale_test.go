@@ -1,3 +1,10 @@
+//go:build statedb_scale && !race
+
+// The scale tests time the store, so they build only with the statedb_scale
+// tag and never under the race detector, whose instrumentation costs several
+// times what the store does. CI runs them in its tags pass, which reads the
+// tag from .go-test-tags and tests without the race detector.
+
 package statedb
 
 import (
@@ -10,15 +17,10 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// bestOf3 is cost's shortest time at n of three runs, which damps host
-// load better than one sample. A race-detector build skips t: race
-// instrumentation distorts the scale ratios, and the builds without the
-// race detector run these tests.
+// bestOf3 is cost's shortest time at n of three runs, so one run slowed by
+// other work on the host does not decide the result.
 func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) time.Duration {
 	t.Helper()
-	if raceDetector {
-		t.Skip("race instrumentation distorts the scale ratios")
-	}
 	var b time.Duration
 	for i := range 3 {
 		if d := cost(t, n); i == 0 || d < b {
