@@ -30,7 +30,7 @@ require (
 	github.com/cplieger/jellyapi v1.0.0-dev.26
 	github.com/cplieger/langtag/v3 v3.3.0-dev.10
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.28
-	github.com/dlclark/regexp2/v2 v2.15.0
+	github.com/dlclark/regexp2/v2 v2.15.1
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18
 	go.yaml.in/yaml/v4 v4.0.0
