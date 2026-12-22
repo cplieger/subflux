@@ -1150,8 +1150,8 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		logs := &syncBuffer{}
 		b := boot(t, "", func(c *Config) {
 			c.LogOutput = logs
-			// Group and other access: Listen refuses the directory.
-			if err := os.Chmod(filepath.Dir(c.Paths.Socket), 0o755); err != nil {
+			// A group can write it: Listen refuses the directory.
+			if err := os.Chmod(filepath.Dir(c.Paths.Socket), 0o770); err != nil {
 				t.Fatal(err)
 			}
 		})

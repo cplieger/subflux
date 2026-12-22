@@ -1,14 +1,17 @@
 package adminsock
 
 import (
+	"bytes"
 	"errors"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // sockPaths answers a socket directory, not yet created, and its socket,
@@ -90,7 +93,29 @@ func TestListenCustody(t *testing.T) {
 		listens(t, path)
 		dials(t, path)
 	})
-	for _, mode := range []os.FileMode{0o750, 0o770} {
+	t.Run("a directory others can only read is served with one warning", func(t *testing.T) {
+		dir, path := sockPaths(t)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		var logs bytes.Buffer
+		ln, err := Listen(path, slog.New(slog.NewTextHandler(&logs, nil)))
+		if err != nil {
+			t.Fatalf("Listen: %v, want the 0750 directory served", err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		dials(t, path)
+		if n := strings.Count(logs.String(), "level=WARN"); n != 1 {
+			t.Errorf("Listen logged %d warnings, want 1:\n%s", n, logs.String())
+		}
+		if strings.Contains(logs.String(), dir) {
+			t.Errorf("the warning names the directory:\n%s", logs.String())
+		}
+	})
+	for _, mode := range []os.FileMode{0o770, 0o707} {
 		t.Run("a "+mode.String()+" directory is refused unchanged", func(t *testing.T) {
 			dir, path := sockPaths(t)
 			if err := os.Mkdir(dir, 0o700); err != nil {
@@ -99,8 +124,12 @@ func TestListenCustody(t *testing.T) {
 			if err := os.Chmod(dir, mode); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Listen(path, slog.New(slog.DiscardHandler)); !errors.Is(err, filesafe.ErrModeTooOpen) {
-				t.Errorf("Listen: %v, want ErrModeTooOpen", err)
+			_, err := Listen(path, slog.New(slog.DiscardHandler))
+			if !errors.Is(err, filesafe.ErrNoCustody) {
+				t.Errorf("Listen: %v, want ErrNoCustody", err)
+			}
+			if said := errtext.Line(err); !strings.Contains(said, "another user or a group can modify the admin socket's directory") {
+				t.Errorf("Listen words = %q, want the custody sentence", said)
 			}
 			if fi, err := os.Lstat(dir); err != nil || fi.Mode().Perm() != mode {
 				t.Errorf("the refused directory changed: %v %v", fi.Mode(), err)
