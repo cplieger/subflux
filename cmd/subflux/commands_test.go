@@ -181,7 +181,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 		{[]string{"create-user", "carol"}, "create carol user", "temp-pw\n", 0, "carol signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey\n"},
 		{[]string{"create-user", "dave", "--role", "admin"}, "create dave admin", "temp-pw\n", 0, "use it over HTTPS\n"},
 		{[]string{"setup-token"}, "setup", "setup-tok\n", 0, ""},
-		{[]string{"enable-password-login"}, "enable", "", 1, "  languages: must be a mapping\n"},
+		{[]string{"enable-password-login"}, "enable", "", 1, "password sign-in was not turned on:\n  languages: must be a mapping\n"},
 	} {
 		t.Run(c.args[0], func(t *testing.T) {
 			code, out, errOut := cli(t, c.args...)
@@ -251,7 +251,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 	t.Run("enable-password-login with no file", func(t *testing.T) {
 		f.set(func(f *socketFake) { f.login = adminsock.PasswordLogin{AlreadyOn: true} })
 		code, out, _ := cli(t, "enable-password-login")
-		if code != 0 || !strings.Contains(out, "already on") {
+		if code != 0 || out != "password sign-in is already on: subflux runs with no config.yaml; nothing was written\n" {
 			t.Errorf("exit %d, stdout %q", code, out)
 		}
 		f.take()

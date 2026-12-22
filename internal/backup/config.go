@@ -69,7 +69,7 @@ func ParseConfig(n *yaml.Node, storeDir string) (Config, []formschema.FieldError
 	case !filepath.IsAbs(c.path) || filepath.Clean(c.path) != c.path:
 		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be an absolute folder with no trailing slash, . or .. part"})
 	case c.path == filepath.Clean(storeDir):
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must not be the database's own folder, " + storeDir})
+		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must not be the database's own folder"})
 	}
 	if len(errs) > 0 {
 		return Config{}, formschema.Prefix(SectionKey, errs)

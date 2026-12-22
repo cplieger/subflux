@@ -307,8 +307,9 @@ func TestOpenReportLogs(t *testing.T) {
 		{"zero", bolttable.OpenReport{}, lines{}},
 		{"compacted", bolttable.OpenReport{Compacted: true}, lines{info: 1}},
 		{"compact_failed", bolttable.OpenReport{CompactErr: compactErr}, lines{warn: 1}},
-		{"compacted_then_dir_fsync_failed", bolttable.OpenReport{Compacted: true, CompactErr: compactErr}, lines{info: 1, warn: 1}},
+		{"compacted_then_dir_fsync_failed", bolttable.OpenReport{Compacted: true, CompactErr: compactErr}, lines{warn: 1}},
 		{"reset", bolttable.OpenReport{Reset: reset, Kept: "/config/subflux.bolt.0a1b2c3d.x.old"}, lines{warn: 1}},
+		{"reset_with_no_copy", bolttable.OpenReport{Reset: reset}, lines{warn: 1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,8 +319,12 @@ func TestOpenReportLogs(t *testing.T) {
 			if got != tc.want || rec.Len() != tc.want.info+tc.want.warn {
 				t.Errorf("logged %d records (%+v), want %+v", rec.Len(), got, tc.want)
 			}
-			if tc.r.CompactErr != nil && (!rec.AttrContains("could not be compacted", "error", "could not flush the file to disk: input/output error") || rec.AttrContains("could not be compacted", "error", "MARKER")) {
-				t.Error("compaction WARN does not carry the error's op and errno alone")
+			msg := capture.Message("the state store could not be compacted")
+			if tc.r.Compacted {
+				msg = "the state store was compacted, but its folder could not be flushed to disk"
+			}
+			if tc.r.CompactErr != nil && (!rec.AttrContains(msg, "error", "could not flush the file to disk: input/output error") || rec.AttrContains(msg, "error", "MARKER")) {
+				t.Errorf("no compaction WARN %q carrying the error's op and errno alone", msg)
 			}
 			if len(tc.r.Reset) > 0 {
 				for _, sub := range []string{"bolttable stored none recreated none", "core stored 0a1b2c3d recreated deadbeef"} {
@@ -327,8 +332,12 @@ func TestOpenReportLogs(t *testing.T) {
 						t.Errorf("reset WARN lacks %q", sub)
 					}
 				}
-				if v, ok := rec.AttrValue("reset", "kept"); !ok || v != tc.r.Kept {
-					t.Errorf("reset WARN kept %q, want %q", v, tc.r.Kept)
+				v, ok := rec.AttrValue("reset", "kept")
+				if want := filepath.Base(tc.r.Kept); tc.r.Kept != "" && (!ok || v != want) {
+					t.Errorf("reset WARN kept %q, want the base name %q", v, want)
+				}
+				if tc.r.Kept == "" && ok {
+					t.Errorf("reset WARN kept %q, want no kept field when no copy was taken", v)
 				}
 			}
 		})

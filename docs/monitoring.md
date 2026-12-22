@@ -53,7 +53,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
-| `SubfluxConfigNotLive` | `config.yaml` has held settings that are not live for 15m | warning |
+| `SubfluxConfigNotLive` | `config.yaml` may not have matched the live settings for 15m, after a failed restore | warning |
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
 | `SubfluxJobRecordsUnsaved` | finished jobs have waited 15m to be stored, while the database itself is writable | warning |
 | `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
@@ -76,7 +76,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 
 | Code | What it means | Rule |
 | --- | --- | --- |
-| `config` | `config.yaml` holds settings that are not live | `SubfluxConfigNotLive` |
+| `config` | `config.yaml` may not match the live settings after a failed restore | `SubfluxConfigNotLive` |
 | `restart_pending` | a saved log format waits for a restart, or `config.yaml` sets `auth.disable_auth: true` while login is on | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a write to the database failed | `SubfluxStoreWriteFailing` |
