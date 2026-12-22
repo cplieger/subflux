@@ -36,6 +36,7 @@ func mismatchNamed(in *Inspection, name string) Mismatch {
 }
 
 func TestInspectVerifySkipsOwnerless(t *testing.T) {
+	t.Parallel()
 	p := pol(t, audioRules)
 	s := covLib(t, tempPath(t), p)
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr", "radarr"}, Languages: p})
@@ -68,6 +69,7 @@ func TestInspectVerifySkipsOwnerless(t *testing.T) {
 }
 
 func TestInspectRepairsCoverage(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	observe(t, s, "sonarr", wholePass(t, s, "sonarr"), show,
 		episode("e1", 1, 1, "/tv/Show/S01E01.mkv"), episode("e2", 1, 2, "/tv/Show/S01E02.mkv"))
@@ -118,6 +120,7 @@ func TestInspectRepairsCoverage(t *testing.T) {
 }
 
 func TestInspectBeforeActivateRefusesVerify(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	if _, err := s.Inspect(t.Context(), InspectOptions{Verify: true}); !errors.Is(err, errNoActivation) {
 		t.Errorf("Inspect(Verify) before Activate = %v, want errNoActivation", err)
@@ -128,6 +131,7 @@ func TestInspectBeforeActivateRefusesVerify(t *testing.T) {
 }
 
 func TestInspectReportsRevisions(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	showEpisode(t, s, "sonarr", epPath)
 	in := inspect(t, s, InspectOptions{})
@@ -159,6 +163,7 @@ func TestInspectReportsRevisions(t *testing.T) {
 // TestInspectExposesNoSecret holds Inspection to counts, sizes, digests and
 // names, and checks a stored credential fingerprint reaches no rendering.
 func TestInspectExposesNoSecret(t *testing.T) {
+	t.Parallel()
 	var walk func(path string, ty reflect.Type)
 	walk = func(path string, ty reflect.Type) {
 		switch ty.Kind() {
@@ -204,6 +209,7 @@ func TestInspectExposesNoSecret(t *testing.T) {
 }
 
 func TestInspectSpace(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := covLib(t, path, policyOf(t, "en"))
 	reason := strings.Repeat("r", 200)

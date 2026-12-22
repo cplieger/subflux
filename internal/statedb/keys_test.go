@@ -35,6 +35,7 @@ func mustTag(t testing.TB, s string) language.Tag {
 }
 
 func TestTimeComponentOrder(t *testing.T) {
+	t.Parallel()
 	at := func(s string) time.Time {
 		v, err := time.Parse(time.RFC3339Nano, s)
 		if err != nil {
@@ -62,6 +63,7 @@ func TestTimeComponentOrder(t *testing.T) {
 }
 
 func TestOwnerOrder(t *testing.T) {
+	t.Parallel()
 	owners := []int64{math.MinInt64, status.BypassOwner, status.SystemOwner, 1, math.MaxInt64}
 	for i := 1; i < len(owners); i++ {
 		a, b := ownerBytes(owners[i-1]), ownerBytes(owners[i])
@@ -72,6 +74,7 @@ func TestOwnerOrder(t *testing.T) {
 }
 
 func TestComponentsExactPrefix(t *testing.T) {
+	t.Parallel()
 	t.Run("a text component never prefixes a longer one", func(t *testing.T) {
 		s1, s10 := appendText(nil, "s1"), appendText(nil, "s10")
 		if bytes.HasPrefix(s10, s1) {
@@ -97,6 +100,7 @@ func TestComponentsExactPrefix(t *testing.T) {
 }
 
 func TestKeyCodecsRoundTrip(t *testing.T) {
+	t.Parallel()
 	k := mustKey(t, "tvdb-12-s01e02")
 	en := mustTag(t, "en")
 	ref := rootRef{Source: "sonarr-4k", Root: mediasource.NativeRef{ID: "77", Kind: media.Episode}}
@@ -170,6 +174,7 @@ func TestKeyCodecsRoundTrip(t *testing.T) {
 }
 
 func TestTagKeyMustBeCanonical(t *testing.T) {
+	t.Parallel()
 	k := mustKey(t, "tmdb-603")
 	withTag := func(text string) map[string][]byte {
 		return map[string][]byte{
@@ -202,6 +207,7 @@ func TestTagKeyMustBeCanonical(t *testing.T) {
 }
 
 func TestEnumOutOfSetIsCorrupt(t *testing.T) {
+	t.Parallel()
 	k := mustKey(t, "tmdb-603")
 	en := appendTag(nil, mustTag(t, "en"))
 	lock := func(v byte) []byte { return append(append(append([]byte(nil), k.Bytes()...), en...), v) }

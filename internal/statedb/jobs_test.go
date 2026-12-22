@@ -99,10 +99,12 @@ func hasKey(t *testing.T, s *Store, owner int64, key string) bool {
 }
 
 func TestPersisterContract(t *testing.T) {
+	t.Parallel()
 	statustest.PersisterContract(t, func(t *testing.T) status.Persister { return newStore(t) }, status.JobLimits{PerOwner: 20, Total: 110})
 }
 
 func TestTotalNeverRefusesSystemOwner(t *testing.T) {
+	t.Parallel()
 	s, m := newStore(t), &jobMaker{}
 	for _, owner := range []int64{1, 2} {
 		for range small.Total / 2 {
@@ -114,6 +116,7 @@ func TestTotalNeverRefusesSystemOwner(t *testing.T) {
 }
 
 func TestFullBoundEvictsOldestEnded(t *testing.T) {
+	t.Parallel()
 	const o7, o8 = int64(7), int64(8)
 	at := func(h, m int) time.Time { return time.Date(2026, 3, 1, h, m, 0, 0, time.UTC) }
 
@@ -224,6 +227,7 @@ func TestFullBoundEvictsOldestEnded(t *testing.T) {
 }
 
 func TestInsertExistingIDAndPutAbsentID(t *testing.T) {
+	t.Parallel()
 	s, m := newStore(t), &jobMaker{}
 	one := status.JobLimits{PerOwner: 1, Total: 10}
 	stored := insertJob(t, s, m.job(7, "", time.Time{}), small)
@@ -252,6 +256,7 @@ func TestInsertExistingIDAndPutAbsentID(t *testing.T) {
 }
 
 func TestJobsEndedOrderByInstant(t *testing.T) {
+	t.Parallel()
 	noon := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	before := noon.Add(-500 * time.Millisecond)
 	two := status.JobLimits{PerOwner: 2, Total: 10}
@@ -296,6 +301,7 @@ func TestJobsEndedOrderByInstant(t *testing.T) {
 }
 
 func TestJobsAC14(t *testing.T) {
+	t.Parallel()
 	t.Run("a bypass start is stored and counts against Total", func(t *testing.T) {
 		s, m := newStore(t), &jobMaker{}
 		for range small.Total - 1 {
@@ -331,6 +337,7 @@ func TestJobsAC14(t *testing.T) {
 }
 
 func TestInsertJobRefusals(t *testing.T) {
+	t.Parallel()
 	s, m := newStore(t), &jobMaker{}
 	for _, lim := range []status.JobLimits{{PerOwner: 0, Total: 1}, {PerOwner: 1, Total: 0}} {
 		refuseJob(t, s, m.job(7, "", time.Time{}), lim, nil)
@@ -347,6 +354,7 @@ func TestInsertJobRefusals(t *testing.T) {
 }
 
 func TestJobRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	j := status.Job{
 		ID: "00000000000000000000000000000abc", Started: jobAt, Ended: jobAt.Add(90 * time.Second),
@@ -378,6 +386,7 @@ func TestJobRoundTrip(t *testing.T) {
 }
 
 func TestUnfinishedJobsBound(t *testing.T) {
+	t.Parallel()
 	s, m := newStore(t), &jobMaker{}
 	most := status.DefaultLimits.Total + status.DefaultLimits.PerOwner
 	put := func(n int, state status.State) {
@@ -409,6 +418,7 @@ func TestUnfinishedJobsBound(t *testing.T) {
 // digits, as only an edited file holds, reads as a corrupt key whose words
 // leave the id out.
 func TestStoredJobIDIsChecked(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	var m jobMaker

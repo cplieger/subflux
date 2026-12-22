@@ -197,6 +197,7 @@ func must[T any](v T, err error) T {
 }
 
 func TestObserveRefusals(t *testing.T) {
+	t.Parallel()
 	r := series("1", 100)
 	cases := []struct {
 		name  string
@@ -259,6 +260,7 @@ func TestObserveRefusals(t *testing.T) {
 }
 
 func TestUnidentifiedMark(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r := series("1", 100)
 	unknown := episode("1", 0, 0, "/tv/S/x.mkv")
@@ -286,6 +288,7 @@ func TestUnidentifiedMark(t *testing.T) {
 }
 
 func TestExpiryRewritesRecordToNoVideoSighting(t *testing.T) {
+	t.Parallel()
 	s, clock := newLibrary(t, "sonarr", "sonarr-b")
 	r := series("1", 100)
 	k, lone := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
@@ -334,6 +337,7 @@ func TestExpiryRewritesRecordToNoVideoSighting(t *testing.T) {
 }
 
 func TestItemOwnerlessOrAbsentFalse(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	r := series("1", 100)
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
@@ -351,6 +355,7 @@ func TestItemOwnerlessOrAbsentFalse(t *testing.T) {
 }
 
 func TestMovieKeysByItsRootScheme(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr")
 	byTMDB := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603, IMDb: 133093}, Scheme: media.TMDB}
 	byIMDb := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Movie}, Title: "Other", External: media.ExternalIDs{TMDB: 605, IMDb: 234215}, Scheme: media.IMDb}
@@ -378,6 +383,7 @@ func TestMovieKeysByItsRootScheme(t *testing.T) {
 // its removal left on an ownerless instance, under the same native ids,
 // leaves the record on that instance, which its video report then claims.
 func TestNoVideoReportKeepsOwnerlessInstance(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r := series("1", 100)
 	const path = "/tv/S/e1.mkv"
@@ -403,6 +409,7 @@ func TestNoVideoReportKeepsOwnerlessInstance(t *testing.T) {
 // scheme, all with the ids 109907 (TMDB's film Hate Story and series First
 // Ladies), and reads each back after a reopen.
 func TestEveryKindAndSchemeStored(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	s, _ := libraryStore(t, path, "sonarr", "radarr")
 	ids := media.ExternalIDs{TVDB: 109907, TMDB: 109907, IMDb: 109907}

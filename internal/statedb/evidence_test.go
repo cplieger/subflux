@@ -104,6 +104,7 @@ func storedEvidence(t *testing.T, s *Store, src media.SourceID, id string) (medi
 }
 
 func TestEvidenceOnlyWithRootRecord(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	ff := firefly(t, "ff", fireflyEvidence())
 	eps := fireflyEpisodes()
@@ -131,6 +132,7 @@ func TestEvidenceOnlyWithRootRecord(t *testing.T) {
 }
 
 func TestEvidenceWrittenWithKeys(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	want := fireflyEvidence()
 	ff := firefly(t, "ff", want)
@@ -216,6 +218,7 @@ func TestEvidenceWrittenWithKeys(t *testing.T) {
 // for, and the usable read, which search reaches through seriesorder's
 // Evidence, returns none for the root.
 func TestEvidenceKeptArchivedOnOrderMove(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	p := wholePass(t, s, "sonarr")
 	observe(t, s, "sonarr", p, firefly(t, "ff", fireflyEvidence()), fireflyEpisodes()...)
@@ -250,6 +253,7 @@ func TestEvidenceKeptArchivedOnOrderMove(t *testing.T) {
 }
 
 func TestEvidenceDeletedWithRoot(t *testing.T) {
+	t.Parallel()
 	ff, eps := func(t *testing.T) mediasource.Root { return firefly(t, "ff", fireflyEvidence()) }, fireflyEpisodes()
 
 	t.Run("a whole pass retiring the root", func(t *testing.T) {
@@ -296,6 +300,7 @@ func TestEvidenceDeletedWithRoot(t *testing.T) {
 }
 
 func TestRootOrderRoundTrip(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	ff, eps := firefly(t, "ff", fireflyEvidence()), fireflyEpisodes()
 	observe(t, s, "sonarr", wholePass(t, s, "sonarr"), ff, eps...)

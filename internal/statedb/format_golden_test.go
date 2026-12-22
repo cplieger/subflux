@@ -49,6 +49,7 @@ func (l goldenLine) String() string {
 // change a reopen would misread, and a version bump with no byte change
 // resets every user's namespace for nothing.
 func TestFormatGolden(t *testing.T) {
+	t.Parallel()
 	t.Run("every hash and handle is stored", func(t *testing.T) {
 		for _, f := range authFixtures(t) {
 			stored := string(f.key) + string(f.value)
@@ -289,6 +290,7 @@ func entriesOf[K, V any](ix *bolttable.Index[K, V]) func(*bolttable.ReadTx) ([][
 }
 
 func TestGoldenDrift(t *testing.T) {
+	t.Parallel()
 	pinned := goldenLine{kind: "value", name: "stamps", version: 1, bytes: []byte{1}}
 	cases := []struct {
 		name string

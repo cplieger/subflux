@@ -32,6 +32,7 @@ var rescanSeeds = []uint64{1, 2, 3, 5, 8, 13, 21, 34}
 // recomputation, the change feed, the append-only log and every parent a
 // row depends on.
 func TestTablesAgainstRescan(t *testing.T) {
+	t.Parallel()
 	seeds := rescanSeeds
 	if *rescanSeed != 0 {
 		seeds = []uint64{*rescanSeed}

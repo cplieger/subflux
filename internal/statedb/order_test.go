@@ -238,6 +238,7 @@ func permutations(n int) [][]int {
 // of a file its source still reports lost, and every key, file and record
 // on one place.
 func TestObserveOrderIndependent(t *testing.T) {
+	t.Parallel()
 	for _, sc := range orderScenarios() {
 		for _, sib := range orderSiblings {
 			t.Run(sc.name+" with "+sib.name, func(t *testing.T) {

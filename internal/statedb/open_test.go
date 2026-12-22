@@ -135,6 +135,7 @@ func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
 }
 
 func TestTodaysFileResetsToCore(t *testing.T) {
+	t.Parallel()
 	compactable := productionConfig()
 	compactable.opts.Compact = bolttable.CompactPolicy{MinFreeRatio: 1e-9, MinFreeBytes: 1}
 	path, fixture := copyFixture(t, "today-640a639.bolt")
@@ -255,6 +256,7 @@ func dirState(t *testing.T, dir string) map[string]string {
 }
 
 func TestOtherLayoutNumberResets(t *testing.T) {
+	t.Parallel()
 	path, fixture := copyFixture(t, "other-layout.bolt")
 	s, err := Open(path)
 	if err != nil {
@@ -345,6 +347,7 @@ func TestOpenReportLogs(t *testing.T) {
 }
 
 func TestOpenEmptyDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "subflux.bolt")
 	s, err := Open(path)
@@ -433,6 +436,7 @@ func heldRows(t *testing.T, s *Store, secrets AuthSecrets) (core, auth bool) {
 }
 
 func TestCoreBumpKeepsOtherNamespace(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	secrets := seedBoth(t, path, production)
 	s := mustOpen(t, path, withTables(bumped(t, "core")))
@@ -446,6 +450,7 @@ func TestCoreBumpKeepsOtherNamespace(t *testing.T) {
 }
 
 func TestAuthBumpKeepsCore(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	secrets := seedBoth(t, path, production)
 	s := mustOpen(t, path, withTables(bumped(t, "auth")))
@@ -463,6 +468,7 @@ func TestAuthBumpKeepsCore(t *testing.T) {
 // above every ID it issued, so a user created after the auth reset never
 // takes a former user's ID, and that user's kept keyed job answers no one.
 func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	m := &jobMaker{}
 	seed := mustOpen(t, path, withTables(production))
@@ -498,6 +504,7 @@ func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
 // deleted user's whose keyed job is kept, and the user created after a
 // reopen under the same schema still gets an ID above it.
 func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	m := &jobMaker{}
 	seed := mustOpen(t, path, withTables(production))
@@ -543,6 +550,7 @@ func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
 }
 
 func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	core := coreOnly(t)
 	seed := mustOpen(t, path, withTables(core))
@@ -599,6 +607,7 @@ func TestOpenAddsAuthToCoreOnlyFile(t *testing.T) {
 }
 
 func TestOldCopiesABAB(t *testing.T) {
+	t.Parallel()
 	a, b := production, bumped(t, "core")
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	var kept []string
@@ -633,6 +642,7 @@ func TestOldCopiesABAB(t *testing.T) {
 }
 
 func TestStrandedCopyTmpRemoved(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"subflux.bolt.copy-tmp", "subflux.bolt.compact-tmp"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -653,6 +663,7 @@ func TestStrandedCopyTmpRemoved(t *testing.T) {
 }
 
 func TestSecondCloseNil(t *testing.T) {
+	t.Parallel()
 	s, err := Open(filepath.Join(t.TempDir(), "subflux.bolt"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -670,6 +681,7 @@ func TestSecondCloseNil(t *testing.T) {
 // log codecs changed, so auth is recreated empty and kept whole as a .old
 // copy; core resets too, since the roots codec changed after it.
 func TestBaseFileResetsAuth(t *testing.T) {
+	t.Parallel()
 	path, fixture := copyFixture(t, "base-9f03f18c.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.db.OpenReport()
@@ -696,6 +708,7 @@ func TestBaseFileResetsAuth(t *testing.T) {
 // which ends every session and voids every unused temporary password; core
 // resets too, since the sighting and overlap codecs changed after it.
 func TestSessionFormatResetsAuth(t *testing.T) {
+	t.Parallel()
 	path, fixture := copyFixture(t, "base-73079f0d.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.db.OpenReport()
@@ -722,6 +735,7 @@ func TestSessionFormatResetsAuth(t *testing.T) {
 // whole file kept as a .old copy, and no read fails to decode. auth resets
 // too, since the session codec changed after it.
 func TestPreviousFormatResetsCore(t *testing.T) {
+	t.Parallel()
 	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
 	s := mustOpen(t, path, productionConfig())
 	r := s.db.db.OpenReport()

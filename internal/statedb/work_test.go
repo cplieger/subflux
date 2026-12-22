@@ -79,6 +79,7 @@ func reopen(t *testing.T, s *Store, path string) *Store {
 }
 
 func TestNextWorkItemFirst(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1002)
 	scans := make([]InstanceID, 1000)
@@ -98,6 +99,7 @@ func TestNextWorkItemFirst(t *testing.T) {
 }
 
 func TestEnqueueKeepsPositionAndHigherCause(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 3)
 	enqueueWork(t, s, Import, 1, 2, 3)
@@ -114,6 +116,7 @@ func TestEnqueueKeepsPositionAndHigherCause(t *testing.T) {
 }
 
 func TestEnqueueSkipsUnknownInstance(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	enqueueWork(t, s, Scan, 9)
 	if _, found := storedWork(t, s, 9); found || drainWorkReady(s) {
@@ -127,6 +130,7 @@ func TestEnqueueSkipsUnknownInstance(t *testing.T) {
 }
 
 func TestEnqueueRefusesUnknownCause(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1)
 	for _, c := range []WorkCause{0, Item + 1} {
@@ -140,6 +144,7 @@ func TestEnqueueRefusesUnknownCause(t *testing.T) {
 }
 
 func TestNextWorkLimitBounds(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1001)
 	ids := make([]InstanceID, 1001)
@@ -160,6 +165,7 @@ func TestNextWorkLimitBounds(t *testing.T) {
 }
 
 func TestReenqueueDuringRunSurvivesAck(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1)
 	enqueueWork(t, s, Scan, 1)
@@ -181,6 +187,7 @@ func TestReenqueueDuringRunSurvivesAck(t *testing.T) {
 }
 
 func TestWorkSurvivesCrashBeforeAck(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	s := mustOpen(t, path, productionConfig())
 	putInstances(t, s, 2)
@@ -193,6 +200,7 @@ func TestWorkSurvivesCrashBeforeAck(t *testing.T) {
 }
 
 func TestWorkReadyAtOpenForStoredQueue(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	s := mustOpen(t, path, productionConfig())
 	if drainWorkReady(s) {
@@ -213,6 +221,7 @@ func TestWorkReadyAtOpenForStoredQueue(t *testing.T) {
 }
 
 func TestDeferWorkGenChecked(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1)
 	enqueueWork(t, s, Scan, 1)
@@ -238,6 +247,7 @@ func TestDeferWorkGenChecked(t *testing.T) {
 }
 
 func TestNextWorkDueOnly(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	s := mustOpen(t, path, productionConfig())
 	putInstances(t, s, 2)
@@ -263,6 +273,7 @@ func TestNextWorkDueOnly(t *testing.T) {
 }
 
 func TestEnqueueMakesDeferredDue(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 1)
 	enqueueWork(t, s, Scan, 1)

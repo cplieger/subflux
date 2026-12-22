@@ -6,6 +6,7 @@ import (
 )
 
 func TestCredentialDisableRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	at := time.Date(2026, 3, 1, 10, 0, 0, 0, time.FixedZone("CET", 3600))
 	head := headRev(t, s)

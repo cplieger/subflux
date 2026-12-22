@@ -16,6 +16,7 @@ import (
 )
 
 func TestBackupRemovesStrandedTempOnly(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, _ := showEpisode(t, s, "sonarr", epPath)
 	dir := t.TempDir()
@@ -58,6 +59,7 @@ func TestBackupRemovesStrandedTempOnly(t *testing.T) {
 }
 
 func TestBackupMissingDirectory(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	dst := filepath.Join(t.TempDir(), "gone", "subflux.bolt")
 	if err := s.Backup(t.Context(), dst); !errors.Is(err, fs.ErrNotExist) {
@@ -68,6 +70,7 @@ func TestBackupMissingDirectory(t *testing.T) {
 // TestBackupConcurrentAllPublish runs backups into one directory at once:
 // none may remove another's temporary file mid-walk.
 func TestBackupConcurrentAllPublish(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	reason := strings.Repeat("r", 2000)
 	update(t, s, func(tx *bolttable.Tx) error {

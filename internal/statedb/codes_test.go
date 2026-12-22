@@ -10,6 +10,7 @@ import (
 )
 
 func TestCodesCoverFailureTable(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	arms := []struct {
 		call func() error
@@ -30,6 +31,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 }
 
 func TestOwnerSentinels(t *testing.T) {
+	t.Parallel()
 	httpwiretest.Sentinels(t, Owner)
 }
 

@@ -9,6 +9,7 @@ import (
 )
 
 func TestCodecVersionFoldsFormatVersion(t *testing.T) {
+	t.Parallel()
 	tagged := map[string]uint32{
 		"locks key":      lockKeys.Version(),
 		"ordinals key":   ordinalKeys.Version(),
@@ -27,6 +28,7 @@ func TestCodecVersionFoldsFormatVersion(t *testing.T) {
 }
 
 func TestCodecVersionFoldsTimingCodec(t *testing.T) {
+	t.Parallel()
 	v := timedVersion(2)
 	if v>>24 != 2 || uint8(v>>16) != uint8(timing.CodecVersion) || uint16(v) != language.FormatVersion {
 		t.Errorf("timedVersion(2) = %#x; want 2, CodecVersion %d, FormatVersion %d", v, timing.CodecVersion, language.FormatVersion)
@@ -34,6 +36,7 @@ func TestCodecVersionFoldsTimingCodec(t *testing.T) {
 }
 
 func TestRowTagDecodesThroughParse(t *testing.T) {
+	t.Parallel()
 	t.Run("an alias reads as its representative", func(t *testing.T) {
 		var r rowTag
 		if err := json.Unmarshal([]byte(`"mo"`), &r); err != nil || r.t.String() != "ro-MD" {
