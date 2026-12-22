@@ -17,11 +17,11 @@ import (
 )
 
 var (
-	// ErrActivation is Save's answer when activate failed: the previous
-	// settings stay live and Save puts the file back, setting Diverged when it
-	// cannot.
+	// ErrActivation is Save's answer when activate failed for a reason other
+	// than a refusal: the previous settings stay live and Save runs restore.
 	ErrActivation = errtext.New("the saved settings could not be activated")
-	// ErrClosed is Save's answer once Shutdown has begun.
+	// ErrClosed is Save's answer once Shutdown has begun, or its context's
+	// error when that has ended too.
 	ErrClosed = errtext.New("the settings are shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
 	ErrConflict = errtext.New("the settings were saved from an older revision")
@@ -97,8 +97,8 @@ func (s *Service) Booted() Snapshot { return Snapshot{s.booted.Load()} }
 // 1, coalescing, read by app's change loop alone.
 func (s *Service) Changed() <-chan struct{} { return s.changed }
 
-// Diverged reports a failed restore after a failed activation: the file holds
-// settings that are not live. A committed Save clears it.
+// Diverged reports a failed restore after a failed activation: the file may
+// not match the live settings. A committed Save clears it.
 func (s *Service) Diverged() bool { return s.diverged.Load() }
 
 // Merge fills each unchanged scalar of entry, an unsaved element of
@@ -200,9 +200,8 @@ func fieldText(fields []formschema.FieldError) []string {
 
 // Shutdown refuses every later Save with ErrClosed and waits for the Save in
 // progress. When ctx ends first it cancels that Save's write-and-activate
-// context, which ends that Save as a failed write or a failed activation
-// does, and returns ctx's error without waiting for it; app closes the store
-// only after Shutdown returns nil.
+// context and returns ctx's error without waiting for it; app closes the
+// store only after Shutdown returns nil.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

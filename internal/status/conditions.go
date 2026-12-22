@@ -106,7 +106,7 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml holds settings that are not live; saving the settings replaces it.",
+		Meaning: "config.yaml may not match the live settings after a failed restore; saving the settings replaces it.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,

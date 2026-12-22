@@ -227,34 +227,22 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// logsName reports whether a JSON log record in logs holds dir in a key or a
-// string at any depth, its message included, read after decoding so an
+// logsName reports whether a JSON log record in logs holds dir in any key or
+// string, its message included, read token by token so a repeated key and an
 // escaped character in dir cannot hide it.
 func logsName(t *testing.T, logs []byte, dir string) bool {
 	t.Helper()
 	for line := range bytes.Lines(logs) {
-		var rec any
-		if err := json.Unmarshal(line, &rec); err != nil {
-			t.Fatalf("log line %q: %v", line, err)
-		}
-		if jsonHolds(rec, dir) {
-			return true
-		}
-	}
-	return false
-}
-
-// jsonHolds reports whether v, a decoded JSON value, holds s in a key or a
-// string at any depth.
-func jsonHolds(v any, s string) bool {
-	switch v := v.(type) {
-	case string:
-		return strings.Contains(v, s)
-	case []any:
-		return slices.ContainsFunc(v, func(e any) bool { return jsonHolds(e, s) })
-	case map[string]any:
-		for k, e := range v {
-			if strings.Contains(k, s) || jsonHolds(e, s) {
+		dec := json.NewDecoder(bytes.NewReader(line))
+		for {
+			tok, err := dec.Token()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatalf("log line %q: %v", line, err)
+			}
+			if s, ok := tok.(string); ok && strings.Contains(s, dir) {
 				return true
 			}
 		}

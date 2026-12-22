@@ -125,7 +125,7 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 	case adminsock.EnablePasswordLogin:
 		switch {
 		case r.AlreadyOn:
-			_, _ = fmt.Fprintln(stdout, "password sign-in is already on: there is no config.yaml; nothing was written")
+			_, _ = fmt.Fprintln(stdout, "password sign-in is already on: subflux runs with no config.yaml; nothing was written")
 		case len(r.Fields) > 0:
 			_, _ = fmt.Fprintln(stderr, "password sign-in was not turned on:")
 			for _, f := range r.Fields {

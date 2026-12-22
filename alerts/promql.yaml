@@ -141,11 +141,11 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "subflux's config.yaml holds settings that are not live"
+          summary: "subflux's config.yaml may not match the live settings"
           description: >
             A settings change failed and config.yaml could not be restored, so
-            the file and the running settings differ. Save the settings to
-            replace the file.
+            the file may differ from the running settings. Save the settings
+            to replace the file.
       - alert: SubfluxAdminSocketFailed
         expr: subflux_condition{code="admin_socket"} == 1
         for: 15m

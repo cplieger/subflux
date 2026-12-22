@@ -133,8 +133,7 @@ func logOpenReport(r *bolttable.OpenReport) {
 	}
 }
 
-// shortDigest is d's first 8 hex digits, the form a .old copy's name takes;
-// a zero digest, a namespace with nothing stored, is "none".
+// shortDigest is d's first 8 hex digits, or "none" for a zero digest.
 func shortDigest(d [32]byte) string {
 	if d == ([32]byte{}) {
 		return "none"

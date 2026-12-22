@@ -251,7 +251,7 @@ func TestCommandsReachTheSocket(t *testing.T) {
 	t.Run("enable-password-login with no file", func(t *testing.T) {
 		f.set(func(f *socketFake) { f.login = adminsock.PasswordLogin{AlreadyOn: true} })
 		code, out, _ := cli(t, "enable-password-login")
-		if code != 0 || !strings.Contains(out, "already on") {
+		if code != 0 || out != "password sign-in is already on: subflux runs with no config.yaml; nothing was written\n" {
 			t.Errorf("exit %d, stdout %q", code, out)
 		}
 		f.take()
