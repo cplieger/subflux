@@ -570,7 +570,7 @@ func listenClash(name, addr, opsAddr string) error {
 func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
-		slog.Error("could not bind the admin socket; the local commands are unavailable", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}

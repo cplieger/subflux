@@ -100,7 +100,7 @@ func TestListenCustody(t *testing.T) {
 		listens(t, path)
 		dials(t, path)
 	})
-	t.Run("a 0750 directory others can read and search is served with one warning", func(t *testing.T) {
+	t.Run("a 0750 directory, group read and search, is served with one warning", func(t *testing.T) {
 		dir, path := sockPaths(t)
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)

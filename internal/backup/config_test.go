@@ -45,6 +45,9 @@ func TestBackupDefaults(t *testing.T) {
 			}
 		})
 	}
+	if _, errs := ParseConfig(section(t, "path: /config\n"), storeDir); len(errs) != 1 || errs[0].Message != "must not be the database's own folder" {
+		t.Errorf("the store's own folder = %v, want one field error naming no folder", errs)
+	}
 	if _, errs := ParseConfig(section(t, "path: /config/backups\n"), storeDir); len(errs) != 0 {
 		t.Errorf("a folder under the store's own = %v, want it accepted", errs)
 	}

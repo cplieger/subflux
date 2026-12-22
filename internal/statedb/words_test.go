@@ -130,8 +130,8 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 		}
 		_, err = Open(path)
 		got := errtext.Line(err)
-		if !strings.HasPrefix(got, "could not read the stored work of the state store: ") || strings.Contains(got, filepath.Dir(path)) {
-			t.Errorf("Line = %q, want the stored work's words with no path", got)
+		if !errors.Is(err, ErrCorrupt) || !strings.HasPrefix(got, "could not read the stored work of the state store: ") || strings.Contains(got, filepath.Dir(path)) {
+			t.Errorf("Line = %q, want the stored work's corrupt-row words with no path", got)
 		}
 		if err != nil && strings.Contains(err.Error(), filepath.Dir(path)) {
 			t.Errorf("Error() = %q, want no path", err)

@@ -32,9 +32,9 @@ The users table keeps counting across the reset, so no recreated account takes a
 
 ## When the database cannot be opened
 
-Every failure to open the database stops the boot, with a `could not open the state store` error in `docker logs subflux`. The file is left exactly as it was.
+Every failure to open the database stops the boot, with a `could not open the state store` error in `docker logs subflux`. A format reset that finished before the failure stays, and its `.old` copy is the way back; otherwise the database's contents are left as they were.
 
-- `the state store is held by another process`: another program has the file open, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
+- `the state store is held by another process`: another program holds the database's lock file, `subflux.bolt.lock`, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
 - `the store file is not a valid database`: the file is damaged or is not a database. Recover it as below.
 
 To recover a damaged file:
@@ -46,7 +46,7 @@ To recover a damaged file:
 
 ## Compaction
 
-The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux starts on the uncompacted file. You never need to compact it by hand.
+The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux starts on the uncompacted file. If the compacted file is in place but its folder cannot be flushed to disk, subflux logs `the state store was compacted, but its folder could not be flushed to disk` and starts on the compacted file. You never need to compact it by hand.
 
 ## Inspecting the database
 

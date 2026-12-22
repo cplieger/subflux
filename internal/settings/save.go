@@ -44,11 +44,11 @@ var writeFile = func(ctx context.Context, path string, data []byte) error {
 // Save replaces the file with doc, a whole document as Document answers it,
 // each unchanged scalar taken from the stored file, and makes it live. base
 // is the Revision the document was read at; another is ErrConflict, checked
-// first. A document that does not parse, a check or activation that refuses
-// it (a *formschema.RefusedError), or a file changed on disk since this service
-// last read or wrote it answers the live snapshot and field errors, the file
-// unchanged. Write and activate run to the end whatever ctx does, and only
-// Shutdown cancels them; another activate error answers ErrActivation.
+// first. A document that does not parse, a check that refuses it, or a file
+// changed on disk since this service last read or wrote it answers the live
+// snapshot and field errors, writing nothing; a failed activate runs restore
+// and answers the same with a *formschema.RefusedError's fields, or else
+// ErrActivation. Only Shutdown cancels the write and activate, never ctx.
 func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapshot, []formschema.FieldError, error) {
 	if err := s.lock(ctx); err != nil {
 		return s.Snapshot(), nil, err

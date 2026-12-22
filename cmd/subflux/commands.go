@@ -127,7 +127,7 @@ func report(c adminsock.Command, req *adminsock.Request, r *adminsock.Reply, std
 		case r.AlreadyOn:
 			_, _ = fmt.Fprintln(stdout, "password sign-in is already on: there is no config.yaml; nothing was written")
 		case len(r.Fields) > 0:
-			_, _ = fmt.Fprintln(stderr, "config.yaml was not changed:")
+			_, _ = fmt.Fprintln(stderr, "password sign-in was not turned on:")
 			for _, f := range r.Fields {
 				_, _ = fmt.Fprintln(stderr, "  "+textsafe.SanitizeSingleLine(f.Path+": "+f.Message))
 			}

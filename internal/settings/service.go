@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	// ErrActivation is Save's answer when activate failed: the file is
-	// restored and the previous settings stay live.
+	// ErrActivation is Save's answer when activate failed: the previous
+	// settings stay live and Save puts the file back, setting Diverged when it
+	// cannot.
 	ErrActivation = errtext.New("the saved settings could not be activated")
 	// ErrClosed is Save's answer once Shutdown has begun.
 	ErrClosed = errtext.New("the settings are shutting down")
@@ -199,8 +200,9 @@ func fieldText(fields []formschema.FieldError) []string {
 
 // Shutdown refuses every later Save with ErrClosed and waits for the Save in
 // progress. When ctx ends first it cancels that Save's write-and-activate
-// context, which restores the file, and returns ctx's error without waiting
-// for it; app closes the store only after Shutdown returns nil.
+// context, which ends that Save as a failed write or a failed activation
+// does, and returns ctx's error without waiting for it; app closes the store
+// only after Shutdown returns nil.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

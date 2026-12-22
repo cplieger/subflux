@@ -227,18 +227,34 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// logsName reports whether a JSON log record in logs holds dir in its message
-// or in any key or string value, read after decoding so an escaped character
-// in dir cannot hide it.
+// logsName reports whether a JSON log record in logs holds dir in a key or a
+// string at any depth, its message included, read after decoding so an
+// escaped character in dir cannot hide it.
 func logsName(t *testing.T, logs []byte, dir string) bool {
 	t.Helper()
 	for line := range bytes.Lines(logs) {
-		var rec map[string]any
+		var rec any
 		if err := json.Unmarshal(line, &rec); err != nil {
 			t.Fatalf("log line %q: %v", line, err)
 		}
-		for k, v := range rec {
-			if s, ok := v.(string); strings.Contains(k, dir) || ok && strings.Contains(s, dir) {
+		if jsonHolds(rec, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+// jsonHolds reports whether v, a decoded JSON value, holds s in a key or a
+// string at any depth.
+func jsonHolds(v any, s string) bool {
+	switch v := v.(type) {
+	case string:
+		return strings.Contains(v, s)
+	case []any:
+		return slices.ContainsFunc(v, func(e any) bool { return jsonHolds(e, s) })
+	case map[string]any:
+		for k, e := range v {
+			if strings.Contains(k, s) || jsonHolds(e, s) {
 				return true
 			}
 		}
@@ -247,8 +263,8 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 }
 
 // TestRunStoreFailureNamesNoPath pins the state store's open failure: the
-// ERROR line and the returned error name no part of the configured store
-// directory.
+// ERROR line and the returned error never name the test's data directory,
+// which holds the store.
 func TestRunStoreFailureNamesNoPath(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -1200,7 +1216,7 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		if !hasCondition(b.status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
-		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
+		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not set up the admin socket; the local commands are unavailable"`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
 		}
 		if logsName(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {

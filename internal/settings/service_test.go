@@ -39,12 +39,36 @@ func TestSaveRefusedByActivation(t *testing.T) {
 	if signalled(s) {
 		t.Error("a refused Save signalled Changed")
 	}
-	if n := rec.CountLevel(slog.LevelWarn, "refused"); n != 1 || !rec.AttrContains("refused", "fields", "auth.password_login") {
-		t.Errorf("%d WARN lines naming the refusal, want one naming its field", n)
+	const refusedMsg = "the save was refused on activation"
+	if n := rec.CountLevel(slog.LevelWarn, refusedMsg); n != 1 || !rec.AttrContains(refusedMsg, "fields", "auth.password_login") {
+		t.Errorf("%d WARN lines %q, want one naming its field", n, refusedMsg)
 	}
 	if logsName(rec, filepath.Dir(path)) {
 		t.Errorf("a log line names the settings file's directory %s", filepath.Dir(path))
 	}
+	t.Run("a refusal whose restore fails", func(t *testing.T) {
+		rec := capture.Default(t)
+		s := serve(fixture(t, before), refusing, nil)
+		real := writeFile
+		t.Cleanup(func() { writeFile = real })
+		writes := 0
+		writeFile = func(ctx context.Context, p string, data []byte) error {
+			writes++
+			if writes == 2 {
+				return errors.New("disk full")
+			}
+			return real(ctx, p, data)
+		}
+		if _, errs, err := save(t, s, "server: {log_level: debug}\nauth: {password_login: false}\n"+validLanguages); err != nil || !slices.Equal(errs, guardRefusal) {
+			t.Fatalf("Save = %v, %v; want the refusal's field error and no error", errs, err)
+		}
+		if !s.Diverged() {
+			t.Error("a refusal whose restore failed left Diverged unset")
+		}
+		if rec.CountLevel(slog.LevelWarn, refusedMsg) != 1 || rec.CountLevel(slog.LevelError, "config.yaml could not be restored after a failed save") != 1 {
+			t.Errorf("logged %q, want the refusal WARN and the failed restore's ERROR", rec.Messages())
+		}
+	})
 	t.Run("another activation error stays ErrActivation", func(t *testing.T) {
 		s := serve(fixture(t, before), func(context.Context, Active) error { return errActivate }, nil)
 		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); !errors.Is(err, ErrActivation) || errs != nil {

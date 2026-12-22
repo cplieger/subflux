@@ -40,8 +40,8 @@ type accountActions interface {
 	SetupToken(ctx context.Context) (string, error)
 }
 
-// PasswordLogin is EnablePasswordLogin's outcome: Fields when it was
-// refused and nothing was written, AlreadyOn when there is no file.
+// PasswordLogin is EnablePasswordLogin's outcome: Fields when the save was
+// refused, AlreadyOn when there is no file.
 type PasswordLogin struct {
 	Fields    []formschema.FieldError
 	AlreadyOn bool
