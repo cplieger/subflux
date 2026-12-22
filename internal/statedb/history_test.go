@@ -26,6 +26,7 @@ func history(t *testing.T, s *Store, scope HistoryScope, c ListCursor, limit int
 }
 
 func TestHistoryExactKeys(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr", "sonarr")
 	passOver(t, s, "radarr",
 		report{movie("12", 12), []mediasource.Item{film("12", "/m/12.mkv")}},
@@ -108,6 +109,7 @@ func deleteAttempt(t *testing.T, s *Store, k media.Key, n int) {
 }
 
 func TestHistoryPagesExact(t *testing.T) {
+	t.Parallel()
 	// Deleting attempt 6, the row the first page's cursor names, changes no
 	// page: each row still comes back exactly once.
 	scopes := []struct {

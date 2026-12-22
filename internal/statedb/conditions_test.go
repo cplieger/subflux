@@ -15,6 +15,7 @@ import (
 )
 
 func TestSourceConditions(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src", "other")
 	reconcile(t, s, "src", prints(1, 1))
 	a, b, lone, kept := series("1", 100), series("2", 100), series("3", 300), series("4", 400)
@@ -94,6 +95,7 @@ func TestSourceConditions(t *testing.T) {
 }
 
 func TestRereadRoots(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src", "other")
 	reconcile(t, s, "src", prints(1, 1))
 	tmdb := func(id string, o mediasource.Order) mediasource.Root {
@@ -145,6 +147,7 @@ func TestRereadRoots(t *testing.T) {
 }
 
 func TestSourceConditionsDecodesOnlyPreservedRoots(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s, _ := libraryStore(t, path, "src")
 	reconcile(t, s, "src", prints(1, 1))
@@ -210,6 +213,7 @@ func indexed[K, V any](t *testing.T, s *Store, ix *bolttable.Index[K, V], src me
 }
 
 func TestPreservedIndexFollowsTheRow(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src")
 	reconcile(t, s, "src", prints(1, 1))
 	a, b := series("1", 100), series("2", 200)
@@ -233,6 +237,7 @@ func TestPreservedIndexFollowsTheRow(t *testing.T) {
 }
 
 func TestConflictsIndexFollowsTheSet(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src")
 	reconcile(t, s, "src", prints(1, 1))
 	a, b, lone := series("1", 100), series("2", 100), series("3", 300)
@@ -252,6 +257,7 @@ func TestConflictsIndexFollowsTheSet(t *testing.T) {
 }
 
 func TestSourceRemovalEmptiesTheConditionIndexes(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src", "other")
 	reconcile(t, s, "src", prints(1, 1))
 	a, b := series("1", 100), series("2", 100)

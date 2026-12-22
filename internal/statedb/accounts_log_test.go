@@ -119,6 +119,7 @@ func TestLogKeepTrimIsCounted(t *testing.T) {
 }
 
 func TestLogEvictedIsPrimary(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	a := s.Accounts()
@@ -197,6 +198,7 @@ func TestLogEvictedIsPrimary(t *testing.T) {
 }
 
 func TestLogBeforePruneSteppedClock(t *testing.T) {
+	t.Parallel()
 	a := newStore(t).Accounts()
 	noon := accountsAt
 	var seqs []uint64
@@ -220,6 +222,7 @@ func TestLogBeforePruneSteppedClock(t *testing.T) {
 }
 
 func TestLogListRange(t *testing.T) {
+	t.Parallel()
 	a := newStore(t).Accounts()
 	for range 5 {
 		mustAppendLog(t, a, testLogEntry(account.LogClassChange, accountsAt))
@@ -261,6 +264,7 @@ func TestLogListRange(t *testing.T) {
 }
 
 func TestLogPruneRefusesBadPrune(t *testing.T) {
+	t.Parallel()
 	a := newStore(t).Accounts()
 	for range 3 {
 		mustAppendLog(t, a, testLogEntry(account.LogClassChange, accountsAt))
@@ -292,6 +296,7 @@ func TestLogPruneRefusesBadPrune(t *testing.T) {
 }
 
 func TestAppendLogRefusesUnknownClass(t *testing.T) {
+	t.Parallel()
 	a := newStore(t).Accounts()
 	e := testLogEntry("other", accountsAt)
 	if err := a.AppendLog(t.Context(), e); !errors.Is(err, errLogClass) || e.Event.Seq != 0 {
@@ -303,6 +308,7 @@ func TestAppendLogRefusesUnknownClass(t *testing.T) {
 }
 
 func TestLogSeqNeverReusedAfterPruneAndReopen(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	a := s.Accounts()
@@ -325,6 +331,7 @@ func TestLogSeqNeverReusedAfterPruneAndReopen(t *testing.T) {
 }
 
 func TestLogStatsAfterAgePrune(t *testing.T) {
+	t.Parallel()
 	a := newStore(t).Accounts()
 	for range 3 {
 		mustAppendLog(t, a, testLogEntry(account.LogClassChange, accountsAt))
@@ -338,6 +345,7 @@ func TestLogStatsAfterAgePrune(t *testing.T) {
 }
 
 func TestLogStatsListsOnlyClassesThatHeldAnEntry(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	a := s.Accounts()

@@ -11,6 +11,7 @@ import (
 // a negative cursor lists from the first ID and a cursor at or above maxID
 // lists nothing.
 func TestListTOTPCursorBounds(t *testing.T) {
+	t.Parallel()
 	_, a := newAccounts(t)
 	u := mustCreateUser(t, a, "alice")
 	if err := a.SetTOTP(t.Context(), access.TOTP{UserID: u.ID, CreatedAt: accountsAt, Sealed: "sealed", LastStep: 1}); err != nil {

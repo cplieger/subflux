@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseInstanceIDRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"1", "9", "10", "42", "18446744073709551615"} {
 		t.Run(s, func(t *testing.T) {
 			id, err := ParseInstanceID(s)
@@ -17,6 +18,7 @@ func TestParseInstanceIDRoundTrip(t *testing.T) {
 }
 
 func TestParseInstanceIDRefusals(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"", "0", "01", "+1", "-1", " 1", "1 ", "0x1", "1a", "18446744073709551616"} {
 		t.Run(s, func(t *testing.T) {
 			if id, err := ParseInstanceID(s); err == nil {
@@ -27,6 +29,7 @@ func TestParseInstanceIDRefusals(t *testing.T) {
 }
 
 func TestInstanceIDText(t *testing.T) {
+	t.Parallel()
 	t.Run("JSON writes the decimal text", func(t *testing.T) {
 		b, err := json.Marshal(map[string]InstanceID{"id": 18446744073709551615})
 		if err != nil || string(b) != `{"id":"18446744073709551615"}` {
@@ -57,6 +60,7 @@ func TestInstanceIDText(t *testing.T) {
 }
 
 func TestCoverageText(t *testing.T) {
+	t.Parallel()
 	for c, text := range map[Coverage]string{Missing: "missing", Substitute: "substitute", Exact: "exact"} {
 		t.Run(text, func(t *testing.T) {
 			b, err := c.MarshalText()

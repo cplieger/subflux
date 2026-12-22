@@ -9,6 +9,7 @@ import (
 )
 
 func TestInstanceDeleteListsRootInWritten(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	e1, e2 := mustKey(t, "tvdb-5-s01e01"), mustKey(t, "tvdb-5-s01e02")
 	en := rowTag{t: mustTag(t, "en")}

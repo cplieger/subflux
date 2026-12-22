@@ -36,6 +36,7 @@ func rootStored(t *testing.T, s *Store, src media.SourceID, r *mediasource.Root)
 }
 
 func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src")
 	a, b, fresh := series("1", 100), series("2", 200), series("3", 300)
 	e1 := episode("1", 1, 1, "/tv/a/s01e01.mkv")
@@ -115,6 +116,7 @@ func TestPreservedRootKeepsWhatIsStored(t *testing.T) {
 }
 
 func TestPreservedBatchQueuesNothing(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src")
 	a := series("1", 100)
 	e1 := episode("1", 1, 1, "/tv/a/s01e01.mkv")
@@ -137,6 +139,7 @@ func TestPreservedBatchQueuesNothing(t *testing.T) {
 // still fails once every item is excluded keeps its stored keys and
 // sightings, takes the exclusion, and loses its mark and its condition.
 func TestExcludedRootKeepsWhatIsStoredUnmarked(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "src")
 	a := series("1", 100)
 	e1 := episode("1", 1, 1, "/tv/a/s01e01.mkv")
@@ -182,6 +185,7 @@ func TestExcludedRootKeepsWhatIsStoredUnmarked(t *testing.T) {
 // Retime, Delete or record move is admitted, writing nothing, while one admitted before
 // the mark still settles.
 func TestPreservedRootRefusesNewIntents(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))

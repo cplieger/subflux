@@ -48,6 +48,7 @@ func storeCursor(t *testing.T, s *Store, src media.SourceID, instance string) {
 }
 
 func TestReconcileScope(t *testing.T) {
+	t.Parallel()
 	t.Run("first and unchanged", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		if c := reconcile(t, s, "sonarr", prints(1, 1)); c != ScopeKept {
@@ -171,6 +172,7 @@ func TestReconcileScope(t *testing.T) {
 // saved by a run that crashed before its bump, leaves the old fingerprints
 // stored, so the next boot bumps; a pending edit survives a restart.
 func TestScopeAcrossRestart(t *testing.T) {
+	t.Parallel()
 	t.Run("stopped edit", func(t *testing.T) {
 		path := t.TempDir() + "/subflux.bolt"
 		s, _ := libraryStore(t, path, "sonarr")
@@ -218,6 +220,7 @@ func bump(t *testing.T, s *Store, src media.SourceID) {
 // and holds the walk does not reach keep their older scope until it
 // completes.
 func TestOlderScopeSighting(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	p, q := series("p", 100), series("q", 200)
@@ -265,6 +268,7 @@ func TestOlderScopeSighting(t *testing.T) {
 // scope neither keeps another source's renumbered episode from carrying its
 // key's state nor takes over the record of a key that episode released.
 func TestOlderScopeNoVideoClaim(t *testing.T) {
+	t.Parallel()
 	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
 	lockedAt := time.Unix(1, 0)
 	setup := func(t *testing.T) *Store {
@@ -303,6 +307,7 @@ func TestOlderScopeNoVideoClaim(t *testing.T) {
 // TestOlderScopeUnidentifiedReappears: an unidentified sighting unchanged
 // across a bump is a first sighting again, so the unidentified mark is set.
 func TestOlderScopeUnidentifiedReappears(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	p := series("p", 0)
@@ -323,6 +328,7 @@ func TestOlderScopeUnidentifiedReappears(t *testing.T) {
 // TestBumpTouchesSourceRoots: a bump changes what every read of the source
 // serves, so the feed names each root its sightings claim.
 func TestBumpTouchesSourceRoots(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	passOver(t, s, "sonarr", report{series("p", 100), []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}})
@@ -342,6 +348,7 @@ func TestBumpTouchesSourceRoots(t *testing.T) {
 // pages failed keeps every older-scope film row, and a root it could not
 // read keeps its older-scope rows, until a walk reads them.
 func TestOlderScopeRetention(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "mixed")
 	reconcile(t, s, "mixed", prints(1, 1))
 	p, q, m := series("p", 100), series("q", 200), movie("m", 600)
@@ -383,6 +390,7 @@ func TestOlderScopeRetention(t *testing.T) {
 // TestOlderScopeReads: after a bump no read serves the source's older-scope
 // rows, before the next walk replaces them; another source's are served.
 func TestOlderScopeReads(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	ff, lost, m := firefly(t, "ff", fireflyEvidence()), series("lost", 0), movie("m", 600)
@@ -439,6 +447,7 @@ func TestOlderScopeReads(t *testing.T) {
 // open walk has observed its higher-numbered one is a refresh target, and
 // only the current item counts toward the root's coverage.
 func TestPartlyReobservedFile(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	x := series("x", 300)
@@ -467,6 +476,7 @@ func TestPartlyReobservedFile(t *testing.T) {
 // target, since its rows may name another instance's roots; the instance
 // confirming it restores them.
 func TestPendingSourceIsNoTarget(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	reconcile(t, s, "sonarr", prints(1, 1))
 	storeCursor(t, s, "sonarr", "inst-a")
@@ -488,6 +498,7 @@ func TestPendingSourceIsNoTarget(t *testing.T) {
 }
 
 func TestDropCursor(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	storeCursor(t, s, "sonarr", "")
 	if err := s.DropCursor(t.Context(), "sonarr"); err != nil || hasCursor(t, s, "sonarr") {

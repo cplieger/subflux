@@ -34,6 +34,7 @@ func noResultKeysOf(rows []NoResult) []string {
 }
 
 func TestNoResultsCascadeWithItem(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	fr := mustTag(t, "fr")
 	e1, e2, e3 := epKey(t, showTVDB, 1, 1), epKey(t, showTVDB, 1, 2), epKey(t, showTVDB, 2, 1)

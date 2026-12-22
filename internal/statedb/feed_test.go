@@ -99,6 +99,7 @@ func isClosed(ch <-chan struct{}) bool {
 }
 
 func TestChangedWakesEveryObserver(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	ctx := t.Context()
 	t.Run("one_revision_wakes_both", func(t *testing.T) {
@@ -182,6 +183,7 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 }
 
 func TestChangedNeverBlocksCommit(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	before := headRev(t, s)
 	done := make(chan struct{})
@@ -205,6 +207,7 @@ func TestChangedNeverBlocksCommit(t *testing.T) {
 }
 
 func TestSinceFullCases(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	update(t, s, putItem(s, movieKey(t, 1)))
 	head := headRev(t, s)
@@ -258,6 +261,7 @@ func TestSinceFullCases(t *testing.T) {
 }
 
 func TestSinceCollapsesRoots(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	before := headRev(t, s)
 	e1, e2, movie := mustKey(t, "tvdb-5-s01e01"), mustKey(t, "tvdb-5-s01e02"), movieKey(t, 9)
@@ -274,6 +278,7 @@ func TestSinceCollapsesRoots(t *testing.T) {
 }
 
 func TestSinceSpansPages(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	before := headRev(t, s)
 	var writers sync.WaitGroup
@@ -294,6 +299,7 @@ func TestSinceSpansPages(t *testing.T) {
 // TestRootSubjectsAreSynthetic writes each live core table once and checks
 // that the recorded subjects are synthetic roots Since sorts by kind.
 func TestRootSubjectsAreSynthetic(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	ep := mustKey(t, "tvdb-121361-s01e02")
 	en := mustTag(t, "en")
@@ -365,6 +371,7 @@ func TestRootSubjectsAreSynthetic(t *testing.T) {
 }
 
 func TestDownloadSetsHistoryMark(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	before := headRev(t, s)
 	e1, e2 := mustKey(t, "tvdb-5-s01e01"), mustKey(t, "tvdb-6-s01e01")
@@ -384,6 +391,7 @@ func TestDownloadSetsHistoryMark(t *testing.T) {
 // TestMarksAreExportedConstants checks each mark a writer reaches; the
 // account cases join with the auth namespace.
 func TestMarksAreExportedConstants(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	t.Run("download", func(t *testing.T) {
 		before := headRev(t, s)
@@ -469,6 +477,7 @@ func TestMarksAreExportedConstants(t *testing.T) {
 
 // bumped's table 0x7F is live and has no change mapping.
 func TestUnmappedTableFailsCommit(t *testing.T) {
+	t.Parallel()
 	s := mustOpen(t, filepath.Join(t.TempDir(), "subflux.bolt"), withTables(bumped(t, "core")))
 	before := headRev(t, s)
 	err := s.db.update(t.Context(), func(tx *bolttable.Tx) error {
@@ -481,6 +490,7 @@ func TestUnmappedTableFailsCommit(t *testing.T) {
 }
 
 func TestPublishesRoot(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, id := showEpisode(t, s, "sonarr", epPath)
 	root := []media.RootKey{k.Root()}
@@ -517,6 +527,7 @@ func TestPublishesRoot(t *testing.T) {
 }
 
 func TestSupersessionListsRootInWritten(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, id := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, id, managedName, 1, k))

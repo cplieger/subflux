@@ -61,6 +61,7 @@ func mustCreateToken(t *testing.T, a *AccountStore, tok access.OneTimeToken) {
 }
 
 func TestConsumeExpiredTokenAnswersNotFound(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	now := accountsAt
 	for _, tc := range []struct {
@@ -90,6 +91,7 @@ func TestConsumeExpiredTokenAnswersNotFound(t *testing.T) {
 }
 
 func TestLiveOneTimeTokens(t *testing.T) {
+	t.Parallel()
 	_, a := newAccounts(t)
 	now := accountsAt
 	// Equal-length texts, as every stored token hash is: hex SHA-256.
@@ -128,6 +130,7 @@ func TestLiveOneTimeTokens(t *testing.T) {
 }
 
 func TestHashFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := &access.User{Username: "ada", PasswordHash: access.NewHash("$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA")}
@@ -188,6 +191,7 @@ func expiredSessions(t *testing.T, a *AccountStore) (expired []access.SessionRef
 var cleanupTimeouts = access.SessionTimeouts{Idle: time.Hour, Absolute: 7 * 24 * time.Hour}
 
 func TestCleanupReturnsDeletedRefs(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	a := s.Accounts()
@@ -221,6 +225,7 @@ func TestCleanupReturnsDeletedRefs(t *testing.T) {
 }
 
 func TestCleanupHonoursSessionCaps(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	u := mustCreateUser(t, a, "capped")
 	capped := testSession(u.ID, "capped", accountsAt)
@@ -237,6 +242,7 @@ func TestCleanupHonoursSessionCaps(t *testing.T) {
 }
 
 func TestActivityNeverMovesBackwards(t *testing.T) {
+	t.Parallel()
 	_, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -298,6 +304,7 @@ func TestActivityNeverMovesBackwards(t *testing.T) {
 }
 
 func TestKeyLineageAndAttribution(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	a := s.Accounts()
@@ -388,6 +395,7 @@ func TestKeyLineageAndAttribution(t *testing.T) {
 }
 
 func TestUniqueConflictsMapToSentinels(t *testing.T) {
+	t.Parallel()
 	_, a := newAccounts(t)
 	ctx := t.Context()
 	idp := access.OIDCIdentity{Issuer: "https://idp.example", Subject: "s"}
@@ -437,6 +445,7 @@ func TestUniqueConflictsMapToSentinels(t *testing.T) {
 }
 
 func TestCreateNeverOverwrites(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -462,6 +471,7 @@ func TestCreateNeverOverwrites(t *testing.T) {
 }
 
 func TestSessionIDUniqueAcrossUsers(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	u1, u2 := mustCreateUser(t, a, "u1"), mustCreateUser(t, a, "u2")
 	mustCreateSession(t, a, testSession(u1.ID, "shared", accountsAt))
@@ -477,6 +487,7 @@ func TestSessionIDUniqueAcrossUsers(t *testing.T) {
 }
 
 func TestUpdateAbsentIsNotFound(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -563,6 +574,7 @@ func TestIDAboveMaxSafeFails(t *testing.T) {
 }
 
 func TestNoOrphanCompanionRows(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -606,6 +618,7 @@ func TestNoOrphanCompanionRows(t *testing.T) {
 }
 
 func TestStampsReserveNoRevision(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -689,6 +702,7 @@ func TestCorruptTokenRowHidesHash(t *testing.T) {
 }
 
 func TestCorruptRowInUpdateInOwnWords(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	const hash = "MARKER-token-hash"
@@ -725,6 +739,7 @@ func TestCorruptRowInUpdateInOwnWords(t *testing.T) {
 }
 
 func TestDeleteSession1KeepsSession10Activity(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	u := mustCreateUser(t, a, "ada")
 	mustCreateSession(t, a, testSession(u.ID, "1", accountsAt))
@@ -739,6 +754,7 @@ func TestDeleteSession1KeepsSession10Activity(t *testing.T) {
 }
 
 func TestCreateRotateWritesActivity(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	u := mustCreateUser(t, a, "ada")
@@ -769,6 +785,7 @@ func TestCreateRotateWritesActivity(t *testing.T) {
 }
 
 func TestTokenChangesMarkAccounts(t *testing.T) {
+	t.Parallel()
 	s, a := newAccounts(t)
 	ctx := t.Context()
 	mustCreateUser(t, a, "ada")
@@ -893,6 +910,7 @@ func (f *peerFixture) wantRows(t *testing.T, users ...int64) {
 // user ID, one write per fresh store: each write is account.ErrNotFound and
 // both users' rows stay as they were.
 func TestPeerRefsAreNotFound(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		call func(context.Context, *peerFixture) error
 		name string
@@ -935,6 +953,7 @@ func TestPeerRefsAreNotFound(t *testing.T) {
 // delete returns bob's row's ID only, bob lists none of that kind, and ada
 // keeps every row.
 func TestPeerBulkDeletes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		del  func(context.Context, *peerFixture) (got, want string, err error)
 		left func(context.Context, *peerFixture) (int, error)

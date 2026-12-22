@@ -59,6 +59,7 @@ func putCursor(s *Store, src string) func(*bolttable.Tx) error {
 }
 
 func TestWriteHealth(t *testing.T) {
+	t.Parallel()
 	s := faultyStore(t, errInjected)
 	ctx := t.Context()
 	if got := s.WriteHealth(); got != (WriteHealth{}) {
@@ -113,6 +114,7 @@ func TestWriteHealth(t *testing.T) {
 }
 
 func TestWriteBatchFaultFailsOnlyItsCall(t *testing.T) {
+	t.Parallel()
 	s := faultyStore(t, errInjected)
 	ctx := t.Context()
 	var wg sync.WaitGroup

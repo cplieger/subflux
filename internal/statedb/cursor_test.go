@@ -27,6 +27,7 @@ func cursorOfBytes(b []byte) ListCursor {
 }
 
 func TestCursorInvalidCases(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	passOver(t, s, "sonarr",
 		report{series("1", 100), []mediasource.Item{episode("11", 1, 1, "/tv/100/E01.mkv"), episode("12", 1, 2, "/tv/100/E02.mkv")}},
@@ -121,6 +122,7 @@ func historyCursors(t *testing.T, s *Store, k media.Key) (item, root, whole List
 }
 
 func TestCursorAfterDeletePositions(t *testing.T) {
+	t.Parallel()
 	t.Run("Items", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		r := series("1", 100)
@@ -247,6 +249,7 @@ func plantOldest(t *testing.T, s *Store, d Download) {
 // order, the row inserted after the cursor included and nothing of the first
 // page again.
 func TestPagingAcrossChanges(t *testing.T) {
+	t.Parallel()
 	t.Run("Roots", func(t *testing.T) {
 		s, _ := newLibrary(t, "radarr")
 		films := func(ids ...int) []report {

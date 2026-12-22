@@ -87,12 +87,14 @@ func accountContract() accesstest.ContractConfig {
 }
 
 func TestStoreContract(t *testing.T) {
+	t.Parallel()
 	accesstest.StoreContract(t, func(t *testing.T) account.Store {
 		return contractStore(t, productionConfig()).Accounts()
 	}, accountContract())
 }
 
 func TestWriteHealthCountsContractFault(t *testing.T) {
+	t.Parallel()
 	s, f := faultyAccounts(t)
 	f.armed.Store(true)
 	err := s.Accounts().PutAuthFailure(t.Context(), account.FailureCount{Name: "n", Method: "password", Count: 1})

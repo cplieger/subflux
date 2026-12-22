@@ -62,6 +62,7 @@ func xEpisodes() []mediasource.Item {
 // held with their locks, history and managed files, survive a restart and
 // a keyless pass, and are reclaimed when the id returns.
 func TestHoldKeepsStateAcrossIDLoss(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	s, k1, k2, inst := heldSeries(t, path)
 	for _, c := range []struct {
@@ -113,6 +114,7 @@ func TestHoldKeepsStateAcrossIDLoss(t *testing.T) {
 
 // TestHeldKeyIsInert: no read, plan, write or recompute reaches a held key.
 func TestHeldKeyIsInert(t *testing.T) {
+	t.Parallel()
 	s, k1, _, inst := lockedSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
 	wait := NoResult{Key: k1, Tag: enTag, Provider: "opensubtitles", Count: 2, Next: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)}
 	if err := s.PutNoResults(t.Context(), []NoResult{wait}); err != nil {
@@ -191,6 +193,7 @@ func TestHeldKeyIsInert(t *testing.T) {
 // source's removal, taking the key's record, locks and managed files; the
 // history stays.
 func TestHoldEnds(t *testing.T) {
+	t.Parallel()
 	t.Run("root retired", func(t *testing.T) {
 		s, k1, _, inst := heldSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
 		passOver(t, s, "sonarr")
@@ -237,6 +240,7 @@ func TestHoldEnds(t *testing.T) {
 // TestHeldKeyClaimedByAnotherItem: another item claiming a held key ends
 // the hold; the key's locks stay with it.
 func TestHeldKeyClaimedByAnotherItem(t *testing.T) {
+	t.Parallel()
 	s, k1, _, _ := heldSeries(t, filepath.Join(t.TempDir(), "subflux.bolt"))
 	passOver(t, s, "sonarr", report{series("x", 0), xEpisodes()}, report{series("y", 300), []mediasource.Item{episode("y1", 1, 1, "/tv/Y/e1.mkv")}})
 	if _, found := holdOf(t, s, k1); found {
@@ -255,6 +259,7 @@ func TestHeldKeyClaimedByAnotherItem(t *testing.T) {
 // hold the walk does not reclaim is released at its end, except under a
 // kept root or an unfinished kind.
 func TestOlderScopeHolds(t *testing.T) {
+	t.Parallel()
 	t.Run("reclaimed later in the walk", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		reconcile(t, s, "sonarr", prints(1, 1))

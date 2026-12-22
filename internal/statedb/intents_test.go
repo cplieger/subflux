@@ -186,6 +186,7 @@ func endOp(t *testing.T, s *Store, op pinOp, inst InstanceID) {
 }
 
 func TestIntentPinsInstance(t *testing.T) {
+	t.Parallel()
 	for _, op := range pinOps {
 		t.Run(op.name, func(t *testing.T) {
 			t.Run("the owner's rename is refused until End", func(t *testing.T) {
@@ -283,6 +284,7 @@ func TestIntentPinsInstance(t *testing.T) {
 }
 
 func TestIntentPinsItemSet(t *testing.T) {
+	t.Parallel()
 	for _, op := range pinOps {
 		t.Run(op.name, func(t *testing.T) {
 			s, _, k1, inst := pinnedLib(t, op)
@@ -323,6 +325,7 @@ func TestIntentPinsItemSet(t *testing.T) {
 }
 
 func TestIntentPinsKeyRelease(t *testing.T) {
+	t.Parallel()
 	for _, op := range pinOps {
 		t.Run(op.name, func(t *testing.T) {
 			s, _ := newLibrary(t, "sonarr")
@@ -349,6 +352,7 @@ func TestIntentPinsKeyRelease(t *testing.T) {
 }
 
 func TestUndeliveredAttemptsAreNeverPruned(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	var earlier map[uint64]string
@@ -375,6 +379,7 @@ func TestUndeliveredAttemptsAreNeverPruned(t *testing.T) {
 }
 
 func TestUnlandedDeliveryRefusesItsAttempt(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	d := pendingDeliver(t, inst, managedName, 1, k)
@@ -397,6 +402,7 @@ func TestUnlandedDeliveryRefusesItsAttempt(t *testing.T) {
 }
 
 func TestEndDeliverKeepsOwnNameAmongRemoves(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, "a.en.srt", 1, k))
@@ -420,6 +426,7 @@ func TestEndDeliverKeepsOwnNameAmongRemoves(t *testing.T) {
 }
 
 func TestEndDeliverOneTransaction(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	beginDeliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
@@ -438,6 +445,7 @@ func TestEndDeliverOneTransaction(t *testing.T) {
 }
 
 func TestEndDeliverFailedCommitKeepsIntent(t *testing.T) {
+	t.Parallel()
 	s := faultyStore(t, errInjected)
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})
 	k, inst := showEpisode(t, s, "sonarr", epPath)
@@ -455,6 +463,7 @@ func TestEndDeliverFailedCommitKeepsIntent(t *testing.T) {
 }
 
 func TestEndRepeatedWritesNothing(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
@@ -480,6 +489,7 @@ func TestEndRepeatedWritesNothing(t *testing.T) {
 }
 
 func TestEndDeleteRemovesUnmanagedName(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, inst, local(t, "x.en.srt", "en"), local(t, "y.fr.srt", "fr"))
@@ -502,6 +512,7 @@ func TestEndDeleteRemovesUnmanagedName(t *testing.T) {
 }
 
 func TestBeginRefusals(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
@@ -578,6 +589,7 @@ func TestBeginRefusals(t *testing.T) {
 }
 
 func TestPendingDeliverRoundTrip(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	d := pendingDeliver(t, inst, managedName, 1, k)
@@ -610,6 +622,7 @@ func TestPendingDeliverRoundTrip(t *testing.T) {
 }
 
 func TestDownloadCandidateRoundTrip(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	manual := attemptOf(inst, false, k)
@@ -654,6 +667,7 @@ func storedDownloads(t *testing.T, s *Store) []Download {
 }
 
 func TestRefusalStoredVerbatim(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	refusals := []string{"", "different_cut", "format_unsupported", "fetch_gone", "fetch_failed", "different_episode", "episode_count", "order_undetermined", "Not-A-Known_Spelling"}
@@ -675,6 +689,7 @@ func TestRefusalStoredVerbatim(t *testing.T) {
 }
 
 func TestProvenanceFlagsRoundTrip(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s, _ := libraryStore(t, path, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
@@ -703,6 +718,7 @@ func TestProvenanceFlagsRoundTrip(t *testing.T) {
 }
 
 func TestAdoptionLocksServablePairs(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), pol(t, "default:\n  - tag: en\n  - tag: fr\n"))
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, inst, local(t, "x.en.srt", "en"))
@@ -728,6 +744,7 @@ func TestAdoptionLocksServablePairs(t *testing.T) {
 }
 
 func TestReserveOrdinalNeverBelowDiskOrReused(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s, _ := libraryStore(t, path, "sonarr")
 	_, inst := showEpisode(t, s, "sonarr", epPath)
@@ -752,6 +769,7 @@ func TestReserveOrdinalNeverBelowDiskOrReused(t *testing.T) {
 }
 
 func TestReserveOrdinalBounds(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s, _ := libraryStore(t, path, "sonarr")
 	_, inst := showEpisode(t, s, "sonarr", epPath)
@@ -786,6 +804,7 @@ func TestReserveOrdinalBounds(t *testing.T) {
 // read the directory under, and one the scan has since moved is refused
 // with nothing written.
 func TestWritesRefuseAMovedVideo(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))
@@ -811,6 +830,7 @@ func TestWritesRefuseAMovedVideo(t *testing.T) {
 }
 
 func TestMoveRecord(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k, inst := showEpisode(t, s, "sonarr", epPath)
 	deliver(t, s, pendingDeliver(t, inst, managedName, 1, k))

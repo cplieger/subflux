@@ -137,6 +137,7 @@ func reopenLib(t *testing.T, s *Store, path string, p language.Policy, codecs ..
 }
 
 func TestPutExternalUnchangedSetJudgesLocks(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, id := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, id)
@@ -158,6 +159,7 @@ func TestPutExternalUnchangedSetJudgesLocks(t *testing.T) {
 }
 
 func TestOwnerlessInstanceKeepsAudioRuleLock(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	p := pol(t, audioRules)
 	s := covLib(t, path, p)
@@ -191,6 +193,7 @@ func TestOwnerlessInstanceKeepsAudioRuleLock(t *testing.T) {
 }
 
 func TestLocksAC10(t *testing.T) {
+	t.Parallel()
 	en := policyOf(t, "en")
 	t.Run("supersession survives PutEmbedded and a policy Activate, clears at the first PutExternal", func(t *testing.T) {
 		s := covLib(t, tempPath(t), en)
@@ -335,6 +338,7 @@ func TestLocksAC10(t *testing.T) {
 }
 
 func TestFailedProbeCompletesInventory(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	k, id := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, id, local(t, "S01E01.en.srt", "en"))
@@ -353,6 +357,7 @@ func TestFailedProbeCompletesInventory(t *testing.T) {
 }
 
 func TestProbeFPSRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	_, id := showEpisode(t, s, "sonarr", epPath)
 	want := VideoProbe{
@@ -375,6 +380,7 @@ func TestProbeFPSRoundTrip(t *testing.T) {
 }
 
 func TestInventoryRefusals(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	_, id := showEpisode(t, s, "sonarr", epPath)
 	for name, call := range map[string]func() error{
@@ -396,6 +402,7 @@ func TestInventoryRefusals(t *testing.T) {
 }
 
 func TestPutExternalOrderWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := covLib(t, tempPath(t), policyOf(t, "en"))
 	_, id := showEpisode(t, s, "sonarr", epPath)
 	putExternal(t, s, id, local(t, "b.fr.srt", "fr"), local(t, "a.en.srt", "en"))

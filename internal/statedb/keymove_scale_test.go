@@ -11,9 +11,14 @@ import (
 )
 
 // bestOf3 is cost's shortest time at n of three runs, which bounds host
-// load more tightly than one sample.
+// load more tightly than one sample. A race-detector build skips t: the
+// detector's own cost, several times the store's, would set the times,
+// so the scale tests run in the builds without it.
 func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) time.Duration {
 	t.Helper()
+	if raceDetector {
+		t.Skip("wall-time scale samples run without the race detector")
+	}
 	var b time.Duration
 	for i := range 3 {
 		if d := cost(t, n); i == 0 || d < b {

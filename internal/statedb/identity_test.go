@@ -54,6 +54,7 @@ func claimantsOf(t *testing.T, s *Store, k claimKey) []mediasource.NativeID {
 // TestNoConflictAcrossKindsOrSources: a film and a series sharing a TMDB
 // number, and two sources claiming one title, are no conflict.
 func TestNoConflictAcrossKindsOrSources(t *testing.T) {
+	t.Parallel()
 	t.Run("film and series with one TMDB number", func(t *testing.T) {
 		s, _ := newLibrary(t, "arr")
 		passOver(t, s, "arr",
@@ -85,6 +86,7 @@ func TestNoConflictAcrossKindsOrSources(t *testing.T) {
 // all unidentified with reason conflict; reduced to two they stay blocked,
 // reduced to one the last is keyed again with its locks back.
 func TestConflictClaimantSet(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	a, b, c := series("a", 100), series("b", 100), series("c", 100)
 	a.Title, b.Title, c.Title = "Show", "Show (2011)", "Show (2020)"
@@ -154,6 +156,7 @@ func TestConflictClaimantSet(t *testing.T) {
 // TestConflictReleasedInTheSameWrite: the last claimant is keyed again in
 // the write that ends the conflict, though it was observed earlier.
 func TestConflictReleasedInTheSameWrite(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	a, b := series("a", 100), series("b", 100)
 	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
@@ -181,6 +184,7 @@ func TestConflictReleasedInTheSameWrite(t *testing.T) {
 // TestConflictEndsWithTheRoot: a claimant's root retired at the walk's end
 // releases the last one.
 func TestConflictEndsWithTheRoot(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
 	passOver(t, s, "sonarr", report{series("a", 100), ea}, report{series("b", 100), []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}})
@@ -199,6 +203,7 @@ func TestConflictEndsWithTheRoot(t *testing.T) {
 // TestDuplicateWinner: two cuts of one movie, listed in either order, keep
 // the lowest Variant and list the other as duplicate.
 func TestDuplicateWinner(t *testing.T) {
+	t.Parallel()
 	cut := func(variant, path string) mediasource.Item {
 		it := film("42", path)
 		it.Variant = mediasource.NativeID(variant)
@@ -222,6 +227,7 @@ func TestDuplicateWinner(t *testing.T) {
 // TestReasonPrecedence: a conflict comes before the item's own reason and
 // before duplicate; the second path of one key in one pass is duplicate.
 func TestReasonPrecedence(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	unnumbered := episode("a2", 0, 0, "/tv/A/x.mkv")
 	unnumbered.Numbering, unnumbered.Unidentified = media.Numbering{}, mediasource.ReasonNoNumber
@@ -252,6 +258,7 @@ func TestReasonPrecedence(t *testing.T) {
 // conflict is not stored, and no row shows a reason outside the seven,
 // whichever of the two roots the pass reads first.
 func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
+	t.Parallel()
 	a1 := withVariant(episode("a1", 1, 1, "/tv/A/e1.mkv"), "f1")
 	a1b := at(withVariant(a1, "f2"), "/tv/A/e1b.mkv")
 	a2 := unplaced(episode("a2", 0, 0, "/tv/A/x.mkv"))
@@ -328,6 +335,7 @@ func TestConflictEndsUnderAPreservedRoot(t *testing.T) {
 // reason, whichever root the pass reads first; a read of the root in that
 // pass admits it.
 func TestFirstSeenInAConflict(t *testing.T) {
+	t.Parallel()
 	a1 := episode("a1", 1, 1, "/tv/A/e1.mkv")
 	a3 := episode("a3", 1, 3, "/tv/A/e3.mkv")
 	a6 := unplaced(episode("a6", 0, 0, "/tv/A/x.mkv"))
@@ -379,6 +387,7 @@ func TestFirstSeenInAConflict(t *testing.T) {
 // holds; when the conflict ends under a preserved root it claims the key
 // the conflict took from it, whichever root the pass reads first.
 func TestConflictRestoresTheKeyItHeld(t *testing.T) {
+	t.Parallel()
 	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
 	k1, k2 := epKey(t, 100, 1, 1), epKey(t, 100, 1, 2)
 	for _, bFirst := range []bool{false, true} {
@@ -414,6 +423,7 @@ func TestConflictRestoresTheKeyItHeld(t *testing.T) {
 // with no video path, the key is a no-video record again; when another
 // source took the held file through another episode, the key stays held.
 func TestConflictEndsOnAFileWithNoPath(t *testing.T) {
+	t.Parallel()
 	b := []mediasource.Item{episode("b1", 1, 1, "/tv/B/e1.mkv")}
 	k := epKey(t, 100, 1, 1)
 	for _, bFirst := range []bool{false, true} {
@@ -463,6 +473,7 @@ func TestConflictEndsOnAFileWithNoPath(t *testing.T) {
 // lists shows it once during the scan that sees it, also when a conflict
 // ending in that scan replays the root.
 func TestUpgradeListedOnce(t *testing.T) {
+	t.Parallel()
 	f1 := withVariant(episode("e1", 1, 1, "/tv/X/e1.mkv"), "f1")
 	f2 := at(withVariant(f1, "f2"), "/tv/X/e1b.mkv")
 	t.Run("an unidentified episode", func(t *testing.T) {
@@ -496,6 +507,7 @@ func TestUpgradeListedOnce(t *testing.T) {
 // shows, a title or the set's members, marks the Unidentified page, though
 // the changed root lists nothing.
 func TestClaimantChangeMarks(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	a, b, c := series("a", 100), series("b", 100), series("c", 100)
 	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
@@ -530,6 +542,7 @@ func TestClaimantChangeMarks(t *testing.T) {
 
 // TestClaimantsGoWithTheSource: removing a source drops its claimant sets.
 func TestClaimantsGoWithTheSource(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	passOver(t, s, "sonarr", report{series("a", 100), nil}, report{series("b", 100), nil})
 	activate(t, s, Activation{Sources: nil, Languages: policyOf(t, "en")})
