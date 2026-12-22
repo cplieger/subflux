@@ -3,6 +3,7 @@ package tmdbcatalogue
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -72,7 +73,7 @@ type wireGroup struct {
 func decodeOutline(body []byte, id uint64, groups bool) (outline, error) {
 	var w wireSeries
 	if err := json.Unmarshal(body, &w); err != nil {
-		return outline{}, decodeError(err)
+		return outline{}, decodeError(err, reflect.TypeFor[wireSeries]())
 	}
 	switch {
 	case w.ID != id:
@@ -116,7 +117,9 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 	}
 	var appended map[string]json.RawMessage
 	if err := errors.Join(json.Unmarshal(body, &w), json.Unmarshal(body, &appended)); err != nil {
-		return nil, decodeError(err)
+		// Two decodes of one body: either may have failed, so no one type
+		// places the path.
+		return nil, decodeError(err, nil)
 	}
 	if w.ID != id {
 		return nil, errtext.New("the answer is not for the series asked")
@@ -129,7 +132,7 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 		}
 		var s wireSeason
 		if err := json.Unmarshal(raw, &s); err != nil {
-			return nil, errtext.Errorf("season %d: %w", n, decodeError(err))
+			return nil, errtext.Errorf("season %d: %w", n, decodeError(err, reflect.TypeFor[wireSeason]()))
 		}
 		if s.Number == nil || *s.Number != n {
 			return nil, errtext.Errorf("the answer for season %d is another season's", n)
@@ -151,7 +154,7 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 func decodeGroup(body []byte, gid string) ([]seriesorder.OrderEpisode, error) {
 	var w wireGroup
 	if err := json.Unmarshal(body, &w); err != nil {
-		return nil, decodeError(err)
+		return nil, decodeError(err, reflect.TypeFor[wireGroup]())
 	}
 	if w.ID != gid {
 		return nil, errtext.New("the answer is not for the episode group asked")
@@ -209,18 +212,12 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-// decodeError names where the answer broke, never what it held, so no TMDB
-// text reaches a log line.
-func decodeError(err error) error {
-	var (
-		syntax *json.SyntaxError
-		typ    *json.UnmarshalTypeError
-	)
-	switch {
-	case errors.As(err, &syntax):
-		return errtext.Errorf("the answer is not JSON at byte %d", syntax.Offset)
-	case errors.As(err, &typ):
-		return errtext.Errorf("the answer holds a value that is not a %s", errtext.Own(typ.Type.String()))
+// decodeError names where the answer, decoded into a value of type dst,
+// broke, never what it held, so no TMDB text reaches a log line; a nil dst
+// names no field path.
+func decodeError(err error, dst reflect.Type) error {
+	if said, ok := errtext.Decode(err, dst); ok {
+		return errtext.Errorf("the answer does not decode: %s", said)
 	}
 	return errtext.New("the answer is not a TMDB series")
 }
