@@ -560,10 +560,10 @@ func decodeFacts(err error) (string, bool) {
 // Decode words a JSON decode failure into a value of type dst, read through
 // jsonx.Fault, which takes no document bytes: the failure's class and JSON
 // kinds, the field path through dst, with a map element as [*] since its key
-// is document text, and the byte offset. An offset below 1 is no position:
-// encoding/json reports at least 1, Fault gives -1 for a failure it could
-// not place, and a library that withholds the position (arrapi does, since
-// the answer's bytes choose it) zeroes it. It answers false for an error
+// is document text, and the byte offset when it is above 0: encoding/json
+// reports at least 1, a library that withholds the position (arrapi does,
+// since the answer's bytes choose it) zeroes it, and Fault gives -1 for a
+// jsonx Unmarshal refusal it could not place. It answers false for an error
 // Fault does not read.
 func Decode(err error, dst reflect.Type) (Said, bool) {
 	f, ok := jsonx.Fault(err, dst)
