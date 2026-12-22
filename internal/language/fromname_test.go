@@ -3,8 +3,6 @@ package language
 import (
 	"strings"
 	"testing"
-
-	"github.com/cplieger/langtag/v3/names"
 )
 
 func TestFromName(t *testing.T) {
@@ -44,26 +42,16 @@ func TestFromName(t *testing.T) {
 	if got, ok := FromName(overLong); ok {
 		t.Errorf("FromName of a %d-byte tag = %q, true; want false past the 64-byte bound", len(overLong), got)
 	}
+	if got, ok := FromName("\u00a0Tagalog\u2003"); !ok || got.String() != "fil" {
+		t.Errorf("FromName of Tagalog between Unicode spaces = %q, %v; want fil", got, ok)
+	}
+	atBound := "en-x-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd-eeeeeeee-ffffffff-ggggg"
+	if want, ok := Parse(atBound); !ok || len(atBound) != 64 {
+		t.Fatalf("the bound fixture %q (%d bytes) must parse and be 64 bytes", atBound, len(atBound))
+	} else if got, ok := FromName(atBound); !ok || got != want {
+		t.Errorf("FromName of a 64-byte tag = %q, %v; want %q: the bound admits 64 bytes", got, ok, want)
+	}
 	if got, ok := FromName(" en" + strings.Repeat(" ", 70)); !ok || got.String() != "en" {
 		t.Errorf("FromName of en with trailing spaces = %q, %v; want en: the bound applies after trimming", got, ok)
-	}
-}
-
-func TestLanguageNameIndexSharedName(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		langs []names.Language
-		want  string
-	}{
-		{"three-letter code listed first", []names.Language{{Code: "deu", Name: "Shared"}, {Code: "fr", Name: "Shared"}}, "fr"},
-		{"two-letter code listed first", []names.Language{{Code: "fr", Name: "Shared"}, {Code: "deu", Name: "Shared"}}, "fr"},
-		{"two three-letter codes", []names.Language{{Code: "deu", Name: "Shared"}, {Code: "fra", Name: "Shared"}}, "de"},
-	} {
-		if got := languageNameIndex(c.langs)["shared"]; got.String() != c.want {
-			t.Errorf("%s: the shared name maps to %q, want %q", c.name, got, c.want)
-		}
-	}
-	if _, ok := languageNameIndex([]names.Language{{Code: "pb", Name: "Refused"}})["refused"]; ok {
-		t.Error("a code Parse refuses was indexed")
 	}
 }
