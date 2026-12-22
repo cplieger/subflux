@@ -14,10 +14,9 @@ import (
 // Path is the container's socket, in a directory of its own.
 const Path = "/tmp/subflux-admin/admin.sock"
 
-// Listen binds the socket at path through ownersock: its directory is
-// created 0700 (a symlink, a foreign owner, or group or other access is
-// refused), the socket is 0600, and a connection from any uid but this
-// process's is closed before a byte is read and logged on logger.
+// Listen binds the socket at path through ownersock.Listen, whose doc says
+// which directories and lock files it refuses and which it serves with a
+// warning on logger, and words a refusal for the operator.
 func Listen(path string, logger *slog.Logger) (net.Listener, error) {
 	ln, err := ownersock.Listen(ownersock.Config{Path: path, Logger: logger})
 	if err != nil {
@@ -30,17 +29,16 @@ var listenSentinels = []struct {
 	err   error
 	words errtext.Said
 }{
-	{filesafe.ErrModeTooOpen, errtext.Say("the admin socket's directory grants group or other access")},
+	{filesafe.ErrNoCustody, errtext.Say("the admin socket's directory or lock file is not under this server's exclusive control")},
 	{filesafe.ErrNotOwned, errtext.Say("another user owns the admin socket's directory")},
 	{filesafe.ErrSymlinkTarget, errtext.Say("the admin socket's directory is a symlink")},
 	{filesafe.ErrNotDirectory, errtext.Say("the admin socket's directory is not a directory")},
-	{filesafe.ErrLeaseHeld, errtext.Say("another start holds the admin socket's lock")},
+	{filesafe.ErrLeaseHeld, errtext.Say("the admin socket's lock was still held by another process after waiting")},
 }
 
 // listenWords is the words of a Listen refusal: a filesafe sentinel's, else
 // an errno's, else one sentence for the refusals ownersock gives no
-// sentinel (a server already listening, a file that is no socket, a path
-// too long).
+// sentinel.
 func listenWords(err error) (errtext.Said, bool) {
 	for _, n := range listenSentinels {
 		if errors.Is(err, n.err) {
@@ -50,5 +48,5 @@ func listenWords(err error) (errtext.Said, bool) {
 	if e, ok := errors.AsType[syscall.Errno](err); ok {
 		return errtext.Say("could not bind the admin socket: %s", errtext.Own(e.Error())), true
 	}
-	return errtext.Say("the admin socket's path is refused: a server already listens on it, it is a file that is no socket, or it is too long"), true
+	return errtext.Say("the admin socket's path is refused: a server may already listen on it, a file there may be no socket, or the path may be unusable"), true
 }

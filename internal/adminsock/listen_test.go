@@ -1,14 +1,18 @@
 package adminsock
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // sockPaths answers a socket directory, not yet created, and its socket,
@@ -90,7 +94,41 @@ func TestListenCustody(t *testing.T) {
 		listens(t, path)
 		dials(t, path)
 	})
-	for _, mode := range []os.FileMode{0o750, 0o770} {
+	t.Run("a directory others can only read is served with one warning", func(t *testing.T) {
+		dir, path := sockPaths(t)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		var logs bytes.Buffer
+		ln, err := Listen(path, slog.New(slog.NewJSONHandler(&logs, nil)))
+		if err != nil {
+			t.Fatalf("Listen: %v, want the 0750 directory served", err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		dials(t, path)
+		warns := 0
+		for line := range bytes.Lines(logs.Bytes()) {
+			var rec map[string]any
+			if err := json.Unmarshal(line, &rec); err != nil {
+				t.Fatalf("log line %q: %v", line, err)
+			}
+			if rec[slog.LevelKey] == slog.LevelWarn.String() {
+				warns++
+			}
+			for k, v := range rec {
+				if s, ok := v.(string); ok && strings.Contains(s, dir) {
+					t.Errorf("log field %s names the directory: %q", k, s)
+				}
+			}
+		}
+		if warns != 1 {
+			t.Errorf("Listen logged %d warnings, want 1:\n%s", warns, logs.String())
+		}
+	})
+	for _, mode := range []os.FileMode{0o770, 0o707} {
 		t.Run("a "+mode.String()+" directory is refused unchanged", func(t *testing.T) {
 			dir, path := sockPaths(t)
 			if err := os.Mkdir(dir, 0o700); err != nil {
@@ -99,14 +137,22 @@ func TestListenCustody(t *testing.T) {
 			if err := os.Chmod(dir, mode); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Listen(path, slog.New(slog.DiscardHandler)); !errors.Is(err, filesafe.ErrModeTooOpen) {
-				t.Errorf("Listen: %v, want ErrModeTooOpen", err)
+			_, err := Listen(path, slog.New(slog.DiscardHandler))
+			if !errors.Is(err, filesafe.ErrNoCustody) {
+				t.Errorf("Listen: %v, want ErrNoCustody", err)
 			}
-			if fi, err := os.Lstat(dir); err != nil || fi.Mode().Perm() != mode {
-				t.Errorf("the refused directory changed: %v %v", fi.Mode(), err)
+			if said := errtext.Line(err); !strings.Contains(said, "the admin socket's directory or lock file is not under this server's exclusive control") {
+				t.Errorf("Listen words = %q, want the custody sentence", said)
 			}
-			if _, err := os.Lstat(path); err == nil {
-				t.Error("a socket was bound in a refused directory")
+			fi, err := os.Lstat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fi.Mode().Perm(); got != mode {
+				t.Errorf("the refused directory's mode = %v, want %v unchanged", got, mode)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the socket path in a refused directory: Lstat error %v, want not-exist", err)
 			}
 		})
 	}
