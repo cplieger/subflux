@@ -30,7 +30,7 @@ func TestParseConfig(t *testing.T) {
 		}
 	})
 	t.Run("every key is read", func(t *testing.T) {
-		got, errs := search.ParseConfig(yamlNode(t, "min_fit: same_source\nmin_fit_by_target: {PT-br: exact, en: same_release}\nupgrade_window_days: 0\nscan_delay: 10m\n"), policy(t))
+		got, errs := search.ParseConfig(yamlNode(t, "min_fit: same_source\nmin_fit_by_target: {pt-BR: exact, en: same_release}\nupgrade_window_days: 0\nscan_delay: 10m\n"), policy(t))
 		if errs != nil {
 			t.Fatal(errs)
 		}
@@ -66,7 +66,9 @@ func TestParseConfigRefusals(t *testing.T) {
 		{"a fit for a tag no target names", "min_fit_by_target: {fr: exact}", "search.min_fit_by_target.fr"},
 		{"a fit for a close variety of a target", "min_fit_by_target: {pt: exact}", "search.min_fit_by_target.pt"},
 		{"a key that is no tag", "min_fit_by_target: {'not a tag': exact}", "search.min_fit_by_target[not a tag]"},
-		{"one target spelled twice", "min_fit_by_target: {en: exact, EN: other}", "search.min_fit_by_target.EN"},
+		{"a target in another spelling", "min_fit_by_target: {PT-br: exact}", "search.min_fit_by_target[PT-br]"},
+		{"an alias of a target", "min_fit_by_target: {mo: exact}", "search.min_fit_by_target.mo"},
+		{"one target set twice", "min_fit_by_target: {en: exact, en: other}", "search.min_fit_by_target.en"},
 		{"min_fit_by_target set twice", "min_fit_by_target: {en: exact}\nmin_fit_by_target: {en: other}", "search.min_fit_by_target"},
 		{"min_fit_by_target that is no mapping", "min_fit_by_target: [en]", "search.min_fit_by_target"},
 		{"an upgrade window over a year", "upgrade_window_days: 366", "search.upgrade_window_days"},

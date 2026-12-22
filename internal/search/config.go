@@ -76,8 +76,8 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 // ParseConfig reads the search section, n being its node or nil when
 // absent, against the parsed languages policy p, reporting every refusal at
 // once at its absolute path: Schema's, and in min_fit_by_target a key that
-// is no configured target, a key set twice, or a value that is no fit or is
-// conflict. Every scalar it reads is marked plain: the section holds no
+// is no configured target or not its canonical text, a key set twice, or a
+// value that is no fit or is conflict. Every scalar it reads is marked plain: the section holds no
 // secret.
 func ParseConfig(n *yaml.Node, p language.Policy) (Config, []formschema.FieldError) {
 	flat, byTarget, errs := splitSection(n)
@@ -122,8 +122,8 @@ func splitSection(n *yaml.Node) (flat, byTarget *yaml.Node, errs []formschema.Fi
 	return flat, byTarget, errs
 }
 
-// parseTargetFits reads min_fit_by_target, its keys by their text through
-// language.Parse and its values by their text as fits.
+// parseTargetFits reads min_fit_by_target, its keys as targets in their
+// canonical text and its values by their text as fits.
 func parseTargetFits(n *yaml.Node, p language.Policy) (map[language.Tag]rank.Fit, []formschema.FieldError) {
 	if n == nil || formschema.IsNull(n) {
 		return nil, nil
@@ -161,6 +161,8 @@ func targetFit(key string, v *yaml.Node, targets []language.Target, seen map[lan
 	switch {
 	case !ok:
 		return 0, errcode.FieldMalformed, "is not a language tag"
+	case tag.String() != key:
+		return 0, errcode.FieldMalformed, "use " + tag.String()
 	case !slices.ContainsFunc(targets, func(t language.Target) bool { return t.Tag == tag }):
 		return 0, errcode.FieldEnum, "is not a target the languages section configures"
 	}

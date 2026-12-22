@@ -29,7 +29,6 @@ func FromName(name string) (Tag, bool) {
 	return Parse(name)
 }
 
-// composedNames maps each pickable tag's lowercased English name to it.
 var composedNames = sync.OnceValue(func() map[string]Tag {
 	index := map[string]Tag{}
 	for _, n := range pickableNames() {

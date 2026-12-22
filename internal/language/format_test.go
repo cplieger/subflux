@@ -198,8 +198,8 @@ func TestFormatComparatorCatchesRespelling(t *testing.T) {
 
 // TestFormatGoldenCoversLangtagRespellings reads inputs langtag
 // v3.3.0-dev.1 and v3.3.0-dev.12 respelled, and inputs only
-// formatAliasExamples holds, from the current golden, so a corpus that
-// drops one of them fails here and not only at the next respelling.
+// formatAliasExamples holds, from the current golden, so a golden
+// regenerated from a corpus that drops one of them fails here.
 func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 	golden, err := os.ReadFile(formatGoldenPath(FormatVersion))
 	if err != nil {
