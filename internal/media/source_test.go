@@ -12,6 +12,8 @@ func TestSourceIDText(t *testing.T) {
 		"uppercase": "Sonarr",
 		"33 bytes":  strings.Repeat("a", 33),
 		"underline": "a_b",
+		"colon":     "a:b",
+		"dot":       "a.b",
 		"LF":        "a\nb",
 	}
 	for name, s := range refused {

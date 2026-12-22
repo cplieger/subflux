@@ -19,7 +19,6 @@ import (
 	"os"
 	"reflect"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -201,6 +200,7 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 		"a 403":         {http.StatusForbidden, "the proxy refused the tunnel"},
 		"a 2xx not 200": {http.StatusNoContent, "the proxy refused the tunnel"},
 		"a 503":         {http.StatusServiceUnavailable, "the proxy could not reach the site right now"},
+		"a 501":         {http.StatusNotImplemented, "the proxy refused the tunnel"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -337,31 +337,29 @@ func newClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Cli
 	return httpclient.New(10*time.Second, httpclient.WithProxy(fn))
 }
 
-// connectDeadlineClient is a Transport client whose connections take a 200ms
-// deadline at their first write, the CONNECT, in place of httpclient's 59s
-// bound on its answer, so a stalled tunnel fails in test time. Its DialContext
-// delegates to the built one, which types the failure; replacing it would not.
+// connectDeadlineClient is a client whose connections cap a SetDeadline at
+// 200ms and keep a cleared one cleared: httpclient bounds a CONNECT answer
+// with SetDeadline, so its 59s bound fires in test time, and it types the
+// stall over the dialer WithDialContext sets.
 func connectDeadlineClient(_ *testing.T, fn func(*http.Request) (*url.URL, error)) *http.Client {
-	tr := httpclient.Transport(httpclient.WithProxy(fn))
-	dial := tr.DialContext
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		conn, err := dial(ctx, network, addr)
+	var d net.Dialer
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := d.DialContext(ctx, network, addr)
 		if err != nil {
 			return nil, err
 		}
-		return &connectDeadlineConn{Conn: conn}, nil
+		return cappedDeadlineConn{conn}, nil
 	}
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: httpclient.Transport(httpclient.WithProxy(fn), httpclient.WithDialContext(dial))}
 }
 
-type connectDeadlineConn struct {
-	net.Conn
-	once sync.Once
-}
+type cappedDeadlineConn struct{ net.Conn }
 
-func (c *connectDeadlineConn) Write(b []byte) (int, error) {
-	c.once.Do(func() { _ = c.SetDeadline(time.Now().Add(200 * time.Millisecond)) })
-	return c.Conn.Write(b)
+func (c cappedDeadlineConn) SetDeadline(t time.Time) error {
+	if limit := time.Now().Add(200 * time.Millisecond); !t.IsZero() && t.After(limit) {
+		t = limit
+	}
+	return c.Conn.SetDeadline(t)
 }
 
 // connectProxy is an http proxy serving connectHandler(stall, answer).

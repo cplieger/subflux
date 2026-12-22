@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
@@ -38,6 +39,10 @@ func (s *scripted) Fetch(ctx context.Context, r provider.Ref) ([]byte, error) {
 		return nil, nil
 	}
 	return s.fetch(ctx, s.c, r)
+}
+
+func ownAgent(ua string) bool {
+	return ua == "subflux/"+buildinfo.Version()+" (+https://github.com/cplieger/subflux)"
 }
 
 // entry is a provider whose adapter is s, reaching hosts, with fields.

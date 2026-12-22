@@ -202,9 +202,9 @@ func TestFailureKindNames(t *testing.T) {
 	}
 }
 
-// TestQuirkAndTransportTextIsErrtext: a quirk's plain error and a transport
-// error reach Msg only as their errtext line.
-func TestQuirkAndTransportTextIsErrtext(t *testing.T) {
+// TestQuirkTextIsErrtext: a quirk's plain error reaches Msg only as its
+// errtext line.
+func TestQuirkTextIsErrtext(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusLocked) })
 	f := failure(t, answerOnce(t, t.Context(), h, func(*http.Response, []byte) error { return errors.New("MARKER") }))
 	if f.Kind != provider.Permanent || strings.Contains(f.Msg.String(), "MARKER") {

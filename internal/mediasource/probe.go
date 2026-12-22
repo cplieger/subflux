@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -339,12 +340,8 @@ func (s *Set) firstProbe(src *source) {
 		if s.ctx.Err() != nil || src.probe.snapshot().Probed {
 			return
 		}
-		t := time.NewTimer(wait)
-		select {
-		case <-s.ctx.Done():
-			t.Stop()
+		if httpclient.SleepCtx(s.ctx, wait) != nil {
 			return
-		case <-t.C:
 		}
 		wait = min(wait*2, probeMaxAge)
 	}
