@@ -55,11 +55,11 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
             exp_annotations:
-              summary: subflux's config.yaml holds settings that are not live
+              summary: subflux's config.yaml may not match the live settings
               description: &config >
                 A settings change failed and config.yaml could not be restored, so
-                the file and the running settings differ. Save the settings to
-                replace the file.
+                the file may differ from the running settings. Save the settings
+                to replace the file.
       - eval_time: 14m
         alertname: SubfluxAdminSocketFailed
         exp_alerts: []
@@ -337,7 +337,7 @@ tests:
         alertname: SubfluxConfigNotLive
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
-            exp_annotations: {summary: subflux's config.yaml holds settings that are not live, description: *config}
+            exp_annotations: {summary: subflux's config.yaml may not match the live settings, description: *config}
       - eval_time: 65m
         alertname: SubfluxJobRecordsUnsaved
         exp_alerts: []

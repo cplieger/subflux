@@ -227,6 +227,53 @@ func TestRunReturnsBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
+// logsName reports whether a JSON log record in logs holds dir in any key or
+// string, its message included, read token by token so a repeated key and an
+// escaped character in dir cannot hide it.
+func logsName(t *testing.T, logs []byte, dir string) bool {
+	t.Helper()
+	for line := range bytes.Lines(logs) {
+		dec := json.NewDecoder(bytes.NewReader(line))
+		for {
+			tok, err := dec.Token()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatalf("log line %q: %v", line, err)
+			}
+			if s, ok := tok.(string); ok && strings.Contains(s, dir) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestRunStoreFailureNamesNoPath pins the state store's open failure: the
+// ERROR line and the returned error never name the test's data directory,
+// which holds the store.
+func TestRunStoreFailureNamesNoPath(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var logs syncBuffer
+	dir := t.TempDir()
+	paths := testPaths(t, dir)
+	if err := os.Mkdir(paths.Store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
+	if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
+		t.Errorf("Run = %v, want the store's failure with no path", err)
+	}
+	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open the state store"`) {
+		t.Errorf("no ERROR for the store:\n%s", logs.String())
+	}
+	if logsName(t, []byte(logs.String()), dir) {
+		t.Errorf("a log line names the store's directory:\n%s", logs.String())
+	}
+}
+
 func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -1157,8 +1204,11 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 		if !hasCondition(b.status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
-		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not bind the admin socket`) {
+		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not set up the admin socket; the local commands are unavailable"`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
+		}
+		if logsName(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {
+			t.Errorf("a log line names the socket's directory:\n%s", logs.String())
 		}
 	})
 	t.Run("a bound socket answers", func(t *testing.T) {

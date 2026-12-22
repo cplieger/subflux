@@ -30,8 +30,8 @@ var _ exposure = (*clientaddr.Detector)(nil)
 
 // changeLoop is settings.Service.Changed's one reader. Per commit, and per
 // Diverged change, it applies the live snapshot: the log level, the
-// config_mode gauge, the config condition while the file holds settings that are
-// not live, restart_pending (reconcileRestart) and an exposure reset when the
+// config_mode gauge, the config condition while Diverged holds,
+// restart_pending (reconcileRestart) and an exposure reset when the
 // server section differs from server, the one last applied (boot's, before
 // run). Last it calls applied, which must not block; a nil applied is skipped.
 type changeLoop struct {

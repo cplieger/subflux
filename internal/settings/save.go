@@ -44,11 +44,11 @@ var writeFile = func(ctx context.Context, path string, data []byte) error {
 // Save replaces the file with doc, a whole document as Document answers it,
 // each unchanged scalar taken from the stored file, and makes it live. base
 // is the Revision the document was read at; another is ErrConflict, checked
-// first. A document that does not parse, a check or activation that refuses
-// it (a *formschema.RefusedError), or a file changed on disk since this service
-// last read or wrote it answers the live snapshot and field errors, the file
-// unchanged. Write and activate run to the end whatever ctx does, and only
-// Shutdown cancels them; another activate error answers ErrActivation.
+// once Save holds the save slot. A refusal before the write (the document
+// does not parse, a check refuses it, or the file changed on disk since this
+// service read or wrote it) answers field errors and writes nothing; after a
+// failed activate, restore runs and Save answers a RefusedError's fields or
+// ErrActivation. Only Shutdown's cancel reaches the write and activate.
 func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapshot, []formschema.FieldError, error) {
 	if err := s.lock(ctx); err != nil {
 		return s.Snapshot(), nil, err
@@ -133,7 +133,7 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 		if err := s.activate(sctx, *active); err != nil {
 			s.restore()
 			if refused, ok := errors.AsType[*formschema.RefusedError](err); ok {
-				slog.Warn("the save was refused on activation; config.yaml is restored", "path", s.path, "fields", fieldText(refused.Fields))
+				slog.Warn("the save was refused on activation", "fields", fieldText(refused.Fields))
 				return cur, refused.Fields, nil
 			}
 			return cur, nil, errtext.Errorf("%w: %w", ErrActivation, err)
@@ -148,9 +148,9 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 
 // restore puts back s.seen, the file before the write, taking no context so a
 // cancelled Save still restores: the bytes rewritten, or the file removed and
-// its directory synced. When that fails the file holds settings that are not
-// live: the re-read file becomes the baseline, so the next Save is not
-// refused as a hand edit, and Diverged reports it.
+// its directory synced. When that fails the file may not match the live
+// settings: Diverged reports it, and the re-read file becomes the baseline,
+// so the next Save is not refused as a hand edit unless that read fails too.
 func (s *Service) restore() {
 	var err error
 	if s.seen.present {
@@ -161,7 +161,7 @@ func (s *Service) restore() {
 	if err == nil {
 		return
 	}
-	slog.Error("config.yaml could not be restored after a failed save; it holds settings that are not live", "error", errtext.Line(err), "error_type", errtext.Type(err))
+	slog.Error("config.yaml could not be restored after a failed save; it may not match the live settings", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	s.seen = readFile(s.path)
 	s.diverged.Store(true)
 	s.signal()

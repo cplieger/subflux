@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -71,8 +72,10 @@ var ErrCommit = bolttable.ErrCommit
 
 // Open opens or creates the store at path, holding path.lock until Close. A
 // format change resets the changed namespaces after keeping the whole file
-// as path.<8 hex>.<stamp>.old; another holder of the lock fails it with
-// ErrLocked after 5 s. Every error leaves the live file unreset.
+// as path.<8 hex>.<stamp>.old, and a reset that completed stays when a later
+// step of the open fails, the .old copy being the way back. Another holder of
+// the lock fails it with ErrLocked after 5 s. No error names path, which the
+// caller holds.
 func Open(path string) (*Store, error) {
 	cfg := productionConfig()
 	return open(path, &cfg)
@@ -86,16 +89,16 @@ func open(path string, cfg *config) (*Store, error) {
 	db, err := bolttable.Open(path, cfg.tables.schema, opts)
 	err = storeError(err)
 	if errors.Is(err, bolttable.ErrLocked) {
-		return nil, errtext.Errorf("%w: %s: %w", ErrLocked, errtext.Own(path), err)
+		return nil, errtext.Errorf("%w: %w", ErrLocked, err)
 	}
 	if err != nil {
-		return nil, errtext.Errorf("could not open the state store %s: %w", errtext.Own(path), err)
+		return nil, errtext.Errorf("could not open the state store: %w", err)
 	}
 	s.db = storeDB{db: db}
 	report := db.OpenReport()
 	logOpenReport(&report)
 	if err := s.wakeForStoredWork(); err != nil {
-		return nil, errors.Join(errtext.Errorf("could not read the stored work of the state store %s: %w", errtext.Own(path), err), s.db.close())
+		return nil, errors.Join(errtext.Errorf("could not read the stored work of the state store: %w", err), s.db.close())
 	}
 	return s, nil
 }
@@ -103,23 +106,34 @@ func open(path string, cfg *config) (*Store, error) {
 // Close closes the file and releases its lock; a second Close returns nil.
 func (s *Store) Close() error { return s.db.close() }
 
+// logOpenReport logs the open's reset and compaction. The reset WARN names a
+// kept .old copy by its base name, since the copy sits beside the store.
 func logOpenReport(r *bolttable.OpenReport) {
 	if len(r.Reset) > 0 {
 		names := make([]string, 0, len(r.Reset))
 		for _, n := range r.Reset {
 			names = append(names, n.Name+" stored "+shortDigest(n.Stored)+" recreated "+shortDigest(n.Want))
 		}
-		slog.Warn("the state store's format changed; its changed parts were reset", "namespaces", names, "kept", r.Kept)
+		attrs := []any{"namespaces", names}
+		if r.Kept != "" {
+			attrs = append(attrs, "kept", filepath.Base(r.Kept))
+		}
+		slog.Warn("the state store's format changed; its changed parts were reset", attrs...)
 	}
-	if r.Compacted {
+	switch {
+	case r.CompactErr != nil:
+		msg := "the state store could not be compacted"
+		if r.Compacted {
+			msg = "the state store was compacted, but its folder could not be flushed to disk"
+		}
+		err := storeError(r.CompactErr)
+		slog.Warn(msg, "error", errtext.Line(err), "error_type", errtext.Type(err))
+	case r.Compacted:
 		slog.Info("the state store was compacted")
-	}
-	if r.CompactErr != nil {
-		slog.Warn("the state store could not be compacted", "error", errtext.Line(storeError(r.CompactErr)), "error_type", errtext.Type(storeError(r.CompactErr)))
 	}
 }
 
-// shortDigest matches the 8 hex digits bolttable names a .old copy by.
+// shortDigest is d's first 8 hex digits, or "none" for a zero digest.
 func shortDigest(d [32]byte) string {
 	if d == ([32]byte{}) {
 		return "none"

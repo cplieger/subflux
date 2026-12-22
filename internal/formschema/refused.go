@@ -8,9 +8,9 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// RefusedError is an activation's refusal of a Save on the user's values:
-// settings restores the baseline and answers Fields as field errors, not
-// ErrActivation.
+// RefusedError is an activation's refusal of the user's values, at Boot or
+// in a Save, which settings reports as Fields' field errors, never as an
+// activation failure.
 type RefusedError struct{ Fields []FieldError }
 
 func (r *RefusedError) Error() string { return r.Said().String() }
