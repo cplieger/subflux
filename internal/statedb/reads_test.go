@@ -101,6 +101,7 @@ func instOf(t *testing.T, s *Store, k media.Key) InstanceID {
 }
 
 func TestSharedRootSurvivesLowestOwnerRemoval(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "sonarr-4k")
 	a, b := series("1", 100), series("7", 100)
 	a.Title, b.Title = "A title", "B title"
@@ -125,6 +126,7 @@ func TestSharedRootSurvivesLowestOwnerRemoval(t *testing.T) {
 }
 
 func TestRootAndItemRowByKey(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr", "sonarr", "sonarr-old")
 	passOver(t, s, "radarr", report{movie("5", 5), []mediasource.Item{film("5", "/m/5.mkv")}})
 	passOver(t, s, "sonarr",
@@ -204,6 +206,7 @@ func TestItemRowReadsOneRecord(t *testing.T) {
 }
 
 func TestItemOwnerlessFalse(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	passOver(t, s, "radarr", report{movie("9", 9), []mediasource.Item{film("9", "/m/9.mkv")}})
 	k := movieKey(t, 9)
@@ -224,6 +227,7 @@ func TestItemOwnerlessFalse(t *testing.T) {
 }
 
 func TestRootTargetsPerSource(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "sonarr-4k")
 	passOver(t, s, "sonarr-4k", report{series("9", 100), []mediasource.Item{episode("1", 1, 1, "/tv/4k/E01.mkv")}})
 	passOver(t, s, "sonarr", report{series("1", 100), []mediasource.Item{
@@ -245,6 +249,7 @@ func TestRootTargetsPerSource(t *testing.T) {
 }
 
 func TestInstanceAndFiles(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	passOver(t, s, "sonarr", report{series("1", 100), []mediasource.Item{episode("1", 1, 1, "/tv/S/S01E01.mkv")}})
 	k := epKey(t, 100, 1, 1)
@@ -280,6 +285,7 @@ func TestInstanceAndFiles(t *testing.T) {
 }
 
 func TestUnidentifiedPages(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr", "sonarr")
 	passOver(t, s, "sonarr", report{series("5", 0), []mediasource.Item{episode("52", 1, 2, "/tv/x/E02.mkv"), episode("51", 1, 1, "/tv/x/E01.mkv")}})
 	passOver(t, s, "radarr", report{movie("3", 0), []mediasource.Item{film("31", "/m/x.mkv")}})
@@ -315,6 +321,7 @@ func TestUnidentifiedPages(t *testing.T) {
 }
 
 func TestListLimitBounds(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	root := epKey(t, 100, 1, 1).Root()
 	lists := []struct {
@@ -345,6 +352,7 @@ func TestListLimitBounds(t *testing.T) {
 // A live item record always names a stored sighting, root record and
 // instance; a read finding one gone fails rather than answering a guess.
 func TestReadsRefuseDanglingRecords(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Store, media.Key, itemRow) {
 		t.Helper()
 		s, _ := newLibrary(t, "sonarr")

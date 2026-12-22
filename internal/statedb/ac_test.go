@@ -15,6 +15,7 @@ import (
 // TestAC7 holds the storage acceptance cases for instance identity, keys,
 // passes and history, each a subtest here or the test that pins it.
 func TestAC7(t *testing.T) {
+	t.Parallel()
 	t.Run("double-episode file stays one instance over two passes", func(t *testing.T) {
 		s, _ := newLibrary(t, "sonarr")
 		r := series("1", 100)
@@ -329,6 +330,7 @@ func TestAC7(t *testing.T) {
 // publishes and the stored codecs, each a subtest here or the test that pins
 // it.
 func TestAC8(t *testing.T) {
+	t.Parallel()
 	en := policyOf(t, "en")
 	t.Run("embedded English SRT covers en", func(t *testing.T) {
 		s := covLib(t, tempPath(t), en, pgs)

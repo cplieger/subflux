@@ -119,6 +119,7 @@ func commits(t *testing.T, s *Store) uint64 {
 }
 
 func TestActivateWritesMethodState(t *testing.T) {
+	t.Parallel()
 	s := mustOpen(t, tempPath(t), productionConfig())
 	en := policyOf(t, "en")
 	srcs := []media.SourceID{"sonarr"}
@@ -203,6 +204,7 @@ func TestActivateWritesMethodState(t *testing.T) {
 }
 
 func TestMethodStateOf(t *testing.T) {
+	t.Parallel()
 	s := mustOpen(t, tempPath(t), productionConfig())
 	want := methodState(true, "https://idp.example")
 	if err := s.ActivateAuth(t.Context(), want, func(context.Context, account.Tx, AuthMethodState, bool, AuthMethodState) error { return nil }); err != nil {
@@ -237,6 +239,7 @@ func TestMethodStateOf(t *testing.T) {
 }
 
 func TestActivateAuthWritesOnlyMethodState(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := covLib(t, path, policyOf(t, "en"))
 	showEpisode(t, s, "sonarr", epPath)

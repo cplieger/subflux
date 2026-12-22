@@ -21,6 +21,7 @@ func doubleEpisode(t *testing.T, policy language.Policy) (*Store, InstanceID, me
 }
 
 func TestSetLockInstanceAllOrNone(t *testing.T) {
+	t.Parallel()
 	s, id, k1, k2 := doubleEpisode(t, policyOf(t, "en"))
 	putExternal(t, s, id, local(t, "S01E01-E02.en.srt", "en"))
 	en := mustTag(t, "en")
@@ -87,6 +88,7 @@ func noteRefusal(t *testing.T, s *Store, id InstanceID, tag, refusal string) {
 }
 
 func TestNoteRefusal(t *testing.T) {
+	t.Parallel()
 	s, id, k1, k2 := doubleEpisode(t, pol(t, "default:\n  - tag: en\n  - tag: fr\n"))
 	putExternal(t, s, id, local(t, "S01E01-E02.fr.srt", "fr"))
 	head := headRev(t, s)
@@ -143,6 +145,7 @@ func TestNoteRefusal(t *testing.T) {
 }
 
 func TestNoteRefusalClearedByDelivery(t *testing.T) {
+	t.Parallel()
 	s, id, k1, k2 := doubleEpisode(t, policyOf(t, "en"))
 	putExternal(t, s, id)
 	noteRefusal(t, s, id, "en", "different_cut")

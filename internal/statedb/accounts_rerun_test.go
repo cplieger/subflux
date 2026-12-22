@@ -55,6 +55,7 @@ func rerunStore(t *testing.T, path string) (*Store, *firstRunFault) {
 }
 
 func TestCleanupRerunNamesEachRefOnce(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	seed := mustOpen(t, path, productionConfig())
 	expired, _ := expiredSessions(t, seed.Accounts())
@@ -123,6 +124,7 @@ func lineageKey(owner int64) *access.Key {
 }
 
 func TestBatchRerunKeepsCommittedRun(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		run  func(t *testing.T, a *AccountStore, marked context.Context, sd seeded)
@@ -280,6 +282,7 @@ func authRows(t *testing.T, s *Store) []int {
 }
 
 func TestFailedWriteReturnsNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		run  func(t *testing.T, a *AccountStore, marked context.Context, sd seeded) error

@@ -20,6 +20,7 @@ func storedWorkOf(t *testing.T, s *Store, k media.Key) (workRow, bool) {
 }
 
 func TestFinishPassKeepRetiresNothingUnderKept(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	rp, rq, rr := series("p", 100), series("q", 200), series("r", 300)
 	all := []report{
@@ -66,6 +67,7 @@ func TestFinishPassKeepRetiresNothingUnderKept(t *testing.T) {
 }
 
 func TestFinishPassKeepBound(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r := series("1", 100)
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
@@ -117,6 +119,7 @@ func TestFinishPassKeepBound(t *testing.T) {
 }
 
 func TestEmptyBatchRetiresNothing(t *testing.T) {
+	t.Parallel()
 	path := t.TempDir() + "/subflux.bolt"
 	s, _ := libraryStore(t, path, "sonarr")
 	r := series("1", 100)
@@ -136,6 +139,7 @@ func TestEmptyBatchRetiresNothing(t *testing.T) {
 }
 
 func TestEnqueueSkipsRetiredInstance(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r := series("1", 100)
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
@@ -155,6 +159,7 @@ func TestEnqueueSkipsRetiredInstance(t *testing.T) {
 }
 
 func TestChangeBatchEnqueuesImport(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r, other := series("1", 100), series("2", 200)
 	e1 := episode("1", 1, 1, "/tv/S/e1.mkv")
@@ -192,6 +197,7 @@ func TestChangeBatchEnqueuesImport(t *testing.T) {
 }
 
 func TestWholeSourcePassEnqueuesScan(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr", "radarr")
 	r := series("1", 100)
 	movie := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}
@@ -254,6 +260,7 @@ func storedAt(t *testing.T, s *Store, src media.SourceID) (string, string, []med
 var episodes = []media.Kind{media.Episode}
 
 func TestFinishPassStoresCursor(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	if _, found, err := s.SourceCursor(t.Context(), "sonarr"); found || err != nil {
 		t.Fatalf("SourceCursor before any pass: %v, %v", found, err)
@@ -272,6 +279,7 @@ func TestFinishPassStoresCursor(t *testing.T) {
 }
 
 func TestWalkWithoutChangesKeepsCursor(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	p := wholePass(t, s, "sonarr")
 	if _, err := s.FinishPass(t.Context(), "sonarr", p, true, PassEnd{Cursor: ReplaceCursor(cursorAt(t, "at-42"), "", episodes)}); err != nil {
@@ -292,6 +300,7 @@ func TestWalkWithoutChangesKeepsCursor(t *testing.T) {
 }
 
 func TestInvalidateCursorMakesNoCursor(t *testing.T) {
+	t.Parallel()
 	for _, complete := range []bool{true, false} {
 		s, _ := newLibrary(t, "sonarr")
 		p := wholePass(t, s, "sonarr")
@@ -311,6 +320,7 @@ func TestInvalidateCursorMakesNoCursor(t *testing.T) {
 // TestUnfinishedKindRetiresNoneAcrossRestart: a mixed-kind walk whose film
 // pages failed after the first, with 33 films unseen, then a restart.
 func TestUnfinishedKindRetiresNoneAcrossRestart(t *testing.T) {
+	t.Parallel()
 	path := t.TempDir() + "/subflux.bolt"
 	s, _ := libraryStore(t, path, "mixed")
 	tv := []report{
@@ -365,6 +375,7 @@ func TestUnfinishedKindRetiresNoneAcrossRestart(t *testing.T) {
 }
 
 func TestKindScopedWalk(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "mixed")
 	tv, mv := series("p", 100), movie("42", 603)
 	passOver(t, s, "mixed", report{tv, []mediasource.Item{episode("p1", 1, 1, "/tv/P/e1.mkv")}}, report{mv, []mediasource.Item{film("m", "/movies/m.mkv")}})
@@ -397,6 +408,7 @@ func TestKindScopedWalk(t *testing.T) {
 }
 
 func TestPassKindRefusals(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	r := series("1", 100)
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{episode("1", 1, 1, "/tv/S/e1.mkv")}})
@@ -446,6 +458,7 @@ func TestPassKindRefusals(t *testing.T) {
 // Unseen names the roots of the asked kinds the open pass has not stamped,
 // and only for the open pass.
 func TestUnseen(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "mixed")
 	tv, m1, m2 := series("p", 100), movie("41", 602), movie("42", 603)
 	passOver(t, s, "mixed", report{tv, nil}, report{m1, []mediasource.Item{film("a", "/movies/a.mkv")}}, report{m2, []mediasource.Item{film("b", "/movies/b.mkv")}})

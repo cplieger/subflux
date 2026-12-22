@@ -32,6 +32,7 @@ func allFixtures(t *testing.T) []fixture {
 }
 
 func TestSilentSetMatchesTables(t *testing.T) {
+	t.Parallel()
 	db, c := openSchema(t)
 	rev := func() uint64 {
 		t.Helper()
@@ -56,6 +57,7 @@ func TestSilentSetMatchesTables(t *testing.T) {
 }
 
 func TestNoCrossNamespaceDeclaration(t *testing.T) {
+	t.Parallel()
 	s := bolttable.NewSchema(schemaName)
 	ts, err := defineSchema(s)
 	if err != nil {
@@ -115,6 +117,7 @@ func TestNoCrossNamespaceDeclaration(t *testing.T) {
 }
 
 func TestRowsRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, f := range allFixtures(t) {
 		t.Run(f.name, func(t *testing.T) {
 			if err := f.decode(); err != nil {
@@ -125,6 +128,7 @@ func TestRowsRoundTrip(t *testing.T) {
 }
 
 func TestRowAppendRefusesWhatDecodeRefuses(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func() error{
 		"a download with a zero variant": func() error {
 			_, err := downloadCodec.Append(nil, &downloadRow{Provenance: provenanceRow{MatchedBy: uint8(rank.Hash), Fit: uint8(rank.Exact)}})
@@ -156,6 +160,7 @@ func TestRowAppendRefusesWhatDecodeRefuses(t *testing.T) {
 }
 
 func TestOutcomeRowAcceptsEveryValue(t *testing.T) {
+	t.Parallel()
 	last := outcomeRow{Action: uint8(timing.RigidReference), Skip: uint8(timing.Disabled), Method: uint8(timing.Audio), Verdict: uint8(timing.Unverified)}
 	for name, o := range map[string]outcomeRow{"a pass that never ran": {}, "the last value of each enum": last} {
 		t.Run(name, func(t *testing.T) {
@@ -167,6 +172,7 @@ func TestOutcomeRowAcceptsEveryValue(t *testing.T) {
 }
 
 func TestRowDecodeRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		decode func([]byte) error
 		name   string
@@ -241,6 +247,7 @@ func downloadWith(prov string) string {
 }
 
 func TestWorkOrderServesItemFirst(t *testing.T) {
+	t.Parallel()
 	order := func(cause WorkCause, seq uint64) []byte {
 		return workOrderEntries(1, &workRow{Cause: uint8(cause), Seq: seq})[0].Key
 	}
@@ -261,6 +268,7 @@ func TestWorkOrderServesItemFirst(t *testing.T) {
 }
 
 func TestHistoryIndexesNewestFirst(t *testing.T) {
+	t.Parallel()
 	e1, e2 := mustKey(t, "tvdb-121361-s01e01"), mustKey(t, "tvdb-121361-s01e02")
 	other := mustKey(t, "tvdb-12-s01e01")
 	row := &downloadRow{Items: []rowKey{{k: e1}, {k: e2}, {k: other}}}
@@ -288,6 +296,7 @@ func TestHistoryIndexesNewestFirst(t *testing.T) {
 }
 
 func TestJobIndexesAreSparse(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	done, running := uint8(status.Done), uint8(status.Running)
 	cases := []struct {
@@ -333,6 +342,7 @@ func TestJobIndexesAreSparse(t *testing.T) {
 }
 
 func TestUnidentifiedAndOrphanedAreSparse(t *testing.T) {
+	t.Parallel()
 	k := mustKey(t, "tmdb-603")
 	if n := len(unidentifiedEntries(itemRef{}, &sightingRow{Key: &rowKey{k: k}})); n != 0 {
 		t.Errorf("an identified sighting has %d unidentified entries", n)

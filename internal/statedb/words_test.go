@@ -21,6 +21,7 @@ import (
 )
 
 func TestStoreErrorsInOwnWords(t *testing.T) {
+	t.Parallel()
 	t.Run("a write", func(t *testing.T) {
 		s := faultyStore(t, syscall.ENOSPC)
 		err := s.write(markFailing(t.Context()), "put cursor", s.db.update, putCursor(s, "a"))
@@ -143,6 +144,7 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 // to errCorrupt: a bare bolttable sentinel operand renders as its Go type,
 // since Errorf renders its operands when it builds the Sentence.
 func TestNoBareStoreSentinelOperand(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

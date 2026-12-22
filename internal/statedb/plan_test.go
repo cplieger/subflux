@@ -83,6 +83,7 @@ func stemOf(p string) string { return strings.TrimSuffix(filepath.Base(p), ".mkv
 // carries each key's locks, downloads, managed files and baselines to the
 // item's new key whatever the listing order.
 func TestRenumberChainAndSwap(t *testing.T) {
+	t.Parallel()
 	a := withVariant(episode("e1", 1, 1, "/tv/X/a.mkv"), "fa")
 	b := withVariant(episode("e2", 1, 2, "/tv/X/b.mkv"), "fb")
 	cases := []struct {
@@ -144,6 +145,7 @@ func TestRenumberChainAndSwap(t *testing.T) {
 // with the source still claiming it, and the file's managed files follow
 // the file.
 func TestTwoSourcesOneEpisode(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Store, media.Key, InstanceID) {
 		t.Helper()
 		s, _ := newLibrary(t, "hd", "uhd")
@@ -191,6 +193,7 @@ func TestTwoSourcesOneEpisode(t *testing.T) {
 // TestRetiringTheOriginalHolder: when the claimant that held a disputed
 // key leaves, the last claimant takes the key with its lock.
 func TestRetiringTheOriginalHolder(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	k := epKey(t, 100, 1, 1)
 	ea := []mediasource.Item{episode("a1", 1, 1, "/tv/A/e1.mkv")}
@@ -208,6 +211,7 @@ func TestRetiringTheOriginalHolder(t *testing.T) {
 // held keeps its managed files when the other member leaves, and the held
 // member reclaims them.
 func TestHeldMemberKeepsSharedFile(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	const path = "/tv/X/e1e2.mkv"
 	a, b := episode("e1", 1, 1, path), episode("e2", 1, 2, path)
@@ -233,6 +237,7 @@ func TestHeldMemberKeepsSharedFile(t *testing.T) {
 // TestIDLossWithUpgrade: an id lost while the file is upgraded holds the
 // key at once, so the old file admits no write before the walk ends.
 func TestIDLossWithUpgrade(t *testing.T) {
+	t.Parallel()
 	s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
 	p := wholePass(t, s, "sonarr")
 	observe(t, s, "sonarr", p, series("x", 0), unplaced(at(withVariant(e1, "f2"), "/tv/X/e1.proper.mkv")))
@@ -249,6 +254,7 @@ func TestIDLossWithUpgrade(t *testing.T) {
 // with the same file id, read after a scope change, starts with no
 // managed files.
 func TestRecycledFileIDAfterScopeChange(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr")
 	reconcile(t, s, "radarr", prints(1, 1))
 	m := withVariant(film("m1", "/movies/M.mkv"), "7")
@@ -267,6 +273,7 @@ func TestRecycledFileIDAfterScopeChange(t *testing.T) {
 // pending write pins is refused whole, so the write settles under the old
 // key, and the next pass moves it.
 func TestPinnedCorrectionWaits(t *testing.T) {
+	t.Parallel()
 	s, k1, inst := managedEpisode(t, e1)
 	beginDeliver(t, s, pendingDeliver(t, inst, "e1.fr.srt", 2, k1))
 	p := wholePass(t, s, "sonarr")
@@ -287,6 +294,7 @@ func TestPinnedCorrectionWaits(t *testing.T) {
 // TestRestemKeepsCollidingNames: a rename whose new stem is the name of
 // another record keeps both records.
 func TestRestemKeepsCollidingNames(t *testing.T) {
+	t.Parallel()
 	s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
 	deliver(t, s, pendingDeliver(t, inst, "renamed.en.srt", 2, k1))
 	passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{at(withVariant(e1, "f1"), "/tv/X/renamed.mkv")}})
@@ -307,6 +315,7 @@ func TestRestemKeepsCollidingNames(t *testing.T) {
 // keyed movie's other file with no id holds the old key for the walk and
 // releases it at the walk's end.
 func TestOlderScopeHoldOfAnotherFile(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "radarr")
 	reconcile(t, s, "radarr", prints(1, 1))
 	passOver(t, s, "radarr", report{movie("m", 600), []mediasource.Item{withVariant(film("m1", "/movies/M.mkv"), "a")}})
@@ -331,6 +340,7 @@ func TestOlderScopeHoldOfAnotherFile(t *testing.T) {
 // a key that stays occupied, and two items wanting one key, move no key,
 // so each key keeps its own lock whatever the listing order.
 func TestRenumberIntoOccupiedOrSharedKey(t *testing.T) {
+	t.Parallel()
 	var four []mediasource.Item
 	for i, n := range []string{"a", "b", "c", "d"} {
 		four = append(four, withVariant(episode("e"+n, 1, i+1, "/tv/X/"+n+".mkv"), "f"+n))

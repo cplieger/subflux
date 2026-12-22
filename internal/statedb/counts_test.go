@@ -52,6 +52,7 @@ func rootCountsOf(t *testing.T, s *Store, root media.RootKey) []CoverageCount {
 }
 
 func TestRootCounts(t *testing.T) {
+	t.Parallel()
 	s, root, e2 := countsLibrary(t)
 	pt, en := mustTag(t, "pt-BR"), mustTag(t, "en")
 	std := language.Standard
@@ -113,6 +114,7 @@ func TestRootCounts(t *testing.T) {
 }
 
 func TestRootCountsFollowPolicyOrder(t *testing.T) {
+	t.Parallel()
 	s, root, _ := countsLibrary(t)
 	order := func(t *testing.T, first, second string) {
 		t.Helper()
@@ -127,6 +129,7 @@ func TestRootCountsFollowPolicyOrder(t *testing.T) {
 }
 
 func TestInspectRepairsCounts(t *testing.T) {
+	t.Parallel()
 	s, root, _ := countsLibrary(t)
 	want, _ := getRow(t, s, s.t.counts, root)
 	stray := epKey(t, 999, 1, 1).Root()

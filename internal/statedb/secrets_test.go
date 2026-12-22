@@ -7,6 +7,7 @@ import (
 )
 
 func TestAuthSecretsCreatedOnce(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	var (
@@ -41,6 +42,7 @@ func TestAuthSecretsCreatedOnce(t *testing.T) {
 // TestFingerprintKeyStable: the key survives a reopen, or every boot would
 // see every source edited, and is none of the stored keys.
 func TestFingerprintKeyStable(t *testing.T) {
+	t.Parallel()
 	path := tempPath(t)
 	s := mustOpen(t, path, productionConfig())
 	key, err := s.FingerprintKey(t.Context())

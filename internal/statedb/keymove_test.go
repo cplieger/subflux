@@ -82,6 +82,7 @@ func instanceGone(t *testing.T, s *Store, id InstanceID) {
 // file, whose key keeps its title state and starts its file state clean;
 // with no Variant the file is the same one.
 func TestFileTestSamePath(t *testing.T) {
+	t.Parallel()
 	t.Run("another Variant", func(t *testing.T) {
 		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
 		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{withVariant(e1, "f2")}})
@@ -111,6 +112,7 @@ func TestFileTestSamePath(t *testing.T) {
 // TestFileTestRename: a rename keeping the Variant keeps the instance and
 // its managed files; with no Variant a new path is a new file.
 func TestFileTestRename(t *testing.T) {
+	t.Parallel()
 	const renamed = "/tv/X/renamed.mkv"
 	t.Run("same Variant", func(t *testing.T) {
 		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
@@ -153,6 +155,7 @@ func TestFileTestRename(t *testing.T) {
 // key's state to the new key, directly or through its hold; another file
 // leaves the old key held.
 func TestFileTestMovesKey(t *testing.T) {
+	t.Parallel()
 	k400 := epKey(t, 400, 1, 1)
 	moved := func(t *testing.T, s *Store, from, to media.Key, inst InstanceID) {
 		t.Helper()
@@ -209,6 +212,7 @@ func TestFileTestMovesKey(t *testing.T) {
 // TestMoveIntoOccupiedKey: a key held of its own takes the incoming item
 // under its own state, and the incoming item's old key stays held.
 func TestMoveIntoOccupiedKey(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	x := series("x", 300)
 	e2 := episode("e2", 1, 2, "/tv/X/e2.mkv")
@@ -235,6 +239,7 @@ func TestMoveIntoOccupiedKey(t *testing.T) {
 // another cut at the same path, and the destination's own hold before
 // either. A key two items of one report would each take moves to neither.
 func TestKeyMovePredecessor(t *testing.T) {
+	t.Parallel()
 	p := "/tv/X/e1.mkv"
 	f1, f2 := withVariant(episode("e1", 1, 1, p), "f1"), withVariant(episode("e1", 1, 1, p), "f2")
 	k50, k100, k200 := epKey(t, 50, 1, 1), epKey(t, 100, 1, 1), epKey(t, 200, 1, 1)
@@ -317,6 +322,7 @@ func putDownloadOf(s *Store, seq uint64, inst InstanceID, keys ...media.Key) fun
 // test moves is rewritten in the row and both indexes; the retired member
 // stays.
 func TestMovedMemberHistory(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	x := series("x", 300)
 	const path = "/tv/X/e1e2.mkv"
@@ -344,6 +350,7 @@ func TestMovedMemberHistory(t *testing.T) {
 // while one of its members is still under that root and leaves it once the
 // last member moves.
 func TestMovedMemberHistoryAcrossRoots(t *testing.T) {
+	t.Parallel()
 	s, _ := newLibrary(t, "sonarr")
 	const path = "/tv/X/e1e2.mkv"
 	a, b := episode("e1", 1, 1, path), episode("e2", 1, 2, path)

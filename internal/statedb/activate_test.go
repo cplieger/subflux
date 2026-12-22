@@ -38,6 +38,7 @@ func activate(t *testing.T, s *Store, a Activation) {
 func samePolicy(a, b language.Policy) bool { return a.Digest() == b.Digest() }
 
 func TestPolicyFollowsActivation(t *testing.T) {
+	t.Parallel()
 	s := faultyStore(t, errInjected)
 	if !samePolicy(s.Policy(), language.Policy{}) {
 		t.Fatal("Policy before any Activate is not the zero policy")
@@ -57,6 +58,7 @@ func TestPolicyFollowsActivation(t *testing.T) {
 }
 
 func TestActivateUnchangedWritesNothing(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	en := policyOf(t, "en")
 	s, err := open(path, new(productionConfig()))
@@ -84,6 +86,7 @@ func TestActivateUnchangedWritesNothing(t *testing.T) {
 }
 
 func TestActivateConfigMarkFull(t *testing.T) {
+	t.Parallel()
 	s := seededStore(t)
 	en := policyOf(t, "en")
 	cases := []struct {
@@ -113,6 +116,7 @@ func TestActivateConfigMarkFull(t *testing.T) {
 }
 
 func TestActivateFailureRestoresPrevious(t *testing.T) {
+	t.Parallel()
 	s := faultyStore(t, errInjected)
 	en := policyOf(t, "en")
 	both := Activation{Sources: []media.SourceID{"sonarr", "radarr"}, Languages: en}
@@ -139,6 +143,7 @@ func TestActivateFailureRestoresPrevious(t *testing.T) {
 }
 
 func TestActivateRefusals(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	for name, sources := range map[string][]media.SourceID{
 		"empty_source":     {"sonarr", ""},
@@ -254,6 +259,7 @@ func writeRemovalFixture(t *testing.T, s *Store) removalFixture {
 }
 
 func TestActivateSourceRemovalMakesOwnerless(t *testing.T) {
+	t.Parallel()
 	s := newStore(t)
 	en := policyOf(t, "en")
 	activate(t, s, Activation{Sources: []media.SourceID{"sonarr", "radarr"}, Languages: en})
@@ -379,12 +385,14 @@ func wantHeirCoverage(t *testing.T, s *Store, k media.Key, en lockKey) {
 }
 
 func TestActivateRemovalRecomputesHeir(t *testing.T) {
+	t.Parallel()
 	s, p, k, en := heirLibrary(t)
 	activate(t, s, Activation{Sources: []media.SourceID{"radarr"}, Languages: p})
 	wantHeirCoverage(t, s, k, en)
 }
 
 func TestObserveHandOnRecomputesHeir(t *testing.T) {
+	t.Parallel()
 	s, _, k, en := heirLibrary(t)
 	passOver(t, s, "sonarr", report{root: show})
 	wantHeirCoverage(t, s, k, en)
