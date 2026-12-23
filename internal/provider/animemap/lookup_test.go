@@ -242,7 +242,8 @@ func TestLandsMarkerTMDB(t *testing.T) {
 			}
 		})
 	}
-	five := &mapread.Landing{AniDBEpisode: mapread.AniDBEpisode{Ref: mapread.Ref{AniDB: 1, Kind: mapread.Regular, Number: 5}}}
+	at := animemap.Landings(both, tmdbQuery(media.ExternalIDs{TMDB: 20, TVDB: 10}, media.Numbering{Season: 1, Episode: 7}))
+	five := &at[0]
 	if tv := tvdbQuery(11, media.Numbering{Season: 2, Episode: 5}); claims[0].Unverified(both, tv, five) {
 		t.Error("a marker claim is unverified under TVDB numbering, on a series the landing is not on")
 	}

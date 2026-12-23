@@ -113,7 +113,7 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		}
 		covered = coveredBy(s, c.Covers)
 		fits = covered
-	case c.Unconfirmed && c.MatchedBy == rank.ID && !s.sharesScheme([]media.Numbering{{Scheme: media.TVDB}}):
+	case c.Unconfirmed && c.MatchedBy == rank.ID && s.offTVDB():
 		return identityUnconfirmed, false
 	case !otherSeason(s, c.Release):
 		fits, covered, byNumber = s.readName(c)
@@ -194,6 +194,12 @@ func otherSeason(s *subject, name string) bool {
 	}
 	season, ok := epmarker.Season(name)
 	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+}
+
+// offTVDB reports whether s's items are numbered in a scheme other than
+// TVDB's, the one release names number in.
+func (s *subject) offTVDB() bool {
+	return slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Scheme != media.None && n.Scheme != media.TVDB })
 }
 
 // sharesScheme reports whether a claim is in the scheme of one of s's items.
