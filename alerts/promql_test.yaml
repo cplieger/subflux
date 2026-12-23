@@ -59,8 +59,8 @@ tests:
               description: &config >
                 A settings change failed and config.yaml could not be restored, so
                 the file may differ from the running settings. A settings save that
-                succeeds clears this; if saves are refused because config.yaml cannot
-                be read, fix the file by hand and restart subflux.
+                succeeds clears this; a refused save's error says whether to make
+                config.yaml readable and save again, or to check it and restart subflux.
       - eval_time: 14m
         alertname: SubfluxAdminSocketFailed
         exp_alerts: []

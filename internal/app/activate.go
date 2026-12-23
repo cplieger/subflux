@@ -87,7 +87,7 @@ func (h *hostList) apply(srv settings.Server, persist func() error) error {
 	case err != nil && !persisted:
 		return err
 	case err != nil:
-		slog.Warn("the serving certificate file could not be written; the new host list is served and the next renewal rewrites the file",
+		slog.Warn("the serving certificate file could not be written; the new certificate is served, and the next renewal tries again: check that subflux can write its TLS folder",
 			"error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	h.aliases = aliases

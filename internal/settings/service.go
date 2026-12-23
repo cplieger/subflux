@@ -199,10 +199,12 @@ func fieldText(fields []formschema.FieldError) []string {
 	return out
 }
 
-// Shutdown turns away every Boot and Save still to take the save slot, with
-// ErrClosed, and waits for the one holding it. When ctx ends first it cancels
-// a Save's write-and-activate context and returns ctx's error without waiting;
-// app closes the store only after Shutdown returns nil.
+// Shutdown keeps every Boot and Save not yet holding the save slot from
+// taking it, so each answers ErrClosed, or its own context's error when that
+// ended too, and waits for the one holding it. When ctx ends first it cancels
+// that Save's write-and-activate context and returns ctx's error without
+// waiting; it may return nil when the holder finished as ctx ended. app
+// closes the store only after Shutdown returns nil.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

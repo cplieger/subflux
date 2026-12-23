@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/logtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -214,21 +214,33 @@ func TestSaveRefusesFileChangedBeforeSave(t *testing.T) {
 			t.Fatalf("Save = %v, %v; want the unknown-baseline error", errs, err)
 		}
 	})
-	t.Run("a file unreadable now is refused until it reads again", func(t *testing.T) {
+	t.Run("a file unreadable now is refused until it reads as subflux left it", func(t *testing.T) {
 		const text = "server: {log_level: info}\n" + validLanguages
 		path := fixture(t, text)
 		s := serve(path, nil, nil)
-		if err := os.WriteFile(path, []byte(strings.Repeat("#", maxFileBytes+1)), 0o600); err != nil {
-			t.Fatal(err)
+		rev := s.Snapshot().Revision()
+		refused := func(t *testing.T, onDisk, want string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(onDisk), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != want {
+				t.Fatalf("Save = %v, %v; want %q", errs, err, want)
+			}
+			if fileText(t, path) != onDisk || s.Snapshot().Revision() != rev {
+				t.Error("a refused Save changed the file or the live revision")
+			}
 		}
-		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgUnreadNow {
-			t.Fatalf("Save = %v, %v; want the unread-now error", errs, err)
-		}
+		refused(t, strings.Repeat("#", maxFileBytes+1), msgUnreadNow)
+		refused(t, "server: {log_level: warn}\n"+validLanguages, msgChangedOnDisk)
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || errs != nil {
-			t.Fatalf("Save once the file reads again = %v, %v; want it accepted", errs, err)
+			t.Fatalf("Save once the file reads as subflux left it = %v, %v; want it accepted", errs, err)
+		}
+		if logLevel(Load(path, Registries{})) != slog.LevelDebug {
+			t.Error("the accepted Save did not write the requested level")
 		}
 	})
 }
@@ -257,7 +269,7 @@ func TestSaveRefusesDocumentOverLimit(t *testing.T) {
 
 func TestFailedRestoreRecordsReread(t *testing.T) {
 	path := fixture(t, "server: {log_level: info}\n"+validLanguages)
-	logs := logtest.Install(t)
+	rec := capture.Default(t)
 	failActivate := true
 	s := serve(path, func(context.Context, Active) error {
 		if failActivate {
@@ -281,8 +293,8 @@ func TestFailedRestoreRecordsReread(t *testing.T) {
 	if sig := signalled(s); !s.Diverged() || !sig {
 		t.Errorf("Diverged %v and Changed signalled %v after a failed restore; want both", s.Diverged(), sig)
 	}
-	if len(logtest.Find(t, logs.Bytes(), slog.LevelError, "config.yaml could not be restored after a failed save; it may not match the live settings")) != 1 {
-		t.Errorf("logged %s, want one ERROR naming the failed restore", logs.Bytes())
+	if rec.CountLevel(slog.LevelError, "could not be restored") != 1 {
+		t.Errorf("logged %q, want one ERROR naming the failed restore", rec.Messages())
 	}
 	failActivate = false
 	if _, errs, err := save(t, s, "server: {log_level: warn}\n"+validLanguages); err != nil || errs != nil {
@@ -492,13 +504,13 @@ func TestMergeTakesStoredSecret(t *testing.T) {
 }
 
 // TestExpandedSecretStaysInParse pins where a resolved ${SUBFLUX_...} value
-// may appear: only in the copy an owner's parse reads. Merge returns no
-// document, its errors, the caller's entry, the file, the Document and every
-// log line keep the reference text.
+// may appear: only in the copy an owner's parse reads. Merge's errors, the
+// caller's entry, the file, the Document and every log record never hold it,
+// and the file keeps the reference text.
 func TestExpandedSecretStaysInParse(t *testing.T) {
 	const secret = "resolved-secret-value"
 	t.Setenv("SUBFLUX_SRC_KEY", secret)
-	logs := logtest.Install(t)
+	rec := capture.Default(t)
 	const stored = "sources: [{id: a, url: 'http://x', api_key: '${SUBFLUX_SRC_KEY}'}]\n"
 	s := serve(fixture(t, stored), nil, nil)
 	leaks := func(t *testing.T, where, text string) {
@@ -548,8 +560,13 @@ func TestExpandedSecretStaysInParse(t *testing.T) {
 		}
 		leaks(t, "the Document", encoded(t, next.Document()))
 	})
-	if logtest.Names(t, logs.Bytes(), secret) {
-		t.Errorf("a log line holds the resolved value:\n%s", logs.Bytes())
+	for _, r := range rec.Records() {
+		line := r.Message
+		r.Attrs(func(a slog.Attr) bool {
+			line += " " + a.String()
+			return true
+		})
+		leaks(t, "a log line", line)
 	}
 }
 
@@ -683,7 +700,7 @@ func TestNewServiceOfZeroSnapshotRefusesSaves(t *testing.T) {
 		t.Errorf("mode %v, want Failed", s.Snapshot().Mode())
 	}
 	if _, errs, err := save(t, s, "server: {}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgBaselineUnknown {
-		t.Errorf("Save = %v, %v; want the unread-at-start error", errs, err)
+		t.Errorf("Save = %v, %v; want the unknown-baseline error", errs, err)
 	}
 }
 

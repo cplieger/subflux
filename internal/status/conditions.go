@@ -106,7 +106,7 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it; when saves are refused because config.yaml cannot be read, fix the file by hand and restart.",
+		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it; a refused save's error says whether to make the file readable and save again, or to check it and restart.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,

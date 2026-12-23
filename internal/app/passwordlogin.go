@@ -13,10 +13,11 @@ import (
 type passwordLogin struct{ svc *settings.Service }
 
 // EnablePasswordLogin reads the settings in force, not the disk. It writes
-// nothing when they came from no config.yaml, where password sign-in is on,
-// or hold no document (the file was not one mapping, a refused unconfigured
-// boot included), answering the snapshot's field errors; otherwise it
-// answers the Save's, whose disk check refuses a file edited since.
+// nothing for an Unconfigured snapshot, the accepted defaults of a start with
+// no config.yaml, where password sign-in is on, or for one holding no
+// document (a file that is not one mapping, or defaults the store refused),
+// answering that snapshot's field errors; otherwise it answers the Save's,
+// whose disk check refuses a file edited since.
 func (p passwordLogin) EnablePasswordLogin(ctx context.Context) (adminsock.PasswordLogin, error) {
 	snap := p.svc.Snapshot()
 	if snap.Mode() == settings.Unconfigured {

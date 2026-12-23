@@ -1,18 +1,20 @@
 package settings
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/logtest"
 )
 
 var guardRefusal = []formschema.FieldError{{Path: "auth.password_login", Message: "would leave 1 user with no way to sign in"}}
@@ -24,7 +26,7 @@ func refusing(context.Context, Active) error {
 func TestSaveRefusedByActivation(t *testing.T) {
 	const before = "server: {log_level: info}\n" + validLanguages
 	path := fixture(t, before)
-	logs := logtest.Install(t)
+	rec := capture.Default(t)
 	s := serve(path, refusing, nil)
 	old := s.Snapshot()
 	snap, errs, err := save(t, s, "server: {log_level: debug}\nauth: {password_login: false}\n"+validLanguages)
@@ -41,14 +43,14 @@ func TestSaveRefusedByActivation(t *testing.T) {
 		t.Error("a refused Save signalled Changed")
 	}
 	const refusedMsg = "the save was refused on activation"
-	if got := logtest.Find(t, logs.Bytes(), slog.LevelWarn, refusedMsg); len(got) != 1 || !strings.Contains(fmt.Sprint(got[0]["fields"]), "auth.password_login") {
-		t.Errorf("WARN records %q = %v, want one naming its field", refusedMsg, got)
+	if n := rec.CountExact(refusedMsg); n != 1 || rec.CountLevel(slog.LevelWarn, refusedMsg) != 1 || !rec.AttrContains(refusedMsg, "fields", "auth.password_login") {
+		t.Errorf("%d WARN lines %q, want one naming its field", n, refusedMsg)
 	}
-	if logtest.Names(t, logs.Bytes(), filepath.Dir(path)) {
+	if logsName(t, rec, filepath.Dir(path)) {
 		t.Errorf("a log line names the settings file's directory %s", filepath.Dir(path))
 	}
 	t.Run("a refusal whose restore fails", func(t *testing.T) {
-		logs := logtest.Install(t)
+		rec := capture.Default(t)
 		path := fixture(t, before)
 		s := serve(path, refusing, nil)
 		real := writeFile
@@ -68,10 +70,10 @@ func TestSaveRefusedByActivation(t *testing.T) {
 			t.Error("a refusal whose restore failed left Diverged unset")
 		}
 		const restoreMsg = "config.yaml could not be restored after a failed save; it may not match the live settings"
-		if len(logtest.Find(t, logs.Bytes(), slog.LevelWarn, refusedMsg)) != 1 || len(logtest.Find(t, logs.Bytes(), slog.LevelError, restoreMsg)) != 1 {
-			t.Errorf("logged %s, want the refusal WARN and the failed restore's ERROR", logs.Bytes())
+		if rec.CountExact(refusedMsg) != 1 || rec.CountExact(restoreMsg) != 1 || rec.CountLevel(slog.LevelError, restoreMsg) != 1 {
+			t.Errorf("logged %q, want the refusal WARN and the failed restore's ERROR", rec.Messages())
 		}
-		if logtest.Names(t, logs.Bytes(), filepath.Dir(path)) {
+		if logsName(t, rec, filepath.Dir(path)) {
 			t.Errorf("a log line names the settings file's directory %s", filepath.Dir(path))
 		}
 	})
@@ -81,6 +83,32 @@ func TestSaveRefusedByActivation(t *testing.T) {
 			t.Errorf("Save = %v, %v; want ErrActivation", errs, err)
 		}
 	})
+}
+
+// logsName reports whether a record rec captured, written as slog's JSON
+// handler writes it, holds s in any key or string.
+func logsName(t *testing.T, rec *capture.Recorder, s string) bool {
+	t.Helper()
+	for _, r := range rec.Records() {
+		var b bytes.Buffer
+		if err := slog.NewJSONHandler(&b, nil).Handle(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+		dec := json.NewDecoder(&b)
+		for {
+			tok, err := dec.Token()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				t.Fatalf("record %q: %v", r.Message, err)
+			}
+			if str, ok := tok.(string); ok && strings.Contains(str, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // booted is a Service over text's load with fakes counting each call.
@@ -148,11 +176,11 @@ func TestBootRefusedByActivation(t *testing.T) {
 	t.Run("a Failed load with a parsed auth section runs the auth half", func(t *testing.T) {
 		b := boot(t, "auth: {password_login: false}\nbogus: 1\n"+validLanguages, accept, refuseAuth)
 		loadErrs, _ := b.svc.Snapshot().Failure()
-		logs := logtest.Install(t)
+		rec := capture.Default(t)
 		if err := b.svc.Boot(t.Context()); err != nil {
 			t.Fatalf("Boot = %v", err)
 		}
-		if n := len(logtest.Find(t, logs.Bytes(), slog.LevelWarn, "the sign-in settings in force are refused; sign-in keeps the stored ones until a Save repairs them")); n != 1 || logtest.Names(t, logs.Bytes(), filepath.Dir(b.path)) {
+		if n := rec.CountLevel(slog.LevelWarn, "sign-in settings in force are refused"); n != 1 || logsName(t, rec, filepath.Dir(b.path)) {
 			t.Errorf("%d WARN lines for the refused sign-in settings, want one naming no path", n)
 		}
 		if b.activated != 0 || b.authed != 1 || accounts.MethodRecord(b.authSeen).PasswordLogin {

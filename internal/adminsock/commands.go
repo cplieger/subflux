@@ -104,8 +104,9 @@ type Reply struct {
 	// Fields are EnablePasswordLogin's refusal: the Save's field errors, or
 	// the snapshot's when the settings in force hold no document to save.
 	Fields []formschema.FieldError `json:"fields,omitempty"`
-	// AlreadyOn is EnablePasswordLogin when the settings in force came from
-	// no config.yaml: password sign-in is on and nothing was written.
+	// AlreadyOn is EnablePasswordLogin over unconfigured settings in force,
+	// the accepted defaults of a start with no config.yaml: password sign-in
+	// is on and nothing was written.
 	AlreadyOn bool `json:"already_on,omitempty"`
 }
 

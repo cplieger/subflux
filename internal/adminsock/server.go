@@ -42,7 +42,8 @@ type accountActions interface {
 
 // PasswordLogin is EnablePasswordLogin's outcome: Fields when the settings
 // refused it, the save's or the snapshot's, AlreadyOn when the settings in
-// force came from no config.yaml.
+// force are unconfigured, the accepted defaults of a start with no
+// config.yaml.
 type PasswordLogin struct {
 	Fields    []formschema.FieldError
 	AlreadyOn bool
