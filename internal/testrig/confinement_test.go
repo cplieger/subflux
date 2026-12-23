@@ -19,16 +19,19 @@ const modulePath = "github.com/cplieger/subflux"
 
 // importRules is the package confinement table.
 var importRules = []importrules.Rule{
-	importrules.OnlyFrom("./internal/release", "./internal/rank", "./internal/provider/...", "./internal/search").
-		Because("release.Parsed stays inside search's packages: rank, the provider adapters and the engine"),
+	importrules.OnlyFrom("github.com/cplieger/arrapi/v4/releasename/...", "./internal/rank").
+		Because("rank is the one package that imports the release-name reader; it owns the comparison policy over its facts"),
+	importrules.OnlyImports("./internal/rank", "./internal/epmarker", "./internal/errtext", "./internal/media",
+		"github.com/cplieger/arrapi/v4/releasename", "github.com/cplieger/arrapi/v4/releasename/upstream").
+		Because("rank imports the release-name reader and epmarker, never an arr's wire shapes"),
 	importrules.OnlyFrom("./internal/provider/internal/dialhook", "./internal/provider", "./internal/provider/providertest").Production().
 		Because("no adapter or other production code can carry a test dial past the Client's host pin"),
 	importrules.OnlyFrom("./internal/provider/providertest").Production().
 		Because("the in-memory provider server stays out of every production build"),
 	importrules.OnlyFrom("./internal/proxytest").Production().
 		Because("the proxy test rig stays out of every production build"),
-	importrules.OnlyFrom("os/exec", "./internal/subsync/ffmpeg", "./cmd/release-patterns", "./internal/proxytest").Production().
-		Because("the ffmpeg runner owns its children's deadlines and output caps; release-patterns, never shipped, runs the go toolchain; proxytest restarts the test binary"),
+	importrules.OnlyFrom("os/exec", "./internal/subsync/ffmpeg", "./internal/proxytest").Production().
+		Because("the ffmpeg runner owns its children's deadlines and output caps; proxytest restarts the test binary"),
 	importrules.OnlyFrom("golang.org/x/sys/...", "./internal/mediawrite").Production().
 		Because("raw system calls stay in the one writer of files beside videos, whose publish chain owns their errno fallbacks"),
 	importrules.OnlyFrom("go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/...").InDependencies(),
@@ -37,8 +40,8 @@ var importRules = []importrules.Rule{
 		Because("the Plex adapter turns plexapi's errors into the media server set's words"),
 	importrules.OnlyFrom("github.com/cplieger/jellyapi/...", "./internal/mediaserver/jellyfin").
 		Because("the Jellyfin adapter turns jellyapi's errors into the media server set's words"),
-	importrules.OnlyFrom("github.com/cplieger/arrapi/...", "./internal/mediasource/arr/...", "./internal/mediasource/sonarr", "./internal/mediasource/radarr").
-		Because("no other package depends on an arr's wire shapes"),
+	importrules.OnlyFrom("github.com/cplieger/arrapi/...", "./internal/mediasource/arr/...", "./internal/mediasource/sonarr", "./internal/mediasource/radarr", "./internal/rank").
+		Because("no other package depends on an arr's wire shapes, and rank reads only release names"),
 	importrules.NotFrom("./internal/scan", "./internal/settings/...").
 		Because("scan imports status, so settings importing scan would make a cycle once status is built over settings"),
 	importrules.OnlyFrom("github.com/cplieger/langtag/...", "./internal/language").

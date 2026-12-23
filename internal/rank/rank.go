@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/release"
 )
 
 // Tri is one fact's answer; Same and Differs need both sides known.
@@ -65,28 +64,28 @@ const (
 // Unrated, Uncut and Uncensored qualifiers only when neither side carries a
 // primary cut; two pre-release sources compare Unknown. Hash holds only when m
 // is Hash, identityOK is true and neither Source nor Cut is Differs.
-func Compare(video release.Parsed, videoFPS float64, sub release.Parsed, subFPS float64, m MatchedBy, identityOK bool) Facts {
-	vf, sf := video.Source().Family(), sub.Source().Family()
+func Compare(video Release, videoFPS float64, sub Release, subFPS float64, m MatchedBy, identityOK bool) Facts {
+	vf, sf := familyOf(video.facts), familyOf(sub.facts)
 	f := Facts{
 		Source:     sourceFact(vf, sf),
-		Group:      textFact(video.Group(), sub.Group()),
-		Cut:        cutFact(video.Cut(), sub.Cut()),
+		Group:      textFact(video.facts.Group, sub.facts.Group),
+		Cut:        cutFact(video.facts.Cut, sub.facts.Cut),
 		Rate:       rateFact(rateFamilyOf(videoFPS), rateFamilyOf(subFPS)),
-		PreRelease: (vf == release.PreRelease) != (sf == release.PreRelease),
-		SeasonPack: sub.SeasonPack(),
+		PreRelease: (vf == preRelease) != (sf == preRelease),
+		SeasonPack: sub.seasonPack,
 	}
-	if vf == release.Web && sf == release.Web {
-		f.Service = textFact(video.Service(), sub.Service())
+	if vf == web && sf == web {
+		f.Service = textFact(video.facts.Service, sub.facts.Service)
 	}
 	f.Hash = m == Hash && identityOK && f.Source != Differs && f.Cut != Differs
 	return f
 }
 
-func sourceFact(a, b release.Family) Tri {
+func sourceFact(a, b sourceFamily) Tri {
 	switch {
-	case a == release.FamilyUnknown || b == release.FamilyUnknown:
+	case a == familyUnknown || b == familyUnknown:
 		return Unknown
-	case a == release.PreRelease && b == release.PreRelease:
+	case a == preRelease && b == preRelease:
 		return Unknown
 	}
 	return same(a == b)

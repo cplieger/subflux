@@ -1,6 +1,6 @@
 # Third-party notices
 
-subflux ports three upstream projects into its own source, imports the release-name patterns of three more, and carries one provider catalog's language table. Each section names what was taken, the file that holds it, and reproduces the upstream license text.
+subflux ports three upstream projects into its own source, and carries Sonarr's video-file extensions and scan exclusions and one provider catalog's language table. Each section names what was taken and the file that holds it, and reproduces or points to the upstream license text.
 
 ## alass
 
@@ -831,44 +831,6 @@ of the copyright holder.
 
 All trademarks and registered trademarks mentioned herein are the
 property of their respective owners.
-```
-
-## Release-name patterns
-
-<https://github.com/Sonarr/Sonarr>, <https://github.com/Radarr/Radarr> and <https://github.com/TRaSH-Guides/Guides>, at the commits the header of `internal/release/patterns_gen.go` records
-
-### Code included
-
-`internal/release/patterns_gen.go` carries the patterns `cmd/release-patterns` imports from these projects, as published, and `internal/release/overrides.go` a hand port of the release-group patterns, whose backreference the executor does not run. `internal/release/patterns.manifest.json` lists every imported entry; `internal/release/testdata/upstream.json` holds each pattern as published. subflux's episode release-name grammar is ported from Sonarr's parser and its movie grammar from Radarr's: the comment above each generated row names its upstream file, and a streaming format's row its TRaSH-Guides path and `trash_id`.
-
-- From Sonarr and Radarr: the source, remux and raw-HD regexes of `src/NzbDrone.Core/Parser/QualityParser.cs`, the release-group regexes of `Parser/ReleaseGroupParser.cs`, the website and torrent clean-up regexes of `Parser/ParserCommon.cs`, the extension regex and lists of `MediaFiles/FileExtensions.cs` and `MediaFiles/MediaFileExtensions.cs`, the `QualitySource` enum, and Radarr's `EditionRegex` from `Parser/Parser.cs`.
-- From TRaSH-Guides: the specifications of 72 streaming-service custom formats under `docs/json/sonarr/cf/` and `docs/json/radarr/cf/`.
-- From Sonarr's and Radarr's parser tests: the test cases of `src/NzbDrone.Core.Test/ParserTests/QualityParserFixture.cs` and `ReleaseGroupParserFixture.cs`, and of Radarr's `EditionParserFixture.cs`, in `internal/release/testdata/golden/fixtures.json`, which the parser's tests check it against.
-
-Sonarr and Radarr are licensed under the GNU General Public License version 3, whose text is reproduced in the alass section above; section 13 of the GPLv3 lets an AGPL-3.0 program contain them. TRaSH-Guides is licensed under the MIT License, from its `LICENSE` file:
-
-```text
-MIT License
-
-Copyright (c) 2021 TRaSH
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ## Sonarr

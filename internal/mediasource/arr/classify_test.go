@@ -115,19 +115,25 @@ func TestClassifyServerChangedBeforeCode(t *testing.T) {
 }
 
 func TestClassifyUnsupportedAPI(t *testing.T) {
-	notAPI := &arrapi.UnsupportedAPIError{Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status"}
-	if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(errtext.Line(got.Err), "check its base path") {
-		t.Errorf("not the API: %v %q, want not_found naming the base path", got.Cause, got.Err)
+	for name, notAPI := range map[string]*arrapi.UnsupportedAPIError{
+		"a web page":   {Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status"},
+		"over the cap": {Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status", Err: &arrapi.ResponseTooLargeError{Path: "/api/v3/system/status", Limit: 1 << 20}},
+		"undecodable":  {Reason: arrapi.ReasonNotAPI, Want: "Sonarr", Path: "/api/v3/system/status", Err: &arrapi.DecodeError{Path: "/api/v3/system/status", ContentType: "text/html", Err: errors.New("invalid character '<'")}},
+	} {
+		if got := arr.Classify(notAPI); got.Cause != mediasource.NotFound || !strings.Contains(errtext.Line(got.Err), "check its base path") {
+			t.Errorf("not the API, %s: %v %q, want not_found naming the base path", name, got.Cause, got.Err)
+		}
 	}
 	for r, want := range map[arrapi.UnsupportedReason]string{
-		arrapi.ReasonV5Unreachable:      "the announced API path does not answer: let it through the reverse proxy",
+		arrapi.ReasonV5Unreachable:      "the API v5 status path answers 404: let /api/v5 through the reverse proxy",
 		arrapi.ReasonUnsupportedVersion: "the server's version is not supported",
 		arrapi.ReasonUnknownGeneration:  "the server announces an API generation that cannot be read",
 		arrapi.ReasonWrongApp:           "the URL answers as another application",
-		arrapi.ReasonNoVersionHeader:    "the answer carries no X-Application-Version: let the header through the reverse proxy",
+		arrapi.ReasonNoVersionHeader:    "the answer has no single well-formed X-Application-Version: let the header through the reverse proxy",
+		arrapi.ReasonDamagedAnswer:      "the URL answers with JSON that is cut or malformed",
 	} {
 		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "MARKER", Version: "MARKER", Current: "MARKER"}
-		if got := arr.Classify(err); got.Cause != mediasource.Protocol || errtext.Line(got.Err) != want {
+		if got := arr.Classify(err); got.Cause != mediasource.Protocol || errtext.Line(got.Err) != want || got.Detail != want {
 			t.Errorf("reason %d: %v %q, want protocol with %q", r, got.Cause, got.Err, want)
 		}
 	}

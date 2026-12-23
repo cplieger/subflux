@@ -104,12 +104,6 @@
       "reason": "Each read exception row carries its evidence of common use as data, which TestExceptionRows requires; no production path reads it."
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/release/netregex#input.steps",
-      "path": "internal/release/netregex/exec.go",
-      "reason": "The cost counter TestWorstCaseAtTheClamp reads to pin the package doc's O(n²·m) bound; one increment per queue insertion, no production reader by design."
-    },
-    {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/subtitleenc#SampleBytes",
       "path": "internal/subtitleenc/detect.go",
@@ -480,12 +474,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Inventory.Unparsed",
       "path": "internal/mediawrite/inventory.go",
       "reason": "Retained until AP-1 (internal/mediawrite#Inventory.Unparsed): api's library.item.get, which lists the unparsed names, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/release#override.upstream",
-      "path": "internal/release/overrides.go",
-      "reason": "cmd/release-patterns reads it from the source through go/ast to refuse a stale override, and TestGeneratedTableMatchesManifest checks it, so no Go reader exists."
     },
     {
       "code": "DS1102",

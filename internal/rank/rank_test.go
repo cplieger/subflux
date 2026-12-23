@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/arrapi/v4/releasename"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/release"
 )
 
-func movie(name string) release.Parsed { return release.Parse(name, media.Movie) }
+func movie(name string) Release { return Read(name, media.Movie) }
 
 // cutName is a BluRay movie name carrying edition words.
-func cutName(edition string) release.Parsed {
+func cutName(edition string) Release {
 	return movie("Movie.2010." + strings.ReplaceAll(edition, " ", ".") + ".1080p.BluRay.x264-GRP")
 }
 
@@ -41,8 +41,8 @@ func TestCutCompatibility(t *testing.T) {
 	} {
 		t.Run(c.video+" vs "+c.sub, func(t *testing.T) {
 			v, s := cutName(c.video), cutName(c.sub)
-			if c.video != "" && v.Cut() == 0 || c.sub != "" && s.Cut() == 0 {
-				t.Fatalf("a fixture parsed with no cut: %b, %b", v.Cut(), s.Cut())
+			if c.video != "" && v.facts.Cut == 0 || c.sub != "" && s.facts.Cut == 0 {
+				t.Fatalf("a fixture parsed with no cut: %b, %b", v.facts.Cut, s.facts.Cut)
 			}
 			if got := Compare(v, 0, s, 0, Title, false).Cut; got != c.want {
 				t.Errorf("Cut = %v, want %v", got, c.want)
@@ -78,40 +78,38 @@ func TestFitOfTable(t *testing.T) {
 	}
 }
 
-// sourceNames holds one movie name per source, by the family release
-// classifies it under.
-var sourceNames = map[release.Family][]string{
-	release.Disc: {"Movie.2010.1080p.BluRay.x264-GRP", "Movie.2010.1080p.REMUX-GRP", "Movie.2010.720p.BDRip-GRP", "Movie.2010.BRRip-GRP"},
-	release.Web:  {"Movie.2010.1080p.WEB-DL-GRP", "Movie.2010.1080p.WEBRip-GRP"},
-	release.TV:   {"Movie.2010.HDTV-GRP", "Movie.2010.SDTV-GRP", "Movie.2010.PDTV-GRP", "Movie.2010.DSR-GRP", "Movie.2010.TVRip-GRP", "Movie.2010.Raw-HD-GRP"},
-	release.DVD:  {"Movie.2010.DVDRip-GRP", "Movie.2010.DVDR-GRP"},
-	release.PreRelease: {
+var sourceNames = map[sourceFamily][]string{
+	disc: {"Movie.2010.1080p.BluRay.x264-GRP", "Movie.2010.1080p.REMUX-GRP", "Movie.2010.720p.BDRip-GRP", "Movie.2010.BRRip-GRP"},
+	web:  {"Movie.2010.1080p.WEB-DL-GRP", "Movie.2010.1080p.WEBRip-GRP"},
+	tv:   {"Movie.2010.HDTV-GRP", "Movie.2010.SDTV-GRP", "Movie.2010.PDTV-GRP", "Movie.2010.DSR-GRP", "Movie.2010.TVRip-GRP", "Movie.2010.Raw-HD-GRP"},
+	dvd:  {"Movie.2010.DVDRip-GRP", "Movie.2010.DVDR-GRP"},
+	preRelease: {
 		"Movie.2010.CAM.x264-GRP", "Movie.2010.TS.x264-GRP", "Movie.2010.TELECINE.x264-GRP",
 		"Movie.2010.DVDSCR.x264-GRP", "Movie.2010.REGIONAL.x264-GRP", "Movie.2010.WORKPRINT.x264-GRP",
 	},
 }
 
 func TestSourceFacts(t *testing.T) {
-	families := []release.Family{release.Disc, release.Web, release.TV, release.DVD, release.PreRelease}
-	seen := map[release.Source]bool{}
+	families := []sourceFamily{disc, web, tv, dvd, preRelease}
+	seen := map[releasename.Source]bool{}
 	for _, fa := range families {
 		for _, fb := range families {
 			for _, a := range sourceNames[fa] {
 				for _, b := range sourceNames[fb] {
 					want := Differs
 					switch {
-					case fa == release.PreRelease && fb == release.PreRelease:
+					case fa == preRelease && fb == preRelease:
 						want = Unknown
 					case fa == fb:
 						want = Same
 					}
 					va, vb := movie(a), movie(b)
-					seen[va.Source()] = true
+					seen[va.facts.Source] = true
 					f := Compare(va, 0, vb, 0, Title, false)
 					if f.Source != want {
 						t.Errorf("%s vs %s: Source %v, want %v", a, b, f.Source, want)
 					}
-					if pre := (fa == release.PreRelease) != (fb == release.PreRelease); f.PreRelease != pre {
+					if pre := (fa == preRelease) != (fb == preRelease); f.PreRelease != pre {
 						t.Errorf("%s vs %s: PreRelease %v, want %v", a, b, f.PreRelease, pre)
 					}
 				}
@@ -119,7 +117,7 @@ func TestSourceFacts(t *testing.T) {
 		}
 	}
 	t.Run("every source has a name", func(t *testing.T) {
-		for s := release.BluRay; s <= release.Workprint; s++ {
+		for s := releasename.BluRay; s <= releasename.Workprint; s++ {
 			if !seen[s] {
 				t.Errorf("no fixture parses as source %d", s)
 			}
@@ -150,19 +148,19 @@ func TestGroupAndService(t *testing.T) {
 			v, s := movie(c.video), movie(c.sub)
 			f := Compare(v, 0, s, 0, Title, false)
 			if f.Group != c.group || f.Service != c.service {
-				t.Errorf("Group %v Service %v, want %v %v (groups %q %q, services %q %q)", f.Group, f.Service, c.group, c.service, v.Group(), s.Group(), v.Service(), s.Service())
+				t.Errorf("Group %v Service %v, want %v %v (groups %q %q, services %q %q)", f.Group, f.Service, c.group, c.service, v.facts.Group, s.facts.Group, v.facts.Service, s.facts.Service)
 			}
 		})
 	}
 	t.Run("a service off the web is not compared", func(t *testing.T) {
-		web := release.Parse("Show.S01E01.1080p.CR.WEB-DL-GRP", media.Episode)
-		tv := release.Parse("Show.S01E01.1080p.CR.HDTV-GRP", media.Episode)
-		if web.Service() != "CR" || tv.Service() != "CR" {
-			t.Fatalf("fixture services %q %q, want CR on both", web.Service(), tv.Service())
+		w := Read("Show.S01E01.1080p.CR.WEB-DL-GRP", media.Episode)
+		t2 := Read("Show.S01E01.1080p.CR.HDTV-GRP", media.Episode)
+		if w.facts.Service != "CR" || t2.facts.Service != "CR" {
+			t.Fatalf("fixture services %q %q, want CR on both", w.facts.Service, t2.facts.Service)
 		}
-		for _, pair := range [][2]release.Parsed{{web, tv}, {tv, web}, {tv, tv}} {
+		for _, pair := range [][2]Release{{w, t2}, {t2, w}, {t2, t2}} {
 			if f := Compare(pair[0], 0, pair[1], 0, Title, false); f.Service != Unknown {
-				t.Errorf("Service %v for sources %d and %d", f.Service, pair[0].Source(), pair[1].Source())
+				t.Errorf("Service %v for sources %d and %d", f.Service, pair[0].facts.Source, pair[1].facts.Source)
 			}
 		}
 	})
@@ -172,7 +170,7 @@ func TestHashVoidedByCutOrSource(t *testing.T) {
 	bluray := cutName("Extended")
 	for _, c := range []struct {
 		name       string
-		sub        release.Parsed
+		sub        Release
 		m          MatchedBy
 		identityOK bool
 		want       bool
@@ -240,7 +238,7 @@ func TestRateFamilies(t *testing.T) {
 }
 
 func TestSeasonPackFromTheSubtitle(t *testing.T) {
-	video := release.Parse("Show.S04E02.1080p.BluRay-GRP", media.Episode)
+	video := Read("Show.S04E02.1080p.BluRay-GRP", media.Episode)
 	for _, c := range []struct {
 		sub  string
 		want bool
@@ -249,10 +247,36 @@ func TestSeasonPackFromTheSubtitle(t *testing.T) {
 		{"Show.S04E02.1080p.BluRay-GRP", false},
 	} {
 		t.Run(c.sub, func(t *testing.T) {
-			if got := Compare(video, 0, release.Parse(c.sub, media.Episode), 0, Title, false).SeasonPack; got != c.want {
+			if got := Compare(video, 0, Read(c.sub, media.Episode), 0, Title, false).SeasonPack; got != c.want {
 				t.Errorf("SeasonPack %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestReadKindsAndBound(t *testing.T) {
+	const pack = "Show.S04.Complete.1080p.BluRay.x264-GRP"
+	for _, k := range []media.Kind{0, media.Movie + 1} {
+		if got := Read(pack, k); got != (Release{}) {
+			t.Errorf("Read(%q, %d) = %+v, want nothing", pack, k, got)
+		}
+	}
+	if Read(pack, media.Movie).seasonPack {
+		t.Error("a movie name read as a season pack")
+	}
+	for _, c := range []struct {
+		pad  int
+		want string
+	}{
+		{511, strings.Repeat("a", 511)},
+		{510, strings.Repeat("a", 510) + "é"},
+	} {
+		if got := Bound(strings.Repeat("a", c.pad) + "é.srt"); got != c.want {
+			t.Errorf("Bound of %d bytes then é: %d bytes, want %d", c.pad, len(got), len(c.want))
+		}
+	}
+	if !Read("Show.S04."+strings.Repeat("x", 503)+".E02", media.Episode).seasonPack {
+		t.Error("an episode marker past the bound counted")
 	}
 }
 
@@ -285,7 +309,7 @@ func TestEpisodeByNumberIsNotFit(t *testing.T) {
 		}
 	})
 	t.Run("Compare never sets it", func(t *testing.T) {
-		v := release.Parse("Show.S04.Complete.1080p.BluRay-GRP", media.Episode)
+		v := Read("Show.S04.Complete.1080p.BluRay-GRP", media.Episode)
 		if Compare(v, 0, v, 0, Hash, true).EpisodeByNumber {
 			t.Error("Compare set EpisodeByNumber")
 		}
