@@ -570,8 +570,8 @@ func TestRunRefusesUnloadableRoot(t *testing.T) {
 }
 
 // TestRunRefusesCandidateWithoutRoot pins a staged candidate whose root
-// file is gone: Run refuses to start, saying how to recover, and its log
-// line names the candidate file.
+// file is gone: Run refuses to start, and its log line names the
+// candidate file.
 func TestRunRefusesCandidateWithoutRoot(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })

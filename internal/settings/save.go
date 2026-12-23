@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	msgChangedOnDisk   = "config.yaml changed on disk since subflux last read or wrote it"
+	msgChangedOnDisk   = "config.yaml changed since subflux recorded it"
 	msgUnreadNow       = "config.yaml could not be read to check it for changes"
-	msgBaselineUnknown = "subflux does not know what config.yaml last held, so it cannot check it for changes"
+	msgBaselineUnknown = "subflux has no recorded state of config.yaml to check it against"
 	msgTooLarge        = "config.yaml would be larger than 1 MiB"
 )
 

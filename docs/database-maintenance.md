@@ -23,7 +23,7 @@ A reset of the accounts part removes users, sessions, temporary passwords, passk
 
 1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
 2. Fix what the new release refuses in `config.yaml`, as its release notes list.
-3. Start the new release. It keeps the old file as a `.old` copy.
+3. Start the new release.
 4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
 5. Recreate the other users with `create-user`. Have each user sign in with their temporary password and set their own credential; a password that expired unspent is replaced with `temporary-password <name>`.
 6. Only then mint new API keys with `create-key` and replace the old ones in every client: `temporary-password` revokes the user's keys.

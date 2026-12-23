@@ -228,7 +228,7 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: scoped(Operate),
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Propose a sync", Description: "Starts a sync job that tries to find a timing for the file and leaves the subtitle file untouched; read a timing it finds with jobs.proposal and apply it through files.timing.save.",
+			Summary: "Propose a sync", Description: "Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; read a retained result with jobs.proposal and apply it through files.timing.save.",
 		}),
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,

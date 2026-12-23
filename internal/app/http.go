@@ -150,7 +150,7 @@ func servingCheck(verdict *health.Status) health.Check {
 }
 
 // healthChecks are the verdict GET /healthz answers: the process serving,
-// and settings that did not fail to load.
+// and a live snapshot outside Failed.
 func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
 	return []health.Check{
 		servingCheck(verdict),

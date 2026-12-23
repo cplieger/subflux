@@ -135,10 +135,10 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeRestartPending), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
-			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The live log format, which only a start applies."},
-			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the live settings turn authentication off, which only a start applies."},
+			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
+			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the settings request authentication off and no start has applied it."},
 		},
-		Meaning: "A live setting takes effect only at a later start that accepts it.",
+		Meaning: "A requested setting differs from the one in force and waits for a start that accepts it.",
 	},
 	{
 		Name: string(CodePendingWrites), Level: health.LevelWarning,

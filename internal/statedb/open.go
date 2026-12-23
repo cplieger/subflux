@@ -46,7 +46,6 @@ type config struct {
 	opts   bolttable.Options
 }
 
-// productionConfig is the configuration of the one production Open.
 func productionConfig() config {
 	return config{tables: production, now: time.Now, opts: bolttable.Options{
 		LockWait:  5 * time.Second,

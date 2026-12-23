@@ -20,9 +20,9 @@ import (
 // (hostList.apply): the store's activation, its auth record judged by
 // guard's method guard, recorded in retired, then the condition subjects it
 // configures, the trusted-proxy entries and the writer's section. A failure
-// after store.Activate is logged where it happens, never returned: the store
-// has taken the activation, and an error would make the Save restore
-// config.yaml over it.
+// after store.Activate is handled where it happens, never returned: an error
+// would make the Save attempt to restore config.yaml after the store
+// committed.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		return hosts.apply(a.Server, func() error {

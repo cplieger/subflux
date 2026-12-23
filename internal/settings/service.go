@@ -20,8 +20,8 @@ var (
 	// ErrActivation is Save's answer when activate failed for a reason other
 	// than a refusal: the previous settings stay live and Save runs restore.
 	ErrActivation = errtext.New("the saved settings could not be activated")
-	// ErrClosed refuses a Boot or Save that has not taken the save slot once
-	// Shutdown has begun.
+	// ErrClosed is the refusal of a Boot or Save that tries to take the save
+	// slot during shutdown.
 	ErrClosed = errtext.New("the settings are shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
 	ErrConflict = errtext.New("the settings were saved from an older revision")
@@ -102,12 +102,11 @@ func (s *Service) Changed() <-chan struct{} { return s.changed }
 func (s *Service) Diverged() bool { return s.diverged.Load() }
 
 // Merge fills each unchanged scalar of entry, an unsaved element of
-// section's list, from the saved element with its id, then calls parse once
-// with a private copy in which every ${SUBFLUX_...} is expanded, so a
-// connection test uses the saved secret server-side. parse must not be nil.
-// Merge writes and logs nothing; its own field errors never hold a value,
-// and parse's are returned as parse gave them, so parse keeps the expanded
-// values out of them and out of its logs.
+// section's list, from the saved element with its id. Once its checks pass
+// it calls parse, which must not be nil, once with a private copy whose
+// ${SUBFLUX_...} references are expanded, and returns parse's errors as
+// parse gave them: parse keeps the expanded values out of its errors and
+// logs. Merge writes and logs nothing.
 func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *yaml.Node) []formschema.FieldError) []formschema.FieldError {
 	if entry == nil {
 		return []formschema.FieldError{{Path: section, Code: errcode.FieldRequired, Message: msgEnterEntry}}
@@ -199,7 +198,7 @@ func fieldText(fields []formschema.FieldError) []string {
 
 // Shutdown refuses the save slot to every Boot and Save not holding it and
 // waits for the holder to release it. If the wait ends on ctx instead, it
-// cancels the holder's write and activation and returns ctx's error.
+// cancels a Save's write and activation and returns ctx's error.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

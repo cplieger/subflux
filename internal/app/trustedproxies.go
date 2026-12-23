@@ -48,8 +48,7 @@ func (p *proxySet) live() []netip.Prefix { return p.set.Live() }
 
 // apply swaps in entries through Replace when they differ from the set's,
 // with no restart, and re-derives the conditions. A Replace error (the set
-// closed at shutdown) is logged and leaves the set and its conditions as
-// they were; newActivate owns why it is not returned.
+// closed at shutdown) is logged, not returned, as newActivate requires.
 func (p *proxySet) apply(entries []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -58,7 +57,7 @@ func (p *proxySet) apply(entries []string) {
 	}
 	refused, err := p.set.Replace(entries)
 	if err != nil {
-		slog.Info("the trusted_proxies change was saved but could not be applied", "err", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Info("the trusted_proxies change could not be applied", "err", errtext.Line(err), "error_type", errtext.Type(err))
 		return
 	}
 	p.entries = slices.Clone(entries)
