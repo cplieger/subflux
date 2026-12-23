@@ -11,11 +11,11 @@ import (
 
 // Landings are the AniDB episodes q is, in mapread's order (AniDB id, kind,
 // number): for an episode every AniDB episode on it in the scheme it is
-// numbered in, TVDB's or TMDB TV's, only the stated ones when any is, since
-// a stated landing is evidence a default's "the numbers match" does not hold
-// there; for a movie the stated landings of its TMDB id on the one regular
-// episode of a one-episode anime. Every other query, and an id at 0, has
-// none.
+// numbered in, TVDB's official order or TMDB TV's default one, only the
+// stated ones when any is, since a stated landing is evidence a default's
+// "the numbers match" does not hold there; for a movie the stated landings
+// of its TMDB id on the one regular episode of a one-episode anime. Every
+// other query, and an id at 0, has none.
 func Landings(x *mapread.Index, q *provider.Query) []mapread.Landing {
 	var ls []mapread.Landing
 	switch scheme := KeyedBy(q); {
@@ -65,7 +65,8 @@ func Single(x *mapread.Index, aid int) bool {
 }
 
 // mapID is an external id as mapread keys it. Every id it is called on
-// passes media.ValidExternalID, so none overflows an int.
+// passes media.ValidExternalID, below 2^53, so none overflows the 64-bit int
+// of every target subflux builds for.
 func mapID(id uint64) int { return int(id) } //nolint:gosec // G115: bounded by media.ValidExternalID
 
 // Covers are the episodes of an episode query's series AniDB episode ref is,
@@ -75,11 +76,10 @@ func Covers(x *mapread.Index, ref mapread.Ref, q *provider.Query) []media.Number
 	return places(x, ref, q, KeyedBy(q))
 }
 
-// places are the episodes AniDB episode ref is on episode query q's series
-// of scheme, TVDB or TMDB, in that scheme's numbering; nil when q is no
-// episode query, names no such series, or ref is on none of its episodes. A
-// placement on another series is left out, since a Numbering names no
-// series.
+// places are ref's episodes on episode query q's series of scheme, TVDB or
+// TMDB, in that scheme's numbering. A placement on another series is left
+// out, since a Numbering names no series, and so is a TVDB default a stated
+// landing supersedes at its slot, the rule Landings applies.
 func places(x *mapread.Index, ref mapread.Ref, q *provider.Query, scheme media.Scheme) []media.Numbering {
 	id, ok := q.External.Of(scheme)
 	ep, found := x.Episode(ref)
@@ -87,22 +87,29 @@ func places(x *mapread.Index, ref mapread.Ref, q *provider.Query, scheme media.S
 		return nil
 	}
 	var out []media.Numbering
-	add := func(series, season, episode int) {
+	add := func(series int, n media.Numbering) {
 		if series == mapID(id) {
-			out = append(out, media.Numbering{Scheme: scheme, Season: season, Episode: episode})
+			out = append(out, n)
 		}
 	}
 	switch {
 	case scheme == media.TVDB && ep.TVDB != nil:
-		for _, p := range ep.TVDB.Placements {
-			add(p.Series, p.Season, p.Episode)
+		for _, p := range held(x, ep.TVDB.Placements) {
+			add(p.Series, media.Numbering{Scheme: media.TVDB, Season: p.Season, Episode: p.Episode})
 		}
 	case scheme == media.TMDB && ep.TMDBTV != nil:
 		for _, p := range ep.TMDBTV.Placements {
-			add(p.Show, p.Season, p.Episode)
+			add(p.Show, media.Numbering{Scheme: media.TMDB, Season: p.Season, Episode: p.Episode})
 		}
 	}
 	return out
+}
+
+// held are ps less each default placement on a slot a stated landing is on.
+func held(x *mapread.Index, ps []mapread.Placement) []mapread.Placement {
+	return slices.DeleteFunc(slices.Clone(ps), func(p mapread.Placement) bool {
+		return p.Default && slices.ContainsFunc(x.AtTVDB(p.TVDBEpisode), func(l mapread.Landing) bool { return !l.Default })
+	})
 }
 
 // Lands reports whether a file of anime l.AniDB's release claiming c is
@@ -120,11 +127,9 @@ func (c *Claim) Lands(x *mapread.Index, q *provider.Query, l *mapread.Landing) b
 	return c.Kind == l.Kind && slices.Contains(c.Episodes, l.Number)
 }
 
-// Unverified reports whether c is a marker claim that episode query q,
-// numbered in another scheme than TVDB's, cannot read against landing l: q
-// names no TVDB series, or the map places l on none of its episodes, so no
-// TVDB place of l stands beside the release's TVDB numbering. Such a file
-// may be l, and is offered for manual choice only.
+// Unverified reports whether c is a marker claim that q, an episode query
+// numbered in another scheme than TVDB's, cannot check against landing l:
+// the map places l on no episode of q's TVDB series, or q names none.
 func (c *Claim) Unverified(x *mapread.Index, q *provider.Query, l *mapread.Landing) bool {
 	return q.Kind == media.Episode && q.Numbering.Scheme != media.TVDB && len(c.Markers) > 0 && places(x, l.Ref, q, media.TVDB) == nil
 }

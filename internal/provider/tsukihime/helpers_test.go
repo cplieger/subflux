@@ -80,18 +80,45 @@ func film(aid, tmdb int) mapread.Anime {
 	}
 }
 
-// tmdbDoc is recordedDoc at version 3, with Sasaki to Pii-chan's second
-// season also on TMDB TV show sasakiTMDB, numbered there from S01E01.
+// tmdbDoc is recordedDoc at version 3 with Sasaki to Pii-chan's second
+// season also on TMDB TV show sasakiTMDB from S01E03, so its episode 5 is
+// TVDB S02E05 and TMDB S01E07.
 func tmdbDoc() *mapread.Document {
 	d := recordedDoc()
 	d.Version, d.TVDB = 3, []mapread.SeriesOrders{}
-	ids := make([]int, 12)
-	for i := range ids {
-		ids[i] = 8001 + i
-	}
 	a := &d.Anime[1]
-	a.TMDBTVID, a.Episodes[0].TMDBTV = sasakiTMDB, &[]mapread.TMDBTarget{{Season: 1, Episode: 1, EpisodeIDs: ids}}
+	a.TMDBTVID, a.Episodes[0].TMDBTV = sasakiTMDB, &[]mapread.TMDBTarget{{Season: 1, Episode: 3, EpisodeIDs: tmdbIDs(8001, 12)}}
 	return d
+}
+
+// combinedDoc is tmdbDoc with episodes 5 and 6 combined in TMDB S01E07.
+func combinedDoc() *mapread.Document {
+	d := tmdbDoc()
+	a := &d.Anime[1]
+	tv := []mapread.Target{{Season: 2, Episode: 6}}
+	a.Episodes = []mapread.Run{
+		{Kind: mapread.Regular, Start: 1, End: 5, TVDB: a.Episodes[0].TVDB, TMDBTV: &[]mapread.TMDBTarget{{Season: 1, Episode: 3, EpisodeIDs: tmdbIDs(8001, 5)}}},
+		{Kind: mapread.Regular, Start: 6, End: 12, TVDB: &tv, TMDBTV: &[]mapread.TMDBTarget{{Season: 1, Episode: 7, EpisodeIDs: tmdbIDs(8005, 7)}}},
+	}
+	return d
+}
+
+func tmdbIDs(first, n int) []int {
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = first + i
+	}
+	return ids
+}
+
+func countOf(xs []string, x string) int {
+	n := 0
+	for _, s := range xs {
+		if s == x {
+			n++
+		}
+	}
+	return n
 }
 
 // the document every test reads unless it says otherwise.
@@ -309,8 +336,9 @@ func episode(t testing.TB, tvdb uint64, season, ep int, langs ...string) provide
 	return q
 }
 
-func tmdbEpisode(t testing.TB, ids media.ExternalIDs, season, ep int, langs ...string) provider.Query {
-	q := provider.Query{Kind: media.Episode, External: ids, Numbering: media.Numbering{Scheme: media.TMDB, Season: season, Episode: ep}}
+func tmdbEpisode(t testing.TB, ids media.ExternalIDs, at media.Numbering, langs ...string) provider.Query {
+	at.Scheme = media.TMDB
+	q := provider.Query{Kind: media.Episode, External: ids, Numbering: at}
 	for _, l := range langs {
 		q.Langs = append(q.Langs, tag(t, l))
 	}

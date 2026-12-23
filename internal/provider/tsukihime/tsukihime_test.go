@@ -236,13 +236,16 @@ func TestTsukiHimeLookups(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded(t)
 			s.set("/v1/animes/9823/episodes/5", listOf(torrentRow(37747, "en")))
-			got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, 1, 5, "en"))
+			got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
 			if len(got) != 1 {
 				t.Fatalf("candidates %v, want attachment 335942 alone", refs(got))
 			}
 			if c := got[0]; c.Ref.Token() != "335942" || c.MatchedBy != rank.ID || c.MatchedID != media.TMDB || c.Unconfirmed ||
-				!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 5}}) {
+				!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}) {
 				t.Errorf("candidate %+v", c)
+			}
+			if p := apiPaths(s.requests()); !slices.Contains(p, "/animes/9823/episodes/5") {
+				t.Errorf("requests %q, want AniDB episode 5's list", p)
 			}
 		})
 	})
@@ -260,21 +263,80 @@ func TestTsukiHimeLookups(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					s := recorded(t)
 					s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 700, "filecount": 4, "sublangs": []string{"en"}}))
-					s.set("/v1/torrents/700", torrentOf(700, 7000, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S01E05.mkv", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
-					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, c.ids, 1, 5, "en"))
+					s.set("/v1/torrents/700", torrentOf(700, 7000, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S01E07.mkv", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, c.ids, media.Numbering{Season: 1, Episode: 7}, "en"))
 					var offered []string
 					for i := range got {
+						if got[i].MatchedBy != rank.ID || got[i].MatchedID != media.TMDB {
+							t.Errorf("candidate %s matched by %v, %v; want the TMDB id", got[i].Ref.Token(), got[i].MatchedBy, got[i].MatchedID)
+						}
 						switch {
 						case got[i].Unconfirmed && got[i].Covers == nil:
 							offered = append(offered, got[i].Ref.Token())
 						case got[i].Unconfirmed:
 							t.Errorf("offered candidate %s covers %v", got[i].Ref.Token(), got[i].Covers)
-						case !slices.Equal(got[i].Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 5}}):
-							t.Errorf("placed candidate %s covers %v, want TMDB S01E05", got[i].Ref.Token(), got[i].Covers)
+						case !slices.Equal(got[i].Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}):
+							t.Errorf("placed candidate %s covers %v, want TMDB S01E07", got[i].Ref.Token(), got[i].Covers)
 						}
 					}
 					if r := refs(got); !slices.Equal(r, c.want) || !slices.Equal(offered, c.offered) {
 						t.Errorf("candidates %v, offered %v; want %v and %v", r, offered, c.want, c.offered)
+					}
+				})
+			})
+		}
+	})
+	t.Run("a torrent offering every file logs no drop", func(t *testing.T) {
+		logs := capture.Default(t)
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 701, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/torrents/701", torrentOf(701, 7100, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S02E06.mkv"))
+			got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if r := refs(got); !slices.Equal(r, []string{"7100", "7101"}) {
+				t.Errorf("candidates %v, want both files offered", r)
+			}
+		})
+		if n := logs.CountLevel(slog.LevelDebug, "no file of the TsukiHime torrent is the landing's episode"); n != 0 {
+			t.Errorf("%d DEBUG lines, want none", n)
+		}
+	})
+	t.Run("a combined TMDB episode judges a shared torrent against each landing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 702, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/animes/9823/episodes/6", listOf(map[string]any{"id": 702, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/torrents/702", torrentOf(702, 7200, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+			got := newRig(t, combinedDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if r := refs(got); !slices.Equal(r, []string{"7200", "7201"}) {
+				t.Errorf("candidates %v, want each landing's file", r)
+			}
+			if n := countOf(apiPaths(s.requests()), "/torrents/702"); n != 1 {
+				t.Errorf("torrent 702 read %d times, want once", n)
+			}
+		})
+	})
+	t.Run("a track keeps its placed reading over an offered one", func(t *testing.T) {
+		for name, order := range map[string][]int{"offered first": {703, 704}, "placed first": {704, 703}} {
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					s := recorded(t)
+					var rows []map[string]any
+					for _, id := range order {
+						rows = append(rows, map[string]any{"id": id, "filecount": 2, "sublangs": []string{"en"}})
+					}
+					s.set("/v1/animes/9823/episodes/5", listOf(rows...))
+					s.set("/v1/torrents/703", torrentOf(703, 7300, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S02E06.mkv"))
+					s.set("/v1/torrents/704", torrentOf(704, 7300, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+					var placed []string
+					for i := range got {
+						if !got[i].Unconfirmed {
+							placed = append(placed, got[i].Ref.Token())
+						}
+					}
+					if !slices.Contains(placed, "7300") || countOf(refs(got), "7300") != 1 {
+						t.Errorf("candidates %v, placed %v; want track 7300 once, placed", refs(got), placed)
 					}
 				})
 			})

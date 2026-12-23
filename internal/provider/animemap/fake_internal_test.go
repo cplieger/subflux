@@ -59,7 +59,7 @@ func newFake(t testing.TB) *fakeGitHub {
 func validDoc(t testing.TB) []byte {
 	t.Helper()
 	b, err := mapread.Encode(&mapread.Document{
-		Version:     mapread.Version,
+		Version:     3,
 		GeneratedAt: "2026-11-01T00:00:00Z",
 		Sources:     mapread.Sources{Mapping: mapread.MappingSource{Revision: "r"}, AniDB: mapread.AniDBSource{TitlesDump: "2026-10-31"}},
 		Attribution: mapread.Attribution{License: "ODbL-1.0", LicenseURL: "u", ContentsLicense: "DbCL-1.0", ContentsLicenseURL: "u", Notice: "n"},

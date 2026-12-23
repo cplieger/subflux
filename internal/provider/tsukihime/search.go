@@ -70,10 +70,13 @@ type search struct {
 	x      *mapread.Index
 	q      *provider.Query
 	animes map[int]int // an AniDB id's TsukiHime anime, 0 when TsukiHime lists none
-	read   map[int]bool
-	seen   map[int64]bool
-	out    []provider.Candidate
-	left   int
+	// torrents are the torrents read, by id, with their files: nil for one
+	// TsukiHime does not hold. Each is read once and judged against every
+	// landing whose list names it.
+	torrents map[int][]file
+	seen     map[int64]int // a track's index in out: releases of one episode often share a track
+	out      []provider.Candidate
+	left     int
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
@@ -88,7 +91,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if len(ls) == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no regular AniDB episode lands here")}
 	}
-	s := &search{a: a, x: x, q: &q, animes: map[int]int{}, read: map[int]bool{}, seen: map[int64]bool{}, left: maxRequests}
+	s := &search{a: a, x: x, q: &q, animes: map[int]int{}, torrents: map[int][]file{}, seen: map[int64]int{}, left: maxRequests}
 	for i := range ls {
 		if err := s.landing(ctx, &ls[i]); errors.Is(err, errSpent) {
 			break
@@ -132,18 +135,19 @@ func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 		return provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered its torrent list with an error"))
 	}
 	for _, t := range capOrder(ts.Results, s.q.Langs) {
-		if s.read[t.ID] {
-			continue
+		fs, ok := s.torrents[t.ID]
+		if !ok {
+			var d torrent
+			switch err := s.get(ctx, "/torrents/"+strconv.Itoa(t.ID), &d); {
+			case notFound(err):
+			case err != nil:
+				return err
+			default:
+				fs = d.Files
+			}
+			s.torrents[t.ID] = fs
 		}
-		s.read[t.ID] = true
-		var d torrent
-		switch err := s.get(ctx, "/torrents/"+strconv.Itoa(t.ID), &d); {
-		case notFound(err):
-			continue
-		case err != nil:
-			return err
-		}
-		s.offer(l, d.Files)
+		s.offer(l, fs)
 	}
 	return nil
 }
@@ -174,21 +178,28 @@ func (s *search) anime(ctx context.Context, aid int) (int, error) {
 type fit uint8
 
 const (
-	dropped fit = iota // not the landing's
-	placed             // the landing's
-	offered            // maybe the landing's: offered for manual choice only
+	dropped fit = iota
+	placed
+	offered // for manual search only
 )
 
-// offer adds the subtitles of the files of a torrent that are landing l's
-// or are offered on it.
+// offer adds the subtitles of fs's files that fit landing l, each track once,
+// its placed reading replacing an offered one.
 func (s *search) offer(l *mapread.Landing, fs []file) {
 	for i, f := range s.files(l, fs) {
 		if f == dropped {
 			continue
 		}
 		for j := range fs[i].Attachments {
-			if c, ok := s.subtitle(l, &fs[i], &fs[i].Attachments[j], f); ok {
+			at := &fs[i].Attachments[j]
+			c, ok := s.subtitle(l, &fs[i], at, f)
+			switch k, had := s.seen[at.ID]; {
+			case !ok:
+			case !had:
+				s.seen[at.ID] = len(s.out)
 				s.out = append(s.out, c)
+			case s.out[k].Unconfirmed && !c.Unconfirmed:
+				s.out[k] = c
 			}
 		}
 	}
@@ -226,18 +237,17 @@ func (s *search) files(l *mapread.Landing, fs []file) []fit {
 	return fits
 }
 
-// subtitle is at as a candidate of a file f fits landing l, when it is a
-// subtitle track in an asked language not offered yet: releases of one
-// episode often share a track. An offered file covers nothing.
+// subtitle is at as a candidate of file f, which fits landing l as how
+// says, when it is a subtitle track in an asked language. An offered file
+// covers nothing.
 func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment, how fit) (provider.Candidate, bool) {
-	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 || s.seen[at.ID] {
+	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 {
 		return provider.Candidate{}, false
 	}
 	tag, ok := language.Parse(at.Info.Lang)
 	if !ok || !slices.Contains(s.q.Langs, tag) {
 		return provider.Candidate{}, false
 	}
-	s.seen[at.ID] = true
 	c := provider.Candidate{
 		Ref:         provider.NewRef(strconv.FormatInt(at.ID, 10)),
 		Lang:        tag,

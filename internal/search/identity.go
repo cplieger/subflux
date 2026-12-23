@@ -95,7 +95,9 @@ func unchecked(s *subject, c *provider.Candidate, fit titleFit) bool {
 // names contradicts s: its Covers when they place it (readsCovers), whatever
 // its name says, else its release name read by 8.11's steps over both
 // numberings and the titles. Covers in none of the items' schemes leave c
-// unconfirmed: no mapping between schemes is known.
+// unconfirmed: no mapping between schemes is known. So does an id match its
+// adapter could not place, on items numbered in another scheme than TVDB's,
+// whose numbers no release name, numbered as TVDB does, can refute.
 func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 	if s.kind == media.Movie {
 		if c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) || c.Unconfirmed {
@@ -104,13 +106,16 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		return identityOK, false
 	}
 	var fits, covered int
-	if readsCovers(c) {
+	switch {
+	case readsCovers(c):
 		if !s.sharesScheme(c.Covers) {
 			return identityUnconfirmed, false
 		}
 		covered = coveredBy(s, c.Covers)
 		fits = covered
-	} else if !otherSeason(s, c.Release) {
+	case c.Unconfirmed && c.MatchedBy == rank.ID && !s.sharesScheme([]media.Numbering{{Scheme: media.TVDB}}):
+		return identityUnconfirmed, false
+	case !otherSeason(s, c.Release):
 		fits, covered, byNumber = s.readName(c)
 	}
 	switch {

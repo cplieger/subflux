@@ -9,21 +9,21 @@ import (
 	"github.com/cplieger/animap/mapread"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 )
 
 const (
 	series = 100
-	show   = 200 // the TMDB TV show onTMDB places on
+	show   = 200
 )
 
-// doc3 is doc at version 3, which holds TMDB TV placements.
 func doc3(anime ...mapread.Anime) *mapread.Document {
 	d := doc(anime...)
 	d.Version, d.TVDB = 3, []mapread.SeriesOrders{}
 	return d
 }
 
-// onTMDB places a's first run on TMDB TV show from S01E01, n episodes.
+// onTMDB places a's first run of n episodes on TMDB TV show from S01E01.
 func onTMDB(a mapread.Anime, n int) mapread.Anime {
 	ids := make([]int, n)
 	for i := range ids {
@@ -239,7 +239,7 @@ func TestAnimeToshoLookups(t *testing.T) {
 			f := newTosho()
 			f.entry("eid=1101", 1, "[Grp] Show - 01", "[Grp] Show - 01.mkv")
 			d := doc3(onTMDB(listed(1, reg1, one(mapread.Regular, 1, []int{1101}, at(2, 1))), 1))
-			cs, _ := lookup(t, d, f, tmdbQuery(t, media.ExternalIDs{TMDB: show}, 1, 1))
+			cs, _ := lookup(t, d, f, tmdbQuery(t, media.ExternalIDs{TMDB: show}, media.Numbering{Season: 1, Episode: 1}))
 			if !slices.Equal(placed(cs), []string{"[Grp] Show - 01.mkv S01E01"}) || len(cs) != 1 || cs[0].Covers[0].Scheme != media.TMDB || cs[0].MatchedID != media.TMDB {
 				t.Errorf("candidates %q (%+v); want the file covering TMDB S01E01", placed(cs), cs)
 			}
@@ -259,13 +259,16 @@ func TestAnimeToshoLookups(t *testing.T) {
 					d := doc3(onTMDB(unlisted(1, mapread.Last{Regular: 28}, mapread.Run{Kind: mapread.Regular, Start: 1, End: 28, TVDB: targets(at(2, 1))}), 28))
 					f := newTosho()
 					f.entry("aid=1", 1, "[Grp] Show S01-S02", "[Grp] Show S01E05.mkv", "[Grp] Show S02E05.mkv", "[Grp] Show - 05.mkv")
-					cs, _ := lookup(t, d, f, tmdbQuery(t, c.ids, 1, 5))
+					cs, _ := lookup(t, d, f, tmdbQuery(t, c.ids, media.Numbering{Season: 1, Episode: 5}))
 					if !slices.Equal(placed(cs), c.want) {
 						t.Errorf("candidates %q; want %q", placed(cs), c.want)
 					}
 					for i := range cs {
-						if n := cs[i].Covers; n != nil && n[0].Scheme != media.TMDB {
-							t.Errorf("%s covers %v, want TMDB numbering", fileOf(&cs[i]), n)
+						if cs[i].MatchedBy != rank.ID || cs[i].MatchedID != media.TMDB {
+							t.Errorf("%s matched by %v, %v; want the TMDB id", fileOf(&cs[i]), cs[i].MatchedBy, cs[i].MatchedID)
+						}
+						if n := cs[i].Covers; n != nil && n[0].Scheme != media.TMDB || cs[i].Unconfirmed && n != nil {
+							t.Errorf("%s covers %v, offered %v; want TMDB numbering, none when offered", fileOf(&cs[i]), n, cs[i].Unconfirmed)
 						}
 					}
 				})
