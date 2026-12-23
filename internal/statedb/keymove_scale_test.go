@@ -1,3 +1,10 @@
+//go:build statedb_scale && !race
+
+// The scale tests time the store, so they build only with the statedb_scale
+// tag and never under the race detector, whose instrumentation changes the
+// elapsed-time ratios they compare. CI runs them in its tags pass, which reads
+// the tag from .go-test-tags and tests without the race detector.
+
 package statedb
 
 import (
@@ -10,15 +17,10 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// bestOf3 is cost's shortest time at n of three runs, which damps host
-// load better than one sample. A race-detector build skips t: race
-// instrumentation distorts the scale ratios, and the builds without the
-// race detector run these tests.
+// bestOf3 is cost's shortest time at n of three runs, which reduces the
+// effect of transient load on the host.
 func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) time.Duration {
 	t.Helper()
-	if raceDetector {
-		t.Skip("race instrumentation distorts the scale ratios")
-	}
 	var b time.Duration
 	for i := range 3 {
 		if d := cost(t, n); i == 0 || d < b {
@@ -28,11 +30,10 @@ func bestOf3(t *testing.T, n int, cost func(t *testing.T, n int) time.Duration) 
 	return b
 }
 
-// linear fails t unless cost at eight times base takes at most four times
-// eight times as long as at base: a quadratic cost shows about 64, and the
-// bound of 32 is half that, so a loaded host slowing the large sample up to
-// fourfold passes while such a cost still fails. noiseFactor is that four,
-// shared with TestHoldCostIgnoresUnrelatedOverlaps.
+// linear fails t when cost at eight times base takes more than 32 times as
+// long as at base: a linear cost shows about 8 and a quadratic one about 64,
+// so the bound is noiseFactor times the linear ratio. A fixed cost or uneven
+// load can still mask growth, so a pass does not prove a linear cost.
 func linear(t *testing.T, base int, cost func(t *testing.T, n int) time.Duration) {
 	t.Helper()
 	small, large := bestOf3(t, base, cost), bestOf3(t, 8*base, cost)
@@ -41,8 +42,8 @@ func linear(t *testing.T, base int, cost func(t *testing.T, n int) time.Duration
 	}
 }
 
-// noiseFactor is how many times longer a loaded host may make the large
-// sample of a scale test than its cost alone would.
+// noiseFactor is the margin the scale bounds leave over the ratio a cost of
+// the expected shape shows.
 const noiseFactor = 4
 
 // inWrite runs fn ten times on one observing write of sonarr in s,
@@ -248,8 +249,8 @@ func holdTime(t *testing.T, n int) time.Duration {
 // reads only the overlaps naming them, so its cost does not grow with
 // the overlaps a shared library stores for other keys. A cost that read
 // every overlap would take about 8 times as long at eight times the rows;
-// the bound of noiseFactor is half that, so a loaded host slowing the large
-// sample up to fourfold passes while such a read still fails.
+// the bound is noiseFactor, 4, over the ratio of about 1 the indexed read
+// shows.
 func TestHoldCostIgnoresUnrelatedOverlaps(t *testing.T) {
 	small, large := bestOf3(t, 2000, holdTime), bestOf3(t, 16000, holdTime)
 	if ratio := float64(large) / float64(small); ratio > noiseFactor {

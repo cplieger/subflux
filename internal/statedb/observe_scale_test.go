@@ -1,3 +1,7 @@
+//go:build statedb_scale && !race
+
+// Built like keymove_scale_test.go, whose comment says why.
+
 package statedb
 
 import (
