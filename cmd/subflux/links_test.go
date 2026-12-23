@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TestBinaryLinksNoRegexp2 keeps the .NET-flavour regexp2 engine, the
-// release patterns' test oracle, out of the server binary.
+// TestBinaryLinksNoRegexp2: regexp2 is the test oracle of arrapi's
+// release-name patterns and stays out of the server binary.
 func TestBinaryLinksNoRegexp2(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{.ImportPath}}", ".")
 	cmd.Env = append(os.Environ(), "GOWORK=off")

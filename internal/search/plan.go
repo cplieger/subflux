@@ -18,7 +18,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/release"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -35,7 +34,7 @@ type run struct {
 	now     time.Time
 	inst    statedb.Instance
 	root    mediasource.Root
-	video   release.Parsed
+	video   rank.Release
 	subject subject
 	items   []runItem
 	wants   []*want
@@ -550,9 +549,7 @@ func (h *heldEvidence) settled(p pair) bool {
 }
 
 // planQuery fills the query every provider is asked with, less its tags
-// and the hash: the instance's media, its first item's numbering and
-// episode title, the root's year and titles and the video string, which it
-// also parses.
+// and the hash, and reads the video's release name.
 func (r *run) planQuery(probe statedb.VideoProbe) {
 	first := r.items[0].item
 	kind := r.root.Native.Kind
@@ -560,7 +557,7 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 	if name == "" {
 		name = filepath.Base(r.inst.VideoPath)
 	}
-	r.video, r.fps = release.Parse(name, kind), probe.FPS
+	r.video, r.fps = rank.Read(name, kind), probe.FPS
 	ext := r.root.External
 	if kind == media.Movie {
 		// A film's item names the root's own media, so its ids fill only the

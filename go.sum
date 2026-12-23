@@ -10,8 +10,6 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.68 h1:S8vdNsvF6X9SRKIsl8DdqtNviLteqh6uW
 github.com/cplieger/arrapi/v4 v4.0.0-dev.68/go.mod h1:DqfBAIATRunTPRDhR4ePSzCXoNJQmPvg7OqeCBINxkU=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.101 h1:h4BT8FcVfwbgUKhQo5bnGlvDYG6xhXzsnypProrkq6w=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.101/go.mod h1:orD7Dx2pzp3pGomY99kzeFUhtblBkJklhIbHmcRRlGY=
 github.com/cplieger/go/apptest v1.0.0-dev.23 h1:JX7aK9vB2+++q2IYsg44FuOJ4XNBn0y1Bj5+bCEJc/A=
 github.com/cplieger/go/apptest v1.0.0-dev.23/go.mod h1:E7szrealragGOS5rMT0GWI3l8qpIPzXDBHBWNVl+WR4=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.20 h1:Bp1ZxsN1+nmpNIJDaiy4wJlueYCRlNgwhn6YNizX70E=
@@ -22,8 +20,6 @@ github.com/cplieger/go/filesafe v1.3.0-dev.18 h1:9109ZWDqYkatWpa1kRV3hTFLi3SFJi1
 github.com/cplieger/go/filesafe v1.3.0-dev.18/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.15 h1:VzfHjuVGlWMbUhG0FsgQRHNqfdfpMTM+1J5s9P5kXVw=
 github.com/cplieger/go/health/v2 v2.1.0-dev.15/go.mod h1:FC8nFKyYDU/G6rv7xOPrzco12wJcqCYZ0hl49Z6wnnA=
-github.com/cplieger/go/httpcache v1.2.0-dev.20 h1:o3x+GmxCb4htbUMBR2WqEAqjWbCzmHS1nAHHa2fKhuI=
-github.com/cplieger/go/httpcache v1.2.0-dev.20/go.mod h1:w6hLMCqlTO9Uokjr5jRJ3+IwaIfP6T439W5OVju85P8=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.28 h1:vRyVNG8UUkWuEVFIcom1AU0uUyoucUXNZxFWQcs9hOc=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.28/go.mod h1:GU8/aRxdEuNSzZn7NCdrmW/+EvSOGVPuQa67EIdyCAY=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.62 h1:/nYj1i4Kea6250jDvKB88JrTKvp45pNEQUvnxhIR2e0=

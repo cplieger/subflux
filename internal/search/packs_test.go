@@ -14,7 +14,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/release"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -523,7 +522,7 @@ func TestPackMemberOfAnotherLanguage(t *testing.T) {
 }
 
 func TestPackMemberParsesBaseName(t *testing.T) {
-	long := strings.Repeat("x", release.MaxNameLen) + ".S01E02.srt"
+	long := rank.Bound(strings.Repeat("x", 4096)) + ".S01E02.srt"
 	for _, c := range []struct {
 		name    string
 		pack    []string

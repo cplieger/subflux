@@ -5,7 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -13,7 +12,6 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/release"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -265,17 +263,7 @@ func (t *trial) memberFlags(c *provider.Candidate, i int) language.Flags {
 	return provider.Flags(c.Flags, t.r.subject.titles, t.names[i])
 }
 
-// boundedBase is name's last path element, at most release.MaxNameLen
-// bytes of it, so a member name costs the readers no more than a release
-// name does.
+// boundedBase is name's last path element under rank's name bound.
 func boundedBase(name string) string {
-	base := name[strings.LastIndexAny(name, `/\`)+1:]
-	if len(base) <= release.MaxNameLen {
-		return base
-	}
-	end := release.MaxNameLen
-	for end > 0 && !utf8.RuneStart(base[end]) {
-		end--
-	}
-	return base[:end]
+	return rank.Bound(name[strings.LastIndexAny(name, `/\`)+1:])
 }

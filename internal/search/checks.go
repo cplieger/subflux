@@ -6,7 +6,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/release"
 )
 
 // offer is one candidate an ask returned, as far as the pair it is judged
@@ -59,7 +58,7 @@ func (r *run) offers(answers []answer) []*offer {
 			c := &a.cands[j]
 			ident, byNumber := identify(&r.subject, c)
 			ok := ident == identityOK
-			facts := rank.Compare(r.video, r.fps, release.Parse(c.Release, r.subject.kind), c.FPS, c.MatchedBy, ok)
+			facts := rank.Compare(r.video, r.fps, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, ok)
 			facts.EpisodeByNumber = byNumber
 			key := attemptKey(a.ask.from.entry.ID, c.Ref)
 			out = append(out, &offer{

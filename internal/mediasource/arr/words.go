@@ -105,7 +105,7 @@ func grabWords(r arrapi.GrabReason) string {
 func unsupportedWords(e *arrapi.UnsupportedAPIError) string {
 	switch e.Reason {
 	case arrapi.ReasonV5Unreachable:
-		return "the announced API path does not answer: let it through the reverse proxy"
+		return "the API v5 status path answers 404"
 	case arrapi.ReasonUnsupportedVersion:
 		return "the server's version is not supported"
 	case arrapi.ReasonUnknownGeneration:
@@ -114,8 +114,10 @@ func unsupportedWords(e *arrapi.UnsupportedAPIError) string {
 		return "the URL answers as another application"
 	case arrapi.ReasonNotAPI:
 		return "the URL answers with a web page or other content: check its base path"
+	case arrapi.ReasonDamagedAnswer:
+		return "the status answer has a JSON media type and a JSON syntax error"
 	case arrapi.ReasonNoVersionHeader:
-		return "the answer carries no X-Application-Version: let the header through the reverse proxy"
+		return "the answer has no single well-formed X-Application-Version"
 	}
 	return "the API cannot be read"
 }

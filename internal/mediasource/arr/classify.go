@@ -1,10 +1,8 @@
 package arr
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/go/httpclient/v2"
@@ -12,13 +10,11 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// Classify maps an arrapi or transport error to a *SourceError, first
-// matching row: a command outcome unknown, a server change, an address
-// that is not the API, an unsupported API, a refused redirect, an answer
-// too large or undecodable, a status code, else Unreachable, so a
-// *arrapi.ServerChangedError is Unreachable whatever status it unwraps. A
-// status answer that is cut JSON or over the cap is the app answering
-// badly, Protocol with that answer's own error, never a wrong address.
+// Classify maps an arrapi or transport error to a *SourceError by the first
+// row that matches, so a *arrapi.ServerChangedError is Unreachable whatever
+// status it unwraps. A status probe arrapi reads as ReasonNotAPI, one over
+// the cap included, is NotFound, and a status probe with any other
+// unsupported API reason, a cut JSON status answer included, is Protocol.
 // Source and Op are the Set's to fill.
 func Classify(err error) *mediasource.SourceError {
 	var (
@@ -35,8 +31,6 @@ func Classify(err error) *mediasource.SourceError {
 		return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: e, Detail: errtext.Line(e)}
 	case errors.As(err, &changed):
 		return sourceError(mediasource.Unreachable, err)
-	case errors.As(err, &unsupported) && unsupported.Reason == arrapi.ReasonNotAPI && damaged(unsupported.Err):
-		return sourceError(mediasource.Protocol, unsupported.Err)
 	case errors.As(err, &unsupported) && unsupported.Reason == arrapi.ReasonNotAPI:
 		return sourceError(mediasource.NotFound, err)
 	case errors.As(err, &unsupported):
@@ -49,22 +43,6 @@ func Classify(err error) *mediasource.SourceError {
 		return sourceError(statusCause(status.Code), err)
 	}
 	return sourceError(mediasource.Unreachable, err)
-}
-
-// damaged reports whether a status answer arrapi read as no API is one
-// over the cap or a JSON answer that does not parse, the rule arrapi's own
-// connection check applies (internal/detect/check.go, cutJSON).
-func damaged(err error) bool {
-	if _, ok := errors.AsType[*arrapi.ResponseTooLargeError](err); ok {
-		return true
-	}
-	de, ok := errors.AsType[*arrapi.DecodeError](err)
-	if !ok {
-		return false
-	}
-	mt := strings.ToLower(de.ContentType)
-	_, syntax := errors.AsType[*json.SyntaxError](de.Err)
-	return syntax && (mt == "application/json" || strings.HasSuffix(mt, "+json"))
 }
 
 // sourceError is err classified c, its Detail the line of arrWords, which
