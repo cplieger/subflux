@@ -143,7 +143,7 @@ type RenderRequest struct {
 	FromMs  FromMs     `json:"from_ms,omitempty"`
 }
 
-// SyncRequest proposes a timing for one file by Method.
+// SyncRequest asks for a timing for one file by Method.
 type SyncRequest struct {
 	Version Version       `json:"version"`
 	Method  timing.Method `json:"method"` // reference or audio

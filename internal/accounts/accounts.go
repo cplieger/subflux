@@ -262,15 +262,16 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 	return s.deps.Resolver().Client(r)
 }
 
-// logSetupNeeded logs at WARN, when no user exists, how to create the first
-// one over the admin socket, the only way while run mounts no account route.
+// logSetupNeeded logs at WARN, when no user exists, the admin socket
+// commands that create the first one, the only way while run mounts no
+// account route.
 func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) error {
 	n, err := users.UserCount(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
-		"after `subflux enable-password-login` if auth.password_login is false")
+	s.deps.Logger.Warn("no account exists yet; the owner is created with `subflux create-user <name> --role admin`, " +
+		"which needs password sign-in on (`subflux enable-password-login`)")
 	return nil
 }
 

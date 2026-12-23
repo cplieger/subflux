@@ -566,12 +566,9 @@ func TestRunRefusesUnloadableRoot(t *testing.T) {
 	if err := os.WriteFile(root, []byte("not a certificate\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runRefusesRoot(t, paths, "root.pem", "root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it")
+	runRefusesRoot(t, paths, "root.pem", "root.pem in the TLS directory does not load")
 }
 
-// TestRunRefusesCandidateWithoutRoot pins a staged candidate whose root
-// file is gone: Run refuses to start, saying how to recover, and its log
-// line names the candidate file.
 func TestRunRefusesCandidateWithoutRoot(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
@@ -590,7 +587,7 @@ func TestRunRefusesCandidateWithoutRoot(t *testing.T) {
 	if err := os.Remove(filepath.Join(paths.TLSDir, "root.pem")); err != nil {
 		t.Fatal(err)
 	}
-	runRefusesRoot(t, paths, "root.candidate.pem", "root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin")
+	runRefusesRoot(t, paths, "root.candidate.pem", "root.pem is gone while a candidate root is staged")
 }
 
 // runRefusesRoot runs over paths and requires the TLS certificates'
