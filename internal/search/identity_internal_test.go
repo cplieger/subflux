@@ -309,3 +309,29 @@ func TestIdentifyPlaced(t *testing.T) {
 		}
 	}
 }
+
+func TestOfferedIDMatchOffScheme(t *testing.T) {
+	offer := func(id media.Scheme) provider.Candidate {
+		return provider.Candidate{Release: "[G] Show S02E05.mkv", MatchedBy: rank.ID, MatchedID: id, Unconfirmed: true}
+	}
+	tmdb := episodes([]string{"Show"}, 0, media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 7})
+	tmdb.identifying = media.TMDB
+	tvdb := episodes([]string{"Show"}, 0, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 7})
+	tvdb.identifying = media.TVDB
+	if c := offer(media.TMDB); identityOf(tmdb, &c) != identityUnconfirmed {
+		t.Errorf("TMDB item: identify = %d, want unconfirmed", identityOf(tmdb, &c))
+	}
+	if c := offer(media.TVDB); identityOf(tvdb, &c) != identityContradicted {
+		t.Errorf("TVDB item: identify = %d, want contradicted", identityOf(tvdb, &c))
+	}
+	mixed := episodes([]string{"Show"}, 0, media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 7}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 7})
+	mixed.identifying = media.TMDB
+	if c := offer(media.TMDB); identityOf(mixed, &c) != identityContradicted {
+		t.Errorf("TMDB and TVDB items: identify = %d, want contradicted", identityOf(mixed, &c))
+	}
+}
+
+func identityOf(s *subject, c *provider.Candidate) identity {
+	id, _ := identify(s, c)
+	return id
+}

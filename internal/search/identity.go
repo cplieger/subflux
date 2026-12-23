@@ -95,7 +95,9 @@ func unchecked(s *subject, c *provider.Candidate, fit titleFit) bool {
 // names contradicts s: its Covers when they place it (readsCovers), whatever
 // its name says, else its release name read by 8.11's steps over both
 // numberings and the titles. Covers in none of the items' schemes leave c
-// unconfirmed: no mapping between schemes is known.
+// unconfirmed: no mapping between schemes is known. So does an id match its
+// adapter could not place on items in known schemes other than TVDB's
+// (offTVDB), whose numbers no release name, numbered as TVDB does, refutes.
 func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 	if s.kind == media.Movie {
 		if c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) || c.Unconfirmed {
@@ -104,13 +106,16 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		return identityOK, false
 	}
 	var fits, covered int
-	if readsCovers(c) {
+	switch {
+	case readsCovers(c):
 		if !s.sharesScheme(c.Covers) {
 			return identityUnconfirmed, false
 		}
 		covered = coveredBy(s, c.Covers)
 		fits = covered
-	} else if !otherSeason(s, c.Release) {
+	case c.Unconfirmed && c.MatchedBy == rank.ID && s.offTVDB():
+		return identityUnconfirmed, false
+	case !otherSeason(s, c.Release):
 		fits, covered, byNumber = s.readName(c)
 	}
 	switch {
@@ -189,6 +194,19 @@ func otherSeason(s *subject, name string) bool {
 	}
 	season, ok := epmarker.Season(name)
 	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+}
+
+// offTVDB reports whether s's items are numbered in known schemes, none in
+// TVDB's, the one release names number in.
+func (s *subject) offTVDB() bool {
+	known := false
+	for _, n := range s.numbers {
+		if n.Scheme == media.TVDB {
+			return false
+		}
+		known = known || n.Scheme != media.None
+	}
+	return known
 }
 
 // sharesScheme reports whether a claim is in the scheme of one of s's items.

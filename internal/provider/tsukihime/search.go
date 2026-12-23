@@ -70,15 +70,18 @@ type search struct {
 	x      *mapread.Index
 	q      *provider.Query
 	animes map[int]int // an AniDB id's TsukiHime anime, 0 when TsukiHime lists none
-	read   map[int]bool
-	seen   map[int64]bool
-	out    []provider.Candidate
-	left   int
+	// torrents are the torrents read, by id, with their files: nil for one
+	// TsukiHime does not hold. Each is read once, and judged against every
+	// landing whose list this Search fetched and names it.
+	torrents map[int][]file
+	seen     map[int64]int // a track's index in out: releases of one episode often share a track
+	out      []provider.Candidate
+	left     int
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if !animemap.Keyed(&q) {
-		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB episode or TMDB movie id")}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB movie id, and no TVDB or TMDB series id in the episode's numbering")}
 	}
 	x := a.m.Index(ctx, a.c)
 	if x == nil {
@@ -88,7 +91,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if len(ls) == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no regular AniDB episode lands here")}
 	}
-	s := &search{a: a, x: x, q: &q, animes: map[int]int{}, read: map[int]bool{}, seen: map[int64]bool{}, left: maxRequests}
+	s := &search{a: a, x: x, q: &q, animes: map[int]int{}, torrents: map[int][]file{}, seen: map[int64]int{}, left: maxRequests}
 	for i := range ls {
 		if err := s.landing(ctx, &ls[i]); errors.Is(err, errSpent) {
 			break
@@ -112,9 +115,9 @@ func regular(ls []mapread.Landing) []mapread.Landing {
 	return out
 }
 
-// landing reads l's torrents in cap order. An episode lists them by its
-// number; a film's torrents carry no episode number, so it lists its
-// anime's.
+// landing reads l's torrents in cap order, and past the request cap still
+// judges those already read. An episode lists them by its number; a film's
+// torrents carry no episode number, so it lists its anime's.
 func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 	id, err := s.anime(ctx, l.AniDB)
 	if err != nil || id == 0 {
@@ -131,21 +134,33 @@ func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 	if ts.Error {
 		return provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered its torrent list with an error"))
 	}
+	var spent error
 	for _, t := range capOrder(ts.Results, s.q.Langs) {
-		if s.read[t.ID] {
-			continue
-		}
-		s.read[t.ID] = true
-		var d torrent
-		switch err := s.get(ctx, "/torrents/"+strconv.Itoa(t.ID), &d); {
-		case notFound(err):
-			continue
+		fs, err := s.torrentFiles(ctx, t.ID)
+		switch {
+		case errors.Is(err, errSpent):
+			spent = err // a torrent an earlier landing read costs no request
 		case err != nil:
 			return err
+		default:
+			s.offer(l, fs)
 		}
-		s.offer(l, d.Files)
 	}
-	return nil
+	return spent
+}
+
+// torrentFiles are torrent id's files, read once per Search: nil for one
+// TsukiHime does not hold.
+func (s *search) torrentFiles(ctx context.Context, id int) ([]file, error) {
+	if fs, ok := s.torrents[id]; ok {
+		return fs, nil
+	}
+	var d torrent
+	if err := s.get(ctx, "/torrents/"+strconv.Itoa(id), &d); err != nil && !notFound(err) {
+		return nil, err
+	}
+	s.torrents[id] = d.Files
+	return d.Files, nil
 }
 
 // anime is TsukiHime's id of AniDB anime aid, asked once per Search; 0 when
@@ -170,66 +185,92 @@ func (s *search) anime(ctx context.Context, aid int) (int, error) {
 	return a.ID, nil
 }
 
-// offer adds the subtitles of the files of a torrent that are landing l's.
+// fit is how a torrent's file stands to a landing.
+type fit uint8
+
+const (
+	dropped fit = iota
+	placed
+	offered // for manual search only
+)
+
+// offer adds the subtitles of fs's files that fit landing l, each track
+// once: animemap.Merge folds in its later readings.
 func (s *search) offer(l *mapread.Landing, fs []file) {
-	for i, keep := range s.files(l, fs) {
-		if !keep {
+	for i, f := range s.files(l, fs) {
+		if f == dropped {
 			continue
 		}
 		for j := range fs[i].Attachments {
-			if c, ok := s.subtitle(l, &fs[i], &fs[i].Attachments[j]); ok {
+			at := &fs[i].Attachments[j]
+			c, ok := s.subtitle(l, &fs[i], at, f)
+			switch k, had := s.seen[at.ID]; {
+			case !ok:
+			case !had:
+				s.seen[at.ID] = len(s.out)
 				s.out = append(s.out, c)
+			default:
+				animemap.Merge(&s.out[k], &c)
 			}
 		}
 	}
 }
 
-// files reports which of a torrent's files are landing l's. A single file
-// is. Of several, an episode keeps each whose claim Lands on l and a film
-// each claiming nothing, a one-number form counting as none, since a film's
-// name carries its title's numbers.
-func (s *search) files(l *mapread.Landing, fs []file) []bool {
+// files reads how each of a torrent's files stands to landing l. A single
+// file is l's. Of several, an episode places each whose claim Lands on l and
+// offers each whose claim is Unverified on it, and a film places each
+// claiming nothing, a one-number form counting as none, since a film's name
+// carries its title's numbers.
+func (s *search) files(l *mapread.Landing, fs []file) []fit {
 	if len(fs) < 2 {
-		return slices.Repeat([]bool{true}, len(fs))
+		return slices.Repeat([]fit{placed}, len(fs))
 	}
-	keep := make([]bool, len(fs))
+	fits := make([]fit, len(fs))
 	names := make([]string, len(fs))
 	for i := range fs {
 		names[i] = fs[i].Filename
 	}
 	for i, c := range animemap.ReadEntry(names, true) {
-		if s.q.Kind == media.Movie {
-			keep[i] = c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute
-		} else {
-			keep[i] = c.Lands(s.x, s.q, l)
+		switch {
+		case s.q.Kind == media.Movie:
+			if c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute {
+				fits[i] = placed
+			}
+		case c.Lands(s.x, s.q, l):
+			fits[i] = placed
+		case c.Unverified(s.x, s.q, l):
+			fits[i] = offered
 		}
 	}
-	if !slices.Contains(keep, true) {
+	if !slices.ContainsFunc(fits, func(f fit) bool { return f != dropped }) {
 		slog.Debug("no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
 	}
-	return keep
+	return fits
 }
 
-// subtitle is at as a candidate when it is a subtitle track in an asked
-// language not offered yet: releases of one episode often share a track.
-func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider.Candidate, bool) {
-	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 || s.seen[at.ID] {
+// subtitle is at as a candidate of file f, which fits landing l as how
+// says, when it is a subtitle track in an asked language.
+func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment, how fit) (provider.Candidate, bool) {
+	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 {
 		return provider.Candidate{}, false
 	}
 	tag, ok := language.Parse(at.Info.Lang)
 	if !ok || !slices.Contains(s.q.Langs, tag) {
 		return provider.Candidate{}, false
 	}
-	s.seen[at.ID] = true
-	return provider.Candidate{
-		Ref:       provider.NewRef(strconv.FormatInt(at.ID, 10)),
-		Lang:      tag,
-		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
-		Release:   f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
-		MatchedBy: rank.ID,
-		MatchedID: animemap.KeyedBy(s.q),
-		Covers:    animemap.Covers(s.x, l.Ref, s.q),
-	}, true
+	c := provider.Candidate{
+		Ref:         provider.NewRef(strconv.FormatInt(at.ID, 10)),
+		Lang:        tag,
+		Flags:       provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
+		Release:     f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
+		MatchedBy:   rank.ID,
+		MatchedID:   animemap.KeyedBy(s.q),
+		Unconfirmed: how == offered,
+	}
+	if how == placed {
+		c.Covers = animemap.Covers(s.x, l.Ref, s.q)
+	}
+	return c, true
 }
 
 // get decodes the answer to path into v, one request of the Search's cap.

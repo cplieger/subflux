@@ -161,13 +161,13 @@ func TestAnimapRefreshByTag(t *testing.T) {
 
 // refusals are releases mapread refuses for their content.
 func refusals(t *testing.T) map[string]release {
-	v3 := *docB
-	v3.Version = 3
+	v4 := *docB
+	v4.Version = 4
 	bad := "0000000000000000000000000000000000000000000000000000000000000000  animap.json\n"
 	invalid := *docB
 	invalid.Anime = []mapread.Anime{{AniDBID: 0, Type: "TV", Last: mapread.Last{Regular: 1}}}
 	return map[string]release{
-		"version 3":        {body: encode(t, &v3)},
+		"version 4":        {body: encode(t, &v4)},
 		"sidecar mismatch": {body: encode(t, docB), sidecar: &bad},
 		"invalid row":      {body: encode(t, &invalid)},
 		"not animap's":     {body: []byte(`{"hello":"world"}`)},
@@ -269,7 +269,7 @@ func TestAnimapRefreshClassifies(t *testing.T) {
 		"empty sidecar":        {rel: pick("empty sidecar"), permanent: true},
 		"sidecar mismatch":     {rel: pick("sidecar mismatch"), permanent: true},
 		"over 32 MiB":          {rel: pick("over 32 MiB"), permanent: true},
-		"version 3":            {rel: pick("version 3"), permanent: true},
+		"version 4":            {rel: pick("version 4"), permanent: true},
 		"not animap's":         {rel: pick("not animap's"), permanent: true},
 	}
 	for name, tt := range tests {
@@ -306,7 +306,7 @@ func TestAnimapRefreshClassifies(t *testing.T) {
 				if tt.status != 0 && !rec.HasAttr(msg, "status", strconv.Itoa(tt.status)) {
 					t.Errorf("log names no status %d", tt.status)
 				}
-				if name == "version 3" && !rec.HasAttr(msg, "version", "3") {
+				if name == "version 4" && !rec.HasAttr(msg, "version", "4") {
 					t.Error("log names no version")
 				}
 				// After the hold-off a permanent refusal is not downloaded
@@ -485,9 +485,9 @@ func TestAnimapStaleAlert(t *testing.T) {
 			l := &reportLog{}
 			animetosho.NewEntry(r.m).Data(l.add)
 			time.Sleep(6 * time.Hour)
-			v3 := *docB
-			v3.Version = 3
-			r.gh.publish("v2026.11.02", release{body: encode(t, &v3)})
+			v4 := *docB
+			v4.Version = 4
+			r.gh.publish("v2026.11.02", release{body: encode(t, &v4)})
 			r.search(t, episodeQuery(t, series, 1, 1))
 			if l.last().active {
 				t.Error("active before 24 hours")
@@ -495,7 +495,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 			time.Sleep(24*time.Hour - time.Since(start))
 			r.search(t, episodeQuery(t, series, 1, 1))
 			if last := l.last(); !last.active {
-				t.Errorf("last report %+v; want active over version 3", last)
+				t.Errorf("last report %+v; want active over version 4", last)
 			}
 		})
 	})
