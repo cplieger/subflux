@@ -62,7 +62,8 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 // place reads claim c of a file of anime's answer: placed on each searched
 // landing of anime it Lands on, since AnimeTosho files later seasons under
 // the first season's anime ("S02E05" lands through TVDB) and names the rest
-// in AniDB's numbering ("2nd Season - 05"). On a one-episode anime a missing
+// in AniDB's numbering ("2nd Season - 05"), and else offered when it is
+// Unverified on one of them. On a one-episode anime a missing
 // or one-number claim is episode 1 ("Show Movie 02" is a title). Credits and
 // promotions match while the anime has a searched landing of that kind; a
 // file claiming nothing is offered while it has a searched parody or other
@@ -74,13 +75,13 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 	}
 	switch c.Kind {
 	case mapread.Regular, mapread.Special:
-		refs := p.landed(anime, &c)
-		return place{refs: refs, ok: len(refs) > 0}
+		refs, unverified := p.landed(anime, &c)
+		return place{refs: refs, offered: len(refs) == 0 && unverified, ok: len(refs) > 0 || unverified}
 	case mapread.Credit, mapread.Promotion:
 		return place{offered: true, ok: p.has(anime, c.Kind)}
 	default:
 		if single {
-			if refs := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
+			if refs, _ := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
 				return place{refs: refs, ok: true}
 			}
 		}
@@ -88,24 +89,28 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 	}
 }
 
-// landed are the searched landings of anime claim c Lands on.
-func (p *placer) landed(anime int, c *animemap.Claim) []mapread.Ref {
-	var out []mapread.Ref
+// landed are the searched landings of anime claim c Lands on, and whether
+// c is Unverified on another of them.
+func (p *placer) landed(anime int, c *animemap.Claim) (refs []mapread.Ref, unverified bool) {
 	for i := range p.landings {
-		if l := &p.landings[i]; l.AniDB == anime && c.Lands(p.x, p.q, l) {
-			out = append(out, l.Ref)
+		switch l := &p.landings[i]; {
+		case l.AniDB != anime:
+		case c.Lands(p.x, p.q, l):
+			refs = append(refs, l.Ref)
+		case c.Unverified(p.x, p.q, l):
+			unverified = true
 		}
 	}
-	return out
+	return refs, unverified
 }
 
 func (p *placer) has(anime int, kind mapread.Kind) bool {
 	return slices.ContainsFunc(p.landings, func(l mapread.Landing) bool { return l.AniDB == anime && l.Kind == kind })
 }
 
-// covers are the TVDB episodes refs land on, which search reads instead of
-// the name since AnimeTosho names follow AniDB's numbering; a film's file
-// covers none.
+// covers are the episodes refs are on in the query's numbering, which
+// search reads instead of the name since AnimeTosho names follow AniDB's
+// numbering; a film's file and an offered one cover none.
 func (p *placer) covers(refs []mapread.Ref) []media.Numbering {
 	var out []media.Numbering
 	for _, r := range refs {

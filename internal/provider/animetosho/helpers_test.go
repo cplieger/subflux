@@ -363,6 +363,14 @@ func episodeQuery(t testing.TB, series uint64, season, ep int) provider.Query {
 	}
 }
 
+// tmdbQuery is episodeQuery numbered by TMDB, with ids its series ids.
+func tmdbQuery(t testing.TB, ids media.ExternalIDs, season, ep int) provider.Query {
+	return provider.Query{
+		Kind: media.Episode, Titles: []string{"Show"}, External: ids,
+		Numbering: media.Numbering{Scheme: media.TMDB, Season: season, Episode: ep}, Langs: []language.Tag{tag(t, "en")},
+	}
+}
+
 func (r *rig) search(t testing.TB, q provider.Query) []provider.Candidate {
 	t.Helper()
 	cs, err := r.a.Search(r.ctx, q)

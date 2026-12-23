@@ -65,6 +65,7 @@ func validDoc(t testing.TB) []byte {
 		Attribution: mapread.Attribution{License: "ODbL-1.0", LicenseURL: "u", ContentsLicense: "DbCL-1.0", ContentsLicenseURL: "u", Notice: "n"},
 		Anime:       []mapread.Anime{},
 		Entries:     []mapread.Entry{},
+		TVDB:        []mapread.SeriesOrders{},
 	})
 	if err != nil {
 		t.Fatal(err)

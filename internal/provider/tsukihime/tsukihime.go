@@ -38,7 +38,7 @@ func NewEntry(m *animemap.Map) provider.Entry {
 		Hosts:     append([]string{apiHost, storageHost}, animemap.Hosts()...),
 		Schema:    formschema.Schema{},
 		Languages: languages(),
-		Schemes:   []media.Scheme{media.TVDB},
+		Schemes:   []media.Scheme{media.TVDB, media.TMDB},
 		Data:      func(report func(bool, time.Time)) { m.Report(name, report) },
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, m: m}, nil

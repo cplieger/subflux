@@ -38,6 +38,7 @@ const (
 	series      = 424536
 	sasakiTVDB  = 400100
 	filmTMDB    = 1300100
+	sasakiTMDB  = 500100
 )
 
 var hosts = []string{apiHost, storageHost, ghHost, ghAPIHost, "objects.githubusercontent.com", assetHost}
@@ -77,6 +78,20 @@ func film(aid, tmdb int) mapread.Anime {
 		AniDBID: aid, Type: "MOVIE", Last: mapread.Last{Regular: 1},
 		Episodes: []mapread.Run{{Kind: mapread.Regular, Start: 1, End: 1, TMDBMovies: []int{tmdb}}},
 	}
+}
+
+// tmdbDoc is recordedDoc at version 3, with Sasaki to Pii-chan's second
+// season also on TMDB TV show sasakiTMDB, numbered there from S01E01.
+func tmdbDoc() *mapread.Document {
+	d := recordedDoc()
+	d.Version, d.TVDB = 3, []mapread.SeriesOrders{}
+	ids := make([]int, 12)
+	for i := range ids {
+		ids[i] = 8001 + i
+	}
+	a := &d.Anime[1]
+	a.TMDBTVID, a.Episodes[0].TMDBTV = sasakiTMDB, &[]mapread.TMDBTarget{{Season: 1, Episode: 1, EpisodeIDs: ids}}
+	return d
 }
 
 // the document every test reads unless it says otherwise.
@@ -288,6 +303,14 @@ func episode(t testing.TB, tvdb uint64, season, ep int, langs ...string) provide
 		Kind: media.Episode, External: media.ExternalIDs{TVDB: tvdb},
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: season, Episode: ep},
 	}
+	for _, l := range langs {
+		q.Langs = append(q.Langs, tag(t, l))
+	}
+	return q
+}
+
+func tmdbEpisode(t testing.TB, ids media.ExternalIDs, season, ep int, langs ...string) provider.Query {
+	q := provider.Query{Kind: media.Episode, External: ids, Numbering: media.Numbering{Scheme: media.TMDB, Season: season, Episode: ep}}
 	for _, l := range langs {
 		q.Langs = append(q.Langs, tag(t, l))
 	}

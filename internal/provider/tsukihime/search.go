@@ -78,7 +78,7 @@ type search struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if !animemap.Keyed(&q) {
-		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB episode or TMDB movie id")}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB movie id, and no TVDB or TMDB series id in the episode's numbering")}
 	}
 	x := a.m.Index(ctx, a.c)
 	if x == nil {
@@ -170,49 +170,66 @@ func (s *search) anime(ctx context.Context, aid int) (int, error) {
 	return a.ID, nil
 }
 
-// offer adds the subtitles of the files of a torrent that are landing l's.
+// fit is how a torrent's file stands to a landing.
+type fit uint8
+
+const (
+	dropped fit = iota // not the landing's
+	placed             // the landing's
+	offered            // maybe the landing's: offered for manual choice only
+)
+
+// offer adds the subtitles of the files of a torrent that are landing l's
+// or are offered on it.
 func (s *search) offer(l *mapread.Landing, fs []file) {
-	for i, keep := range s.files(l, fs) {
-		if !keep {
+	for i, f := range s.files(l, fs) {
+		if f == dropped {
 			continue
 		}
 		for j := range fs[i].Attachments {
-			if c, ok := s.subtitle(l, &fs[i], &fs[i].Attachments[j]); ok {
+			if c, ok := s.subtitle(l, &fs[i], &fs[i].Attachments[j], f); ok {
 				s.out = append(s.out, c)
 			}
 		}
 	}
 }
 
-// files reports which of a torrent's files are landing l's. A single file
-// is. Of several, an episode keeps each whose claim Lands on l and a film
-// each claiming nothing, a one-number form counting as none, since a film's
-// name carries its title's numbers.
-func (s *search) files(l *mapread.Landing, fs []file) []bool {
+// files reads how each of a torrent's files stands to landing l. A single
+// file is l's. Of several, an episode places each whose claim Lands on l and
+// offers each whose claim is Unverified on it, and a film places each
+// claiming nothing, a one-number form counting as none, since a film's name
+// carries its title's numbers.
+func (s *search) files(l *mapread.Landing, fs []file) []fit {
 	if len(fs) < 2 {
-		return slices.Repeat([]bool{true}, len(fs))
+		return slices.Repeat([]fit{placed}, len(fs))
 	}
-	keep := make([]bool, len(fs))
+	fits := make([]fit, len(fs))
 	names := make([]string, len(fs))
 	for i := range fs {
 		names[i] = fs[i].Filename
 	}
 	for i, c := range animemap.ReadEntry(names, true) {
-		if s.q.Kind == media.Movie {
-			keep[i] = c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute
-		} else {
-			keep[i] = c.Lands(s.x, s.q, l)
+		switch {
+		case s.q.Kind == media.Movie:
+			if c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute {
+				fits[i] = placed
+			}
+		case c.Lands(s.x, s.q, l):
+			fits[i] = placed
+		case c.Unverified(s.x, s.q, l):
+			fits[i] = offered
 		}
 	}
-	if !slices.Contains(keep, true) {
+	if !slices.ContainsFunc(fits, func(f fit) bool { return f != dropped }) {
 		slog.Debug("no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
 	}
-	return keep
+	return fits
 }
 
-// subtitle is at as a candidate when it is a subtitle track in an asked
-// language not offered yet: releases of one episode often share a track.
-func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider.Candidate, bool) {
+// subtitle is at as a candidate of a file f fits landing l, when it is a
+// subtitle track in an asked language not offered yet: releases of one
+// episode often share a track. An offered file covers nothing.
+func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment, how fit) (provider.Candidate, bool) {
 	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 || s.seen[at.ID] {
 		return provider.Candidate{}, false
 	}
@@ -221,15 +238,19 @@ func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider
 		return provider.Candidate{}, false
 	}
 	s.seen[at.ID] = true
-	return provider.Candidate{
-		Ref:       provider.NewRef(strconv.FormatInt(at.ID, 10)),
-		Lang:      tag,
-		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
-		Release:   f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
-		MatchedBy: rank.ID,
-		MatchedID: animemap.KeyedBy(s.q),
-		Covers:    animemap.Covers(s.x, l.Ref, s.q),
-	}, true
+	c := provider.Candidate{
+		Ref:         provider.NewRef(strconv.FormatInt(at.ID, 10)),
+		Lang:        tag,
+		Flags:       provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
+		Release:     f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
+		MatchedBy:   rank.ID,
+		MatchedID:   animemap.KeyedBy(s.q),
+		Unconfirmed: how == offered,
+	}
+	if how == placed {
+		c.Covers = animemap.Covers(s.x, l.Ref, s.q)
+	}
+	return c, true
 }
 
 // get decodes the answer to path into v, one request of the Search's cap.
