@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -21,11 +20,12 @@ type proxyFunc = func(*http.Request) (*url.URL, error)
 var proxyKeys = [...]string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"}
 
 // outboundProxy reads the outbound proxy settings once and logs which keys
-// are set, never a value. A refusal names the key and envx.Proxy's fixed
-// reason, never the value.
+// are set, never a value; a refusal names the key, never the value.
 func outboundProxy() (proxyFunc, error) {
 	proxy, err := envx.Proxy(dialableProxy)
 	if err != nil {
+		// envx.Proxy builds its refusal from key names and fixed text and never
+		// reads dialableProxy's error, which can hold parts of the value.
 		return nil, errtext.Errorf("could not use the outbound proxy settings: %s", errtext.Own(err.Error()))
 	}
 	set := make([]string, 0, len(proxyKeys))
@@ -38,10 +38,9 @@ func outboundProxy() (proxyFunc, error) {
 	return proxy, nil
 }
 
-// dialableProxy is httpclient.ProxyFunc that also refuses the proxy URLs it
-// accepts and ssrf's dial refuses, socks5h and a zoned IPv6 host, so a
-// setting that starts works for every client and not only the httpclient
-// ones.
+// dialableProxy is httpclient.ProxyFunc that also refuses the proxy URLs
+// ssrf's dial refuses (socks5h, a zoned IPv6 host), so a setting is checked
+// at start for both transports. Its errors can name parts of the setting.
 func dialableProxy(httpProxy, httpsProxy, noProxy string) (proxyFunc, error) {
 	proxy, err := httpclient.ProxyFunc(httpProxy, httpsProxy, noProxy)
 	if err != nil {
@@ -54,18 +53,9 @@ func dialableProxy(httpProxy, httpsProxy, noProxy string) (proxyFunc, error) {
 		// ProxyFunc has refused a value that does not parse; CheckProxyURL
 		// refuses a nil URL anyway.
 		u, _ := url.Parse(v)
-		if pe, ok := errors.AsType[*ssrf.ProxyError](ssrf.CheckProxyURL(u)); ok {
-			return nil, ssrfProxyError{reason: pe.Reason}
+		if err := ssrf.CheckProxyURL(u); err != nil {
+			return nil, err
 		}
 	}
 	return proxy, nil
 }
-
-// ssrfProxyError is a proxy URL ssrf refuses. Its text is the reason's fixed
-// label alone, which envx.Proxy shows through ProxyReason: ssrf's own error
-// text carries the proxy's host and port.
-type ssrfProxyError struct{ reason ssrf.ProxyReason }
-
-func (e ssrfProxyError) Error() string { return e.reason.String() }
-
-func (e ssrfProxyError) ProxyReason() string { return e.reason.String() }

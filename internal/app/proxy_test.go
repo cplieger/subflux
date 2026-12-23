@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
@@ -20,8 +23,8 @@ import (
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
-// clearProxyEnv unsets every proxy key for the test, so the ambient
-// environment cannot decide what Run reads.
+// clearProxyEnv sets every proxy key empty for the test, which reads as
+// unset, so the ambient environment cannot decide what Run reads.
 func clearProxyEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range proxyKeys {
@@ -65,21 +68,39 @@ func TestBootLogsNoProxyKeySet(t *testing.T) {
 	}
 }
 
+func proxyReason(err error) string {
+	if pe, ok := errors.AsType[*httpclient.ProxyError](err); ok {
+		return pe.Reason.String()
+	}
+	if pe, ok := errors.AsType[*ssrf.ProxyError](err); ok {
+		return pe.Reason.String()
+	}
+	return ""
+}
+
 func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 	cases := []struct {
 		name, value, reason string
 	}{
-		{name: "no_scheme", value: "owner:PROXYSECRET@proxy.example:3128", reason: "no_scheme"},
-		{name: "path", value: "http://owner:PROXYSECRET@proxy.example:3128/PROXYPATH", reason: "has_path"},
-		{name: "ftp", value: "ftp://owner:PROXYSECRET@proxy.example:21", reason: "unsupported_scheme"},
-		{name: "socks5h", value: "socks5h://owner:PROXYSECRET@proxy.example:1080", reason: "scheme_refused"},
-		{name: "socks5_long_login", value: "socks5://" + strings.Repeat("o", 256) + ":PROXYSECRET@proxy.example:1080", reason: "bad_userinfo"},
-		{name: "http_login_colon", value: "http://own%3Aer:PROXYSECRET@proxy.example:3128", reason: "bad_userinfo"},
-		{name: "numeric_last_label", value: "http://owner:PROXYSECRET@proxy.example.123:3128", reason: "bad_host"},
-		{name: "zoned_ipv6", value: "http://owner:PROXYSECRET@[fe80::1%25proxy.example]:3128", reason: "invalid_url"},
+		{name: "no_scheme", value: "PROXYUSER:PROXYSECRET@proxy.example:46123", reason: "no_scheme"},
+		{name: "unparsable", value: "http://PROXYUSER:PROXYSECRET%zz@proxy.example:46123", reason: "unparsable"},
+		{name: "ftp", value: "ftp://PROXYUSER:PROXYSECRET@proxy.example:46123", reason: "unsupported_scheme"},
+		{name: "no_host", value: "http://PROXYUSER:PROXYSECRET@:46123", reason: "no_host"},
+		{name: "numeric_last_label", value: "http://PROXYUSER:PROXYSECRET@proxy.example.123:46123", reason: "bad_host"},
+		{name: "port", value: "http://PROXYUSER:PROXYSECRET@proxy.example:99999", reason: "bad_port"},
+		{name: "path", value: "http://PROXYUSER:PROXYSECRET@proxy.example:46123/PROXYPATH", reason: "has_path"},
+		{name: "query", value: "http://PROXYUSER:PROXYSECRET@proxy.example:46123/?PROXYQUERY", reason: "has_query"},
+		{name: "fragment", value: "http://PROXYUSER:PROXYSECRET@proxy.example:46123/#PROXYFRAGMENT", reason: "has_fragment"},
+		{name: "socks5_long_login", value: "socks5://" + strings.Repeat("o", 256) + ":PROXYSECRET@proxy.example:46123", reason: "bad_userinfo"},
+		{name: "http_login_colon", value: "http://PROXYUSER%3Ax:PROXYSECRET@proxy.example:46123", reason: "bad_userinfo"},
+		{name: "socks5h", value: "socks5h://PROXYUSER:PROXYSECRET@proxy.example:46123", reason: "scheme_refused"},
+		{name: "zoned_ipv6", value: "http://PROXYUSER:PROXYSECRET@[fe80::1%25proxy.example]:46123", reason: "invalid_url"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if _, err := dialableProxy("", c.value, ""); proxyReason(err) != c.reason {
+				t.Errorf("dialableProxy refused with %q (%T), want %s", proxyReason(err), err, c.reason)
+			}
 			clearProxyEnv(t)
 			t.Setenv("HTTPS_PROXY", c.value)
 			prev := slog.Default()
@@ -94,26 +115,27 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), waitBudget)
 			defer cancel()
 			err = Run(ctx, Config{Paths: paths, HTTPS: ln, LogOutput: &logs})
-			if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || !strings.Contains(err.Error(), c.reason) {
-				t.Fatalf("Run = %v, want a refusal naming HTTPS_PROXY and %s", err, c.reason)
+			const refusal = "could not use the outbound proxy settings: environment variable HTTPS_PROXY: not a valid proxy setting"
+			if err == nil || err.Error() != refusal {
+				t.Fatalf("Run = %v, want %q", err, refusal)
 			}
-			if !strings.Contains(logs.String(), "HTTPS_PROXY") {
-				t.Errorf("logs %q, want the refusal logged naming HTTPS_PROXY", logs.String())
+			if !strings.Contains(logs.String(), `"msg":"the outbound proxy settings are refused","error":"`+refusal+`"`) {
+				t.Errorf("logs %q, want the refusal's ERROR holding %q", logs.String(), refusal)
 			}
-			for _, leak := range []string{"PROXYSECRET", "proxy.example", "PROXYPATH"} {
+			for _, leak := range []string{"PROXYUSER", "PROXYSECRET", "proxy.example", ":46123", ":99999", "PROXYPATH", "PROXYQUERY", "PROXYFRAGMENT", "fe80"} {
 				if strings.Contains(err.Error(), leak) || strings.Contains(logs.String(), leak) {
 					t.Errorf("the refusal or the logs hold %q, a part of the value", leak)
 				}
 			}
 			if _, statErr := os.Stat(paths.Store); !os.IsNotExist(statErr) {
-				t.Errorf("the store exists after the refusal (%v); it is refused before any boot work", statErr)
+				t.Errorf("the store exists after the refusal (%v); it is refused before the store opens", statErr)
 			}
 		})
 	}
 }
 
 // pinEmptyEnvironmentProxy has net/http read the environment's proxy now,
-// with every key unset: it reads it once per process, so a client that
+// with every key empty: it reads it once per process, so a client that
 // follows the environment then dials direct whatever a test sets later.
 func pinEmptyEnvironmentProxy(t *testing.T) {
 	t.Helper()
