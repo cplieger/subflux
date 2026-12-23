@@ -28,8 +28,9 @@ type exposure interface{ Reset() }
 
 var _ exposure = (*clientaddr.Detector)(nil)
 
-// changeLoop is settings.Service.Changed's one reader. Per commit, and per
-// Diverged change, it applies the live snapshot: the log level, the
+// changeLoop is settings.Service.Changed's one reader. At each wake, which
+// can stand for several commits and Diverged changes, it applies the live
+// snapshot and Diverged as they are then: the log level, the
 // config_mode gauge, the config condition while Diverged holds,
 // restart_pending (reconcileRestart) and an exposure reset when the
 // server section differs from server, the one last applied (boot's, before

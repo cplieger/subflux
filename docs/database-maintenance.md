@@ -9,7 +9,7 @@ A release that changes how subflux stores its data resets the database instead o
 1. keeps the whole old file beside the new one as `subflux.bolt.<8 hex digits>.<UTC time>.old`, such as `subflux.bolt.0a1b2c3d.20261103T120000.000000000Z.old`,
 2. deletes all but the two newest `.old` copies,
 3. recreates the parts of the database whose format changed, empty,
-4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy.
+4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy, once the database has opened.
 
 The next scan refills the library from your sources and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
 
@@ -23,8 +23,8 @@ A reset of the accounts part removes users, sessions, temporary passwords, passk
 
 1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
 2. Fix what the new release refuses in `config.yaml`, as its release notes list.
-3. Start the new release, which logs the reset and keeps the old file as a `.old` copy.
-4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first.
+3. Start the new release. It keeps the old file as a `.old` copy and logs the reset once the database has opened.
+4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
 5. Recreate the other users with `create-user`. Have each user sign in with their temporary password and set their own credential; a password that expired unspent is replaced with `temporary-password <name>`.
 6. Only then mint new API keys with `create-key` and replace the old ones in every client: `temporary-password` revokes the user's keys.
 
@@ -41,19 +41,19 @@ To recover a damaged file:
 
 1. Stop the container with `docker compose stop subflux`.
 2. Move the damaged file aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.corrupt`.
-3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step, and subflux starts with an empty database.
+3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step: the next start then creates an empty database, unless a failure above stops it.
 4. Start the container. An empty database is refilled by the next scan, and loses the same things a reset does.
 
 ## Compaction
 
-The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB, and logs `the state store was compacted`. A compaction that fails only logs a `the state store could not be compacted` warning, and subflux starts on the uncompacted file. If the compacted file is in place but its folder cannot be flushed to disk, subflux logs `the state store was compacted, but its folder could not be flushed to disk` and goes on to open the compacted file. You never need to compact it by hand.
+The database reuses its free space but does not shrink its file on its own while running. At each start, subflux compacts the file when its free pages make up at least half of it and at least 64 MiB. A compaction that finds the file is not a valid database stops the start, as [When the database cannot be opened](#when-the-database-cannot-be-opened) describes. After any other failed compaction subflux goes on to open the uncompacted file, and when the compacted file is in place but its folder cannot be flushed to disk, it goes on to open the compacted file. Once the database has opened, subflux logs `the state store was compacted`, or one of the warnings `the state store could not be compacted` and `the state store was compacted, but its folder could not be flushed to disk`. You never need to compact it by hand.
 
 ## Inspecting the database
 
 `subflux store` asks the running subflux for the database's counts and sizes, through the admin socket inside the container. Run it with `docker exec subflux /subflux store`. It needs the container running, since only the running process can open the file.
 
 - `subflux store` reads the counts and sizes and changes nothing.
-- `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings in force: with no `config.yaml`, or one that does not load, it fails with `no activation is in force yet`.
+- `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings the running subflux has activated: until then, such as with no `config.yaml` or one that does not load, it fails with `no activation is in force yet`.
 - `subflux store --verify --repair` rewrites each index entry, counter and derived row that `--verify` found different. It never rewrites a primary row: a media item, a download, a lock or an account stays as stored. `--repair` without `--verify` is refused.
 
 It prints one JSON object, holding no key, stored value or secret:

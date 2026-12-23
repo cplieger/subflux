@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	msgChangedOnDisk = "config.yaml changed on disk; restart to load it"
-	msgUnreadAtStart = "config.yaml could not be read when settings loaded; fix it by hand and restart"
-	msgTooLarge      = "config.yaml would be larger than 1 MiB"
+	msgChangedOnDisk   = "config.yaml changed on disk; restart to load it"
+	msgUnreadNow       = "config.yaml could not be read to check it for edits by hand; make it readable and save again, or restart subflux if it was edited"
+	msgBaselineUnknown = "subflux does not know what config.yaml held when it last read or wrote it; check the file and restart subflux"
+	msgTooLarge        = "config.yaml would be larger than 1 MiB"
 )
 
 // fileState is the file as one read found it: absent, or present holding
@@ -41,14 +42,17 @@ var writeFile = func(ctx context.Context, path string, data []byte) error {
 	return err
 }
 
-// Save replaces the file with doc, a whole document as Document answers it,
-// each unchanged scalar taken from the stored file, and makes it live. base
-// is the Revision the document was read at; another is ErrConflict, checked
-// once Save holds the save slot. A refusal before the write (the document
-// does not parse, a check refuses it, or the file changed on disk since this
-// service read or wrote it) answers field errors and writes nothing; after a
-// failed activate, restore runs and Save answers a RefusedError's fields or
-// ErrActivation. Only Shutdown's cancel reaches the write and activate.
+// Save replaces the file with doc, a whole document as Document answers it
+// with each unchanged scalar taken from the stored file, activates it, then
+// publishes its snapshot as the live one and answers it. A refusal before the
+// write (the merge, the size, a disk check finding the file edited, unreadable
+// or with an unknown baseline, the parse, a check) answers field errors;
+// ErrClosed, ErrConflict for a base other than the live Revision, an encoding
+// failure, ctx ended before the disk check and a failed write answer an
+// error; each answers the live snapshot. ctx is checked once, before the disk
+// check; the checks after it receive it, and the write and activate run on a
+// context only Shutdown cancels. A failed activate attempts a restore and
+// answers a RefusedError's fields or ErrActivation.
 func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapshot, []formschema.FieldError, error) {
 	if err := s.lock(ctx); err != nil {
 		return s.Snapshot(), nil, err
@@ -73,8 +77,11 @@ func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapsh
 		return cur, nil, err
 	}
 	if baseline := readFile(s.path); !baseline.same(s.seen) {
-		if !s.seen.known {
-			return cur, rootError(msgUnreadAtStart), nil
+		switch {
+		case !s.seen.known:
+			return cur, rootError(msgBaselineUnknown), nil
+		case !baseline.known:
+			return cur, rootError(msgUnreadNow), nil
 		}
 		return cur, rootError(msgChangedOnDisk), nil
 	}
@@ -146,11 +153,11 @@ func (s *Service) commit(ctx context.Context, cur, next Snapshot, active *Active
 	return next, nil, nil
 }
 
-// restore puts back s.seen, the file before the write, taking no context so a
-// cancelled Save still restores: the bytes rewritten, or the file removed and
-// its directory synced. When that fails the file may not match the live
-// settings: Diverged reports it, and the re-read file becomes the baseline,
-// so the next Save is not refused as a hand edit unless that read fails too.
+// restore attempts to put back s.seen, the verified baseline: the bytes
+// rewritten, or the file removed and its directory synced. It takes no
+// context, so a cancelled Save still attempts it. When it fails the file may
+// not match the live settings: Diverged reports it, and the re-read file
+// becomes the baseline, unknown when that read fails too.
 func (s *Service) restore() {
 	var err error
 	if s.seen.present {

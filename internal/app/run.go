@@ -312,7 +312,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "trusted proxies", run: proxies.run},
 		{name: "tls certificates", run: tlsConds.run},
 	}
-	if sockLn, ok := bindAdminSocket(cfg.Paths.Socket, st); ok {
+	if sockLn, ok := listenAdminSocket(cfg.Paths.Socket, st); ok {
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
 	}
 	slog.Info("HTTP server listening", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
@@ -565,9 +565,9 @@ func listenClash(name, addr, opsAddr string) error {
 	return errtext.Errorf(OpsAddrSetting+" and %s would listen on one socket at port %s: give "+OpsAddrSetting+" another port", errtext.Own(name), errtext.Numeric(port))
 }
 
-// bindAdminSocket binds the admin socket at path. A failure logs ERROR and
-// raises admin_socket, and boot continues without the local commands.
-func bindAdminSocket(path string, st *status.Store) (net.Listener, bool) {
+// listenAdminSocket sets up the admin socket at path. A failure logs ERROR
+// and raises admin_socket, and boot continues without the local commands.
+func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
 		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "error_type", errtext.Type(err))

@@ -31,7 +31,7 @@ type UploadFile struct {
 // job it refuses ErrInstanceUnknown for an unknown inst or an Item not in
 // it, ErrTargetUnconfigured and ErrVariantUnserved for a pair the Item's
 // coverage does not list. The job ends as a Download job does, never
-// provider_failed, and a refused file writes nothing.
+// provider_failed, and a refused file leaves the subtitle files untouched.
 func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceID, f UploadFile, idem *status.JobKey) (status.Job, error) { //nolint:gocritic // hugeParam: the file is the caller's value
 	unlock, err := e.deps.Starts.lock(ctx, owner, idem)
 	if err != nil {

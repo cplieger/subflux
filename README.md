@@ -89,7 +89,7 @@ services:
 1. Create the settings folder for user 1000 with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
-4. Create the admin account with `docker exec subflux /subflux create-user <name> --role admin`, which prints a temporary password, valid for 24 hours and one sign-in, after which the admin sets a password of their own; `temporary-password <name>` prints a new one. If `config.yaml` sets `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
+4. Create the admin account with `docker exec subflux /subflux create-user <name> --role admin`, which prints a temporary password, valid for 24 hours and one sign-in, after which the admin sets a password of their own; `temporary-password <name>` prints a new one. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
 5. Write your sources into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
 
 Run `docker logs subflux`. You should see `HTTP server listening`.
@@ -141,7 +141,7 @@ The image has no shell and runs as the user in `compose.yaml`. subflux checks ea
 
 ## Troubleshooting
 
-The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and passes while subflux is running with its settings loaded, set up or not. A settings file that does not load makes it fail until you fix the file. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy, so you can fix it on the web page. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on port 8375.
+The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and passes while subflux is running with its settings loaded, set up or not. A settings file that does not load makes it fail until a save fixes the settings, or you fix the file and restart subflux. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy, so you can fix it on the web page. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on port 8375.
 
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
 - An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in the source's app or the source's `path_mappings`.

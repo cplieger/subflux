@@ -67,7 +67,7 @@ Use the address and not a host name. subflux sends `Strict-Transport-Security` o
 
 ### Keeping the root safe
 
-`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux creates a new root at its next start, and every proxy and client must trust the new bundle; while a candidate root is staged it refuses to start instead, as [Rotating the root](#rotating-the-root) explains. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link, has another owner or a wider mode.
+`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux creates a new root at its next start, once it can open `/config/tls`, and every proxy and client must trust the new bundle; while a candidate root is staged it refuses to start instead, as [Rotating the root](#rotating-the-root) explains. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link, has another owner or a wider mode.
 
 A file in `/config/tls` whose name holds `.refused-` is one subflux refused and moved aside after a failed write. It never reads that file again. Inspect it and remove it.
 

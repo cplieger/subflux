@@ -20,8 +20,9 @@ var (
 	// ErrActivation is Save's answer when activate failed for a reason other
 	// than a refusal: the previous settings stay live and Save runs restore.
 	ErrActivation = errtext.New("the saved settings could not be activated")
-	// ErrClosed is Save's answer once Shutdown has begun, or its context's
-	// error when that has ended too.
+	// ErrClosed is the answer of a Boot or Save that waits for the save slot
+	// once Shutdown has begun; when its context has ended too, it may answer
+	// the context's error instead.
 	ErrClosed = errtext.New("the settings are shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
 	ErrConflict = errtext.New("the settings were saved from an older revision")
@@ -198,10 +199,12 @@ func fieldText(fields []formschema.FieldError) []string {
 	return out
 }
 
-// Shutdown refuses every later Save with ErrClosed and waits for the Save in
-// progress. When ctx ends first it cancels that Save's write-and-activate
-// context and returns ctx's error without waiting for it; app closes the
-// store only after Shutdown returns nil.
+// Shutdown keeps every Boot and Save not yet holding the save slot from
+// taking it, so each answers ErrClosed, or its own context's error when that
+// ended too, and waits for the one holding it. When ctx ends first it cancels
+// that Save's write-and-activate context and returns ctx's error without
+// waiting; it may return nil when the holder finished as ctx ended. app
+// closes the store only after Shutdown returns nil.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

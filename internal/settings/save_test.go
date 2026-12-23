@@ -210,8 +210,37 @@ func TestSaveRefusesFileChangedBeforeSave(t *testing.T) {
 		path := fixture(t, strings.Repeat("#", maxFileBytes+1))
 		s := serve(path, nil, nil)
 		_, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages)
-		if err != nil || len(errs) != 1 || errs[0].Message != msgUnreadAtStart {
-			t.Fatalf("Save = %v, %v; want the unread-at-start error", errs, err)
+		if err != nil || len(errs) != 1 || errs[0].Message != msgBaselineUnknown {
+			t.Fatalf("Save = %v, %v; want the unknown-baseline error", errs, err)
+		}
+	})
+	t.Run("a file unreadable now is refused until it reads as subflux left it", func(t *testing.T) {
+		const text = "server: {log_level: info}\n" + validLanguages
+		path := fixture(t, text)
+		s := serve(path, nil, nil)
+		rev := s.Snapshot().Revision()
+		refused := func(t *testing.T, onDisk, want string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(onDisk), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != want {
+				t.Fatalf("Save = %v, %v; want %q", errs, err, want)
+			}
+			if fileText(t, path) != onDisk || s.Snapshot().Revision() != rev {
+				t.Error("a refused Save changed the file or the live revision")
+			}
+		}
+		refused(t, strings.Repeat("#", maxFileBytes+1), msgUnreadNow)
+		refused(t, "server: {log_level: warn}\n"+validLanguages, msgChangedOnDisk)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, errs, err := save(t, s, "server: {log_level: debug}\n"+validLanguages); err != nil || errs != nil {
+			t.Fatalf("Save once the file reads as subflux left it = %v, %v; want it accepted", errs, err)
+		}
+		if logLevel(Load(path, Registries{})) != slog.LevelDebug {
+			t.Error("the accepted Save did not write the requested level")
 		}
 	})
 }
@@ -475,9 +504,9 @@ func TestMergeTakesStoredSecret(t *testing.T) {
 }
 
 // TestExpandedSecretStaysInParse pins where a resolved ${SUBFLUX_...} value
-// may appear: only in the copy an owner's parse reads. Merge returns no
-// document, its errors, the caller's entry, the file, the Document and every
-// log line keep the reference text.
+// may appear: only in the copy an owner's parse reads. Merge's errors, the
+// caller's entry, the file, the Document and every log record never hold it,
+// and the file keeps the reference text.
 func TestExpandedSecretStaysInParse(t *testing.T) {
 	const secret = "resolved-secret-value"
 	t.Setenv("SUBFLUX_SRC_KEY", secret)
@@ -670,8 +699,8 @@ func TestNewServiceOfZeroSnapshotRefusesSaves(t *testing.T) {
 	if s.Snapshot().Mode() != Failed {
 		t.Errorf("mode %v, want Failed", s.Snapshot().Mode())
 	}
-	if _, errs, err := save(t, s, "server: {}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgUnreadAtStart {
-		t.Errorf("Save = %v, %v; want the unread-at-start error", errs, err)
+	if _, errs, err := save(t, s, "server: {}\n"+validLanguages); err != nil || len(errs) != 1 || errs[0].Message != msgBaselineUnknown {
+		t.Errorf("Save = %v, %v; want the unknown-baseline error", errs, err)
 	}
 }
 
