@@ -18,8 +18,8 @@ github.com/cplieger/go/envx/v3 v3.0.0-dev.16 h1:ykVdStkl0QEf3DrtkEC+qonPaerkSufu
 github.com/cplieger/go/envx/v3 v3.0.0-dev.16/go.mod h1:WFj+/itc4ZzupZ6KYPmHHPAh5MakMhyOBrADpiR4pRI=
 github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBAr+z5ITMldQ=
 github.com/cplieger/go/errcode v1.0.0-dev.9/go.mod h1:ZRlFEtYmWNmee3TuFi5kHL2FIc/gqmVW43OiF6XnMsA=
-github.com/cplieger/go/filesafe v1.3.0-dev.16 h1:2oMo12KQ2Q6+leanoCChkl6ZRqTtG8q+pP6XS/x9LQQ=
-github.com/cplieger/go/filesafe v1.3.0-dev.16/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
+github.com/cplieger/go/filesafe v1.3.0-dev.18 h1:9109ZWDqYkatWpa1kRV3hTFLi3SFJi1ahxzeIV6N6do=
+github.com/cplieger/go/filesafe v1.3.0-dev.18/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.14 h1:TP4eLUWsBjmQWy9g0LTx8/rZFZtZJqwmLwy2he1NS/w=
 github.com/cplieger/go/health/v2 v2.1.0-dev.14/go.mod h1:FC8nFKyYDU/G6rv7xOPrzco12wJcqCYZ0hl49Z6wnnA=
 github.com/cplieger/go/httpcache v1.2.0-dev.19 h1:KEsiNwIy1mj/O1kiR7hQDoVQG5mPFu+ViScZFRvA4Vo=
@@ -46,8 +46,8 @@ github.com/cplieger/go/ownersock v1.1.0-dev.14 h1:DhH7gMunBcJxca1zEOwrbPj7DSaYDi
 github.com/cplieger/go/ownersock v1.1.0-dev.14/go.mod h1:GASs+l88vT1h3vO8Q8Mn1wP4CMXllMUURIDNRP4x984=
 github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6CBNvjzj0onuzE=
 github.com/cplieger/go/pathinside v1.2.0-dev.4/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.15 h1:s/EiBMmKneubjI7GUuAYNsVkm3TyS6+oE484ZasJx2g=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.15/go.mod h1:qJxR0/959W/eyJOXyBeg96yS0MzrPAAQyQWcBGGosaE=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.16 h1:Ceqm0hz5PaW5TQe65urz76kziXna5uNZnMiz5stgFMc=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.16/go.mod h1:QZBfcvyzUqnsrZGKB1KS5aatFT12bO5M6i63E3it6LM=
 github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=
 github.com/cplieger/go/slogx v1.2.0-dev.6/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.38 h1:vXYA8FM7jpII3puAZTqpm3OQzZvrE50+wqS05rzemSQ=
