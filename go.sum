@@ -6,8 +6,8 @@ github.com/cplieger/access v1.0.0-dev.32 h1:159cD952mPlFyBZjyJODLxqB/jw2Ju6OO6SB
 github.com/cplieger/access v1.0.0-dev.32/go.mod h1:aC/8PfJasyDIvkG/jgtK4d4MRxmxvvsJ16ZZfyFqSuw=
 github.com/cplieger/animap/mapread v0.4.0-dev.3 h1:MUOniGAk/1WXC7bQ/eGlZtWsI44T35T1Na0+VnYAsiE=
 github.com/cplieger/animap/mapread v0.4.0-dev.3/go.mod h1:r2Kg+WK1tgOagT9CbVmkcTGTBbqODmGrUQVxodohbKQ=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.66 h1:/tDKGIPCtqnANYs1BjhsOg82RcqSMa/NPojaFWA2ob8=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.66/go.mod h1:44LNkxG0mavVl2rCaFu95L+L8dxDAZrLFAbRH3w0cEw=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.67 h1:+uHKO3qgBlVivKqWrSm43l3Bnu5OJD1tF5sXXKJrxaU=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.67/go.mod h1:wwTMQ5uBmzk0EZo9TAeoIz7ZjQx3skvw8skvFmC2Qsc=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.97 h1:QlEr9fwYE8ISx5/kY0L7hGsP/KRoZZ4b94Yx4JhGO7I=
@@ -50,8 +50,8 @@ github.com/cplieger/go/sealed/v2 v2.0.0-dev.15 h1:s/EiBMmKneubjI7GUuAYNsVkm3TyS6
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.15/go.mod h1:qJxR0/959W/eyJOXyBeg96yS0MzrPAAQyQWcBGGosaE=
 github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=
 github.com/cplieger/go/slogx v1.2.0-dev.6/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.37 h1:iAdFi3FXBM7BXpNatLQSYJXuTDOFLAhOSXaA99oJ+Ao=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.37/go.mod h1:f7qK3WVgEuid9Rs+8NhFRqUK2cqdTObIlQA+oh6RxSg=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.38 h1:vXYA8FM7jpII3puAZTqpm3OQzZvrE50+wqS05rzemSQ=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.38/go.mod h1:f7qK3WVgEuid9Rs+8NhFRqUK2cqdTObIlQA+oh6RxSg=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16 h1:HUbbABqlQRWNpjjASXxlM3pncbCK/zBHAICPwJHj+Ng=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16/go.mod h1:3JsBjOc4sUosXjBLNLYBLvs3VcWR1QEZQGMN4Spw598=
 github.com/cplieger/go/textsafe v1.2.0-dev.3 h1:TvyPxET3BOu9Rflte2zXyILuVtDh3Cv0vBol3RBQ/C8=
