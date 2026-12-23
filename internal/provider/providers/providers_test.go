@@ -630,8 +630,9 @@ func TestCredentialedEntriesTest(t *testing.T) {
 // TestEpisodeSchemes: under numbering in a scheme other than TVDB's, the one
 // every site numbering episodes is read in, the entries sending numbers are
 // declared out of it, and those still asked send none of the item's numbers:
-// a TMDB-numbered episode whose series has TVDB and IMDb ids too, and an
-// IMDb-only anime episode, which no animap-backed query reaches.
+// a TMDB-numbered episode whose series has TVDB and IMDb ids too, which the
+// animap-backed queries read through the anime map, whose download sends no
+// number, and an IMDb-only anime episode, which none of them reaches.
 func TestEpisodeSchemes(t *testing.T) {
 	n := media.Numbering{Season: 4711, Episode: 8123}
 	en := []language.Tag{mustTag("en")}
@@ -645,8 +646,8 @@ func TestEpisodeSchemes(t *testing.T) {
 		{
 			name: "TMDB with TVDB and IMDb series ids", scheme: media.TMDB,
 			ids: media.ExternalIDs{TVDB: 81189, TMDB: 1396, IMDb: 903747}, titles: []string{"Breaking Bad"},
-			asked: []provider.ProviderID{"animetosho", "assrt", "jimaku", "subsro"},
-			sends: []provider.ProviderID{"assrt", "jimaku", "subsro"},
+			asked: []provider.ProviderID{"animetosho", "assrt", "jimaku", "subsro", "tsukihime"},
+			sends: []provider.ProviderID{"animetosho", "assrt", "jimaku", "subsro"},
 		},
 		{
 			name: "IMDb-only anime", scheme: media.IMDb,

@@ -9,9 +9,28 @@ import (
 	"github.com/cplieger/animap/mapread"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 )
 
-const series = 100
+const (
+	series = 100
+	show   = 200
+)
+
+func doc3(anime ...mapread.Anime) *mapread.Document {
+	d := doc(anime...)
+	d.Version, d.TVDB = 3, []mapread.SeriesOrders{}
+	return d
+}
+
+func onTMDB(a mapread.Anime, n int) mapread.Anime {
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = 7001 + i
+	}
+	a.TMDBTVID, a.Episodes[0].TMDBTV = show, &[]mapread.TMDBTarget{{Season: 1, Episode: 1, EpisodeIDs: ids}}
+	return a
+}
 
 // listed is a row of AniDB's episode list holding runs.
 func listed(aid int, last mapread.Last, runs ...mapread.Run) mapread.Anime {
@@ -202,7 +221,7 @@ func TestAnimeToshoLookups(t *testing.T) {
 			}
 		})
 	})
-	t.Run("a TMDB-numbered episode asks nothing", func(t *testing.T) {
+	t.Run("a TMDB-numbered episode the map places nowhere asks nothing", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			q := s01e01
 			q.Numbering.Scheme = media.TMDB
@@ -213,6 +232,47 @@ func TestAnimeToshoLookups(t *testing.T) {
 				t.Errorf("search: %v, queries %q; want skipped with none, since its title search numbers seasons as TVDB does", err, r.at.queries())
 			}
 		})
+	})
+	t.Run("a TMDB-numbered episode lands through TMDB TV", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := newTosho()
+			f.entry("eid=1101", 1, "[Grp] Show - 01", "[Grp] Show - 01.mkv")
+			d := doc3(onTMDB(listed(1, reg1, one(mapread.Regular, 1, []int{1101}, at(2, 1))), 1))
+			cs, _ := lookup(t, d, f, tmdbQuery(t, media.ExternalIDs{TMDB: show}, media.Numbering{Season: 1, Episode: 1}))
+			if !slices.Equal(placed(cs), []string{"[Grp] Show - 01.mkv S01E01"}) || len(cs) != 1 || cs[0].Covers[0].Scheme != media.TMDB || cs[0].MatchedID != media.TMDB {
+				t.Errorf("candidates %q (%+v); want the file covering TMDB S01E01", placed(cs), cs)
+			}
+		})
+	})
+	t.Run("a TMDB-numbered marker reads through TVDB, else is offered", func(t *testing.T) {
+		for _, c := range []struct {
+			name string
+			ids  media.ExternalIDs
+			want []string
+		}{
+			{"both ids", media.ExternalIDs{TMDB: show, TVDB: series}, []string{"[Grp] Show - 05.mkv S01E05", "[Grp] Show S02E05.mkv S01E05"}},
+			{"no TVDB series id", media.ExternalIDs{TMDB: show}, []string{"[Grp] Show - 05.mkv S01E05", "[Grp] Show S01E05.mkv offered", "[Grp] Show S02E05.mkv offered"}},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					d := doc3(onTMDB(unlisted(1, mapread.Last{Regular: 28}, mapread.Run{Kind: mapread.Regular, Start: 1, End: 28, TVDB: targets(at(2, 1))}), 28))
+					f := newTosho()
+					f.entry("aid=1", 1, "[Grp] Show S01-S02", "[Grp] Show S01E05.mkv", "[Grp] Show S02E05.mkv", "[Grp] Show - 05.mkv")
+					cs, _ := lookup(t, d, f, tmdbQuery(t, c.ids, media.Numbering{Season: 1, Episode: 5}))
+					if !slices.Equal(placed(cs), c.want) {
+						t.Errorf("candidates %q; want %q", placed(cs), c.want)
+					}
+					for i := range cs {
+						if cs[i].MatchedBy != rank.ID || cs[i].MatchedID != media.TMDB {
+							t.Errorf("%s matched by %v, %v; want the TMDB id", fileOf(&cs[i]), cs[i].MatchedBy, cs[i].MatchedID)
+						}
+						if n := cs[i].Covers; n != nil && n[0].Scheme != media.TMDB || cs[i].Unconfirmed && n != nil {
+							t.Errorf("%s covers %v, offered %v; want TMDB numbering, none when offered", fileOf(&cs[i]), n, cs[i].Unconfirmed)
+						}
+					}
+				})
+			})
+		}
 	})
 	t.Run("a marker names TVDB's numbering", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
