@@ -15,10 +15,10 @@ Sign-in attempts are rate-limited. One client address may fail 10 times in 15 mi
 Until the first account exists, subflux logs this line at every start:
 
 ```text
-no account exists yet; create the owner with `subflux create-user <name> --role admin`, after `subflux enable-password-login` if auth.password_login is false
+no account exists yet; create the owner with `subflux create-user <name> --role admin`
 ```
 
-Run `docker exec subflux /subflux create-user <name> --role admin`. It prints a temporary password, valid for 24 hours and one sign-in, after which the owner sets a password of their own; it is spent at a build that serves a sign-in page. The command reaches subflux through a socket that answers only processes inside the container running as subflux's own user, so run it without `--user`, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on, since a password is the owner's way back in when its other methods fail: with `auth.password_login: false`, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
+Run `docker exec subflux /subflux create-user <name> --role admin`. It prints a temporary password, valid for 24 hours and one sign-in, after which the owner sets a password of their own; it is spent at a build that serves a sign-in page. The command reaches subflux through a socket that answers only processes inside the container running as subflux's own user, so run it without `--user`, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on, since a password is the owner's way back in when its other methods fail: with password sign-in off in the settings subflux runs with, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
 
 After an upgrade that resets the accounts, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-the-accounts-reset) explains.
 
@@ -67,7 +67,7 @@ Use the address and not a host name. subflux sends `Strict-Transport-Security` o
 
 ### Keeping the root safe
 
-`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux creates a new root at its next start, once it can open `/config/tls`, and every proxy and client must trust the new bundle; while a candidate root is staged it refuses to start instead, as [Rotating the root](#rotating-the-root) explains. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link, has another owner or a wider mode.
+`/config/tls/root.pem` holds the root's private key. Back it up apart from your other data, and keep `/config/tls` out of every share and every copy you give away. subflux's scheduled database copies never include it. If it is lost, subflux tries to create a new root at its next start, and every proxy and client must then trust the new bundle; while a candidate root is staged it refuses to start instead, as [Rotating the root](#rotating-the-root) explains. To restore the copy, stop subflux, put it back as `/config/tls/root.pem`, owned by the container's user at mode 0600, and start subflux. subflux refuses to start on a key file that is a link or has another owner, and logs a warning for one with a wider mode.
 
 A file in `/config/tls` whose name holds `.refused-` is one subflux refused and moved aside after a failed write. It never reads that file again. Inspect it and remove it.
 

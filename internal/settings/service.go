@@ -20,9 +20,8 @@ var (
 	// ErrActivation is Save's answer when activate failed for a reason other
 	// than a refusal: the previous settings stay live and Save runs restore.
 	ErrActivation = errtext.New("the saved settings could not be activated")
-	// ErrClosed is the answer of a Boot or Save that waits for the save slot
-	// once Shutdown has begun; when its context has ended too, it may answer
-	// the context's error instead.
+	// ErrClosed refuses a Boot or Save that has not taken the save slot once
+	// Shutdown has begun.
 	ErrClosed = errtext.New("the settings are shutting down")
 	// ErrConflict is Save's answer to a base other than the live revision.
 	ErrConflict = errtext.New("the settings were saved from an older revision")
@@ -105,11 +104,10 @@ func (s *Service) Diverged() bool { return s.diverged.Load() }
 // Merge fills each unchanged scalar of entry, an unsaved element of
 // section's list, from the saved element with its id, then calls parse once
 // with a private copy in which every ${SUBFLUX_...} is expanded, so a
-// connection test parses and uses the saved secret server-side. parse must
-// not be nil. The expanded copy lives only for that call: Merge returns no
-// document, writes nothing and logs nothing. A field error names an
-// unchanged path with no saved value, a refused shape or an unresolved
-// variable, never a value. parse's own errors are returned as it gave them.
+// connection test uses the saved secret server-side. parse must not be nil.
+// Merge writes and logs nothing; its own field errors never hold a value,
+// and parse's are returned as parse gave them, so parse keeps the expanded
+// values out of them and out of its logs.
 func (s *Service) Merge(section string, entry *yaml.Node, parse func(expanded *yaml.Node) []formschema.FieldError) []formschema.FieldError {
 	if entry == nil {
 		return []formschema.FieldError{{Path: section, Code: errcode.FieldRequired, Message: msgEnterEntry}}
@@ -199,12 +197,9 @@ func fieldText(fields []formschema.FieldError) []string {
 	return out
 }
 
-// Shutdown keeps every Boot and Save not yet holding the save slot from
-// taking it, so each answers ErrClosed, or its own context's error when that
-// ended too, and waits for the one holding it. When ctx ends first it cancels
-// that Save's write-and-activate context and returns ctx's error without
-// waiting; it may return nil when the holder finished as ctx ended. app
-// closes the store only after Shutdown returns nil.
+// Shutdown refuses the save slot to every Boot and Save not holding it and
+// waits for the holder to release it. If the wait ends on ctx instead, it
+// cancels the holder's write and activation and returns ctx's error.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.closeOnce.Do(func() { close(s.closing) })
 	// select picks at random among ready cases, so an idle service would

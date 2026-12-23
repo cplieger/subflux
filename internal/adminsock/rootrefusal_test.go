@@ -134,7 +134,7 @@ func TestRootVerbRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		e := rootRefusal(t, serveRoot(t, s), &Request{Command: StageRoot})
-		if e.Message != "the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again" || e.Root.File != "root.candidate.pem" {
+		if e.Message != "the staged candidate root, root.candidate.pem, does not load" || e.Root.File != "root.candidate.pem" {
 			t.Errorf("refusal = %q %+v", e.Message, e.Root)
 		}
 	})
@@ -167,9 +167,9 @@ func TestRootVerbRefusals(t *testing.T) {
 // bumped httpserver adds fails here until it has words.
 func TestRootReasonWords(t *testing.T) {
 	want := map[httpserver.RootRefusalReason]string{
-		httpserver.RootFileUnreadable:       "root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it",
-		httpserver.RootCandidateWithoutRoot: "root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin",
-		httpserver.RootCandidateUnreadable:  "the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again",
+		httpserver.RootFileUnreadable:       "root.pem in the TLS directory does not load",
+		httpserver.RootCandidateWithoutRoot: "root.pem is gone while a candidate root is staged",
+		httpserver.RootCandidateUnreadable:  "the staged candidate root, root.candidate.pem, does not load",
 		httpserver.RootFingerprintUnknown:   "no candidate root is staged and the fingerprint is not the live root's; run stage-root first",
 		httpserver.RootFingerprintNotStaged: "the fingerprint is not the staged candidate root's; give the candidate line stage-root prints",
 		httpserver.RootFileNotLive:          "root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names",

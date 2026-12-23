@@ -150,7 +150,7 @@ func servingCheck(verdict *health.Status) health.Check {
 }
 
 // healthChecks are the verdict GET /healthz answers: the process serving,
-// and a settings file that loaded.
+// and settings that did not fail to load.
 func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
 	return []health.Check{
 		servingCheck(verdict),
@@ -159,8 +159,7 @@ func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check 
 }
 
 // readyChecks are the verdict GET /readyz answers: the process serving
-// alone. A settings file that did not load still leaves subflux serving the
-// page whose save fixes it, so it stays ready.
+// alone, whatever the settings.
 func readyChecks(verdict *health.Status) []health.Check {
 	return []health.Check{servingCheck(verdict)}
 }

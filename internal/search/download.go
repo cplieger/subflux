@@ -211,7 +211,6 @@ func (e *Engine) refusedCause(ctx context.Context, t *trial) string {
 	}
 }
 
-// writeCause is the cause of a download the writer refused.
 func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 	switch {
 	case errors.Is(err, mediawrite.ErrRootUnavailable):

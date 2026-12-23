@@ -44,8 +44,8 @@ func logLoad(snap settings.Snapshot) {
 		for i, e := range errs {
 			paths[i] = e.Path
 		}
-		slog.Warn("settings failed to load; serving the platform sections that parsed", "fields", strings.Join(paths, ", "))
+		slog.Warn("settings failed to load", "fields", strings.Join(paths, ", "))
 	default:
-		slog.Info("no settings file; serving unconfigured")
+		slog.Info("no settings file; using the defaults")
 	}
 }

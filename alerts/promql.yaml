@@ -143,10 +143,10 @@ groups:
         annotations:
           summary: "subflux's config.yaml may not match the live settings"
           description: >
-            A settings change failed and config.yaml could not be restored, so
-            the file may differ from the running settings. A settings save that
-            succeeds clears this; a refused save's error says whether to make
-            config.yaml readable and save again, or to check it and restart subflux.
+            A settings save could not be activated and config.yaml could not be
+            restored, so the file may differ from the running settings. A settings
+            save that succeeds clears this; see Recovering settings in subflux's
+            docs/configuration.md.
       - alert: SubfluxAdminSocketFailed
         expr: subflux_condition{code="admin_socket"} == 1
         for: 15m
@@ -156,8 +156,8 @@ groups:
           summary: "subflux could not open its admin socket"
           description: >
             subflux could not set up the admin socket at start, so the local admin
-            commands are unavailable until subflux restarts. The subflux log names
-            the error.
+            commands are unavailable. The subflux log names the error, and subflux
+            tries again only at its next start.
       # job_records and pending_writes follow from store and media_root on the
       # same instance, and a source's problem from its outage, so each cause
       # pages once.

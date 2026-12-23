@@ -19,10 +19,9 @@ import (
 // newActivate makes a parsed configuration live under its authority list
 // (hostList.apply): the store's activation, its auth record judged by
 // guard's method guard, recorded in retired, then the condition subjects it
-// configures, the trusted-proxy entries (in force on return while the proxy
-// watch runs; proxySet.apply owns the shutdown case), and the writer's
-// section. Nothing after store.Activate may fail: the store has taken the
-// activation, and an error would make the Save attempt to restore
+// configures, the trusted-proxy entries and the writer's section. A failure
+// after store.Activate is logged where it happens, never returned: the store
+// has taken the activation, and an error would make the Save restore
 // config.yaml over it.
 func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
@@ -87,7 +86,7 @@ func (h *hostList) apply(srv settings.Server, persist func() error) error {
 	case err != nil && !persisted:
 		return err
 	case err != nil:
-		slog.Warn("the serving certificate file could not be written; the new certificate is served, and the next renewal tries again: check that subflux can write its TLS folder",
+		slog.Warn("the serving certificate could not be written to its file; the new certificate is served",
 			"error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 	h.aliases = aliases

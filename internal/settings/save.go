@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	msgChangedOnDisk   = "config.yaml changed on disk; restart to load it"
-	msgUnreadNow       = "config.yaml could not be read to check it for edits by hand; make it readable and save again, or restart subflux if it was edited"
-	msgBaselineUnknown = "subflux does not know what config.yaml held when it last read or wrote it; check the file and restart subflux"
+	msgChangedOnDisk   = "config.yaml changed on disk since subflux last read or wrote it"
+	msgUnreadNow       = "config.yaml could not be read to check it for changes"
+	msgBaselineUnknown = "subflux does not know what config.yaml last held, so it cannot check it for changes"
 	msgTooLarge        = "config.yaml would be larger than 1 MiB"
 )
 
@@ -42,17 +42,12 @@ var writeFile = func(ctx context.Context, path string, data []byte) error {
 	return err
 }
 
-// Save replaces the file with doc, a whole document as Document answers it
-// with each unchanged scalar taken from the stored file, activates it, then
-// publishes its snapshot as the live one and answers it. A refusal before the
-// write (the merge, the size, a disk check finding the file edited, unreadable
-// or with an unknown baseline, the parse, a check) answers field errors;
-// ErrClosed, ErrConflict for a base other than the live Revision, an encoding
-// failure, ctx ended before the disk check and a failed write answer an
-// error; each answers the live snapshot. ctx is checked once, before the disk
-// check; the checks after it receive it, and the write and activate run on a
-// context only Shutdown cancels. A failed activate attempts a restore and
-// answers a RefusedError's fields or ErrActivation.
+// Save writes doc, a whole document as Document answers it with each
+// unchanged scalar taken from the stored file, activates it and publishes its
+// snapshot, which it answers. A refused document answers field errors and any
+// other failure an error (ErrClosed, ErrConflict, ctx's, or a failed encode,
+// write or activation), each with the live snapshot. Only Shutdown cancels
+// the write and activation; a failed activation attempts a restore.
 func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapshot, []formschema.FieldError, error) {
 	if err := s.lock(ctx); err != nil {
 		return s.Snapshot(), nil, err

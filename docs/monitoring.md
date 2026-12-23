@@ -32,11 +32,11 @@ The `id` label of `subflux_condition` names what a condition is about: a subtitl
 
 ## Logs
 
-subflux writes structured logs to the container log, with UTC timestamps. `server.log_format` picks JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. `server.log_level` takes effect as soon as it is saved.
+subflux writes structured logs to the container log, with UTC timestamps. `server.log_format` picks JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. `server.log_level` takes effect without a restart.
 
 ## Knowing the app is alive
 
-The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on port 8375. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs with its settings loaded, and `503` listing a fixed reason for each failing check otherwise: "subflux is starting or shutting down", or "The settings file did not load." With no settings file at all, subflux runs on its defaults and answers `200`. `GET /readyz` on the same port, also without a login, answers `200` once the state store is open and ports 8373 and 8374 serve, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins. A settings file that does not load leaves it at `200`, since port 8374 still serves the page that fixes it.
+The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs with its settings loaded, and `503` listing a fixed reason for each failing check otherwise: "subflux is starting or shutting down", or "The settings file did not load." With no settings file, it answers `200` unless the database refuses the defaults. `GET /readyz` on the same port, also without a login, answers `200` once the state store is open and ports 8373 and 8374 serve, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins. A settings file that does not load leaves it at `200`: readiness checks only that subflux serves.
 
 ## Alerting
 
@@ -76,7 +76,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 
 | Code | What it means | Rule |
 | --- | --- | --- |
-| `config` | `config.yaml` may not match the live settings after a failed restore | `SubfluxConfigNotLive` |
+| `config` | `config.yaml` may not match the live settings after a failed restore, as [Recovering settings](configuration.md#recovering-settings) explains | `SubfluxConfigNotLive` |
 | `restart_pending` | a saved log format waits for a restart, or `config.yaml` sets `auth.disable_auth: true` while login is on | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a write to the database failed | `SubfluxStoreWriteFailing` |
@@ -94,8 +94,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no proxy is trusted | `SubfluxTrustedProxiesUnverifiable` |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](hardening.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
-| `tls_leaf_file_unwritten` | the HTTPS certificate in use could not be written to its file in `/config/tls`, and it is still served. Check that subflux's user can write `/config/tls`: the next renewal or start tries the write again, as does a save that changes the certificate's hosts | none |
-| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load. It must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root: fix its owner or mode, or remove it and run `stage-root` again, as [Rotating the root](hardening.md#rotating-the-root) describes | none |
+| `tls_leaf_file_unwritten` | the HTTPS certificate in use could not be written to `/config/tls/leaf.pem`, and it is still served. The log names the error, and subflux tries the write again each time it issues a certificate | none |
+| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load. Remove it and run `stage-root` again to stage a new one, as [Rotating the root](hardening.md#rotating-the-root) describes | none |
 | `host_list_refused` | a host in `server.allowed_hosts`, or one the passkey or single sign-on settings name, cannot be named in the HTTPS certificate, so it is left out. Its `id` is `alias.` and the host's position, from 0, in that list: the allowed hosts in order, each once, then the others | none |
 | `host_list_empty` | never raised: an empty `server.allowed_hosts` is a supported setup, reached by IP address | none |
 | `host_setting_refused` | never raised: each `server.allowed_hosts` entry is checked when `config.yaml` loads | none |

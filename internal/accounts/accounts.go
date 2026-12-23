@@ -269,8 +269,7 @@ func (s *Service) logSetupNeeded(ctx context.Context, users account.UserStore) e
 	if err != nil || n > 0 {
 		return err
 	}
-	s.deps.Logger.Warn("no account exists yet; create the owner with `subflux create-user <name> --role admin`, " +
-		"after `subflux enable-password-login` if auth.password_login is false")
+	s.deps.Logger.Warn("no account exists yet; create the owner with `subflux create-user <name> --role admin`")
 	return nil
 }
 
