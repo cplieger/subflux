@@ -20,11 +20,12 @@ type proxyFunc = func(*http.Request) (*url.URL, error)
 var proxyKeys = [...]string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"}
 
 // outboundProxy reads the outbound proxy settings once and logs which keys
-// are set, never a value. A refusal names the key and envx.Proxy's fixed
-// reason, never the value.
+// are set, never a value; a refusal names the key, never the value.
 func outboundProxy() (proxyFunc, error) {
 	proxy, err := envx.Proxy(dialableProxy)
 	if err != nil {
+		// envx.Proxy builds its refusal from key names and fixed text and never
+		// reads dialableProxy's error, which can hold parts of the value.
 		return nil, errtext.Errorf("could not use the outbound proxy settings: %s", errtext.Own(err.Error()))
 	}
 	set := make([]string, 0, len(proxyKeys))
@@ -37,12 +38,9 @@ func outboundProxy() (proxyFunc, error) {
 	return proxy, nil
 }
 
-// dialableProxy is httpclient.ProxyFunc that also refuses the proxy URLs it
-// accepts and ssrf's dial refuses, socks5h and a zoned IPv6 host, so a
-// setting that starts works for every client and not only the httpclient
-// ones. A refusal is httpclient's *ProxyError, which names the setting and
-// a fixed reason, or ssrf's, which can name the proxy's host and port;
-// envx.Proxy never reads either.
+// dialableProxy is httpclient.ProxyFunc that also refuses the proxy URLs
+// ssrf's dial refuses (socks5h, a zoned IPv6 host), so a setting is checked
+// at start for both transports. Its errors can name parts of the setting.
 func dialableProxy(httpProxy, httpsProxy, noProxy string) (proxyFunc, error) {
 	proxy, err := httpclient.ProxyFunc(httpProxy, httpsProxy, noProxy)
 	if err != nil {
