@@ -120,18 +120,17 @@ func queries(x *mapread.Index, ls []mapread.Landing) []feedQuery {
 	return out
 }
 
-// dedupe keeps each attachment once, as first found, its placed reading
-// replacing an offered one.
+// dedupe keeps each attachment once, where first found: animemap.Merge
+// folds in its later readings.
 func dedupe(cs []provider.Candidate) []provider.Candidate {
 	at := map[string]int{}
 	out := cs[:0]
 	for i := range cs {
-		switch k, had := at[cs[i].Ref.Token()]; {
-		case !had:
+		if k, had := at[cs[i].Ref.Token()]; had {
+			animemap.Merge(&out[k], &cs[i])
+		} else {
 			at[cs[i].Ref.Token()] = len(out)
 			out = append(out, cs[i])
-		case out[k].Unconfirmed && !cs[i].Unconfirmed:
-			out[k] = cs[i]
 		}
 	}
 	return out

@@ -123,17 +123,9 @@ func tmdbShow() mapread.Anime {
 		Episodes: []mapread.Run{{
 			Kind: mapread.Regular, Start: 1, End: 12,
 			TVDB:   targets(mapread.Target{Season: 2, Episode: 1}),
-			TMDBTV: &[]mapread.TMDBTarget{{Season: 1, Episode: 3, EpisodeIDs: tmdbIDs(9001, 12)}},
+			TMDBTV: &[]mapread.TMDBTarget{{Season: 1, Episode: 3, EpisodeIDs: []int{9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011, 9012}}},
 		}},
 	}
-}
-
-func tmdbIDs(first, n int) []int {
-	ids := make([]int, n)
-	for i := range ids {
-		ids[i] = first + i
-	}
-	return ids
 }
 
 func tmdbQuery(ids media.ExternalIDs, at media.Numbering) *provider.Query {
@@ -146,13 +138,6 @@ func tvdbQuery(series uint64, at media.Numbering) *provider.Query {
 	return &provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: series}, Numbering: at}
 }
 
-func tmdbAt(season, episode int) media.Numbering {
-	return media.Numbering{Scheme: media.TMDB, Season: season, Episode: episode}
-}
-
-// TestTMDBLandingsAndCovers: a TMDB-numbered episode lands through the map's
-// TMDB TV placements, and Covers answers in the query's scheme on the query's
-// own show; a version 2 map places no TMDB TV episode either way.
 func TestTMDBLandingsAndCovers(t *testing.T) {
 	special := mapread.Anime{
 		AniDBID: 2, Type: "TV", TMDBTVID: 20, Last: mapread.Last{Regular: 1, Special: 1},
@@ -169,7 +154,7 @@ func TestTMDBLandingsAndCovers(t *testing.T) {
 	if len(ls) != 1 || ls[0].AniDB != 1 || ls[0].Kind != mapread.Regular || ls[0].Number != 5 {
 		t.Fatalf("landings %+v; want AniDB episode 5", ls)
 	}
-	if got := animemap.Covers(x, ls[0].Ref, q); !slices.Equal(got, []media.Numbering{tmdbAt(1, 7)}) {
+	if got := animemap.Covers(x, ls[0].Ref, q); !slices.Equal(got, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}) {
 		t.Errorf("TMDB query covers %v; want TMDB S01E07", got)
 	}
 	if got := animemap.Covers(x, ls[0].Ref, tvdbQuery(10, media.Numbering{Season: 2, Episode: 5})); !slices.Equal(got, []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 5}}) {
@@ -179,15 +164,19 @@ func TestTMDBLandingsAndCovers(t *testing.T) {
 		t.Errorf("KeyedBy %v; want TMDB", got)
 	}
 	split := mapread.Ref{AniDB: 2, Kind: mapread.Regular, Number: 1}
-	if got := animemap.Covers(x, split, tmdbQuery(media.ExternalIDs{TMDB: 20}, media.Numbering{Season: 3, Episode: 1})); !slices.Equal(got, []media.Numbering{tmdbAt(3, 1), tmdbAt(3, 2)}) {
+	if got := animemap.Covers(x, split, tmdbQuery(media.ExternalIDs{TMDB: 20}, media.Numbering{Season: 3, Episode: 1})); !slices.Equal(got, []media.Numbering{{Scheme: media.TMDB, Season: 3, Episode: 1}, {Scheme: media.TMDB, Season: 3, Episode: 2}}) {
 		t.Errorf("a split episode covers %v on show 20; want S03E01 and S03E02", got)
 	}
-	if got := animemap.Covers(x, split, tmdbQuery(media.ExternalIDs{TMDB: 21}, media.Numbering{Season: 1, Episode: 1})); !slices.Equal(got, []media.Numbering{tmdbAt(1, 1)}) {
+	if got := animemap.Covers(x, split, tmdbQuery(media.ExternalIDs{TMDB: 21}, media.Numbering{Season: 1, Episode: 1})); !slices.Equal(got, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 1}}) {
 		t.Errorf("a split episode covers %v on show 21; want S01E01", got)
 	}
 	sq := tmdbQuery(media.ExternalIDs{TMDB: 20}, media.Numbering{Season: 0, Episode: 4})
-	if ls := animemap.Landings(x, sq); len(ls) != 1 || ls[0].Kind != mapread.Special || animemap.Covers(x, ls[0].Ref, sq)[0] != tmdbAt(0, 4) {
-		t.Errorf("season 0 lands %+v; want AniDB special 1 on TMDB S00E04", ls)
+	special1 := mapread.Ref{AniDB: 2, Kind: mapread.Special, Number: 1}
+	if ls := animemap.Landings(x, sq); len(ls) != 1 || ls[0].Ref != special1 {
+		t.Errorf("season 0 lands %+v; want AniDB 2 special 1", ls)
+	}
+	if got := animemap.Covers(x, special1, sq); !slices.Equal(got, []media.Numbering{{Scheme: media.TMDB, Season: 0, Episode: 4}}) {
+		t.Errorf("AniDB 2 special 1 covers %v; want TMDB S00E04", got)
 	}
 	other := tmdbQuery(media.ExternalIDs{TMDB: 22}, media.Numbering{Season: 1, Episode: 7})
 	if ls := animemap.Landings(x, other); ls != nil {
@@ -207,9 +196,6 @@ func TestTMDBLandingsAndCovers(t *testing.T) {
 	}
 }
 
-// TestLandsMarkerTMDB: under TMDB numbering a marker claim reads in TVDB's
-// numbering, through the landing's TVDB place on the query's TVDB series;
-// with none there it is unverified. A bare number lands by kind and number.
 func TestLandsMarkerTMDB(t *testing.T) {
 	both := index3(t, tmdbShow())
 	noTVDB := tmdbShow()
@@ -253,34 +239,77 @@ func TestLandsMarkerTMDB(t *testing.T) {
 	}
 }
 
-// TestDefaultSupersededAtSlot: a TVDB default placement on a slot another
-// anime is stated on does not hold, for Covers as for a marker check, as it
-// does not for Landings.
 func TestDefaultSupersededAtSlot(t *testing.T) {
-	def := tmdbShow()
-	def.Episodes[0].TVDB = targets(mapread.Target{Season: 2, Episode: 1, Default: true})
 	stated := mapread.Anime{
 		AniDBID: 2, Type: "OVA", TVDBID: 10, Last: mapread.Last{Regular: 1},
 		Episodes: []mapread.Run{{Kind: mapread.Regular, Start: 1, End: 1, TVDB: targets(mapread.Target{Season: 2, Episode: 5})}},
 	}
-	x := index3(t, def, stated)
 	five := mapread.Ref{AniDB: 1, Kind: mapread.Regular, Number: 5}
-	if got := animemap.Covers(x, five, tvdbQuery(10, media.Numbering{Season: 2, Episode: 5})); got != nil {
-		t.Errorf("the superseded default covers %v", got)
-	}
-	if got := animemap.Covers(x, mapread.Ref{AniDB: 1, Kind: mapread.Regular, Number: 6}, tvdbQuery(10, media.Numbering{Season: 2, Episode: 6})); !slices.Equal(got, []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 6}}) {
-		t.Errorf("an uncontested default covers %v; want TVDB S02E06", got)
-	}
 	q := tmdbQuery(media.ExternalIDs{TMDB: 20, TVDB: 10}, media.Numbering{Season: 1, Episode: 7})
-	ls := animemap.Landings(x, q)
-	if len(ls) != 1 || ls[0].Ref != five {
-		t.Fatalf("landings %+v; want AniDB 1 episode 5", ls)
+	c := animemap.ReadEntry([]string{"[Grp] Show S02E05.mkv", "[Grp] Show S02E06.mkv", "[Grp] Show S03E05.mkv"}, true)
+	landing := func(t *testing.T, x *mapread.Index) *mapread.Landing {
+		t.Helper()
+		ls := animemap.Landings(x, q)
+		if len(ls) != 1 || ls[0].Ref != five {
+			t.Fatalf("landings %+v; want AniDB 1 episode 5", ls)
+		}
+		return &ls[0]
 	}
-	c := animemap.ReadEntry([]string{"[Grp] Show S02E05.mkv", "[Grp] Show S02E06.mkv"}, true)
-	if c[0].Lands(x, q, &ls[0]) || !c[0].Unverified(x, q, &ls[0]) {
-		t.Error("S02E05, stated as another anime, lands on the default's episode or is not offered")
+	t.Run("the only default", func(t *testing.T) {
+		def := tmdbShow()
+		def.Episodes[0].TVDB = targets(mapread.Target{Season: 2, Episode: 1, Default: true})
+		x := index3(t, def, stated)
+		if got := animemap.Covers(x, five, tvdbQuery(10, media.Numbering{Season: 2, Episode: 5})); got != nil {
+			t.Errorf("the superseded default covers %v", got)
+		}
+		if got := animemap.Covers(x, mapread.Ref{AniDB: 1, Kind: mapread.Regular, Number: 6}, tvdbQuery(10, media.Numbering{Season: 2, Episode: 6})); !slices.Equal(got, []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 6}}) {
+			t.Errorf("an uncontested default covers %v; want TVDB S02E06", got)
+		}
+		l := landing(t, x)
+		if c[0].Lands(x, q, l) || !c[0].Unverified(x, q, l) {
+			t.Error("S02E05, stated as another anime, lands on the default's episode or is not offered")
+		}
+		if c[1].Lands(x, q, l) {
+			t.Error("S02E06, the next default episode, lands on episode 5")
+		}
+	})
+	t.Run("beside an uncontested default", func(t *testing.T) {
+		def := tmdbShow()
+		def.Episodes[0].TVDB = targets(mapread.Target{Season: 2, Episode: 1, Default: true}, mapread.Target{Season: 3, Episode: 1, Default: true})
+		x := index3(t, def, stated)
+		if got := animemap.Covers(x, five, tvdbQuery(10, media.Numbering{Season: 3, Episode: 5})); !slices.Equal(got, []media.Numbering{{Scheme: media.TVDB, Season: 3, Episode: 5}}) {
+			t.Errorf("episode 5 covers %v; want TVDB S03E05 alone", got)
+		}
+		l := landing(t, x)
+		if c[0].Lands(x, q, l) || c[0].Unverified(x, q, l) {
+			t.Error("S02E05, stated as another anime, lands on episode 5 or is offered beside its S03E05 default")
+		}
+		if !c[2].Lands(x, q, l) {
+			t.Error("S03E05, episode 5's uncontested default, does not land")
+		}
+	})
+}
+
+func TestMerge(t *testing.T) {
+	s7 := media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 7}
+	s8 := media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 8}
+	cases := []struct {
+		name             string
+		kept, next, want provider.Candidate
+	}{
+		{"a placed reading replaces an offer", provider.Candidate{Release: "a", Unconfirmed: true}, provider.Candidate{Release: "b", Covers: []media.Numbering{s7}}, provider.Candidate{Release: "b", Covers: []media.Numbering{s7}}},
+		{"an offer leaves a placed reading", provider.Candidate{Release: "a", Covers: []media.Numbering{s7}}, provider.Candidate{Release: "b", Unconfirmed: true}, provider.Candidate{Release: "a", Covers: []media.Numbering{s7}}},
+		{"a second placed reading adds what it covers", provider.Candidate{Release: "a", Covers: []media.Numbering{s7}}, provider.Candidate{Release: "b", Covers: []media.Numbering{s8, s7}}, provider.Candidate{Release: "a", Covers: []media.Numbering{s7, s8}}},
+		{"a second offer leaves the first", provider.Candidate{Release: "a", Unconfirmed: true}, provider.Candidate{Release: "b", Unconfirmed: true}, provider.Candidate{Release: "a", Unconfirmed: true}},
 	}
-	if c[1].Lands(x, q, &ls[0]) {
-		t.Error("S02E06, the next default episode, lands on episode 5")
+	for i := range cases {
+		c := &cases[i]
+		t.Run(c.name, func(t *testing.T) {
+			kept := c.kept
+			animemap.Merge(&kept, &c.next)
+			if kept.Release != c.want.Release || kept.Unconfirmed != c.want.Unconfirmed || !slices.Equal(kept.Covers, c.want.Covers) {
+				t.Errorf("merged %+v; want %+v", kept, c.want)
+			}
+		})
 	}
 }

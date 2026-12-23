@@ -23,7 +23,6 @@ func doc3(anime ...mapread.Anime) *mapread.Document {
 	return d
 }
 
-// onTMDB places a's first run of n episodes on TMDB TV show from S01E01.
 func onTMDB(a mapread.Anime, n int) mapread.Anime {
 	ids := make([]int, n)
 	for i := range ids {

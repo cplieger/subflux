@@ -71,8 +71,8 @@ type search struct {
 	q      *provider.Query
 	animes map[int]int // an AniDB id's TsukiHime anime, 0 when TsukiHime lists none
 	// torrents are the torrents read, by id, with their files: nil for one
-	// TsukiHime does not hold. Each is read once and judged against every
-	// landing whose list names it.
+	// TsukiHime does not hold. Each is read once, and judged against every
+	// landing whose list this Search fetched and names it.
 	torrents map[int][]file
 	seen     map[int64]int // a track's index in out: releases of one episode often share a track
 	out      []provider.Candidate
@@ -115,9 +115,9 @@ func regular(ls []mapread.Landing) []mapread.Landing {
 	return out
 }
 
-// landing reads l's torrents in cap order. An episode lists them by its
-// number; a film's torrents carry no episode number, so it lists its
-// anime's.
+// landing reads l's torrents in cap order, and past the request cap still
+// judges those already read. An episode lists them by its number; a film's
+// torrents carry no episode number, so it lists its anime's.
 func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 	id, err := s.anime(ctx, l.AniDB)
 	if err != nil || id == 0 {
@@ -134,22 +134,33 @@ func (s *search) landing(ctx context.Context, l *mapread.Landing) error {
 	if ts.Error {
 		return provider.Fail(provider.Permanent, errtext.Say("TsukiHime answered its torrent list with an error"))
 	}
+	var spent error
 	for _, t := range capOrder(ts.Results, s.q.Langs) {
-		fs, ok := s.torrents[t.ID]
-		if !ok {
-			var d torrent
-			switch err := s.get(ctx, "/torrents/"+strconv.Itoa(t.ID), &d); {
-			case notFound(err):
-			case err != nil:
-				return err
-			default:
-				fs = d.Files
-			}
-			s.torrents[t.ID] = fs
+		fs, err := s.torrentFiles(ctx, t.ID)
+		switch {
+		case errors.Is(err, errSpent):
+			spent = err // a torrent an earlier landing read costs no request
+		case err != nil:
+			return err
+		default:
+			s.offer(l, fs)
 		}
-		s.offer(l, fs)
 	}
-	return nil
+	return spent
+}
+
+// torrentFiles are torrent id's files, read once per Search: nil for one
+// TsukiHime does not hold.
+func (s *search) torrentFiles(ctx context.Context, id int) ([]file, error) {
+	if fs, ok := s.torrents[id]; ok {
+		return fs, nil
+	}
+	var d torrent
+	if err := s.get(ctx, "/torrents/"+strconv.Itoa(id), &d); err != nil && !notFound(err) {
+		return nil, err
+	}
+	s.torrents[id] = d.Files
+	return d.Files, nil
 }
 
 // anime is TsukiHime's id of AniDB anime aid, asked once per Search; 0 when
@@ -183,8 +194,8 @@ const (
 	offered // for manual search only
 )
 
-// offer adds the subtitles of fs's files that fit landing l, each track once,
-// its placed reading replacing an offered one.
+// offer adds the subtitles of fs's files that fit landing l, each track
+// once: animemap.Merge folds in its later readings.
 func (s *search) offer(l *mapread.Landing, fs []file) {
 	for i, f := range s.files(l, fs) {
 		if f == dropped {
@@ -198,8 +209,8 @@ func (s *search) offer(l *mapread.Landing, fs []file) {
 			case !had:
 				s.seen[at.ID] = len(s.out)
 				s.out = append(s.out, c)
-			case s.out[k].Unconfirmed && !c.Unconfirmed:
-				s.out[k] = c
+			default:
+				animemap.Merge(&s.out[k], &c)
 			}
 		}
 	}
@@ -238,8 +249,7 @@ func (s *search) files(l *mapread.Landing, fs []file) []fit {
 }
 
 // subtitle is at as a candidate of file f, which fits landing l as how
-// says, when it is a subtitle track in an asked language. An offered file
-// covers nothing.
+// says, when it is a subtitle track in an asked language.
 func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment, how fit) (provider.Candidate, bool) {
 	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 {
 		return provider.Candidate{}, false

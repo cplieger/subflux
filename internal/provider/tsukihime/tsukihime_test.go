@@ -263,7 +263,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					s := recorded(t)
 					s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 700, "filecount": 4, "sublangs": []string{"en"}}))
-					s.set("/v1/torrents/700", torrentOf(700, 7000, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S01E07.mkv", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+					s.set("/v1/torrents/700", torrentOf(700, 7000, "en", "Pack/Sasaki S02E15.mkv", "Pack/Sasaki S01E07.mkv", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
 					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, c.ids, media.Numbering{Season: 1, Episode: 7}, "en"))
 					var offered []string
 					for i := range got {
@@ -333,6 +333,9 @@ func TestTsukiHimeLookups(t *testing.T) {
 					for i := range got {
 						if !got[i].Unconfirmed {
 							placed = append(placed, got[i].Ref.Token())
+						}
+						if got[i].Ref.Token() == "7300" && !slices.Equal(got[i].Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}) {
+							t.Errorf("track 7300 covers %v, want TMDB S01E07", got[i].Covers)
 						}
 					}
 					if !slices.Contains(placed, "7300") || countOf(refs(got), "7300") != 1 {
@@ -459,6 +462,28 @@ func TestTsukiHimeLimits(t *testing.T) {
 			}
 			if len(got) != 6 {
 				t.Errorf("%d candidates, want the 6 torrents' tracks", len(got))
+			}
+		})
+	})
+	t.Run("past the cap a torrent read before is judged against the next landing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			var five []map[string]any
+			for id := 801; id <= 804; id++ {
+				five = append(five, map[string]any{"id": id, "filecount": 1, "sublangs": []string{"en"}})
+				s.set("/v1/torrents/"+strconv.Itoa(id), torrentOf(id, id*10, "en", "Pack/Sasaki - 05.mkv"))
+			}
+			batch := map[string]any{"id": 805, "filecount": 2, "sublangs": []string{"en"}}
+			s.set("/v1/torrents/805", torrentOf(805, 8050, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+			s.set("/v1/torrents/806", torrentOf(806, 8060, "en", "Pack/Sasaki - 06.mkv"))
+			s.set("/v1/animes/9823/episodes/5", listOf(append(five, batch)...))
+			s.set("/v1/animes/9823/episodes/6", listOf(map[string]any{"id": 806, "filecount": 1, "sublangs": []string{"en"}}, batch))
+			got := newRig(t, combinedDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if p := apiPaths(s.requests()); len(p) != 8 || slices.Contains(p, "/torrents/806") {
+				t.Errorf("requests %q, want 8, never torrent 806", p)
+			}
+			if r := refs(got); !slices.Equal(r, []string{"8010", "8020", "8030", "8040", "8050", "8051"}) {
+				t.Errorf("candidates %v, want episode 5's tracks, then the batch's episode 6 file", r)
 			}
 		})
 	})

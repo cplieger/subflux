@@ -64,9 +64,9 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 // the first season's anime ("S02E05" lands through TVDB) and names the rest
 // in AniDB's numbering ("2nd Season - 05"); else offered if Unverified on
 // one. On a one-episode anime a missing or one-number claim is episode 1
-// ("Show Movie 02" is a title). Credits and promotions match while the anime
-// has a searched landing of that kind; a file claiming nothing is offered
-// while it has a searched parody or other one, numbered as one sequence.
+// when that is searched ("Show Movie 02" is a title). Else credits and
+// promotions are offered on a searched landing of their kind, and a claim of
+// nothing on a parody or other one, kinds AniDB numbers in one sequence.
 func (p *placer) place(anime int, c animemap.Claim) place {
 	single := animemap.Single(p.x, anime)
 	if c.Step == animemap.ByAbsolute && single {
@@ -88,8 +88,6 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 	}
 }
 
-// landed are anime's searched landings c Lands on, and whether c is
-// Unverified on another.
 func (p *placer) landed(anime int, c *animemap.Claim) (refs []mapread.Ref, unverified bool) {
 	for i := range p.landings {
 		switch l := &p.landings[i]; {
@@ -108,8 +106,7 @@ func (p *placer) has(anime int, kind mapread.Kind) bool {
 }
 
 // covers are the episodes refs are on in the query's numbering, which
-// search reads instead of the name; a film's file and an offered one cover
-// none.
+// search reads instead of the file's name.
 func (p *placer) covers(refs []mapread.Ref) []media.Numbering {
 	var out []media.Numbering
 	for _, r := range refs {

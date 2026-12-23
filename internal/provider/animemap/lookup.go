@@ -11,11 +11,11 @@ import (
 
 // Landings are the AniDB episodes q is, in mapread's order (AniDB id, kind,
 // number): for an episode every AniDB episode on it in the scheme it is
-// numbered in, TVDB's official order or TMDB TV's default one, only the
-// stated ones when any is, since a stated landing is evidence a default's
-// "the numbers match" does not hold there; for a movie the stated landings
-// of its TMDB id on the one regular episode of a one-episode anime. Every
-// other query, and an id at 0, has none.
+// numbered in, TVDB's official order or TMDB TV's default one; for a movie
+// its TMDB id's landings on regular episode 1 of an anime with exactly one
+// regular episode. Only the stated ones count when any is, since a stated
+// landing is evidence a default's "the numbers match" does not hold there.
+// Every other query, and an id at 0, has none.
 func Landings(x *mapread.Index, q *provider.Query) []mapread.Landing {
 	var ls []mapread.Landing
 	switch scheme := KeyedBy(q); {
@@ -105,7 +105,6 @@ func places(x *mapread.Index, ref mapread.Ref, q *provider.Query, scheme media.S
 	return out
 }
 
-// held are ps less each default placement on a slot a stated landing is on.
 func held(x *mapread.Index, ps []mapread.Placement) []mapread.Placement {
 	return slices.DeleteFunc(slices.Clone(ps), func(p mapread.Placement) bool {
 		return p.Default && slices.ContainsFunc(x.AtTVDB(p.TVDBEpisode), func(l mapread.Landing) bool { return !l.Default })
@@ -129,7 +128,26 @@ func (c *Claim) Lands(x *mapread.Index, q *provider.Query, l *mapread.Landing) b
 
 // Unverified reports whether c is a marker claim that q, an episode query
 // numbered in another scheme than TVDB's, cannot check against landing l:
-// the map places l on no episode of q's TVDB series, or q names none.
+// q names no TVDB series, or the map has no usable placement of l on it (a
+// TVDB default a stated landing supersedes is none).
 func (c *Claim) Unverified(x *mapread.Index, q *provider.Query, l *mapread.Landing) bool {
 	return q.Kind == media.Episode && q.Numbering.Scheme != media.TVDB && len(c.Markers) > 0 && places(x, l.Ref, q, media.TVDB) == nil
+}
+
+// Merge folds c, another reading of kept's track, into kept: a placed
+// reading replaces an offered one, and a second placed reading adds the
+// episodes it covers that kept does not, since one file can be on two
+// landings.
+func Merge(kept, c *provider.Candidate) {
+	switch {
+	case c.Unconfirmed:
+	case kept.Unconfirmed:
+		*kept = *c
+	default:
+		for _, n := range c.Covers {
+			if !slices.Contains(kept.Covers, n) {
+				kept.Covers = append(kept.Covers, n)
+			}
+		}
+	}
 }

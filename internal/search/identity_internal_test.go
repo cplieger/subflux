@@ -310,9 +310,6 @@ func TestIdentifyPlaced(t *testing.T) {
 	}
 }
 
-// TestOfferedIDMatchOffScheme: an id match its adapter offered unplaced is
-// offered on a TMDB-numbered item whatever season marker its name states,
-// while on a TVDB-numbered item the marker still refutes it.
 func TestOfferedIDMatchOffScheme(t *testing.T) {
 	offer := func(id media.Scheme) provider.Candidate {
 		return provider.Candidate{Release: "[G] Show S02E05.mkv", MatchedBy: rank.ID, MatchedID: id, Unconfirmed: true}
@@ -326,6 +323,11 @@ func TestOfferedIDMatchOffScheme(t *testing.T) {
 	}
 	if c := offer(media.TVDB); identityOf(tvdb, &c) != identityContradicted {
 		t.Errorf("TVDB item: identify = %d, want contradicted", identityOf(tvdb, &c))
+	}
+	mixed := episodes([]string{"Show"}, 0, media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 7}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 7})
+	mixed.identifying = media.TMDB
+	if c := offer(media.TMDB); identityOf(mixed, &c) != identityContradicted {
+		t.Errorf("TMDB and TVDB items: identify = %d, want contradicted", identityOf(mixed, &c))
 	}
 }
 
