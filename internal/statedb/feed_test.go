@@ -89,10 +89,12 @@ func movieKey(t *testing.T, id int) media.Key {
 	return mustKey(t, "tmdb-"+strconv.Itoa(id))
 }
 
+// isClosed reports whether ch is closed: a receive that does not wait and
+// reports no value sent.
 func isClosed(ch <-chan struct{}) bool {
 	select {
-	case <-ch:
-		return true
+	case _, ok := <-ch:
+		return !ok
 	default:
 		return false
 	}
@@ -101,7 +103,6 @@ func isClosed(ch <-chan struct{}) bool {
 func TestChangedWakesEveryObserver(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
-	ctx := t.Context()
 	t.Run("one_revision_wakes_both", func(t *testing.T) {
 		chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
 		update(t, s, putItem(s, movieKey(t, 1)))
@@ -113,44 +114,31 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 	})
 	t.Run("a_burst_wakes_each_and_reaches_the_head", func(t *testing.T) {
 		start := headRev(t, s)
-		target := start + 100
-		var ready, observers sync.WaitGroup
-		wakes := make([]int, 2)
-		reached := make([]uint64, 2)
-		ready.Add(2)
-		for i := range 2 {
-			observers.Go(func() {
-				ch := s.Changed()
-				ready.Done()
-				after := start
-				for after < target {
-					select {
-					case <-ch:
-						wakes[i]++
-					case <-time.After(5 * time.Second):
-						t.Errorf("observer %d slept past 5 s at rev %d", i, after)
-						return
-					}
-					ch = s.Changed()
-					d, err := s.Since(ctx, s.db.epoch(), after)
-					if err != nil {
-						t.Errorf("observer %d Since: %v", i, err)
-						return
-					}
-					after = d.Rev
-				}
-				reached[i] = after
-			})
-		}
-		ready.Wait()
+		after := start
+		roots := make([]media.RootKey, 0, 100)
 		for i := range 100 {
-			update(t, s, putItem(s, movieKey(t, 100+i)))
-		}
-		observers.Wait()
-		for i := range 2 {
-			if wakes[i] < 1 || reached[i] != target {
-				t.Errorf("observer %d: %d wakes, reached rev %d, want at least 1 and %d", i, wakes[i], reached[i], target)
+			chs := [2]<-chan struct{}{s.Changed(), s.Changed()}
+			for j, ch := range chs {
+				if isClosed(ch) {
+					t.Fatalf("observer %d's channel was closed before commit %d", j, i+1)
+				}
 			}
+			k := movieKey(t, 100+i)
+			update(t, s, putItem(s, k))
+			for j, ch := range chs {
+				if !isClosed(ch) {
+					t.Fatalf("commit %d left observer %d's channel open", i+1, j)
+				}
+			}
+			roots = append(roots, k.Root())
+			d := since(t, s, after)
+			if d.Full || d.Rev != start+uint64(i)+1 || !slices.Equal(d.Roots, roots[i:]) {
+				t.Fatalf("after commit %d: rev %d, full %v, roots %v; want rev %d and only %v", i+1, d.Rev, d.Full, d.Roots, start+uint64(i)+1, k.Root())
+			}
+			after = d.Rev
+		}
+		if d := since(t, s, start); d.Full || d.Rev != after || !slices.Equal(d.Roots, roots) {
+			t.Errorf("a reader asleep through the burst read rev %d, full %v, %d roots in one read; want the head %d and all 100", d.Rev, d.Full, len(d.Roots), after)
 		}
 	})
 	t.Run("a_channel_read_between_commits_closes_on_the_next", func(t *testing.T) {

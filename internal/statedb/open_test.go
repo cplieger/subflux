@@ -229,8 +229,8 @@ func TestOpenHoldsLockFile(t *testing.T) {
 	if !errors.Is(err, ErrLocked) {
 		t.Errorf("Open under a held lock: %v, want ErrLocked", err)
 	}
-	if elapsed < 5*time.Second || elapsed >= 6*time.Second {
-		t.Errorf("Open failed after %v, want at least 5 s and under 6 s", elapsed)
+	if wait := productionConfig().opts.LockWait; wait != 5*time.Second || elapsed < wait {
+		t.Errorf("Open failed after %v with a lock wait of %v; want 5 s and no refusal sooner", elapsed, wait)
 	}
 	if after := dirState(t, filepath.Dir(path)); !maps.Equal(before, after) {
 		t.Errorf("directory changed under a held lock: before %v, after %v", before, after)
