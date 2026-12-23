@@ -9,13 +9,15 @@ import (
 )
 
 // passwordLogin is the admin socket's enable-password-login: a Save of the
-// file as it stands with auth.password_login set true.
+// settings in force with auth.password_login set true.
 type passwordLogin struct{ svc *settings.Service }
 
-// EnablePasswordLogin writes nothing with no file, where password sign-in
-// is on, or when the file is not one mapping (a refused unconfigured boot
-// included), answering the load's field errors; otherwise it answers the
-// Save's.
+// EnablePasswordLogin reads the settings in force, not the disk. It writes
+// nothing for an Unconfigured snapshot, the accepted defaults of a start with
+// no config.yaml, where password sign-in is on, or for one holding no
+// document (a file that is not one mapping, or defaults the store refused),
+// answering that snapshot's field errors; otherwise it answers the Save's,
+// whose disk check refuses a file edited since.
 func (p passwordLogin) EnablePasswordLogin(ctx context.Context) (adminsock.PasswordLogin, error) {
 	snap := p.svc.Snapshot()
 	if snap.Mode() == settings.Unconfigured {

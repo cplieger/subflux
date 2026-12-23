@@ -14,7 +14,7 @@ import (
 // Path is the container's socket, in a directory of its own.
 const Path = "/tmp/subflux-admin/admin.sock"
 
-// Listen binds the socket at path through ownersock.Listen, whose doc says
+// Listen sets up the socket at path through ownersock.Listen, whose doc says
 // which directories and lock files it refuses, and words a refusal for the
 // operator. logger is ownersock's Config.Logger, which takes its warnings:
 // the directory's reach and the refused peers.

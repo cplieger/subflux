@@ -1192,7 +1192,7 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 	}
 }
 
-func TestSocketBindFailureDegrades(t *testing.T) {
+func TestSocketSetupFailureDegrades(t *testing.T) {
 	t.Run("a refused socket directory", func(t *testing.T) {
 		logs := &syncBuffer{}
 		b := boot(t, "", func(c *Config) {
@@ -1211,10 +1211,10 @@ func TestSocketBindFailureDegrades(t *testing.T) {
 			t.Errorf("a log line names the socket's directory:\n%s", logs.String())
 		}
 	})
-	t.Run("a bound socket answers", func(t *testing.T) {
+	t.Run("a socket set up answers", func(t *testing.T) {
 		b := boot(t, "", nil)
 		if hasCondition(b.status, status.CodeAdminSocket) {
-			t.Error("admin_socket raised with the socket bound")
+			t.Error("admin_socket raised with the socket set up")
 		}
 		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.SetupToken})
 		if err != nil || reply.Secret == "" {

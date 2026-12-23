@@ -51,7 +51,8 @@ func TestSaveRefusedByActivation(t *testing.T) {
 	}
 	t.Run("a refusal whose restore fails", func(t *testing.T) {
 		rec := capture.Default(t)
-		s := serve(fixture(t, before), refusing, nil)
+		path := fixture(t, before)
+		s := serve(path, refusing, nil)
 		real := writeFile
 		t.Cleanup(func() { writeFile = real })
 		writes := 0
@@ -71,6 +72,9 @@ func TestSaveRefusedByActivation(t *testing.T) {
 		const restoreMsg = "config.yaml could not be restored after a failed save; it may not match the live settings"
 		if rec.CountExact(refusedMsg) != 1 || rec.CountExact(restoreMsg) != 1 || rec.CountLevel(slog.LevelError, restoreMsg) != 1 {
 			t.Errorf("logged %q, want the refusal WARN and the failed restore's ERROR", rec.Messages())
+		}
+		if logsName(t, rec, filepath.Dir(path)) {
+			t.Errorf("a log line names the settings file's directory %s", filepath.Dir(path))
 		}
 	})
 	t.Run("another activation error stays ErrActivation", func(t *testing.T) {

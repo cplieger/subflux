@@ -58,8 +58,9 @@ tests:
               summary: subflux's config.yaml may not match the live settings
               description: &config >
                 A settings change failed and config.yaml could not be restored, so
-                the file may differ from the running settings. Save the settings
-                to replace the file.
+                the file may differ from the running settings. A settings save that
+                succeeds clears this; a refused save's error says whether to make
+                config.yaml readable and save again, or to check it and restart subflux.
       - eval_time: 14m
         alertname: SubfluxAdminSocketFailed
         exp_alerts: []
@@ -70,9 +71,9 @@ tests:
             exp_annotations:
               summary: subflux could not open its admin socket
               description: >
-                The admin socket did not bind at start, so the local admin commands
-                are unavailable until subflux restarts. The subflux log names the
-                error.
+                subflux could not set up the admin socket at start, so the local admin
+                commands are unavailable until subflux restarts. The subflux log names
+                the error.
       - eval_time: 14m
         alertname: SubfluxSourceOverlapping
         exp_alerts: []

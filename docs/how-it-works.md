@@ -97,7 +97,7 @@ The web page is served by the same program and updates live as subflux works. It
 - The coverage table lists every show and movie against your language rules, with have and total counts per language, embedded-track counts, a missing-only filter and a text search.
 - The timing editor streams the video at 360p, using the bundled FFmpeg, with the subtitle as a live caption track. Move the offset with a timecode control and the captions reload in place. You can also run any timing method and preview its result before anything is written.
 - Manual search queries every site for an item, shows each result's fit class with the facts behind it and why automation would skip it, and lets you download a specific result.
-- The settings dialog renders every setting with a tooltip. A save is checked before it is applied and takes effect without a restart.
+- The settings dialog renders every setting with a tooltip. A save is checked before it is applied and takes effect without a restart, except a change of log format.
 - History lists every download and search, filtered by type, language and site.
 
 Until a valid configuration is saved, the settings dialog opens on its own and the page offers nothing else.
