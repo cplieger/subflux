@@ -100,7 +100,7 @@ When one root folder holds several shares mounted separately, such as `/media/tv
 
 ## Configuration reference
 
-Every setting is in the web page's Settings dialog and is saved to `/config/config.yaml`. A save applies at once, with no restart. To write the file yourself, see [Configuration](docs/configuration.md). A value in the file cannot hold a literal `${`, which always starts a `${SUBFLUX_...}` environment reference, and YAML anchors and aliases are refused. Do not edit the file while a settings save runs, since the save overwrites an edit made meanwhile.
+Every setting is in the web page's Settings dialog and is saved to `/config/config.yaml`. To write the file yourself, and for the settings that wait for a restart, see [Configuration](docs/configuration.md). A value in the file cannot hold a literal `${`, which always starts a `${SUBFLUX_...}` environment reference, and YAML anchors and aliases are refused. Do not edit the file while a settings save runs, since the save can overwrite an edit made meanwhile.
 
 | Key | Default | Description |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ The image has no shell and runs as the user in `compose.yaml`. subflux checks ea
 
 ## Troubleshooting
 
-The healthcheck runs `subflux health`, which asks `/healthz` on port 8375 and passes while subflux is running with its settings loaded, set up or not. A settings file that does not load makes it fail until a save fixes the settings, or you fix the file and restart subflux. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy, so you can fix it on the web page. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on port 8375.
+The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 8375 unless `OPS_LISTEN_ADDR` moves it, and passes while subflux serves and its running settings did not fail to load. A settings file that does not load makes it fail: [Recovering settings](docs/configuration.md#recovering-settings) says how to fix it. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on the ops port, as [Monitoring](docs/monitoring.md#knowing-the-app-is-alive) describes.
 
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
 - An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in the source's app or the source's `path_mappings`.

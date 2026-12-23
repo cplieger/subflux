@@ -106,7 +106,7 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it; a refused save's error says whether to make the file readable and save again, or to check it and restart.",
+		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
@@ -135,10 +135,10 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeRestartPending), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
-			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The log format the next restart applies."},
-			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the next restart turns authentication off."},
+			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
+			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the settings request authentication off and it is on in this process."},
 		},
-		Meaning: "A saved setting takes effect only at the next restart.",
+		Meaning: "A requested setting differs from the one in force, and only a start applies it.",
 	},
 	{
 		Name: string(CodePendingWrites), Level: health.LevelWarning,

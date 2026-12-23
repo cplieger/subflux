@@ -54,11 +54,11 @@ func RootError(err error) error { return errtext.Wrap(err, rootWords) }
 func rootReasonWords(r httpserver.RootRefusalReason) (errtext.Said, bool) {
 	switch r {
 	case httpserver.RootFileUnreadable:
-		return errtext.Say("root.pem in the TLS directory does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding the root, so fix its owner or mode, or restore your copy of it"), true
+		return errtext.Say("root.pem in the TLS directory does not load"), true
 	case httpserver.RootCandidateWithoutRoot:
-		return errtext.Say("root.pem is gone while a candidate root is staged; restore your copy of root.pem, or rename root.candidate.pem to root.pem if it loads, or remove it for a new root; either of the last two costs every proxy and client a re-pin"), true
+		return errtext.Say("root.pem is gone while a candidate root is staged"), true
 	case httpserver.RootCandidateUnreadable:
-		return errtext.Say("the staged candidate root, root.candidate.pem, does not load; it must be a regular file, not a link, owned by subflux's user at mode 0600 and holding a root, so fix its owner or mode, or remove it and run stage-root again"), true
+		return errtext.Say("the staged candidate root, root.candidate.pem, does not load"), true
 	case httpserver.RootFingerprintUnknown:
 		return errtext.Say("no candidate root is staged and the fingerprint is not the live root's; run stage-root first"), true
 	case httpserver.RootFingerprintNotStaged:

@@ -214,7 +214,7 @@ func TestSaveRefusesFileChangedBeforeSave(t *testing.T) {
 			t.Fatalf("Save = %v, %v; want the unknown-baseline error", errs, err)
 		}
 	})
-	t.Run("a file unreadable now is refused until it reads as subflux left it", func(t *testing.T) {
+	t.Run("a file over the read bound, then a changed one, is refused until it holds what subflux left", func(t *testing.T) {
 		const text = "server: {log_level: info}\n" + validLanguages
 		path := fixture(t, text)
 		s := serve(path, nil, nil)
@@ -503,10 +503,6 @@ func TestMergeTakesStoredSecret(t *testing.T) {
 	})
 }
 
-// TestExpandedSecretStaysInParse pins where a resolved ${SUBFLUX_...} value
-// may appear: only in the copy an owner's parse reads. Merge's errors, the
-// caller's entry, the file, the Document and every log record never hold it,
-// and the file keeps the reference text.
 func TestExpandedSecretStaysInParse(t *testing.T) {
 	const secret = "resolved-secret-value"
 	t.Setenv("SUBFLUX_SRC_KEY", secret)
