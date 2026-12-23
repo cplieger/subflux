@@ -23,8 +23,8 @@ import (
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
-// clearProxyEnv unsets every proxy key for the test, so the ambient
-// environment cannot decide what Run reads.
+// clearProxyEnv sets every proxy key empty for the test, which reads as
+// unset, so the ambient environment cannot decide what Run reads.
 func clearProxyEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range proxyKeys {
@@ -99,7 +99,7 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			if _, err := dialableProxy("", c.value, ""); proxyReason(err) != c.reason {
-				t.Errorf("dialableProxy = %v, want the %s refusal", err, c.reason)
+				t.Errorf("dialableProxy refused with %q (%T), want %s", proxyReason(err), err, c.reason)
 			}
 			clearProxyEnv(t)
 			t.Setenv("HTTPS_PROXY", c.value)
@@ -115,11 +115,12 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), waitBudget)
 			defer cancel()
 			err = Run(ctx, Config{Paths: paths, HTTPS: ln, LogOutput: &logs})
-			if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || !strings.Contains(err.Error(), "not a valid proxy setting") {
-				t.Fatalf("Run = %v, want a refusal naming HTTPS_PROXY and envx's reason", err)
+			const refusal = "could not use the outbound proxy settings: environment variable HTTPS_PROXY: not a valid proxy setting"
+			if err == nil || err.Error() != refusal {
+				t.Fatalf("Run = %v, want %q", err, refusal)
 			}
-			if !strings.Contains(logs.String(), "HTTPS_PROXY") {
-				t.Errorf("logs %q, want the refusal logged naming HTTPS_PROXY", logs.String())
+			if !strings.Contains(logs.String(), `"msg":"the outbound proxy settings are refused","error":"`+refusal+`"`) {
+				t.Errorf("logs %q, want the refusal's ERROR holding %q", logs.String(), refusal)
 			}
 			for _, leak := range []string{"PROXYSECRET", "proxy.example", "PROXYPATH"} {
 				if strings.Contains(err.Error(), leak) || strings.Contains(logs.String(), leak) {
@@ -127,14 +128,14 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 				}
 			}
 			if _, statErr := os.Stat(paths.Store); !os.IsNotExist(statErr) {
-				t.Errorf("the store exists after the refusal (%v); it is refused before any boot work", statErr)
+				t.Errorf("the store exists after the refusal (%v); it is refused before the store opens", statErr)
 			}
 		})
 	}
 }
 
 // pinEmptyEnvironmentProxy has net/http read the environment's proxy now,
-// with every key unset: it reads it once per process, so a client that
+// with every key empty: it reads it once per process, so a client that
 // follows the environment then dials direct whatever a test sets later.
 func pinEmptyEnvironmentProxy(t *testing.T) {
 	t.Helper()
