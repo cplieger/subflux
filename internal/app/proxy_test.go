@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
@@ -65,6 +68,21 @@ func TestBootLogsNoProxyKeySet(t *testing.T) {
 	}
 }
 
+// proxyReason is the reason a refusal of dialableProxy carries, or "" for
+// another error.
+func proxyReason(err error) string {
+	if pe, ok := errors.AsType[*httpclient.ProxyError](err); ok {
+		return pe.Reason.String()
+	}
+	if pe, ok := errors.AsType[*ssrf.ProxyError](err); ok {
+		return pe.Reason.String()
+	}
+	return ""
+}
+
+// TestRunRefusesAProxySettingNamingTheKeyNotTheValue pins each refused shape
+// twice: dialableProxy refuses it for its reason, and Run stops at start
+// naming the key and envx's fixed reason, never a part of the value.
 func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 	cases := []struct {
 		name, value, reason string
@@ -80,6 +98,9 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if _, err := dialableProxy("", c.value, ""); proxyReason(err) != c.reason {
+				t.Errorf("dialableProxy = %v, want the %s refusal", err, c.reason)
+			}
 			clearProxyEnv(t)
 			t.Setenv("HTTPS_PROXY", c.value)
 			prev := slog.Default()
@@ -94,8 +115,8 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), waitBudget)
 			defer cancel()
 			err = Run(ctx, Config{Paths: paths, HTTPS: ln, LogOutput: &logs})
-			if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || !strings.Contains(err.Error(), c.reason) {
-				t.Fatalf("Run = %v, want a refusal naming HTTPS_PROXY and %s", err, c.reason)
+			if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || !strings.Contains(err.Error(), "not a valid proxy setting") {
+				t.Fatalf("Run = %v, want a refusal naming HTTPS_PROXY and envx's reason", err)
 			}
 			if !strings.Contains(logs.String(), "HTTPS_PROXY") {
 				t.Errorf("logs %q, want the refusal logged naming HTTPS_PROXY", logs.String())
