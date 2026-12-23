@@ -20,7 +20,7 @@ require (
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.3
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.6
-	github.com/cplieger/go/ownersock v1.1.0-dev.16
+	github.com/cplieger/go/ownersock v1.1.0-dev.17
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16
