@@ -569,9 +569,6 @@ func TestRunRefusesUnloadableRoot(t *testing.T) {
 	runRefusesRoot(t, paths, "root.pem", "root.pem in the TLS directory does not load")
 }
 
-// TestRunRefusesCandidateWithoutRoot pins a staged candidate whose root
-// file is gone: Run refuses to start, and its log line names the
-// candidate file.
 func TestRunRefusesCandidateWithoutRoot(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })

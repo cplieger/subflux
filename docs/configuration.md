@@ -6,25 +6,25 @@ The `dev` branch is being rebuilt, so its image reads `/config/config.yaml` at s
 
 ## Where settings live
 
-Settings live in `/config/config.yaml`. The Settings dialog on the web page edits every one of them except `auth.disable_auth`. A save that is accepted becomes the running settings with no restart, except `server.log_format` and `auth.disable_auth: true`, which only a start that accepts them applies; the `restart_pending` condition reports such a request until then. A save that fails its checks is refused, and the running settings stay as they were.
+Settings live in `/config/config.yaml`. The Settings dialog on the web page edits every one of them except `auth.disable_auth`. A save that is accepted becomes the running settings with no restart, except `server.log_format` and `auth.disable_auth: true`, which only a start applies; the `restart_pending` condition reports a requested value that differs from the one in force. A save that fails its checks is refused, and the running settings stay as they were.
 
 With no `/config/config.yaml`, subflux uses the defaults, and the first settings save writes the file. If the database refuses the defaults, such as when an admin signs in only through single sign-on, the start reports that refusal as it does for a file that does not load. You can also write the file before the first start. The Default column below is the value used when a key is absent from the file.
 
 The file is one YAML mapping whose top-level keys are the sections below. A key subflux does not know is refused, so a typo is reported instead of ignored. Three YAML features are refused too: anchors and aliases (`&name`, `*name` and `<<`), explicit tags such as `!!str`, and a key written twice in one mapping. Repeat a value instead of sharing it, or put it in an environment variable.
 
-Do not edit `config.yaml` while a settings save runs: a save reads the file again before it writes, and an edit made after that read can be overwritten. A file edited by hand while subflux runs is read at the next start, as [Recovering settings](#recovering-settings) explains.
+Do not edit `config.yaml` while a settings save runs: a save reads the file again before it writes, and an edit made after that read can be overwritten. For a file edited by hand while subflux runs, see [Recovering settings](#recovering-settings).
 
-A file that does not load leaves subflux running, as long as the rest of the start succeeds, and a startup warning lists the paths of any fields that failed. Media scanning waits until the settings are activated, by a save or by a restart after you fix the file. The `server` and `auth` sections stay in force when they loaded, so a typo in another section never turns password sign-in back on or drops your proxy list.
+A file that does not load leaves subflux running, as long as the rest of the start succeeds. Media scanning waits until the settings are activated, by a save or by a restart after you fix the file. The `server` and `auth` sections stay in force when they loaded, so a typo in another section never turns password sign-in back on or drops your proxy list.
 
 ## Recovering settings
 
 This build serves no Settings dialog, so fix the settings by editing `config.yaml` and restarting subflux, which reads the file at start.
 
-subflux records the state of `config.yaml`, its bytes or its absence, when it reads the file at start, when a save writes it, and when it reads it again after a save it could not undo. A save reads the file again before it writes, and refuses to write when:
+subflux records the state of `config.yaml`, its bytes or its absence, when it reads the file at start, after a save succeeds, and when it reads it again after a save it could not undo. A save reads the file again before it writes, and refuses to write when:
 
 - the file is not in the recorded state (`config.yaml changed since subflux recorded it`). Restart subflux to load the file, or put the recorded bytes or the recorded absence back and save again.
-- the file cannot be read (`config.yaml could not be read to check it for changes`). subflux reads it only as a regular file of at most 1 MiB that its user can read. A save passes this check again once the file reads and is in the recorded state; otherwise restart subflux to load it.
-- subflux has no recorded state (`subflux has no recorded state of config.yaml to check it against`), because one of those reads failed. No save passes this check in the running process: repair the file, or remove it to start on the defaults, then restart subflux.
+- the file cannot be read (`config.yaml could not be read to check it for changes`). subflux reads it only as a regular file of at most 1 MiB that its user can read. A save passes this check again once the file is back in the recorded state; otherwise restart subflux to load it.
+- subflux has no recorded state (`subflux has no recorded state of config.yaml to check it against`), because one of those reads failed. No save passes this check in the running process: repair the file, or remove it to try the defaults, then restart subflux.
 
 When a saved file cannot be activated and subflux cannot put the previous file back, the file may not match the running settings, and the `config` condition reports it. A later save that succeeds, or a restart, clears it.
 

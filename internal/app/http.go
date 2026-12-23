@@ -149,8 +149,7 @@ func servingCheck(verdict *health.Status) health.Check {
 	return health.Check{Signal: verdict, Reason: "subflux is starting or shutting down"}
 }
 
-// healthChecks are the verdict GET /healthz answers: the process serving,
-// and a live snapshot outside Failed.
+// healthChecks are the verdict GET /healthz answers.
 func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
 	return []health.Check{
 		servingCheck(verdict),
