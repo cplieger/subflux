@@ -3,10 +3,10 @@
 
 # Copy the license texts an image redistributes into its /usr/share/licenses tree.
 #   collect-licenses.sh --name IMAGE [--out DIR] [--src DIR] [PACKAGE ...]
-#     every linked Go module's license files, and the Go standard library's (under go/)
+#     license and notice files of each folder holding linked Go code or embedded data,
+#     and of its parents up to its module root; the Go standard library's under go/
 #   collect-licenses.sh --apk ROOT --manifest FILE [--out DIR]
-#     every Alpine package installed under ROOT; run it under Alpine's /bin/sh (BusyBox
-#     ash), because it sources each APKBUILD and dash cannot parse some of them
+#     every Alpine package under ROOT, run by BusyBox ash (dash cannot parse some APKBUILDs)
 # A component with no license text fails the build rather than being skipped, because
 # a missing notice is a redistribution breach and the fix is a human decision.
 set -eu
@@ -65,13 +65,12 @@ if [ -n "$APK$MANIFEST" ]; then
     printf 'collect-licenses: --apk takes no package arguments, got: %s\n' "$*" >&2
     exit 2
   fi
-  # Alpine mode. Each origin's texts come from the source archives its APKBUILD names at
-  # the aports commit apk recorded (c:), fetched from Alpine's distfiles mirror (or, when it
-  # answers 404, from the APKBUILD's own HTTPS URL) and
-  # checked against that APKBUILD's sha512sums: every license-named file in them, at its
-  # path in the folder holding the APKBUILD's builddir. The SPDX text of each id in its
-  # packages' L: fields is added under spdx/. An origin whose source has no license file
-  # and one of whose ids has no SPDX text fails the build.
+  # Alpine mode: an origin's texts are the license-named files of the archives its
+  # APKBUILD names at the aports commit apk recorded (c:), at their paths below builddir's
+  # first folder under srcdir, and under spdx/ the SPDX text of each id its packages' L:
+  # fields name. An archive comes from Alpine's distfiles mirror, or after a 404 there from
+  # its own URL over HTTPS only, and must match the APKBUILD's sha512sums. An origin with
+  # no license file fails when it names no license id, or one with no SPDX text.
   # gitlab.alpinelinux.org answers GitHub-hosted runners 418 (a bot filter); GitHub's
   # mirror of aports serves the same commits at the same paths.
   APORTS=${APK_LICENSES_APORTS:-https://raw.githubusercontent.com/alpinelinux/aports}
@@ -257,8 +256,8 @@ if [ -n "$APK$MANIFEST" ]; then
     case "$bd" in "$d/src" | "$d/src/"*) inside=1 ;; esac
     bdrel=${bd#"$d/src"}
     bdrel=${bdrel#/}
-    # The folder holding builddir, not builddir itself, is the path root: icu builds in
-    # icu/source while its LICENSE sits in icu/. Another archive's folder keeps its name.
+    # builddir's first folder under srcdir, not builddir itself, is the path root: icu builds
+    # in icu/source while its LICENSE sits in icu/. Another archive's folder keeps its name.
     top=${bdrel%%/*}
     archives=0
     hasbd=""
@@ -412,48 +411,96 @@ modules=0
 files=0
 missing=""
 
-# copy_files SRC_DIR DEST_DIR all|licenses: copy the regular files at SRC_DIR's root
-# (all of them, or the license-family names only) into DEST_DIR; sets $copied.
+# copy_files SRC_DIR DEST_DIR all|licenses: copy the regular files at SRC_DIR's root (all
+# of them, or the license and notice names only) into DEST_DIR; sets $copied, and $own to
+# the license texts among them: a third-party notice covers copied code, not the folder's.
+# Two modules can map one path (a parent's sub/LICENSE and module sub's own): the same
+# bytes are one text, and two different texts fail the build rather than one replacing
+# the other.
 copy_files() {
   copied=0
+  own=0
   for f in "$1"/*; do
     [ -f "$f" ] || continue
     if [ "$3" = licenses ]; then
       case "$(printf '%s' "${f##*/}" | tr '[:lower:]' '[:upper:]')" in
         *.GO) continue ;;
-        LICENSE* | LICENCE* | COPYING* | NOTICE*) ;;
+        THIRD_PARTY_NOTICES*) ;;
+        LICENSE* | LICENCE* | COPYING* | NOTICE*) own=$((own + 1)) ;;
         *) continue ;;
       esac
     fi
+    to=$2/${f##*/}
+    if [ -e "$to" ]; then
+      cmp -s "$f" "$to" && continue
+      first=$(awk -F "$tab" -v to="$to" '$1 == to { print $2; exit }' "$work/placed")
+      printf 'collect-licenses: two texts for %s: %s and %s\n' "${to#"$OUT/"}" \
+        "${first:-a text already in $OUT}" "$f" >&2
+      exit 1
+    fi
     mkdir -p "$2"
-    cp -f "$f" "$2/"
+    cp -f "$f" "$to"
+    printf '%s\t%s\n' "$to" "$f" >>"$work/placed"
     copied=$((copied + 1))
   done
 }
 
 main_path=$(go list -m -f '{{.Path}}')
 main_dir=$(go list -m -f '{{.Dir}}')
+tab=$(printf '\t')
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+: >"$work/placed"
 
-roots=$(go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' "$@" | sed '/^$/d')
+if ! go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' "$@" >"$work/roots"; then
+  printf 'collect-licenses: go list cannot read the packages %s (its error is above)\n' "$*" >&2
+  exit 1
+fi
+roots=$(sed '/^$/d' "$work/roots")
 if [ -z "$roots" ]; then
   printf 'collect-licenses: no main package matches: %s\n' "$*" >&2
   exit 1
 fi
-# shellcheck disable=SC2086  # import paths carry no whitespace
-deps=$(go list -deps -f '{{if not .Standard}}{{with .Module}}{{.Path}}|{{.Dir}}{{end}}{{end}}' $roots \
-  | sed '/^$/d' | sort -u)
+# A package's own folder and the folder of each file it embeds hold what the binary carries,
+# and a license there or in a parent covers it: a ported upstream keeps its LICENSE and
+# THIRD_PARTY_NOTICES beside the port, a data set its terms beside the data.
+# shellcheck disable=SC2016,SC2086  # $m and $. are Go template variables; import paths carry no whitespace
+if ! go list -deps -f '{{if not .Standard}}{{with .Module}}{{$m := .}}{{printf "d\t%s\t%s\t%s\n" $m.Path $m.Dir $.Dir}}{{range $.EmbedFiles}}{{printf "f\t%s\t%s\t%s/%s\n" $m.Path $m.Dir $.Dir .}}{{end}}{{else}}{{printf "m\t%s\n" $.ImportPath}}{{end}}{{end}}' \
+  $roots >"$work/packages"; then
+  printf 'collect-licenses: go list cannot list what the main packages in %s link (its error is above)\n' "$*" >&2
+  exit 1
+fi
+# One line per folder and each parent up to its module root: module path, module root,
+# folder. The main module's root is always among them.
+printf '%s\t%s\t%s\n' "$main_path" "$main_dir" "$main_dir" >"$work/folders"
+awk -F "$tab" -v OFS="$tab" '
+  function refuse(msg) {
+    print "collect-licenses: " msg | "cat 1>&2"
+    bad = 1
+    exit 1
+  }
+  NF == 0 { next }
+  $1 == "m" { refuse($2 " belongs to no module, so its license cannot be found") }
+  {
+    listed = 1
+    d = $4
+    if ($1 == "f") sub(/\/[^\/]*$/, "", d)
+    if ($3 == "") refuse($2 " has no source directory (vendor mode is not supported)")
+    if (d != $3 && index(d, $3 "/") != 1) refuse(d " is outside its module " $2 " at " $3)
+    while (1) {
+      print $2, $3, d
+      if (d == $3) break
+      sub(/\/[^\/]*$/, "", d)
+    }
+  }
+  END { if (!bad && !listed) refuse("go list listed no package for " roots) }' roots="$*" \
+  "$work/packages" >>"$work/folders" || exit 1
+LC_ALL=C sort -u -o "$work/folders" "$work/folders"
 
 if [ ! -f "$main_dir/LICENSE" ]; then
   printf 'collect-licenses: %s has no LICENSE (the main module, at %s)\n' "$main_path" "$main_dir" >&2
   exit 1
 fi
-copy_files "$main_dir" "$OUT/$NAME" licenses
-if [ -f "$main_dir/THIRD_PARTY_NOTICES.md" ]; then
-  cp -f "$main_dir/THIRD_PARTY_NOTICES.md" "$OUT/$NAME/"
-  copied=$((copied + 1))
-fi
-modules=$((modules + 1))
-files=$((files + copied))
 
 # Every Go binary links the standard library, whose BSD-3-Clause license asks a
 # binary distribution to carry its notice; `go list -deps` above skips it.
@@ -471,26 +518,26 @@ if [ -f "$goroot/PATENTS" ]; then
 fi
 modules=$((modules + 1))
 
-while IFS='|' read -r path dir; do
-  [ "$path" = "$main_path" ] && continue
-  if [ -z "$dir" ]; then
-    printf 'collect-licenses: %s has no source directory (vendor mode is not supported)\n' "$path" >&2
-    exit 1
-  fi
-  copy_files "$dir" "$OUT/$path" licenses
-  if [ "$copied" -eq 0 ]; then
+# A folder's texts land at its path under the module's folder, the image's own for the main
+# module. A module's own license is at its root; the repo's licenses/<module path>/ stands in
+# for a dependency that ships none.
+while IFS="$tab" read -r path dir folder; do
+  dest=$OUT/$path
+  [ "$path" != "$main_path" ] || dest=$OUT/$NAME
+  copy_files "$folder" "$dest${folder#"$dir"}" licenses
+  files=$((files + copied))
+  [ "$folder" = "$dir" ] || continue
+  if [ "$own" -eq 0 ] && [ "$path" != "$main_path" ]; then
     copy_files "$main_dir/licenses/$path" "$OUT/$path" all
-  fi
-  if [ "$copied" -eq 0 ]; then
-    missing="$missing
+    if [ "$copied" -eq 0 ]; then
+      missing="$missing
 $path (at $dir; add licenses/$path/ to the repo or drop the module)"
-    continue
+      continue
+    fi
+    files=$((files + copied))
   fi
   modules=$((modules + 1))
-  files=$((files + copied))
-done <<EOF
-$deps
-EOF
+done <"$work/folders"
 
 if [ -n "$missing" ]; then
   printf 'collect-licenses: no LICENSE*, LICENCE*, COPYING* or NOTICE* file at the module root of:\n' >&2
