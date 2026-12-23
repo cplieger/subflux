@@ -23,7 +23,7 @@ This build serves no Settings dialog, so fix the settings by editing `config.yam
 subflux records the state of `config.yaml`, its bytes or its absence, when it reads the file at start, after a save succeeds, and when it reads it again after a save it could not undo. A save reads the file again before it writes, and refuses to write when:
 
 - the file is not in the recorded state (`config.yaml changed since subflux recorded it`). Restart subflux to load the file, or put the recorded bytes or the recorded absence back and save again.
-- the file cannot be read (`config.yaml could not be read to check it for changes`). subflux reads it only as a regular file of at most 1 MiB that its user can read. A save passes this check again once the file is back in the recorded state; otherwise restart subflux to load it.
+- the file cannot be read (`config.yaml could not be read to check it for changes`). subflux reads it only as a regular file of at most 1 MiB that its user can read. A save passes this check again once the file is back in the recorded state.
 - subflux has no recorded state (`subflux has no recorded state of config.yaml to check it against`), because one of those reads failed. No save passes this check in the running process: repair the file, or remove it to try the defaults, then restart subflux.
 
 When a saved file cannot be activated and subflux cannot put the previous file back, the file may not match the running settings, and the `config` condition reports it. A later save that succeeds, or a restart, clears it.
