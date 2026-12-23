@@ -13,8 +13,9 @@ import (
 // Classify maps an arrapi or transport error to a *SourceError by the first
 // row that matches, so a *arrapi.ServerChangedError is Unreachable whatever
 // status it unwraps. A status probe arrapi reads as ReasonNotAPI, one over
-// the cap included, is NotFound; every other unsupported API, a cut JSON
-// status answer included, is Protocol. Source and Op are the Set's to fill.
+// the cap included, is NotFound, and a status probe with any other
+// unsupported API reason, a cut JSON status answer included, is Protocol.
+// Source and Op are the Set's to fill.
 func Classify(err error) *mediasource.SourceError {
 	var (
 		changed     *arrapi.ServerChangedError

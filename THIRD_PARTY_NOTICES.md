@@ -1,6 +1,6 @@
 # Third-party notices
 
-subflux ports three upstream projects into its own source, and carries Sonarr's video-file extensions and scan exclusions and one provider catalog's language table. Each section names what was taken and the file that holds it, and reproduces or points to the upstream license text.
+subflux ports three upstream projects into its own source, and carries Sonarr's video-file extensions and scan exclusions and one provider catalog's language tables. Each section names what was taken and where it is held, and reproduces or points to the upstream license text.
 
 ## alass
 

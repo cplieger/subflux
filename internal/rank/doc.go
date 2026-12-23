@@ -2,5 +2,5 @@
 // tri-state facts and a Fit grade, never a numeric score. It reads release
 // names with arrapi's releasename/upstream; the source families are rank's
 // own mapping of those facts, and a season pack is epmarker's reading of
-// the name. Ordering and picking live in search.
+// the bounded episode name. Ordering and picking live in search.
 package rank

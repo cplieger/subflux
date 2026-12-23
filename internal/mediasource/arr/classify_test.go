@@ -125,12 +125,12 @@ func TestClassifyUnsupportedAPI(t *testing.T) {
 		}
 	}
 	for r, want := range map[arrapi.UnsupportedReason]string{
-		arrapi.ReasonV5Unreachable:      "the API v5 status path answers 404: let /api/v5 through the reverse proxy",
+		arrapi.ReasonV5Unreachable:      "the API v5 status path answers 404",
 		arrapi.ReasonUnsupportedVersion: "the server's version is not supported",
 		arrapi.ReasonUnknownGeneration:  "the server announces an API generation that cannot be read",
 		arrapi.ReasonWrongApp:           "the URL answers as another application",
-		arrapi.ReasonNoVersionHeader:    "the answer has no single well-formed X-Application-Version: let the header through the reverse proxy",
-		arrapi.ReasonDamagedAnswer:      "the URL answers with JSON that is cut or malformed",
+		arrapi.ReasonNoVersionHeader:    "the answer has no single well-formed X-Application-Version",
+		arrapi.ReasonDamagedAnswer:      "the status answer has a JSON media type and a JSON syntax error",
 	} {
 		err := &arrapi.UnsupportedAPIError{Reason: r, Want: "Sonarr", App: "MARKER", Version: "MARKER", Current: "MARKER"}
 		if got := arr.Classify(err); got.Cause != mediasource.Protocol || errtext.Line(got.Err) != want || got.Detail != want {

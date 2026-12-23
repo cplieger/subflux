@@ -20,10 +20,10 @@ const modulePath = "github.com/cplieger/subflux"
 // importRules is the package confinement table.
 var importRules = []importrules.Rule{
 	importrules.OnlyFrom("github.com/cplieger/arrapi/v4/releasename/...", "./internal/rank").
-		Because("rank is the one package that imports the release-name reader; it owns the comparison policy over its facts"),
+		Because("only rank may directly import the release-name reader, and it owns the comparison policy over its facts"),
 	importrules.OnlyImports("./internal/rank", "./internal/epmarker", "./internal/errtext", "./internal/media",
 		"github.com/cplieger/arrapi/v4/releasename", "github.com/cplieger/arrapi/v4/releasename/upstream").
-		Because("rank imports the release-name reader and epmarker, never an arr's wire shapes"),
+		Because("rank may directly import only the release-name reader, epmarker, errtext and media"),
 	importrules.OnlyFrom("./internal/provider/internal/dialhook", "./internal/provider", "./internal/provider/providertest").Production().
 		Because("no adapter or other production code can carry a test dial past the Client's host pin"),
 	importrules.OnlyFrom("./internal/provider/providertest").Production().
@@ -41,7 +41,7 @@ var importRules = []importrules.Rule{
 	importrules.OnlyFrom("github.com/cplieger/jellyapi/...", "./internal/mediaserver/jellyfin").
 		Because("the Jellyfin adapter turns jellyapi's errors into the media server set's words"),
 	importrules.OnlyFrom("github.com/cplieger/arrapi/...", "./internal/mediasource/arr/...", "./internal/mediasource/sonarr", "./internal/mediasource/radarr", "./internal/rank").
-		Because("no other package depends on an arr's wire shapes, and rank reads only release names"),
+		Because("only the arr adapters may directly import an arr's wire shapes, and rank arrapi's release-name packages"),
 	importrules.NotFrom("./internal/scan", "./internal/settings/...").
 		Because("scan imports status, so settings importing scan would make a cycle once status is built over settings"),
 	importrules.OnlyFrom("github.com/cplieger/langtag/...", "./internal/language").

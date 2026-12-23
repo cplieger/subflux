@@ -534,7 +534,7 @@ func TestProbeOfUnusableStatus(t *testing.T) {
 		want  mediasource.Cause
 		says  string
 	}{
-		{"cut json", "application/json", `{"appName":"Sonarr","vers`, mediasource.Protocol, "JSON that is cut or malformed"},
+		{"cut json", "application/json", `{"appName":"Sonarr","vers`, mediasource.Protocol, "a JSON media type and a JSON syntax error"},
 		{"over the cap", "application/json", `{"appName":"` + strings.Repeat("x", 4<<20) + `"}`, mediasource.NotFound, "check its base path"},
 		{"a web page", "text/html", `<!doctype html><title>Login</title>`, mediasource.NotFound, "check its base path"},
 	}

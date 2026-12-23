@@ -263,8 +263,7 @@ func (t *trial) memberFlags(c *provider.Candidate, i int) language.Flags {
 	return provider.Flags(c.Flags, t.r.subject.titles, t.names[i])
 }
 
-// boundedBase is name's last path element under rank's name bound, so a
-// member name costs the readers no more than a release name does.
+// boundedBase is name's last path element under rank's name bound.
 func boundedBase(name string) string {
 	return rank.Bound(name[strings.LastIndexAny(name, `/\`)+1:])
 }

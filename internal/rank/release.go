@@ -33,8 +33,8 @@ func Read(name string, k media.Kind) Release {
 	return Release{}
 }
 
-// Bound is name cut to releasename.MaxNameLen bytes at a rune boundary,
-// the part of it Read reads.
+// Bound is name cut to at most releasename.MaxNameLen bytes at a rune
+// boundary, the part of it Read reads.
 func Bound(name string) string {
 	if len(name) <= releasename.MaxNameLen {
 		return name
