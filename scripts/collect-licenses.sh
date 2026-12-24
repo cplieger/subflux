@@ -69,12 +69,14 @@ if [ -n "$APK$MANIFEST" ]; then
   # APKBUILD names at the aports commit apk recorded (c:), at their paths below builddir's
   # first folder under srcdir, and under spdx/ the SPDX text of each id its packages' L:
   # fields name. An archive comes from Alpine's distfiles mirror, or after a 404 there from
-  # its own URL over HTTPS only, and must match the APKBUILD's sha512sums. An origin with
-  # no license file fails when it names no license id, or one with no SPDX text.
+  # its own URL over HTTPS only, and must match the APKBUILD's sha512sums. When neither has
+  # it, the last version whose archives can be fetched stands in if its license is the same.
+  # An origin with no license file fails when it names no license id, or one with no SPDX text.
   # gitlab.alpinelinux.org answers GitHub-hosted runners 418 (a bot filter); GitHub's
   # mirror of aports serves the same commits at the same paths.
   APORTS=${APK_LICENSES_APORTS:-https://raw.githubusercontent.com/alpinelinux/aports}
   DISTFILES=${APK_LICENSES_DISTFILES:-https://distfiles.alpinelinux.org/distfiles}
+  HISTORY=${APK_LICENSES_HISTORY:-https://github.com/alpinelinux/aports/commits}
   SPDX=${APK_LICENSES_SPDX:-/usr/share/spdx/text}
   # The image runs its daemon as a non-root user, so every text and directory must be
   # world-readable whatever the build's umask or the tarball's modes.
@@ -198,26 +200,11 @@ if [ -n "$APK$MANIFEST" ]; then
     esac
   }
 
-  missing=""
-  d=$work/origin
-  cut -f4 "$work/pkgs" | LC_ALL=C sort -u >"$work/origins"
-  while IFS= read -r origin; do
-    awk -F "$tab" -v o="$origin" '$4 == o' "$work/pkgs" >"$work/members"
-    IFS="$tab" read -r pkg ver _ _ commit <"$work/members"
-    rm -rf "$d"
-    mkdir -p "$d"
-
-    main=$APORTS/$commit/main/$origin/APKBUILD
-    community=$APORTS/$commit/community/$origin/APKBUILD
-    if fetch "$d/APKBUILD" "$main" 2>/dev/null; then
-      repo=main
-    elif fetch "$d/APKBUILD" "$community" --retry-all-errors; then
-      repo=community
-    else
-      printf 'collect-licenses: %s: cannot fetch %s or %s\n' "$origin" "$main" "$community" >&2
-      exit 1
-    fi
-    printf '%s\t%s\n' "$origin" "$repo" >>"$work/repos"
+  # read_apkbuild COMMIT: source $d/APKBUILD, that commit's, into files under $d. $built is
+  # the version it builds, and $d/license holds its license fields as written, the
+  # subpackages' own included; a quoted value can span lines.
+  read_apkbuild() {
+    rm -f "$d/version"
     # abuild sources an APKBUILD with these set; some read them at the top level.
     # shellcheck disable=SC2154  # pkgname, pkgver, pkgrel, source and sha512sums come from the APKBUILD
     if ! (
@@ -239,17 +226,19 @@ if [ -n "$APK$MANIFEST" ]; then
       printf '%s\n' "$sha512sums" >sums
       printf '%s\n' "$pkgver-r$pkgrel" >version
     ) </dev/null || [ ! -s "$d/version" ]; then
-      printf 'collect-licenses: %s: cannot read the APKBUILD at %s:\n' "$origin" "$commit" >&2
+      printf 'collect-licenses: %s: cannot read the APKBUILD at %s:\n' "$origin" "$1" >&2
       sed 's/^/  /' "$d/source.err" >&2
       exit 1
     fi
     built=$(cat "$d/version")
-    if ! awk -F "$tab" -v b="$built" '$2 == b { f = 1 } END { exit !f }' "$work/members"; then
-      printf 'collect-licenses: %s: the APKBUILD at %s builds %s, but %s %s is installed\n' \
-        "$origin" "$commit" "$built" "$pkg" "$ver" >&2
-      exit 1
-    fi
+    awk '/(^|[[:space:];])license=/ || more { print; n += gsub(/["\047]/, "&"); more = n % 2 }' \
+      "$d/APKBUILD" >"$d/license"
+  }
 
+  # Stage the license files of the archives $d/APKBUILD names. When no server has one of
+  # them, $lost says which and why, and nothing is staged.
+  source_texts() {
+    lost=""
     bd=$(cat "$d/builddir")
     bd=${bd%/}
     inside=""
@@ -290,9 +279,10 @@ if [ -n "$APK$MANIFEST" ]; then
         # The sha512 check below, from the pinned APKBUILD, decides what is used; HTTPS
         # alone keeps a redirect off plain-HTTP services.
         if ! archive "$d/$file" "$uri" -L --max-redirs 5 --proto =https --proto-redir =https; then
-          printf 'collect-licenses: %s: cannot fetch %s: %s answered HTTP 404 and %s %s; distfiles adds new sources in its nightly sync, about 01:00 to 02:00 UTC, so re-run the job after it\n' \
-            "$origin" "$file" "$url" "$uri" "$why" >&2
-          exit 1
+          lost="$file: $url answered HTTP 404 and $uri $why"
+          rm -rf "${stage:?}/$origin"
+          found=0
+          return 0
         fi
         via=${uri#*://}
         via=${via%%/*}
@@ -338,6 +328,67 @@ if [ -n "$APK$MANIFEST" ]; then
       printf 'collect-licenses: %s: its builddir %s is in none of its archives\n' "$origin" "$bdrel" >&2
       exit 1
     fi
+  }
+
+  missing=""
+  d=$work/origin
+  cut -f4 "$work/pkgs" | LC_ALL=C sort -u >"$work/origins"
+  while IFS= read -r origin; do
+    awk -F "$tab" -v o="$origin" '$4 == o' "$work/pkgs" >"$work/members"
+    IFS="$tab" read -r pkg ver _ _ commit <"$work/members"
+    rm -rf "$d"
+    mkdir -p "$d"
+
+    main=$APORTS/$commit/main/$origin/APKBUILD
+    community=$APORTS/$commit/community/$origin/APKBUILD
+    if fetch "$d/APKBUILD" "$main" 2>/dev/null; then
+      repo=main
+    elif fetch "$d/APKBUILD" "$community" --retry-all-errors; then
+      repo=community
+    else
+      printf 'collect-licenses: %s: cannot fetch %s or %s\n' "$origin" "$main" "$community" >&2
+      exit 1
+    fi
+    read_apkbuild "$commit"
+    if ! awk -F "$tab" -v b="$built" '$2 == b { f = 1 } END { exit !f }' "$work/members"; then
+      printf 'collect-licenses: %s: the APKBUILD at %s builds %s, but %s %s is installed\n' \
+        "$origin" "$commit" "$built" "$pkg" "$ver" >&2
+      exit 1
+    fi
+
+    source_texts
+    from=""
+    if [ -n "$lost" ]; then
+      # Alpine ships a package up to a day before distfiles has its source. Until then the
+      # texts are those of the last version whose archives can be fetched, as long as every
+      # APKBUILD since then names the same licenses.
+      newest=$lost
+      cp "$d/license" "$d/license.installed"
+      history=$HISTORY/$commit/$repo/$origin/APKBUILD.atom
+      but="none of its earlier versions can stand in"
+      : >"$d/history"
+      fetch "$d/history" "$history" --retry-all-errors 2>/dev/null || but="its history at $history cannot be read"
+      sed -n 's|.*<id>[^<]*Commit/\([0-9a-f]\{40\}\)</id>.*|\1|p' "$d/history" >"$d/commits"
+      while [ -n "$lost" ] && IFS= read -r at; do
+        [ "$at" != "$commit" ] || continue
+        fetch "$d/APKBUILD" "$APORTS/$at/$repo/$origin/APKBUILD" 2>/dev/null || break
+        read_apkbuild "$at"
+        if ! cmp -s "$d/license" "$d/license.installed"; then
+          but="its license fields differ from those of $built before it"
+          break
+        fi
+        source_texts
+      done <"$d/commits"
+      if [ -n "$lost" ]; then
+        printf 'collect-licenses: %s: cannot fetch %s, and %s; distfiles adds new sources in its nightly sync, about 01:00 to 02:00 UTC, so re-run the job after it\n' \
+          "$origin" "$newest" "$but" >&2
+        exit 1
+      fi
+      from="license texts of $built, aports@$at/$repo/$origin/APKBUILD"
+      printf 'collect-licenses: %s: cannot fetch %s; using the %s, which names the same licenses\n' \
+        "$origin" "$newest" "$from" >&2
+    fi
+    printf '%s\t%s\t%s\n' "$origin" "$repo" "$from" >>"$work/repos"
 
     cut -f3 "$work/members" | awk '{
       gsub(/[()]/, " ")
@@ -376,8 +427,9 @@ $origin ($(cut -f1 "$work/members" | tr '\n' ' ' | sed 's/ $//'); no SPDX text f
     exit 1
   fi
   # The fifth column names the exact source of each package, the aports commit apk recorded.
-  awk -F "$tab" 'NR == FNR { repo[$1] = $2; next }
-    { print $1, $2, $3, $4, "aports@" $5 "/" repo[$4] "/" $4 "/APKBUILD" }' \
+  # A row ends with the version its license texts are of, when that is an earlier one.
+  awk -F "$tab" 'NR == FNR { repo[$1] = $2; from[$1] = $3; next }
+    { print $1, $2, $3, $4, "aports@" $5 "/" repo[$4] "/" $4 "/APKBUILD" (from[$4] == "" ? "" : " (" from[$4] ")") }' \
     "$work/repos" "$work/pkgs" >"$stage/APK-MANIFEST"
   mkdir -p "$OUT"
   cp -Rp "$stage/." "$OUT/"
@@ -412,27 +464,29 @@ files=0
 missing=""
 
 # copy_files SRC_DIR DEST_DIR all|licenses: copy the regular files at SRC_DIR's root (all
-# of them, or the license and notice names only) into DEST_DIR; sets $copied, and $own to
-# the license texts among them: a third-party notice covers copied code, not the folder's.
+# of them, or the license and notice names only) into DEST_DIR; sets $copied, $same when an
+# earlier copy already holds one of them, and $own to the license texts among them: a
+# third-party notice covers copied code, not the folder's.
 # Two modules can map one path (a parent's sub/LICENSE and module sub's own): the same
 # bytes are one text, and two different texts fail the build rather than one replacing
 # the other.
 copy_files() {
   copied=0
+  same=""
   own=0
   for f in "$1"/*; do
     [ -f "$f" ] || continue
     if [ "$3" = licenses ]; then
       case "$(printf '%s' "${f##*/}" | tr '[:lower:]' '[:upper:]')" in
         *.GO) continue ;;
-        THIRD_PARTY_NOTICES*) ;;
+        THIRD_PARTY_NOTICES* | THIRD-PARTY*) ;;
         LICENSE* | LICENCE* | COPYING* | NOTICE*) own=$((own + 1)) ;;
         *) continue ;;
       esac
     fi
     to=$2/${f##*/}
     if [ -e "$to" ]; then
-      cmp -s "$f" "$to" && continue
+      cmp -s "$f" "$to" && same=1 && continue
       first=$(awk -F "$tab" -v to="$to" '$1 == to { print $2; exit }' "$work/placed")
       printf 'collect-licenses: two texts for %s: %s and %s\n' "${to#"$OUT/"}" \
         "${first:-a text already in $OUT}" "$f" >&2
@@ -529,7 +583,7 @@ while IFS="$tab" read -r path dir folder; do
   [ "$folder" = "$dir" ] || continue
   if [ "$own" -eq 0 ] && [ "$path" != "$main_path" ]; then
     copy_files "$main_dir/licenses/$path" "$OUT/$path" all
-    if [ "$copied" -eq 0 ]; then
+    if [ "$copied" -eq 0 ] && [ -z "$same" ]; then
       missing="$missing
 $path (at $dir; add licenses/$path/ to the repo or drop the module)"
       continue
