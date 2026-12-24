@@ -37,6 +37,9 @@ RUN echo "FFMPEG_VERSION=${FFMPEG_VERSION}" \
     && mkdir -p /out/usr/share/licenses/ffmpeg /out/usr/share/licenses/x264 \
     && cp /tmp/ffmpeg/COPYING.* /tmp/ffmpeg/LICENSE.md /out/usr/share/licenses/ffmpeg/ \
     && cp /tmp/x264-stable/COPYING /out/usr/share/licenses/x264/
+# ffmpeg and ffprobe link Alpine's musl statically, and its package carries no
+# license text.
+COPY licenses/musl/COPYRIGHT /out/usr/share/licenses/musl/COPYRIGHT
 
 # ---------------------------------------------------------------------------
 # Embedded SBOM fragment. The final image is distroless with no package DB,
