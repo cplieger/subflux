@@ -116,9 +116,8 @@ func assertDeclared(t *testing.T, path string) {
 	}
 }
 
-// namespaceRows counts the tables the store's stats list in the namespace
-// name and the rows they hold.
-func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
+// namespaceRows counts the rows the store's stats list in the namespace name.
+func namespaceRows(t *testing.T, s *Store, name string) (rows int) {
 	t.Helper()
 	st, err := s.db.stats(t.Context())
 	if err != nil {
@@ -127,12 +126,11 @@ func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
 	for _, ns := range st.Namespaces {
 		if ns.Name == name {
 			for _, tb := range ns.Tables {
-				tables++
 				rows += tb.Rows
 			}
 		}
 	}
-	return tables, rows
+	return rows
 }
 
 func TestTodaysFileResetsToCore(t *testing.T) {
@@ -278,7 +276,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 	if got, err := os.ReadFile(olds[0]); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (read error %v)", err)
 	}
-	if _, n := namespaceRows(t, s, "core"); n != 0 {
+	if n := namespaceRows(t, s, "core"); n != 0 {
 		t.Errorf("core holds %d rows after the reset, want 0", n)
 	}
 	if err := s.Close(); err != nil {
