@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -115,9 +116,8 @@ func assertDeclared(t *testing.T, path string) {
 	}
 }
 
-// namespaceRows counts the tables the store's stats list in the namespace
-// name and the rows they hold.
-func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
+// namespaceRows counts the rows the store's stats list in the namespace name.
+func namespaceRows(t *testing.T, s *Store, name string) (rows int) {
 	t.Helper()
 	st, err := s.db.stats(t.Context())
 	if err != nil {
@@ -126,12 +126,11 @@ func namespaceRows(t *testing.T, s *Store, name string) (tables, rows int) {
 	for _, ns := range st.Namespaces {
 		if ns.Name == name {
 			for _, tb := range ns.Tables {
-				tables++
 				rows += tb.Rows
 			}
 		}
 	}
-	return tables, rows
+	return rows
 }
 
 func TestTodaysFileResetsToCore(t *testing.T) {
@@ -277,7 +276,7 @@ func TestOtherLayoutNumberResets(t *testing.T) {
 	if got, err := os.ReadFile(olds[0]); err != nil || !bytes.Equal(got, fixture) {
 		t.Errorf("kept copy differs from the fixture (read error %v)", err)
 	}
-	if _, n := namespaceRows(t, s, "core"); n != 0 {
+	if n := namespaceRows(t, s, "core"); n != 0 {
 		t.Errorf("core holds %d rows after the reset, want 0", n)
 	}
 	if err := s.Close(); err != nil {
@@ -449,71 +448,74 @@ func TestCoreBumpKeepsOtherNamespace(t *testing.T) {
 	}
 }
 
-func TestAuthBumpKeepsCore(t *testing.T) {
+// TestResetRefusedOverKeptRows opens a file whose format changed under each
+// row a person would miss: the open fails and changes nothing, and the
+// version that wrote the file still opens it.
+func TestResetRefusedOverKeptRows(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
-	secrets := seedBoth(t, path, production)
-	s := mustOpen(t, path, withTables(bumped(t, "auth")))
-	if r := s.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
-		t.Errorf("reset %v, want auth alone", r.Reset)
+	key := mustKey(t, "tmdb-603")
+	cases := []struct {
+		put      func(t *testing.T, s *Store)
+		name, ns string
+	}{
+		{name: "account", ns: "auth", put: func(t *testing.T, s *Store) {
+			if err := s.Accounts().CreateUser(t.Context(), &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}); err != nil {
+				t.Fatalf("CreateUser: %v", err)
+			}
+		}},
+		{name: "lock", ns: "core", put: func(t *testing.T, s *Store) { update(t, s, putLock(s, key, jobAt)) }},
+		{name: "managed_file", ns: "core", put: func(t *testing.T, s *Store) {
+			update(t, s, func(tx *bolttable.Tx) error {
+				return s.t.files.Put(tx, fileKey{Inst: 1, Name: managedName}, &fileRow{Tag: rowTag{t: enTag}, Timing: []byte{0}})
+			})
+		}},
+		{name: "download", ns: "core", put: func(t *testing.T, s *Store) { update(t, s, putDownload(s, 1, 1, key)) }},
 	}
-	core, auth := heldRows(t, s, secrets)
-	if !core || auth {
-		t.Errorf("after an auth bump: core row held %v, auth rows held %v; want true, false", core, auth)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "subflux.bolt")
+			seed := mustOpen(t, path, productionConfig())
+			tc.put(t, seed)
+			if err := seed.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			before := dirState(t, filepath.Dir(path))
+			mustRefuse(t, path, withTables(bumped(t, tc.ns)))
+			if after := dirState(t, filepath.Dir(path)); !maps.Equal(before, after) {
+				t.Error("the refused open changed the store's directory")
+			}
+			mustOpen(t, path, productionConfig())
+		})
 	}
 }
 
-// TestAuthResetKeepsUserIDsFresh pins what keeps core's job records from
-// answering a recreated account: bolttable keeps a reset table's sequence
-// above every ID it issued, so a user created after the auth reset never
-// takes a former user's ID, and that user's kept keyed job answers no one.
-func TestAuthResetKeepsUserIDsFresh(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
-	m := &jobMaker{}
-	seed := mustOpen(t, path, withTables(production))
-	u := &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}
-	if err := seed.Accounts().CreateUser(t.Context(), u); err != nil {
-		t.Fatal(err)
+// mustRefuse proves an open of path under cfg fails with errKeptRows, whose
+// line in the log keeps its last word.
+func mustRefuse(t *testing.T, path string, cfg config) {
+	t.Helper()
+	s, err := open(path, &cfg)
+	if err == nil {
+		_ = s.Close()
 	}
-	keyed := insertJob(t, seed, m.job(u.ID, "idem", jobAt), status.DefaultLimits)
-	if err := seed.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s := mustOpen(t, path, withTables(bumped(t, "auth")))
-	if r := s.db.db.OpenReport(); len(r.Reset) != 1 || r.Reset[0].Name != "auth" {
-		t.Fatalf("reset %v, want auth alone", r.Reset)
-	}
-	reborn := &access.User{Username: "eve", Role: access.RoleAdmin, Enabled: true}
-	if err := s.Accounts().CreateUser(t.Context(), reborn); err != nil {
-		t.Fatal(err)
-	}
-	if reborn.ID <= u.ID {
-		t.Errorf("the user created after the reset has ID %d, want one above the former user's %d", reborn.ID, u.ID)
-	}
-	if j, found, err := s.JobByKey(t.Context(), reborn.ID, "idem"); err != nil || found {
-		t.Errorf("JobByKey for the new user = %+v, %v, %v; want none of the former user's", j, found, err)
-	}
-	if j, found, err := s.GetJob(t.Context(), keyed.ID); err != nil || !found || j.Owner != u.ID {
-		t.Errorf("the former user's job = %+v, %v, %v; want it kept under its own owner", j, found, err)
+	if !errors.Is(err, errKeptRows) || !strings.HasSuffix(errtext.Line(err), "docs/database-maintenance.md") {
+		t.Fatalf("open: %v, want errKeptRows in full", err)
 	}
 }
 
-// TestAuthResetKeepsDeletedUserIDsAcrossReopen pins the same rule across a
-// restart between the reset and the first allocation: the highest ID was a
-// deleted user's whose keyed job is kept, and the user created after a
-// reopen under the same schema still gets an ID above it.
+// TestAuthResetKeepsDeletedUserIDsAcrossReopen pins what keeps core's job
+// records from answering a recreated account, across a restart between the
+// reset and the first allocation: bolttable keeps a reset table's sequence
+// above every ID it issued, so the user created after a reopen under the same
+// schema gets an ID above the deleted user's whose keyed job is kept.
 func TestAuthResetKeepsDeletedUserIDsAcrossReopen(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
 	m := &jobMaker{}
 	seed := mustOpen(t, path, withTables(production))
-	ada := &access.User{Username: "ada", Role: access.RoleAdmin, Enabled: true}
 	bob := &access.User{Username: "bob", Role: access.RoleUser, Enabled: true}
-	for _, u := range []*access.User{ada, bob} {
-		if err := seed.Accounts().CreateUser(t.Context(), u); err != nil {
-			t.Fatal(err)
-		}
+	if err := seed.Accounts().CreateUser(t.Context(), bob); err != nil {
+		t.Fatal(err)
 	}
 	keyed := insertJob(t, seed, m.job(bob.ID, "idem", jobAt), status.DefaultLimits)
 	if err := seed.Accounts().DeleteUser(t.Context(), bob.ID); err != nil {
@@ -676,86 +678,22 @@ func TestSecondCloseNil(t *testing.T) {
 	}
 }
 
-// TestBaseFileResetsAuth opens a store the code before access
-// v1.0.0-dev.24 wrote (testdata/base-9f03f18c.md): the user, session and
-// log codecs changed, so auth is recreated empty and kept whole as a .old
-// copy; core resets too, since the roots codec changed after it.
-func TestBaseFileResetsAuth(t *testing.T) {
+// TestResetRefusedOverUnreadableRow opens a file whose user row neither its
+// key nor its value codec reads any more: it still counts as an account.
+func TestResetRefusedOverUnreadableRow(t *testing.T) {
 	t.Parallel()
-	path, fixture := copyFixture(t, "base-9f03f18c.bolt")
-	s := mustOpen(t, path, productionConfig())
-	r := s.db.db.OpenReport()
-	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
-		t.Errorf("reset %v, want auth and core", r.Reset)
+	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	other := bolttable.NewSchema(schemaName)
+	users := bolttable.Must(bolttable.Define(bolttable.Must(other.Namespace("auth")), pUsers, "users", bolttable.BytesKey{}, bolttable.JSON[map[string]string](1), bolttable.TableOptions{}))
+	db, err := bolttable.Open(path, other, bolttable.Options{})
+	if err != nil {
+		t.Fatalf("Open under another schema: %v", err)
 	}
-	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
-		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
+	err = db.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return users.Put(tx, []byte("ada"), &map[string]string{"another": "shape"})
+	})
+	if err = errors.Join(err, db.Close()); err != nil {
+		t.Fatalf("seed: %v", err)
 	}
-	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
-		t.Errorf("kept copy differs from the fixture (%v)", err)
-	}
-	if tables, rows := namespaceRows(t, s, "auth"); tables == 0 || rows != 0 {
-		t.Errorf("auth lists %d tables holding %d rows, want its tables and no row", tables, rows)
-	}
-	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); held {
-		t.Errorf("core item = %+v after core's reset, want none", got)
-	}
-}
-
-// TestSessionFormatResetsAuth opens a store the code on access
-// v1.0.0-dev.24 wrote (testdata/base-73079f0d.md): the session, token,
-// temporary-password and log codecs changed, so auth is recreated empty,
-// which ends every session and voids every unused temporary password; core
-// resets too, since the sighting and overlap codecs changed after it.
-func TestSessionFormatResetsAuth(t *testing.T) {
-	t.Parallel()
-	path, fixture := copyFixture(t, "base-73079f0d.bolt")
-	s := mustOpen(t, path, productionConfig())
-	r := s.db.db.OpenReport()
-	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
-		t.Errorf("reset %v, want auth and core", r.Reset)
-	}
-	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
-		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
-	}
-	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
-		t.Errorf("kept copy differs from the fixture (%v)", err)
-	}
-	if tables, rows := namespaceRows(t, s, "auth"); tables == 0 || rows != 0 {
-		t.Errorf("auth lists %d tables holding %d rows, want its tables and no row", tables, rows)
-	}
-	if got, held := getRow(t, s, s.t.items, mustKey(t, "tmdb-603")); held {
-		t.Errorf("core item = %+v after core's reset, want none", got)
-	}
-}
-
-// TestPreviousFormatResetsCore opens a store the release before the
-// stored scheme and identity rules wrote (testdata/base-c458ae2f.md):
-// core's rows changed shape under bumped codecs, so core resets with the
-// whole file kept as a .old copy, and no read fails to decode. auth resets
-// too, since the session codec changed after it.
-func TestPreviousFormatResetsCore(t *testing.T) {
-	t.Parallel()
-	path, fixture := copyFixture(t, "base-c458ae2f.bolt")
-	s := mustOpen(t, path, productionConfig())
-	r := s.db.db.OpenReport()
-	if len(r.Reset) != 2 || r.Reset[0].Name != "auth" || r.Reset[1].Name != "core" {
-		t.Errorf("reset %v, want auth and core", r.Reset)
-	}
-	if olds := oldCopies(t, filepath.Dir(path)); len(olds) != 1 || r.Kept != olds[0] {
-		t.Fatalf(".old copies %v, report Kept %q", olds, r.Kept)
-	}
-	if got, err := os.ReadFile(r.Kept); err != nil || !bytes.Equal(got, fixture) {
-		t.Errorf("kept copy differs from the fixture (%v)", err)
-	}
-	if _, n := namespaceRows(t, s, "auth"); n != 0 {
-		t.Errorf("auth holds %d rows after its reset, want none", n)
-	}
-	if _, n := namespaceRows(t, s, "core"); n != 0 {
-		t.Errorf("core holds %d rows after its reset, want none", n)
-	}
-	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: policyOf(t, "en")})
-	if rows, _, err := s.Roots(t.Context(), "", 10); err != nil || len(rows) != 0 {
-		t.Errorf("Roots = %v, %v; want none and no decode failure", rows, err)
-	}
+	mustRefuse(t, path, productionConfig())
 }
