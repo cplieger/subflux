@@ -101,7 +101,8 @@ func (c *Coverage) UnmarshalText(b []byte) error {
 // which outranks Scan. Zero is invalid.
 type WorkCause uint8
 
-// The work causes.
+// The work causes: a search of an old video, of a new one (instanceRow.Added)
+// and one a person asked for.
 const (
 	Scan WorkCause = iota + 1
 	Import

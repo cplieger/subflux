@@ -269,6 +269,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if orders == nil {
 		orders = catalogues(deps, store)
 	}
+	engine, err := newEngineLoop(p, st, m, writer, accts.Hasher(), tvdbOrder(deps, store), svc.Snapshot)
+	if err != nil {
+		return nil, err
+	}
 	sources := newSourcesLoop(&sourcesWiring{
 		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, status: st, metrics: m,
 		live: live, built: cfg.Scanner, beforeApply: cfg.SourcesApply, retired: retired,
@@ -288,7 +292,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	bootAuth, _ := svc.Booted().Auth()
 	st.Report(status.CodeAuthDisabled, "", accounts.BypassEnabled(bootAuth), nil)
 	loop := &changeLoop{
-		svc: svc, level: p.level, metrics: m, alerts: st, exposure: det, applied: sources.signal,
+		svc: svc, level: p.level, metrics: m, alerts: st, exposure: det, applied: func() { sources.signal(); engine.signal() },
 		running: p.format, bootBypass: accounts.BypassEnabled(bootAuth),
 	}
 	loop.server, loop.serverOK = svc.Snapshot().Server()
@@ -306,6 +310,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
 		{name: "settings change loop", run: loop.run},
 		{name: "media sources", run: sources.run},
+		{name: "search engine", run: engine.run},
+		{name: "subtitle timing", run: engine.aligner.Run},
 		{name: "media refresh", run: refresher.Run},
 		{name: "backups", run: backups.Run},
 		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},

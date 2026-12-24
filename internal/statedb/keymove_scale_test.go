@@ -54,7 +54,7 @@ func inWrite(t *testing.T, s *Store, prepare, fn func(o *observation) error) tim
 	t.Helper()
 	var took time.Duration
 	update(t, s, func(tx *bolttable.Tx) error {
-		o, err := s.newObservation(tx, "sonarr", 0)
+		o, err := s.newObservation(tx, "sonarr", &passRow{})
 		if err != nil {
 			return err
 		}

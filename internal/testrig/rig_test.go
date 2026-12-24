@@ -369,14 +369,17 @@ func TestRigSourceImportFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	insts := map[statedb.InstanceID]bool{}
+	again := 0
 	for _, w := range ws {
-		if w.Cause == statedb.Import {
-			insts[w.Inst] = true
+		if w.Cause != statedb.Scan {
+			t.Errorf("instance %d queued for %d, want Scan: the boot scan had seen it", w.Inst, w.Cause)
+		}
+		if w.Gen > 1 {
+			again++
 		}
 	}
-	if len(insts) != files {
-		t.Errorf("Import work names %d instances, want Firefly's %d files in English", len(insts), files)
+	if again != files {
+		t.Errorf("the import queued %d videos again, want Firefly's %d files", again, files)
 	}
 }
 
@@ -459,12 +462,12 @@ func sourceSection(url, root string) string {
 // set, else with languages alone.
 func newMediaRig(t *testing.T, url string, withSource bool) *mediaRig {
 	t.Helper()
-	return startMediaRig(t, url, withSource, nil)
+	return startMediaRig(t, t.Context(), url, withSource, nil)
 }
 
-// startMediaRig is newMediaRig with mutate, when set, applied to the
-// Config after the rig's own hooks.
-func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.Config)) *mediaRig {
+// startMediaRig is newMediaRig under ctx, with mutate, when set, applied to
+// the Config after the rig's own hooks.
+func startMediaRig(t *testing.T, ctx context.Context, url string, withSource bool, mutate func(*app.Config)) *mediaRig {
 	t.Helper()
 	m := &mediaRig{root: filepath.Join(t.TempDir(), "tv"), scanners: make(chan *scan.Scanner, 1)}
 	m.video = filepath.Join(m.root, strings.TrimPrefix(fireflyVideo, "/media/tv/"))
@@ -480,7 +483,7 @@ func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.C
 	}
 	stores, statuses, writers := make(chan *statedb.Store, 1), make(chan *status.Store, 1), make(chan *mediawrite.Writer, 1)
 	m.Rig = Start(t, Options{
-		Config: []byte(cfg),
+		Context: ctx, Config: []byte(cfg),
 		Mutate: func(c *app.Config) {
 			c.Scanner = func(s *scan.Scanner) { m.scanners <- s }
 			c.Status = func(s *status.Store) { statuses <- s }
@@ -693,7 +696,7 @@ func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 	// below can see the saved section only through the settings commit.
 	held, release := make(chan struct{}, 1), make(chan struct{})
 	defer close(release)
-	m := startMediaRig(t, url, true, func(c *app.Config) {
+	m := startMediaRig(t, t.Context(), url, true, func(c *app.Config) {
 		c.SourcesApply = func(ctx context.Context) {
 			select {
 			case held <- struct{}{}:

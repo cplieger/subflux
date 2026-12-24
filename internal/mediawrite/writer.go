@@ -17,6 +17,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -83,6 +84,7 @@ type Writer struct {
 	paths      map[string]*rootState       // by configured path; guarded by mu
 	outlived   map[statedb.Intent]struct{} // intents a pass left pending, until a count finds them settled; guarded by mu
 	busy       map[string]int              // by root path, its probes, folder checks and recoveries running; guarded by mu
+	saved      *measure.Counter
 	modes      publishModes
 	recoveries sync.WaitGroup
 	rootCalls  sync.WaitGroup // every probe and folder check; Add only under mu while !closed
@@ -118,10 +120,14 @@ func New(d Deps) *Writer {
 		paths:      map[string]*rootState{},
 		outlived:   map[statedb.Intent]struct{}{},
 		busy:       map[string]int{},
+		saved:      measure.NewCounter("subtitles_saved_total", "Downloaded subtitles saved beside a video.", measure.UnitCount),
 	}
 	w.cfg.Store(&Config{})
 	return w
 }
+
+// Collectors are the writer's series, for app to register through obs.
+func (w *Writer) Collectors() []measure.Metric { return []measure.Metric{w.saved} }
 
 // Run reads the root set and probes every root at once, then every 5
 // minutes and after each RootsChanged, until ctx ends; it returns nil

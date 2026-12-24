@@ -12,12 +12,14 @@ import (
 // retryRoot is a root of the retry set: re-read as a one-root pass once due,
 // and left out of every batch until then. pushed marks a root only a hint
 // named: the set holds at most maxHints of them, so a stream naming ever
-// new roots whose reads fail cannot grow it.
+// new roots whose reads fail cannot grow it. changed marks a root the source's
+// change history named, so the retry still sees its new videos as new.
 type retryRoot struct {
 	due, at time.Time
 	err     *mediasource.SourceError
 	backoff time.Duration
 	pushed  bool
+	changed bool
 }
 
 // pushedRetries counts the retry set's pushed roots.

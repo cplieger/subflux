@@ -267,7 +267,8 @@ func (s *Store) orphanInstances(tx *bolttable.Tx, removed map[media.SourceID]boo
 		return err
 	}
 	now := s.now().UTC().Round(0)
-	for id, row := range owned {
+	for id := range owned {
+		row := owned[id]
 		row.Owner, row.Orphaned = "", now
 		if err := s.t.instances.Put(tx, id, &row); err != nil {
 			return err

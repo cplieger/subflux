@@ -96,6 +96,7 @@ func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, e
 	if err := w.land(ctx, b, p); err != nil {
 		return statedb.FileRecord{}, err
 	}
+	w.saved.Inc()
 	return w.record(ctx, d.Inst, p.name)
 }
 

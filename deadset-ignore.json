@@ -303,12 +303,6 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#Active.Search",
-      "path": "internal/settings/snapshot.go",
-      "reason": "Retained until AP-1 (internal/settings#Active.Search): app's engine build, which passes it to search.New, its first reader, lands there."
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/syncsched#Proposal.Timing",
       "path": "internal/syncsched/propose.go",
       "reason": "Retained until AP-1 (internal/syncsched#*): the api's proposal view, its first reader, lands there."
@@ -453,18 +447,6 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#Active.Timing",
-      "path": "internal/settings/snapshot.go",
-      "reason": "Retained until AP-1 (internal/settings#Active.Timing): app's search.New call, its first reader, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/providercalls#Funnel.Collectors",
-      "path": "internal/providercalls/metrics.go",
-      "reason": "Retained until AP-1 (internal/providercalls#Funnel.Collectors): app's metrics registration, its first caller outside the package, lands there."
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Found.Ordinal",
       "path": "internal/mediawrite/inventory.go",
       "reason": "Retained until AP-1 (internal/mediawrite#Found.Ordinal): api's library.item.get FileDoc, its first reader, lands there."
@@ -480,18 +462,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/provider/internal/dialhook#With",
       "path": "internal/provider/internal/dialhook/dialhook.go",
       "reason": "The test dial seam: providertest, which only tests import, sets it, and TestImportConfinement (internal/testrig) keeps every other production importer out."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Service.Hasher",
-      "path": "internal/accounts/accounts.go",
-      "reason": "Retained until AP-1 (internal/accounts#Service.Hasher): its first caller outside the package, the provider credential funnel, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Hasher",
-      "path": "internal/accounts/hasher.go",
-      "reason": "Retained until AP-1 (internal/accounts#Hasher*): its first caller outside the package, the provider credential funnel, lands there."
     },
     {
       "code": "DS1501",

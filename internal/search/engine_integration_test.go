@@ -117,7 +117,7 @@ func siteEntry() provider.Entry {
 
 // TestEngineScanDeliversAndBacksOff drives the engine end to end over a
 // real store, the real writer and a provider site answering on the wire:
-// Scan work for an episode the site lists a subtitle for is delivered, and
+// Work for an episode the site lists a subtitle for is delivered, and
 // for one it lists none for books a no-result row, so a rescan after a
 // restart asks the site nothing for it.
 func TestEngineScanDeliversAndBacksOff(t *testing.T) {
@@ -134,7 +134,7 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 
 		stop := drainUnder(ctx, r.engine())
 		time.Sleep(time.Hour)
-		r.enqueue(statedb.Scan, served, empty)
+		r.enqueue(statedb.Import, served, empty)
 		time.Sleep(10 * time.Minute)
 		synctest.Wait()
 		if err := stop(); !errors.Is(err, context.Canceled) {
@@ -175,7 +175,7 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		r.reopen()
 		before := len(s.requests())
 		stop = drainUnder(ctx, r.engine())
-		r.enqueue(statedb.Scan, empty)
+		r.enqueue(statedb.Import, empty)
 		time.Sleep(10 * time.Minute)
 		synctest.Wait()
 		if err := stop(); !errors.Is(err, context.Canceled) {

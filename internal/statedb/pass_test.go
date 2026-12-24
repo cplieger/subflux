@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -158,9 +159,9 @@ func TestEnqueueSkipsRetiredInstance(t *testing.T) {
 	}
 }
 
-func TestChangeBatchEnqueuesImport(t *testing.T) {
+func TestChangeBatchQueuesNewVideoAhead(t *testing.T) {
 	t.Parallel()
-	s, _ := newLibrary(t, "sonarr")
+	s, clock := newLibrary(t, "sonarr")
 	r, other := series("1", 100), series("2", 200)
 	e1 := episode("1", 1, 1, "/tv/S/e1.mkv")
 	passOver(t, s, "sonarr", report{r, []mediasource.Item{e1}}, report{other, []mediasource.Item{episode("9", 1, 1, "/tv/T/e1.mkv")}})
@@ -171,19 +172,22 @@ func TestChangeBatchEnqueuesImport(t *testing.T) {
 	p := batchPass(t, s, "sonarr", r)
 	observe(t, s, "sonarr", p, r, e1, episode("2", 1, 2, "/tv/S/e2.mkv"), episode("3", 1, 3, ""))
 	if !drainWorkReady(s) {
-		t.Error("the batch's Import work did not signal WorkReady")
+		t.Error("the batch's work did not signal WorkReady")
 	}
-	for _, ep := range []int{1, 2} {
-		if w, found := storedWorkOf(t, s, epKey(t, 100, 1, ep)); !found || w.Cause != uint8(Import) {
-			t.Errorf("episode %d: work %+v found %v, want Import", ep, w, found)
+	cause := func(ep int, want WorkCause) {
+		t.Helper()
+		if w, found := storedWorkOf(t, s, epKey(t, 100, 1, ep)); !found || w.Cause != uint8(want) {
+			t.Errorf("episode %d: work %+v found %v, want cause %d", ep, w, found, want)
 		}
 	}
+	cause(1, Scan)
+	cause(2, Import)
 	if _, found := storedWorkOf(t, s, epKey(t, 200, 1, 1)); found {
 		t.Error("an instance outside the batch was queued")
 	}
 	finish(t, s, "sonarr", p)
 	if ws := nextWork(t, s, 10); len(ws) != 2 {
-		t.Errorf("after the batch %d rows queued, want the two Import rows", len(ws))
+		t.Errorf("after the batch %d rows queued, want the show's two videos", len(ws))
 	}
 
 	q := wholePass(t, s, "sonarr")
@@ -193,6 +197,32 @@ func TestChangeBatchEnqueuesImport(t *testing.T) {
 	observe(t, s, "sonarr", q, r, e1)
 	if w, found := storedWorkOf(t, s, epKey(t, 100, 1, 1)); found {
 		t.Errorf("a whole pass's observation queued %+v", w)
+	}
+
+	e2 := episode("2", 1, 2, "/tv/S/e2.mkv")
+	for _, at := range []struct {
+		after time.Duration
+		want  WorkCause
+	}{{29 * 24 * time.Hour, Import}, {2 * 24 * time.Hour, Scan}} {
+		clock.advance(at.after)
+		passOver(t, s, "sonarr", report{r, []mediasource.Item{e1, e2}})
+		cause(1, Scan)
+		cause(2, at.want)
+	}
+}
+
+func TestPassNotNewQueuesOld(t *testing.T) {
+	t.Parallel()
+	s, _ := newLibrary(t, "sonarr")
+	r := series("1", 100)
+	p, err := s.BeginPass(t.Context(), "sonarr", PassScope{Roots: []mediasource.NativeRef{r.Native}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	observe(t, s, "sonarr", p, r, episode("1", 1, 1, "/tv/S/e1.mkv"))
+	finish(t, s, "sonarr", p)
+	if ws := nextWork(t, s, 10); len(ws) != 1 || ws[0].Cause != Scan {
+		t.Errorf("queued %+v, want one Scan row", ws)
 	}
 }
 

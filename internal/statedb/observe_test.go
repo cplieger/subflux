@@ -83,13 +83,15 @@ func wholePass(t *testing.T, s *Store, src media.SourceID) PassID {
 	return p
 }
 
+// batchPass opens a pass over roots, whose files it is the first to see are
+// new.
 func batchPass(t *testing.T, s *Store, src media.SourceID, roots ...mediasource.Root) PassID {
 	t.Helper()
 	refs := []mediasource.NativeRef{}
 	for _, r := range roots {
 		refs = append(refs, r.Native)
 	}
-	p, err := s.BeginPass(t.Context(), src, PassScope{Roots: refs})
+	p, err := s.BeginPass(t.Context(), src, PassScope{Roots: refs, New: true})
 	if err != nil {
 		t.Fatalf("BeginPass(%s, batch): %v", src, err)
 	}

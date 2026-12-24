@@ -532,7 +532,7 @@ type sourcesLoop struct {
 // once, and TMDB's with the metadata section's token, none without one;
 // store serves the evidence and the policy in force.
 func catalogues(deps mediasource.Deps, store *statedb.Store) orderCatalogues {
-	tvdb := seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)
+	tvdb := tvdbOrder(deps, store)
 	return func(md tmdbcatalogue.Config) []mediasource.OrderCatalogue {
 		if md.Token() == "" {
 			return []mediasource.OrderCatalogue{tvdb}
@@ -540,6 +540,12 @@ func catalogues(deps mediasource.Deps, store *statedb.Store) orderCatalogues {
 		tmdb := tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, md.Token(), deps.Logger)
 		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb, store, deps.Logger)}
 	}
+}
+
+// tvdbOrder is the order service over SkyHook. The search engine takes one of
+// its own as its Evidence, which reads the store alone.
+func tvdbOrder(deps mediasource.Deps, store *statedb.Store) *seriesorder.Service {
+	return seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)
 }
 
 // sourcesWiring is what the sources loop builds over and feeds. built, when

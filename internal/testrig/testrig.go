@@ -25,6 +25,9 @@ const readyBudget = 10 * time.Second
 
 // Options configures one rig.
 type Options struct {
+	// Context, when set, is what Run's context is built from in place of the
+	// test's, such as one carrying providertest.Serve's dial.
+	Context context.Context //nolint:containedctx // read once, by Start
 	// Mutate edits app.Config before Run; later landings set their fakes here.
 	Mutate func(*app.Config)
 	// Config is written to the temp config path before boot; nil leaves it
@@ -92,7 +95,11 @@ func Start(tb testing.TB, o Options) *Rig {
 		o.Mutate(&cfg)
 	}
 	r.Paths = cfg.Paths
-	ctx, cancel := context.WithCancel(context.WithoutCancel(tb.Context()))
+	base := o.Context
+	if base == nil {
+		base = tb.Context()
+	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(base))
 	r.cancel = cancel
 	go func() { r.done <- app.Run(ctx, cfg) }()
 	tb.Cleanup(func() {

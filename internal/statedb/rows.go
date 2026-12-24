@@ -166,6 +166,7 @@ type passRow struct {
 	Roots []nativeRefRow `json:"roots"`
 	Kinds []media.Kind   `json:"kinds"`
 	Pass  uint64         `json:"pass"`
+	New   bool           `json:"new"`
 }
 
 func (r *passRow) check() error {
@@ -314,7 +315,10 @@ func (r *itemRow) check() error { return r.Root.check() }
 // 0x09 instances. Owner "" is ownerless, with Orphaned set. Variant is
 // the source's own id for the file, "" when it gives none.
 type instanceRow struct {
-	Orphaned    time.Time            `json:"orphaned"`
+	Orphaned time.Time `json:"orphaned"`
+	// Added is when a pass first saw the file as new (PassScope.New); zero
+	// for one any other pass found.
+	Added       time.Time            `json:"added"`
 	Owner       media.SourceID       `json:"owner,omitzero"`
 	VideoPath   string               `json:"video_path"`
 	ReleaseName string               `json:"release_name"`

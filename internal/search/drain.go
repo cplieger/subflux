@@ -131,21 +131,24 @@ func (e *Engine) poll(ctx context.Context, polls *backoff) (time.Duration, bool)
 
 // start runs w on its cause's group unless its instance is running,
 // waiting, or ended a run after the poll's read, which may list the row
-// that run acknowledged, or the group is full; each leaves the row for a
-// later poll, the ended run's wake bringing one.
+// that run acknowledged, w is an old video before its turn (oldPace), or
+// the group is full; each leaves the row for a later poll, the ended run's
+// wake bringing one.
 func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 	e.mu.Lock()
 	r := e.retries[w.Inst]
-	if e.inFlight[w.Inst] || e.leftSince[w.Inst] || r != nil && r.until.After(now) {
+	old := w.Cause == statedb.Scan
+	if e.inFlight[w.Inst] || e.leftSince[w.Inst] || r != nil && r.until.After(now) || old && !e.old.ready(now) {
 		e.mu.Unlock()
 		return
 	}
 	e.inFlight[w.Inst] = true
+	e.old.running = e.old.running || old
 	e.mu.Unlock()
 	run := func() {
 		e.runRow(ctx, w)
 		e.mu.Lock()
-		delete(e.inFlight, w.Inst)
+		e.leaveLocked(w)
 		e.leftSince[w.Inst] = true
 		e.mu.Unlock()
 		// After leaving: a row re-enqueued during the run is startable
@@ -157,7 +160,7 @@ func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 	}
 	if w.Cause != statedb.Item {
 		if !e.scans.TryGo(func() error { run(); return nil }) {
-			e.leave(w.Inst)
+			e.leave(w)
 		}
 		return
 	}
@@ -169,19 +172,26 @@ func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 			return nil
 		})
 	default:
-		e.leave(w.Inst)
+		e.leave(w)
 	}
 }
 
-func (e *Engine) leave(inst statedb.InstanceID) {
+func (e *Engine) leave(w statedb.Work) {
 	e.mu.Lock()
-	delete(e.inFlight, inst)
+	e.leaveLocked(w)
 	e.mu.Unlock()
 }
 
-// soonest is how long until the first row still waiting out a failure may
-// start. A row past its wait needs no timer: a poll found it running or
-// its group full, and the run ending wakes the drainer.
+func (e *Engine) leaveLocked(w statedb.Work) {
+	delete(e.inFlight, w.Inst)
+	if w.Cause == statedb.Scan {
+		e.old.running = false
+	}
+}
+
+// soonest is how long until the first row still waiting out a failure, or
+// the next old video, may start. One past its wait needs no timer: a poll
+// found it running or its group full, and the run ending wakes the drainer.
 func (e *Engine) soonest(now time.Time) (time.Duration, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -190,6 +200,9 @@ func (e *Engine) soonest(now time.Time) (time.Duration, bool) {
 		if r.until.After(now) && (first.IsZero() || r.until.Before(first)) {
 			first = r.until
 		}
+	}
+	if e.old.gap > 0 && e.old.next.After(now) && (first.IsZero() || e.old.next.Before(first)) {
+		first = e.old.next
 	}
 	if first.IsZero() {
 		return 0, false

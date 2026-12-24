@@ -493,7 +493,7 @@ func TestManualDownloadOutsideRunLimit(t *testing.T) {
 			close(g.release)
 			_ = stop()
 		}()
-		r.enqueue(statedb.Scan, ids[1:]...)
+		r.enqueue(statedb.Import, ids[1:]...)
 		synctest.Wait()
 		h := handleOf(t, r.candidates(e, ids[0], "en"))
 		r.script(alignedAs(t, timing.Verified))

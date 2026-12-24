@@ -6,7 +6,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers the host names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so add the name your scraper uses, such as `subflux`, to `server.allowed_hosts`; with that list empty, a scrape from another container is refused with 403 `host_not_allowed`. Edit `config.yaml` and restart subflux to apply a change to the list; a name listed there is also answered on ports 8373 and 8374, which keep answering IP addresses and `localhost`. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
 
-The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
+The `dev` branch is being rebuilt, so its image exports only the series below. The series for media roots and the database return with the parts of subflux that own them.
 
 | Metric | Owner | Meaning |
 | --- | --- | --- |
@@ -21,6 +21,15 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the `scan.whole_interval` setting in force |
+| `subflux_subtitles_saved_total` | media writer | downloaded subtitles saved beside a video since subflux started |
+| `subflux_provider_calls_total{provider,op,result}` | search | searches and downloads asked of each subtitle site, by how they ended |
+| `subflux_provider_call_duration_seconds{provider,op}` | search | how long each of those calls took |
+| `subflux_provider_health{provider,health}` | search | 1 for the site's current health (`ok`, `degraded` or `disabled`), 0 for the others |
+| `subflux_sync_runs_total{origin,method,verdict}` | timing | timing checks, by what asked for them, what they compared against and their result |
+| `subflux_sync_failures_total{stage}` | timing | timing checks that failed, by the step that failed |
+| `subflux_sync_slot_wait_seconds` | timing | how long each timing check waited for its turn |
+| `subflux_sync_run_seconds{method}` | timing | how long each timing check ran |
+| `subflux_sync_queue_depth{class}` | timing | timing checks waiting for their turn |
 | `subflux_backup_enabled` | backup | 1 while `backup.enabled` is on, else 0 |
 | `subflux_backup_interval_seconds` | backup | the `backup.frequency` setting in force |
 | `subflux_backup_last_success_timestamp_seconds` | backup | when the newest backup in `backup.path` was made, read from its file name; 0 before any |

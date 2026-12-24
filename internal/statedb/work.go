@@ -21,18 +21,38 @@ type Work struct {
 const maxWorkLimit = 1000
 
 // EnqueueWork queues each known instance once: a new row takes the next
-// enqueue position, an existing one keeps its position and the higher cause,
-// becomes due at once and moves to the next generation, so an AckWork of the
-// run that read the older one leaves it queued. Unknown instances are skipped.
+// enqueue position; an existing one keeps its position, takes cause unless a
+// person asked for it, becomes due at once and moves to the next generation,
+// so an AckWork of the run that read the older one leaves it queued. Unknown
+// instances are skipped.
 func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCause) error {
 	if cause < Scan || cause > Item {
 		return errtext.Errorf("work cause %d is not scan, import or item", cause)
 	}
-	return s.write(ctx, "enqueue work", s.db.update, func(tx *bolttable.Tx) error { return s.enqueue(tx, ids, cause) })
+	return s.write(ctx, "enqueue work", s.db.update, func(tx *bolttable.Tx) error {
+		return s.enqueue(tx, ids, func(*instanceRow) WorkCause { return cause })
+	})
 }
 
-// enqueue is EnqueueWork inside a caller's transaction.
-func (s *Store) enqueue(tx *bolttable.Tx, ids []InstanceID, cause WorkCause) error {
+// newFor is how long a new video is searched as one: past the first two
+// waits after a search that found nothing, 7 and 14 days.
+const newFor = 30 * 24 * time.Hour
+
+// seenCause is the cause of a pass's work at now: Import for a new video,
+// Scan for any other, so a new episode never puts its whole show ahead of
+// the old videos.
+func seenCause(now time.Time) func(*instanceRow) WorkCause {
+	return func(v *instanceRow) WorkCause {
+		if now.Sub(v.Added) < newFor {
+			return Import
+		}
+		return Scan
+	}
+}
+
+// enqueue is EnqueueWork inside a caller's transaction, each instance's
+// cause read from its row.
+func (s *Store) enqueue(tx *bolttable.Tx, ids []InstanceID, cause func(*instanceRow) WorkCause) error {
 	queued := false
 	for _, id := range ids {
 		ok, err := s.enqueueOne(tx, id, cause)
@@ -48,17 +68,22 @@ func (s *Store) enqueue(tx *bolttable.Tx, ids []InstanceID, cause WorkCause) err
 }
 
 // enqueueOne queues id, answering false for an unknown instance.
-func (s *Store) enqueueOne(tx *bolttable.Tx, id InstanceID, cause WorkCause) (bool, error) {
+func (s *Store) enqueueOne(tx *bolttable.Tx, id InstanceID, causeOf func(*instanceRow) WorkCause) (bool, error) {
 	r := tx.Read()
-	if _, known, err := s.t.instances.Get(r, id); err != nil || !known {
+	inst, known, err := s.t.instances.Get(r, id)
+	if err != nil || !known {
 		return false, err
 	}
+	cause := causeOf(&inst)
 	w, found, err := s.t.work.Get(r, id)
 	if err != nil {
 		return false, err
 	}
 	if found {
-		w.Cause, w.Gen, w.NotBefore = max(w.Cause, uint8(cause)), w.Gen+1, time.Time{}
+		if w.Cause != uint8(Item) {
+			w.Cause = uint8(cause)
+		}
+		w.Gen, w.NotBefore = w.Gen+1, time.Time{}
 	} else {
 		seq, err := s.t.work.NextID(tx)
 		if err != nil {

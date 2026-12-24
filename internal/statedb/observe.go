@@ -20,8 +20,8 @@ const expireAfter = 30 * 24 * time.Hour
 
 // ObserveItems records what src's open pass saw of root in one write: the
 // root record, its evidence (the stored row archived when nil), each item's
-// sighting, claim and stamp, and Import work for each attached instance of a
-// change batch; a preserved or Excluded root keeps what is stored under it.
+// sighting, claim and stamp, and work for each attached instance of a change
+// batch (seenCause); a preserved or Excluded root keeps what is stored under it.
 // It refuses, writing nothing, with ErrSourceInactive, ErrPassUnknown or a
 // plain error: a root ref of no kind or id, evidence failing Validate or
 // reading another series than the root's scheme and id, an empty item id,
@@ -37,7 +37,7 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 		if err != nil {
 			return err
 		}
-		o, err := s.newObservation(tx, src, p.Pass)
+		o, err := s.newObservation(tx, src, &p)
 		if err != nil {
 			return err
 		}
@@ -54,7 +54,7 @@ func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassI
 		if p.Roots == nil {
 			return nil
 		}
-		return s.enqueue(tx, o.attachedIDs(), Import)
+		return s.enqueue(tx, o.attachedIDs(), seenCause(o.now))
 	})
 }
 
@@ -113,6 +113,8 @@ type observation struct {
 	tx  *bolttable.Tx
 	r   *bolttable.ReadTx
 	now time.Time
+	// added is instanceRow.Added of a file this pass is the first to see.
+	added time.Time
 	// released holds the keys whose item record lost its claim; settle
 	// decides each one's fate on its final state.
 	released map[media.Key]struct{}
@@ -141,13 +143,18 @@ type observation struct {
 	scope uint64
 }
 
-func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, pass uint64) (*observation, error) {
+func (s *Store) newObservation(tx *bolttable.Tx, src media.SourceID, p *passRow) (*observation, error) {
 	scope, err := s.scopeOf(tx.Read(), src)
 	if err != nil {
 		return nil, err
 	}
+	now := s.now().UTC()
+	var added time.Time
+	if p.New {
+		added = now
+	}
 	return &observation{
-		s: s, tx: tx, r: tx.Read(), now: s.now().UTC(), src: src, pass: pass, scope: scope,
+		s: s, tx: tx, r: tx.Read(), now: now, src: src, pass: p.Pass, scope: scope, added: added,
 		released: map[media.Key]struct{}{}, emptied: map[InstanceID][]media.Key{}, leaving: map[InstanceID][]itemRef{}, attached: map[InstanceID]struct{}{},
 		touched: map[media.Key]struct{}{}, releaseName: map[string]string{}, holdable: map[media.Key]holdRow{},
 		followed: map[itemRef]followed{},
@@ -672,7 +679,7 @@ func (o *observation) attach(id InstanceID, inst *instanceRow, atPath bool, k me
 		if err != nil {
 			return 0, err
 		}
-		id, *inst = InstanceID(next), instanceRow{VideoPath: p}
+		id, *inst = InstanceID(next), instanceRow{VideoPath: p, Added: o.added}
 	case inst.Owner == "":
 		if err := o.releaseAll(id, inst); err != nil {
 			return 0, err

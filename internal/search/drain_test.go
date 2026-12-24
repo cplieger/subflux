@@ -130,7 +130,7 @@ func deferredReplays(t *testing.T, restart func(*rig)) {
 		p, inst := r.deliverable()
 		r.rootGone()
 		stop := r.drain(r.engine())
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		synctest.Wait()
 		if n := r.atLevel(slog.LevelInfo, "the search run is deferred"); n != 1 {
 			t.Fatalf("%d deferrals logged, want 1", n)
@@ -160,7 +160,7 @@ func TestDeferCapAcrossRestart(t *testing.T) {
 		_, inst := r.deliverable()
 		r.rootGone()
 		stop := r.drain(r.engine())
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		time.Sleep(12 * time.Hour)
 		if err := stop(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("Drain = %v", err)
@@ -226,7 +226,7 @@ func TestRunStoreErrorBacksOff(t *testing.T) {
 			e := r.engine()
 			search.WrapRun(e, f.wrap)
 			defer r.drain(e)()
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if got := f.runs(); !slices.Equal(got, want) {
@@ -248,7 +248,7 @@ func TestRunStoreErrorBacksOff(t *testing.T) {
 			e := r.engine()
 			search.WrapRun(e, f.wrap)
 			stop := r.drain(e)
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			if restartAt > 0 {
 				time.Sleep(restartAt)
 				if err := stop(); !errors.Is(err, context.Canceled) {
@@ -339,7 +339,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 			e := r.engine()
 			search.WrapRun(e, s.wrap)
 			defer r.drain(e)()
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(2 * time.Second)
 			synctest.Wait()
 			if rows := r.due(); s.count() != 2 || len(rows) != 1 {
@@ -362,13 +362,13 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 			e := r.engine()
 			search.WrapRun(e, s.wrap)
 			defer r.drain(e)()
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(4 * time.Second)
 			synctest.Wait()
 			if s.count() != 3 || len(r.due()) != 0 {
 				t.Fatalf("%d runs, want the third to succeed and acknowledge", s.count())
 			}
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(2 * time.Second)
 			synctest.Wait()
 			if rows := r.due(); s.count() != 5 || len(rows) != 1 {
@@ -388,7 +388,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 			e := r.engine()
 			search.WrapRun(e, s.wrap)
 			defer r.drain(e)()
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(40 * time.Second)
 			synctest.Wait()
 			if rows := r.due(); s.count() != 6 || len(rows) != 0 {
@@ -410,7 +410,7 @@ func TestDrainedFetchRecordsFailed(t *testing.T) {
 				return ctx.Err()
 			}
 			stop := r.drain(r.engine())
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if err := stop(); !errors.Is(err, context.Canceled) {
@@ -435,7 +435,7 @@ func TestDrainedFetchRecordsFailed(t *testing.T) {
 				return ctx.Err()
 			}
 			stop := r.drain(r.engine())
-			r.enqueue(statedb.Scan, inst)
+			r.enqueue(statedb.Import, inst)
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if err := stop(); !errors.Is(err, context.Canceled) {
@@ -529,10 +529,10 @@ func TestStaleReadNeverRestartsEndedRun(t *testing.T) {
 		})
 		stop := r.drain(e)
 		defer stop()
-		r.enqueue(statedb.Scan, first)
+		r.enqueue(statedb.Import, first)
 		synctest.Wait()
 		armed.Store(true)
-		r.enqueue(statedb.Scan, other)
+		r.enqueue(statedb.Import, other)
 		time.Sleep(time.Second)
 		synctest.Wait()
 		var runs []statedb.InstanceID
@@ -560,9 +560,9 @@ func TestReenqueueDuringRunPolledAgain(t *testing.T) {
 			return b
 		}))
 		defer r.drain(e)()
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		synctest.Wait()
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		synctest.Wait()
 		if n := len(g.runs()); n != 1 {
 			t.Fatalf("%d runs while the first is in flight, want 1", n)
@@ -580,13 +580,13 @@ func TestItemRowNotBehindFullRunLimit(t *testing.T) {
 		ids := r.instances(search.RunsInFlight + 20 + 1)
 		g := newGatedRuns()
 		e := r.engine()
-		search.WrapRun(e, g.wrap(func(w statedb.Work) bool { return w.Cause == statedb.Scan }))
+		search.WrapRun(e, g.wrap(func(w statedb.Work) bool { return w.Cause == statedb.Import }))
 		stop := r.drain(e)
 		defer func() {
 			close(g.release)
 			_ = stop()
 		}()
-		r.enqueue(statedb.Scan, ids[:len(ids)-1]...)
+		r.enqueue(statedb.Import, ids[:len(ids)-1]...)
 		synctest.Wait()
 		if n := len(g.runs()); n != search.RunsInFlight {
 			t.Fatalf("%d scans started, want %d", n, search.RunsInFlight)
@@ -609,7 +609,7 @@ func TestDrainerNeverBlocksOnFullGroup(t *testing.T) {
 		stop := r.drain(e)
 		r.enqueue(statedb.Item, ids[:search.ItemRunsInFlight+2]...)
 		synctest.Wait()
-		r.enqueue(statedb.Scan, ids[len(ids)-1])
+		r.enqueue(statedb.Import, ids[len(ids)-1])
 		synctest.Wait()
 		runs := g.runs()
 		if len(runs) != search.ItemRunsInFlight+1 || runs[len(runs)-1].Inst != ids[len(ids)-1] {
@@ -633,7 +633,7 @@ func TestOneRunPerInstance(t *testing.T) {
 		e := r.engine()
 		search.WrapRun(e, g.wrap(always))
 		defer r.drain(e)()
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		for range 3 {
 			synctest.Wait()
 			r.enqueue(statedb.Item, inst)
@@ -671,7 +671,7 @@ func TestNextWorkErrorBacksOff(t *testing.T) {
 				return next(ctx, limit)
 			}
 		})
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		defer r.drain(e)()
 		time.Sleep(31 * time.Second)
 		synctest.Wait()
@@ -706,7 +706,7 @@ func TestDrainClosesAdapters(t *testing.T) {
 			return ctx.Err()
 		}
 		stop := r.drain(r.engine())
-		r.enqueue(statedb.Scan, inst)
+		r.enqueue(statedb.Import, inst)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		if n := len(p.closed()); n != 0 || !entered.Load() {

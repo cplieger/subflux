@@ -118,6 +118,8 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `search.enabled` | `false` | Search the subtitle sites and save what they have beside your videos. While it is off, subflux only reads your library |
+| `search.old_videos_per_day` | `10` | How many of the videos you already had are searched in a day, from 0 to 5000, spread evenly: at 10, one every 2 hours 24 minutes. The wait starts again when subflux restarts or its settings are saved. A video no site needs to be asked for does not count, and `0` searches new downloads only. A new download is searched at once, and again after a full scan for its first 30 days while a subtitle is missing, whatever this says |
 | `search.min_fit` | `other` | The lowest fit class downloaded automatically: `other`, `same_source`, `same_release` or `exact`. [How subflux works](how-it-works.md) explains each |
 | `search.min_fit_by_target` | _(none)_ | A minimum fit per target language, replacing `min_fit` for it, such as `{ja: same_release}`. Each key is a target listed in `languages`, spelled as it is there |
 | `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |

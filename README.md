@@ -9,14 +9,14 @@ subflux finds, downloads and times subtitles for the shows and movies your media
 
 subflux is under active development and has not reached version 1.0. Any update can change the config format, the saved state, the API or the behavior. Pin a specific image tag instead of `latest`, and read the release notes before you upgrade.
 
-The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 8374 and `/healthz`, `/readyz` and `/metrics` on port 8375, and does none of the work below until the rebuild lands. Run a released `main` tag.
+The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 8374 and `/healthz`, `/readyz` and `/metrics` on port 8375. It reads your sources, and it searches for subtitles only when `search.enabled` is `true` in `config.yaml`. Run a released `main` tag.
 
 ## What it does
 
 subflux gets subtitles in your languages onto your whole library:
 
 - Checks each source every 30 seconds and fetches subtitles for each new download.
-- Scans the library once a day to fill gaps and upgrade recent subtitles.
+- Works through the videos you already had, 10 a day unless you change it, to fill gaps.
 - Fixes each download's timing to match a subtitle track in the video, or optionally its audio.
 - Shows coverage on a web page, where you can search, pick and re-time subtitles by hand.
 
@@ -107,6 +107,8 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 | `languages` | required | The subtitle languages to fetch. List at least one target in `default` or a rule |
 | `scan.change_interval` | `30s` | How often subflux checks each source for imports, renames and deletes, from `10s` to `1h` |
 | `scan.whole_interval` | `24h` | Time between the end of one full library scan and the start of the next, from `1h` to `720h` |
+| `search.enabled` | `false` | Search the subtitle sites and save what they have beside your videos. While it is off, subflux only reads your library |
+| `search.old_videos_per_day` | `10` | How many of the videos you already had are searched in a day, from 0 to 5000, spread evenly: at 10, one every 2 hours 24 minutes. The wait starts again when subflux restarts or its settings are saved. A video no site needs to be asked for does not count, and `0` searches new downloads only. A new download is searched at once, and again after a full scan for its first 30 days while a subtitle is missing, whatever this says |
 | `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |

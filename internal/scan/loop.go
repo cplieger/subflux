@@ -487,6 +487,10 @@ func (l *loop) checkCoverage(kinds []media.Kind) {
 	}
 }
 
+// settled reports whether a whole pass of the source has completed, so a
+// file no pass has seen yet is one added since.
+func (l *loop) settled() bool { return l.haveCur && !l.provisional }
+
 // invalidate drops the cursor and makes a whole pass due.
 func (l *loop) invalidate() {
 	l.invalid, l.haveCur, l.provisional = true, false, false

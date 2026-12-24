@@ -23,11 +23,18 @@ type Config struct {
 	// UpgradeWindowDays is how long after a delivery a better fit replaces
 	// it; 0 turns fit upgrades off.
 	UpgradeWindowDays int
-	MinFit            rank.Fit
+	// OldVideosPerDay bounds the old videos, the queue's Scan rows, searched
+	// in a day; 0 searches none.
+	OldVideosPerDay int
+	MinFit          rank.Fit
+	// Enabled is whether the app runs an Engine at all; New ignores it.
+	Enabled bool
 }
 
 const (
 	sectionKey       = "search"
+	keyEnabled       = "enabled"
+	keyOldVideos     = "old_videos_per_day"
 	keyMinFit        = "min_fit"
 	keyTargetMinFit  = "min_fit_by_target"
 	keyUpgradeWindow = "upgrade_window_days"
@@ -37,6 +44,7 @@ const (
 // The section's bounds.
 const (
 	maxUpgradeWindowDays = 365
+	maxOldVideosPerDay   = 5000
 	minScanDelay         = 5 * time.Second
 	maxScanDelay         = 10 * time.Minute
 )
@@ -58,6 +66,14 @@ var fitChoices = func() []string {
 // Schema is the section's flat fields; min_fit_by_target, a mapping from
 // target tag to fit, is walked and marked plain by ParseConfig itself.
 var Schema = formschema.Schema{Fields: []formschema.Field{
+	{
+		Key: keyEnabled, Label: "Automatic search", Kind: formschema.Bool, Default: "false",
+		Help: "Search the subtitle sites and save what they have beside your videos. Off, subflux only reads your library.",
+	},
+	{
+		Key: keyOldVideos, Label: "Old videos per day", Kind: formschema.Int, Min: 0, Max: maxOldVideosPerDay, Default: "10",
+		Help: "How many videos you already had are searched in a day, spread evenly. New downloads are searched at once and do not count. 0 searches new downloads only.",
+	},
 	{
 		Key: keyMinFit, Label: "Minimum fit", Kind: formschema.Enum, Enum: fitChoices, Default: "other",
 		Help: "The least a subtitle must match the video's release to be downloaded automatically: other, same source, same release or exact.",
@@ -93,6 +109,8 @@ func ParseConfig(n *yaml.Node, p language.Policy) (Config, []formschema.FieldErr
 		panic(err) // the Enum admits fit names only
 	}
 	return Config{
+		Enabled:           vals.Bool(keyEnabled),
+		OldVideosPerDay:   int(vals.Int(keyOldVideos)),
 		MinFit:            minFit,
 		TargetMinFit:      targets,
 		UpgradeWindowDays: int(vals.Int(keyUpgradeWindow)),
@@ -191,6 +209,9 @@ func (c *Config) check(p language.Policy) error {
 	}
 	if c.UpgradeWindowDays < 0 || c.UpgradeWindowDays > maxUpgradeWindowDays {
 		return errtext.Errorf("%w: upgrade_window_days %d", errConfig, c.UpgradeWindowDays)
+	}
+	if c.OldVideosPerDay < 0 || c.OldVideosPerDay > maxOldVideosPerDay {
+		return errtext.Errorf("%w: old_videos_per_day %d", errConfig, c.OldVideosPerDay)
 	}
 	if c.ScanDelay < minScanDelay || c.ScanDelay > maxScanDelay {
 		return errtext.Errorf("%w: scan_delay %s", errConfig, errtext.Own(c.ScanDelay.String()))

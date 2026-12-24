@@ -143,7 +143,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	if kinds != nil {
 		w.served = slices.Clone(kinds)
 	}
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: w.served})
+	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: w.served, New: l.settled()})
 	if err != nil {
 		w.err = err
 		return w

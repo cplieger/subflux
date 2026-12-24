@@ -98,20 +98,28 @@ func TestNextWorkItemFirst(t *testing.T) {
 	}
 }
 
-func TestEnqueueKeepsPositionAndHigherCause(t *testing.T) {
+func TestEnqueueKeepsPositionAndPersonsCause(t *testing.T) {
 	t.Parallel()
 	s := newStore(t)
 	putInstances(t, s, 3)
 	enqueueWork(t, s, Import, 1, 2, 3)
-	enqueueWork(t, s, Scan, 1)
-	got := nextWork(t, s, 10)
-	if !slices.Equal(insts(got), []InstanceID{1, 2, 3}) || got[0].Cause != Import || got[0].Gen != 2 || got[1].Gen != 1 {
-		t.Errorf("after re-enqueuing 1 as Scan: %+v, want 1 kept first as Import at gen 2", got)
+	for _, step := range []struct {
+		id    InstanceID
+		cause WorkCause
+		want  []InstanceID
+	}{
+		{1, Scan, []InstanceID{2, 3, 1}},
+		{1, Import, []InstanceID{1, 2, 3}},
+		{3, Item, []InstanceID{3, 1, 2}},
+		{3, Scan, []InstanceID{3, 1, 2}},
+	} {
+		enqueueWork(t, s, step.cause, step.id)
+		if got := nextWork(t, s, 10); !slices.Equal(insts(got), step.want) {
+			t.Errorf("after queuing %d for %d: %+v, want the order %v", step.id, step.cause, got, step.want)
+		}
 	}
-	enqueueWork(t, s, Item, 3)
-	got = nextWork(t, s, 10)
-	if !slices.Equal(insts(got), []InstanceID{3, 1, 2}) || got[0].Cause != Item {
-		t.Errorf("after raising 3 to Item: %+v, want 3 first as Item", got)
+	if got := nextWork(t, s, 10); got[0].Gen != 3 || got[1].Gen != 3 || got[2].Gen != 1 {
+		t.Errorf("generations of %+v, want one more per queuing", got)
 	}
 }
 

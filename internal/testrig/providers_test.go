@@ -324,7 +324,7 @@ func drain(t *testing.T, ctx context.Context, e *search.Engine) {
 
 func (r *engineRig) enqueue(ids ...statedb.InstanceID) {
 	r.t.Helper()
-	if err := r.db.EnqueueWork(r.t.Context(), ids, statedb.Scan); err != nil {
+	if err := r.db.EnqueueWork(r.t.Context(), ids, statedb.Import); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -368,7 +368,7 @@ func (r *engineRig) subtitles(inst statedb.InstanceID) []string {
 }
 
 // TestEngineScanDeliversAndBacksOff drives the engine end to end over a
-// real store, the real writer and Gestdown's recorded answers: Scan work
+// real store, the real writer and Gestdown's recorded answers: work
 // for an episode Gestdown has subtitles for is delivered, and for one it
 // has none for books a no-result row, so a rescan after a restart asks
 // Gestdown nothing for it.

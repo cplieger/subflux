@@ -464,9 +464,70 @@ func TestProbeFailureFailsBatch(t *testing.T) {
 	})
 }
 
+// queued drains the one work row queued and answers its cause, zero for none.
+func (r *rig) queued(t *testing.T) statedb.WorkCause {
+	t.Helper()
+	ws, err := r.db.NextWork(t.Context(), 10)
+	if err != nil || len(ws) > 1 {
+		t.Fatalf("queued %+v, %v; want one row at most", ws, err)
+	}
+	if len(ws) == 0 {
+		return 0
+	}
+	if err := r.db.AckWork(t.Context(), ws); err != nil {
+		t.Fatal(err)
+	}
+	return ws[0].Cause
+}
+
+// TestNewVideoStaysNewOverRetry: a new movie whose read fails is queued as
+// new by the retry, whether the poll that named it met the failure or found
+// it waiting for the retry already.
+func TestNewVideoStaysNewOverRetry(t *testing.T) {
+	for name, waiting := range map[string]bool{"the poll's read fails": false, "the root is waiting": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := booted(t, movieCaps, daily, 1)
+				two := movieRef(2)
+				r.ad.FailRoot(two, unreachable("down"))
+				if waiting {
+					if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &two}); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait()
+				}
+				r.put(2, 2)
+				advance(daily.Change)
+				r.ad.FailRoot(two, nil)
+				if c := r.queued(t); c != 0 {
+					t.Fatalf("queued for %d before the retry", c)
+				}
+				advance(2 * time.Minute)
+				if c := r.queued(t); c != statedb.Import {
+					t.Errorf("queued for %d, want Import", c)
+				}
+			})
+		})
+	}
+}
+
+// TestLaterWalkFindsNewVideo: a movie a whole pass reads before the change
+// poll names it is new, unlike those of the source's first pass.
+func TestLaterWalkFindsNewVideo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 0)
+		r.put(1, 1)
+		r.scanner.PassNow()
+		advance(time.Second)
+		if c := r.queued(t); c != statedb.Import {
+			t.Errorf("queued for %d, want Import", c)
+		}
+	})
+}
+
 func TestFailedBatchReplaysOneImportRowEach(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := booted(t, movieCaps, daily, 3)
+		r := booted(t, movieCaps, daily, 0)
 		r.ad.setOnRoot(func(ref mediasource.NativeRef) {
 			if ref == movieRef(3) {
 				r.ad.FailRoot(ref, unreachable("down"))
@@ -576,7 +637,7 @@ func TestNoChangeCheckWritesNothing(t *testing.T) {
 
 // TestWholePassPreservedRootRetried: a whole pass yields a root whose join
 // cannot answer preserved; the source alert names it, and the retry reads
-// it once the join answers.
+// it once the join answers, queued as old: it was there before subflux.
 func TestWholePassPreservedRootRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
@@ -602,6 +663,9 @@ func TestWholePassPreservedRootRetried(t *testing.T) {
 		}
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 1", "Show 2"}) {
 			t.Errorf("listed %v, want both shows once the join answers", got)
+		}
+		if ws, err := r.db.NextWork(t.Context(), 10); err != nil || slices.ContainsFunc(ws, func(w statedb.Work) bool { return w.Cause != statedb.Scan }) {
+			t.Errorf("queued %+v, %v; want Scan rows alone", ws, err)
 		}
 		if _, ok := r.alert(sourceAlert); ok {
 			t.Error("the alert stayed after the join answered")

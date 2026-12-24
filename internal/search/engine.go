@@ -65,6 +65,7 @@ type Engine struct {
 	leftSince map[statedb.InstanceID]bool
 	retries   map[statedb.InstanceID]*retry
 	jobs      map[status.JobID]context.CancelFunc
+	old       oldPace
 	// waiters are the SearchNow jobs no run has taken yet, by instance;
 	// running the Item runs that took some.
 	waiters map[statedb.InstanceID][]*waiter
@@ -121,6 +122,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{},
 		handles: newHandleStore(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver,
+		old: newOldPace(cfg.OldVideosPerDay, time.Now()),
 	}
 	e.run = e.work
 	e.scans.SetLimit(runsInFlight)

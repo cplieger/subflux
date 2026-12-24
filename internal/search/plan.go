@@ -104,6 +104,9 @@ func (e *Engine) toPick(ctx context.Context, w statedb.Work) (*run, []pick, erro
 	if err != nil || r == nil || len(r.asks) == 0 {
 		return r, e.picks(r, nil), err
 	}
+	if w.Cause == statedb.Scan {
+		e.spendOldTurn()
+	}
 	answers, err := r.sweep(ctx)
 	if err != nil {
 		return nil, nil, err

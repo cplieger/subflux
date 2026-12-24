@@ -36,6 +36,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 	if err != nil {
 		return err
 	}
+	changed := roots
 	hinted := l.takeHinted(&probe.Capabilities, now)
 	pushed := l.pushedOnly(hinted, roots)
 	for _, ref := range slices.Concat(l.dueRetries(now), hinted, l.dueRereads(now)) {
@@ -55,7 +56,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 		l.lostHints(&probe.Capabilities, hinted, now)
 		return errNoVerdict
 	}
-	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots(), pushed: pushed}
+	b := &batchRun{l: l, job: j.ID, reqs: l.q.takeRoots(), pushed: pushed, changed: changed}
 	for _, ref := range sortedRefs(b.reqs) {
 		roots = appendNew(roots, ref)
 		delete(pushed, ref)
@@ -93,9 +94,10 @@ func (l *loop) pushedOnly(hinted, polled []mediasource.NativeRef) map[mediasourc
 }
 
 // changed reads the roots changed since the loop's cursor when poll, less
-// those waiting in the retry set, with the cursor read from and the one
-// after them; none otherwise. Expired invalidates the cursor, the stored
-// one too, so a restart before the next walk does not poll from it.
+// those waiting in the retry set, which it marks changed, with the cursor
+// read from and the one after them; none otherwise. Expired invalidates the
+// cursor, the stored one too, so a restart before the next walk does not
+// poll from it.
 func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Time) (roots []mediasource.NativeRef, c, next mediasource.Cursor, err error) {
 	if !poll {
 		return nil, c, next, nil
@@ -116,22 +118,28 @@ func (l *loop) changed(ctx context.Context, set sources, poll bool, now time.Tim
 	for _, ch := range changes {
 		if !l.waiting(ch.Root, now) {
 			roots = appendNew(roots, ch.Root)
+			continue
 		}
+		r := l.retry[ch.Root]
+		r.changed = true
+		l.retry[ch.Root] = r
 	}
 	return roots, l.cur, next, nil
 }
 
 // batchRun is one batch in flight: its Import job, the refetch jobs it
-// carries by root, the roots only a hint named and those of them the
-// retry set had no room for. done counts the roots ended, in order.
+// carries by root, the roots the change poll named, the roots only a hint
+// named and those of them the retry set had no room for. done counts the
+// roots ended, in order.
 type batchRun struct {
-	err    error
-	l      *loop
-	reqs   map[mediasource.NativeRef][]status.JobID
-	pushed map[mediasource.NativeRef]bool
-	job    status.JobID
-	lost   []mediasource.NativeRef
-	done   int
+	err     error
+	l       *loop
+	reqs    map[mediasource.NativeRef][]status.JobID
+	changed []mediasource.NativeRef
+	pushed  map[mediasource.NativeRef]bool
+	job     status.JobID
+	lost    []mediasource.NativeRef
+	done    int
 }
 
 // run runs one pass per root, each storing c when it completes but for a
@@ -144,7 +152,7 @@ type batchRun struct {
 func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c statedb.CursorUpdate) status.Outcome {
 	l, fails := b.l, 0
 	for i, ref := range roots {
-		err := l.rootPass(ctx, set, ref, b.cursor(ref, c))
+		err := l.rootPass(ctx, set, b.scope(ref), b.cursor(ref, c))
 		se, isSource := errors.AsType[*mediasource.SourceError](err)
 		switch {
 		case err == nil:
@@ -179,6 +187,13 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 	return status.Succeeded
 }
 
+// scope is ref's one-root pass, new when the change history named ref: a
+// root only a whole pass left unread may hold files it had all along.
+func (b *batchRun) scope(ref mediasource.NativeRef) statedb.PassScope {
+	changed := slices.Contains(b.changed, ref) || b.l.retry[ref].changed
+	return statedb.PassScope{Roots: []mediasource.NativeRef{ref}, New: changed && b.l.settled()}
+}
+
 // cursor is the update ref's pass stores: c, or none for a root only a
 // hint named, read first or retried.
 func (b *batchRun) cursor(ref mediasource.NativeRef, c statedb.CursorUpdate) statedb.CursorUpdate {
@@ -195,6 +210,9 @@ func (b *batchRun) retain(ref mediasource.NativeRef, se *mediasource.SourceError
 	l := b.l
 	if !b.pushed[ref] {
 		put(ref, se, now)
+		r := l.retry[ref]
+		r.changed = r.changed || slices.Contains(b.changed, ref)
+		l.retry[ref] = r
 		return
 	}
 	if l.pushedRetries() >= maxHints {
@@ -254,11 +272,12 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 	return append(refs, ref)
 }
 
-// rootPass reads ref fresh as a pass scoped to it: observed when found,
-// retired by the completion when not. A completed pass over a preserved
-// root answers its cause.
-func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c statedb.CursorUpdate) error {
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Roots: []mediasource.NativeRef{ref}})
+// rootPass reads scope's one root fresh as a pass scoped to it: observed
+// when found, retired by the completion when not. A completed pass over a
+// preserved root answers its cause.
+func (l *loop) rootPass(ctx context.Context, set sources, scope statedb.PassScope, c statedb.CursorUpdate) error {
+	ref := scope.Roots[0]
+	pass, err := l.s.store.BeginPass(ctx, l.src, scope)
 	if err != nil {
 		return err
 	}

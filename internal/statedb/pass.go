@@ -15,10 +15,12 @@ type PassID uint64
 
 // PassScope is what a pass covers: Roots nil is a whole pass over Kinds,
 // every kind when Kinds is nil; any other Roots, empty included, is a change
-// batch over those roots, whose Kinds must be nil.
+// batch over those roots, whose Kinds must be nil. New marks a pass whose
+// first sight of a file means a new video, not one the source had all along.
 type PassScope struct {
 	Roots []mediasource.NativeRef
 	Kinds []media.Kind
+	New   bool
 }
 
 // allKinds are the kinds a whole pass with no Kinds covers.
@@ -101,7 +103,7 @@ func (s *Store) BeginPass(ctx context.Context, src media.SourceID, scope PassSco
 		if id, err = s.t.passes.NextID(tx); err != nil {
 			return err
 		}
-		return s.t.passes.Put(tx, src, &passRow{Pass: id, Roots: roots, Kinds: slices.Clone(scope.Kinds)})
+		return s.t.passes.Put(tx, src, &passRow{Pass: id, Roots: roots, Kinds: slices.Clone(scope.Kinds), New: scope.New})
 	})
 	return PassID(id), err
 }
@@ -134,11 +136,11 @@ func (s *Store) openPass(r *bolttable.ReadTx, src media.SourceID, pass PassID) (
 // FinishPass closes src's open pass and returns the owners src's overlap
 // rows name. Incomplete, it retires nothing. Complete, in one write, it
 // retires what in scope the pass did not stamp, bar roots in end.Keep and
-// kinds in end.Unfinished, a whole pass queues Scan work for src's other
-// instances of the finished kinds, and instances ownerless over 30 days
-// expire. Either way it applies end.Cursor. It refuses, writing nothing, a
-// keep or unfinished kind for a batch or incomplete pass, an unfinished kind
-// outside the scope, over 32 keeps, and a replaced cursor it cannot vouch for.
+// kinds in end.Unfinished, a whole pass queues src's other instances of the
+// finished kinds (seenCause), and instances ownerless over 30 days expire.
+// Either way it applies end.Cursor. It refuses, writing nothing, a keep or
+// unfinished kind for a batch or incomplete pass, an unfinished kind outside
+// the scope, over 32 keeps, and a replaced cursor it cannot vouch for.
 func (s *Store) FinishPass(ctx context.Context, src media.SourceID, pass PassID, complete bool, end PassEnd) ([]media.SourceID, error) {
 	if len(end.Keep) > maxKeep {
 		return nil, errtext.Errorf("a pass keeps at most %d roots, not %d", maxKeep, len(end.Keep))
@@ -265,7 +267,7 @@ func checkKinds(kinds []media.Kind) error {
 }
 
 func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, keep []mediasource.NativeRef, finished []media.Kind) error {
-	o, oerr := s.newObservation(tx, src, p.Pass)
+	o, oerr := s.newObservation(tx, src, p)
 	if oerr != nil {
 		return oerr
 	}
@@ -296,7 +298,7 @@ func (s *Store) completePass(tx *bolttable.Tx, src media.SourceID, p *passRow, k
 	if err != nil {
 		return err
 	}
-	return s.enqueue(tx, ids, Scan)
+	return s.enqueue(tx, ids, seenCause(o.now))
 }
 
 // retire deletes every sighting and root record in the pass scope, of a

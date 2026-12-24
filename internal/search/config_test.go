@@ -17,7 +17,7 @@ func TestSchemaFlatKeys(t *testing.T) {
 	for i, f := range search.Schema.Fields {
 		keys[i] = f.Key
 	}
-	if want := []string{"min_fit", "upgrade_window_days", "scan_delay"}; !slices.Equal(keys, want) {
+	if want := []string{"enabled", "old_videos_per_day", "min_fit", "upgrade_window_days", "scan_delay"}; !slices.Equal(keys, want) {
 		t.Errorf("Schema keys %v, want %v", keys, want)
 	}
 }
@@ -25,6 +25,9 @@ func TestSchemaFlatKeys(t *testing.T) {
 func TestParseConfig(t *testing.T) {
 	t.Run("an absent section takes the defaults", func(t *testing.T) {
 		got := defaults(t)
+		if got.Enabled || got.OldVideosPerDay != 10 {
+			t.Errorf("defaults %+v, want the search off and 10 old videos a day", got)
+		}
 		if got.MinFit != rank.Other || got.UpgradeWindowDays != 7 || got.ScanDelay != 5*time.Second || got.TargetMinFit != nil {
 			t.Errorf("defaults %+v, want other, 7 days, 5 s and no per-target fit", got)
 		}
