@@ -50,7 +50,7 @@ func productionConfig() config {
 	return config{tables: production, now: time.Now, opts: bolttable.Options{
 		LockWait:  5 * time.Second,
 		Compact:   bolttable.CompactPolicy{MinFreeRatio: 0.5, MinFreeBytes: 64 << 20},
-		Reset:     bolttable.ResetPolicy{Allow: func(bolttable.NamespaceDigest) bool { return true }, Keep: 2},
+		Reset:     bolttable.ResetPolicy{Keep: 2},
 		Retention: 20_000,
 	}}
 }
@@ -67,12 +67,17 @@ var ErrCorrupt = bolttable.ErrCorrupt
 // a full disk; it is bolttable's own sentinel. Another write may succeed.
 var ErrCommit = bolttable.ErrCommit
 
+// errKeptRows is Open's failure when a format change would erase rows no scan
+// brings back; the file is as it was.
+var errKeptRows = errtext.New("it holds accounts, locks, download history or managed subtitles this version cannot convert and will not erase; nothing was changed, so run the previous version again, or see docs/database-maintenance.md")
+
 // Open opens or creates the store at path, holding path.lock until Close. A
 // format change resets the changed namespaces after keeping the whole file
 // as path.<8 hex>.<stamp>.old, and a reset that completed stays when a later
-// step of the open fails, the .old copy being the way back. Another holder of
-// the lock fails it with ErrLocked after 5 s. No error names path, which the
-// caller holds.
+// step of the open fails, the .old copy being the way back. A format change
+// in a namespace holding rows no scan brings back (keptNamespaces) fails it
+// instead, the file unchanged. Another holder of the lock fails it with
+// ErrLocked after 5 s. No error names path, which the caller holds.
 func Open(path string) (*Store, error) {
 	cfg := productionConfig()
 	return open(path, &cfg)
@@ -83,10 +88,19 @@ func open(path string, cfg *config) (*Store, error) {
 	opts := cfg.opts
 	opts.BeforeCommit = s.beforeCommit
 	opts.OnCommit = s.onCommit
+	var kept map[string]bool
+	opts.Inspect = func(r *bolttable.ReadTx) error {
+		kept = cfg.tables.keptNamespaces(r)
+		return nil
+	}
+	opts.Reset.Allow = func(n bolttable.NamespaceDigest) bool { return !kept[n.Name] }
 	db, err := bolttable.Open(path, cfg.tables.schema, opts)
 	err = storeError(err)
 	if errors.Is(err, bolttable.ErrLocked) {
 		return nil, errtext.Errorf("%w: %w", ErrLocked, err)
+	}
+	if errors.Is(err, bolttable.ErrFormat) {
+		err = errKeptRows
 	}
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", err)
@@ -98,6 +112,27 @@ func open(path string, cfg *config) (*Store, error) {
 		return nil, errors.Join(errtext.Errorf("could not read the stored work of the state store: %w", err), s.db.close())
 	}
 	return s, nil
+}
+
+// keptNamespaces is whether each namespace holds a row a person would miss
+// and no scan brings back: a lock, a managed file or a download in core, a
+// user in auth. It finds those four tables by prefix, so theirs never change.
+func (t *tables) keptNamespaces(r *bolttable.ReadTx) map[string]bool {
+	return map[string]bool{
+		"core": hasRow(r, t.core.locks) || hasRow(r, t.core.files) || hasRow(r, t.core.downloads),
+		"auth": hasRow(r, t.auth.users.t),
+	}
+}
+
+// hasRow is whether t holds a row; one written in another format may not
+// decode, and counts.
+func hasRow[K, V any](r *bolttable.ReadTx, t *bolttable.Table[K, V]) bool {
+	found := false
+	err := t.Scan(r, bolttable.Range{}, func(K, *V) (bool, error) {
+		found = true
+		return false, nil
+	})
+	return found || err != nil
 }
 
 // Close closes the file and releases its lock; a second Close returns nil.

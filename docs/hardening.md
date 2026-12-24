@@ -20,7 +20,7 @@ no account exists yet; the owner is created with `subflux create-user <name> --r
 
 Run `docker exec subflux /subflux create-user <name> --role admin`. It prints a temporary password, valid for 24 hours and one sign-in, after which the owner sets a password of their own; it is spent at a build that serves a sign-in page. The command reaches subflux through a socket that answers only processes inside the container running as subflux's own user, so run it without `--user`, and this build serves no setup page, so no visitor over the network can create the account. The first admin becomes the owner, and needs password sign-in on, since a password is the owner's way back in when its other methods fail: with password sign-in off in the settings subflux runs with, run `docker exec subflux /subflux enable-password-login` first. While no owner exists, a regular account and a second admin are refused.
 
-After an upgrade that resets the accounts, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-the-accounts-reset) explains.
+If you start over with an empty database, the same command creates the owner again, as [Database maintenance](database-maintenance.md#when-subflux-refuses-to-erase-your-data) explains.
 
 ## What subflux checks
 

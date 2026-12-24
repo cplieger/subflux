@@ -4,31 +4,45 @@ This page covers what happens to the subflux database, `/config/subflux.bolt`, w
 
 ## When the format changes
 
-A release that changes how subflux stores its data resets the database instead of converting it. At the first start of such a release, subflux:
+A release that changes how subflux stores its data cannot convert what an older release stored. The database has two parts, the accounts and everything else, and the first start of such a release looks at what each changed part holds:
+
+- With a user account in the accounts, or a manual lock, a download or a subtitle subflux manages in the rest, subflux [refuses to start](#when-subflux-refuses-to-erase-your-data) and changes nothing.
+- With none of those, subflux resets the changed parts, and the next scan refills the library from your sources and the files on disk.
+
+To reset, subflux:
 
 1. keeps the whole old file beside the new one as `subflux.bolt.<8 hex digits>.<UTC time>.old`, such as `subflux.bolt.0a1b2c3d.20261103T120000.000000000Z.old`,
 2. deletes all but the two newest `.old` copies,
 3. recreates the parts of the database whose format changed, empty,
 4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy, once the database has opened.
 
-The next scan refills the library from your sources and the files on disk. A reset loses manual locks, the download history, timing offsets and the job history. It also loses which subtitles subflux manages, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled. Subtitle files stay on disk, and subflux lists them as not managed.
+A reset of the part beside the accounts loses the job history, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled.
 
-Settings live in `config.yaml`, outside the database, so no reset touches them. The first start after an upgrade from 0.9 resets the whole file, so its users, passkeys and API keys are not carried over.
+Settings live in `config.yaml`, outside the database, so no reset touches them. An upgrade from 0.9 is the exception to the refusal: its first start resets the whole file, so its users, passkeys, API keys, manual locks and download history are not carried over.
 
 The copy is complete before anything is recreated, so it is the way back whatever happens after it. The `.old` copies are only for you: subflux never reads them, so delete them once you no longer need them.
 
-### When the accounts reset
+### When subflux refuses to erase your data
 
-A reset of the accounts part removes users, sessions, temporary passwords, passkeys, TOTP and recovery codes, single sign-on links, API keys, invite and setup tokens and the security log, and keeps media, subtitle and job data. To come back from one:
+The start stops with this error in `docker logs subflux`:
 
-1. Before the upgrade, stop subflux and copy `subflux.bolt` and `config.yaml` aside.
-2. Fix what the new release refuses in `config.yaml`, as its release notes list.
-3. Start the new release.
-4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
-5. Recreate the other users with `create-user`. Have each user sign in with their temporary password and set their own credential; a password that expired unspent is replaced with `temporary-password <name>`.
-6. Only then mint new API keys with `create-key` and replace the old ones in every client: `temporary-password` revokes the user's keys.
+```text
+could not open the state store: it holds accounts, locks, download history or managed subtitles this version cannot convert and will not erase; nothing was changed, so run the previous version again, or see docs/database-maintenance.md
+```
 
-The users table keeps counting across the reset, so no recreated account takes a former user's ID or the job records kept under it. To roll back, stop subflux and start the old release with the two copied files. Opening the `.old` copy with the new release resets it again.
+The database is as it was, so the release you ran before still opens it with everything in it. Set `image:` in your `compose.yaml` back to that release and run `docker compose up -d subflux`.
+
+To run the new release without the old data instead, start over with an empty database. That loses the accounts with their passkeys, second factors and API keys, the manual locks, the download history, the timing offsets and which subtitles subflux manages. Subtitle files stay on disk, and subflux lists them as not managed.
+
+1. Stop the container with `docker compose stop subflux`.
+2. Move the database aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.$(date +%F)`, and keep a copy of `config.yaml` beside it.
+3. Fix what the new release refuses in `config.yaml`, as its release notes list.
+4. Start the new release. It creates an empty database, and the next scan refills the library.
+5. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
+6. Recreate the other users with `create-user`. Have each user sign in with their temporary password and set their own credential; a password that expired unspent is replaced with `temporary-password <name>`.
+7. Only then mint new API keys with `create-key` and replace the old ones in every client: `temporary-password` revokes the user's keys.
+
+To go back, stop subflux, put the two kept files back and start the old release.
 
 ## When the database cannot be opened
 
@@ -42,7 +56,7 @@ To recover a damaged file:
 1. Stop the container with `docker compose stop subflux`.
 2. Move the damaged file aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.corrupt`.
 3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step: with no file, the start creates an empty database when it opens the store.
-4. Start the container. An empty database is refilled by the next scan, and loses the same things a reset does.
+4. Start the container. An empty database is refilled by the next scan, and loses the same things [starting over](#when-subflux-refuses-to-erase-your-data) does.
 
 ## Compaction
 
