@@ -416,3 +416,14 @@ func (h *house) lookAll() {
 	h.must(err)
 	h.look(Read{Folders: folders})
 }
+
+func TestAFilmInWhichNobodySpeaks(t *testing.T) {
+	h := newHouse(t, made(1, "One"))
+	h.inside = []ffmpeg.Stream{{Type: "audio", Codec: "aac", Language: "zxx"}}
+	h.read()
+	h.want("One.mkv")
+	h = newHouse(t, made(1, "One"))
+	h.inside = []ffmpeg.Stream{{Type: "audio", Codec: "aac", Language: "zxx"}, {Type: "audio", Codec: "aac", Language: "eng"}}
+	h.read()
+	h.want("One.mkv: fr missing, en missing")
+}

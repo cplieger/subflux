@@ -429,12 +429,43 @@ func all[K, V any](ctx context.Context, db *bolttable.DB, t *bolttable.Table[K, 
 	return out, err
 }
 
+// Tell adds a line to the history.
+func (s *Store) Tell(ctx context.Context, e *Event) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tell(tx, e) })
+}
+
 func tell(tx *bolttable.Tx, e *Event) error {
 	id, err := events.NextID(tx)
 	if err != nil {
 		return err
 	}
 	return events.Put(tx, id, e)
+}
+
+// Line is a line of the whole history. A later one has a higher number.
+type Line struct {
+	Event
+	ID uint64
+}
+
+// Lines reads up to n lines of the whole history, the newest first: those of one
+// kind, or of every kind if what is empty, and only those before a number that is
+// not 0.
+func (s *Store) Lines(ctx context.Context, what string, before uint64, n int) ([]Line, error) {
+	var out []Line
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		rg := bolttable.Range{Reverse: true}
+		if before > 0 {
+			rg.To = bolttable.Uint64Key{}.AppendKey(nil, before)
+		}
+		return events.Scan(r, rg, func(id uint64, e *Event) (bool, error) {
+			if what == "" || e.What == what {
+				out = append(out, Line{*e, id})
+			}
+			return len(out) < n, nil
+		})
+	})
+	return out, err
 }
 
 // History reads up to n lines of a title, the newest first.

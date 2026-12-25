@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -809,15 +810,25 @@ func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
 	return api.None{}, err
 }
 
+// happened is what a line of the history tells: saved; not_saved, it was good but
+// could not be put beside the video; chosen, it would have been saved, but the
+// settings say to save nothing; deleted; removed_by_other and changed_by_other,
+// somebody else did that to a file of the app.
+type happened string
+
+// Values lists the words.
+func (happened) Values() []string {
+	return []string{"saved", "not_saved", "chosen", "deleted", "removed_by_other", "changed_by_other"}
+}
+
 // line is one line of the history of a title.
 type line struct {
 	At time.Time `json:"at"`
 	speech
-	// saved, not_saved, deleted, removed_by_other or changed_by_other.
-	What    string `json:"what"`
-	Name    string `json:"name,omitempty"`
-	Site    string `json:"site,omitempty"`
-	Release string `json:"release,omitempty"`
+	What    happened `json:"what"`
+	Name    string   `json:"name,omitempty"`
+	Site    string   `json:"site,omitempty"`
+	Release string   `json:"release,omitempty"`
 	// A person or a key asked for exactly this; else the app chose.
 	ByHand bool `json:"by_hand"`
 }
@@ -834,10 +845,62 @@ func (a *app) history(ctx context.Context, in titleRef) (history, error) {
 	}
 	out := history{Items: []line{}}
 	for i := range list {
-		e := &list[i]
-		one := line{At: e.At, speech: speechOf(e.Speech), What: e.What, Site: e.Site, Release: e.Release, ByHand: e.ByHand}
-		if e.Path != "" {
-			one.Name = filepath.Base(e.Path)
+		out.Items = append(out.Items, lineOf(&list[i]))
+	}
+	return out, nil
+}
+
+func lineOf(e *store.Event) line {
+	out := line{At: e.At, speech: speechOf(e.Speech), What: happened(e.What), Site: e.Site, Release: e.Release, ByHand: e.ByHand}
+	if e.Path != "" {
+		out.Name = filepath.Base(e.Path)
+	}
+	return out
+}
+
+type historyList struct {
+	api.Page
+	// Only lines that tell this.
+	What happened `query:"what,optional"`
+}
+
+// titledLine is one line of the whole history.
+type titledLine struct {
+	line
+	Title string `json:"title"`
+	// The title's name; empty while no source lists it.
+	Of string `json:"of"`
+}
+
+func (a *app) wholeHistory(ctx context.Context, in historyList) (api.List[titledLine], error) {
+	out := api.List[titledLine]{Items: []titledLine{}}
+	var before uint64
+	if in.Position != "" {
+		var err error
+		if before, err = strconv.ParseUint(in.Position, 10, 64); err != nil || before == 0 {
+			return out, api.Refuse(api.InvalidNext, "")
+		}
+	}
+	list, err := a.store.Lines(ctx, string(in.What), before, in.Limit+1)
+	if err != nil {
+		return out, err
+	}
+	if len(list) > in.Limit {
+		list = list[:in.Limit]
+		next := strconv.FormatUint(list[in.Limit-1].ID, 10)
+		out.Next = &next
+	}
+	for i := range list {
+		one := titledLine{line: lineOf(&list[i].Event)}
+		if len(list[i].Of) > 0 {
+			one.Title = string(list[i].Of[0].Title)
+			titles, err := a.store.TitlesByID(ctx, list[i].Of[0].Title)
+			if err != nil {
+				return out, err
+			}
+			if len(titles) > 0 {
+				one.Of = titles[0].Name
+			}
 		}
 		out.Items = append(out.Items, one)
 	}
@@ -981,6 +1044,7 @@ func (a *app) calls() []api.Call {
 	return []api.Call{
 		{Name: "titles.list", Method: http.MethodGet, Path: "/api/titles", Needs: readLibrary, About: "All titles, those that miss most first.", Shows: []string{titlesKind}, Handle: api.Do(a.listTitles)},
 		{Name: "titles.get", Method: http.MethodGet, Path: "/api/titles/{title}", Needs: readLibrary, About: "One title: its videos, what lies beside and inside them, and what is missing.", Codes: []api.Code{noTitle}, Shows: []string{titlesKind}, Handle: api.Do(a.getTitle)},
+		{Name: "history.list", Method: http.MethodGet, Path: "/api/history", Needs: readLibrary, About: "What happened to the subtitles of every title, the newest first. With what=chosen: what the app would have saved while the settings say to save nothing.", Shows: []string{titlesKind}, Handle: api.Do(a.wholeHistory)},
 		{Name: "titles.history", Method: http.MethodGet, Path: "/api/titles/{title}/history", Needs: readLibrary, About: "What happened to the subtitles of a title.", Shows: []string{titlesKind}, Handle: api.Do(a.history)},
 		{Name: "titles.lock", Method: http.MethodPut, Path: "/api/titles/{title}/lock", Needs: editSubs, About: "Locks one language of a title, so that nothing is searched or replaced, or frees it.", Codes: []api.Code{noTitle, noLanguage}, Handle: api.Do(a.lock)},
 		{

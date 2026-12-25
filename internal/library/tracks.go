@@ -61,6 +61,7 @@ func trackOf(s *ffmpeg.Stream) store.Track {
 	}
 	t.Lang = tag.String()
 	if t.Sound {
+		t.Silent = strings.EqualFold(strings.TrimSpace(s.Language), "zxx") // no linguistic content
 		return t
 	}
 	flags := language.ReadFlags(t.Title)

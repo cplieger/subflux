@@ -112,6 +112,8 @@ file=$(find "$D/films" -name 'Nine*.fr.srt')
 want "and moved to where people speak" "$(sed -n 2p "$file" | cut -c1-9)" "00:00:22,"
 want "with a line in the history" "$(r $P/api/titles/"$one"/history | jq -c '[.items[0]|.what,.by_hand]')" '["saved",false]'
 
+want "and in the history of everything" "$(r "$P/api/history?what=saved" | jq -c --arg id "$one" '[.items[]|.title==$id,(.of|startswith("Nine")),.what]')" '[true,true,"saved"]'
+
 # A person's own choice.
 O=$(post /api/titles/"$one"/videos/"$V"/offers '{"language":"fr","kind":"plain"}')
 want "offers, the best first, another film's left out" "$(jq -c '[.items[]|.release|split(".")[-1]]' <<<"$O")" '["BluRay-SAME","WEB-DL-OTHER"]'

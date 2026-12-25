@@ -710,6 +710,18 @@
         ],
         "type": "object"
       },
+      "Happened": {
+        "description": "happened is what a line of the history tells: saved; not_saved, it was good but\ncould not be put beside the video; chosen, it would have been saved, but the\nsettings say to save nothing; deleted; removed_by_other and changed_by_other,\nsomebody else did that to a file of the app. In answers new words may come.",
+        "enum": [
+          "saved",
+          "not_saved",
+          "chosen",
+          "deleted",
+          "removed_by_other",
+          "changed_by_other"
+        ],
+        "type": "string"
+      },
       "HaveWord": {
         "description": "haveWord says what there is of a wanted subtitle. In answers new words may come.",
         "enum": [
@@ -1191,8 +1203,7 @@
             "type": "string"
           },
           "what": {
-            "description": "saved, not_saved, deleted, removed_by_other or changed_by_other.",
-            "type": "string"
+            "$ref": "#/components/schemas/Happened"
           }
         },
         "required": [
@@ -3838,6 +3849,114 @@
         ],
         "type": "object"
       },
+      "TitledLine": {
+        "description": "titledLine is one line of the whole history.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by_hand": {
+            "description": "A person or a key asked for exactly this; else the app chose.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "of": {
+            "description": "The title's name; empty while no source lists it.",
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "$ref": "#/components/schemas/Happened"
+          }
+        },
+        "required": [
+          "at",
+          "language",
+          "kind",
+          "what",
+          "by_hand",
+          "title",
+          "of"
+        ],
+        "type": "object"
+      },
+      "TitledLineList": {
+        "description": "List is the answer of a list call.",
+        "properties": {
+          "as_of": {
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "description": "How many match per value of a filter, by filter and value, counted in\nthe same moment as the list.",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TitledLine"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Send it to get the next page; null on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "All items that match, left out when they were not counted.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
       "Track": {
         "description": "track is a subtitle inside a video.",
         "properties": {
@@ -4369,6 +4488,84 @@
         ],
         "x-hold-ms": 900000,
         "x-permission": "copies.restore"
+      }
+    },
+    "/api/history": {
+      "get": {
+        "description": "What happened to the subtitles of every title, the newest first. With what=chosen: what the app would have saved while the settings say to save nothing.",
+        "operationId": "history.list",
+        "parameters": [
+          {
+            "description": "At most so many items; 50 when left out.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next of the page before; left out for the first page.",
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only lines that tell this.",
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Happened"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitledLineList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "history"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "invalid_next",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "library.read",
+        "x-shows": [
+          "titles"
+        ]
       }
     },
     "/api/jobs": {

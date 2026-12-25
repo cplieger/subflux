@@ -28,6 +28,7 @@ const most = 3
 const (
 	saved    = "saved"
 	notSaved = "not_saved"
+	chosen   = "chosen" // it would have been taken, but the settings say to save nothing
 )
 
 // take fetches the best of offers, the next if that is no good, and saves it.
@@ -39,7 +40,9 @@ func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Out
 	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
 	for i := range offers[:min(len(offers), most)] {
 		if r.set.LookOnly && r.who == "" {
-			return Outcome{Speech: w.Speech, Site: string(offers[i].site.Entry.ID), Why: LookOnly}, nil
+			o := &offers[i]
+			line := store.Event{At: time.Now().UTC(), Speech: w.Speech, What: chosen, Site: string(o.site.Entry.ID), Release: o.cand.Release, Of: r.video.Of}
+			return Outcome{Speech: w.Speech, Site: line.Site, Why: LookOnly}, e.store.Tell(ctx, &line)
 		}
 		var err error
 		if out, err = e.try(ctx, r, w, &offers[i]); err != nil || out.Why == "" || out.Waits || out.Why == NotSaved {
