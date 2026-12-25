@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/outbound/site"
 )
 

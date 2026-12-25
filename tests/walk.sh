@@ -200,7 +200,13 @@ for _ in $(seq 30); do
 done
 want "Plex is away: said" "$(r $P/api/problems | jq -c '[.items[].code]')" '["server_unreachable"]'
 curl -s -X POST $SUBFLUX_INVENTED/control/plex/back
-want "it is told when it is back" "$(told) $(r $P/api/problems | jq -c '[.items[].code]')" '["107"] []'
+# With all that changed meanwhile.
+for _ in $(seq 60); do
+  curl -s $SUBFLUX_INVENTED/control/plex >>"$D/plex.log"
+  grep -q '"107"' "$D/plex.log" && break
+  sleep 1
+done
+want "it is told when it is back" "$(grep -c '"107"' "$D/plex.log") $(r $P/api/problems | jq -c '[.items[].code]')" '1 []'
 
 # The films get another name in the container: another mount, both settings changed.
 mv "$D/films" "$D/moved"
