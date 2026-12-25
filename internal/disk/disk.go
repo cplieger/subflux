@@ -32,6 +32,8 @@ var (
 	// ErrAway is a media folder that is not there now: not mounted, empty, or
 	// none of the settings. Nothing is concluded from it.
 	ErrAway = errors.New("the media folder is not there")
+	// ErrOutside is a path in none of the media folders. It is an ErrAway too.
+	ErrOutside = fmt.Errorf("%w: it is none of the settings", ErrAway)
 	// ErrVideoGone is a folder that is there and does not hold the video.
 	ErrVideoGone = errors.New("the video is not in its folder")
 	// ErrOtherVideo is a video that is not the version the change was made for.
@@ -87,7 +89,7 @@ func (p *place) close() { _ = p.root.Close() }
 func (d *Disk) open(video string) (*place, error) {
 	media, rel := d.mediaOf(video)
 	if media == "" {
-		return nil, fmt.Errorf("%w: it is none of the settings", ErrAway)
+		return nil, ErrOutside
 	}
 	top, err := os.OpenRoot(media)
 	if err != nil {

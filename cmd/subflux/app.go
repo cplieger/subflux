@@ -72,6 +72,7 @@ const (
 	siteStopped = "site_refuses"
 	settingBad  = "setting_unusable"
 	sourceEmpty = "source_empty"
+	misplaced   = "folder_unknown"
 	copyFailed  = "copy_failed"
 )
 
@@ -79,6 +80,7 @@ var problemKinds = []problem.ProblemKind{
 	{Code: sourceAway, About: "A source does not answer, so new videos are not noticed. Check its address and key.", Grave: true, Where: "sources"},
 	{Code: sourceEmpty, About: "A source lists no title any more, although it did. Nothing was forgotten. If that is right, read it again and confirm it.", Grave: true, Where: "read.start"},
 	{Code: folderAway, About: "A media folder is not there, or empty like a disk that is not mounted. Nothing is concluded from it, and what is to be saved waits.", Grave: true, Where: "folders"},
+	{Code: misplaced, About: "A source names folders that are in none of your media folders, or that hold none of its videos, so nothing is known of those titles. sources.list says which. Give the source the name they have here, or add them to folders.", Grave: true, Where: "sources"},
 	{Code: siteStopped, About: "A site refuses the key. It is asked nothing more until the key changes or somebody lets it go on.", Where: "sites.restart"},
 	{Code: copyFailed, About: "The nightly copy of the data could not be made. Look for space and rights in the folder copies of the data folder.", Where: "copy.start"},
 	{Code: settingBad, About: "A part of the settings cannot be used. What it is about is switched off.", Grave: true},
@@ -202,6 +204,7 @@ func (a *app) apply(ctx context.Context) error {
 	}
 	a.problems.Keep(sourceAway, p.names...)
 	a.problems.Keep(sourceEmpty, p.names...)
+	a.problems.Keep(misplaced, p.names...)
 	a.watchSites()
 	a.foldersAway()
 	// What still runs with the old ones ends in a while.
@@ -342,14 +345,6 @@ const (
 	codeSites     = "sites_failed"
 )
 
-// ready is an error while work hangs that only a restart ends.
-func (a *app) ready() error {
-	if !a.runner.OK() {
-		return errors.New("a job does not end")
-	}
-	return nil
-}
-
 func (a *app) jobs() []job.Kind {
 	const day = 24 * time.Hour // the first look into every video of a large library takes hours
 	disks := func(string) string { return "disk" }
@@ -416,6 +411,9 @@ func (a *app) lookAt(ctx context.Context, r *job.Run, folders []string) error {
 		r.Progress(i+1, len(folders))
 	}
 	a.foldersAway()
+	if err := a.foldersUnknown(ctx); err != nil {
+		return err
+	}
 	a.titles.Changed()
 	r.Phase("videos")
 	videos, err := a.unread(ctx, folders)
@@ -439,6 +437,23 @@ func (a *app) lookAt(ctx context.Context, r *job.Run, folders []string) error {
 		return job.Miss(codeSomeAway, errors.New("not all folders are there"))
 	case failed > 0:
 		return job.Miss(codeSomeTrack, errors.New("not all videos could be read"))
+	}
+	return nil
+}
+
+// foldersUnknown says which sources name folders that are not ours.
+func (a *app) foldersUnknown(ctx context.Context) error {
+	_, names := a.now()
+	for _, name := range names {
+		folders, err := a.lib.Misplaced(ctx, name)
+		if err != nil {
+			return err
+		}
+		if len(folders) == 0 {
+			a.problems.Clear(misplaced, name)
+			continue
+		}
+		a.problems.Set(misplaced, name, nil)
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -283,6 +284,36 @@ func (l *Library) Look(ctx context.Context, folders ...string) (away int, err er
 		l.mu.Unlock()
 	}
 	return away, nil
+}
+
+// Misplaced are the folders that hold titles of a source and are in none of the
+// media folders, so that nothing is known of them. When not one of its videos is
+// where the source says, they are the folders that should hold them.
+func (l *Library) Misplaced(ctx context.Context, name string) ([]string, error) {
+	titles, err := l.store.Titles(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("read the titles: %w", err)
+	}
+	outside, gone, seen := map[string]bool{}, map[string]bool{}, false
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	for i := range titles {
+		above := filepath.Dir(titles[i].Folder)
+		for _, f := range titles[i].Files {
+			switch at, looked := l.folders[folderOf(f.Path)]; {
+			case looked && errors.Is(at.err, disk.ErrOutside):
+				outside[above] = true
+			case looked && errors.Is(at.err, disk.ErrVideoGone):
+				gone[above] = true
+			default:
+				seen = true
+			}
+		}
+	}
+	if !seen {
+		maps.Copy(outside, gone)
+	}
+	return slices.Sorted(maps.Keys(outside)), nil
 }
 
 // Folders are all to look at: first those that only a record of ours names, so

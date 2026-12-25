@@ -91,9 +91,14 @@ want "a language nobody speaks" "$(save languages '|.wanted=[{language:"??",kind
 save folders "|.media=[\"$D/films\"]" >/dev/null
 save languages '|.wanted=[{language:"fr",kinds:["plain"]}]' >/dev/null
 save site_invented '|.on=true' >/dev/null
+save sources "|.sources=[{id:\"films\",kind:\"radarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[],leave_out:[]}]" >/dev/null
+sleep 1
+quiet
+want "Radarr's folder has another name here: said" "$(c call sources.list | jq -c '.items[0].unknown_folders') $(c call problems.list | jq -c '[.items[].code]')" '["/movies"] ["folder_unknown"]'
 want "Radarr is taken, its key unread" "$(save sources "|.sources=[{id:\"films\",kind:\"radarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[{there:\"/movies\",here:\"$D/films\"}],leave_out:[]}]" | jq -c '.value.sources[0].key')" '{"set":true}'
 sleep 1
 quiet
+want "and it is over" "$(c call problems.list | jq -c '[.items[].code]')" '[]'
 want "every film misses its French" "$(r $P/api/titles | jq -c '[.total,.counts.show.missing]')" '[6,6]'
 one=$(r "$P/api/titles?text=nine" | jq -r '.items[0].id')
 want "a film: what is inside it" "$(r $P/api/titles/"$one" | jq -c '[.videos[0].tracks[]|.language,.format]')" '["en","srt"]'

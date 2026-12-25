@@ -6,7 +6,7 @@ require (
 	github.com/cplieger/access v1.0.0-dev.44
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.76
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.35
-	github.com/cplieger/go/api v1.0.0-dev.5
+	github.com/cplieger/go/api v1.0.0-dev.7
 	github.com/cplieger/go/core v1.0.0-dev.3
 	github.com/cplieger/go/errcode v1.0.0-dev.9
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.31

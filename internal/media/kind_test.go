@@ -31,9 +31,4 @@ func TestValidBounds(t *testing.T) {
 			t.Errorf("ValidExternalID(%d) = %v; want %v", id, got, want)
 		}
 	}
-	for n, want := range map[int]bool{-1: false, 0: true, 65535: true, 65536: false} {
-		if got := ValidEpisodeNumber(n); got != want {
-			t.Errorf("ValidEpisodeNumber(%d) = %v; want %v", n, got, want)
-		}
-	}
 }

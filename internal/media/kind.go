@@ -3,8 +3,6 @@
 package media
 
 import (
-	"math"
-
 	"github.com/cplieger/go/jsonx/v2"
 )
 
@@ -54,10 +52,6 @@ func (e ExternalIDs) Of(s Scheme) (uint64, bool) {
 // wire.
 func ValidExternalID(id uint64) bool { return id >= 1 && id <= jsonx.MaxSafeInteger }
 
-// Numbering is an episode's season and episode; each number passes
-// ValidEpisodeNumber. A movie's is zero.
+// Numbering is an episode's season and episode, each from 0 to 65,535; season 0
+// holds specials. A movie's is zero.
 type Numbering struct{ Season, Episode int }
-
-// ValidEpisodeNumber reports whether n lies in 0 to 65,535, the seasons and
-// episodes there can be; season 0 holds specials.
-func ValidEpisodeNumber(n int) bool { return n >= 0 && n <= math.MaxUint16 }

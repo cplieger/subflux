@@ -383,3 +383,36 @@ func TestPaths(t *testing.T) {
 		t.Errorf("%d refused, %+v", n, titles)
 	}
 }
+
+func TestFoldersThatAreNotOurs(t *testing.T) {
+	h := newHouse(t, made(1, "One"), made(2, "Two"))
+	misplaced := func(want ...string) {
+		t.Helper()
+		got, err := h.lib.Misplaced(t.Context(), "films")
+		h.must(err)
+		if !slices.Equal(got, want) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	h.read()
+	misplaced()
+	h.must(os.RemoveAll(filepath.Join(h.media, "Two")))
+	h.read()
+	h.lookAll()
+	misplaced() // one film that is gone is no wrong folder
+	h.write("Else/x", "x")
+	h.must(os.RemoveAll(filepath.Join(h.media, "One")))
+	h.lookAll()
+	misplaced(h.media) // but all of them are
+	h.lib.sources["films"].Paths = nil
+	h.read()
+	h.lookAll()
+	misplaced("/movies")
+}
+
+func (h *house) lookAll() {
+	h.Helper()
+	folders, err := h.lib.Folders(h.Context())
+	h.must(err)
+	h.look(Read{Folders: folders})
+}

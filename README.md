@@ -76,7 +76,7 @@ The settings to make first are `folders` (your media folders), `sources` (Radarr
 
 ## Using it
 
-Everything subflux can do is a call. The description is part of the app: `/api/reference` to read, `/api/openapi.json` for programs. Make a key for a script or an assistant with `keys.make` after signing in, and give it only what it needs:
+Everything subflux can do is a call. The description is part of the app: `/api/reference` to read, `/api/openapi.json` for programs. Make a key for a script or an assistant with `keys.make` after signing in, and give it only what it needs. With `?mine=true` both addresses show a key only the calls it opens:
 
 | Permission | What it allows |
 | --- | --- |

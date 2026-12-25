@@ -256,7 +256,8 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 			api.ProxyWrong.Name:     "It stands in the file SUBFLUX_PROXY_SECRET_FILE names.",
 		},
 		Blind: func() { a.problems.Set(serve.CallersUnseen, "", nil) },
-		Ready: a.ready,
+		// Only a restart ends such a job, as one on a disk that never answers.
+		Health: health.Handler(health.Check{Name: "a job does not end", OK: a.runner.OK}),
 	}
 	if o.opsNames != "" {
 		c.OpsHosts = strings.Split(o.opsNames, ",")

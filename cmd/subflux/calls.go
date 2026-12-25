@@ -151,7 +151,6 @@ func (haveWord) Values() []string {
 
 // whyWord says why nothing was saved, or why the app would not take an offer by
 // itself; empty if it was or would.
-//
 // Of an offer: unconfirmed, its site cannot say for certain that it is for this
 // title; other_form, a close form of the language, such as another country's;
 // other_cut, for another cut of the film; before_release, for a recording from
@@ -855,6 +854,9 @@ type source struct {
 	Titles int        `json:"titles"`
 	// Titles without a number in the public list. Nothing is searched for them.
 	NotPlaced []string `json:"not_placed"`
+	// Folders it names that are in none of the media folders, or that hold none of
+	// its videos. Nothing is known of the titles in them.
+	Unknown []string `json:"unknown_folders"`
 }
 
 // sources are all of them.
@@ -886,6 +888,11 @@ func (a *app) listSources(ctx context.Context, _ none) (sources, error) {
 				s.NotPlaced = append(s.NotPlaced, titles[i].Name)
 			}
 		}
+		folders, err := a.lib.Misplaced(ctx, name)
+		if err != nil {
+			return sources{}, err
+		}
+		s.Unknown = append([]string{}, folders[:min(len(folders), 20)]...)
 		out.Items = append(out.Items, s)
 	}
 	return out, nil

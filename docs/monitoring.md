@@ -2,7 +2,7 @@
 
 ## Health
 
-The container asks itself every 30 seconds, with `/subflux health`. It is healthy while the app answers. A source that is away or a refused key does not make it unhealthy: a restart would repair none of that. Those are problems. `/readyz` on the same port says no while work hangs that only a restart ends, as on a disk that never answers.
+The container asks itself every 30 seconds, with `/subflux health`. It is healthy while the app answers and no work hangs that only a restart ends, as on a disk that never answers. A source that is away or a refused key does not make it unhealthy: a restart would repair none of that. Those are problems.
 
 ## Problems
 
@@ -13,6 +13,7 @@ The container asks itself every 30 seconds, with `/subflux health`. It is health
 | `source_unreachable` | A source does not answer, so new films are not noticed | Its address and key in `sources` |
 | `source_empty` | A source lists no film any more, although it did. Nothing was forgotten | If it is right: `read.start` with `emptied` |
 | `folder_away` | A media folder is not there, or empty like a disk that is not mounted | Mount it. What is to be saved waits |
+| `folder_unknown` | A source names folders that are in none of your media folders, or that hold none of its videos | `sources.list` says which: give the source the name they have here in `paths`, or add them to `folders` |
 | `site_refuses` | A site refuses your key and is asked no more | Another key, or `sites.restart` |
 | `setting_unusable` | A part of the settings cannot be used and is switched off | Save that section again |
 | `copy_failed` | The copy of last night could not be made | Space and rights in `/config/copies` |
