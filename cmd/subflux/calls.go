@@ -725,6 +725,15 @@ func (a *app) listChoices(ctx context.Context, in choiceList) (api.List[choice],
 	if err != nil {
 		return out, err
 	}
+	var failed error
+	list = slices.DeleteFunc(list, func(c store.Choice) bool {
+		fits, ferr := a.stillFits(ctx, &c)
+		failed = errors.Join(failed, ferr)
+		return !fits
+	})
+	if failed != nil {
+		return out, failed
+	}
 	slices.SortStableFunc(list, func(x, y store.Choice) int { return y.At.Compare(x.At) })
 	from := 0
 	if in.Position != "" {
@@ -746,6 +755,25 @@ func (a *app) listChoices(ctx context.Context, in choiceList) (api.List[choice],
 		out.Next = &next
 	}
 	return out, nil
+}
+
+// stillFits reports whether the video is there as it was when c was made for it.
+func (a *app) stillFits(ctx context.Context, c *store.Choice) (bool, error) {
+	if len(c.Of) == 0 {
+		return false, nil
+	}
+	titles, err := a.store.TitlesByID(ctx, c.Of[0].Title)
+	if err != nil {
+		return false, err
+	}
+	for i := range titles {
+		if len(titles[i].At(c.Video)) == 0 {
+			continue
+		}
+		v, err := a.lib.Video(ctx, &titles[i], c.Video, nil)
+		return err == nil && v.Version.Same(c.Version), err
+	}
+	return false, nil
 }
 
 func choiceID(c *store.Choice) string { return nameOf(c.Video + "\x00" + c.Lang + "\x00" + c.Kind) }
@@ -782,6 +810,9 @@ func (a *app) readChoice(ctx context.Context, in choiceRef) (subtitleText, error
 		return subtitleText{}, api.Refuse(noLanguage, "")
 	}
 	c, known, err := a.store.ChoiceOf(ctx, path, store.Speech{Lang: tag.String(), Kind: in.Kind.stored()})
+	if err == nil && known {
+		known, err = a.stillFits(ctx, &c)
+	}
 	if err == nil && !known {
 		err = api.Refuse(noSubtitle, "")
 	}

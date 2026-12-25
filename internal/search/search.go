@@ -535,6 +535,12 @@ func (r *run) tried(o *offer) (store.Try, bool) {
 	return t, was
 }
 
+// fetched reports whether o was fetched for this video and is still to be saved.
+func (r *run) fetched(o *offer) bool {
+	t, _ := r.tried(o)
+	return t.Text != nil
+}
+
 // failedFor is how long a subtitle is not asked for again when nobody knows
 // whether its site counted the last time.
 const failedFor = 24 * time.Hour

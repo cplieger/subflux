@@ -650,6 +650,7 @@ func (a *app) searchOne(ctx context.Context, t *store.Title, path, who string) (
 // gap is a video that misses something.
 type gap struct {
 	asked time.Time // when a site was last asked about it
+	last  time.Time // when it was searched for itself, since the start: two cuts of a film share asked
 	shown string    // when it was first shown: a year, or a day
 	path  string
 	title store.Title
@@ -669,7 +670,7 @@ func shownOf(t *store.Title, path string) string {
 // compare puts first what waits longest, and of that the newest, so that
 // everything has its turn.
 func (g gap) compare(o gap) int { //nolint:gocritic // as SortStableFunc has it
-	return cmp.Or(g.asked.Compare(o.asked), strings.Compare(o.shown, g.shown))
+	return cmp.Or(g.asked.Compare(o.asked), g.last.Compare(o.last), strings.Compare(o.shown, g.shown))
 }
 
 // fill searches by itself for videos that were there before, so many in a day.
@@ -729,7 +730,7 @@ func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
 		}
 		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
 		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
-			out = append(out, gap{title: *t, path: v.Path, asked: at, shown: shownOf(t, v.Path)})
+			out = append(out, gap{title: *t, path: v.Path, asked: at, last: last[v.Path].at, shown: shownOf(t, v.Path)})
 		}
 	})
 	slices.SortStableFunc(out, gap.compare)

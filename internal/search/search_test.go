@@ -403,22 +403,24 @@ func TestASaveThatWaitsIsNotSearchedAgain(t *testing.T) {
 
 func TestLookOnly(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("x"))}
 	h.e.set.LookOnly = true
 	h.want("look_only")
 	french := store.Speech{Lang: "fr"}
-	if c, known, err := h.store.ChoiceOf(t.Context(), h.video, french); err != nil || !known || !strings.Contains(string(c.Text), "x") || c.Release != release || c.Checked {
+	if c, known, err := h.store.ChoiceOf(t.Context(), h.video, french); err != nil || !known || !strings.Contains(string(c.Text), "x") || !c.Version.Same(h.version()) || c.Checked {
 		t.Errorf("%+v, known %t, %v", c, known, err)
 	}
 	if _, err := os.Stat(strings.TrimSuffix(h.video, "mkv") + "fr.srt"); err == nil {
 		t.Error("it lies beside the video")
 	}
-	if list, err := h.store.History(t.Context(), h.title.ID, 9); err != nil || len(list) != 1 || list[0].What != "chosen" || list[0].Release != release {
+	if list, err := h.store.History(t.Context(), h.title.ID, 9); err != nil || len(list) != 1 || list[0].What != "chosen" || list[0].Release != "The.Film.1999.WEB-DL-OTHER" {
 		t.Errorf("the history says %+v, %v", list, err)
 	}
 	h.want("look_only")
 	h.e.set.LookOnly = false
+	h.two.Has = []sitetest.Subtitle{sub("fr", release, srt("another"))} // which nobody looked at
 	h.want("saved The Film.fr.srt")
+	h.wantFile("The Film.fr.srt", "x")
 	if len(h.one.Fetched) != 1 {
 		t.Errorf("fetched %d times, want once for all three", len(h.one.Fetched))
 	}

@@ -18,8 +18,9 @@ type Choice struct {
 	Of      []Of      `json:"of"`
 	Text    []byte    `json:"text"`
 	Speech
-	Shift   Shift `json:"shift,omitzero"`
-	Checked bool  `json:"checked,omitempty"` // its timing was measured against the video and is right
+	Version Version `json:"version"` // of the video it was made for
+	Shift   Shift   `json:"shift,omitzero"`
+	Checked bool    `json:"checked,omitempty"` // its timing was measured against the video and is right
 }
 
 func choiceKey(video string, s Speech) []byte {

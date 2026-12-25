@@ -39,6 +39,9 @@ func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Out
 		out.Why = cmp.Or(offers[0].why, Tried)
 	}
 	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
+	// One that was fetched before comes first: it is paid for, and somebody may have
+	// looked at it.
+	slices.SortStableFunc(offers, func(a, b offer) int { return first(r.fetched(&a), r.fetched(&b)) })
 	for i := range offers[:min(len(offers), most)] {
 		if !r.open(&offers[i]) {
 			continue // the site listed it twice
@@ -116,10 +119,16 @@ func (e *Engine) use(ctx context.Context, r *run, w *want, o *offer, t *store.Tr
 		return Outcome{}, errNoMember
 	}
 	m := &made{Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release}
-	if r.set.LookOnly && r.who == "" {
+	if r.who == "" && e.looksOnly() { // now, not when the search began
 		return e.show(ctx, r, w, m)
 	}
 	return e.save(ctx, r, w, m)
+}
+
+func (e *Engine) looksOnly() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.set.LookOnly
 }
 
 // show keeps m for somebody to look at, and saves nothing beside the video.
@@ -130,7 +139,7 @@ func (e *Engine) show(ctx context.Context, r *run, w *want, m *made) (Outcome, e
 	}
 	now := time.Now().UTC()
 	err = e.store.SetChoice(ctx, &store.Choice{
-		At: now, Video: r.video.Path, Speech: w.Speech, Of: r.video.Of, Site: m.site, Release: m.release, Text: text,
+		At: now, Video: r.video.Path, Version: r.video.Version, Speech: w.Speech, Of: r.video.Of, Site: m.site, Release: m.release, Text: text,
 		Shift: align.ShiftOf(m.Timing), Checked: m.Verdict == timing.Verified,
 	}, &store.Event{At: now, Speech: w.Speech, What: chosen, Site: m.site, Release: m.release, Of: r.video.Of})
 	return Outcome{Speech: w.Speech, Site: m.site, Why: LookOnly}, err
