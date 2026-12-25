@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func lines(t *testing.T, s *Store, id ID) []string {
 
 func paths(t *testing.T, s *Store, video string) []string {
 	t.Helper()
-	list, err := s.SubtitlesOf(t.Context(), video)
+	list, err := s.SubtitlesIn(t.Context(), filepath.Dir(video))
 	must(t, err)
 	var out []string
 	for _, v := range list {
@@ -194,7 +195,7 @@ func TestRetimeAndDelete(t *testing.T) {
 		after := &Subtitle{Path: ours, Video: video, Speech: french, SHA256: "later", Shift: Shift{Offset: time.Second}}
 		must(t, s.Begin(t.Context(), &Plan{Path: ours, SHA256: "new", Job: Retime, Video: video, After: after}))
 		must(t, end(t, s, ours, true))
-		list, err := s.SubtitlesOf(t.Context(), video)
+		list, err := s.SubtitlesIn(t.Context(), filepath.Dir(video))
 		if err != nil || len(list) != 1 || list[0].Written != 2 || list[0].Shift.Offset != time.Second {
 			t.Errorf("%+v, %v", list, err)
 		}
@@ -220,7 +221,7 @@ func TestARecordFollowsItsFile(t *testing.T) {
 	s := saved(t)
 	from := Must{Path: ours, SHA256: "new"}
 	must(t, s.Follow(t.Context(), Followed{From: from}))
-	list, err := s.SubtitlesOf(t.Context(), video)
+	list, err := s.SubtitlesIn(t.Context(), filepath.Dir(video))
 	if err != nil || len(list) != 1 || !list[0].Lost {
 		t.Fatalf("%+v, %v; want the record marked", list, err)
 	}
@@ -228,8 +229,8 @@ func TestARecordFollowsItsFile(t *testing.T) {
 		t.Errorf("%v, want ErrNotOurs", err)
 	}
 	must(t, s.Follow(t.Context(), Followed{From: from, To: "/tv/a/b.fr.srt", Video: "/tv/a/b.mkv"}))
-	list, err = s.SubtitlesOf(t.Context(), "/tv/a/b.mkv")
-	if err != nil || len(list) != 1 || list[0].Lost || list[0].Lang != "fr" || len(paths(t, s, video)) != 0 {
+	list, err = s.SubtitlesIn(t.Context(), filepath.Dir("/tv/a/b.mkv"))
+	if err != nil || len(list) != 1 || list[0].Lost || list[0].Lang != "fr" || list[0].Video != "/tv/a/b.mkv" {
 		t.Errorf("%+v, %v", list, err)
 	}
 }
@@ -297,7 +298,7 @@ func TestAMappingTakesNoOthersPlace(t *testing.T) {
 	must(t, s.Begin(t.Context(), other))
 	must(t, s.End(t.Context(), other, true))
 	must(t, s.Remap(t.Context(), "sonarr", "/tv", "/new"))
-	list, err := s.SubtitlesOf(t.Context(), other.Video)
+	list, err := s.SubtitlesIn(t.Context(), filepath.Dir(other.Video))
 	if err != nil || len(list) != 1 || list[0].SHA256 != "other" || len(paths(t, s, video)) != 1 {
 		t.Errorf("%+v, %v; want both records where they were", list, err)
 	}

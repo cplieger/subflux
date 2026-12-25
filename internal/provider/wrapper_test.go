@@ -87,7 +87,7 @@ func TestCandidateBounds(t *testing.T) {
 	})
 }
 
-var keyField = formschema.Field{Key: "api_key", Label: "API key", Kind: formschema.Secret, Required: true}
+var keyField = formschema.Field{Key: "api_key", Kind: formschema.Secret, Required: true}
 
 const key = "sekrit-KEY-0123456789"
 

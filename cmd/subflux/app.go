@@ -376,7 +376,7 @@ func (a *app) read(ctx context.Context, r *job.Run) error {
 	a.problems.Clear(sourceAway, name)
 	a.problems.Clear(sourceEmpty, name)
 	a.titles.Changed()
-	a.log.Info("a source was read", "source", name, "changed", got.Written, "gone", got.Gone, "refused_paths", got.Refused)
+	a.log.Info("a source was read", "source", name, "changed", got.Written, "gone", got.Gone, "moved", got.Moved, "refused_paths", got.Refused)
 	return a.lookAt(ctx, r, got.Folders)
 }
 

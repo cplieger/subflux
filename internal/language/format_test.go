@@ -116,8 +116,8 @@ func formatCorpus() []string {
 	for k := range readExceptions {
 		out = append(out, k)
 	}
-	for _, n := range Names() {
-		out = append(out, n.Tag.String())
+	for _, n := range namedTags() {
+		out = append(out, n.String())
 	}
 	return slices.Concat(out, formatFoldExamples, formatAliasExamples)
 }

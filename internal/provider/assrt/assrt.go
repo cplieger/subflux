@@ -48,7 +48,7 @@ func NewEntry() provider.Entry {
 		Summary: "Chinese and English subtitles from Assrt by release name; needs an API token.",
 		Hosts:   []string{apiHost, fileHost},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyToken, Label: "API token", Help: "From your assrt.net user panel", Kind: formschema.Secret, Required: true},
+			{Key: keyToken, Help: "The key is in your user panel at assrt.net.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,

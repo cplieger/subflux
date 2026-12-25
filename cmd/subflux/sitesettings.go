@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/bolttable/v2/settings"
@@ -81,6 +82,17 @@ func siteOf(e *provider.Entry, saved func(context.Context)) siteSection {
 	panic("the settings of the site " + string(e.ID) + " have no shape")
 }
 
+// about says what the site is and where its key comes from.
+func about(e *provider.Entry) string {
+	out := []string{e.Summary}
+	for _, f := range e.Schema.Fields {
+		if f.Help != "" {
+			out = append(out, f.Help)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
 func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), values func(*T) (openSite, map[string]any)) siteSection {
 	name := "site_" + string(e.ID)
 	read := func(v *T) (sites.Setting, error) {
@@ -104,7 +116,7 @@ func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), va
 		out.KeyID = hex.EncodeToString(key[:8])
 		return out, nil
 	}
-	sec := section(name, e.Summary, editConnections, first, func(_ context.Context, _, next *T) []settings.Fault {
+	sec := section(name, about(e), editConnections, first, func(_ context.Context, _, next *T) []settings.Fault {
 		if _, err := read(next); err != nil {
 			return []settings.Fault{{Path: "on", Code: siteSetting}}
 		}

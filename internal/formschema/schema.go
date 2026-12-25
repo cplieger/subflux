@@ -27,7 +27,9 @@ type Schema struct{ Fields []Field }
 
 // Field is one key of a section.
 type Field struct {
-	Key, Label, Help string
+	Key string
+	// Help says where a key comes from, a whole sentence.
+	Help string
 	// Default is the value Decode applies when the key is absent, in the
 	// key's own YAML spelling; "" means no default.
 	Default string

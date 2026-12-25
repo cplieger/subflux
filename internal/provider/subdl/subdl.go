@@ -63,7 +63,7 @@ func NewEntry() provider.Entry {
 		Summary: "Movie and TV subtitles from SubDL by IMDb or TMDB id or title; needs an API key.",
 		Hosts:   []string{apiHost, dlHost},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From subdl.com API registration", Kind: formschema.Secret, Required: true},
+			{Key: keyAPIKey, Help: "The key comes from subdl.com's API registration.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,

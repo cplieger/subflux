@@ -8,19 +8,22 @@
         "id": "linux-amd64",
         "os": "linux",
         "arch": "amd64"
+      },
+      {
+        "id": "linux-amd64-invented",
+        "os": "linux",
+        "arch": "amd64",
+        "tags": [
+          "invented"
+        ]
       }
     ]
   },
   "roots": {
     "patterns": [
-      "go://github.com/cplieger/subflux/internal/skyhook#*",
       "go://github.com/cplieger/subflux/internal/epmarker#*",
       "go://github.com/cplieger/subflux/cmd/subflux#*",
-      "go://github.com/cplieger/subflux/internal/errtext#Value.String",
-      "go://github.com/cplieger/subflux/internal/formschema#Field.Help",
-      "go://github.com/cplieger/subflux/internal/formschema#Field.Label",
-      "go://github.com/cplieger/subflux/internal/language#EnglishName",
-      "go://github.com/cplieger/subflux/internal/language#Names"
+      "go://github.com/cplieger/subflux/internal/errtext#Value.String"
     ]
   }
 }

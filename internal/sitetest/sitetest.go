@@ -1,4 +1,5 @@
-package invented
+// Package sitetest is a subtitle site for tests, without a network.
+package sitetest
 
 import (
 	"context"
@@ -7,11 +8,10 @@ import (
 	"sync"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
-// Subtitle is one that an invented [Site] has.
+// Subtitle is one that a [Site] has.
 type Subtitle struct {
 	provider.Candidate
 	Text string
@@ -25,15 +25,6 @@ type Site struct {
 	Fails    error    // what a search answers beside what it has
 	Refuses  error    // what a fetch answers
 	mu       sync.Mutex
-}
-
-// Entry describes a site that has everything in these languages.
-func Entry(name string, langs ...string) provider.Entry {
-	pairs := make([]language.WirePair, 0, len(langs))
-	for _, l := range langs {
-		pairs = append(pairs, provider.WirePairs(l, l)...)
-	}
-	return provider.Entry{ID: provider.ProviderID(name), Summary: "An invented site.", Languages: language.MustProviderMap(pairs)}
 }
 
 // Search answers all it has in the languages of q, whatever the title.

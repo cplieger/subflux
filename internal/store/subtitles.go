@@ -131,10 +131,6 @@ type Plan struct {
 var (
 	subtitles = bolttable.Must(bolttable.DefineTable(kept, "subtitles", bolttable.StringKey{}, bolttable.JSON[Subtitle](),
 		bolttable.TableOptions{ID: "subflux.subtitles"}))
-	subtitlesByVideo = bolttable.Must(bolttable.DefineIndex(subtitles, "video", bolttable.IndexOptions{},
-		func(_ string, s *Subtitle) ([]bolttable.Entry, error) {
-			return []bolttable.Entry{{Key: []byte(s.Video)}}, nil
-		}))
 	subtitlesByFolder = bolttable.Must(bolttable.DefineIndex(subtitles, "folder", bolttable.IndexOptions{},
 		func(path string, _ *Subtitle) ([]bolttable.Entry, error) {
 			return []bolttable.Entry{{Key: []byte(filepath.Dir(path))}}, nil
@@ -150,18 +146,8 @@ var (
 		bolttable.TableOptions{ID: "subflux.plans"}))
 )
 
-// Holds reads which episodes the video at path holds. Two sources with one file
+// holds reads which episodes the video at path holds. Two sources with one file
 // and one opinion are one video.
-func (s *Store) Holds(ctx context.Context, path string) ([]Of, error) {
-	var out []Of
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
-		var err error
-		out, err = holds(r, path)
-		return err
-	})
-	return out, err
-}
-
 func holds(r *bolttable.ReadTx, path string) ([]Of, error) {
 	var first []Of
 	known, clash := false, false
@@ -361,11 +347,6 @@ func tellAll(tx *bolttable.Tx, list []Event) error {
 		}
 	}
 	return nil
-}
-
-// SubtitlesOf reads our records of a video, by path.
-func (s *Store) SubtitlesOf(ctx context.Context, video string) ([]Subtitle, error) {
-	return s.subtitlesBy(ctx, subtitlesByVideo, video)
 }
 
 // SubtitlesIn reads our records of the files in a folder, by path.

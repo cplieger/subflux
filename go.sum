@@ -1,5 +1,5 @@
-github.com/cplieger/access v1.0.0-dev.43 h1:Fu6b/mpACtTHAkoai94fJMpkJoeI+k1ccFlJIrGCZG0=
-github.com/cplieger/access v1.0.0-dev.43/go.mod h1:Sf2Mhtl/sldOhNjCGDqgCqABVTTW6QqjWfg6zZn5Brw=
+github.com/cplieger/access v1.0.0-dev.44 h1:VeMTcxbm22jOtkQG57vbOMKxVp9agu1LCSo4cNb93JI=
+github.com/cplieger/access v1.0.0-dev.44/go.mod h1:Sf2Mhtl/sldOhNjCGDqgCqABVTTW6QqjWfg6zZn5Brw=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76 h1:JUfcednxt407n0iHDenqfb7sPMTzISnR2q2xYdpnAIw=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76/go.mod h1:hjkz+MFzQuAdDLQKRoQPzsVjDEJ5sKoDvAzsARZ94YM=
 github.com/cplieger/bolttable/v2 v2.0.0-dev.35 h1:e8TKSKam6nhlty/4E9fbkP56xXWmZuLbygBGoKvKXoU=
@@ -24,8 +24,8 @@ github.com/cplieger/go/keyenc v1.4.0-dev.3 h1:Ut/xPbQaCZNelbHTOEKiJhjjjqC+V2xjwa
 github.com/cplieger/go/keyenc v1.4.0-dev.3/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/outbound v1.0.0-dev.6 h1:j8VG23papIa9W8oiJdAP6/o+HAa5M0cJjUs5fqKUJJE=
 github.com/cplieger/go/outbound v1.0.0-dev.6/go.mod h1:Ex9MWPtAw/SSlDSgbPJxf1zj6c+DZnMlMoU2pqVRZ+M=
-github.com/cplieger/go/parts v1.0.0-dev.3 h1:0NcsKsHAT6J2LExn+ZjWlywZEnegNKt+jck5B7J80ug=
-github.com/cplieger/go/parts v1.0.0-dev.3/go.mod h1:YL7VdLUnvt73G/pu5uRo54AQr+bTidnoVQceWuBo2Nc=
+github.com/cplieger/go/parts v1.0.0-dev.4 h1:f81tIxJBLRTtn7kbTigjLKSedyZ12FrwYjbRxjWyVOI=
+github.com/cplieger/go/parts v1.0.0-dev.4/go.mod h1:YL7VdLUnvt73G/pu5uRo54AQr+bTidnoVQceWuBo2Nc=
 github.com/cplieger/go/process v1.0.0-dev.5 h1:QxgRNrgfKG8PnwR/GBGQlOFrc0GVLuAuHdTOm1o0mh8=
 github.com/cplieger/go/process v1.0.0-dev.5/go.mod h1:DDZUhwk+qyXJ/LeLkscaT2QFUizhCNFauy1JrZekt9Q=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=

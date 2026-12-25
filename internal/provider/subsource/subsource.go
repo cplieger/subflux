@@ -90,7 +90,7 @@ func NewEntry() provider.Entry {
 		Summary: "Movie and TV subtitles from SubSource by IMDb id; needs an API key.",
 		Hosts:   []string{apiHost},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From subsource.net API registration", Kind: formschema.Secret, Required: true},
+			{Key: keyAPIKey, Help: "The key comes from subsource.net's API registration.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},

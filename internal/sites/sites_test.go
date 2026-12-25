@@ -66,7 +66,7 @@ func TestAPaceForEachSite(t *testing.T) {
 		}
 		return nil
 	}
-	key := formschema.Schema{Fields: []formschema.Field{{Key: "key", Label: "Key", Kind: formschema.Secret, Required: true}}}
+	key := formschema.Schema{Fields: []formschema.Field{{Key: "key", Kind: formschema.Secret, Required: true}}}
 	for _, c := range []struct {
 		name   string
 		entry  func(*provider.Entry)

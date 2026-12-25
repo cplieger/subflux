@@ -7984,7 +7984,7 @@
     },
     "/api/settings/site_assrt": {
       "get": {
-        "description": "Reads settings. Chinese and English subtitles from Assrt by release name; needs an API token.",
+        "description": "Reads settings. Chinese and English subtitles from Assrt by release name; needs an API token. The key is in your user panel at assrt.net.",
         "operationId": "settings.get_site_assrt",
         "parameters": [],
         "responses": {
@@ -8165,7 +8165,7 @@
     },
     "/api/settings/site_betaseries": {
       "get": {
-        "description": "Reads settings. English and French TV subtitles from BetaSeries; needs an API key.",
+        "description": "Reads settings. English and French TV subtitles from BetaSeries; needs an API key. The key comes from betaseries.com/en/account/api.",
         "operationId": "settings.get_site_betaseries",
         "parameters": [],
         "responses": {
@@ -8527,7 +8527,7 @@
     },
     "/api/settings/site_hdbits": {
       "get": {
-        "description": "Reads settings. Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey.",
+        "description": "Reads settings. Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey. The passkey is in your settings at hdbits.org.",
         "operationId": "settings.get_site_hdbits",
         "parameters": [],
         "responses": {
@@ -8708,7 +8708,7 @@
     },
     "/api/settings/site_jimaku": {
       "get": {
-        "description": "Reads settings. Japanese subtitles from Jimaku by TMDB id, mostly Japanese drama and film; needs an API key.",
+        "description": "Reads settings. Japanese subtitles from Jimaku by TMDB id, mostly Japanese drama and film; needs an API key. The key is on your account page at jimaku.cc.",
         "operationId": "settings.get_site_jimaku",
         "parameters": [],
         "responses": {
@@ -9070,7 +9070,7 @@
     },
     "/api/settings/site_opensubtitles": {
       "get": {
-        "description": "Reads settings. Movie and TV subtitles from OpenSubtitles.com; needs an account and an API key.",
+        "description": "Reads settings. Movie and TV subtitles from OpenSubtitles.com; needs an account and an API key. Your own API key comes from opensubtitles.com/consumers.",
         "operationId": "settings.get_site_opensubtitles",
         "parameters": [],
         "responses": {
@@ -9251,7 +9251,7 @@
     },
     "/api/settings/site_subdl": {
       "get": {
-        "description": "Reads settings. Movie and TV subtitles from SubDL by IMDb or TMDB id or title; needs an API key.",
+        "description": "Reads settings. Movie and TV subtitles from SubDL by IMDb or TMDB id or title; needs an API key. The key comes from subdl.com's API registration.",
         "operationId": "settings.get_site_subdl",
         "parameters": [],
         "responses": {
@@ -9432,7 +9432,7 @@
     },
     "/api/settings/site_subsource": {
       "get": {
-        "description": "Reads settings. Movie and TV subtitles from SubSource by IMDb id; needs an API key.",
+        "description": "Reads settings. Movie and TV subtitles from SubSource by IMDb id; needs an API key. The key comes from subsource.net's API registration.",
         "operationId": "settings.get_site_subsource",
         "parameters": [],
         "responses": {
@@ -9613,7 +9613,7 @@
     },
     "/api/settings/site_subsro": {
       "get": {
-        "description": "Reads settings. Romanian and other subtitles from Subs.ro by IMDb id; needs an API key.",
+        "description": "Reads settings. Romanian and other subtitles from Subs.ro by IMDb id; needs an API key. The key is in your account at subs.ro.",
         "operationId": "settings.get_site_subsro",
         "parameters": [],
         "responses": {
@@ -9794,7 +9794,7 @@
     },
     "/api/settings/site_subx": {
       "get": {
-        "description": "Reads settings. Spanish subtitles from Subdivx's catalogue through SubX by IMDb id or title; needs an API key.",
+        "description": "Reads settings. Spanish subtitles from Subdivx's catalogue through SubX by IMDb id or title; needs an API key. The key is in your SubX profile, under API keys.",
         "operationId": "settings.get_site_subx",
         "parameters": [],
         "responses": {

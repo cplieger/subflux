@@ -55,3 +55,10 @@ func TestFromName(t *testing.T) {
 		t.Errorf("FromName of en with trailing spaces = %q, %v; want en: the bound applies after trimming", got, ok)
 	}
 }
+
+// TestEveryNameHasOneTag: 195 names at CLDR 48, and no two tags share one.
+func TestEveryNameHasOneTag(t *testing.T) {
+	if tags, names := len(namedTags()), len(composedNames()); tags != 195 || names != tags {
+		t.Errorf("%d names for %d tags, want 195 for 195", names, tags)
+	}
+}

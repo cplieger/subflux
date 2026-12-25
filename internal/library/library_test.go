@@ -309,8 +309,9 @@ func TestAFilmThatMovedKeepsItsSubtitle(t *testing.T) {
 	h := newHouse(t, made(1, "One"), made(2, "Two"))
 	h.read()
 	video := filepath.Join(h.media, "One", "One.mkv")
-	v, err := h.lib.disk.VersionOf(video)
+	f, v, err := h.lib.disk.Open(video)
 	h.must(err)
+	h.must(f.Close())
 	p := &store.Plan{Job: store.Save, Video: video, For: []store.Of{{Title: store.MovieID(601)}}, Text: []byte("un"), At: time.Now()}
 	p.Path = filepath.Join(h.media, "One", "One.fr.srt")
 	p.SHA256 = disk.Sum(p.Text)

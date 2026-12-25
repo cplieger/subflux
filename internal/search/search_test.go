@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sites"
+	"github.com/cplieger/subflux/internal/sitetest"
 	"github.com/cplieger/subflux/internal/store"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 	"github.com/cplieger/subflux/internal/timing"
@@ -37,8 +38,8 @@ type house struct {
 	e      *Engine
 	store  *store.Store
 	lib    *library.Library
-	one    *invented.Site
-	two    *invented.Site
+	one    *sitetest.Site
+	two    *sitetest.Site
 	media  string
 	data   string
 	video  string
@@ -52,7 +53,7 @@ const release = "The.Film.1999.1080p.BluRay.x264-GRP"
 
 func newHouse(t *testing.T) *house {
 	t.Helper()
-	h := &house{T: t, one: &invented.Site{}, two: &invented.Site{}, media: filepath.Join(t.TempDir(), "films"), data: filepath.Join(t.TempDir(), "subflux.db"), langs: "default: [{tag: fr}]", least: rank.Other}
+	h := &house{T: t, one: &sitetest.Site{}, two: &sitetest.Site{}, media: filepath.Join(t.TempDir(), "films"), data: filepath.Join(t.TempDir(), "subflux.db"), langs: "default: [{tag: fr}]", least: rank.Other}
 	h.video = filepath.Join(h.media, "The Film", "The Film.mkv")
 	h.must(os.MkdirAll(filepath.Dir(h.video), 0o755))
 	h.must(os.WriteFile(h.video, []byte("a video"), 0o644))
@@ -116,9 +117,9 @@ func (h *house) set() {
 
 func srt(words string) string { return "1\n00:00:01,000 --> 00:00:02,000\n" + words + "\n\n" }
 
-func sub(lang, name, text string) invented.Subtitle {
+func sub(lang, name, text string) sitetest.Subtitle {
 	tag, _ := language.Parse(lang)
-	return invented.Subtitle{Lang: tag, Release: name, Title: "The Film", Year: 1999, MatchedBy: rank.ID, MatchedID: 2, Text: text}
+	return sitetest.Subtitle{Lang: tag, Release: name, Title: "The Film", Year: 1999, MatchedBy: rank.ID, MatchedID: 2, Text: text}
 }
 
 func (h *house) search() []Outcome {
@@ -154,17 +155,17 @@ func (h *house) wantFile(name, words string) {
 
 func TestTheBestIsSaved(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("loin")), sub("fr", release, srt("juste"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("loin")), sub("fr", release, srt("juste"))}
 	machine := sub("fr", release, srt("machine"))
 	machine.MachineTranslated = true
-	h.two.Has = []invented.Subtitle{machine}
+	h.two.Has = []sitetest.Subtitle{machine}
 	h.want("saved The Film.fr.srt")
 	h.wantFile("The Film.fr.srt", "juste")
 	h.want() // nothing is missing any more
 	if !slices.Equal(h.one.Fetched, []string{release}) || len(h.two.Fetched) != 0 {
 		t.Errorf("fetched %q and %q", h.one.Fetched, h.two.Fetched)
 	}
-	list, err := h.store.SubtitlesOf(t.Context(), h.video)
+	list, err := h.store.SubtitlesIn(t.Context(), filepath.Dir(h.video))
 	h.must(err)
 	if len(list) != 1 || list[0].Site != "one" || list[0].Release != release || list[0].Lang != "fr" || list[0].ByHand || list[0].Doubtful {
 		t.Errorf("%+v", list)
@@ -184,29 +185,29 @@ func TestTheBestIsSaved(t *testing.T) {
 func TestWhatIsNotTakenWithoutAPerson(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		spoil func(*house, *invented.Subtitle)
+		spoil func(*house, *sitetest.Subtitle)
 		want  Why
 	}{
-		{"another film", func(_ *house, s *invented.Subtitle) { s.Title = "Another" }, Nothing},
-		{"another year", func(_ *house, s *invented.Subtitle) { s.Year = 2012 }, Nothing},
-		{"another cut", func(h *house, s *invented.Subtitle) {
+		{"another film", func(_ *house, s *sitetest.Subtitle) { s.Title = "Another" }, Nothing},
+		{"another year", func(_ *house, s *sitetest.Subtitle) { s.Year = 2012 }, Nothing},
+		{"another cut", func(h *house, s *sitetest.Subtitle) {
 			f := h.title.Files["1"]
 			f.Release = "The.Film.1999.Directors.Cut.1080p.BluRay-GRP"
 			h.title.Files["1"], s.Release = f, "The.Film.1999.Extended.1080p.BluRay-GRP"
 		}, OtherCut},
-		{"from a camera", func(_ *house, s *invented.Subtitle) { s.Release = "The.Film.1999.CAM-GRP" }, BeforeRelease},
-		{"no year", func(_ *house, s *invented.Subtitle) { s.Year, s.MatchedBy = 0, rank.Title }, Unconfirmed},
-		{"too far", func(h *house, s *invented.Subtitle) {
+		{"from a camera", func(_ *house, s *sitetest.Subtitle) { s.Release = "The.Film.1999.CAM-GRP" }, BeforeRelease},
+		{"no year", func(_ *house, s *sitetest.Subtitle) { s.Year, s.MatchedBy = 0, rank.Title }, Unconfirmed},
+		{"too far", func(h *house, s *sitetest.Subtitle) {
 			h.least, s.Release = rank.SameRelease, "The.Film.1999.WEB-DL-OTHER"
 			h.set()
 		}, TooFar},
-		{"for the deaf", func(_ *house, s *invented.Subtitle) { s.Flags.HI = true }, Nothing},
+		{"for the deaf", func(_ *house, s *sitetest.Subtitle) { s.Flags.HI = true }, Nothing},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHouse(t)
 			s := sub("fr", release, srt("x"))
 			c.spoil(h, &s)
-			h.one.Has = []invented.Subtitle{s}
+			h.one.Has = []sitetest.Subtitle{s}
 			h.want(string(c.want))
 			if len(h.one.Fetched) != 0 {
 				t.Error("it was fetched")
@@ -217,7 +218,7 @@ func TestWhatIsNotTakenWithoutAPerson(t *testing.T) {
 
 func TestTheNextIsTakenWhenOneIsNoGood(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", release, "<html>no</html>"), sub("fr", "The.Film.1999.BluRay-B", ""), sub("fr", "The.Film.1999.WEB-DL-C", srt("bon"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, "<html>no</html>"), sub("fr", "The.Film.1999.BluRay-B", ""), sub("fr", "The.Film.1999.WEB-DL-C", srt("bon"))}
 	h.want("saved The Film.fr.srt")
 	h.wantFile("The Film.fr.srt", "bon")
 	if len(h.one.Fetched) != 3 {
@@ -248,7 +249,7 @@ func TestASiteThatHadNothingIsLeftAlone(t *testing.T) {
 	if len(h.one.Searches) != 1 {
 		t.Errorf("asked %d times", len(h.one.Searches))
 	}
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
 	got, err := h.e.Search(t.Context(), &h.title, h.video, "somebody")
 	if err != nil || len(got) != 1 || got[0].Why != "" {
 		t.Errorf("for a person %+v, %v", got, err)
@@ -268,7 +269,7 @@ func TestASiteThatFailsSaysNothing(t *testing.T) {
 	h.one.Fails = provider.Fail(provider.Transient, errtext.Say("down"))
 	h.want("sites_failed")
 	h.one.Fails = nil
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
 	h.one.Refuses = &provider.Failure{Kind: provider.RateLimited, Paused: &site.Error{Code: site.UsedUp}}
 	h.want("site_failed")
 	h.one.Refuses = nil
@@ -278,7 +279,7 @@ func TestASiteThatFailsSaysNothing(t *testing.T) {
 
 func TestAKillAfterAFetchPaysOnce(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("une fois"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("une fois"))}
 	// The folder takes no file at the moment of the save, so what was paid for waits.
 	at := func(why string) store.Try {
 		tries, err := h.store.TriesOf(t.Context(), h.video, h.version())
@@ -312,8 +313,9 @@ func TestAKillAfterAFetchPaysOnce(t *testing.T) {
 
 func (h *house) version() store.Version {
 	h.Helper()
-	v, err := disk.New(h.store, func() []string { return []string{h.media} }, slog.New(slog.DiscardHandler)).VersionOf(h.video)
+	f, v, err := disk.New(h.store, func() []string { return []string{h.media} }, slog.New(slog.DiscardHandler)).Open(h.video)
 	h.must(err)
+	h.must(f.Close())
 	return v
 }
 
@@ -330,7 +332,7 @@ func TestTheFileInAnArchive(t *testing.T) {
 		h.must(err)
 	}
 	h.must(w.Close())
-	h.one.Has = []invented.Subtitle{sub("fr", release, b.String())}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, b.String())}
 	h.want("saved The Film.fr.srt", "nothing_found")
 	h.wantFile("The Film.fr.srt", "simple")
 }
@@ -359,7 +361,7 @@ func TestTheRightFilmOfAnArchive(t *testing.T) {
 
 func TestAPersonsChoiceReplacesOurs(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("de la machine")), sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("choisi"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("de la machine")), sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("choisi"))}
 	h.want("saved The Film.fr.srt")
 	take := func(name string) {
 		t.Helper()
@@ -371,7 +373,7 @@ func TestAPersonsChoiceReplacesOurs(t *testing.T) {
 	}
 	take("The.Film.1999.WEB-DL-OTHER")
 	h.wantFile("The Film.fr.srt", "choisi")
-	list, err := h.store.SubtitlesOf(t.Context(), h.video)
+	list, err := h.store.SubtitlesIn(t.Context(), filepath.Dir(h.video))
 	if err != nil || len(list) != 1 || list[0].Release != "The.Film.1999.WEB-DL-OTHER" {
 		t.Errorf("%+v, %v", list, err)
 	}
@@ -382,7 +384,7 @@ func TestAPersonsChoiceReplacesOurs(t *testing.T) {
 
 func TestASaveThatWaitsIsNotSearchedAgain(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
 	p := &store.Plan{Job: store.Save, Path: strings.TrimSuffix(h.video, "mkv") + "fr.srt", Video: h.video, For: h.title.At(h.video), At: time.Now(), Text: []byte("x"), After: &store.Subtitle{Lang: "fr", Video: h.video}}
 	h.must(h.store.Begin(t.Context(), p))
 	h.want()
@@ -393,7 +395,7 @@ func TestASaveThatWaitsIsNotSearchedAgain(t *testing.T) {
 
 func TestLookOnly(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
 	h.e.set.LookOnly = true
 	h.want("look_only")
 	if len(h.one.Fetched) != 0 {
@@ -403,7 +405,7 @@ func TestLookOnly(t *testing.T) {
 
 func TestAPersonChooses(t *testing.T) {
 	h := newHouse(t)
-	h.one.Has = []invented.Subtitle{sub("fr", "The.Film.1999.CAM-X", srt("quand même")), sub("fr-CA", release, srt("canada"))}
+	h.one.Has = []sitetest.Subtitle{sub("fr", "The.Film.1999.CAM-X", srt("quand même")), sub("fr-CA", release, srt("canada"))}
 	h.two.Fails = &provider.Failure{Kind: provider.RateLimited, Paused: &site.Error{Code: site.Stopped}}
 	offers, answers, err := h.e.Offers(t.Context(), &h.title, h.video, store.Speech{Lang: "fr"}, "ann")
 	h.must(err)
@@ -491,7 +493,7 @@ func TestTimingByHand(t *testing.T) {
 			path := filepath.Join(filepath.Dir(h.video), name)
 			text := invented.Lines("ligne", 300, 0)
 			if whose == "ours" {
-				h.one.Has = []invented.Subtitle{sub("fr", release, text)}
+				h.one.Has = []sitetest.Subtitle{sub("fr", release, text)}
 				h.want("saved " + name)
 			} else {
 				h.must(os.WriteFile(path, []byte(text), 0o644))
@@ -513,7 +515,7 @@ func TestTimingByHand(t *testing.T) {
 			if !near(f, by(first)) || !near(l, by(last)) {
 				t.Errorf("begins at %v and %v, want %v and %v", f, l, by(first), by(last))
 			}
-			list, err := h.store.SubtitlesOf(t.Context(), h.video)
+			list, err := h.store.SubtitlesIn(t.Context(), filepath.Dir(h.video))
 			if err != nil || len(list) != 1 || list[0].SHA256 != sum || (whose == "ours") == (list[0].Original != nil) {
 				t.Errorf("%+v, %v", list, err)
 			}

@@ -3,7 +3,7 @@ module github.com/cplieger/subflux
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.43
+	github.com/cplieger/access v1.0.0-dev.44
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.76
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.35
 	github.com/cplieger/go/api v1.0.0-dev.5
@@ -13,7 +13,7 @@ require (
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2
 	github.com/cplieger/go/keyenc v1.4.0-dev.3
 	github.com/cplieger/go/outbound v1.0.0-dev.6
-	github.com/cplieger/go/parts v1.0.0-dev.3
+	github.com/cplieger/go/parts v1.0.0-dev.4
 	github.com/cplieger/go/process v1.0.0-dev.5
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18

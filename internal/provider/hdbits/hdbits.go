@@ -96,8 +96,8 @@ func NewEntry() provider.Entry {
 		Summary: "Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey.",
 		Hosts:   []string{host},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyUsername, Label: "Username", Help: "Your hdbits.org account", Kind: formschema.String, Required: true},
-			{Key: keyPasskey, Label: "Passkey", Help: "From your hdbits.org user settings", Kind: formschema.Secret, Required: true},
+			{Key: keyUsername, Kind: formschema.String, Required: true},
+			{Key: keyPasskey, Help: "The passkey is in your settings at hdbits.org.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages:     languages,
 		Schemes:       []media.Scheme{media.TVDB},

@@ -49,8 +49,9 @@ func newBench(t *testing.T) *bench {
 	t.Cleanup(func() { _ = st.Close(context.Background()) })
 	quiet := slog.New(slog.DiscardHandler)
 	d := disk.New(st, func() []string { return []string{media} }, quiet)
-	v, err := d.VersionOf(b.video)
+	f, v, err := d.Open(b.video)
 	b.must(err)
+	b.must(f.Close())
 	b.must(st.SetTracks(t.Context(), b.video, &store.Tracks{Version: v, List: []store.Track{{Lang: "en", Codec: "srt"}}}))
 	b.a = New(st, d, quiet)
 	b.fr, _ = language.Parse("fr")
@@ -81,8 +82,9 @@ func TestASubtitleIsMovedToTheVideo(t *testing.T) {
 
 func TestTheSecondTrackHelpsWhenTheFirstIsBroken(t *testing.T) {
 	b := newBench(t)
-	v, err := b.a.disk.VersionOf(b.video)
+	f, v, err := b.a.disk.Open(b.video)
 	b.must(err)
+	b.must(f.Close())
 	b.must(b.a.store.SetTracks(t.Context(), b.video, &store.Tracks{Version: v, List: []store.Track{{Lang: "de", Codec: "srt", Index: 7}, {Lang: "en", Codec: "srt", Kind: "sdh"}}}))
 	got, err := b.a.Align(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.ActionReference)
 	if err != nil || got.Verdict != timing.Verified {

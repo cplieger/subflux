@@ -74,8 +74,9 @@ func (h *home) read(episode int) {
 
 func (h *home) version() store.Version {
 	h.t.Helper()
-	v, err := h.disk.VersionOf(h.video)
+	f, v, err := h.disk.Open(h.video)
 	h.must(err)
+	h.must(f.Close())
 	return v
 }
 
@@ -137,7 +138,7 @@ func (h *home) wantFiles(want ...string) {
 // records are our records of a.mkv, "name=sum of what" by the texts given.
 func (h *home) records() []store.Subtitle {
 	h.t.Helper()
-	list, err := h.store.SubtitlesOf(h.t.Context(), h.video)
+	list, err := h.store.SubtitlesIn(h.t.Context(), filepath.Dir(h.video))
 	h.must(err)
 	return list
 }
@@ -451,11 +452,11 @@ func TestNothingOutsideTheMediaFolders(t *testing.T) {
 	h := newHome(t)
 	outside := t.TempDir()
 	h.must(os.WriteFile(filepath.Join(outside, "x.mkv"), []byte("v"), 0o644))
-	if _, err := h.disk.VersionOf(filepath.Join(outside, "x.mkv")); !errors.Is(err, ErrAway) {
+	if _, _, err := h.disk.Open(filepath.Join(outside, "x.mkv")); !errors.Is(err, ErrAway) {
 		t.Errorf("%v, want ErrAway", err)
 	}
 	h.must(os.Symlink(outside, filepath.Join(h.media, "Link")))
-	if _, err := h.disk.VersionOf(filepath.Join(h.media, "Link", "x.mkv")); err == nil {
+	if _, _, err := h.disk.Open(filepath.Join(h.media, "Link", "x.mkv")); err == nil {
 		t.Error("a link led out of the media folder")
 	}
 	p := h.saving("one")
@@ -468,7 +469,7 @@ func TestNothingOutsideTheMediaFolders(t *testing.T) {
 func TestNoErrorNamesAPath(t *testing.T) {
 	h := newHome(t)
 	h.must(os.Rename(h.media, h.media+".away"))
-	_, err := h.disk.VersionOf(h.video)
+	_, _, err := h.disk.Open(h.video)
 	if err == nil || strings.Contains(err.Error(), "tv") || strings.Contains(err.Error(), "Show") {
 		t.Errorf("%v, want an error without the path", err)
 	}

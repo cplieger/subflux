@@ -207,17 +207,6 @@ func (d *Disk) Away() []string {
 	return out
 }
 
-// VersionOf reads which version of video lies on the disk.
-func (d *Disk) VersionOf(video string) (store.Version, error) {
-	p, err := d.open(video)
-	if err != nil {
-		return store.Version{}, err
-	}
-	defer p.close()
-	v, _, err := p.version(video)
-	return v, err
-}
-
 // Open opens video for reading. The caller closes it.
 func (d *Disk) Open(video string) (*os.File, store.Version, error) {
 	p, err := d.open(video)

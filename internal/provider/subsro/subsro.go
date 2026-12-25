@@ -39,7 +39,7 @@ func NewEntry() provider.Entry {
 		Summary: "Romanian and other subtitles from Subs.ro by IMDb id; needs an API key.",
 		Hosts:   []string{host},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From your subs.ro account", Kind: formschema.Secret, Required: true},
+			{Key: keyAPIKey, Help: "The key is in your account at subs.ro.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,

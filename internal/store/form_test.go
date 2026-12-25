@@ -76,7 +76,7 @@ func TestTheFirstForm(t *testing.T) {
 	must(t, err)
 	got.events, err = s.History(t.Context(), want.home, 9)
 	must(t, err)
-	got.subtitles, err = s.SubtitlesOf(t.Context(), "/films/a.mkv")
+	got.subtitles, err = s.SubtitlesIn(t.Context(), filepath.Dir("/films/a.mkv"))
 	must(t, err)
 	got.news, err = s.News(t.Context())
 	must(t, err)
