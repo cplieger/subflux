@@ -129,3 +129,10 @@ func TestAnOrderThatIsNotThere(t *testing.T) {
 		t.Errorf("partial %t, %v; want all of it", got.Partial, err)
 	}
 }
+
+func TestANumberNoSeriesCanHave(t *testing.T) {
+	b, r := newBook(t)
+	if _, known, err := b.Of(t.Context(), 1<<40, nil); known || err != nil || len(r.asked) != 0 {
+		t.Errorf("known %t, %v, asked %q", known, err, r.asked)
+	}
+}

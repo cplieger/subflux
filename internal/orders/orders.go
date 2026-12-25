@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -149,13 +150,16 @@ func doubt(o *store.Orders, at map[store.Episode]uint64, other []skyhook.Episode
 }
 
 func (b *Book) show(ctx context.Context, tvdb uint64, order string) (skyhook.Show, bool, error) {
+	if tvdb > math.MaxInt32 { // TheTVDB has no such number
+		return skyhook.Show{}, false, nil
+	}
 	select {
 	case <-ctx.Done():
 		return skyhook.Show{}, false, ctx.Err()
 	case <-time.After(pause - time.Since(b.last)):
 	}
 	defer func() { b.last = time.Now() }()
-	s, found, err := b.shows.Show(ctx, int(tvdb), titles, order) //nolint:gosec // the client refuses what is too large
+	s, found, err := b.shows.Show(ctx, int(tvdb), titles, order)
 	if err != nil {
 		return s, false, fmt.Errorf("read an order of a series: %w", err)
 	}

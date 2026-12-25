@@ -48,18 +48,6 @@
       "symbol": "go://github.com/cplieger/subflux/internal/invented#Radarr.Asked",
       "path": "internal/invented/radarr.go",
       "reason": "The invented Radarr is a stand-in for tests; cmd/invented, which serves it for trying the app, needs only a part of it."
-    },
-    {
-      "code": "DS1101",
-      "symbol": "go://github.com/cplieger/subflux/internal/skyhook#statusError.IsTransient",
-      "path": "internal/skyhook/client.go",
-      "reason": "httpclient.Do asks an error for it through an interface: whether to try again, and when."
-    },
-    {
-      "code": "DS1101",
-      "symbol": "go://github.com/cplieger/subflux/internal/skyhook#statusError.RetryAfterHint",
-      "path": "internal/skyhook/client.go",
-      "reason": "httpclient.Do asks an error for it through an interface: whether to try again, and when."
     }
   ]
 }
