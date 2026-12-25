@@ -212,7 +212,8 @@ func (nearness) Values() []string {
 
 // searchSettings say how subtitles are searched and chosen.
 type searchSettings struct {
-	// What the app does without being asked: nothing, choose without saving, or save.
+	// What the app does without being asked: nothing; choose, which fetches and times
+	// but puts nothing beside a video, see choices.list; or save.
 	ByItself byItself `json:"by_itself"`
 	// How many videos that were there before it searches for in a day. New ones
 	// come first and do not count.

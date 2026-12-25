@@ -72,7 +72,7 @@ type Settings struct {
 	Timing    timing.Config
 	Least     rank.Fit
 	Clean     timing.CleanOptions
-	LookOnly  bool // without a person, choose and save nothing
+	LookOnly  bool // without a person, fetch and time but save nothing beside a video
 }
 
 func (s *Settings) least(t language.Tag) rank.Fit {

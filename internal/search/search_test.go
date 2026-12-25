@@ -406,11 +406,24 @@ func TestLookOnly(t *testing.T) {
 	h.one.Has = []sitetest.Subtitle{sub("fr", release, srt("x"))}
 	h.e.set.LookOnly = true
 	h.want("look_only")
-	if len(h.one.Fetched) != 0 {
-		t.Error("it was fetched")
+	french := store.Speech{Lang: "fr"}
+	if c, known, err := h.store.ChoiceOf(t.Context(), h.video, french); err != nil || !known || !strings.Contains(string(c.Text), "x") || c.Release != release || c.Checked {
+		t.Errorf("%+v, known %t, %v", c, known, err)
+	}
+	if _, err := os.Stat(strings.TrimSuffix(h.video, "mkv") + "fr.srt"); err == nil {
+		t.Error("it lies beside the video")
 	}
 	if list, err := h.store.History(t.Context(), h.title.ID, 9); err != nil || len(list) != 1 || list[0].What != "chosen" || list[0].Release != release {
 		t.Errorf("the history says %+v, %v", list, err)
+	}
+	h.want("look_only")
+	h.e.set.LookOnly = false
+	h.want("saved The Film.fr.srt")
+	if len(h.one.Fetched) != 1 {
+		t.Errorf("fetched %d times, want once for all three", len(h.one.Fetched))
+	}
+	if _, known, err := h.store.ChoiceOf(t.Context(), h.video, french); known || err != nil {
+		t.Errorf("saved, and still a choice: %t, %v", known, err)
 	}
 }
 
