@@ -15,7 +15,7 @@ import (
 
 func TestNumberings(t *testing.T) {
 	ep := func(season, episode, absolute int) provider.Query {
-		return provider.Query{Kind: media.Episode, Numbering: media.Numbering{Season: season, Episode: episode}, Absolute: absolute}
+		return provider.Query{Kind: media.Episode, Numbering: media.Numbering{Scheme: media.TVDB, Season: season, Episode: episode}, Absolute: absolute}
 	}
 	for _, tc := range []struct {
 		name string

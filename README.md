@@ -3,144 +3,172 @@
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/size.json)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/subflux/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/mutation.json)](https://github.com/cplieger/subflux/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/subflux/releases)
 
 <!-- hub-overview BEGIN -->
-subflux finds the subtitles that are missing beside your films and series, times them to the video and saves them next to it. It learns from Radarr and Sonarr what you have, and it never touches a subtitle file that somebody else put there.
+subflux finds, downloads and times subtitles for the shows and movies your media sources list, and saves them next to each video. A media source is an app that manages your library; subflux supports Sonarr and Radarr. It reads the library only through them and does not scan folders on its own.
 
-## ⚠️ Being rebuilt
+## ⚠️ Alpha software
 
-This branch holds a new subflux, written again from the ground up. The web page comes next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
+subflux is under active development and has not reached version 1.0. Any update can change the config format, the saved state, the API or the behavior. Pin a specific image tag instead of `latest`, and read the release notes before you upgrade.
+
+The `dev` branch is mid-rebuild. Its image serves a placeholder page on port 8374 and `/healthz`, `/readyz` and `/metrics` on port 8375, and does none of the work below until the rebuild lands. Run a released `main` tag.
 
 ## What it does
 
-- Asks Radarr and Sonarr every 30 seconds what is new, and looks at what lies beside and inside each video.
-- Says which subtitles are missing, by languages you choose. A subtitle track inside the video counts.
-- Asks the subtitle sites you switched on, refuses what is for another film, episode or cut, and takes the release nearest to yours.
-- Times each subtitle against a subtitle track in the video, so that it fits.
-- Tells Plex and Jellyfin, which then show the new subtitle right away.
-- Saves nothing by itself until you say so. At first you can let it only choose, and look at its choices.
+subflux gets subtitles in your languages onto your whole library:
 
-What it saved it knows again, also under another name or in another folder. A subtitle you chose or uploaded yourself is locked, and the app leaves it alone. When a disk is not mounted, it concludes nothing and waits.
+- Checks each source every 30 seconds and fetches subtitles for each new download.
+- Scans the library once a day to fill gaps and upgrade recent subtitles.
+- Fixes each download's timing to match a subtitle track in the video, or optionally its audio.
+- Shows coverage on a web page, where you can search, pick and re-time subtitles by hand.
 
 ## Who it is for
 
-People who run Radarr, Sonarr or both on a Docker host and want subtitles without picking them by hand. You need the API key of each, and your videos mounted where subflux may write.
+subflux is built for people who run Sonarr, Radarr or both on a Docker host and want subtitles without picking them by hand. It picks languages from each file's audio track and can fetch forced and hearing-impaired versions. A 52,000-episode library runs in 1 GB of memory.
 
-| Site | What it has | What it needs |
+You need a Sonarr or Radarr instance with its API key, and your media mounted writable at the paths they use. subflux searches fifteen subtitle sites:
+
+| Site | What it finds | What it needs |
 | --- | --- | --- |
-| OpenSubtitles | Most languages | Your account and an API key of your own |
-| SubSource, SubDL | Most languages | An API key of your own |
-| YIFY Subtitles, MovieSubtitles.org | Many languages | Nothing |
-| HDBits | Subtitles of its torrents | Your account and its passkey |
-| Assrt | Chinese and English | An API token of your own |
-| Subs.ro | Romanian and a few others | An API key of your own |
-| SubX | Spanish, from Subdivx | An API key of your own |
-| Jimaku | Japanese | An API key of your own |
-| Gestdown | Episodes, from Addic7ed | Nothing |
-| BetaSeries | Episodes, English and French | An API key of your own |
-| TVsubtitles.net | Episodes, many languages | Nothing |
-| AnimeTosho, TsukiHime | Anime, from the releases they list | Nothing |
+| OpenSubtitles | Movie and TV subtitles | An account and an API key |
+| Gestdown | TV subtitles from Addic7ed | No account |
+| SubSource | Movie and TV subtitles | An API key |
+| SubDL | Movie and TV subtitles | An API key |
+| BetaSeries | English and French TV subtitles | An API key |
+| AnimeTosho | Anime subtitles from the releases it indexes | No account |
+| YIFY Subtitles | Movie subtitles | No account |
+| HDBits | Subtitles of HDBits.org torrents | An account and its passkey |
+| TsukiHime | Anime subtitles from the releases it indexes | No account |
+| Jimaku | Japanese subtitles, mostly for Japanese drama and film | An API key |
+| Subs.ro | Romanian subtitles, and some in eight other languages | An API key |
+| Assrt | Chinese and English subtitles | An API token |
+| SubX | Spanish subtitles from the Subdivx catalogue | An API key |
+| TVsubtitles.net | TV subtitles | No account |
+| MovieSubtitles.org | Movie subtitles | No account |
 
-Every key is your own: subflux brings none, and a site without one stays off. Each site is read through its official interface, but four: YIFY Subtitles, MovieSubtitles.org and TVsubtitles.net have none, and SubX hands on what Subdivx has. Those get at most one request in 10 seconds, their `robots.txt` counts, and one that says no is left alone for an hour. A site that refuses your key is asked no more until you change it.
+Every site but four is read through its official API or published feed. The exceptions are YIFY Subtitles, TVsubtitles.net and MovieSubtitles.org, which have no API, and SubX, which re-serves Subdivx, a site with no API. subflux reads all four sparingly: it honours each host's `robots.txt`, sends at most four requests per search or download, waits at least 10 seconds between automatic ones and pauses the whole site, searches, downloads and the connection test, for at least an hour after the site answers any of them with 403, 429 or 503.
 
-Consider [Bazarr](https://github.com/morpheus65535/bazarr) if you want a web page, more sites or an install without Docker.
+Anime episode mapping comes from [animap](https://github.com/cplieger/animap), where you can report wrong or missing anime subtitles caused by a mapping.
+
+Consider [Bazarr](https://github.com/morpheus65535/bazarr) if you want a native install on Windows, macOS or a Raspberry Pi, or a site such as Titlovi or Napiprojekt. It supports 184 subtitle languages and Whisper speech-to-text.
 
 subflux is free software under the AGPL-3.0-or-later license.
 <!-- hub-overview END -->
 
 ## Quick start
 
+The image is on GitHub Container Registry and Docker Hub, for `amd64` and `arm64`. This is the [`compose.yaml`](compose.yaml) in this repository.
+
 ```yaml
 services:
   subflux:
-    image: ghcr.io/cplieger/subflux:dev
+    image: ghcr.io/cplieger/subflux:latest
     container_name: subflux
     restart: unless-stopped
-    user: "1000:1000"
+    # subflux finishes its shutdown within 8 seconds; this leaves it room before Docker kills it.
+    stop_grace_period: 10s
+    # Run "sudo install -d -o 1000 -g 1000 /opt/appdata/subflux" before the first start,
+    # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
+    user: "${PUID:-1000}:${PGID:-1000}"
+
     ports:
-      - "8374:8374" # encrypted, for programs, scripts and assistants
+      # The web page and the API, over HTTPS. Keep the same number on both sides: the
+      # HTTP port's redirect names 8374.
+      - "8374:8374"
+      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # that server.trusted_proxies lists.
+      - "8373:8373"
+      # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
+      # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
+      - "8375:8375"
+
     volumes:
-      - "/opt/appdata/subflux:/config"
-      - "/path/to/films:/movies"
+      - "/opt/appdata/subflux:/config"  # settings and saved state
+      # Put the path your sources show for your media on the right, writable by the user above.
+      - "/path/to/media:/media"
 ```
 
-1. Make the folder for its data with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`, or for the user you put in `user:`. That user must be allowed to write beside your films.
-2. Mount your films under the same path that Radarr shows, such as `/movies`. If you cannot, subflux takes a second name for each folder.
-3. Start it with `docker compose up -d`.
-4. Make the first account: `docker exec subflux /subflux call people.first '{"name":"ann"}'`. It prints a code, which is the password for the first sign-in. Only somebody on the server can do this.
+1. Create the settings folder for user 1000 with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
+2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
+3. Run `docker compose up -d`.
+4. Create the admin account with `docker exec subflux /subflux create-user <name> --role admin`, which prints a temporary password, valid for 24 hours and one sign-in, after which the admin sets a password of their own; `temporary-password <name>` prints a new one. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first. This build serves no sign-in or setup page: port 8374 answers a placeholder until the web interface returns.
+5. Write your sources into `config.yaml`, each with its address as you open it from another device, not `localhost`, and the API key from the General page of its Settings. Add the right-hand paths from step 2 as media roots, then your subtitle sites and languages, as [Configuration](docs/configuration.md) lists.
 
-Then say where everything is. On the server each call of the app is a command, and needs no sign-in:
+Run `docker logs subflux`. You should see `HTTP server listening`.
 
-```sh
-docker exec subflux /subflux calls                     # every call, one line each
-docker exec subflux /subflux calls settings.save_sources   # what one takes
-docker exec subflux /subflux call settings.get_languages   # how it stands, and the If-Match a save needs
-docker exec subflux /subflux call settings.save_languages \
-  '{"If-Match":"\"default\"","wanted":[{"language":"fr","kinds":["plain"]}],"rules":[],"close_forms":false,"ignored":["pgs","vobsub"]}'
-```
+Port 8374 serves HTTPS under a local root subflux creates in `/config/tls`, so a browser warns at `https://<host address>:8374`. Compare the fingerprint it shows with the `serving:` line of `docker exec subflux /subflux fingerprint` before you type anything, and back up `/config/tls/root.pem`, as [Security](docs/hardening.md#https-and-the-two-ports) explains.
 
-The settings to make first are `folders` (your media folders), `sources` (the address and key of Radarr and Sonarr), `languages`, `site_...` for each site you want, and `servers` if you have Plex or Jellyfin. A save checks them: a wrong key or an address where nothing answers is refused, with the field it is about.
+When one root folder holds several shares mounted separately, such as `/media/tv` and `/media/anime` from two NAS shares, give the source one path mapping per share with the same path on both sides. Each share is then its own media root, so an unmounted share pauses only its own folder instead of looking empty. [Configuration](docs/configuration.md#sources) shows the mapping.
 
-## Using it
+## Configuration reference
 
-Everything subflux can do is a call. The description is part of the app: `/api/reference` to read, `/api/openapi.json` for programs. Make a key for a script or an assistant with `keys.make` after signing in, and give it only what it needs. With `?mine=true` both addresses show a key only the calls it opens:
+Every setting is in the web page's Settings dialog and is saved to `/config/config.yaml`. To write the file yourself, and for the settings that wait for a restart, see [Configuration](docs/configuration.md). A value in the file cannot hold a literal `${`, which always starts a `${SUBFLUX_...}` environment reference, and YAML anchors and aliases are refused. Do not edit the file while a settings save runs, since the save can overwrite an edit made meanwhile.
 
-| Permission | What it allows |
-| --- | --- |
-| `library.read` | See films, what is missing, and the history |
-| `subtitles.fetch` | Search, choose and download; this uses up the daily numbers of the sites |
-| `subtitles.edit` | Upload, lock and time subtitles, and delete those subflux saved |
-| `subtitles.delete` | Delete files subflux did not save |
-| `library.scan` | Read Radarr, Sonarr and the folders again |
-| `settings.edit`, `connections.edit` | Change the settings; change addresses and keys |
-
-A usual round: `titles.list` with `show=missing`, then `search.start` for one film, one season or one video, and `titles.get` to see what came of it. To choose yourself: `offers.list`, then `offers.take`. [How subflux works](docs/how-it-works.md) says what the words mean.
-
-By itself the app does nothing until the setting `search.by_itself` says `choose` or `save`. With `choose` it fetches and times what it would take, and puts nothing beside your videos: look at it with `choices.list` and `choices.text`. That uses the daily numbers of the sites, and nothing is fetched again when you change to `save`. With `save`, a new film is searched for as soon as Radarr has it, and older ones follow, ten a day unless you allow more.
-
-## Environment
-
-Everything else is a setting inside the app.
-
-| Variable | What it is for | Default |
+| Key | Default | Description |
 | --- | --- | --- |
-| `SUBFLUX_URL` | The https address people open the app under, such as `https://subflux.example.org` | none: by its IP address |
-| `SUBFLUX_PROXY_SECRET_FILE` | File with the secret your reverse proxy sends as `X-Proxy-Secret` | none |
-| `SUBFLUX_PROXY` | Instead of a secret: the addresses of the proxies in front, with commas between | none |
-| `SUBFLUX_OPS` | Address for `/healthz` and `/metrics`; `0.0.0.0:8375` to let Prometheus in | `127.0.0.1:8375` |
-| `SUBFLUX_OPS_NAMES` | The names others ask that address by, such as `subflux` for a container beside it | none |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy for what subflux asks outside | none |
+| `languages` | required | The subtitle languages to fetch. List at least one target in `default` or a rule |
+| `scan.change_interval` | `30s` | How often subflux checks each source for imports, renames and deletes, from `10s` to `1h` |
+| `scan.whole_interval` | `24h` | Time between the end of one full library scan and the start of the next, from `1h` to `720h` |
+| `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |
+| `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
+| `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
+| `backup.enabled` | `false` | Write scheduled copies of the database |
 
-| Port | What it is |
+Every other setting, the command line and environment references in `config.yaml` are in [Configuration](docs/configuration.md).
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
+
+| Mount | Description |
 | --- | --- |
-| `8374` | The app, encrypted |
-| `8373` | The app, plain, for a proxy on the same machine and for keys at home |
-| `8375` | Health and numbers |
+| `/config` | `config.yaml`, the `subflux.bolt` database, the TLS keys in `tls/` and the public trust bundle in `tls-public/` |
+| `/media` | Your media, where subflux writes subtitle files next to each video |
 
-| Mount | What it holds |
+| Port | Description |
 | --- | --- |
-| `/config` | `subflux.db` (settings, history, locks), `accounts.db`, the key for stored secrets in `key/`, certificates in `tls/`, and a copy of all data each night in `copies/` |
-| your films | Where subtitles are saved beside each video |
+| `8374` | The web page and the API, over HTTPS |
+| `8373` | Plain HTTP: a redirect to port 8374, and a reverse proxy on the same host |
+| `8375` | `/healthz`, `/readyz` and `/metrics`, for an uptime prober and Prometheus |
 
-## When something is wrong
+## Security
 
-`docker exec subflux /subflux call problems.list` says what is wrong right now and what helps: a media folder that is not there, a source that does not answer, a site that refuses your key. The same stands in the numbers, and [alert rules](alerts/promql.yaml) for Prometheus come with this repository.
+Create the admin account right after the first start, with `docker exec subflux /subflux create-user <name> --role admin`. Only processes inside the container reach that command, and this build serves no setup page. No password, cookie or key crosses plain HTTP. A [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md) in a container on subflux's host reaches `http://subflux:8373` from one fixed address listed in `server.trusted_proxies`. One on the host outside a container reaches `https://127.0.0.1:8374`, and one on another machine `https://<subflux host address>:8374`. Both trust `/config/tls-public/bundle.pem` and verify the TLS server name `subflux.internal`. A proxy that pointed at `http://subflux:8374` moves to one of these. List its public name in `server.allowed_hosts` unless a passkey origin or the OIDC redirect URL already names it. `/healthz`, `/readyz` and `/metrics` answer without a login. Port 8375 answers the names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so list the name Prometheus scrapes it by. To keep it private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 
-- **A film is missing in the list.** `sources.list` says when Radarr was last read, and which films have no TMDB number. For those nothing is searched.
-- **Nothing is found.** `titles.get` says for each wanted subtitle what the last search came to. A site that had nothing is asked again after a week, then later each time. A search you start yourself asks at once.
-- **A subtitle does not fit.** `timings.propose` measures it, `timings.save` moves it, `timings.reset` brings the timing of its maker back.
-- **An update went wrong.** Stop the app and run its image once with the command `go-back`, then start the version before. `restore` brings back a copy of a night.
+Logins use passwords, passkeys or OIDC, and an admin can create API keys for scripts. Saved site passwords and API keys are never sent back to the browser. Passkeys work only at the addresses `auth.passkey_origins` lists. Setting `auth.disable_auth` turns login off and treats every request as an admin.
 
-## Documents
+The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers the first admin account, HTTPS, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
 
-- [How subflux works](docs/how-it-works.md): how it chooses, times and saves, and what the words mean.
-- [Security](docs/hardening.md): accounts, keys, encryption, a proxy in front, and what the image holds.
-- [Monitoring](docs/monitoring.md): health, numbers and alerts.
+## Troubleshooting
+
+The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 8375 unless `OPS_LISTEN_ADDR` moves it, and passes while subflux serves and its running settings did not fail to load. A settings file that does not load makes it fail: [Recovering settings](docs/configuration.md#recovering-settings) says how to fix it. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy. Docker's health state notifies nobody: to hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on the ops port, as [Monitoring](docs/monitoring.md#knowing-the-app-is-alive) describes.
+
+- An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
+- An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or fix the root folder in the source's app or the source's `path_mappings`.
+- An alert says a subtitle site was disabled. The site rejected your credentials three times. Save new ones or press the site's **Test** button.
+- A share is unmounted. subflux keeps its records, shows an alert naming the media root by a short id and holds new imports there until the share returns.
+
+[How subflux works](docs/how-it-works.md) explains each case in full.
+
+## Monitoring
+
+subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON logs. Prometheus alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml). [Monitoring and alerts](docs/monitoring.md) lists the metrics and the rules and shows how to load them.
+
+## Documentation
+
+- [Configuration](docs/configuration.md) lists every setting and command, for anyone writing `config.yaml` by hand.
+- [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
+- [Security](docs/hardening.md) covers the first admin account, HTTPS, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
+- [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
+- [Database maintenance](docs/database-maintenance.md) covers format resets, a database that cannot be opened and compaction.
 
 ## Credits
 
-- [FFmpeg](https://ffmpeg.org/) and [x264](https://www.videolan.org/developers/x264.html) are built into the image to read subtitle and audio tracks.
+- [FFmpeg](https://ffmpeg.org/) and [x264](https://www.videolan.org/developers/x264.html) are built into the image to read subtitle and audio tracks and to stream the preview in the timing editor.
 - The timing engine is a Go port of the alignment algorithm in [alass](https://github.com/kaegi/alass) by [@kaegi](https://github.com/kaegi).
 - The audio timing uses a port of the voice-activity detector from the [WebRTC project](https://webrtc.org/), re-tuned for film audio.
 - Chinese and English subtitle search is provided by [Assrt](https://assrt.net/).
+- English and French TV subtitle search uses the [BetaSeries](https://www.betaseries.com/) API.
 
 ## Contributing
 

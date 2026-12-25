@@ -42,7 +42,7 @@ func TestAutoQueryNorwegianAndPortuguese(t *testing.T) {
 func TestAutoQueryTraditional(t *testing.T) {
 	for _, p := range []Policy{switchOff, switchOn} {
 		if got := texts(p.AutoQuery(tags(t, "zh-Hant"), tags(t, "zh-Hans", "zh-Hant"))); !slices.Equal(got, []string{"zh-Hant"}) {
-			t.Errorf("switch %v: AutoQuery = %v; want [zh-Hant]", p.closeVarieties(), got)
+			t.Errorf("switch %v: AutoQuery = %v; want [zh-Hant]", p.CloseVarieties(), got)
 		}
 	}
 }
@@ -51,7 +51,7 @@ func TestManualQuery(t *testing.T) {
 	offered := tags(t, "de", "pt-PT", "pt", "pt-BR", "es")
 	for _, p := range []Policy{switchOff, switchOn} {
 		if got, want := texts(p.ManualQuery(mustParse(t, "pt-BR"), offered)), []string{"pt-BR", "pt", "pt-PT"}; !slices.Equal(got, want) {
-			t.Errorf("switch %v: ManualQuery = %v; want %v", p.closeVarieties(), got, want)
+			t.Errorf("switch %v: ManualQuery = %v; want %v", p.CloseVarieties(), got, want)
 		}
 	}
 	t.Run("never an Unrelated tag", func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestAutoQueryNeverManualOnly(t *testing.T) {
 				automatic := p.Automatic(p.Grade(target, have))
 				if automatic != slices.Contains(got, have) {
 					t.Errorf("switch %v: AutoQuery([%q]) holds %q = %v; its grade %+v is automatic = %v",
-						p.closeVarieties(), target, have, !automatic, p.Grade(target, have), automatic)
+						p.CloseVarieties(), target, have, !automatic, p.Grade(target, have), automatic)
 				}
 				if slices.Contains(got, have) && p.Grade(target, have).Class == ManualOnly {
 					t.Errorf("AutoQuery([%q]) holds ManualOnly %q", target, have)

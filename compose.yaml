@@ -1,14 +1,27 @@
-# subflux: see the README.
+# Example compose for subflux. See the README for all configuration options and hardening.
 services:
   subflux:
-    image: ghcr.io/cplieger/subflux:dev
+    image: ghcr.io/cplieger/subflux:latest
     container_name: subflux
     restart: unless-stopped
-    # Whoever this is must own /opt/appdata/subflux and may write beside your films.
+    # subflux finishes its shutdown within 8 seconds; this leaves it room before Docker kills it.
+    stop_grace_period: 10s
+    # Run "sudo install -d -o 1000 -g 1000 /opt/appdata/subflux" before the first start,
+    # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
     user: "${PUID:-1000}:${PGID:-1000}"
+
     ports:
-      - "8374:8374" # encrypted, for programs, scripts and assistants
+      # The web page and the API, over HTTPS. Keep the same number on both sides: the
+      # HTTP port's redirect names 8374.
+      - "8374:8374"
+      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # that server.trusted_proxies lists.
+      - "8373:8373"
+      # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
+      # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
+      - "8375:8375"
+
     volumes:
-      - "/opt/appdata/subflux:/config"
-      # On the right the path Radarr shows for your films.
-      - "/path/to/films:/movies"
+      - "/opt/appdata/subflux:/config"  # settings and saved state
+      # Put the path your sources show for your media on the right, writable by the user above.
+      - "/path/to/media:/media"

@@ -24,7 +24,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := a.c.Do(req)
+	resp, err := a.c.DoNoRedirect(req)
 	if err != nil {
 		return nil, err
 	}

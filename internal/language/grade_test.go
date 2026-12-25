@@ -3,6 +3,8 @@ package language
 import (
 	"fmt"
 	"testing"
+
+	"github.com/cplieger/langtag/v3"
 )
 
 type gradeRow struct {
@@ -68,12 +70,41 @@ func TestGradeTable(t *testing.T) {
 	}
 }
 
-func TestNoTagIsUnrelated(t *testing.T) {
-	en := mustParse(t, "en")
-	for _, r := range [][2]Tag{{en, {}}, {{}, en}, {}} {
-		if g := (Policy{}).Grade(r[0], r[1]); g.Class != ClassUnrelated || g.Closeness != ClosenessUnrelated {
-			t.Errorf("%q offered %q = %+v; want unrelated", r[0], r[1], g)
-		}
+func TestReasonRows(t *testing.T) {
+	nn := langtag.MustParse("nn")
+	langtagReason, _ := langtag.Prefer(langtag.MustParse("nb")).Reason(nn)
+	for _, r := range []struct{ target, have, want string }{
+		{"en", "", "No language tag"},
+		{"", "en", "No language tag"},
+		{"ca", "es", "Different language"},
+		{"cnr", "cnr-Latn", "Script unknown"},
+		{"cnr-Cyrl", "cnr", "Script unknown"},
+		{"zh-Hant", "zh", "No script stated"},
+		{"sr-Cyrl", "hr", "Other script"},
+		{"sr-Latn", "sr-Cyrl", "Other script"},
+		{"nb", "nn", langtagReason},
+		{"pt-BR", "pt", "No region stated"},
+		{"es-MX", "es-ZZ", "No region stated"},
+		{"pt-BR", "pt-PT", "Other region"},
+		{"fr-CA", "fr-FR", "Other region"},
+		{"pt", "pt-BR", "Same language"},
+		{"pt-BR", "pt-BR", "Same language"},
+	} {
+		t.Run(r.target+" offered "+r.have, func(t *testing.T) {
+			var target, have Tag
+			if r.target != "" {
+				target = mustParse(t, r.target)
+			}
+			if r.have != "" {
+				have = mustParse(t, r.have)
+			}
+			if got := (Policy{}).Grade(target, have).Reason; got != r.want {
+				t.Errorf("Reason = %q; want %q", got, r.want)
+			}
+		})
+	}
+	if langtagReason == "" {
+		t.Error("langtag records no reason for nb offered nn")
 	}
 }
 

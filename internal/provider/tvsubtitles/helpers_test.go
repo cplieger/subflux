@@ -46,7 +46,7 @@ func failure(t *testing.T, err error) *provider.Failure {
 func episode(show string, year, s, e int, title string, langs ...string) provider.Query {
 	return provider.Query{
 		Kind: media.Episode, Titles: []string{show}, Year: year, EpisodeTitle: title,
-		Numbering: media.Numbering{Season: s, Episode: e}, Langs: tags(langs...),
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: s, Episode: e}, Langs: tags(langs...),
 	}
 }
 

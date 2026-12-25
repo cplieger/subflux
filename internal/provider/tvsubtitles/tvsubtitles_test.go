@@ -421,11 +421,11 @@ func TestTVsubtitlesRowByTitle(t *testing.T) {
 					t.Errorf("read %s, want %s", p[len(p)-1], c.page)
 				}
 				for _, g := range got {
-					if c.placed && (!g.Placed || g.Unconfirmed) {
-						t.Errorf("%s: Placed %t, Unconfirmed %t; want placed on %v", g.Ref.Token(), g.Placed, g.Unconfirmed, c.q.Numbering)
+					if c.placed && (!g.Placed || g.Unconfirmed || !slices.Equal(g.Covers, []media.Numbering{c.q.Numbering})) {
+						t.Errorf("%s: Placed %t, Unconfirmed %t, Covers %v; want placed on %v", g.Ref.Token(), g.Placed, g.Unconfirmed, g.Covers, c.q.Numbering)
 					}
-					if !c.placed && (g.Placed || !g.Unconfirmed) {
-						t.Errorf("%s: Placed %t, Unconfirmed %t; want unconfirmed", g.Ref.Token(), g.Placed, g.Unconfirmed)
+					if !c.placed && (g.Placed || !g.Unconfirmed || g.Covers != nil) {
+						t.Errorf("%s: Placed %t, Unconfirmed %t, Covers %v; want unconfirmed with no Covers", g.Ref.Token(), g.Placed, g.Unconfirmed, g.Covers)
 					}
 				}
 			})

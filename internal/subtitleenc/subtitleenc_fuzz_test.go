@@ -74,8 +74,8 @@ func FuzzDetect_idempotent(f *testing.F) {
 		if !ok {
 			return
 		}
-		// Detect reads a page's first sampleBytes only.
-		data = data[:min(len(data), sampleBytes)]
+		// Detect reads a page's first SampleBytes only.
+		data = data[:min(len(data), SampleBytes)]
 		enc := Detect(data, tag)
 		if enc == Unknown {
 			if again := Detect(data, tag); again != Unknown {

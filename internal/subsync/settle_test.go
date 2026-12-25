@@ -268,19 +268,19 @@ func TestExtraMaterialGuarded(t *testing.T) {
 
 func TestSettlePerGround(t *testing.T) {
 	t.Parallel()
-	clean := shape{EdgeFit: 0.9}
-	over := map[string]shape{
+	clean := Shape{EdgeFit: 0.9}
+	over := map[string]Shape{
 		"InsertedMs":   {InsertedMs: maxRiseMs + 1, EdgeFit: 0.9},
 		"EdgeSpeechMs": {EdgeSpeechMs: maxEdgeSpeechMs + 1, EdgeFit: 0.9},
 		"EdgeFit":      {EdgeFit: edgeGate - 0.01},
 	}
-	at := map[string]shape{
+	at := map[string]Shape{
 		"InsertedMs":   {InsertedMs: maxRiseMs, EdgeFit: 0.9},
 		"EdgeSpeechMs": {EdgeSpeechMs: maxEdgeSpeechMs, EdgeFit: 0.9},
 		"EdgeFit":      {EdgeFit: edgeGate},
 	}
 	// fit is a measured reference fit whose two mappings both have sh.
-	fit := func(conf float64, sh shape) Result {
+	fit := func(conf float64, sh Shape) Result {
 		return Result{Timing: timing.Shift{Ms: 500}, Method: timing.MethodReference, Confidence: conf, Shape: sh, IdentityShape: sh, Measured: true}
 	}
 	for ground, sh := range over {
@@ -303,7 +303,7 @@ func TestSettlePerGround(t *testing.T) {
 			}
 		})
 	}
-	cut := shape{EdgeSpeechMs: maxEdgeSpeechMs + 1, EdgeFit: 0.9}
+	cut := Shape{EdgeSpeechMs: maxEdgeSpeechMs + 1, EdgeFit: 0.9}
 	t.Run("below the gate the guard judges the Identity it delivers", func(t *testing.T) {
 		t.Parallel()
 		r := fit(referenceGate-0.01, clean)
@@ -311,7 +311,7 @@ func TestSettlePerGround(t *testing.T) {
 		if tm, v, err := Settle(&r, false, AtIdentity); !errors.Is(err, ErrDifferentCut) {
 			t.Errorf("Identity uncovering an ending: %#v %v %v, want ErrDifferentCut", tm, v, err)
 		}
-		r.IdentityShape = shape{EdgeFit: edgeGate - 0.01}
+		r.IdentityShape = Shape{EdgeFit: edgeGate - 0.01}
 		if tm, v, err := Settle(&r, false, AtIdentity); !errors.Is(err, ErrDifferentCut) {
 			t.Errorf("Identity fitting under edgeGate: %#v %v %v, want ErrDifferentCut", tm, v, err)
 		}
@@ -337,7 +337,7 @@ func TestSettlePerGround(t *testing.T) {
 		if tm, v, err := Settle(&r, false, AtFit); err != nil || tm != (timing.Shift{Ms: 500}) || v != timing.Unverified {
 			t.Errorf("%#v %v %v, want the fit's Shift Unverified", tm, v, err)
 		}
-		r.Shape = shape{EdgeFit: edgeGate - 0.01}
+		r.Shape = Shape{EdgeFit: edgeGate - 0.01}
 		if tm, v, err := Settle(&r, false, AtFit); !errors.Is(err, ErrDifferentCut) {
 			t.Errorf("a fit under edgeGate: %#v %v %v, want ErrDifferentCut", tm, v, err)
 		}
@@ -361,14 +361,14 @@ func TestSettlePerGround(t *testing.T) {
 func TestAudioSettledAtItsGate(t *testing.T) {
 	t.Parallel()
 	// audio is a measured audio fit whose Identity is clean.
-	audio := func(conf float64, sh shape) Result {
-		return Result{Timing: timing.Shift{Ms: 900}, Method: timing.Audio, Confidence: conf, Shape: sh, IdentityShape: shape{EdgeFit: 0.9}, Measured: true}
+	audio := func(conf float64, sh Shape) Result {
+		return Result{Timing: timing.Shift{Ms: 900}, Method: timing.Audio, Confidence: conf, Shape: sh, IdentityShape: Shape{EdgeFit: 0.9}, Measured: true}
 	}
-	gap := shape{EdgeSpeechMs: maxEdgeSpeechMs + 1, EdgeFit: 0.9}
+	gap := Shape{EdgeSpeechMs: maxEdgeSpeechMs + 1, EdgeFit: 0.9}
 	if tm, v, err := Settle(new(audio(audioGate-0.01, gap)), false, AtIdentity); err != nil || tm != (timing.Identity{}) || v != timing.Unverified {
 		t.Errorf("below audioGate: %#v %v %v, want Identity/Unverified, the shift not delivered", tm, v, err)
 	}
-	below := audio(audioGate-0.01, shape{EdgeFit: 0.9})
+	below := audio(audioGate-0.01, Shape{EdgeFit: 0.9})
 	below.IdentityShape = gap
 	if _, _, err := Settle(&below, false, AtIdentity); !errors.Is(err, ErrDifferentCut) {
 		t.Errorf("below audioGate with Identity uncovering a scene: %v, want ErrDifferentCut", err)
@@ -376,7 +376,7 @@ func TestAudioSettledAtItsGate(t *testing.T) {
 	if _, _, err := Settle(new(audio(audioGate, gap)), false, AtIdentity); !errors.Is(err, ErrDifferentCut) {
 		t.Errorf("at audioGate with a gap: %v, want ErrDifferentCut", err)
 	}
-	if tm, v, err := Settle(new(audio(audioGate, shape{EdgeFit: 0.9})), false, AtIdentity); err != nil || tm != (timing.Shift{Ms: 900}) || v != timing.Verified {
+	if tm, v, err := Settle(new(audio(audioGate, Shape{EdgeFit: 0.9})), false, AtIdentity); err != nil || tm != (timing.Shift{Ms: 900}) || v != timing.Verified {
 		t.Errorf("at audioGate: %#v %v %v, want the shift Verified", tm, v, err)
 	}
 	unmeasured := Result{Timing: timing.Shift{Ms: 900}, Method: timing.Audio, Confidence: audioGate}

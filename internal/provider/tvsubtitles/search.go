@@ -81,7 +81,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		c := &cands[i]
 		c.Title, c.Year = q.Titles[0], s.year
 		if placed {
-			c.Placed = true
+			c.Covers, c.Placed = []media.Numbering{q.Numbering}, true
 		} else {
 			c.Unconfirmed = true
 		}

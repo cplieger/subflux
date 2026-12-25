@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	// siblingMargin is the score lead an ISO-8859 page needs over its Windows
+	// SiblingMargin is the score lead an ISO-8859 page needs over its Windows
 	// sibling, and the lead the top survivor needs over one decoding the
 	// sample otherwise. Czech ISO-8859-2 holding only "š" and "ž" leads its
 	// 1250 reading by 3, and Polish 1250 "Mąż" ties its ISO reading.
-	siblingMargin = 3
-	// sampleBytes is how much of a file the hint's pages read.
-	sampleBytes = 64 << 10
+	SiblingMargin = 3
+	// SampleBytes is how much of a file the hint's pages read.
+	SampleBytes = 64 << 10
 )
 
 // floorMargin is how far under its lowest true score a model's floor sits.
@@ -189,13 +189,13 @@ func rowFor(hint language.Tag) (row, bool) {
 }
 
 // Detect answers a BOM, UTF-16 by NUL interleave, 7-bit ISO-2022-JP, valid
-// UTF-8, then the hint row's pages over the first sampleBytes, else Unknown.
+// UTF-8, then the hint row's pages over the first SampleBytes, else Unknown.
 // A form Decode refuses is Unknown; a page it refuses or holding a C1 is
 // out. Of a Windows page and its ISO-8859 sibling, one reading a differing
 // byte as a non-letter is out, as is a Windows page whose refused sibling
-// reads one as a letter; of two left the ISO page needs siblingMargin, where
+// reads one as a letter; of two left the ISO page needs SiblingMargin, where
 // ICU names it unless a C1 byte shows. The top score at or above its
-// model's floor wins, unless one within siblingMargin decodes otherwise.
+// model's floor wins, unless one within SiblingMargin decodes otherwise.
 func Detect(data []byte, hint language.Tag) Encoding {
 	if enc, ok := unicodeForm(data); ok {
 		return enc
@@ -233,7 +233,7 @@ func announcedForm(data []byte) (Encoding, bool) {
 			return UTF16LE, true
 		}
 	}
-	sample := data[:min(len(data), sampleBytes)]
+	sample := data[:min(len(data), SampleBytes)]
 	if !slices.ContainsFunc(data, func(b byte) bool { return b >= 0x80 }) && icu.ISO2022JPConfidence(sample) > 0 {
 		return ISO2022JP, true
 	}
@@ -260,14 +260,14 @@ func bomForm(data []byte) (Encoding, bool) {
 	}
 }
 
-// sampleOf is data's first sampleBytes, cut back after its last line feed so
+// sampleOf is data's first SampleBytes, cut back after its last line feed so
 // no multibyte character is split: every multibyte page here encodes bytes
 // below 0x30 as ASCII alone.
 func sampleOf(data []byte) []byte {
-	if len(data) <= sampleBytes {
+	if len(data) <= SampleBytes {
 		return data
 	}
-	s := data[:sampleBytes]
+	s := data[:SampleBytes]
 	if i := bytes.LastIndexByte(s, '\n'); i >= 0 {
 		s = s[:i+1]
 	}
@@ -299,7 +299,7 @@ func (r row) detect(sample []byte) Encoding {
 }
 
 // pick is the score step over the readings at or above their floor, in the
-// row's order: the top score, unless a reading within siblingMargin of it
+// row's order: the top score, unless a reading within SiblingMargin of it
 // decodes the sample otherwise.
 func pick(rs []reading) Encoding {
 	if len(rs) == 0 {
@@ -307,7 +307,7 @@ func pick(rs []reading) Encoding {
 	}
 	slices.SortStableFunc(rs, func(a, b reading) int { return cmp.Compare(b.score, a.score) })
 	for _, rd := range rs[1:] {
-		if rs[0].score-rd.score < siblingMargin && !bytes.Equal(rd.text, rs[0].text) {
+		if rs[0].score-rd.score < SiblingMargin && !bytes.Equal(rd.text, rs[0].text) {
 			return Unknown
 		}
 	}
@@ -419,7 +419,7 @@ func settleSiblings(rs []reading, pages []Encoding, sample []byte, m *model) []r
 
 // choose is the sibling step over a sample both pages decode: a page reading
 // a byte where the two differ as other than a letter or mark is out, and of
-// two left the ISO page needs siblingMargin on m; with no model, Windows.
+// two left the ISO page needs SiblingMargin on m; with no model, Windows.
 // Decodings alike go to the Windows page.
 func (p siblingPair) choose(sample []byte, m *model) side {
 	winText, _ := p.win.NewDecoder().Bytes(sample)
@@ -434,7 +434,7 @@ func (p siblingPair) choose(sample []byte, m *model) side {
 	})
 	switch {
 	case winOK && isoOK:
-		if m != nil && m.score(isoText) >= m.score(winText)+siblingMargin {
+		if m != nil && m.score(isoText) >= m.score(winText)+SiblingMargin {
 			return isoPage
 		}
 		return windowsPage

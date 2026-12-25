@@ -150,7 +150,7 @@ func episode(t *testing.T, langs ...string) provider.Query {
 	return provider.Query{
 		Kind: media.Episode, Year: 2008, Titles: []string{"Breaking Bad"},
 		External:  media.ExternalIDs{IMDb: 903747, TVDB: 81189},
-		Numbering: media.Numbering{Season: 1, Episode: 1}, Langs: tags(t, langs...),
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}, Langs: tags(t, langs...),
 	}
 }
 
@@ -250,7 +250,7 @@ func TestSearchAbsoluteNumbering(t *testing.T) {
 		}}
 		ctx := providertest.Serve(t, t.Context(), rec, hosts...)
 		q := episode(t, "en")
-		q.Numbering = media.Numbering{Season: 2, Episode: 1}
+		q.Numbering = media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 1}
 		q.Absolute = 8
 		got, err := providertest.Build(t, opensubtitles.NewEntry(), values).Search(ctx, q)
 		if err != nil || len(got) != 16 {

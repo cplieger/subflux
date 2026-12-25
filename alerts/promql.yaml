@@ -1,47 +1,283 @@
-# Alert rules for subflux, for Prometheus or the Mimir ruler. Set job="subflux" to
-# the name of your scrape job. docs/monitoring.md says what each code means.
+# Recommended alert rules for subflux, for Prometheus or the Mimir ruler.
+# Scrape subflux's /metrics endpoint and load this group into your ruler.
+# Thresholds, `for:` windows and severity labels are starting points.
+#
+# The two target rules read the synthetic `up` series, so they pin
+# job="subflux": set it to your scrape job name. The other rules carry no
+# job matcher, so add one if you run more than one instance.
+#
+# subflux_condition holds one series per condition code and subject, 1 while
+# active; docs/monitoring.md lists each code and the rule that pages for it.
 groups:
   - name: subflux
     rules:
-      # Two rules, because `up == 0` says nothing of a target that is gone, and
-      # `absent()` nothing of one that fails.
+      # The floor under every other rule here, which all read a subflux metric.
+      # Two rules, because `up == 0` cannot match a target that no longer exists
+      # and `absent()` cannot see one that is failing. Keep the job matcher exact.
       - alert: SubfluxTargetDown
         expr: up{job="subflux"} == 0
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "subflux is not being scraped"
+          summary: "subflux is not being scraped successfully"
           description: >
-            No scrape of subflux worked for 15 minutes, so the other rules see
-            nothing. The container may be down, or the port or network wrong.
+            No successful scrape of subflux for 15m, so every rule in this group
+            is blind. The container may be down, or the port or network may be
+            wrong. Set the job matcher to your scrape job name.
       - alert: SubfluxTargetAbsent
         expr: absent(up{job="subflux"})
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "subflux is no scrape target"
+          summary: "subflux has no scrape target at all"
           description: >
-            There is no up{job="subflux"} at all, so the other rules see nothing.
-            Look for a target or a scrape config that was removed.
+            No up{job="subflux"} series exists, so subflux is no longer a
+            configured scrape target. Check for a dropped target, a removed scrape
+            config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
+            in this group is blind.
       - alert: SubfluxHTTP5xx
-        expr: sum by (job, instance) (increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
+        expr: sum(increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "subflux answers with errors"
+          summary: "subflux is returning HTTP 5xx"
           description: >
-            More than 5 requests in 10 minutes ended in an error of the app. Its
-            log names each one.
-      - alert: SubfluxProblem
-        expr: subflux_condition == 1
+            subflux returned more than 5 server errors in 10m. The subflux log
+            names each failed request.
+      # A provider alert stands while a site's credentials are disabled, or
+      # while its 1-hour cooldown follows a DNS, connection or TLS failure; the
+      # next success clears it. 65m outlasts one cooldown, so an outage the
+      # call after it cures stays quiet.
+      - alert: SubfluxProviderUnusable
+        expr: subflux_condition{code="provider"} == 1
+        for: 65m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot use the subtitle site {{ $labels.id }}"
+          description: >
+            The site rejected its credentials, or has been unreachable for over
+            an hour. Check its credentials in the settings, and whether the
+            site is up.
+      - alert: SubfluxMediaUnavailable
+        expr: subflux_condition{code="media_root"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot read the media under {{ $labels.id }}"
+          description: >
+            A file under this media root could not be checked for 5m, so the
+            share is likely unmounted or hung. Check the mount.
+      # subflux_source_reachable is 0 after a probe or scan of the source
+      # failed to reach it, was refused or got an answer that is not its API,
+      # so the source's other problems (an id conflict, a lost capability,
+      # preserved roots) page as SubfluxSourceDegraded, never as unreachable.
+      - alert: SubfluxSourceUnreachable
+        expr: subflux_source_reachable == 0
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "subflux: {{ $labels.code }} {{ $labels.id }}"
+          summary: "subflux cannot reach the media source {{ $labels.id }}"
           description: >
-            This has been wrong for 15 minutes. The call problems.list says what
-            helps, and so does docs/monitoring.md.
+            subflux has not reached this media source for 15m.
+            Check its address, its credentials and the network.
+      # Each source is compared with its own instance's full scan interval,
+      # so one Prometheus scraping several subflux instances judges each by
+      # its own setting. A source's series starts at its scan loop's start,
+      # so a source that never completes a full scan fires too.
+      - alert: SubfluxScanStalled
+        expr: >
+          (time() - subflux_scan_last_complete_timestamp_seconds)
+          > on(job, instance) group_left()
+          (2 * subflux_scan_whole_interval_seconds)
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux has not completed a full scan of {{ $labels.source }}"
+          description: >
+            No full scan of this media source has completed in over two full
+            scan intervals. The source may be failing every scan, or a scan
+            may be stuck. The subflux log names the error.
+      - alert: SubfluxStoreWriteFailing
+        expr: subflux_condition{code="store"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "subflux cannot write its database"
+          description: >
+            The last write to /config/subflux.bolt failed and none has
+            succeeded since. The /config volume may be full, read-only or
+            failing. The log names the error.
+      # Backups are on and none has succeeded for two backup intervals, an
+      # instance that never made one included, since its last-success series
+      # is 0. The uptime guard gives a fresh start an hour for its first copy.
+      - alert: SubfluxBackupStale
+        expr: >
+          subflux_backup_enabled == 1
+          and on(job, instance) (time() - subflux_backup_last_success_timestamp_seconds)
+          > on(job, instance) (2 * subflux_backup_interval_seconds)
+          and on(job, instance) (time() - process_start_time_seconds) > 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux has not made a backup in two backup intervals"
+          description: >
+            Scheduled backups are on, but none has succeeded for twice the
+            backup frequency. The subflux log names the error of each failed
+            run; check that the backup folder is writable and has space.
+      # backup is left to SubfluxBackupStale above, and restart_pending and
+      # auth_disabled, a restart request and a setting you chose, page nobody.
+      - alert: SubfluxConfigNotLive
+        expr: subflux_condition{code="config"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux's config.yaml may not match the live settings"
+          description: >
+            A settings save could not be activated and config.yaml could not be
+            restored, so the file may differ from the running settings. A settings
+            save that succeeds clears this; see Recovering settings in subflux's
+            docs/configuration.md.
+      - alert: SubfluxAdminSocketFailed
+        expr: subflux_condition{code="admin_socket"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux could not open its admin socket"
+          description: >
+            subflux could not set up the admin socket at start, so the local admin
+            commands are unavailable. The subflux log names the error, and subflux
+            tries again only at its next start.
+      # job_records and pending_writes follow from store and media_root on the
+      # same instance, and a source's problem from its outage, so each cause
+      # pages once.
+      - alert: SubfluxJobRecordsUnsaved
+        expr: >
+          subflux_condition{code="job_records"} == 1
+          unless on(job, instance) subflux_condition{code="store"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot store its finished jobs"
+          description: >
+            Finished jobs have waited 15m to be written to the database, and
+            subflux keeps retrying. The subflux log names the error.
+      - alert: SubfluxSubtitleWritesWaiting
+        expr: >
+          subflux_condition{code="pending_writes"} == 1
+          unless on(job, instance) subflux_condition{code="media_root"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux has subtitle writes waiting for their media folders"
+          description: >
+            Subtitle writes have waited 15m for media folders subflux cannot
+            write now. Check that the folders are mounted and writable by the
+            container user.
+      - alert: SubfluxProviderDataStale
+        expr: subflux_condition{code="provider_data"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot refresh the data {{ $labels.id }} needs"
+          description: >
+            Data this subtitle site needs, such as AnimeTosho's anime map, has
+            failed to refresh for 15m. The subflux log names the error.
+      - alert: SubfluxSourceDegraded
+        expr: >
+          subflux_condition{code="source"} == 1
+          unless on(job, instance, id) subflux_source_reachable == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux reports a problem with the media source {{ $labels.id }}"
+          description: >
+            subflux reaches this media source but has reported a problem with
+            it for 15m, such as a folder it could not scan, a setting the
+            source no longer serves or two items claiming one id.
+      - alert: SubfluxSourceOverlapping
+        expr: subflux_condition{code="source_overlap"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "the media source {{ $labels.id }} overlaps another source"
+          description: >
+            This source reports videos or episodes another source already
+            owns, so subflux attaches nothing for them. Point each source at
+            its own folders.
+      - alert: SubfluxMediaServerUnusable
+        expr: subflux_condition{code="media_server"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot use the media server {{ $labels.id }}"
+          description: >
+            For 15m the media server could not be set up, could not be
+            reached, could not be used with subflux's folders, or failed a
+            refresh. Check its address, its credentials and its library paths.
+      - alert: SubfluxTrustedProxyRefused
+        expr: subflux_condition{code="trusted_proxies_refused"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux refuses the trusted_proxies entry at position {{ $labels.id }}"
+          description: >
+            A server.trusted_proxies entry is not one IP address, is a range,
+            or is the host's default gateway, so subflux trusts no proxy and
+            reads every client as the proxy's own address. Replace the entry in
+            config.yaml with the proxy's own address and restart subflux.
+      - alert: SubfluxTrustedProxiesUnverifiable
+        expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot check its trusted proxies"
+          description: >
+            subflux cannot read or watch the host's default gateway addresses,
+            so it cannot tell whether a trusted_proxies entry is the gateway,
+            and it trusts no proxy. The subflux log names the error.
+      # The root lasts ten years and nothing replaces it automatically, so this
+      # pages once, 90 days ahead, with time to rotate it and re-trust it.
+      - alert: SubfluxTLSRootExpiring
+        expr: subflux_condition{code="tls_root_expiring"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux's local TLS root expires within 90 days"
+          description: >
+            The local root that signs subflux's HTTPS certificate expires within
+            90 days, and subflux does not replace it by itself. Rotate it in the
+            five steps of "Rotating the root" in docs/hardening.md.
+      # A failed re-issue is retried every 10m while the previous certificate
+      # still serves, so 15m outlasts one retry that succeeds.
+      - alert: SubfluxTLSReissueFailing
+        expr: subflux_condition{code="tls_reissue_failed"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot renew its HTTPS certificate"
+          description: >
+            Re-issuing the certificate port 8374 serves has failed for 15m, and
+            the previous certificate is still served until it expires. Check
+            that the TLS directory under /config is writable and has free space;
+            the subflux log names the error.

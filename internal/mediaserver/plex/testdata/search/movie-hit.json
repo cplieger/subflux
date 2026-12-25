@@ -1,0 +1,10 @@
+{
+ "request": "GET /library/sections/1/all?type=1&file=%2Fdata%2Fplexmedia%2Fmovies%2FProbe%20Movie%20%282020%29%2FProbe%20Movie%20%282020%29.mkv&X-Plex-Container-Start=0&X-Plex-Container-Size=100: a type=1 file search in the Probe Movies section (key 1) for the movie's file, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": "{\"MediaContainer\":{\"size\":1,\"totalSize\":1,\"offset\":0,\"allowSync\":true,\"art\":\"/:/resources/movie-fanart.jpg\",\"identifier\":\"com.plexapp.plugins.library\",\"librarySectionID\":1,\"librarySectionTitle\":\"Probe Movies\",\"librarySectionUUID\":\"00000000-0000-4000-8000-000000000001\",\"thumb\":\"/:/resources/movie.png\",\"title1\":\"Probe Movies\",\"title2\":\"All Probe Movies\",\"viewGroup\":\"movie\",\"viewMode\":65592,\"Metadata\":[{\"ratingKey\":\"3\",\"key\":\"/library/metadata/3\",\"guid\":\"local://3\",\"type\":\"movie\",\"title\":\"Probe Movie\",\"summary\":\"\",\"year\":2020,\"thumb\":\"/library/metadata/3/thumb/1796887280\",\"art\":\"/library/metadata/3/art/1796887280\",\"duration\":3023,\"addedAt\":1796887224,\"updatedAt\":1796887280,\"Media\":[{\"id\":3,\"duration\":3023,\"bitrate\":235,\"width\":320,\"height\":240,\"aspectRatio\":1.33,\"audioChannels\":1,\"audioCodec\":\"aac\",\"videoCodec\":\"h264\",\"videoResolution\":\"sd\",\"container\":\"mkv\",\"videoFrameRate\":\"24p\",\"audioProfile\":\"lc\",\"videoProfile\":\"high 4:4:4 predictive\",\"Part\":[{\"id\":4,\"key\":\"/library/parts/4/1796887224/file.mkv\",\"duration\":3023,\"file\":\"/data/plexmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv\",\"size\":88676,\"audioProfile\":\"lc\",\"container\":\"mkv\",\"videoProfile\":\"high 4:4:4 predictive\"}]}],\"Image\":[{\"alt\":\"Probe Movie\",\"type\":\"coverPoster\",\"url\":\"/library/metadata/3/thumb/1796887280\"},{\"alt\":\"Probe Movie\",\"type\":\"background\",\"url\":\"/library/metadata/3/art/1796887280\"}]}]}}"
+}

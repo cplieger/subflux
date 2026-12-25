@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// FuzzRenderIdentity: Identity writes the document byte for byte
+// FuzzRenderIdentity: Identity writes the stored document byte for byte
 // whenever no event ends at or before 0 (those Render removes).
 func FuzzRenderIdentity(f *testing.F) {
 	files, err := filepath.Glob(filepath.Join("testdata", "*.*"))
@@ -39,7 +39,7 @@ func FuzzRenderIdentity(f *testing.F) {
 		if err != nil {
 			t.Fatalf("Render(Identity): %v", err)
 		}
-		if doc := c.Doc(); !bytes.Equal(out, doc) {
+		if doc := storedDoc(t, c); !bytes.Equal(out, doc) {
 			t.Fatalf("Render(Identity) = %q, want the document %q", out, doc)
 		}
 	})

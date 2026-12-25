@@ -28,8 +28,10 @@ const (
 	ClassUnrelated
 )
 
-// Grade is one target's judgement of one offered tag.
+// Grade is one target's judgement of one offered tag; Reason is one English
+// line describing it.
 type Grade struct {
+	Reason    string
 	Closeness Closeness
 	Class     Class
 }

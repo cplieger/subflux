@@ -65,6 +65,38 @@ func slowAsset(d time.Duration) func(http.ResponseWriter, *http.Request) bool {
 	}
 }
 
+func TestAnimapLeaderCancelKeepsFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := stale(t, slowAsset(3*time.Second))
+		mark := len(r.at.queries())
+		reports := &reportLog{}
+		animetosho.NewEntry(r.m).Data(reports.add)
+		leader, cancel := context.WithCancel(r.ctx)
+		var wg sync.WaitGroup
+		wg.Go(func() { _, _ = r.a.Search(leader, episodeQuery(t, series, 1, 1)) })
+		var err error
+		wg.Go(func() {
+			time.Sleep(500 * time.Millisecond)
+			_, err = r.a.Search(r.ctx, episodeQuery(t, series, 1, 1))
+		})
+		time.Sleep(time.Second)
+		cancel()
+		wg.Wait()
+		if err != nil || !usedB(r, mark) {
+			t.Errorf("the waiting search: %v, read docB %v; want the refreshed index", err, usedB(r, mark))
+		}
+		if last := reports.last(); last.active {
+			t.Errorf("the map reports %+v after a good refresh", last)
+		}
+		// No hold-off: the next stale check at 6 hours asks again.
+		time.Sleep(6 * time.Hour)
+		r.search(t, episodeQuery(t, series, 1, 1))
+		if n := r.gh.count("/latest"); n != 3 {
+			t.Errorf("%d latest requests; want 3", n)
+		}
+	})
+}
+
 func TestAnimapCancelThenRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := stale(t, slowAsset(3*time.Second))
@@ -342,31 +374,170 @@ func stall(w http.ResponseWriter) {
 	time.Sleep(3 * time.Minute)
 }
 
-// TestAnimapLeaderCancelKeepsFetch: the search that began a refresh can end, and the
-// others still get its map.
-func TestAnimapLeaderCancelKeepsFetch(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := stale(t, slowAsset(3*time.Second))
-		mark := len(r.at.queries())
-		leader, cancel := context.WithCancel(r.ctx)
-		var wg sync.WaitGroup
-		wg.Go(func() { _, _ = r.a.Search(leader, episodeQuery(t, series, 1, 1)) })
-		var err error
-		wg.Go(func() {
-			time.Sleep(500 * time.Millisecond)
-			_, err = r.a.Search(r.ctx, episodeQuery(t, series, 1, 1))
+type report struct {
+	at, refreshed time.Time
+	active        bool
+}
+
+// reportLog records each report the map makes.
+type reportLog struct {
+	mu   sync.Mutex
+	seen []report
+}
+
+func (l *reportLog) add(active bool, refreshed time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.seen = append(l.seen, report{at: time.Now(), refreshed: refreshed, active: active})
+}
+
+func (l *reportLog) all() []report {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.seen)
+}
+
+func (l *reportLog) last() report {
+	all := l.all()
+	if len(all) == 0 {
+		return report{}
+	}
+	return all[len(all)-1]
+}
+
+func TestAnimapStaleAlert(t *testing.T) {
+	failLatest := func(g *github) {
+		g.setFail(func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.HasSuffix(r.URL.Path, "/latest") {
+				w.WriteHeader(http.StatusBadGateway)
+				return true
+			}
+			return false
 		})
-		time.Sleep(time.Second)
-		cancel()
-		wg.Wait()
-		if err != nil || !usedB(r, mark) {
-			t.Errorf("the waiting search: %v, read docB %v; want the refreshed index", err, usedB(r, mark))
-		}
-		// No hold-off: the next stale check at 6 hours asks again.
-		time.Sleep(6 * time.Hour)
-		r.search(t, episodeQuery(t, series, 1, 1))
-		if n := r.gh.count("/latest"); n != 3 {
-			t.Errorf("%d latest requests; want 3", n)
-		}
+	}
+	t.Run("registration reports at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := fresh(t)
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			if got := l.all(); len(got) != 1 || got[0].active {
+				t.Errorf("reports %+v; want one inactive", got)
+			}
+		})
+	})
+	t.Run("failing refreshes raise it at 24 hours", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			rec := capture.Default(t)
+			start := time.Now()
+			r := fresh(t)
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			failLatest(r.gh)
+			for time.Since(start) < 25*time.Hour {
+				time.Sleep(30 * time.Minute)
+				r.search(t, episodeQuery(t, series, 1, 1))
+			}
+			for _, rp := range l.all()[1:] {
+				if want := rp.at.Sub(start) >= 24*time.Hour; rp.active != want {
+					t.Errorf("at %v active %v; want %v", rp.at.Sub(start), rp.active, want)
+				}
+			}
+			if last := l.last(); !last.refreshed.Equal(start) {
+				t.Errorf("refreshed %v; want the good refresh at %v", last.refreshed, start)
+			}
+			if n := rec.CountLevel(slog.LevelWarn, "anime map refresh failed"); n != 1 {
+				t.Errorf("%d WARN lines for one streak; want 1", n)
+			}
+		})
+	})
+	t.Run("an attempt outliving its caller reports when it ends", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := fresh(t)
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			time.Sleep(24 * time.Hour)
+			r.gh.setFail(func(_ http.ResponseWriter, req *http.Request) bool {
+				<-req.Context().Done()
+				return true
+			})
+			r.search(t, episodeQuery(t, series, 1, 1))
+			time.Sleep(3 * time.Minute)
+			if last := l.last(); !last.active || last.refreshed.IsZero() {
+				t.Errorf("last report %+v; want active once the timed-out attempt ended", last)
+			}
+			r.gh.publish("v2026.11.02", release{body: encode(t, docB)})
+			r.gh.setFail(slowAsset(12 * time.Second))
+			time.Sleep(30 * time.Minute)
+			r.search(t, episodeQuery(t, series, 1, 1))
+			if !l.last().active {
+				t.Fatal("the good refresh ended before its caller returned")
+			}
+			time.Sleep(5 * time.Second)
+			if last := l.last(); last.active {
+				t.Errorf("last report %+v; want inactive once the slow good refresh ended", last)
+			}
+		})
+	})
+	t.Run("a refused version keeps the map failing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			r := fresh(t)
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			time.Sleep(6 * time.Hour)
+			v4 := *docB
+			v4.Version = 4
+			r.gh.publish("v2026.11.02", release{body: encode(t, &v4)})
+			r.search(t, episodeQuery(t, series, 1, 1))
+			if l.last().active {
+				t.Error("active before 24 hours")
+			}
+			time.Sleep(24*time.Hour - time.Since(start))
+			r.search(t, episodeQuery(t, series, 1, 1))
+			if last := l.last(); !last.active {
+				t.Errorf("last report %+v; want active over version 4", last)
+			}
+		})
+	})
+	t.Run("a map with no index", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := newGitHub(t, "v2026.11.01", docA)
+			failLatest(g)
+			r := newRig(t, g, newTosho())
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			r.search(t, episodeQuery(t, series, 1, 1))
+			if last := l.last(); !last.active || !last.refreshed.IsZero() {
+				t.Errorf("last report %+v; want active with no good refresh", last)
+			}
+		})
+	})
+	t.Run("an idle map", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := newGitHub(t, "v2026.11.01", docA)
+			failLatest(g)
+			r := newRig(t, g, newTosho())
+			l := &reportLog{}
+			animetosho.NewEntry(r.m).Data(l.add)
+			time.Sleep(48 * time.Hour)
+			if got := l.all(); len(got) != 1 || got[0].active {
+				t.Errorf("reports %+v; want only the registration's", got)
+			}
+		})
+	})
+	t.Run("a second registration replaces the first", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := newGitHub(t, "v2026.11.01", docA)
+			failLatest(g)
+			r := newRig(t, g, newTosho())
+			first, second := &reportLog{}, &reportLog{}
+			e := animetosho.NewEntry(r.m)
+			e.Data(first.add)
+			e.Data(second.add)
+			r.search(t, episodeQuery(t, series, 1, 1))
+			if len(first.all()) != 1 || len(second.all()) != 2 || !second.last().active {
+				t.Errorf("first %+v, second %+v; want the second alone called", first.all(), second.all())
+			}
+		})
 	})
 }

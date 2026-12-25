@@ -46,7 +46,7 @@ func inception(langs ...string) provider.Query {
 func breakingBad(langs ...string) provider.Query {
 	return provider.Query{
 		Kind: media.Episode, External: media.ExternalIDs{IMDb: 903747, TVDB: 81189},
-		Numbering: media.Numbering{Season: 1, Episode: 3}, Langs: tags(langs...),
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 3}, Langs: tags(langs...),
 	}
 }
 

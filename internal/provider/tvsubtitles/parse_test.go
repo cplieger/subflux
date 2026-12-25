@@ -138,7 +138,7 @@ func TestPickShowRecorded(t *testing.T) {
 
 func TestPickRow(t *testing.T) {
 	rows := parseSeason(recorded(t, "tvshow-84-1.html"))
-	at := func(e int) media.Numbering { return media.Numbering{Season: 1, Episode: e} }
+	at := func(e int) media.Numbering { return media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e} }
 	for _, c := range []struct {
 		n      media.Numbering
 		title  string
@@ -152,7 +152,7 @@ func TestPickRow(t *testing.T) {
 		{at(12), "Heart", "5332", false},
 		{at(30), "Trash", "5332", true},
 		{at(30), "", "", false},
-		{media.Numbering{Season: 2, Episode: 1}, "Heart of Gold", "", false},
+		{media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 1}, "Heart of Gold", "", false},
 	} {
 		got, placed, ok := pickRow(rows, c.n, c.title)
 		if ok != (c.id != "") || got.id != c.id || placed != c.placed {

@@ -1,0 +1,19 @@
+{
+  "locations": [
+    "/srv/jfmedia/y/Movies",
+    "/srv/jfmedia/movies",
+    "/srv/jfmedia/x/Movies",
+    "/srv/jfmedia/tv"
+  ],
+  "files": [
+    "/srv/jfmedia/tv/Other Show/Season 01/Other Show - S01E01.mkv",
+    "/srv/jfmedia/tv/Probe Show/Season 01/Probe Show - S01E01.mkv",
+    "/srv/jfmedia/tv/Probe Show/Season 01/Probe Show - S01E02.mkv",
+    "/srv/jfmedia/movies/Other Movie (2021)/Other Movie (2021).mkv",
+    "/srv/jfmedia/movies/New Movie (2022)/New Movie (2022).mkv",
+    "/srv/jfmedia/y/Movies/Only Y (2018)/Only Y (2018).mkv",
+    "/srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv",
+    "/srv/jfmedia/x/Movies/Shared Film (2019)/Shared Film (2019).mkv",
+    "/srv/jfmedia/y/Movies/Shared Film (2019)/Shared Film (2019).mkv"
+  ]
+}

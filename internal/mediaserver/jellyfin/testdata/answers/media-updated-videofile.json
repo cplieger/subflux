@@ -1,0 +1,9 @@
+{
+ "request": "POST /Library/Media/Updated; body {\"Updates\":[{\"Path\":\"/srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv\",\"UpdateType\":\"Modified\"}]}: a Modified report of a movie's video file, with an administrator API key",
+ "jellyfin": "12.4.0",
+ "status": 204,
+ "headers": {
+  "Server": "Kestrel"
+ },
+ "body": ""
+}

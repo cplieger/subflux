@@ -35,8 +35,9 @@ type normTitle struct {
 	parts []string // sorted, distinct
 }
 
-// SameTitle reports whether a and b are one title: case, accents, punctuation and
-// articles folded, part numbers equal. Titles of which nothing is left never are.
+// SameTitle reports whether a and b are one title under the measured
+// normaliser: case, diacritics, punctuation and articles folded, part
+// numbers equal. Titles that normalise to nothing are never the same.
 func SameTitle(a, b string) bool {
 	na, nb := normalize(a), normalize(b)
 	return (na.text != "" || len(na.parts) > 0) && na.text == nb.text && slices.Equal(na.parts, nb.parts)

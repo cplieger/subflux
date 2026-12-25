@@ -47,8 +47,8 @@ func TestParseProbeOutputSizeLimit(t *testing.T) {
 		}
 	})
 	t.Run("one past it", func(t *testing.T) {
-		if _, err := parseProbeOutput(append(data, ' ')); !errors.Is(err, errOutputCap) {
-			t.Errorf("parseProbeOutput(%d bytes) error = %v, want errOutputCap", len(data)+1, err)
+		if _, err := parseProbeOutput(append(data, ' ')); !errors.Is(err, ErrOutputCap) {
+			t.Errorf("parseProbeOutput(%d bytes) error = %v, want ErrOutputCap", len(data)+1, err)
 		}
 	})
 }

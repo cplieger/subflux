@@ -314,6 +314,25 @@ func fileOf(c *provider.Candidate) string {
 	return u.Query().Get("filename")
 }
 
+// placed renders each candidate as its file, how it was matched and what it
+// covers, sorted.
+func placed(cs []provider.Candidate) []string {
+	var out []string
+	for i := range cs {
+		c := &cs[i]
+		s := fileOf(c)
+		if c.Unconfirmed {
+			s += " offered"
+		}
+		for _, n := range c.Covers {
+			s += fmt.Sprintf(" S%02dE%02d", n.Season, n.Episode)
+		}
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // rig is one adapter over its own Map, with GitHub and AnimeTosho served in
 // memory.
 type rig struct {
@@ -340,8 +359,13 @@ func newRig(t testing.TB, gh *github, at *tosho) *rig {
 func episodeQuery(t testing.TB, series uint64, season, ep int) provider.Query {
 	return provider.Query{
 		Kind: media.Episode, Titles: []string{"Show"}, External: media.ExternalIDs{TVDB: series},
-		Numbering: media.Numbering{Season: season, Episode: ep}, Langs: []language.Tag{tag(t, "en")},
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: season, Episode: ep}, Langs: []language.Tag{tag(t, "en")},
 	}
+}
+
+func tmdbQuery(t testing.TB, ids media.ExternalIDs, at media.Numbering) provider.Query {
+	at.Scheme = media.TMDB
+	return provider.Query{Kind: media.Episode, Titles: []string{"Show"}, External: ids, Numbering: at, Langs: []language.Tag{tag(t, "en")}}
 }
 
 func (r *rig) search(t testing.TB, q provider.Query) []provider.Candidate {
@@ -351,6 +375,14 @@ func (r *rig) search(t testing.TB, q provider.Query) []provider.Candidate {
 		t.Fatalf("search: %v", err)
 	}
 	return cs
+}
+
+func allTags() []language.Tag {
+	var out []language.Tag
+	for _, n := range language.Names() {
+		out = append(out, n.Tag)
+	}
+	return out
 }
 
 // numbered is format filled with each number from first to last.
@@ -396,21 +428,3 @@ func fileNamesOf(t testing.TB, detail string) []string {
 var bracketedNumber = regexp.MustCompile(`[\[(]\s*\d{1,3}(v\d+)?\s*[\])]`)
 
 func bracketedOnly(name string) bool { return bracketedNumber.MatchString(name) }
-
-// placed names each candidate's file and what is said of it.
-func placed(cs []provider.Candidate) []string {
-	var out []string
-	for i := range cs {
-		c := &cs[i]
-		s := fileOf(c)
-		if c.Unconfirmed {
-			s += " offered"
-		}
-		if c.Placed {
-			s += " placed"
-		}
-		out = append(out, s)
-	}
-	slices.Sort(out)
-	return out
-}
