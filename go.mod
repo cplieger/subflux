@@ -14,7 +14,7 @@ require (
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2
 	github.com/cplieger/go/keyenc v1.4.0-dev.3
 	github.com/cplieger/go/outbound v1.0.0-dev.6
-	github.com/cplieger/go/parts v1.0.0-dev.6
+	github.com/cplieger/go/parts v1.0.0-dev.7
 	github.com/cplieger/go/process v1.0.0-dev.5
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18
