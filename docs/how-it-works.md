@@ -41,6 +41,7 @@ A site is asked for an episode by its number in the order in which the series wa
 - A number is trusted when your video's own release has the same. Else, and when the name is that of another series or its title and number contradict each other, the subtitle is compared with a text track in the video. Without such a track it is not saved (`not_certain`).
 - **A whole season in one archive:** subflux takes the file with the title of the episode. Without titles it goes by the numbers, if the archive holds just the episodes that were shown of that season. A person who chose the archive needs only the number. It is fetched once for all episodes you search within the hour.
 - **Two episodes in one video:** a subtitle for one of them is only shown to a person (`part_only`), and so is one for more episodes than your video holds.
+- **Anime** is numbered in ways of its own. For AnimeTosho and TsukiHime subflux reads the map of the [animap](https://github.com/cplieger/animap) project, which says which episode there is which one of TheTVDB. A subtitle for two episodes in one is only shown to a person.
 - **Specials** in an archive are found by their title only, since every list numbers them in its own way.
 
 ## Timing

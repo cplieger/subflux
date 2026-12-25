@@ -67,3 +67,6 @@ func namedTags() []Tag {
 	}
 	return tags
 }
+
+// Named are the languages and varieties that have an English name of their own.
+func Named() []Tag { return namedTags() }

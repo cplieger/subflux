@@ -24,7 +24,7 @@ const unassigned = -1
 // confidently assigned to, else unassigned. Units, the members sharing a
 // normalised title and a claim, are assigned all at once, one to one; two
 // units each confidently best on one episode are both unassigned.
-func assignTitles(names []named, titles [][]string) []int {
+func assignTitles(names []Name, titles [][]string) []int {
 	out := make([]int, len(names))
 	for i := range out {
 		out[i] = unassigned
@@ -76,7 +76,7 @@ func scoreUnits(units []normTitle, titles [][]string) [][]float64 {
 
 // titleUnits groups the titled names by normalised title and claims;
 // unitOf[i] is name i's unit, -1 for an untitled name.
-func titleUnits(names []named) (unitOf []int, units []normTitle) {
+func titleUnits(names []Name) (unitOf []int, units []normTitle) {
 	unitOf = make([]int, len(names))
 	byKey := make(map[string]int)
 	for i, n := range names {

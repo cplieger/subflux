@@ -20,7 +20,7 @@ func FuzzAssign_bounded(f *testing.F) {
 		if len(ns) == 0 || len(ts) == 0 {
 			return
 		}
-		read := readPack(ns, 1)
+		read := ReadPack(ns, 1)
 		eps := make([][]string, len(ts))
 		for j, title := range ts {
 			eps[j] = []string{title}
@@ -51,7 +51,7 @@ func FuzzAssign_bounded(f *testing.F) {
 			s[j] = Episode{Title: ts[j], Season: 1, Number: j + 1}
 		}
 		doubled := append(append([]string(nil), ns...), ns...)
-		readTwice := readPack(doubled, 1)
+		readTwice := ReadPack(doubled, 1)
 		once, twice := len(s.held(read, s.assign(read), 1)), len(s.held(readTwice, s.assign(readTwice), 1))
 		if once != twice || once > len(ns)*maxClaims(read) {
 			t.Fatalf("count %d once, %d doubled, over %d names", once, twice, len(ns))
@@ -74,7 +74,7 @@ func bounded(s string) []string {
 	return lines
 }
 
-func maxClaims(names []named) int {
+func maxClaims(names []Name) int {
 	n := 1
 	for _, x := range names {
 		n = max(n, len(x.Claims))

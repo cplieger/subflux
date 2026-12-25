@@ -304,6 +304,14 @@ func reserve(sent *atomic.Int64) bool {
 // returned after a request is told from one returned before any.
 type sentKey struct{}
 
+// Detached is ctx for work a call starts but does not own, such as the refresh of
+// the anime map: never cancelled with ctx, and its requests are not the call's, so
+// they neither count toward an Exception's cap nor turn the call's Skipped into a
+// Failure.
+func Detached(ctx context.Context) context.Context {
+	return context.WithValue(context.WithoutCancel(ctx), sentKey{}, (*atomic.Int64)(nil))
+}
+
 func (c Client) httpClient(first string) *http.Client {
 	return &http.Client{Transport: sender{c.rt, first}, CheckRedirect: checkRedirect}
 }
@@ -325,6 +333,19 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 		f.Kind, f.final = Transient, true
 	}
 	return f
+}
+
+// httpClientTimeout is for a library that takes a client: a file of 13 MB comes over it.
+const httpClientTimeout = 3 * time.Minute
+
+// HTTPClient is a new http.Client over the Client's pinned round tripper, for
+// a library that takes one. Every request, each hop included, is held to the
+// entry's hosts whatever CheckRedirect the caller sets, is sent with no Referer, and
+// may carry no credential.
+func (c Client) HTTPClient() *http.Client {
+	out := c.httpClient("")
+	out.Timeout = httpClientTimeout
+	return out
 }
 
 // Do sends req and answers a 2xx, or a 304 to a request carrying

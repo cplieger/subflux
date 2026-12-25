@@ -45,7 +45,7 @@ func TestNoTitleForDigits(t *testing.T) {
 		}
 	}
 	who := Series{{Title: "Human Nature", Season: 3, Number: 8}, {Title: "42", Season: 3, Number: 7}}
-	if e := who.assign(readPack([]string{"Doctor.Who.2005.S03E07.42.720p.HDTV.x264.srt"}, 3))[0]; e != unassigned {
+	if e := who.assign(ReadPack([]string{"Doctor.Who.2005.S03E07.42.720p.HDTV.x264.srt"}, 3))[0]; e != unassigned {
 		t.Errorf("the 42 member is assigned episode %d", e)
 	}
 }
@@ -73,7 +73,7 @@ func TestReadName(t *testing.T) {
 
 func TestReadPackBareNumber(t *testing.T) {
 	t.Run("an unmarked pack reads its leading numbers under its season", func(t *testing.T) {
-		got := readPack([]string{"01 - Winter Is Coming.srt", "02 - The Kingsroad.srt", "Extras.srt"}, 1)
+		got := ReadPack([]string{"01 - Winter Is Coming.srt", "02 - The Kingsroad.srt", "Extras.srt"}, 1)
 		want := [][]epmarker.Marker{{{Season: 1, Episode: 1}}, {{Season: 1, Episode: 2}}, nil}
 		for i := range got {
 			if !slices.Equal(got[i].Claims, want[i]) {
@@ -82,18 +82,18 @@ func TestReadPackBareNumber(t *testing.T) {
 		}
 	})
 	t.Run("a marked member turns the reading off", func(t *testing.T) {
-		got := readPack([]string{"01 - Winter Is Coming.srt", "Show.S01E02.srt"}, 1)
+		got := ReadPack([]string{"01 - Winter Is Coming.srt", "Show.S01E02.srt"}, 1)
 		if got[0].Claims != nil {
 			t.Errorf("the bare member reads %+v", got[0])
 		}
 	})
 	t.Run("no season reads none", func(t *testing.T) {
-		if got := readPack([]string{"01 - Winter Is Coming.srt"}, -1); got[0].Claims != nil {
+		if got := ReadPack([]string{"01 - Winter Is Coming.srt"}, -1); got[0].Claims != nil {
 			t.Errorf("claims %v", got[0].Claims)
 		}
 	})
 	t.Run("season 0 reads specials", func(t *testing.T) {
-		if got := readPack([]string{"03 - Inside.srt"}, 0); !got[0].Special || !slices.Equal(got[0].Claims, []epmarker.Marker{{Season: 0, Episode: 3}}) {
+		if got := ReadPack([]string{"03 - Inside.srt"}, 0); !got[0].Special || !slices.Equal(got[0].Claims, []epmarker.Marker{{Season: 0, Episode: 3}}) {
 			t.Errorf("got %+v; want special S00E03", got[0])
 		}
 	})

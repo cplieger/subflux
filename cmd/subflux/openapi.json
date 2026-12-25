@@ -8736,6 +8736,187 @@
         "x-permission": "signin.settings"
       }
     },
+    "/api/settings/site_animetosho": {
+      "get": {
+        "description": "Reads settings. Anime subtitles from the releases AnimeTosho indexes, found by AniDB episode; needs no account.",
+        "operationId": "settings.get_site_animetosho",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenSiteNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "settings.read",
+        "x-shows": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Saves these settings whole. A secret sent back as it was read stays as it is.",
+        "operationId": "settings.save_site_animetosho",
+        "parameters": [
+          {
+            "description": "The ETag header of the answer to settings.get_site_animetosho, as it came.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenSiteNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "tag_needed"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
+      }
+    },
+    "/api/settings/site_animetosho/try": {
+      "post": {
+        "description": "Checks these settings as a save does, connections too, and writes nothing.",
+        "operationId": "settings.try_site_animetosho",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
+      }
+    },
     "/api/settings/site_assrt": {
       "get": {
         "description": "Reads settings. Chinese and English subtitles from Assrt by release name; needs an API token. The key is in your user panel at assrt.net.",
@@ -10686,6 +10867,187 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/KeySite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
+      }
+    },
+    "/api/settings/site_tsukihime": {
+      "get": {
+        "description": "Reads settings. Anime subtitles from the releases TsukiHime indexes, found by AniDB episode; needs no account.",
+        "operationId": "settings.get_site_tsukihime",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenSiteNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "settings.read",
+        "x-shows": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Saves these settings whole. A secret sent back as it was read stays as it is.",
+        "operationId": "settings.save_site_tsukihime",
+        "parameters": [
+          {
+            "description": "The ETag header of the answer to settings.get_site_tsukihime, as it came.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenSiteNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "tag_needed"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
+      }
+    },
+    "/api/settings/site_tsukihime/try": {
+      "post": {
+        "description": "Checks these settings as a save does, connections too, and writes nothing.",
+        "operationId": "settings.try_site_tsukihime",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
