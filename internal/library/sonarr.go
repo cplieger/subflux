@@ -17,12 +17,22 @@ const atOnce = 4
 
 type sonarrReader struct {
 	*sonarr.Client
+	orders   Orders
 	leaveOut []string
 }
 
+// Orders says where in the order in which a series was first shown its episodes
+// are.
+type Orders interface {
+	Of(ctx context.Context, tvdb uint64, episodes []uint64) (store.Orders, bool, error)
+}
+
 // Sonarr reads the series of c. One with a tag of leaveOut is left out: it is
-// neither searched nor counted.
-func Sonarr(c *sonarr.Client, leaveOut []string) Reader { return &sonarrReader{c, leaveOut} }
+// neither searched nor counted. One that Sonarr keeps in another order gets the
+// numbers of the first by o.
+func Sonarr(c *sonarr.Client, o Orders, leaveOut []string) Reader {
+	return &sonarrReader{c, o, leaveOut}
+}
 
 func (r *sonarrReader) tags(ctx context.Context) (map[int]struct{}, error) {
 	if len(r.leaveOut) == 0 {
@@ -105,11 +115,6 @@ func (r *sonarrReader) series(ctx context.Context, s *sonarr.Series, leftOut map
 		Episodes: make([]store.Listed, len(episodes)),
 		Files:    map[string]store.File{},
 	}
-	// Locks and searches go by the aired order. The numbers of another one would
-	// name other episodes, so such a series rests.
-	if s.Order.Official {
-		t.ID = store.SeriesID(uint64(max(s.IDs.TVDB, 0)))
-	}
 	for i := range episodes {
 		e := &episodes[i]
 		t.Episodes[i] = store.Listed{
@@ -120,5 +125,41 @@ func (r *sonarrReader) series(ctx context.Context, s *sonarr.Series, leftOut map
 			t.Files[t.Episodes[i].File] = store.File{Path: f.Path, Release: f.SceneName, Size: f.Size}
 		}
 	}
-	return t, nil
+	// Locks and searches go by the order in which a series was first shown. The
+	// numbers of another one would name other episodes, so without the first the
+	// series rests.
+	tvdb := uint64(max(s.IDs.TVDB, 0))
+	if s.Order.Official || r.renumber(ctx, &t, tvdb) {
+		t.ID = store.SeriesID(tvdb)
+	}
+	return t, ctx.Err()
+}
+
+// renumber gives the episodes of t their places in the order in which it was first
+// shown, and reports whether those are known. One that has none there is left out.
+func (r *sonarrReader) renumber(ctx context.Context, t *store.Title, tvdb uint64) bool {
+	if tvdb == 0 || r.orders == nil {
+		return false
+	}
+	own := make([]uint64, len(t.Episodes))
+	for i := range t.Episodes {
+		own[i] = t.Episodes[i].TVDB
+	}
+	got, known, err := r.orders.Of(ctx, tvdb, own)
+	if err != nil || !known {
+		return false
+	}
+	at := map[uint64]*store.Numbered{}
+	for i := range got.Aired {
+		at[got.Aired[i].TVDB] = &got.Aired[i]
+	}
+	kept := t.Episodes[:0]
+	for _, e := range t.Episodes {
+		if n := at[e.TVDB]; n != nil {
+			e.Episode, e.Absolute = n.Episode, n.Absolute
+			kept = append(kept, e)
+		}
+	}
+	t.Episodes = kept
+	return len(kept) > 0
 }

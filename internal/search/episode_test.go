@@ -1,6 +1,8 @@
 package search
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -170,6 +172,31 @@ func TestAnUncertainEpisodeIsHeldAgainstTheVideo(t *testing.T) {
 	h.one.Has, h.two.Has = nil, []sitetest.Subtitle{episodeSub("The.Show.720p.WEB-Y", otherLines())}
 	if got := h.search(); len(got) != 1 || got[0].Why != OtherCut {
 		t.Errorf("that of another episode: %+v", got)
+	}
+}
+
+// discs says that 1x01 is another episode on the discs, or nothing.
+type discs struct{ err error }
+
+func (d discs) Of(context.Context, uint64, []uint64) (store.Orders, bool, error) {
+	return store.Orders{Doubted: []store.Episode{{Season: 1, Number: 1}}}, d.err == nil, d.err
+}
+
+func TestANumberThatMeansTwoEpisodes(t *testing.T) {
+	h := newShow(t)
+	h.e.orders = discs{}
+	h.one.Has = []sitetest.Subtitle{episodeSub("The.Show.S01E01.720p.WEB-X", srt("un"))}
+	h.want("not_certain")
+	h.one.Has, h.two.Has = nil, []sitetest.Subtitle{episodeSub("The.Show.S01E02.720p.WEB-X", srt("deux"))}
+	h.episode("2")
+	h.want("saved The Show - S01E02.fr.srt")
+	h.e.orders = discs{errors.New("nobody answers")}
+	h.episode("3")
+	if _, err := h.e.Search(t.Context(), &h.title, h.video, ""); !errors.Is(err, ErrNotReady) {
+		t.Errorf("without the orders: %v", err)
+	}
+	if _, _, err := h.e.Offers(t.Context(), &h.title, h.video, store.Speech{Lang: "fr"}, "ann"); err != nil {
+		t.Errorf("a person: %v", err)
 	}
 }
 

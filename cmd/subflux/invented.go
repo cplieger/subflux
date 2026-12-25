@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,9 +18,11 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/invented"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/orders"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sites"
+	"github.com/cplieger/subflux/internal/skyhook"
 )
 
 // A build for trying the app has one more site: cmd/invented, at SUBFLUX_INVENTED.
@@ -30,6 +33,18 @@ func init() {
 		return inventedSite{&http.Client{Timeout: 20 * time.Second}, os.Getenv("SUBFLUX_INVENTED")}, nil
 	}
 	sites.More = append(sites.More, e)
+	lists = func(func(*http.Request) (*url.URL, error), *slog.Logger) orders.Shows { return oneOrder{} }
+}
+
+// oneOrder knows the series of cmd/invented, which has no other order.
+type oneOrder struct{}
+
+func (oneOrder) Show(context.Context, int, string, string) (skyhook.Show, bool, error) {
+	out := skyhook.Show{Orders: []string{"official"}}
+	for i := range 4 {
+		out.Episodes = append(out.Episodes, skyhook.Episode{ID: uint64(70001 + i), Season: 1, Number: i + 1})
+	}
+	return out, true, nil
 }
 
 type inventedSite struct {

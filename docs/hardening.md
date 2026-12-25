@@ -42,13 +42,13 @@ subflux.example.org {
 
 ## Your secrets
 
-The keys of Radarr and the sites are stored in `subflux.db`. They are never shown again, in no answer, no log and no exported settings. When you change the address one of them belongs to, you type it in again: nobody can send your key elsewhere by changing an address. Accounts are sealed with the key in `/config/key`. Keep that folder with your backups: with data and without the key the app does not start.
+The keys of Radarr, Sonarr, Plex, Jellyfin and the sites are stored in `subflux.db`. They are never shown again, in no answer, no log and no exported settings. When you change the address one of them belongs to, you type it in again: nobody can send your key elsewhere by changing an address. Accounts are sealed with the key in `/config/key`. Keep that folder with your backups: with data and without the key the app does not start.
 
 The log names no path, no key and no film.
 
 ## What it asks outside
 
-Radarr at the address you gave, and the sites that are on. Each site is reached only under its own names, only encrypted, and never at an address inside your network. What a site sends is limited in size, and an archive that would grow beyond measure is refused.
+Radarr, Sonarr, Plex and Jellyfin at the addresses you gave, the sites that are on, and for series `skyhook.sonarr.tv`, the service Sonarr has its lists from: it gets the number of a series at TheTVDB and nothing else. Each site is reached only under its own names, only encrypted, and never at an address inside your network. What a site sends is limited in size, and an archive that would grow beyond measure is refused.
 
 ## The container
 

@@ -332,7 +332,7 @@ func badPaths(at string, paths []pathSetting) (out []settings.Fault) {
 
 // try asks s which server it is.
 func (s *sourceSetting) try(ctx context.Context) (field, code string) {
-	c, err := s.server()
+	c, err := s.server(nil)
 	return tried(ctx, err, func(ctx context.Context) error {
 		_, err := c.Info(ctx)
 		return err
@@ -374,13 +374,13 @@ func sonarrOf(s *sourceSetting) (*sonarr.Client, error) {
 }
 
 // server is the client that answers for s.
-func (s *sourceSetting) server() (library.Reader, error) {
+func (s *sourceSetting) server(o library.Orders) (library.Reader, error) {
 	if s.Kind == aSonarr {
 		c, err := sonarrOf(s)
 		if err != nil {
 			return nil, err
 		}
-		return library.Sonarr(c, s.LeaveOut), nil
+		return library.Sonarr(c, o, s.LeaveOut), nil
 	}
 	c, err := radarrOf(s)
 	if err != nil {
@@ -389,8 +389,8 @@ func (s *sourceSetting) server() (library.Reader, error) {
 	return library.Radarr(c, s.LeaveOut), nil
 }
 
-func (s *sourceSetting) reader() (library.Source, error) {
-	c, err := s.server()
+func (s *sourceSetting) reader(o library.Orders) (library.Source, error) {
+	c, err := s.server(o)
 	if err != nil {
 		return library.Source{}, fmt.Errorf("the source %s: %w", s.ID, err)
 	}

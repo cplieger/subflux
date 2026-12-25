@@ -82,6 +82,11 @@ func (s *Settings) least(t language.Tag) rank.Fit {
 	return s.Least
 }
 
+// Orders says how a series is numbered elsewhere.
+type Orders interface {
+	Of(ctx context.Context, tvdb uint64, episodes []uint64) (store.Orders, bool, error)
+}
+
 // Engine searches. Make it with New.
 type Engine struct {
 	store  *store.Store
@@ -92,13 +97,15 @@ type Engine struct {
 	busy   map[string]*sync.Mutex
 	offers map[string]*held
 	packs  packs
+	orders Orders
 	set    Settings
 	mu     sync.Mutex
 }
 
-// New is an Engine without sites. Give it some with Set.
-func New(st *store.Store, lib *library.Library, d *disk.Disk, a *align.Aligner, log *slog.Logger) *Engine {
-	return &Engine{store: st, lib: lib, disk: d, align: a, log: log, busy: map[string]*sync.Mutex{}, offers: map[string]*held{}, set: Settings{Sites: &sites.Set{}}}
+// New is an Engine without sites. Give it some with Set. Without orders it takes the
+// numbers in every name as those of the series.
+func New(st *store.Store, lib *library.Library, d *disk.Disk, a *align.Aligner, o Orders, log *slog.Logger) *Engine {
+	return &Engine{orders: o, store: st, lib: lib, disk: d, align: a, log: log, busy: map[string]*sync.Mutex{}, offers: map[string]*held{}, set: Settings{Sites: &sites.Set{}}}
 }
 
 // Set brings it to the settings. What runs goes on with the old ones; close the
@@ -155,6 +162,10 @@ func (e *Engine) Search(ctx context.Context, t *store.Title, path, who string) (
 	}
 	wants, err := e.toFind(ctx, r)
 	if err != nil || len(wants) == 0 {
+		return nil, err
+	}
+	err = e.readOrders(ctx, r)
+	if err != nil {
 		return nil, err
 	}
 	waits, err := e.waits(ctx, r)
@@ -329,6 +340,31 @@ func (r *run) describeEpisode(name string, imdb uint64) {
 		External:  media.ExternalIDs{TVDB: number, TMDB: t.TMDB, IMDb: imdb},
 		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute,
 	}
+}
+
+// readOrders notes which numbers of the series mean other episodes elsewhere. When
+// that cannot be known, nothing is searched without a person.
+func (e *Engine) readOrders(ctx context.Context, r *run) error {
+	if r.subject.kind != media.Episode || e.orders == nil {
+		return nil
+	}
+	own := make([]uint64, 0, len(r.title.Episodes))
+	for i := range r.title.Episodes {
+		if r.title.Episodes[i].File != "" {
+			own = append(own, r.title.Episodes[i].TVDB)
+		}
+	}
+	got, known, err := e.orders.Of(ctx, r.query.External.TVDB, own)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil && r.who == "":
+		return fmt.Errorf("%w: how the series is numbered elsewhere could not be read: %w", ErrNotReady, err)
+	case err != nil, !known:
+		r.subject.unordered = true
+	}
+	r.subject.doubted = got.Doubted
+	return nil
 }
 
 // hash is the video's number at OpenSubtitles, which names the very file: its
