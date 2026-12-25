@@ -38,4 +38,41 @@ Load [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus or the Mimir 
 | `SubfluxHTTP5xx` | More than 5 requests in 10 minutes ended in an error of the app |
 | `SubfluxProblem` | One of the problems above has lasted 15 minutes; its code is in the alert |
 
+### From Prometheus to your phone
+
+subflux sends no messages itself. Prometheus reads its numbers, and [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/) tells you, by mail or by any service that takes a web request. In `prometheus.yml`:
+
+```yaml
+rule_files: [/etc/prometheus/subflux.yaml] # alerts/promql.yaml of this repository
+scrape_configs:
+  - job_name: subflux
+    static_configs:
+      - targets: ["subflux:8375"]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+```
+
+And in `alertmanager.yml`, here with a mail:
+
+```yaml
+route:
+  receiver: me
+  group_by: [alertname, job] # one message for all that is wrong at the same time
+  group_wait: 1m
+  repeat_interval: 24h
+receivers:
+  - name: me
+    email_configs:
+      - to: you@example.org
+        from: alerts@example.org
+        smarthost: smtp.example.org:587
+        auth_username: alerts@example.org
+        auth_password_file: /run/secrets/smtp
+        send_resolved: true # say when it is over, too
+```
+
+For a chat put `discord_configs`, `slack_configs` or `webhook_configs` in place of `email_configs`; the [list of receivers](https://prometheus.io/docs/alerting/latest/configuration/#receiver-integration-settings) shows what each takes.
+
 The log is text on the standard output. It names no path, no key and no film, so you can show it to somebody who helps you.
