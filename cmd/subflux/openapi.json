@@ -580,6 +580,29 @@
         ],
         "type": "object"
       },
+      "Episode": {
+        "description": "episode is one of a series, in the order in which it was first shown. Season 0\nholds the specials.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "season": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "season",
+          "number"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "code": {
@@ -3250,7 +3273,8 @@
       "SourceKind": {
         "description": "sourceKind is what a source is. In answers new words may come.",
         "enum": [
-          "radarr"
+          "radarr",
+          "sonarr"
         ],
         "type": "string"
       },
@@ -3656,7 +3680,7 @@
         "type": "object"
       },
       "Title": {
-        "description": "title is a film as a list shows it.",
+        "description": "title is a film or a series as a list shows it.",
         "properties": {
           "files": {
             "description": "How many video files it has.",
@@ -3667,6 +3691,9 @@
           "id": {
             "description": "Its kind and number in the public list, such as \"movie-tmdb-603\".",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TitleKind"
           },
           "left_out": {
             "description": "A tag in its source says to leave it alone.",
@@ -3709,6 +3736,7 @@
         },
         "required": [
           "id",
+          "kind",
           "name",
           "sources",
           "files",
@@ -3720,7 +3748,7 @@
         "type": "object"
       },
       "TitleDetail": {
-        "description": "titleDetail is a film with its videos.",
+        "description": "titleDetail is a title with its videos.",
         "properties": {
           "files": {
             "description": "How many video files it has.",
@@ -3731,6 +3759,9 @@
           "id": {
             "description": "Its kind and number in the public list, such as \"movie-tmdb-603\".",
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TitleKind"
           },
           "left_out": {
             "description": "A tag in its source says to leave it alone.",
@@ -3779,6 +3810,7 @@
         },
         "required": [
           "id",
+          "kind",
           "name",
           "sources",
           "files",
@@ -3789,6 +3821,14 @@
           "videos"
         ],
         "type": "object"
+      },
+      "TitleKind": {
+        "description": "titleKind is what a title is. In answers new words may come.",
+        "enum": [
+          "film",
+          "series"
+        ],
+        "type": "string"
       },
       "TitleList": {
         "description": "List is the answer of a list call.",
@@ -4001,6 +4041,13 @@
       "Video": {
         "description": "video is one file of a title.",
         "properties": {
+          "episodes": {
+            "description": "The episodes it holds, none for a film.",
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            },
+            "type": "array"
+          },
           "id": {
             "description": "A checksum of its path.",
             "type": "string"
@@ -4046,6 +4093,7 @@
           "id",
           "source",
           "path",
+          "episodes",
           "state",
           "wants",
           "subtitles",
@@ -4117,7 +4165,7 @@
         "type": "object"
       },
       "WhyWord": {
-        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; release_too_far, its release is\nfurther from that of the video than the settings allow. In answers new words may come.",
+        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
         "enum": [
           "",
           "unconfirmed",
@@ -11107,6 +11155,17 @@
             "schema": {
               "maxLength": 100,
               "type": "string"
+            }
+          },
+          {
+            "description": "Of a series, only the videos of this season; 0 are the specials.",
+            "in": "query",
+            "name": "season",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

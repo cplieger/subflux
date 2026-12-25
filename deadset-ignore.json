@@ -45,12 +45,6 @@
     },
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/subflux/internal/store#SeriesID",
-      "path": "internal/store/store.go",
-      "reason": "Step 2 of the new app, which follows this one, names series with it. The store keeps them already, and its tests hold what follows an episode to another number."
-    },
-    {
-      "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/invented#Radarr.Drop",
       "path": "internal/invented/radarr.go",
       "reason": "The invented Radarr is a stand-in for tests; cmd/invented, which serves it for trying the app, needs only a part of it."

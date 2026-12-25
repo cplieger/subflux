@@ -242,6 +242,8 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 		return nil, fmt.Errorf("%w: %s", ErrNotReady, r.video.State)
 	case t.ID == "":
 		return nil, fmt.Errorf("%w: its title has no public number", ErrNotReady)
+	case t.IsSeries():
+		return nil, fmt.Errorf("%w: episodes are not searched for yet", ErrNotReady)
 	case len(r.video.Of) == 0:
 		return nil, fmt.Errorf("%w: it is not a video of this title", ErrNotReady)
 	case t.LeftOut && who == "":

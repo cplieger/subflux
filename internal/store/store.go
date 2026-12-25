@@ -63,6 +63,11 @@ type Title struct {
 	LeftOut  bool            `json:"left_out,omitempty"` // by a tag: not searched and not counted
 }
 
+// IsSeries reports whether t is a series: a film has the one place 0, 0.
+func (t *Title) IsSeries() bool {
+	return len(t.Episodes) != 1 || t.Episodes[0].Episode != (Episode{})
+}
+
 // Listed is an episode of a title as the source reported it.
 type Listed struct {
 	Episode

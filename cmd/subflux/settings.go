@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/arrapi/v4/radarr"
+	"github.com/cplieger/arrapi/v4/sonarr"
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/bolttable/v2/settings"
 	"github.com/cplieger/go/core/masked"
@@ -35,7 +36,12 @@ import (
 type sourceKind string
 
 // Values lists the kinds.
-func (sourceKind) Values() []string { return []string{"radarr"} }
+func (sourceKind) Values() []string { return []string{aRadarr, aSonarr} }
+
+const (
+	aRadarr = "radarr"
+	aSonarr = "sonarr"
+)
 
 // sourceSetting is one server that knows which titles there are.
 type sourceSetting struct {
@@ -264,10 +270,10 @@ func checkSources(ctx context.Context, old, next *sourceSettings) (out []setting
 			out = append(out, settings.Fault{Path: at + "id", Code: "repeated"})
 		}
 		out = append(out, s.badPaths(at)...)
-		if slices.ContainsFunc(old.Sources, func(o sourceSetting) bool { return o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
+		if slices.ContainsFunc(old.Sources, func(o sourceSetting) bool { return o.Kind == s.Kind && o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
 			continue
 		}
-		if field, code := tryRadarr(ctx, s); code != "" {
+		if field, code := s.try(ctx); code != "" {
 			out = append(out, settings.Fault{Path: at + field, Code: code})
 		}
 	}
@@ -287,9 +293,10 @@ func (s *sourceSetting) badPaths(at string) (out []settings.Fault) {
 	return out
 }
 
-func tryRadarr(ctx context.Context, s *sourceSetting) (field, code string) {
+// try asks s which server it is.
+func (s *sourceSetting) try(ctx context.Context) (field, code string) {
 	const address, key = "url", "key"
-	c, err := radarrOf(s)
+	c, err := s.server()
 	switch {
 	case errors.Is(err, arrapi.ErrKey):
 		return key, missingAnswer
@@ -316,13 +323,33 @@ func radarrOf(s *sourceSetting) (*radarr.Client, error) {
 	return radarr.New(s.URL, masked.NewSecret(s.Key.Text()), httpclient.New(time.Minute))
 }
 
-func (s *sourceSetting) reader() (library.Source, error) {
+func sonarrOf(s *sourceSetting) (*sonarr.Client, error) {
+	return sonarr.New(s.URL, masked.NewSecret(s.Key.Text()), httpclient.New(time.Minute))
+}
+
+// server is the client that answers for s.
+func (s *sourceSetting) server() (library.Reader, error) {
+	if s.Kind == aSonarr {
+		c, err := sonarrOf(s)
+		if err != nil {
+			return nil, err
+		}
+		return library.Sonarr(c, s.LeaveOut), nil
+	}
 	c, err := radarrOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return library.Radarr(c, s.LeaveOut), nil
+}
+
+func (s *sourceSetting) reader() (library.Source, error) {
+	c, err := s.server()
 	if err != nil {
 		return library.Source{}, fmt.Errorf("the source %s: %w", s.ID, err)
 	}
 	sum := sha256.Sum256(fmt.Append(nil, s.Kind, "\x00", s.URL, "\x00", s.Paths, "\x00", s.LeaveOut))
-	out := library.Source{Name: s.ID, Reader: library.Radarr(c, s.LeaveOut), Print: hex.EncodeToString(sum[:8])}
+	out := library.Source{Name: s.ID, Reader: c, Print: hex.EncodeToString(sum[:8])}
 	for _, p := range s.Paths {
 		out.Paths = append(out.Paths, library.Mapping{From: p.There, To: p.Here})
 	}
