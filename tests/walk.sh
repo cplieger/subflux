@@ -174,6 +174,18 @@ for _ in $(seq 45); do
 done
 want "a new film gets its subtitle by itself" "$(find "$D/films" -name 'Winter*.fr.srt' | wc -l)" 1
 
+# The films get another name in the container: another mount, both settings changed.
+mv "$D/films" "$D/moved"
+save folders "|.media=[\"$D/moved\"]" >/dev/null
+save sources "|.sources[0].paths[0].here=\"$D/moved\"" >/dev/null
+known
+want "in another place it knows its files again" "$(r "$P/api/titles/$one" | jq -c '[.videos[0].subtitles[]|select(.ours)]|length')" 2
+mv "$D/moved" "$D/films"
+save folders "|.media=[\"$D/films\"]" >/dev/null
+save sources "|.sources[0].paths[0].here=\"$D/films\"" >/dev/null
+known
+want "and back" "$(r "$P/api/titles/$one" | jq -c '[.videos[0].subtitles[]|select(.ours)]|length')" 2
+
 # The source is taken out of the settings, and comes back.
 c call settings.get_sources | jq -c '.value.sources' >"$D/sources"
 want "its key does not go to another address" "$(save sources '|.sources[0].url="http://127.0.0.1:1"' | jq -c '[.fields[].code]')" '["secret_needed"]'

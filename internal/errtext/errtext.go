@@ -76,8 +76,7 @@ func New(text string) error { return &sentence{said: Said{s: text}} }
 // Errorf is fmt.Errorf's sentence over a constant format: every error
 // operand renders as its facts, uncapped, and is wrapped, %w included.
 // Every other operand is a constant, a number or bool (of a subflux type when
-// named), a Value or a Said; testrig's TestSentenceOperands holds every call
-// site to that. An error operand formats as a string, so %T of one prints
+// named), a Value or a Said. An error operand formats as a string, so %T of one prints
 // string.
 func Errorf(format string, args ...any) error {
 	said, errs := say(format, args)

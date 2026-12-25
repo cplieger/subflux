@@ -2,8 +2,8 @@ github.com/cplieger/access v1.0.0-dev.43 h1:Fu6b/mpACtTHAkoai94fJMpkJoeI+k1ccFlJ
 github.com/cplieger/access v1.0.0-dev.43/go.mod h1:Sf2Mhtl/sldOhNjCGDqgCqABVTTW6QqjWfg6zZn5Brw=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76 h1:JUfcednxt407n0iHDenqfb7sPMTzISnR2q2xYdpnAIw=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76/go.mod h1:hjkz+MFzQuAdDLQKRoQPzsVjDEJ5sKoDvAzsARZ94YM=
-github.com/cplieger/bolttable/v2 v2.0.0-dev.34 h1:86bsnFSO2ooT+ckQ/3ZN82nUnpDqLtCNO5GQSlYhXcI=
-github.com/cplieger/bolttable/v2 v2.0.0-dev.34/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.35 h1:e8TKSKam6nhlty/4E9fbkP56xXWmZuLbygBGoKvKXoU=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.35/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
 github.com/cplieger/go/api v1.0.0-dev.5 h1:HVIE6U2/v7xK7jhulGb5sWLM7xr2OZKvLRGdx9yiTWA=
 github.com/cplieger/go/api v1.0.0-dev.5/go.mod h1:AWgev0DjoT7dMoQKscuyDP1+EX+xhndFYvajNb6QyRE=
 github.com/cplieger/go/core v1.0.0-dev.3 h1:T/v6KVspbqcIezAA+UgUBRsHjcucidEHgVNhLri+7vg=

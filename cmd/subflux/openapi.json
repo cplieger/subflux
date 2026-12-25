@@ -336,7 +336,7 @@
         "type": "object"
       },
       "Copy": {
-        "description": "Copy is one complete copy.",
+        "description": "Copy is one complete copy of the app's data.",
         "properties": {
           "app": {
             "type": "string"
@@ -352,10 +352,11 @@
             "type": "string"
           },
           "name": {
-            "description": "its folder's name",
+            "description": "the time it was made, and its folder's name",
             "type": "string"
           },
           "version": {
+            "description": "of the app that made it",
             "type": "string"
           }
         },
@@ -391,7 +392,7 @@
                 "type": "null"
               }
             ],
-            "description": "what is in a store's copy"
+            "description": "what is in it, for a store of records"
           }
         },
         "required": [
@@ -1912,7 +1913,7 @@
         "type": "object"
       },
       "Secret": {
-        "description": "Secret is a text that can be set and replaced, never read back. An answer\nsays {\"set\":true} or {}. What is sent back like that, or left out, leaves it\nas it is; {\"value\":\"...\"} sets it and {\"clear\":true} removes it. It prints\nand logs without its text.",
+        "description": "Secret is a text that can be set and replaced, never read back. An answer\nsays {\"set\":true} or {}. What is sent back like that, or left out, leaves it\nas it is; {\"value\":\"...\"} sets it and {\"clear\":true} removes it.\n\nIt prints and logs without its text.",
         "properties": {
           "clear": {
             "type": "boolean"
@@ -2022,7 +2023,7 @@
         "type": "object"
       },
       "SettingsChange": {
-        "description": "SettingsChange is one changed field. A secret's change says only that it changed.",
+        "description": "SettingsChange is one changed field. Of a secret it says only that it changed.",
         "properties": {
           "new": {
             "description": "left out for something removed"
@@ -2043,9 +2044,10 @@
         "type": "object"
       },
       "SettingsContent": {
-        "description": "SettingsContent is one section of a SettingsFile. A secret that is set reads {\"set\":true};\nadd \"value\" to it by hand to bring it along.",
+        "description": "SettingsContent is one section of an export. A secret that is set reads\n{\"set\":true}; add \"value\" to it by hand to bring it along.",
         "properties": {
           "form": {
+            "description": "the number of the value's form; an older one is converted",
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
@@ -2059,13 +2061,14 @@
         "type": "object"
       },
       "SettingsEntry": {
-        "description": "SettingsEntry is one save in the history.",
+        "description": "SettingsEntry is one save of settings in the history.",
         "properties": {
           "at": {
             "format": "date-time",
             "type": "string"
           },
           "by": {
+            "description": "who saved",
             "type": "string"
           },
           "changes": {
@@ -2087,7 +2090,7 @@
         "type": "object"
       },
       "SettingsField": {
-        "description": "SettingsField is one field of a section.",
+        "description": "SettingsField describes one field of a section.\n\nKind is the word of the form tag where the field has one.",
         "properties": {
           "allowed": {
             "items": {
@@ -2096,17 +2099,17 @@
             "type": "array"
           },
           "default": {
-            "description": "for a field outside of lists"
+            "description": "left out for the fields of a list's entries"
           },
           "for": {
-            "description": "a secret's address fields, beside it",
+            "description": "for a secret: the fields beside it that say where it is sent",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "kind": {
-            "description": "text, number, switch, choice, choices, secret, list, map, object, or the form tag's word",
+            "description": "text, number, switch, choice, choices, secret, list, map, object, or a finer word such as address or minutes",
             "type": "string"
           },
           "max": {
@@ -2141,7 +2144,7 @@
         "type": "object"
       },
       "SettingsFile": {
-        "description": "SettingsFile is an export: every section without the texts of its secrets.",
+        "description": "SettingsFile is an export of all settings, without the texts of the secrets.\n\nSettings is the prefix New was given.",
         "properties": {
           "made": {
             "format": "date-time",
@@ -2154,7 +2157,7 @@
             "type": "object"
           },
           "settings": {
-            "description": "the prefix New was given",
+            "description": "which app's settings they are; an import refuses another app's",
             "type": "string"
           }
         },
@@ -2184,14 +2187,14 @@
         "description": "SettingsImport is what an import changes, or would change.",
         "properties": {
           "changes": {
-            "description": "each path begins with its section",
+            "description": "each path begins with the name of its section",
             "items": {
               "$ref": "#/components/schemas/SettingsChange"
             },
             "type": "array"
           },
           "missing_secrets": {
-            "description": "not in the file and not stored for that address: save them afterwards",
+            "description": "secrets that have to be entered afterwards",
             "items": {
               "type": "string"
             },
@@ -2205,13 +2208,13 @@
         "type": "object"
       },
       "SettingsSection": {
-        "description": "SettingsSection is what a section says about itself, without a file.",
+        "description": "SettingsSection describes one section of the settings: what it is for, who may\nread and change it, and its fields.",
         "properties": {
           "about": {
             "type": "string"
           },
           "edit": {
-            "description": "the permission",
+            "description": "the permission that changes it",
             "type": "string"
           },
           "fields": {
@@ -2224,7 +2227,7 @@
             "type": "string"
           },
           "read": {
-            "description": "the permission",
+            "description": "the permission that reads it",
             "type": "string"
           }
         },
@@ -2570,10 +2573,10 @@
         "type": "object"
       },
       "StoreContents": {
-        "description": "StoreContents is what a store file or a copy of one holds, as Look finds it.",
+        "description": "StoreContents is what a store file or a copy of one holds.\n\nLook reads it. Schema is NewSchema's name, App the Options.App of the program\nthat made the copy.",
         "properties": {
           "app": {
-            "description": "the Options.App of the program that made it",
+            "description": "the version of the app that made the copy",
             "type": "string"
           },
           "copy": {
@@ -2586,7 +2589,7 @@
             "type": "string"
           },
           "schema": {
-            "description": "the kind of file, NewSchema's name",
+            "description": "the kind of store, such as the app's name",
             "type": "string"
           },
           "tables": {
@@ -2604,35 +2607,36 @@
         "type": "object"
       },
       "TableContents": {
-        "description": "TableContents is one table of a StoreContents.",
+        "description": "TableContents is one table of a store or a copy.\n\nGroup is the namespace's ID. A start with Options.DropDamaged goes on without\nthe damaged records and builds the BadLists anew.",
         "properties": {
           "bad_lists": {
-            "description": "BadLists are the indexes that are out of order, or that name a record\nthat is not there, and the counters whose total is damaged. A start with Options.DropDamaged builds them anew.",
+            "description": "The lists and totals kept beside the records that are damaged; the records\nthemselves are whole.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "damaged": {
-            "description": "those whose checksum fails",
+            "description": "those that are not what was stored",
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
           },
           "form": {
+            "description": "the number of its records' form; an update raises it",
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
           },
           "group": {
-            "description": "the namespace's ID",
+            "description": "the group of tables it belongs to",
             "type": "string"
           },
           "id": {
             "type": "string"
           },
           "left_out": {
-            "description": "the copy leaves its records out",
+            "description": "its records are not in the copy: they can be fetched again, or the app keeps them out",
             "type": "boolean"
           },
           "records": {

@@ -48,6 +48,7 @@ type app struct {
 	last     map[string]searched // by path of the video
 	saved    chan struct{}       // somebody saved a setting
 	sources  []string
+	paths    map[string][]library.Mapping // of each source; only apply uses it
 	stopped  []string // the sites that refuse their key
 	away     []string // the media folders that are not there
 	sites    *sites.Set
@@ -170,6 +171,12 @@ func (a *app) apply(ctx context.Context) error {
 	if err := a.store.KeepSources(ctx, p.names...); err != nil {
 		return err
 	}
+	if err := a.remap(ctx, p.sources); errors.Is(err, store.ErrBusy) {
+		// A change of a file has not ended yet; its record moves when it has.
+		time.AfterFunc(time.Minute, a.again)
+	} else if err != nil {
+		return err
+	}
 	a.media.Store(&p.media)
 	a.lib.Set(p.sources, library.Rules{Languages: p.policy, Ignored: p.ignored})
 	v := &p.searches
@@ -200,6 +207,36 @@ func (a *app) apply(ctx context.Context) error {
 	// What still runs with the old ones ends in a while.
 	time.AfterFunc(10*time.Minute, func() { _ = old.Close(context.WithoutCancel(ctx)) })
 	return nil
+}
+
+// remap takes our records along when somebody gives a source's folder another name
+// here, as with another mount of the container.
+func (a *app) remap(ctx context.Context, sources []library.Source) error {
+	for i := range sources {
+		s := &sources[i]
+		for _, was := range a.paths[s.Name] {
+			at := slices.IndexFunc(s.Paths, func(m library.Mapping) bool { return m.From == was.From })
+			if at < 0 || s.Paths[at].To == was.To {
+				continue
+			}
+			if err := a.store.Remap(ctx, s.Name, was.To, s.Paths[at].To); err != nil {
+				return err
+			}
+		}
+	}
+	a.paths = map[string][]library.Mapping{}
+	for i := range sources {
+		a.paths[sources[i].Name] = sources[i].Paths
+	}
+	return nil
+}
+
+// again asks for the settings to be put to work. One request that waits is enough.
+func (a *app) again() {
+	select {
+	case a.saved <- struct{}{}:
+	default:
+	}
 }
 
 // follow puts settings to work after they were saved, until ctx ends. A save says
