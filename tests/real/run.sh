@@ -16,7 +16,10 @@ want() { if [ "$2" = "$3" ]; then printf 'ok    %-52s %s\n' "$1" "$2"; else
 fi; }
 
 ending() {
-  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; sudo sh -c "cat $D/config/logs/radarr.debug*.txt" | grep -E "Import|Sample|DownloadedMovie|Decision|Fatal" | grep -viE "migrat|ImportList" | tail -40; }
+  [ $? = 0 ] && [ "$failed" = 0 ] || {
+    tail -20 "$D/app.log"
+    sudo sh -c "cat $D/config/logs/radarr.debug*.txt" | grep -E "Import|Sample|DownloadedMovie|Decision|Fatal" | grep -viE "migrat|ImportList" | tail -40
+  }
   kill "$app" 2>/dev/null || true
   docker rm -f radarr >/dev/null 2>&1 || true
 }
