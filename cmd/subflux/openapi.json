@@ -246,6 +246,36 @@
         ],
         "type": "object"
       },
+      "AccountSite": {
+        "description": "accountSite is a site that wants your name and a key.",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "The passkey from your account at the site."
+          },
+          "name": {
+            "description": "The name of your account.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "on": {
+            "description": "Whether it is asked.",
+            "type": "boolean"
+          },
+          "rank": {
+            "description": "Between two subtitles that are equally good the site with the lower number counts.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "rank",
+          "name"
+        ],
+        "type": "object"
+      },
       "AccountSiteNow": {
         "description": "Now is a section as it stands.",
         "properties": {
@@ -265,7 +295,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/accountSite"
+            "$ref": "#/components/schemas/AccountSite"
           }
         },
         "required": [
@@ -275,6 +305,26 @@
           "fixed"
         ],
         "type": "object"
+      },
+      "AnswerWord": {
+        "description": "answerWord says how a site answered. In answers new words may come.",
+        "enum": [
+          "answered",
+          "resting",
+          "key_refused",
+          "failed",
+          "not_asked"
+        ],
+        "type": "string"
+      },
+      "ByItself": {
+        "description": "byItself is what the app does without being asked. In answers new words may come.",
+        "enum": [
+          "nothing",
+          "choose",
+          "save"
+        ],
+        "type": "string"
       },
       "ChangeMessage": {
         "description": "ChangeMessage is what changes.watch sends.",
@@ -454,6 +504,19 @@
         ],
         "type": "object"
       },
+      "Done": {
+        "description": "done says that a change was taken.",
+        "properties": {
+          "waits": {
+            "description": "The disk is away or takes nothing: it is written down and done as soon as\nit can be.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "waits"
+        ],
+        "type": "object"
+      },
       "Enrolled": {
         "description": "Enrolled is the answer to an Enrolment.",
         "properties": {
@@ -589,6 +652,34 @@
         ],
         "type": "object"
       },
+      "FitWord": {
+        "description": "fitWord says how near the release of a subtitle is to that of the video, the\nnearest last: conflict, they are of different cuts, or one is from before the\nrelease; other, nothing is known that they share; same_source, both from a disc\nor both from the web; same_release, made by the same group; exact, for this very\nfile. In answers new words may come.",
+        "enum": [
+          "conflict",
+          "other",
+          "same_source",
+          "same_release",
+          "exact"
+        ],
+        "type": "string"
+      },
+      "FolderSettings": {
+        "description": "folderSettings say where the videos are.",
+        "properties": {
+          "media": {
+            "description": "The media folders in this container. Nothing outside of them is touched.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "media"
+        ],
+        "type": "object"
+      },
       "FolderSettingsNow": {
         "description": "Now is a section as it stands.",
         "properties": {
@@ -608,7 +699,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/folderSettings"
+            "$ref": "#/components/schemas/FolderSettings"
           }
         },
         "required": [
@@ -616,6 +707,31 @@
           "at",
           "by",
           "fixed"
+        ],
+        "type": "object"
+      },
+      "HaveWord": {
+        "description": "haveWord says what there is of a wanted subtitle. In answers new words may come.",
+        "enum": [
+          "there",
+          "close",
+          "missing",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "History": {
+        "description": "history is the last lines of a title, the newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -841,6 +957,30 @@
         ],
         "type": "object"
       },
+      "KeySite": {
+        "description": "keySite is a site that wants a key of your own.",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "The key from your account at the site."
+          },
+          "on": {
+            "description": "Whether it is asked.",
+            "type": "boolean"
+          },
+          "rank": {
+            "description": "Between two subtitles that are equally good the site with the lower number counts.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "rank"
+        ],
+        "type": "object"
+      },
       "KeySiteNow": {
         "description": "Now is a section as it stands.",
         "properties": {
@@ -860,7 +1000,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/keySite"
+            "$ref": "#/components/schemas/KeySite"
           }
         },
         "required": [
@@ -879,6 +1019,69 @@
           "goes_on_with_new_secret"
         ],
         "type": "string"
+      },
+      "LanguageRule": {
+        "description": "languageRule is for titles in one original language.",
+        "properties": {
+          "spoken": {
+            "description": "The language that is spoken, such as \"fr\".",
+            "maxLength": 35,
+            "minLength": 2,
+            "type": "string"
+          },
+          "wanted": {
+            "description": "What such titles should have. Nothing means that they need no subtitles.",
+            "items": {
+              "$ref": "#/components/schemas/WantedLanguage"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "spoken",
+          "wanted"
+        ],
+        "type": "object"
+      },
+      "LanguageSettings": {
+        "description": "languageSettings say which subtitles a video should have.",
+        "properties": {
+          "close_forms": {
+            "description": "Take a close form of a language where the exact one is missing, such as the\nPortuguese of Portugal for that of Brazil.",
+            "type": "boolean"
+          },
+          "ignored": {
+            "description": "Subtitles inside a video in these formats do not count. Those of discs are\npictures, which many players show badly.",
+            "items": {
+              "$ref": "#/components/schemas/TrackFormat"
+            },
+            "maxItems": 11,
+            "type": "array"
+          },
+          "rules": {
+            "description": "For titles in these languages something else is wanted.",
+            "items": {
+              "$ref": "#/components/schemas/LanguageRule"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "wanted": {
+            "items": {
+              "$ref": "#/components/schemas/WantedLanguage"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "wanted",
+          "rules",
+          "close_forms",
+          "ignored"
+        ],
+        "type": "object"
       },
       "LanguageSettingsNow": {
         "description": "Now is a section as it stands.",
@@ -899,7 +1102,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/languageSettings"
+            "$ref": "#/components/schemas/LanguageSettings"
           }
         },
         "required": [
@@ -936,6 +1139,90 @@
           "state",
           "copy",
           "placed"
+        ],
+        "type": "object"
+      },
+      "LastSearch": {
+        "description": "lastSearch is what a search came to.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyWord",
+            "description": "Empty when something was saved."
+          }
+        },
+        "required": [
+          "at",
+          "why"
+        ],
+        "type": "object"
+      },
+      "Line": {
+        "description": "line is one line of the history of a title.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by_hand": {
+            "description": "A person or a key asked for exactly this; else the app chose.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "what": {
+            "description": "saved, not_saved, deleted, removed_by_other or changed_by_other.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "language",
+          "kind",
+          "what",
+          "by_hand"
+        ],
+        "type": "object"
+      },
+      "LockEdit": {
+        "description": "lockEdit says what of a title stays as it is.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "locked": {
+            "description": "Locked or free.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "language",
+          "kind",
+          "locked"
         ],
         "type": "object"
       },
@@ -1217,6 +1504,16 @@
         ],
         "type": "object"
       },
+      "Nearness": {
+        "description": "nearness is how near the release of a subtitle must be to that of the video. In answers new words may come.",
+        "enum": [
+          "any",
+          "same_source",
+          "same_release",
+          "same_file"
+        ],
+        "type": "string"
+      },
       "NewAPIKey": {
         "description": "NewAPIKey is a key to be made: one for each program. It names at least one\npermission, in holds or in grave.",
         "properties": {
@@ -1312,6 +1609,96 @@
         "required": [],
         "type": "object"
       },
+      "Offer": {
+        "description": "offer is a subtitle a site has.",
+        "properties": {
+          "before": {
+            "description": "What became of it for this video before: saved, or a word of why. Left out if\nit was never fetched.",
+            "type": "string"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/FitWord",
+            "description": "How near its release is to that of the video."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "machine": {
+            "description": "Translated by a machine.",
+            "type": "boolean"
+          },
+          "release": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyWord",
+            "description": "Why the app would not take it by itself; empty if it would."
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "release",
+          "language",
+          "kind",
+          "fit",
+          "why",
+          "machine"
+        ],
+        "type": "object"
+      },
+      "OfferList": {
+        "description": "offerList are what the sites have, the best first, and how each site answered.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": "array"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteAnswer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "sites"
+        ],
+        "type": "object"
+      },
+      "OpenSite": {
+        "description": "openSite is a site that needs no account.",
+        "properties": {
+          "on": {
+            "description": "Whether it is asked.",
+            "type": "boolean"
+          },
+          "rank": {
+            "description": "Between two subtitles that are equally good the site with the lower number counts.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "rank"
+        ],
+        "type": "object"
+      },
       "OpenSiteNow": {
         "description": "Now is a section as it stands.",
         "properties": {
@@ -1331,7 +1718,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/openSite"
+            "$ref": "#/components/schemas/OpenSite"
           }
         },
         "required": [
@@ -1339,6 +1726,49 @@
           "at",
           "by",
           "fixed"
+        ],
+        "type": "object"
+      },
+      "OpenSubtitlesSite": {
+        "description": "openSubtitlesSite is OpenSubtitles.com. You need an account and a key of your\nown, from opensubtitles.com/consumers.",
+        "properties": {
+          "by_file": {
+            "description": "Ask for the very file, too. It is exact when the site knows it.",
+            "type": "boolean"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "Your own API key, not your password."
+          },
+          "name": {
+            "description": "The name of your account.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "on": {
+            "description": "Whether it is asked.",
+            "type": "boolean"
+          },
+          "password": {
+            "$ref": "#/components/schemas/Secret"
+          },
+          "rank": {
+            "description": "Between two subtitles that are equally good the site with the lower number counts.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "translated": {
+            "description": "Take subtitles that the site's own machine translated.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "rank",
+          "name",
+          "by_file",
+          "translated"
         ],
         "type": "object"
       },
@@ -1361,7 +1791,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/openSubtitlesSite"
+            "$ref": "#/components/schemas/OpenSubtitlesSite"
           }
         },
         "required": [
@@ -1475,6 +1905,28 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "PathSetting": {
+        "description": "pathSetting is one folder under two names.",
+        "properties": {
+          "here": {
+            "description": "The same folder in this container.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "there": {
+            "description": "The folder as the source shows it.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "there",
+          "here"
         ],
         "type": "object"
       },
@@ -1855,6 +2307,36 @@
         ],
         "type": "object"
       },
+      "Proposal": {
+        "description": "proposal is how a subtitle would fit its video better. Offset 0 and rate 1 mean\nthat it fits as it is. Send both on to timings.save to change it.",
+        "properties": {
+          "found": {
+            "description": "False: there is nothing in the video to go by.",
+            "type": "boolean"
+          },
+          "offset": {
+            "description": "In milliseconds; less than zero is earlier.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "rate": {
+            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
+            "type": "number"
+          },
+          "sure": {
+            "description": "Measured against the video and found right. Else look at it first.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offset",
+          "rate",
+          "sure",
+          "found"
+        ],
+        "type": "object"
+      },
       "RemovePerson": {
         "description": "RemovePerson says what becomes of the keys of a person who is removed.",
         "properties": {
@@ -1870,6 +2352,24 @@
         "required": [],
         "type": "object"
       },
+      "Saved": {
+        "description": "saved is what became of one subtitle.",
+        "properties": {
+          "name": {
+            "description": "The name of the file, empty if none was saved.",
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyWord",
+            "description": "Why nothing was saved; empty if it was. waits_disk: it is written down and\nsaved as soon as the disk allows."
+          }
+        },
+        "required": [
+          "name",
+          "why"
+        ],
+        "type": "object"
+      },
       "SavedCode": {
         "description": "SavedCode is a recovery code to keep on paper. It is shown this once.",
         "properties": {
@@ -1879,6 +2379,46 @@
         },
         "required": [
           "recovery_code"
+        ],
+        "type": "object"
+      },
+      "SearchSettings": {
+        "description": "searchSettings say how subtitles are searched and chosen.",
+        "properties": {
+          "by_itself": {
+            "$ref": "#/components/schemas/ByItself",
+            "description": "What the app does without being asked: nothing, choose without saving, or save."
+          },
+          "nearest": {
+            "$ref": "#/components/schemas/Nearness",
+            "description": "A subtitle whose release is further away is only offered, never taken."
+          },
+          "per_day": {
+            "description": "How many videos that were there before it searches for in a day. New ones\ncome first and do not count.",
+            "maximum": 5000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sound": {
+            "description": "Where that says nothing, time it against what is spoken. It takes minutes.",
+            "type": "boolean"
+          },
+          "timing": {
+            "description": "Time each subtitle against a subtitle inside the video.",
+            "type": "boolean"
+          },
+          "without_notes": {
+            "description": "Remove the notes for the deaf from what is saved.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "by_itself",
+          "per_day",
+          "nearest",
+          "timing",
+          "sound",
+          "without_notes"
         ],
         "type": "object"
       },
@@ -1901,7 +2441,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/searchSettings"
+            "$ref": "#/components/schemas/SearchSettings"
           }
         },
         "required": [
@@ -1929,6 +2469,21 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "Seen": {
+        "description": "seen says which content of a subtitle the caller means.",
+        "properties": {
+          "checksum": {
+            "description": "The checksum it was shown with.",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "checksum"
+        ],
         "type": "object"
       },
       "ServiceBegin": {
@@ -2255,6 +2810,35 @@
         ],
         "type": "object"
       },
+      "Shift": {
+        "description": "shift moves a subtitle: a time t becomes t times rate plus offset.",
+        "properties": {
+          "offset": {
+            "description": "In milliseconds; less than zero is earlier.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "rate": {
+            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "offset",
+          "rate"
+        ],
+        "type": "object"
+      },
+      "Showing": {
+        "description": "showing filters the list of titles. In answers new words may come.",
+        "enum": [
+          "all",
+          "missing",
+          "unknown"
+        ],
+        "type": "string"
+      },
       "SignIn": {
         "description": "SignIn is one step of the sign-in conversation. Every step sends\neverything known so far, so the last one is decided on all of it.",
         "properties": {
@@ -2508,6 +3092,221 @@
         ],
         "type": "object"
       },
+      "SiteAnswer": {
+        "description": "siteAnswer is how one site answered.",
+        "properties": {
+          "count": {
+            "description": "How many of its subtitles are among the offers.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "left_out": {
+            "description": "How many more it had that are not listed: for another title, another kind or\nlanguage, or beyond the first fifty.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "site": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AnswerWord"
+          },
+          "text": {
+            "description": "What went wrong, or what the site lacks.",
+            "type": "string"
+          },
+          "until": {
+            "description": "When a site that rests is asked again.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "site",
+          "state",
+          "count",
+          "left_out"
+        ],
+        "type": "object"
+      },
+      "SiteState": {
+        "description": "siteState is a site as it stands.",
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "credit": {
+            "description": "Where its conditions ask for a line beside its results.",
+            "type": "string"
+          },
+          "credit_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "stopped": {
+            "description": "It refused the key and is asked nothing more.",
+            "type": "boolean"
+          },
+          "until": {
+            "description": "It wants to be left alone until then.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "about",
+          "on",
+          "stopped"
+        ],
+        "type": "object"
+      },
+      "SiteStates": {
+        "description": "siteStates are all sites the app knows.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SiteState"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Source": {
+        "description": "source is one server that says which titles there are.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "not_placed": {
+            "description": "Titles without a number in the public list. Nothing is searched for them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reached": {
+            "description": "It answered the last time.",
+            "type": "boolean"
+          },
+          "titles": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "unknown_folders": {
+            "description": "Folders it names that are in none of the media folders, or that hold none of\nits videos. Nothing is known of the titles in them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "whole": {
+            "description": "When its whole list was last read; left out if it never was.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "reached",
+          "titles",
+          "not_placed",
+          "unknown_folders"
+        ],
+        "type": "object"
+      },
+      "SourceKind": {
+        "description": "sourceKind is what a source is. In answers new words may come.",
+        "enum": [
+          "radarr"
+        ],
+        "type": "string"
+      },
+      "SourceSetting": {
+        "description": "sourceSetting is one server that knows which titles there are.",
+        "properties": {
+          "id": {
+            "description": "A short name of your own, such as \"radarr-4k\". What is remembered hangs on it.",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "Its API key, from Settings, General."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "leave_out": {
+            "description": "Titles with one of these tags are neither searched nor counted.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "paths": {
+            "description": "Where its folders are here, if this container has them under other names.",
+            "items": {
+              "$ref": "#/components/schemas/PathSetting"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "url": {
+            "description": "Its address, such as http://radarr:7878.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "paths",
+          "leave_out"
+        ],
+        "type": "object"
+      },
+      "SourceSettings": {
+        "description": "sourceSettings are the servers that say which titles there are.",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSetting"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "type": "object"
+      },
       "SourceSettingsNow": {
         "description": "Now is a section as it stands.",
         "properties": {
@@ -2527,7 +3326,7 @@
             "type": "array"
           },
           "value": {
-            "$ref": "#/components/schemas/sourceSettings"
+            "$ref": "#/components/schemas/SourceSettings"
           }
         },
         "required": [
@@ -2535,6 +3334,38 @@
           "at",
           "by",
           "fixed"
+        ],
+        "type": "object"
+      },
+      "Sources": {
+        "description": "sources are all of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Speech": {
+        "description": "speech is a language and what a subtitle in it is for.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "kind"
         ],
         "type": "object"
       },
@@ -2554,6 +3385,18 @@
           "how"
         ],
         "type": "object"
+      },
+      "StateWord": {
+        "description": "stateWord says why nothing can be said or done for a video. Empty is ready. In answers new words may come.",
+        "enum": [
+          "",
+          "not_looked",
+          "away",
+          "gone",
+          "shared",
+          "tracks_unknown"
+        ],
+        "type": "string"
       },
       "Still": {
         "description": "Still is what me.alive answers.",
@@ -2603,6 +3446,108 @@
           "schema",
           "copy",
           "tables"
+        ],
+        "type": "object"
+      },
+      "Subtitle": {
+        "description": "subtitle is a file beside a video.",
+        "properties": {
+          "bytes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "checksum": {
+            "description": "Changes with the content. Send it with every change of the file. Where it is\nleft out, as for most files of others, subtitles.text gives it.",
+            "type": "string"
+          },
+          "doubtful": {
+            "description": "Nobody could check that its timing fits.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "maybe": {
+            "description": "It may be a file of ours that was given another name.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ours": {
+            "description": "Saved by the app. Else it is somebody else's, and never changed by itself.",
+            "type": "boolean"
+          },
+          "release": {
+            "type": "string"
+          },
+          "saved": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "site": {
+            "type": "string"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Shift"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How its timing differs from that of its maker, which timings.reset brings\nback. Left out if it does not."
+          },
+          "waits": {
+            "description": "A change of it waits for the disk.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "kind",
+          "bytes",
+          "ours"
+        ],
+        "type": "object"
+      },
+      "SubtitleKind": {
+        "description": "subtitleKind is what a subtitle is for: plain is all that is said; sdh, for the\ndeaf and hard of hearing, that and the sounds; forced only the few lines in\nanother language than the rest of the film. In answers new words may come.",
+        "enum": [
+          "plain",
+          "sdh",
+          "forced"
+        ],
+        "type": "string"
+      },
+      "SubtitleText": {
+        "description": "subtitleText is the content of a subtitle.",
+        "properties": {
+          "checksum": {
+            "description": "Changes with the content. Every change of the file names it.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "checksum"
         ],
         "type": "object"
       },
@@ -2672,1011 +3617,7 @@
         "required": [],
         "type": "object"
       },
-      "TitleList": {
-        "description": "List is the answer of a list call.",
-        "properties": {
-          "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "counts": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "maximum": 9007199254740991,
-                "minimum": -9007199254740991,
-                "type": "integer"
-              },
-              "type": "object"
-            },
-            "description": "How many match per value of a filter, by filter and value, counted in\nthe same moment as the list.",
-            "type": "object"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/title"
-            },
-            "type": "array"
-          },
-          "missing": {
-            "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "next": {
-            "description": "Send it to get the next page; null on the last one.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "total": {
-            "description": "All items that match, left out when they were not counted.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "next"
-        ],
-        "type": "object"
-      },
-      "accountSite": {
-        "description": "accountSite is a site that wants your name and a key.",
-        "properties": {
-          "key": {
-            "$ref": "#/components/schemas/Secret",
-            "description": "The passkey from your account at the site."
-          },
-          "name": {
-            "description": "The name of your account.",
-            "maxLength": 200,
-            "type": "string"
-          },
-          "on": {
-            "description": "Whether it is asked.",
-            "type": "boolean"
-          },
-          "rank": {
-            "description": "Between two subtitles that are equally good the site with the lower number counts.",
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "on",
-          "rank",
-          "name"
-        ],
-        "type": "object"
-      },
-      "answerWord": {
-        "description": "answerWord says how a site answered. In answers new words may come.",
-        "enum": [
-          "answered",
-          "resting",
-          "key_refused",
-          "failed",
-          "not_asked"
-        ],
-        "type": "string"
-      },
-      "byItself": {
-        "description": "byItself is what the app does without being asked. In answers new words may come.",
-        "enum": [
-          "nothing",
-          "choose",
-          "save"
-        ],
-        "type": "string"
-      },
-      "done": {
-        "description": "done says that a change was taken.",
-        "properties": {
-          "waits": {
-            "description": "The disk is away or takes nothing: it is written down and done as soon as\nit can be.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "waits"
-        ],
-        "type": "object"
-      },
-      "fitWord": {
-        "description": "fitWord says how near the release of a subtitle is to that of the video, the\nnearest last: conflict, they are of different cuts, or one is from before the\nrelease; other, nothing is known that they share; same_source, both from a disc\nor both from the web; same_release, made by the same group; exact, for this very\nfile. In answers new words may come.",
-        "enum": [
-          "conflict",
-          "other",
-          "same_source",
-          "same_release",
-          "exact"
-        ],
-        "type": "string"
-      },
-      "folderSettings": {
-        "description": "folderSettings say where the videos are.",
-        "properties": {
-          "media": {
-            "description": "The media folders in this container. Nothing outside of them is touched.",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          }
-        },
-        "required": [
-          "media"
-        ],
-        "type": "object"
-      },
-      "haveWord": {
-        "description": "haveWord says what there is of a wanted subtitle. In answers new words may come.",
-        "enum": [
-          "there",
-          "close",
-          "missing",
-          "unknown"
-        ],
-        "type": "string"
-      },
-      "history": {
-        "description": "history is the last lines of a title, the newest first.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/line"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "keySite": {
-        "description": "keySite is a site that wants a key of your own.",
-        "properties": {
-          "key": {
-            "$ref": "#/components/schemas/Secret",
-            "description": "The key from your account at the site."
-          },
-          "on": {
-            "description": "Whether it is asked.",
-            "type": "boolean"
-          },
-          "rank": {
-            "description": "Between two subtitles that are equally good the site with the lower number counts.",
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "on",
-          "rank"
-        ],
-        "type": "object"
-      },
-      "languageRule": {
-        "description": "languageRule is for titles in one original language.",
-        "properties": {
-          "spoken": {
-            "description": "The language that is spoken, such as \"fr\".",
-            "maxLength": 35,
-            "minLength": 2,
-            "type": "string"
-          },
-          "wanted": {
-            "description": "What such titles should have. Nothing means that they need no subtitles.",
-            "items": {
-              "$ref": "#/components/schemas/wantedLanguage"
-            },
-            "maxItems": 16,
-            "type": "array"
-          }
-        },
-        "required": [
-          "spoken",
-          "wanted"
-        ],
-        "type": "object"
-      },
-      "languageSettings": {
-        "description": "languageSettings say which subtitles a video should have.",
-        "properties": {
-          "close_forms": {
-            "description": "Take a close form of a language where the exact one is missing, such as the\nPortuguese of Portugal for that of Brazil.",
-            "type": "boolean"
-          },
-          "ignored": {
-            "description": "Subtitles inside a video in these formats do not count. Those of discs are\npictures, which many players show badly.",
-            "items": {
-              "$ref": "#/components/schemas/trackFormat"
-            },
-            "maxItems": 11,
-            "type": "array"
-          },
-          "rules": {
-            "description": "For titles in these languages something else is wanted.",
-            "items": {
-              "$ref": "#/components/schemas/languageRule"
-            },
-            "maxItems": 32,
-            "type": "array"
-          },
-          "wanted": {
-            "items": {
-              "$ref": "#/components/schemas/wantedLanguage"
-            },
-            "maxItems": 16,
-            "type": "array"
-          }
-        },
-        "required": [
-          "wanted",
-          "rules",
-          "close_forms",
-          "ignored"
-        ],
-        "type": "object"
-      },
-      "lastSearch": {
-        "description": "lastSearch is what a search came to.",
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "site": {
-            "type": "string"
-          },
-          "why": {
-            "$ref": "#/components/schemas/whyWord",
-            "description": "Empty when something was saved."
-          }
-        },
-        "required": [
-          "at",
-          "why"
-        ],
-        "type": "object"
-      },
-      "line": {
-        "description": "line is one line of the history of a title.",
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "by_hand": {
-            "description": "A person or a key asked for exactly this; else the app chose.",
-            "type": "boolean"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
-          },
-          "language": {
-            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "release": {
-            "type": "string"
-          },
-          "site": {
-            "type": "string"
-          },
-          "what": {
-            "description": "saved, not_saved, deleted, removed_by_other or changed_by_other.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "language",
-          "kind",
-          "what",
-          "by_hand"
-        ],
-        "type": "object"
-      },
-      "lockEdit": {
-        "description": "lockEdit says what of a title stays as it is.",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
-          },
-          "language": {
-            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
-            "type": "string"
-          },
-          "locked": {
-            "description": "Locked or free.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "language",
-          "kind",
-          "locked"
-        ],
-        "type": "object"
-      },
-      "nearness": {
-        "description": "nearness is how near the release of a subtitle must be to that of the video. In answers new words may come.",
-        "enum": [
-          "any",
-          "same_source",
-          "same_release",
-          "same_file"
-        ],
-        "type": "string"
-      },
-      "offer": {
-        "description": "offer is a subtitle a site has.",
-        "properties": {
-          "before": {
-            "description": "What became of it for this video before: saved, or a word of why. Left out if\nit was never fetched.",
-            "type": "string"
-          },
-          "fit": {
-            "$ref": "#/components/schemas/fitWord",
-            "description": "How near its release is to that of the video."
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
-          },
-          "language": {
-            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
-            "type": "string"
-          },
-          "machine": {
-            "description": "Translated by a machine.",
-            "type": "boolean"
-          },
-          "release": {
-            "type": "string"
-          },
-          "site": {
-            "type": "string"
-          },
-          "why": {
-            "$ref": "#/components/schemas/whyWord",
-            "description": "Why the app would not take it by itself; empty if it would."
-          }
-        },
-        "required": [
-          "id",
-          "site",
-          "release",
-          "language",
-          "kind",
-          "fit",
-          "why",
-          "machine"
-        ],
-        "type": "object"
-      },
-      "offerList": {
-        "description": "offerList are what the sites have, the best first, and how each site answered.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/offer"
-            },
-            "type": "array"
-          },
-          "sites": {
-            "items": {
-              "$ref": "#/components/schemas/siteAnswer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items",
-          "sites"
-        ],
-        "type": "object"
-      },
-      "openSite": {
-        "description": "openSite is a site that needs no account.",
-        "properties": {
-          "on": {
-            "description": "Whether it is asked.",
-            "type": "boolean"
-          },
-          "rank": {
-            "description": "Between two subtitles that are equally good the site with the lower number counts.",
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "on",
-          "rank"
-        ],
-        "type": "object"
-      },
-      "openSubtitlesSite": {
-        "description": "openSubtitlesSite is OpenSubtitles.com. You need an account and a key of your\nown, from opensubtitles.com/consumers.",
-        "properties": {
-          "by_file": {
-            "description": "Ask for the very file, too. It is exact when the site knows it.",
-            "type": "boolean"
-          },
-          "key": {
-            "$ref": "#/components/schemas/Secret",
-            "description": "Your own API key, not your password."
-          },
-          "name": {
-            "description": "The name of your account.",
-            "maxLength": 200,
-            "type": "string"
-          },
-          "on": {
-            "description": "Whether it is asked.",
-            "type": "boolean"
-          },
-          "password": {
-            "$ref": "#/components/schemas/Secret"
-          },
-          "rank": {
-            "description": "Between two subtitles that are equally good the site with the lower number counts.",
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "translated": {
-            "description": "Take subtitles that the site's own machine translated.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "on",
-          "rank",
-          "name",
-          "by_file",
-          "translated"
-        ],
-        "type": "object"
-      },
-      "pathSetting": {
-        "description": "pathSetting is one folder under two names.",
-        "properties": {
-          "here": {
-            "description": "The same folder in this container.",
-            "maxLength": 1000,
-            "minLength": 1,
-            "type": "string"
-          },
-          "there": {
-            "description": "The folder as the source shows it.",
-            "maxLength": 1000,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "there",
-          "here"
-        ],
-        "type": "object"
-      },
-      "proposal": {
-        "description": "proposal is how a subtitle would fit its video better. Offset 0 and rate 1 mean\nthat it fits as it is. Send both on to timings.save to change it.",
-        "properties": {
-          "found": {
-            "description": "False: there is nothing in the video to go by.",
-            "type": "boolean"
-          },
-          "offset": {
-            "description": "In milliseconds; less than zero is earlier.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "rate": {
-            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
-            "type": "number"
-          },
-          "sure": {
-            "description": "Measured against the video and found right. Else look at it first.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "offset",
-          "rate",
-          "sure",
-          "found"
-        ],
-        "type": "object"
-      },
-      "saved": {
-        "description": "saved is what became of one subtitle.",
-        "properties": {
-          "name": {
-            "description": "The name of the file, empty if none was saved.",
-            "type": "string"
-          },
-          "why": {
-            "$ref": "#/components/schemas/whyWord",
-            "description": "Why nothing was saved; empty if it was. waits_disk: it is written down and\nsaved as soon as the disk allows."
-          }
-        },
-        "required": [
-          "name",
-          "why"
-        ],
-        "type": "object"
-      },
-      "searchSettings": {
-        "description": "searchSettings say how subtitles are searched and chosen.",
-        "properties": {
-          "by_itself": {
-            "$ref": "#/components/schemas/byItself",
-            "description": "What the app does without being asked: nothing, choose without saving, or save."
-          },
-          "nearest": {
-            "$ref": "#/components/schemas/nearness",
-            "description": "A subtitle whose release is further away is only offered, never taken."
-          },
-          "per_day": {
-            "description": "How many videos that were there before it searches for in a day. New ones\ncome first and do not count.",
-            "maximum": 5000,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "sound": {
-            "description": "Where that says nothing, time it against what is spoken. It takes minutes.",
-            "type": "boolean"
-          },
-          "timing": {
-            "description": "Time each subtitle against a subtitle inside the video.",
-            "type": "boolean"
-          },
-          "without_notes": {
-            "description": "Remove the notes for the deaf from what is saved.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "by_itself",
-          "per_day",
-          "nearest",
-          "timing",
-          "sound",
-          "without_notes"
-        ],
-        "type": "object"
-      },
-      "seen": {
-        "description": "seen says which content of a subtitle the caller means.",
-        "properties": {
-          "checksum": {
-            "description": "The checksum it was shown with.",
-            "maxLength": 64,
-            "minLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "checksum"
-        ],
-        "type": "object"
-      },
-      "shift": {
-        "description": "shift moves a subtitle: a time t becomes t times rate plus offset.",
-        "properties": {
-          "offset": {
-            "description": "In milliseconds; less than zero is earlier.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "rate": {
-            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "offset",
-          "rate"
-        ],
-        "type": "object"
-      },
-      "showing": {
-        "description": "showing filters the list of titles. In answers new words may come.",
-        "enum": [
-          "all",
-          "missing",
-          "unknown"
-        ],
-        "type": "string"
-      },
-      "siteAnswer": {
-        "description": "siteAnswer is how one site answered.",
-        "properties": {
-          "count": {
-            "description": "How many of its subtitles are among the offers.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "left_out": {
-            "description": "How many more it had that are not listed: for another title, another kind or\nlanguage, or beyond the first fifty.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "site": {
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/answerWord"
-          },
-          "text": {
-            "description": "What went wrong, or what the site lacks.",
-            "type": "string"
-          },
-          "until": {
-            "description": "When a site that rests is asked again.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "site",
-          "state",
-          "count",
-          "left_out"
-        ],
-        "type": "object"
-      },
-      "siteState": {
-        "description": "siteState is a site as it stands.",
-        "properties": {
-          "about": {
-            "type": "string"
-          },
-          "credit": {
-            "description": "Where its conditions ask for a line beside its results.",
-            "type": "string"
-          },
-          "credit_url": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "on": {
-            "type": "boolean"
-          },
-          "stopped": {
-            "description": "It refused the key and is asked nothing more.",
-            "type": "boolean"
-          },
-          "until": {
-            "description": "It wants to be left alone until then.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "about",
-          "on",
-          "stopped"
-        ],
-        "type": "object"
-      },
-      "siteStates": {
-        "description": "siteStates are all sites the app knows.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/siteState"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "source": {
-        "description": "source is one server that says which titles there are.",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "not_placed": {
-            "description": "Titles without a number in the public list. Nothing is searched for them.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "reached": {
-            "description": "It answered the last time.",
-            "type": "boolean"
-          },
-          "titles": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "unknown_folders": {
-            "description": "Folders it names that are in none of the media folders, or that hold none of\nits videos. Nothing is known of the titles in them.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "whole": {
-            "description": "When its whole list was last read; left out if it never was.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "reached",
-          "titles",
-          "not_placed",
-          "unknown_folders"
-        ],
-        "type": "object"
-      },
-      "sourceKind": {
-        "description": "sourceKind is what a source is. In answers new words may come.",
-        "enum": [
-          "radarr"
-        ],
-        "type": "string"
-      },
-      "sourceSetting": {
-        "description": "sourceSetting is one server that knows which titles there are.",
-        "properties": {
-          "id": {
-            "description": "A short name of your own, such as \"radarr-4k\". What is remembered hangs on it.",
-            "maxLength": 40,
-            "minLength": 1,
-            "type": "string"
-          },
-          "key": {
-            "$ref": "#/components/schemas/Secret",
-            "description": "Its API key, from Settings, General."
-          },
-          "kind": {
-            "$ref": "#/components/schemas/sourceKind"
-          },
-          "leave_out": {
-            "description": "Titles with one of these tags are neither searched nor counted.",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "type": "array"
-          },
-          "paths": {
-            "description": "Where its folders are here, if this container has them under other names.",
-            "items": {
-              "$ref": "#/components/schemas/pathSetting"
-            },
-            "maxItems": 20,
-            "type": "array"
-          },
-          "url": {
-            "description": "Its address, such as http://radarr:7878.",
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "url",
-          "paths",
-          "leave_out"
-        ],
-        "type": "object"
-      },
-      "sourceSettings": {
-        "description": "sourceSettings are the servers that say which titles there are.",
-        "properties": {
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/sourceSetting"
-            },
-            "maxItems": 20,
-            "type": "array"
-          }
-        },
-        "required": [
-          "sources"
-        ],
-        "type": "object"
-      },
-      "sources": {
-        "description": "sources are all of them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/source"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "speech": {
-        "description": "speech is a language and what a subtitle in it is for.",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
-          },
-          "language": {
-            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "language",
-          "kind"
-        ],
-        "type": "object"
-      },
-      "stateWord": {
-        "description": "stateWord says why nothing can be said or done for a video. Empty is ready. In answers new words may come.",
-        "enum": [
-          "",
-          "not_looked",
-          "away",
-          "gone",
-          "shared",
-          "tracks_unknown"
-        ],
-        "type": "string"
-      },
-      "subtitle": {
-        "description": "subtitle is a file beside a video.",
-        "properties": {
-          "bytes": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "checksum": {
-            "description": "Changes with the content. Send it with every change of the file. Where it is\nleft out, as for most files of others, subtitles.text gives it.",
-            "type": "string"
-          },
-          "doubtful": {
-            "description": "Nobody could check that its timing fits.",
-            "type": "boolean"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
-          },
-          "language": {
-            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
-            "type": "string"
-          },
-          "maybe": {
-            "description": "It may be a file of ours that was given another name.",
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "ours": {
-            "description": "Saved by the app. Else it is somebody else's, and never changed by itself.",
-            "type": "boolean"
-          },
-          "release": {
-            "type": "string"
-          },
-          "saved": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "site": {
-            "type": "string"
-          },
-          "timing": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/shift"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How its timing differs from that of its maker, which timings.reset brings\nback. Left out if it does not."
-          },
-          "waits": {
-            "description": "A change of it waits for the disk.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "language",
-          "kind",
-          "bytes",
-          "ours"
-        ],
-        "type": "object"
-      },
-      "subtitleKind": {
-        "description": "subtitleKind is what a subtitle is for: plain is all that is said; sdh, for the\ndeaf and hard of hearing, that and the sounds; forced only the few lines in\nanother language than the rest of the film. In answers new words may come.",
-        "enum": [
-          "plain",
-          "sdh",
-          "forced"
-        ],
-        "type": "string"
-      },
-      "subtitleText": {
-        "description": "subtitleText is the content of a subtitle.",
-        "properties": {
-          "checksum": {
-            "description": "Changes with the content. Every change of the file names it.",
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "checksum"
-        ],
-        "type": "object"
-      },
-      "timingEdit": {
+      "TimingEdit": {
         "description": "timingEdit is a change of the timing.",
         "properties": {
           "checksum": {
@@ -3703,7 +3644,7 @@
         ],
         "type": "object"
       },
-      "title": {
+      "Title": {
         "description": "title is a film as a list shows it.",
         "properties": {
           "files": {
@@ -3767,7 +3708,7 @@
         ],
         "type": "object"
       },
-      "titleDetail": {
+      "TitleDetail": {
         "description": "titleDetail is a film with its videos.",
         "properties": {
           "files": {
@@ -3815,7 +3756,7 @@
           },
           "videos": {
             "items": {
-              "$ref": "#/components/schemas/video"
+              "$ref": "#/components/schemas/Video"
             },
             "type": "array"
           },
@@ -3838,14 +3779,73 @@
         ],
         "type": "object"
       },
-      "track": {
+      "TitleList": {
+        "description": "List is the answer of a list call.",
+        "properties": {
+          "as_of": {
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "description": "How many match per value of a filter, by filter and value, counted in\nthe same moment as the list.",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Title"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Send it to get the next page; null on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "All items that match, left out when they were not counted.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Track": {
         "description": "track is a subtitle inside a video.",
         "properties": {
           "format": {
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
+            "$ref": "#/components/schemas/SubtitleKind"
           },
           "language": {
             "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
@@ -3862,7 +3862,7 @@
         ],
         "type": "object"
       },
-      "trackFormat": {
+      "TrackFormat": {
         "description": "trackFormat is a format of the subtitles inside a video. In answers new words may come.",
         "enum": [
           "srt",
@@ -3879,7 +3879,7 @@
         ],
         "type": "string"
       },
-      "video": {
+      "Video": {
         "description": "video is one file of a title.",
         "properties": {
           "id": {
@@ -3900,25 +3900,25 @@
             "type": "string"
           },
           "state": {
-            "$ref": "#/components/schemas/stateWord"
+            "$ref": "#/components/schemas/StateWord"
           },
           "subtitles": {
             "description": "The subtitle files beside it.",
             "items": {
-              "$ref": "#/components/schemas/subtitle"
+              "$ref": "#/components/schemas/Subtitle"
             },
             "type": "array"
           },
           "tracks": {
             "description": "The subtitles inside it.",
             "items": {
-              "$ref": "#/components/schemas/track"
+              "$ref": "#/components/schemas/Track"
             },
             "type": "array"
           },
           "wants": {
             "items": {
-              "$ref": "#/components/schemas/want"
+              "$ref": "#/components/schemas/Want"
             },
             "type": "array"
           }
@@ -3935,15 +3935,15 @@
         ],
         "type": "object"
       },
-      "want": {
+      "Want": {
         "description": "want is a subtitle the settings ask for.",
         "properties": {
           "have": {
-            "$ref": "#/components/schemas/haveWord",
+            "$ref": "#/components/schemas/HaveWord",
             "description": "Whether it is there, there in a close form, missing, or not known."
           },
           "kind": {
-            "$ref": "#/components/schemas/subtitleKind"
+            "$ref": "#/components/schemas/SubtitleKind"
           },
           "language": {
             "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
@@ -3952,7 +3952,7 @@
           "last": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/lastSearch"
+                "$ref": "#/components/schemas/LastSearch"
               },
               {
                 "type": "null"
@@ -3973,12 +3973,12 @@
         ],
         "type": "object"
       },
-      "wantedLanguage": {
+      "WantedLanguage": {
         "description": "wantedLanguage is a language every video should have subtitles in.",
         "properties": {
           "kinds": {
             "items": {
-              "$ref": "#/components/schemas/subtitleKind"
+              "$ref": "#/components/schemas/SubtitleKind"
             },
             "maxItems": 3,
             "minItems": 1,
@@ -3997,7 +3997,7 @@
         ],
         "type": "object"
       },
-      "whyWord": {
+      "WhyWord": {
         "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; release_too_far, its release is\nfurther from that of the video than the settings allow. In answers new words may come.",
         "enum": [
           "",
@@ -7163,7 +7163,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/folderSettings"
+                "$ref": "#/components/schemas/FolderSettings"
               }
             }
           },
@@ -7231,7 +7231,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/folderSettings"
+                "$ref": "#/components/schemas/FolderSettings"
               }
             }
           },
@@ -7538,7 +7538,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/languageSettings"
+                "$ref": "#/components/schemas/LanguageSettings"
               }
             }
           },
@@ -7606,7 +7606,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/languageSettings"
+                "$ref": "#/components/schemas/LanguageSettings"
               }
             }
           },
@@ -7719,7 +7719,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/searchSettings"
+                "$ref": "#/components/schemas/SearchSettings"
               }
             }
           },
@@ -7787,7 +7787,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/searchSettings"
+                "$ref": "#/components/schemas/SearchSettings"
               }
             }
           },
@@ -8081,7 +8081,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8149,7 +8149,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8262,7 +8262,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8330,7 +8330,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8443,7 +8443,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -8511,7 +8511,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -8624,7 +8624,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/accountSite"
+                "$ref": "#/components/schemas/AccountSite"
               }
             }
           },
@@ -8692,7 +8692,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/accountSite"
+                "$ref": "#/components/schemas/AccountSite"
               }
             }
           },
@@ -8805,7 +8805,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8873,7 +8873,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -8986,7 +8986,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -9054,7 +9054,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -9167,7 +9167,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSubtitlesSite"
+                "$ref": "#/components/schemas/OpenSubtitlesSite"
               }
             }
           },
@@ -9235,7 +9235,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSubtitlesSite"
+                "$ref": "#/components/schemas/OpenSubtitlesSite"
               }
             }
           },
@@ -9348,7 +9348,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9416,7 +9416,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9529,7 +9529,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9597,7 +9597,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9710,7 +9710,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9778,7 +9778,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9891,7 +9891,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -9959,7 +9959,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/keySite"
+                "$ref": "#/components/schemas/KeySite"
               }
             }
           },
@@ -10072,7 +10072,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -10140,7 +10140,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/openSite"
+                "$ref": "#/components/schemas/OpenSite"
               }
             }
           },
@@ -10253,7 +10253,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/sourceSettings"
+                "$ref": "#/components/schemas/SourceSettings"
               }
             }
           },
@@ -10321,7 +10321,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/sourceSettings"
+                "$ref": "#/components/schemas/SourceSettings"
               }
             }
           },
@@ -10595,7 +10595,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/siteStates"
+                  "$ref": "#/components/schemas/SiteStates"
                 }
               }
             },
@@ -10689,7 +10689,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/sources"
+                  "$ref": "#/components/schemas/Sources"
                 }
               }
             },
@@ -10842,7 +10842,7 @@
             "name": "show",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/showing"
+              "$ref": "#/components/schemas/Showing"
             }
           },
           {
@@ -10918,7 +10918,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/titleDetail"
+                  "$ref": "#/components/schemas/TitleDetail"
                 }
               }
             },
@@ -10975,7 +10975,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/history"
+                  "$ref": "#/components/schemas/History"
                 }
               }
             },
@@ -11030,7 +11030,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/lockEdit"
+                "$ref": "#/components/schemas/LockEdit"
               }
             }
           },
@@ -11102,7 +11102,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/speech"
+                "$ref": "#/components/schemas/Speech"
               }
             }
           },
@@ -11113,7 +11113,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/offerList"
+                  "$ref": "#/components/schemas/OfferList"
                 }
               }
             },
@@ -11198,7 +11198,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/saved"
+                  "$ref": "#/components/schemas/Saved"
                 }
               }
             },
@@ -11269,7 +11269,7 @@
             "name": "kind",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/subtitleKind"
+              "$ref": "#/components/schemas/SubtitleKind"
             }
           },
           {
@@ -11294,7 +11294,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/saved"
+                  "$ref": "#/components/schemas/Saved"
                 }
               }
             },
@@ -11388,7 +11388,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/done"
+                  "$ref": "#/components/schemas/Done"
                 }
               }
             },
@@ -11468,7 +11468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/subtitleText"
+                  "$ref": "#/components/schemas/SubtitleText"
                 }
               }
             },
@@ -11544,7 +11544,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/seen"
+                "$ref": "#/components/schemas/Seen"
               }
             }
           },
@@ -11555,7 +11555,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/done"
+                  "$ref": "#/components/schemas/Done"
                 }
               }
             },
@@ -11640,7 +11640,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/seen"
+                "$ref": "#/components/schemas/Seen"
               }
             }
           },
@@ -11651,7 +11651,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/proposal"
+                  "$ref": "#/components/schemas/Proposal"
                 }
               }
             },
@@ -11738,7 +11738,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/timingEdit"
+                "$ref": "#/components/schemas/TimingEdit"
               }
             }
           },
@@ -11749,7 +11749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/done"
+                  "$ref": "#/components/schemas/Done"
                 }
               }
             },
