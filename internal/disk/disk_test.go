@@ -516,3 +516,22 @@ func TestAPlanThatCannotBeRepeatedIsRefused(t *testing.T) {
 	h.wantFiles()
 	h.wantNoPlans()
 }
+
+// An update empties the list of titles: a save that waits must outlive that.
+func TestASaveWaitsUntilASourceListsItsVideoAgain(t *testing.T) {
+	h := newHome(t)
+	if at, _ := h.kill(1, func() { _ = h.do(h.saving("un")) }); at != "begun" {
+		t.Fatalf("killed at %q", at)
+	}
+	h.must(h.store.KeepSources(t.Context()))
+	if n, err := h.disk.Settle(t.Context()); n != 1 || err != nil {
+		t.Errorf("%d wait, %v; want one", n, err)
+	}
+	h.wantFiles()
+	h.read(1)
+	if n, err := h.disk.Settle(t.Context()); n != 0 || err != nil {
+		t.Errorf("%d wait, %v; want none", n, err)
+	}
+	h.wantFiles("a.fr.srt=un")
+	h.wantRecord("un")
+}

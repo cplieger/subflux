@@ -146,8 +146,9 @@ type Event struct {
 
 // Source is how far a source was read.
 type Source struct {
-	Whole time.Time `json:"whole"`          // when its whole list was last taken
-	UpTo  time.Time `json:"up_to,omitzero"` // every change before this moment was taken; zero asks for a whole read
+	Whole time.Time `json:"whole"`           // when its whole list was last taken
+	UpTo  time.Time `json:"up_to,omitzero"`  // every change before this moment was taken; zero asks for a whole read
+	Print string    `json:"print,omitempty"` // of the settings it was read with; others ask for a whole read
 }
 
 // Home is the last public number of the title in one folder of a source, and
@@ -279,6 +280,37 @@ func Restore(ctx context.Context, file, from string) error {
 		return err
 	}
 	return errors.Join(s.db.Update(ctx, dropPlans), s.Close(ctx))
+}
+
+// KeepSources drops the titles of every source but those of names. What is kept
+// for a title stays, for the day another source has it.
+func (s *Store) KeepSources(ctx context.Context, names ...string) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		var gone, left []string
+		err := errors.Join(
+			titles.Scan(tx.Read(), bolttable.Range{}, func(k string, t *Title) (bool, error) {
+				if !slices.Contains(names, t.Source) {
+					gone = append(gone, k)
+				}
+				return true, nil
+			}),
+			sources.Scan(tx.Read(), bolttable.Range{}, func(k string, _ *Source) (bool, error) {
+				if !slices.Contains(names, k) {
+					left = append(left, k)
+				}
+				return true, nil
+			}),
+		)
+		for _, k := range gone {
+			_, derr := titles.Delete(tx, k)
+			err = errors.Join(err, derr)
+		}
+		for _, k := range left {
+			_, derr := sources.Delete(tx, k)
+			err = errors.Join(err, derr)
+		}
+		return err
+	})
 }
 
 func dropPlans(tx *bolttable.Tx) error {

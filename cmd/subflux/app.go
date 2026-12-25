@@ -8,17 +8,20 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/api"
 	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/problem"
 	"github.com/cplieger/subflux/internal/align"
 	"github.com/cplieger/subflux/internal/disk"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
@@ -45,6 +48,8 @@ type app struct {
 	last     map[string]searched // by path of the video
 	saved    chan struct{}       // somebody saved a setting
 	sources  []string
+	stopped  []string // the sites that refuse their key
+	away     []string // the media folders that are not there
 	sites    *sites.Set
 	searches SearchSettings
 	paces    *sites.Paces
@@ -70,14 +75,14 @@ const (
 
 var problemKinds = []problem.ProblemKind{
 	{Code: sourceAway, About: "A source does not answer, so new videos are not noticed. Check its address and key.", Grave: true, Where: "sources"},
-	{Code: sourceEmpty, About: "A source lists no title any more, although it did. Nothing was forgotten. If that is right, read it again and confirm it.", Grave: true, Where: "sources.read"},
+	{Code: sourceEmpty, About: "A source lists no title any more, although it did. Nothing was forgotten. If that is right, read it again and confirm it.", Grave: true, Where: "read.start"},
 	{Code: folderAway, About: "A media folder is not there, or empty like a disk that is not mounted. Nothing is concluded from it, and what is to be saved waits.", Grave: true, Where: "folders"},
 	{Code: siteStopped, About: "A site refuses the key. It is asked nothing more until the key changes or somebody lets it go on.", Where: "sites.restart"},
 	{Code: settingBad, About: "A part of the settings cannot be used. What it is about is switched off.", Grave: true},
 }
 
 func newApp(st *store.Store, log *slog.Logger, proxy func(*http.Request) (*url.URL, error)) *app {
-	a := &app{log: log, store: st, proxy: proxy, last: map[string]searched{}, saved: make(chan struct{}, 1), sites: &sites.Set{}, paces: sites.NewPaces(st, log)}
+	a := &app{log: log, store: st, proxy: proxy, last: map[string]searched{}, sites: &sites.Set{}, paces: sites.NewPaces(st, log)}
 	a.media.Store(&[]string{})
 	a.disk = disk.New(st, func() []string { return *a.media.Load() }, log)
 	a.lib = library.New(st, a.disk, ffmpeg.Runner{}.Probe, log)
@@ -85,61 +90,109 @@ func newApp(st *store.Store, log *slog.Logger, proxy func(*http.Request) (*url.U
 	return a
 }
 
-// apply brings everything to the settings as they are stored.
+// plan is what the settings come to, all of one moment.
+type plan struct {
+	sites    *sites.Set
+	sources  []library.Source
+	names    []string // of the sources
+	media    []string
+	bad      []string // sections that cannot be used
+	policy   language.Policy
+	ignored  []string
+	searches SearchSettings
+}
+
+// plan reads all settings in one moment.
+func (a *app) plan(ctx context.Context) (*plan, error) {
+	p := &plan{}
+	var on []sites.Setting
+	var entries []provider.Entry
+	err := a.store.DB().View(ctx, func(r *bolttable.ReadTx) error {
+		folders, err1 := a.settings.folders.In(r)
+		sources, err2 := a.settings.sources.In(r)
+		languages, err3 := a.settings.languages.In(r)
+		searches, err4 := a.settings.search.In(r)
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			return err
+		}
+		p.media, p.searches = folders.Value.Media, searches.Value
+		p.readLanguages(&languages.Value)
+		for i := range sources.Value.Sources {
+			s, err := sources.Value.Sources[i].reader()
+			if err != nil {
+				a.log.Error("a source cannot be used", "source", sources.Value.Sources[i].ID, "error", err)
+				p.bad = append(p.bad, "sources")
+				continue
+			}
+			p.sources, p.names = append(p.sources, s), append(p.names, s.Name)
+		}
+		for i := range a.settings.sites {
+			s := &a.settings.sites[i]
+			one, err := s.read(r)
+			if err != nil {
+				a.log.Error("a site cannot be used", "site", s.entry.ID, "error", err)
+				p.bad = append(p.bad, "site_"+string(s.entry.ID))
+				continue
+			}
+			on, entries = append(on, one), append(entries, s.entry)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	p.sites, err = sites.Open(ctx, entries, on, a.paces, &a.robots, a.proxy)
+	return p, err
+}
+
+func (p *plan) readLanguages(l *LanguageSettings) {
+	policy, faults := policyOf(l)
+	if len(faults) > 0 {
+		p.bad = append(p.bad, "languages")
+	}
+	p.policy = policy
+	for _, f := range l.Ignored {
+		p.ignored = append(p.ignored, string(f))
+	}
+}
+
+// apply brings everything to the settings as they are stored. Nothing changes
+// before all of them were read.
 func (a *app) apply(ctx context.Context) error {
 	a.applying.Lock()
 	defer a.applying.Unlock()
-	db := a.store.DB()
-	folders, err1 := a.settings.folders.Read(ctx, db)
-	sources, err2 := a.settings.sources.Read(ctx, db)
-	languages, err3 := a.settings.languages.Read(ctx, db)
-	searches, err4 := a.settings.search.Read(ctx, db)
-	if err := errors.Join(err1, err2, err3, err4); err != nil {
-		return err
-	}
-	var bad []string // sections that cannot be used
-	a.media.Store(&folders.Value.Media)
-	policy, faults := policyOf(&languages.Value)
-	if len(faults) > 0 {
-		bad = append(bad, "languages")
-	}
-	var read []library.Source
-	var names []string
-	for i := range sources.Value.Sources {
-		s, err := sources.Value.Sources[i].reader()
-		if err != nil {
-			a.log.Error("a source cannot be used", "source", sources.Value.Sources[i].ID, "error", err)
-			bad = append(bad, "sources")
-			continue
-		}
-		read, names = append(read, s), append(names, s.Name)
-	}
-	ignored := make([]string, len(languages.Value.Ignored))
-	for i, f := range languages.Value.Ignored {
-		ignored[i] = string(f)
-	}
-	a.lib.Set(read, library.Rules{Languages: policy, Ignored: ignored})
-	set, unusable, err := a.openSites(ctx)
+	p, err := a.plan(ctx)
 	if err != nil {
 		return err
 	}
-	bad = append(bad, unusable...)
-	v := &searches.Value
+	if err := a.store.KeepSources(ctx, p.names...); err != nil {
+		return err
+	}
+	a.media.Store(&p.media)
+	a.lib.Set(p.sources, library.Rules{Languages: p.policy, Ignored: p.ignored})
+	v := &p.searches
 	a.engine.Set(search.Settings{
-		Languages: policy, Sites: set, Least: nearness[v.Nearest], LookOnly: v.ByItself == Choose,
+		Languages: p.policy, Sites: p.sites, Least: nearness[v.Nearest], LookOnly: v.ByItself == Choose,
 		Timing: timing.Config{Sync: v.Timing, AudioFallback: v.Sound},
 		Clean:  timing.CleanOptions{StripHI: v.WithoutNotes, StripTags: true, CleanWhitespace: true, RemoveEmpty: true, NormalizeUTF8: true, NormalizeLineEndings: true},
 	})
 	a.mu.Lock()
 	old := a.sites
-	a.sites, a.sources, a.searches = set, names, *v
+	a.sites, a.sources, a.searches = p.sites, p.names, *v
 	a.mu.Unlock()
-	a.problems.Keep(settingBad, bad...)
-	for _, b := range bad {
+	hourly := job.Cadence{}
+	if v.ByItself != DoNothing {
+		hourly = job.Every(time.Hour)
+	}
+	if err := a.runner.SetCadence(fillJob, hourly); err != nil {
+		return err
+	}
+	a.problems.Keep(settingBad, p.bad...)
+	for _, b := range p.bad {
 		a.problems.Set(settingBad, b, nil)
 	}
-	a.problems.Keep(sourceAway, names...)
-	a.problems.Keep(sourceEmpty, names...)
+	a.problems.Keep(sourceAway, p.names...)
+	a.problems.Keep(sourceEmpty, p.names...)
 	a.watchSites()
 	a.foldersAway()
 	// What still runs with the old ones ends in a while.
@@ -177,7 +230,7 @@ func (a *app) changed(ctx context.Context) {
 func (a *app) catchUp(ctx context.Context) {
 	_, names := a.now()
 	for _, name := range names {
-		if mark, err := a.store.SourceOf(ctx, name); err == nil && mark.Whole.IsZero() {
+		if mark, err := a.store.SourceOf(ctx, name); err == nil && (mark.Whole.IsZero() || mark.Print != a.lib.Print(name)) {
 			a.start(ctx, readJob, name)
 		}
 	}
@@ -195,23 +248,6 @@ func (a *app) start(ctx context.Context, kind, target string) {
 	}
 }
 
-func (a *app) openSites(ctx context.Context) (set *sites.Set, unusable []string, err error) {
-	var on []sites.Setting
-	var entries []provider.Entry
-	for i := range a.settings.sites {
-		s := &a.settings.sites[i]
-		one, rerr := s.read(ctx, a.store.DB())
-		if rerr != nil {
-			a.log.Error("a site cannot be used", "site", s.entry.ID, "error", rerr)
-			unusable = append(unusable, "site_"+string(s.entry.ID))
-			continue
-		}
-		on, entries = append(on, one), append(entries, s.entry)
-	}
-	set, err = sites.Open(ctx, entries, on, a.paces, &a.robots, a.proxy)
-	return set, unusable, err
-}
-
 // watchSites says which sites refuse their key.
 func (a *app) watchSites() {
 	a.mu.Lock()
@@ -225,6 +261,13 @@ func (a *app) watchSites() {
 		}
 	}
 	a.problems.Keep(siteStopped, stopped...)
+	a.mu.Lock()
+	same := slices.Equal(stopped, a.stopped)
+	a.stopped = stopped
+	a.mu.Unlock()
+	if !same {
+		a.siteKind.Changed()
+	}
 }
 
 func (a *app) now() (searches SearchSettings, sources []string) {
@@ -257,6 +300,7 @@ const (
 	codeSomeAway  = "some_folders_away"
 	codeNoTitle   = "no_such_title"
 	codeSomeTrack = "some_videos_unread"
+	codeSites     = "sites_failed"
 )
 
 func (a *app) jobs() []job.Kind {
@@ -268,7 +312,7 @@ func (a *app) jobs() []job.Kind {
 		},
 		{Name: lookJob, Work: a.look, Lane: disks, Cadence: job.Daily(4, 0, time.Local), Keep: 5},
 		{Name: searchJob, Work: a.search, Keep: 200},
-		{Name: fillJob, Work: a.fill, Cadence: job.Every(time.Hour), Keep: 5},
+		{Name: fillJob, Work: a.fill, Keep: 5},
 	}
 }
 
@@ -295,7 +339,7 @@ func (a *app) sourceFailed(ctx context.Context, name string, err error) error {
 	case errors.Is(err, store.ErrEmptied):
 		a.problems.Set(sourceEmpty, name, nil)
 		return job.Fail(codeEmptied, err)
-	case errors.Is(err, library.ErrRestarted):
+	case errors.Is(err, library.ErrRestarted), errors.Is(err, library.ErrNoSource):
 		return job.Fail(codeSource, err)
 	}
 	a.problems.Set(sourceAway, name, nil)
@@ -351,13 +395,20 @@ func (a *app) lookAt(ctx context.Context, r *job.Run, folders []string) error {
 	return nil
 }
 
-// foldersAway says which media folders are not there.
-func (a *app) foldersAway() {
+// foldersAway says which media folders are not there, and reports whether one is
+// back.
+func (a *app) foldersAway() (back bool) {
 	gone := a.disk.Away()
-	for _, f := range gone {
-		a.problems.Set(folderAway, f, nil)
+	for i, f := range gone {
+		gone[i] = filepath.Base(f) // short, since it stands in the log and on the numbers page
+		a.problems.Set(folderAway, gone[i], nil)
 	}
 	a.problems.Keep(folderAway, gone...)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	back = slices.ContainsFunc(a.away, func(f string) bool { return !slices.Contains(gone, f) })
+	a.away = gone
+	return back
 }
 
 // unread are the videos in folders nobody has looked into yet.
@@ -412,6 +463,9 @@ func (a *app) eachTitle(ctx context.Context, do func(*store.Title, []library.Vid
 func (a *app) search(ctx context.Context, r *job.Run) error {
 	id := store.ID(r.Job().Target)
 	who, _ := r.Input().(string)
+	if s, _ := a.now(); who == "" && s.ByItself == DoNothing {
+		return nil // it was switched off meanwhile
+	}
 	titles, err := a.store.TitlesByID(ctx, id)
 	if err != nil {
 		return err
@@ -419,26 +473,33 @@ func (a *app) search(ctx context.Context, r *job.Run) error {
 	if len(titles) == 0 {
 		return job.Fail(codeNoTitle, errors.New("no source has this title now"))
 	}
-	done, total := 0, 0
-	for i := range titles {
-		total += len(titles[i].Files)
-	}
-	var failed error
+	var all []gap
 	for i := range titles {
 		for _, f := range titles[i].Files {
-			if _, err := a.searchOne(ctx, &titles[i], f.Path, who); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				failed = err
-			}
-			done++
-			r.Progress(done, total)
+			all = append(all, gap{titles[i], f.Path})
 		}
 	}
+	var failed error
+	silent := false // a site did not answer
+	for i := range all {
+		out, err := a.searchOne(ctx, &all[i].title, all[i].path, who)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			failed = err
+		}
+		silent = silent || slices.ContainsFunc(out, func(o search.Outcome) bool { return o.Why == search.Failed || o.Why == search.SiteFailed })
+		r.Progress(i+1, len(all))
+	}
+	return ended(failed, silent)
+}
+
+// ended is how a search ends that met failed, if anything.
+func ended(failed error, silent bool) error {
 	switch {
-	case failed == nil:
-		return nil
+	case failed == nil && silent:
+		return job.Miss(codeSites, errors.New("not every site answered"))
 	case errors.Is(failed, disk.ErrAway):
 		return job.Fail(codeAway, failed)
 	case errors.Is(failed, search.ErrNotReady), errors.Is(failed, disk.ErrVideoGone):
@@ -452,12 +513,11 @@ func (a *app) searchOne(ctx context.Context, t *store.Title, path, who string) (
 	out, err := a.engine.Search(ctx, t, path, who)
 	if err == nil {
 		a.mu.Lock()
-		a.last[path] = searched{time.Now(), out}
+		a.last[path] = searched{time.Now().UTC(), out}
 		a.mu.Unlock()
 	}
 	a.titles.Changed(string(t.ID))
 	a.watchSites()
-	a.siteKind.Changed()
 	return out, err
 }
 
@@ -492,19 +552,29 @@ func (a *app) fill(ctx context.Context, r *job.Run) error {
 	return nil
 }
 
-// gaps are the videos to search for that nobody searched for in the last day, the
-// newest films first, and how many were searched for in it.
+// gaps are the videos to search for that no site was asked about in the last day,
+// the newest films first, and for how many some site was: also those a person
+// searched for, and before the app was started anew.
 func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
+	waits, err := a.store.Waits(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	day := time.Now().Add(-24 * time.Hour)
+	lately := map[store.Place]bool{}
+	for i := range waits {
+		if waits[i].Asked.After(day) {
+			lately[waits[i].Place] = true
+		}
+	}
 	a.mu.Lock()
 	last := maps.Clone(a.last)
 	a.mu.Unlock()
-	day := time.Now().Add(-24 * time.Hour)
-	for _, l := range last {
-		if l.at.After(day) && asked(l.outcomes) {
-			today++
-		}
-	}
 	err = a.each(ctx, func(t *store.Title, v *library.Video) {
+		if slices.ContainsFunc(v.Of, func(o store.Of) bool { return lately[o.Place] }) {
+			today++
+			return
+		}
 		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
 		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
 			out = append(out, gap{*t, v.Path})
@@ -553,7 +623,9 @@ func (a *app) settle(ctx context.Context) {
 	if _, err := a.disk.Settle(ctx); err != nil && ctx.Err() == nil {
 		a.log.Error("what waits for the disk could not be read", "error", err)
 	}
-	a.foldersAway()
+	if a.foldersAway() {
+		a.start(ctx, lookJob, "")
+	}
 }
 
 // changes reads what changed in one source, looks there, and searches for what

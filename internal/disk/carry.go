@@ -202,9 +202,9 @@ func (d *Disk) still(ctx context.Context, at *place, p *store.Plan) (mode fs.Fil
 	switch err := d.store.StillHeld(ctx, p); {
 	case err == nil:
 		return mode, nil, nil
-	case errors.Is(err, store.ErrUnknownVideo), errors.Is(err, store.ErrResting), errors.Is(err, store.ErrClash), errors.Is(err, store.ErrOtherEpisode):
+	case errors.Is(err, store.ErrClash), errors.Is(err, store.ErrOtherEpisode):
 		return 0, err, nil
-	default:
+	default: // also a video that no source lists now, as after an update: it waits until one does
 		return 0, nil, err
 	}
 }

@@ -5,16 +5,17 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 D=$(mktemp -d); mkdir "$D/data" "$D/films" "$D/bin"
-export SUBFLUX_INVENTED=http://127.0.0.1:7979
+# Ports of its own, so that two walks do not meet.
+N=$((12000 + RANDOM % 20000)); R=127.0.0.1:$((N + 9000)); export SUBFLUX_INVENTED=http://$R
 # Built twice: the first one writes the description the second one carries.
 go run -tags invented ./cmd/subflux -describe "$D/openapi.json" 2> /dev/null
 echo "{\"Replace\":{\"$PWD/cmd/subflux/openapi.json\":\"$D/openapi.json\"}}" > "$D/overlay.json"
 go build -tags invented -overlay "$D/overlay.json" -o "$D/bin/subflux" ./cmd/subflux && go build -o "$D/bin/invented" ./cmd/invented || exit 1
 BIN=$D/bin/subflux; LOG=$D/app.log; JAR=$D/jar; CA=$D/data/tls-public/bundle.pem
-S=https://127.0.0.1:18374; P=http://127.0.0.1:18373; J='Content-Type: application/json'; FAILED=0; APP=
-"$D/bin/invented" -media "$D/films" -films 6 > "$D/invented.log" 2>&1 & INV=$!
+S=https://127.0.0.1:$((N + 8374)); P=http://127.0.0.1:$((N + 8373)); J='Content-Type: application/json'; FAILED=0; APP=
+"$D/bin/invented" -listen "$R" -media "$D/films" -films 6 > "$D/invented.log" 2>&1 & INV=$!
 trap 'kill $APP $INV 2>/dev/null; wait $APP 2>/dev/null; [ "$FAILED" = 0 ] && rm -r "$D" || echo "left for looking: $D"' EXIT
-up() { "$BIN" -data "$D/data" -shift 10000 >> "$LOG" 2>&1 & APP=$!; for _ in $(seq 100); do curl -s --cacert "$CA" -o /dev/null $S/api/health && return; sleep 0.1; done; echo "the app did not start"; FAILED=1; exit 1; }
+up() { "$BIN" -data "$D/data" -shift "$N" >> "$LOG" 2>&1 & APP=$!; for _ in $(seq 100); do curl -s --cacert "$CA" -o /dev/null $S/api/health && return; sleep 0.1; done; echo "the app did not start"; FAILED=1; exit 1; }
 c() { "$BIN" -data "$D/data" "$@" 2>> "$D/err"; }
 code() { jq -r '.code // "ok"' 2> /dev/null; }
 want() { if [ "$2" = "$3" ]; then printf 'ok    %-58s %s\n' "$1" "$2"; else printf 'WRONG %-58s %s, want %s\n' "$1" "$2" "$3"; FAILED=1; fi; }
@@ -38,19 +39,19 @@ curl -s --cacert "$CA" -c "$JAR" -H "$J" -d "{$W,\"new_second_factor\":{\"ticket
 want "the first person is in" "$(curl -s --cacert "$CA" -b "$JAR" -c "$JAR" -H "Origin: $S" -H "$J" -d '{"name":"ann","password":"a long phrase of ann","second_factor":"'"$(app "$T" 1)"'"}' $S/api/sign-in | jq -r '.in // .code')" true
 K=$(curl -s --cacert "$CA" -b "$JAR" -H "Origin: $S" -H "$J" -d '{"name":"robot","holds":["library.read","library.scan","subtitles.fetch","subtitles.edit","jobs.read","problems.read","settings.read"]}' $S/api/keys | jq -r .secret); H="Authorization: Bearer $K"
 
-want "a wrong key of Radarr is named" "$(save sources '|.sources=[{id:"films",kind:"radarr",url:"http://127.0.0.1:7979",key:{value:"wrong"},paths:[],leave_out:[]}]' | jq -c '[.fields[]|.path,.code]')" '["sources[0].key","key_refused"]'
+want "a wrong key of Radarr is named" "$(save sources '|.sources=[{id:"films",kind:"radarr",url:"'$SUBFLUX_INVENTED'",key:{value:"wrong"},paths:[],leave_out:[]}]' | jq -c '[.fields[]|.path,.code]')" '["sources[0].key","key_refused"]'
 want "a language nobody speaks" "$(save languages '|.wanted=[{language:"??",kinds:["plain"]}]' | jq -c '[.fields[]|.path,.code]')" '["wanted[0].language","not_a_language"]'
 save folders "|.media=[\"$D/films\"]" > /dev/null
 save languages '|.wanted=[{language:"fr",kinds:["plain"]}]' > /dev/null
 save site_invented '|.on=true' > /dev/null
-want "Radarr is taken, its key unread" "$(save sources "|.sources=[{id:\"films\",kind:\"radarr\",url:\"http://127.0.0.1:7979\",key:{value:\"invented\"},paths:[{there:\"/movies\",here:\"$D/films\"}],leave_out:[]}]" | jq -c '.value.sources[0].key')" '{"set":true}'
+want "Radarr is taken, its key unread" "$(save sources "|.sources=[{id:\"films\",kind:\"radarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[{there:\"/movies\",here:\"$D/films\"}],leave_out:[]}]" | jq -c '.value.sources[0].key')" '{"set":true}'
 sleep 1; quiet
 want "every film misses its French" "$(r $P/api/titles | jq -c '[.total,.counts.show.missing]')" '[6,6]'
 one=$(r "$P/api/titles?text=nine" | jq -r '.items[0].id')
-want "a film: what is inside it" "$(r $P/api/titles/$one | jq -c '[.files[0].tracks[]|.language,.format]')" '["en","srt"]'
+want "a film: what is inside it" "$(r $P/api/titles/$one | jq -c '[.videos[0].tracks[]|.language,.format]')" '["en","srt"]'
 
 want "robot searches one" "$(post /api/searches "{\"title\":\"$one\"}" | jq -r .how)" started; quiet
-F=$(r $P/api/titles/$one | jq -c '.files[0]'); V=$(jq -r .id <<< "$F")
+F=$(r $P/api/titles/$one | jq -c '.videos[0]'); V=$(jq -r .id <<< "$F")
 want "it is there, from the nearest release" "$(jq -c '[.wants[0].have,(.subtitles[0]|.ours,.release)]' <<< "$F")" '["there",true,"Nine.Rivers.North.1982.1080p.BluRay-SAME"]'
 file=$(find "$D/films" -name 'Nine*.fr.srt')
 want "and moved to where people speak" "$(sed -n 2p "$file" | cut -c1-9)" "00:00:22,"
@@ -60,7 +61,7 @@ want "with a line in the history" "$(r $P/api/titles/$one/history | jq -c '[.ite
 O=$(post /api/titles/$one/videos/$V/offers '{"language":"fr","kind":"plain"}')
 want "offers, the best first, another film's left out" "$(jq -c '[.items[]|.release|split(".")[-1]]' <<< "$O")" '["BluRay-SAME","WEB-DL-OTHER"]'
 want "robot takes the other one" "$(post /api/titles/$one/videos/$V/offers/$(jq -r '.items[1].id' <<< "$O") '' | jq -r .why)" ""
-F=$(r $P/api/titles/$one | jq -c '.files[0]')
+F=$(r $P/api/titles/$one | jq -c '.videos[0]')
 want "it took the place of the first, locked" "$(jq -c '[.wants[0].locked,(.subtitles|length),.subtitles[0].release]' <<< "$F")" '[true,1,"Nine.Rivers.North.1982.720p.WEB-DL-OTHER"]'
 U=$P/api/titles/$one/videos/$V/subtitles; ID=$(jq -r '.subtitles[0].id' <<< "$F"); SUM=$(jq -r '.subtitles[0].checksum' <<< "$F")
 was=$(sed -n 2p "$file")
@@ -73,8 +74,11 @@ want "of what it was before: refused" "$(r -X DELETE "$U/$ID?checksum=$SUM" | co
 printf '1\n00:00:01,000 --> 00:00:02,000\nA person wrote this.\n' > "$D/own.srt"
 want "robot uploads one for the deaf" "$(r -H 'Content-Type: application/octet-stream' --data-binary @"$D/own.srt" "$U?language=fr&kind=sdh" | jq -r .name)" "Nine Rivers North (1982).fr.sdh.srt"
 cp "$D/own.srt" "$D/films/Nine Rivers North (1982)/Nine Rivers North (1982).nl.srt"; look
-ID=$(r $P/api/titles/$one | jq -r '.files[0].subtitles[]|select(.language=="nl").id'); SUM=$(r $U/$ID | jq -r .checksum)
+ID=$(r $P/api/titles/$one | jq -r '.videos[0].subtitles[]|select(.language=="nl").id'); SUM=$(r $U/$ID | jq -r .checksum)
 want "somebody's own file is not robot's to delete" "$(curl -s --cacert "$CA" -H "$H" -X DELETE "$S/${U#"$P/"}/$ID?checksum=$SUM" | jq -r .detail.permission)" subtitles.delete
+
+r -H "$J" -d "{\"checksum\":\"$SUM\",\"offset\":300,\"rate\":1}" $U/$ID/timing > /dev/null; SUM=$(r $U/$ID | jq -r .checksum)
+want "nor after robot changed its timing" "$(curl -s --cacert "$CA" -H "$H" -X DELETE "$S/${U#"$P/"}/$ID?checksum=$SUM" | jq -r .detail.permission)" subtitles.delete
 
 # Kills in the middle of the work.
 gets() { curl -s $SUBFLUX_INVENTED/site/log | jq -r '.[]|select(startswith("get"))' | sort; }
@@ -95,21 +99,30 @@ mv "$D/films" "$D/away"; mkdir "$D/films"; look
 want "the folder is away: said aloud" "$(r $P/api/problems | jq -c '[.items[].code]')" '["folder_away"]'
 want "and nothing is called missing" "$(r $P/api/titles | jq -c '.counts.show|[.missing,.unknown]')" '[0,6]'
 rmdir "$D/films"; mv "$D/away" "$D/films"; look
-want "back again: nothing was forgotten" "$(r $P/api/titles/$one | jq -c '[.files[0].subtitles[]|select(.ours)]|length')" 2
+want "back again: nothing was forgotten" "$(r $P/api/titles/$one | jq -c '[.videos[0].subtitles[]|select(.ours)]|length')" 2
 save search '|.by_itself="save"' > /dev/null; sleep 1; quiet
 curl -s -X POST $SUBFLUX_INVENTED/control/film/7
 for _ in $(seq 45); do [ -n "$(find "$D/films" -name 'Winter*.fr.srt')" ] && break; sleep 1; done
 want "a new film gets its subtitle by itself" "$(find "$D/films" -name 'Winter*.fr.srt' | wc -l)" 1
 
+# The source is taken out of the settings, and comes back.
+c call settings.get_sources | jq -c '.value.sources' > "$D/sources"
+want "its key does not go to another address" "$(save sources '|.sources[0].url="http://127.0.0.1:1"' | jq -c '[.fields[].code]')" '["secret_needed"]'
+save sources '|.sources=[]' > /dev/null; for _ in $(seq 50); do [ "$(r $P/api/titles | jq .total)" = 0 ] && break; sleep 0.1; done
+want "without Radarr there is no film" "$(r $P/api/titles | jq .total) $(r $P/api/titles/$one | code)" "0 no_such_title"
+save sources "|.sources=[$(jq -c '.[0]|.key={value:"invented"}' "$D/sources")]" > /dev/null; known
+want "with it the films are back, and the lock" "$(r $P/api/titles | jq .total) $(r $P/api/titles/$one | jq -c '.videos[0].wants[0].locked')" "7 true"
+
 # A copy, a change, the copy back.
 JID=$(c call copy.start | jq -r .job.id); quiet; NAME=$(c call copies.list | jq -r '.items[0].name')
 want "a copy" "$(c call jobs.get "{\"id\":\"$JID\"}" | jq -r .state)" done
 r -X PUT -H "$J" -d '{"language":"fr","kind":"plain","locked":false}' $P/api/titles/$one/lock > /dev/null
-want "the lock is off" "$(r $P/api/titles/$one | jq -c '.files[0].wants[0].locked')" false
+want "the lock is off" "$(r $P/api/titles/$one | jq -c '.videos[0].wants[0].locked')" false
 kill $APP; wait $APP
 want "brought back" "$(c restore "$NAME" 2> /dev/null | grep -c 'subflux.db is back')" 1
 up; known
-want "the lock is on again, and so is the history" "$(r $P/api/titles/$one | jq -c '.files[0].wants[0].locked') $(r $P/api/titles/$one/history | jq '.items|length>3')" "true true"
+want "it says that it is well" "$(c -ops "127.0.0.1:$((N + 8375))" health && echo well)" well
+want "the lock is on again, and so is the history" "$(r $P/api/titles/$one | jq -c '.videos[0].wants[0].locked') $(r $P/api/titles/$one/history | jq '.items|length>3')" "true true"
 want "secrets in the log" "$(grep -c -e "$C" -e "$K" -e "$T" -e '"invented"' -e 'X-Api-Key' "$LOG")" 0
 want "paths in the log" "$(grep -c -e "$D/films/" "$LOG")" 0
 grep -E 'level=ERROR| ERROR |panic' "$LOG" | sort | uniq -c | head

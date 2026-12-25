@@ -51,7 +51,8 @@ type Answer struct {
 	Site  string
 	State AnswerState
 	Text  string // what went wrong, or what the site lacks
-	Count int
+	Count int    // how many offers of it are listed
+	Out   int    // how many are not: for another title, kind or language, or too many
 }
 
 // AnswerState is how a site answered, a word of a fixed list.
@@ -69,10 +70,11 @@ const (
 // held is an offer somebody can take.
 type held struct {
 	offer
-	until time.Time
-	video string
-	who   string
-	want  want
+	until   time.Time
+	version store.Version
+	video   string
+	who     string
+	want    want
 }
 
 // Offers asks every site for one language and kind of the video at path, and
@@ -105,12 +107,18 @@ func (e *Engine) Offers(ctx context.Context, t *store.Title, path string, s stor
 	answers := make([]Answer, len(asks))
 	for i, a := range asks {
 		answers[i] = answerOf(a)
+		for j := range found {
+			if found[j].site == a.site {
+				answers[i].Count++
+			}
+		}
+		answers[i].Out = len(a.cands) - answers[i].Count
 	}
 	return e.hold(r, &w, found), answers, nil
 }
 
 func answerOf(a *ask) Answer {
-	out := Answer{Site: string(a.site.Entry.ID), State: Answered, Count: len(a.cands)}
+	out := Answer{Site: string(a.site.Entry.ID), State: Answered}
 	f, known := errors.AsType[*provider.Failure](a.err)
 	skipped, lacks := errors.AsType[*provider.Skipped](a.err)
 	switch {
@@ -143,7 +151,7 @@ func (e *Engine) hold(r *run, w *want, found []offer) []Offer {
 	for i := range found {
 		o := &found[i]
 		id := rand.Text()
-		e.offers[id] = &held{offer: *o, until: now.Add(valid), video: r.video.Path, who: r.who, want: *w}
+		e.offers[id] = &held{offer: *o, until: now.Add(valid), version: r.video.Version, video: r.video.Path, who: r.who, want: *w}
 		fit, _ := o.fit.MarshalText()
 		out[i] = Offer{
 			ID: id, Site: string(o.site.Entry.ID), Release: o.cand.Release, Fit: string(fit), Why: o.why, Machine: o.cand.MachineTranslated,
@@ -171,10 +179,19 @@ func (e *Engine) Take(ctx context.Context, t *store.Title, path, id, who string)
 		return Outcome{}, err
 	}
 	r.chose = true
+	if !h.version.Same(r.video.Version) { // it was offered for another video
+		return Outcome{}, ErrNoOffer
+	}
 	if t, was := r.tried(&h.offer); was && t.Text == nil {
 		delete(r.tries, t.Site+"\x00"+t.Key) // a person may pay for it again
 	}
-	return e.try(ctx, r, &h.want, &h.offer)
+	out, err := e.try(ctx, r, &h.want, &h.offer)
+	if err == nil && (out.Why == "" || out.Waits) {
+		e.mu.Lock()
+		delete(e.offers, id)
+		e.mu.Unlock()
+	}
+	return out, err
 }
 
 // Upload saves text that a person brings, and locks it. It is taken as it is: no
@@ -194,7 +211,7 @@ func (e *Engine) Upload(ctx context.Context, t *store.Title, path string, s stor
 	if err != nil {
 		return Outcome{}, err
 	}
-	m := &made{tag: w.tag, flags: w.variant.Flags(), byHand: true}
+	m := &made{tag: w.tag, flags: w.variant.Flags(), byHand: true, asIs: true}
 	m.Cues, m.Timing, m.Verdict = cues, timing.Identity{}, timing.Trusted
 	return e.save(ctx, r, &w, m)
 }

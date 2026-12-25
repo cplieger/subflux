@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,7 +71,9 @@ type FolderSettings struct {
 	Media []string `json:"media" max:"50"`
 }
 
-// SubtitleKind is what a subtitle is for.
+// SubtitleKind is what a subtitle is for: plain is all that is said; sdh, for the
+// deaf and hard of hearing, that and the sounds; forced only the few lines in
+// another language than the rest of the film.
 type SubtitleKind string
 
 // The kinds of a subtitle.
@@ -153,13 +157,18 @@ func (ByItself) Values() []string {
 // Nearness is how near the release of a subtitle must be to that of the video.
 type Nearness string
 
-const anyRelease Nearness = "any"
+const (
+	anyRelease  Nearness = "any"
+	sameSource  Nearness = "same_source"
+	sameRelease Nearness = "same_release"
+	sameFile    Nearness = "same_file"
+)
 
-var nearness = map[Nearness]rank.Fit{anyRelease: rank.Other, "same_source": rank.SameSource, "same_release": rank.SameRelease, "same_file": rank.Exact}
+var nearness = map[Nearness]rank.Fit{anyRelease: rank.Other, sameSource: rank.SameSource, sameRelease: rank.SameRelease, sameFile: rank.Exact}
 
 // Values lists the choices, the least first.
 func (Nearness) Values() []string {
-	return []string{string(anyRelease), "same_source", "same_release", "same_file"}
+	return []string{string(anyRelease), string(sameSource), string(sameRelease), string(sameFile)}
 }
 
 // SearchSettings say how subtitles are searched and chosen.
@@ -217,13 +226,13 @@ type sections struct {
 
 func define(saved func(context.Context)) *sections {
 	s := &sections{
-		sources: section("sources", "The servers that say which titles there are.", editConnections, SourceSettings{Sources: []SourceSetting{}}, checkSources, func(ctx context.Context) { saved(ctx) }),
+		sources: section("sources", "The servers that say which titles there are.", editConnections, SourceSettings{Sources: []SourceSetting{}}, checkSources, saved),
 		folders: section("folders", "Where the videos are.", editSettings, FolderSettings{Media: []string{"/media"}}, checkFolders, saved),
 		languages: section("languages", "Which subtitles a video should have.", editSettings,
 			LanguageSettings{Wanted: []WantedLanguage{}, Rules: []LanguageRule{}, Ignored: []TrackFormat{"pgs", "vobsub"}}, checkLanguages, saved),
 		search: section("search", "How subtitles are searched and chosen.", editSettings, SearchSettings{ByItself: DoNothing, PerDay: 10, Nearest: anyRelease, Timing: true}, nil, saved),
 	}
-	s.calls = []parts.Section{parts.Of(s.sources, editConnections), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, "")}
+	s.calls = []parts.Section{parts.Of(s.sources, ""), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, "")}
 	for _, e := range sites.Table() {
 		one := siteOf(&e, saved)
 		s.sites, s.calls = append(s.sites, one), append(s.calls, one.call)
@@ -251,18 +260,28 @@ func checkSources(ctx context.Context, old, next *SourceSettings) (out []setting
 	for i := range next.Sources {
 		s := &next.Sources[i]
 		at := fmt.Sprintf("sources[%d].", i)
-		for j, p := range s.Paths {
-			for field, path := range map[string]string{"there": p.There, "here": p.Here} {
-				if !filepath.IsAbs(path) {
-					out = append(out, settings.Fault{Path: fmt.Sprintf("%spaths[%d].%s", at, j, field), Code: notAFolder})
-				}
-			}
+		if slices.ContainsFunc(next.Sources[:i], func(o SourceSetting) bool { return o.ID == s.ID }) {
+			out = append(out, settings.Fault{Path: at + "id", Code: "repeated"})
 		}
+		out = append(out, s.badPaths(at)...)
 		if slices.ContainsFunc(old.Sources, func(o SourceSetting) bool { return o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
 			continue
 		}
 		if field, code := tryRadarr(ctx, s); code != "" {
 			out = append(out, settings.Fault{Path: at + field, Code: code})
+		}
+	}
+	return out
+}
+
+// badPaths are the paths of s, which stands at at, that are no whole paths.
+func (s *SourceSetting) badPaths(at string) (out []settings.Fault) {
+	for i, p := range s.Paths {
+		if !filepath.IsAbs(p.There) {
+			out = append(out, settings.Fault{Path: fmt.Sprintf("%spaths[%d].there", at, i), Code: notAFolder})
+		}
+		if !filepath.IsAbs(p.Here) {
+			out = append(out, settings.Fault{Path: fmt.Sprintf("%spaths[%d].here", at, i), Code: notAFolder})
 		}
 	}
 	return out
@@ -302,7 +321,8 @@ func (s *SourceSetting) reader() (library.Source, error) {
 	if err != nil {
 		return library.Source{}, fmt.Errorf("the source %s: %w", s.ID, err)
 	}
-	out := library.Source{Name: s.ID, Reader: library.Radarr(c, s.LeaveOut)}
+	sum := sha256.Sum256(fmt.Append(nil, s.Kind, "\x00", s.URL, "\x00", s.Paths, "\x00", s.LeaveOut))
+	out := library.Source{Name: s.ID, Reader: library.Radarr(c, s.LeaveOut), Print: hex.EncodeToString(sum[:8])}
 	for _, p := range s.Paths {
 		out.Paths = append(out.Paths, library.Mapping{From: p.There, To: p.Here})
 	}
@@ -374,7 +394,7 @@ func node(v any) *yaml.Node {
 
 // siteSection is the settings of one site.
 type siteSection struct {
-	read  func(context.Context, *bolttable.DB) (sites.Setting, error)
+	read  func(*bolttable.ReadTx) (sites.Setting, error)
 	call  parts.Section
 	entry provider.Entry
 }

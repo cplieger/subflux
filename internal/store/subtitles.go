@@ -74,6 +74,7 @@ type Subtitle struct {
 	Size     int64  `json:"size"`
 	Written  int    `json:"written"` // how often its file was written
 	ByHand   bool   `json:"by_hand,omitempty"`
+	Theirs   bool   `json:"theirs,omitempty"`   // somebody else's file, of which we only changed the timing
 	Doubtful bool   `json:"doubtful,omitempty"` // saved without a check of its timing
 	// Lost says that the file is not at Path and it is not certain where it is.
 	Lost bool `json:"lost,omitempty"`

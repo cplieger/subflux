@@ -62,7 +62,9 @@ func (e *Engine) open(ctx context.Context, t *store.Title, video, path, sum, who
 	if strings.EqualFold(filepath.Ext(path), ".sub") { // half of a pair of files
 		return nil, timing.ErrFormatUnsupported
 	}
-	f.cues, err = timing.ParseCues(f.text)
+	if f.cues, err = timing.ParseCues(f.text); err != nil && f.found.Ours != nil && f.found.Ours.Original != nil {
+		err = nil // a change left nothing of it, and what it was is still there
+	}
 	return f, err
 }
 
@@ -105,7 +107,7 @@ func (e *Engine) Retime(ctx context.Context, t *store.Title, video, path, sum st
 	if err != nil {
 		return err
 	}
-	after := store.Subtitle{Saved: time.Now().UTC(), Speech: f.found.Speech, Path: path, Video: video, ByHand: true, Original: f.text}
+	after := store.Subtitle{Saved: time.Now().UTC(), Speech: f.found.Speech, Path: path, Video: video, ByHand: true, Theirs: true, Original: f.text}
 	if f.found.Ours != nil {
 		after = *f.found.Ours
 	}
@@ -123,7 +125,7 @@ func (e *Engine) Original(ctx context.Context, t *store.Title, video, path, sum,
 	if err != nil {
 		return err
 	}
-	if f.found.Ours == nil || f.found.Ours.Shift == (store.Shift{}) {
+	if f.found.Ours == nil || f.found.Ours.Shift == (store.Shift{}) && f.found.Ours.Original == nil {
 		return ErrNoOriginal
 	}
 	after := *f.found.Ours

@@ -395,3 +395,19 @@ func TestLocksOfAVideoAreSetTogether(t *testing.T) {
 	must(t, s.EndLocks(t.Context(), a))
 	wantHeld(t, s)
 }
+
+func TestASourceThatIsTakenOut(t *testing.T) {
+	s := newStore(t)
+	take(t, s, "one", series("1", 5, "/tv/a", "1x01=11:a.mkv"))
+	take(t, s, "two", series("1", 6, "/tv/b", "1x01=12:b.mkv"))
+	l := Lock{Lang: "fr"}
+	l.Title, l.Season, l.Number = SeriesID(5), 1, 1
+	must(t, s.SetLocks(t.Context(), l))
+	must(t, s.KeepSources(t.Context(), "two"))
+	if list, err := s.Titles(t.Context(), ""); err != nil || len(list) != 1 || list[0].Source != "two" {
+		t.Errorf("%+v, %v", list, err)
+	}
+	if locks, err := s.Locks(t.Context()); err != nil || len(locks) != 1 {
+		t.Errorf("the lock went too: %+v, %v", locks, err)
+	}
+}

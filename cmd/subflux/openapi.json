@@ -503,6 +503,19 @@
         ],
         "type": "object"
       },
+      "Done": {
+        "description": "Done says that a change was taken.",
+        "properties": {
+          "waits": {
+            "description": "The disk is away or takes nothing: it is written down and done as soon as\nit can be.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "waits"
+        ],
+        "type": "object"
+      },
       "Enrolled": {
         "description": "Enrolled is the answer to an Enrolment.",
         "properties": {
@@ -637,6 +650,17 @@
           "code"
         ],
         "type": "object"
+      },
+      "FitWord": {
+        "description": "FitWord says how near the release of a subtitle is to that of the video, the\nnearest last: conflict, they are of different cuts, or one is from before the\nrelease; other, nothing is known that they share; same_source, both from a disc\nor both from the web; same_release, made by the same group; exact, for this very\nfile. In answers new words may come.",
+        "enum": [
+          "conflict",
+          "other",
+          "same_source",
+          "same_release",
+          "exact"
+        ],
+        "type": "string"
       },
       "FolderSettings": {
         "description": "FolderSettings say where the videos are.",
@@ -1146,7 +1170,7 @@
             "type": "string"
           },
           "by_hand": {
-            "description": "A person did it.",
+            "description": "A person or a key asked for exactly this; else the app chose.",
             "type": "boolean"
           },
           "kind": {
@@ -1588,12 +1612,12 @@
         "description": "Offer is a subtitle a site has.",
         "properties": {
           "before": {
-            "description": "What became of it for this video before; left out if it was never fetched.",
+            "description": "What became of it for this video before: saved, or a word of why. Left out if\nit was never fetched.",
             "type": "string"
           },
           "fit": {
-            "description": "How near its release is to that of the video: conflict, other, same_source,\nsame_release or exact.",
-            "type": "string"
+            "$ref": "#/components/schemas/FitWord",
+            "description": "How near its release is to that of the video."
           },
           "id": {
             "type": "string"
@@ -2283,7 +2307,7 @@
         "type": "object"
       },
       "Proposal": {
-        "description": "Proposal is how a subtitle would fit its video better.",
+        "description": "Proposal is how a subtitle would fit its video better. Offset 0 and rate 1 mean\nthat it fits as it is. Send both on to timings.save to change it.",
         "properties": {
           "found": {
             "description": "False: there is nothing in the video to go by.",
@@ -3049,6 +3073,13 @@
         "description": "SiteAnswer is how one site answered.",
         "properties": {
           "count": {
+            "description": "How many of its subtitles are among the offers.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "left_out": {
+            "description": "How many more it had that are not listed: for another title, another kind or\nlanguage, or beyond the first fifty.",
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
@@ -3075,7 +3106,8 @@
         "required": [
           "site",
           "state",
-          "count"
+          "count",
+          "left_out"
         ],
         "type": "object"
       },
@@ -3395,7 +3427,7 @@
             "type": "integer"
           },
           "checksum": {
-            "description": "Changes with the content. Send it to delete the file. Left out for files of\nothers, which are not read.",
+            "description": "Changes with the content. Send it with every change of the file. Where it is\nleft out, as for most files of others, subtitles.text gives it.",
             "type": "string"
           },
           "doubtful": {
@@ -3436,9 +3468,16 @@
           "site": {
             "type": "string"
           },
-          "timed": {
-            "description": "Its timing is not that of its maker, which can be brought back.",
-            "type": "boolean"
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How its timing differs from that of its maker, which timings.reset brings\nback. Left out if it does not."
           },
           "waits": {
             "description": "A change of it waits for the disk.",
@@ -3456,7 +3495,7 @@
         "type": "object"
       },
       "SubtitleKind": {
-        "description": "SubtitleKind is what a subtitle is for. In answers new words may come.",
+        "description": "SubtitleKind is what a subtitle is for: plain is all that is said; sdh, for the\ndeaf and hard of hearing, that and the sounds; forced only the few lines in\nanother language than the rest of the film. In answers new words may come.",
         "enum": [
           "plain",
           "sdh",
@@ -3546,6 +3585,26 @@
         "required": [],
         "type": "object"
       },
+      "Timing": {
+        "description": "Timing moves a subtitle: a time t becomes t times rate plus offset.",
+        "properties": {
+          "offset": {
+            "description": "In milliseconds; less than zero is earlier.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "rate": {
+            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "offset",
+          "rate"
+        ],
+        "type": "object"
+      },
       "TimingEdit": {
         "description": "TimingEdit is a change of the timing.",
         "properties": {
@@ -3576,6 +3635,12 @@
       "Title": {
         "description": "Title is a film as a list shows it.",
         "properties": {
+          "files": {
+            "description": "How many video files it has.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "id": {
             "description": "Its kind and number in the public list, such as \"movie-tmdb-603\".",
             "type": "string"
@@ -3589,6 +3654,13 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "missing_in": {
+            "description": "The languages they are missing in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -3606,11 +3678,6 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
-          "videos": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
           "year": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -3621,8 +3688,9 @@
           "id",
           "name",
           "sources",
-          "videos",
+          "files",
           "missing",
+          "missing_in",
           "unknown",
           "left_out"
         ],
@@ -3632,10 +3700,10 @@
         "description": "TitleDetail is a film with its videos.",
         "properties": {
           "files": {
-            "items": {
-              "$ref": "#/components/schemas/Video"
-            },
-            "type": "array"
+            "description": "How many video files it has.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           },
           "id": {
             "description": "Its kind and number in the public list, such as \"movie-tmdb-603\".",
@@ -3650,6 +3718,13 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "missing_in": {
+            "description": "The languages they are missing in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -3668,9 +3743,10 @@
             "type": "integer"
           },
           "videos": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
+            "items": {
+              "$ref": "#/components/schemas/Video"
+            },
+            "type": "array"
           },
           "year": {
             "maximum": 9007199254740991,
@@ -3682,11 +3758,12 @@
           "id",
           "name",
           "sources",
-          "videos",
+          "files",
           "missing",
+          "missing_in",
           "unknown",
           "left_out",
-          "files"
+          "videos"
         ],
         "type": "object"
       },
@@ -3909,7 +3986,7 @@
         "type": "object"
       },
       "WhyWord": {
-        "description": "WhyWord says why nothing was saved. In answers new words may come.",
+        "description": "WhyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\n\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; release_too_far, its release is\nfurther from that of the video than the settings allow.\n\nOf one that was fetched: unreadable, it is no subtitle; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\n\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
         "enum": [
           "",
           "unconfirmed",
@@ -6821,7 +6898,7 @@
     },
     "/api/searches": {
       "post": {
-        "description": "Searches everything that is missing of one title, also at sites that had nothing lately.",
+        "description": "Searches everything that is missing of one title, also at sites that had nothing lately. The app chooses and locks nothing; to choose yourself use offers.list.",
         "operationId": "search.start",
         "parameters": [],
         "requestBody": {
@@ -10200,9 +10277,6 @@
           "tag_needed"
         ],
         "x-max-bytes": 65536,
-        "x-may-need": [
-          "connections.edit"
-        ],
         "x-permission": "connections.edit"
       }
     },
@@ -10254,9 +10328,6 @@
           "wrong_content_type"
         ],
         "x-max-bytes": 65536,
-        "x-may-need": [
-          "connections.edit"
-        ],
         "x-permission": "connections.edit"
       }
     },
@@ -10973,7 +11044,7 @@
     },
     "/api/titles/{title}/videos/{video}/offers": {
       "post": {
-        "description": "Asks every site what it has for a video in one language. It takes up to half a minute. Only you can take one of the offers, for half an hour.",
+        "description": "Asks every site what it has for a video in one language and kind, and saves nothing. It mostly takes some seconds, and half a minute where a site is slow. Only you can take one of the offers, for half an hour.",
         "operationId": "offers.list",
         "parameters": [
           {
@@ -11059,7 +11130,7 @@
     },
     "/api/titles/{title}/videos/{video}/offers/{offer}": {
       "post": {
-        "description": "Fetches an offer, times it, saves it and locks it. One the app had saved by itself is replaced.",
+        "description": "Fetches an offer you chose, times it, saves it and locks it, so that the app leaves it alone. One the app had saved by itself is replaced. Send no body.",
         "operationId": "offers.take",
         "parameters": [
           {
@@ -11129,9 +11200,7 @@
           "no_such_offer",
           "video_not_ready",
           "media_away",
-          "subtitle_busy",
           "other_caller",
-          "not_a_subtitle",
           "too_many_waiting",
           "stopping",
           "took_too_long"
@@ -11283,7 +11352,14 @@
           }
         ],
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            },
             "description": "Done."
           },
           "default": {
@@ -11443,7 +11519,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            },
             "description": "Done."
           },
           "default": {
@@ -11462,6 +11545,7 @@
           "timings"
         ],
         "x-codes": [
+          "timing_out_of_range",
           "two_credentials",
           "sign_in_needed",
           "not_set_up",
@@ -11629,7 +11713,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            },
             "description": "Done."
           },
           "default": {

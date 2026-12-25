@@ -199,6 +199,10 @@ func run(ctx context.Context, stop func(), o *options) error {
 	return a.serve(ctx, stop, o, h, people)
 }
 
+// waiting is how many jobs of a kind can wait: a big import brings many new films
+// at once, and each is a search.
+const waiting = 2000
+
 // build puts the calls together, and with them the jobs, the problems and the
 // copies they are about.
 func (a *app) build(ctx context.Context, stop func(), o *options, people *door.Door, changes *api.Changes) (*api.API, error) {
@@ -207,7 +211,7 @@ func (a *app) build(ctx context.Context, stop func(), o *options, people *door.D
 		_, err := daily.Make(ctx)
 		return err
 	}})
-	runner, jobs, err := jobcalls.New(ctx, job.Config{Store: store.Jobs.In(a.store.DB()), Kinds: kinds, Log: a.log}, changes)
+	runner, jobs, err := jobcalls.New(ctx, job.Config{Store: store.Jobs.In(a.store.DB()), Kinds: kinds, Log: a.log, Waiting: waiting}, changes)
 	if err != nil {
 		return nil, err
 	}

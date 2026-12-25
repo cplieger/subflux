@@ -53,6 +53,7 @@ type Change struct {
 type Source struct {
 	Reader Reader
 	Name   string
+	Print  string // changes with anything that changes what is read
 	Paths  []Mapping
 }
 
@@ -103,6 +104,14 @@ func (l *Library) source(name string) (*source, error) {
 		return s, nil
 	}
 	return nil, ErrNoSource
+}
+
+// Print is that of the source name as it is set now.
+func (l *Library) Print(name string) string {
+	if s, err := l.source(name); err == nil {
+		return s.Print
+	}
+	return ""
 }
 
 // current reports whether s is still in the settings as it is.
@@ -176,7 +185,7 @@ func (l *Library) readAll(ctx context.Context, s *source, emptied bool) (Read, e
 	out := Read{Whole: true, Refused: s.place(titles)}
 	out.Taken, err = l.store.Take(ctx, store.Reading{
 		Source: s.Name, Titles: titles, Whole: true, Emptied: emptied,
-		Mark: &store.Source{Whole: begun.UTC(), UpTo: upTo.UTC()},
+		Mark: &store.Source{Whole: begun.UTC(), UpTo: upTo.UTC(), Print: s.Print},
 	})
 	return out, err
 }
@@ -194,7 +203,7 @@ func (l *Library) ReadChanges(ctx context.Context, name string) (Read, error) {
 	if err != nil {
 		return Read{}, err
 	}
-	if mark.UpTo.IsZero() {
+	if mark.UpTo.IsZero() || mark.Print != s.Print {
 		return l.readAll(ctx, s, false)
 	}
 	from := mark.UpTo.Add(-again)
@@ -202,29 +211,38 @@ func (l *Library) ReadChanges(ctx context.Context, name string) (Read, error) {
 	if err != nil {
 		return Read{}, err
 	}
-	inners := map[string]bool{}
+	inners := s.news(changes)
 	for _, c := range changes {
-		if _, known := s.seen[c.ID]; !known {
-			inners[c.Inner] = true
-		}
 		if c.At.After(mark.UpTo) {
 			mark.UpTo = c.At.UTC()
 		}
 	}
-	if len(inners) > many {
-		return l.readAll(ctx, s, false)
-	}
 	var out Read
-	if len(inners) > 0 {
-		if out, err = l.readSome(ctx, s, slices.Sorted(maps.Keys(inners)), &mark); err != nil {
-			return Read{}, err
-		}
+	switch {
+	case len(inners) > many:
+		out, err = l.readAll(ctx, s, false)
+	case len(inners) > 0:
+		out, err = l.readSome(ctx, s, inners, &mark)
+	}
+	if err != nil {
+		return Read{}, err
 	}
 	for _, c := range changes {
 		s.seen[c.ID] = c.At
 	}
 	maps.DeleteFunc(s.seen, func(_ int, at time.Time) bool { return at.Before(from) })
 	return out, nil
+}
+
+// news are the titles in changes that were not read since.
+func (s *source) news(changes []Change) []string {
+	out := map[string]bool{}
+	for _, c := range changes {
+		if _, known := s.seen[c.ID]; !known {
+			out[c.Inner] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(out))
 }
 
 func (l *Library) readSome(ctx context.Context, s *source, inners []string, mark *store.Source) (Read, error) {

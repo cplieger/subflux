@@ -145,7 +145,7 @@ func (a *Aligner) fit(ctx context.Context, t *task) (result, error) {
 		return out, err
 	}
 	heard, herr := a.bySound(ctx, t, ref)
-	if herr != nil || heard.fit.Method == timing.MethodNone {
+	if herr != nil || heard.fit.Method == timing.MethodNone || out.fit.Method != timing.MethodNone && heard.verdict != timing.Verified {
 		return out, errors.Join(err, herr)
 	}
 	return heard, err
@@ -170,9 +170,11 @@ func (a *Aligner) byTexts(ctx context.Context, t *task) (out result, ref []subsy
 		if ferr != nil {
 			return out, ref, ferr
 		}
-		out = got
-		if out.fit.Measured { // else it says nothing of the cut
+		if got.fit.Measured { // else it says nothing of the cut
 			ref = spans
+		}
+		if got.verdict == timing.Verified || out.fit.Method == timing.MethodNone {
+			out = got
 		}
 		if out.verdict == timing.Verified {
 			return out, ref, nil

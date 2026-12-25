@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 
 	"github.com/cplieger/bolttable/v2"
@@ -81,9 +83,9 @@ func siteOf(e *provider.Entry, saved func(context.Context)) siteSection {
 
 func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), values func(*T) (OpenSite, map[string]any)) siteSection {
 	name := "site_" + string(e.ID)
-	read := func(v *T, keyID string) (sites.Setting, error) {
+	read := func(v *T) (sites.Setting, error) {
 		common, fields := values(v)
-		out := sites.Setting{ID: e.ID, Enabled: common.On, Priority: common.Rank, KeyID: keyID}
+		out := sites.Setting{ID: e.ID, Enabled: common.On, Priority: common.Rank}
 		if !common.On {
 			return out, nil
 		}
@@ -97,10 +99,13 @@ func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), va
 			return out, fmt.Errorf("the site %s: its setting %s is missing", e.ID, faults[0].Path)
 		}
 		out.Values = decoded
+		// Another key has another one, whatever else changes beside it.
+		key := sha256.Sum256([]byte(name + "\x00" + provider.Credential(e, &out.Config)))
+		out.KeyID = hex.EncodeToString(key[:8])
 		return out, nil
 	}
 	sec := section(name, e.Summary, editConnections, first, func(_ context.Context, _, next *T) []settings.Fault {
-		if _, err := read(next, ""); err != nil {
+		if _, err := read(next); err != nil {
 			return []settings.Fault{{Path: "on", Code: siteSetting}}
 		}
 		return nil
@@ -108,12 +113,12 @@ func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), va
 	return siteSection{
 		entry: *e,
 		call:  parts.Of(sec, ""),
-		read: func(ctx context.Context, db *bolttable.DB) (sites.Setting, error) {
-			now, err := sec.Read(ctx, db)
+		read: func(r *bolttable.ReadTx) (sites.Setting, error) {
+			now, err := sec.In(r)
 			if err != nil {
 				return sites.Setting{}, err
 			}
-			return read(&now.Value, now.Tag)
+			return read(&now.Value)
 		},
 	}
 }
