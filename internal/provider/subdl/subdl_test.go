@@ -177,7 +177,7 @@ func TestSearchRecordedEpisode(t *testing.T) {
 	ctx := providertest.Serve(t, t.Context(), rec, apiHost)
 	got, err := adapter(t).Search(ctx, provider.Query{
 		Kind: media.Episode, External: media.ExternalIDs{IMDb: 903747, TVDB: 81189},
-		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}, Langs: tags(t, "en", "fr"),
+		Numbering: media.Numbering{Season: 1, Episode: 1}, Langs: tags(t, "en", "fr"),
 	})
 	if err != nil {
 		t.Fatal(err)

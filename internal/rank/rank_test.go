@@ -1,7 +1,6 @@
 package rank
 
 import (
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -68,7 +67,6 @@ func TestFitOfTable(t *testing.T) {
 		{"same source", Facts{Source: Same, Group: Differs}, SameSource},
 		{"same source, rate differs", Facts{Source: Same, Rate: Differs}, Other},
 		{"nothing known", Facts{}, Other},
-		{"season pack is no grade", Facts{Source: Same, SeasonPack: true}, SameSource},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := FitOf(c.f); got != c.want {
@@ -237,32 +235,12 @@ func TestRateFamilies(t *testing.T) {
 	}
 }
 
-func TestSeasonPackFromTheSubtitle(t *testing.T) {
-	video := Read("Show.S04E02.1080p.BluRay-GRP", media.Episode)
-	for _, c := range []struct {
-		sub  string
-		want bool
-	}{
-		{"Show.S04.Complete.1080p.BluRay-GRP", true},
-		{"Show.S04E02.1080p.BluRay-GRP", false},
-	} {
-		t.Run(c.sub, func(t *testing.T) {
-			if got := Compare(video, 0, Read(c.sub, media.Episode), 0, Title, false).SeasonPack; got != c.want {
-				t.Errorf("SeasonPack %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
 func TestReadKindsAndBound(t *testing.T) {
 	const pack = "Show.S04.Complete.1080p.BluRay.x264-GRP"
 	for _, k := range []media.Kind{0, media.Movie + 1} {
 		if got := Read(pack, k); got != (Release{}) {
 			t.Errorf("Read(%q, %d) = %+v, want nothing", pack, k, got)
 		}
-	}
-	if Read(pack, media.Movie).seasonPack {
-		t.Error("a movie name read as a season pack")
 	}
 	for _, c := range []struct {
 		pad  int
@@ -275,8 +253,8 @@ func TestReadKindsAndBound(t *testing.T) {
 			t.Errorf("Bound of %d bytes then é: %d bytes, want %d", c.pad, len(got), len(c.want))
 		}
 	}
-	if !Read("Show.S04."+strings.Repeat("x", 503)+".E02", media.Episode).seasonPack {
-		t.Error("an episode marker past the bound counted")
+	if got := Read("Show.S04E02."+strings.Repeat("x", 500)+".1080p", media.Episode).facts.Resolution; got != Read("Show.S04E02", media.Episode).facts.Resolution {
+		t.Errorf("a resolution past the bound reads as %v", got)
 	}
 }
 
@@ -286,7 +264,7 @@ func TestEpisodeByNumberIsNotFit(t *testing.T) {
 		{Hash: true},
 		{Cut: Differs},
 		{Group: Same, Source: Same},
-		{Source: Same, Rate: Same, SeasonPack: true},
+		{Source: Same, Rate: Same},
 	} {
 		byNumber := f
 		byNumber.EpisodeByNumber = true
@@ -294,20 +272,6 @@ func TestEpisodeByNumberIsNotFit(t *testing.T) {
 			t.Errorf("FitOf(%+v) = %v, with EpisodeByNumber %v", f, a, b)
 		}
 	}
-	t.Run("the facts row keeps it", func(t *testing.T) {
-		want := Facts{Hash: true, Source: Same, Group: Differs, Service: Unknown, Cut: Same, Rate: Differs, PreRelease: true, SeasonPack: true, EpisodeByNumber: true}
-		b, err := json.Marshal(want)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got Facts
-		if err := json.Unmarshal(b, &got); err != nil || got != want {
-			t.Errorf("round trip of %s: %+v, %v", b, got, err)
-		}
-		if !strings.Contains(string(b), `"Source":"same"`) {
-			t.Errorf("Tri not written by name: %s", b)
-		}
-	})
 	t.Run("Compare never sets it", func(t *testing.T) {
 		v := Read("Show.S04.Complete.1080p.BluRay-GRP", media.Episode)
 		if Compare(v, 0, v, 0, Hash, true).EpisodeByNumber {
@@ -316,74 +280,19 @@ func TestEpisodeByNumberIsNotFit(t *testing.T) {
 	})
 }
 
-type textCodec interface {
-	MarshalText() ([]byte, error)
-}
-
-func TestTextCodecs(t *testing.T) {
-	for _, c := range []struct {
-		v    textCodec
-		want string
-	}{
-		{Unknown, "unknown"},
-		{Same, "same"},
-		{Differs, "differs"},
-		{Title, "title"},
-		{ID, "id"},
-		{Hash, "hash"},
-		{Conflict, "conflict"},
-		{Other, "other"},
-		{SameSource, "same_source"},
-		{SameRelease, "same_release"},
-		{Exact, "exact"},
+func TestFitText(t *testing.T) {
+	for f, want := range map[Fit]string{
+		Conflict: "conflict", Other: "other", SameSource: "same_source", SameRelease: "same_release", Exact: "exact",
 	} {
-		t.Run(c.want, func(t *testing.T) {
-			b, err := c.v.MarshalText()
-			if err != nil || string(b) != c.want {
-				t.Fatalf("MarshalText = %q, %v", b, err)
-			}
-			var err2 error
-			var back any
-			switch c.v.(type) {
-			case Tri:
-				var x Tri
-				err2 = x.UnmarshalText(b)
-				back = x
-			case MatchedBy:
-				var x MatchedBy
-				err2 = x.UnmarshalText(b)
-				back = x
-			case Fit:
-				var x Fit
-				err2 = x.UnmarshalText(b)
-				back = x
-			}
-			if err2 != nil || back != c.v {
-				t.Errorf("UnmarshalText(%q) = %v, %v", b, back, err2)
-			}
-		})
+		if b, err := f.MarshalText(); err != nil || string(b) != want {
+			t.Errorf("MarshalText(%d) = %q, %v; want %q", f, b, err, want)
+		}
 	}
-	t.Run("the zero match and fit have no name", func(t *testing.T) {
-		if _, err := MatchedBy(0).MarshalText(); err == nil {
-			t.Error("MatchedBy(0) marshalled")
+	for _, f := range []Fit{0, Exact + 1} {
+		if b, err := f.MarshalText(); err == nil {
+			t.Errorf("MarshalText(%d) = %q, want a refusal", f, b)
 		}
-		if _, err := Fit(0).MarshalText(); err == nil {
-			t.Error("Fit(0) marshalled")
-		}
-		if _, err := Tri(3).MarshalText(); err == nil {
-			t.Error("Tri(3) marshalled")
-		}
-	})
-	t.Run("other spellings are refused", func(t *testing.T) {
-		var tri Tri
-		var m MatchedBy
-		var f Fit
-		for _, s := range []string{"", "Same", "same ", "0", "same-source"} {
-			if tri.UnmarshalText([]byte(s)) == nil || m.UnmarshalText([]byte(s)) == nil || f.UnmarshalText([]byte(s)) == nil {
-				t.Errorf("%q accepted", s)
-			}
-		}
-	})
+	}
 }
 
 // TestNoNumericScore: the package exports no number; its enums are named

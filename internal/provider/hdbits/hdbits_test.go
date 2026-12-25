@@ -203,7 +203,7 @@ func TestSearchKeepsFilm(t *testing.T) {
 			return q
 		}, "Origine", 2010, media.IMDb},
 		{"an episode", func(t *testing.T) provider.Query {
-			return provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 3}, Langs: tags(t, "en")}
+			return provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Season: 2, Episode: 3}, Langs: tags(t, "en")}
 		}, "", 0, media.TVDB},
 	}
 	for _, c := range cases {
@@ -231,7 +231,7 @@ func TestSearchLookup(t *testing.T) {
 		rec := newRecorded(t)
 		ctx := providertest.Serve(t, t.Context(), rec, host)
 		a := providertest.Build(t, hdbits.NewEntry(), values)
-		ep := provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189, IMDb: 903747}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 2, Episode: 3}, Langs: tags(t, "en")}
+		ep := provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189, IMDb: 903747}, Numbering: media.Numbering{Season: 2, Episode: 3}, Langs: tags(t, "en")}
 		if _, err := a.Search(ctx, ep); err != nil {
 			t.Fatal(err)
 		}

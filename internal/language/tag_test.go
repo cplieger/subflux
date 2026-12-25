@@ -67,8 +67,8 @@ func corpusTags(t *testing.T) []Tag {
 	for _, e := range readExceptions {
 		add(e.tag)
 	}
-	for _, n := range Names() {
-		add(n.Tag)
+	for _, n := range namedTags() {
+		add(n)
 	}
 	return out
 }

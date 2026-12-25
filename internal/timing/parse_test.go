@@ -3,7 +3,6 @@ package timing_test
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -32,15 +31,6 @@ func mustParse(t *testing.T, b []byte) timing.Cues {
 		t.Fatalf("ParseCues: %v", err)
 	}
 	return c
-}
-
-// storedDoc is the document AppendCues stores: after the layout, format and
-// encoding bytes and the uvarint length.
-func storedDoc(t *testing.T, c timing.Cues) []byte {
-	t.Helper()
-	b := timing.AppendCues(nil, c)
-	_, k := binary.Uvarint(b[3:])
-	return b[3+k:]
 }
 
 func ev(startMs, endMs int64, text, style string) timing.Event {
@@ -185,8 +175,8 @@ func TestCommentLinesUntimed(t *testing.T) {
 	if got := c.Events(); !slices.Equal(got, want) {
 		t.Errorf("Events() = %+v, want %+v", got, want)
 	}
-	if got := storedDoc(t, c); !bytes.Equal(got, doc) {
-		t.Errorf("stored document differs from the input:\n%s", got)
+	if got := c.Doc(); !bytes.Equal(got, doc) {
+		t.Errorf("document differs from the input:\n%s", got)
 	}
 }
 
@@ -224,15 +214,15 @@ func TestWebVTTConvertedOnce(t *testing.T) {
 	wantDoc := "1\n00:00:01,000 --> 00:00:02,500\nWhere are you going?\n\n" +
 		"2\n00:00:03,000 --> 00:00:04,000\n<i>Home</i>, I think.\nFish & chips <3\n\n" +
 		"3\n00:00:05,250 --> 00:00:07,000\n<b>See</b> you <u>tomorrow</u>.\n\n"
-	doc := storedDoc(t, c)
+	doc := c.Doc()
 	if string(doc) != wantDoc {
-		t.Errorf("stored document = %q, want %q", doc, wantDoc)
+		t.Errorf("document = %q, want %q", doc, wantDoc)
 	}
 	again := mustParse(t, doc)
 	if !slices.Equal(again.Events(), c.Events()) || again.Format() != timing.SRT {
 		t.Errorf("the stored SRT re-parses to %+v, want %+v", again.Events(), c.Events())
 	}
-	if got := storedDoc(t, again); !bytes.Equal(got, doc) {
+	if got := again.Doc(); !bytes.Equal(got, doc) {
 		t.Errorf("the stored SRT converted again: %q", got)
 	}
 }
@@ -296,7 +286,7 @@ const vttPast999 = "WEBVTT\n\n00:01.000 --> 00:02.000\na\n\n1000:00:00.000 --> 1
 
 const vttPastSRT = "WebVTT timestamp past 999:59:59.999"
 
-// refusedDocs is every ParseCues refusal; codes_test.go drives each too.
+// refusedDocs is every ParseCues refusal.
 func refusedDocs(t testing.TB) []struct {
 	name string
 	b    []byte
@@ -409,107 +399,11 @@ func TestParseCuesKeepsNoCallerBuffer(t *testing.T) {
 	}
 }
 
-func TestCueCodecRoundTrip(t *testing.T) {
-	t.Parallel()
-	for _, tc := range accepted {
-		t.Run(tc.file, func(t *testing.T) {
-			t.Parallel()
-			c := mustParse(t, fixture(t, tc.file))
-			stored := timing.AppendCues(nil, c)
-			got, err := timing.DecodeCues(stored)
-			if err != nil {
-				t.Fatalf("DecodeCues: %v", err)
-			}
-			if got.Format() != c.Format() || !slices.Equal(got.Events(), c.Events()) {
-				t.Errorf("DecodeCues = %v %+v, want %v %+v", got.Format(), got.Events(), c.Format(), c.Events())
-			}
-			if again := timing.AppendCues(nil, got); !bytes.Equal(again, stored) {
-				t.Errorf("AppendCues(DecodeCues(b)) differs from b")
-			}
-			clear(stored)
-			if !slices.Equal(got.Events(), c.Events()) {
-				t.Errorf("DecodeCues result changed when the caller reused its buffer")
-			}
-		})
-	}
-}
-
-// TestCueCodecGolden pins the stored layout and the Encoding value for
-// UTF-8 (1): a renumbered Encoding or a layout change fails here.
-func TestCueCodecGolden(t *testing.T) {
-	t.Parallel()
-	doc := "1\n00:00:01,000 --> 00:00:02,000\nA\n"
-	want := append([]byte{1, byte(timing.SRT), 1, byte(len(doc))}, doc...)
-	if got := timing.AppendCues(nil, mustParse(t, []byte(doc))); !bytes.Equal(got, want) {
-		t.Errorf("AppendCues = % x, want % x", got, want)
-	}
-}
-
-func cueBytes(t testing.TB, layout, format, enc byte, doc string, trailing ...byte) []byte {
-	t.Helper()
-	b := binary.AppendUvarint([]byte{layout, format, enc}, uint64(len(doc)))
-	return append(append(b, doc...), trailing...)
-}
-
 const oneCue = "00:00:01,000 --> 00:00:02,000\na\n"
-
-// undecodableCues is every DecodeCues refusal; codes_test.go drives each too.
-func undecodableCues(t testing.TB) []struct {
-	name string
-	b    []byte
-} {
-	t.Helper()
-	srt := byte(timing.SRT)
-	return []struct {
-		name string
-		b    []byte
-	}{
-		{"empty", nil},
-		{"no length", []byte{1, srt, 1}},
-		{"another layout", cueBytes(t, 2, srt, 1, oneCue)},
-		{"trailing byte", cueBytes(t, 1, srt, 1, oneCue, 0)},
-		{"short document", cueBytes(t, 1, srt, 1, oneCue)[:10]},
-		{"format mismatch", cueBytes(t, 1, byte(timing.ASS), 1, oneCue)},
-		{"unknown format", cueBytes(t, 1, 0, 1, oneCue)},
-		{"document no longer parses", cueBytes(t, 1, srt, 1, "no cue here\n")},
-		{"length overflows", append([]byte{1, srt, 1}, bytes.Repeat([]byte{0xff}, 11)...)},
-		{"long document", append([]byte{1, srt, 1, byte(len(oneCue) + 1)}, oneCue...)},
-		{"overlong length", append([]byte{1, srt, 1, byte(len(oneCue)) | 0x80, 0}, oneCue...)},
-		{"undeclared encoding", cueBytes(t, 1, srt, 200, oneCue)},
-		{"document over twice 16 MiB", cueBytes(t, 1, srt, 1, oneCue+strings.Repeat("a", 32<<20))},
-	}
-}
-
-func TestDecodeCuesRefuses(t *testing.T) {
-	t.Parallel()
-	for _, tc := range undecodableCues(t) {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := timing.DecodeCues(tc.b)
-			if !errors.Is(err, timing.ErrFormatUnsupported) {
-				t.Fatalf("DecodeCues error = %v, want ErrFormatUnsupported", err)
-			}
-			if n := strings.Count(err.Error(), timing.ErrFormatUnsupported.Error()); n != 1 {
-				t.Errorf("DecodeCues error %q names the sentinel %d times", err, n)
-			}
-		})
-	}
-}
-
-// storedDocLen is the length of the document AppendCues stores for c.
-func storedDocLen(t testing.TB, c timing.Cues) int {
-	t.Helper()
-	b := timing.AppendCues(nil, c)
-	n, k := binary.Uvarint(b[3:])
-	if k <= 0 || int(n) != len(b)-3-k {
-		t.Fatalf("AppendCues wrote a malformed length")
-	}
-	return int(n)
-}
 
 // TestWebVTTNearCapConverts: the 16 MiB cap is on the document ParseCues
 // is given, so a WebVTT under it whose SRT conversion is longer parses,
-// stores and decodes.
+// and the conversion reads the same.
 func TestWebVTTNearCapConverts(t *testing.T) {
 	t.Parallel()
 	const cues = 99_000
@@ -528,20 +422,20 @@ func TestWebVTTNearCapConverts(t *testing.T) {
 	if n := len(c.Events()); n != cues {
 		t.Fatalf("%d events, want %d", n, cues)
 	}
-	if n := storedDocLen(t, c); n <= 16<<20 {
+	if n := len(c.Doc()); n <= 16<<20 {
 		t.Fatalf("conversion is %d bytes; the case needs one over 16 MiB", n)
 	}
-	got, err := timing.DecodeCues(timing.AppendCues(nil, c))
+	got, err := timing.Reparse(c)
 	if err != nil {
-		t.Fatalf("DecodeCues: %v", err)
+		t.Fatalf("Reparse: %v", err)
 	}
 	if !slices.Equal(got.Events(), c.Events()) {
-		t.Error("DecodeCues events differ from ParseCues'")
+		t.Error("the conversion reads as other events than the WebVTT")
 	}
 }
 
 // TestWebVTTConversionAtMostDoubles holds the worst cases of the bound
-// maxParsedBytes rests on: minimal cues, CRLF output from an LF body, and
+// parse rests on: minimal cues, CRLF output from an LF body, and
 // one-byte payload lines.
 func TestWebVTTConversionAtMostDoubles(t *testing.T) {
 	t.Parallel()
@@ -554,7 +448,7 @@ func TestWebVTTConversionAtMostDoubles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			c := mustParse(t, []byte(tc.doc))
-			if n := storedDocLen(t, c); n > 2*len(tc.doc) {
+			if n := len(c.Doc()); n > 2*len(tc.doc) {
 				t.Errorf("conversion of %d bytes is %d bytes, over twice", len(tc.doc), n)
 			}
 		})

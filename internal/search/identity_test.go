@@ -1,265 +1,135 @@
-package search_test
+package search
 
 import (
-	"errors"
-	"path/filepath"
-	"slices"
 	"testing"
 
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/search"
-	"github.com/cplieger/subflux/internal/statedb"
-	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/timing"
 )
 
-// firefly is a DVD-order series root of the rig.
-var firefly = mediasource.Root{
-	Native: mediasource.NativeRef{ID: "78874", Kind: media.Episode}, Title: "Firefly",
-	External: media.ExternalIDs{TVDB: 78874}, Year: 2002, Order: mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"},
-	Scheme: media.TVDB,
-}
-
-// fireflyEp is one of Firefly's first three episodes: its aired number, its
-// DVD number and title.
-type fireflyEp struct {
-	title       string
-	aired, disc int
-}
-
-var fireflyEps = []fireflyEp{{"The Train Job", 1, 2}, {"Bushwhacked", 2, 3}, {"Serenity", 3, 1}}
-
-// fireflyItem is the DVD-order item of e at its video, named name.
-func fireflyItem(e fireflyEp, name string) mediasource.Item {
-	return mediasource.Item{
-		Native: mediasource.NativeID("f" + two(e.aired)), Title: e.title,
-		VideoPath: filepath.Join("Firefly", name+".mkv"), ReleaseName: name,
-		Numbering:       media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e.aired},
-		SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e.disc},
+func TestIdentify(t *testing.T) {
+	dune := &subject{titles: []string{"Dune"}, year: 2021, kind: media.Movie}
+	film := &subject{titles: []string{"Dune"}, year: 2021, kind: media.Movie, identifying: media.TMDB}
+	by := func(s media.Scheme, title string, year int) provider.Candidate {
+		return provider.Candidate{Release: "Dune.1080p", Title: title, Year: year, MatchedBy: rank.ID, MatchedID: s}
 	}
-}
-
-// seedFirefly seeds the DVD item "Serenity" (aired S01E03, DVD S01E01),
-// its video named video, with the series' reading: its aired list titled
-// in English and its DVD order.
-func (r *rig) seedFirefly(video string) statedb.InstanceID {
-	r.t.Helper()
-	var items []mediasource.Item
-	var disc []media.Numbering
-	for _, e := range fireflyEps {
-		items = append(items, fireflyItem(e, "unused"))
-		disc = append(disc, media.Numbering{Season: 1, Episode: e.disc})
-	}
-	ev := airedReading(items, map[string][]media.Numbering{"dvd": disc})
-	r.readings[evidenceKey{src: "sonarr", root: firefly.Native}] = &ev
-	return r.seed(firefly, textTrack, fireflyItem(fireflyEps[2], video))[0]
-}
-
-// named is a candidate for Firefly in en named release, matched by id.
-func named(release string) provider.Candidate {
-	return provider.Candidate{Ref: provider.NewRef(release), Lang: mustTag("en"), Release: release, MatchedBy: rank.ID, MatchedID: media.TVDB}
-}
-
-func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		aired := "Firefly.S01E03.Serenity.720p.HDTV.x264-A"
-		disc := "Firefly.S01E01.Serenity.720p.HDTV.x264-B"
-		untitled := "Firefly.S01E01.720p.HDTV.x264-C"
-		r.provider("p", "en").answer(nil, named(aired), named(disc), named(untitled))
-		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
-		got := releases(pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard))
-		slices.Sort(got)
-		if want := []string{untitled, disc, aired}; !slices.Equal(got, want) {
-			t.Errorf("ranked %q, want the aired- and the DVD-numbered Serenity, and the untitled DVD number", got)
-		}
-	})
-}
-
-func TestIdentityRejectsTitleElsewhere(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		r.provider("p", "en").answer(nil, named("Firefly.S01E01.The.Train.Job.720p.HDTV.x264-A"))
-		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
-		if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); len(got.Ranked) != 0 || got.Skip != search.NoCandidate {
-			t.Errorf("picked %+v, want The Train Job dropped though its number fits the DVD order", got)
-		}
-	})
-}
-
-func TestIdentityEvidenceStoreErrorFailsRun(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		r.provider("p", "en").answer(nil, named("Firefly.S01E01.Serenity"))
-		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
-		r.evidenceErr = errStoreDown
-		_, err := search.PickFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan})
-		if !errors.Is(err, errStoreDown) {
-			t.Errorf("PickFor = %v, want the evidence's store error", err)
-		}
-	})
-}
-
-func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
-	const name = "Firefly.S01E01.1080p.BluRay.x264-GRP"
-	cases := []struct {
-		seed func(r *rig) statedb.InstanceID
+	for _, c := range []struct {
+		s    *subject
+		c    provider.Candidate
 		name string
-		want timing.Decision
+		want identity
 	}{
-		{name: "a DVD-order series", want: timing.Decision{Action: timing.ActionReference}, seed: func(r *rig) statedb.InstanceID {
-			return r.seedFirefly(name)
-		}},
-		{name: "a single-order series", want: timing.Decision{Action: timing.Skip, Skip: timing.SameRelease}, seed: func(r *rig) statedb.InstanceID {
-			got := fireflyItem(fireflyEps[2], name)
-			got.Numbering, got.SeriesNumbering = media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}
-			root := firefly
-			root.Order = mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true}
-			return r.seed(root, textTrack, got)[0]
-		}},
+		{dune, provider.Candidate{Release: "Dune.2021", Title: "Dune", Year: 2021, MatchedBy: rank.Title}, "a title match with its year", identityOK},
+		{dune, provider.Candidate{Release: "Dune.1984", Title: "Dune", Year: 1984, MatchedBy: rank.Title}, "a remake", identityContradicted},
+		{dune, provider.Candidate{Release: "Dune", Title: "Dune", MatchedBy: rank.Title}, "a title match with no year", identityUnconfirmed},
+		{dune, provider.Candidate{Release: "Dune", MatchedBy: rank.Hash}, "a hash match with no year", identityOK},
+		{&subject{titles: []string{"Dune"}, kind: media.Movie}, provider.Candidate{Release: "Dune", Title: "Dune", Year: 2021, MatchedBy: rank.Title}, "a title match the root has no year for", identityUnconfirmed},
+		{film, by(media.TMDB, "", 0), "the identifying id with no evidence", identityOK},
+		{film, by(media.TMDB, "Other", 0), "the identifying id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 0), "a secondary id with its title", identityOK},
+		{film, by(media.IMDb, "", 2022), "a secondary id with a year alone", identityUnconfirmed},
+		{film, by(media.IMDb, "", 0), "a secondary id with no evidence", identityUnconfirmed},
+		{film, by(media.IMDb, "Other", 2021), "a secondary id with another title", identityContradicted},
+		{film, by(media.IMDb, "Dune", 2018), "a secondary id with a year three off", identityContradicted},
+		{film, by(media.None, "", 0), "an id match naming no scheme", identityUnconfirmed},
+		{film, provider.Candidate{Release: "Dune", MatchedBy: rank.ID, MatchedID: media.TMDB, Unconfirmed: true}, "one its site does not vouch for", identityUnconfirmed},
+	} {
+		if got := identify(c.s, &c.c); got != c.want {
+			t.Errorf("%s: identify = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFitRelease(t *testing.T) {
+	cases := []struct {
+		title, release string
+		want           titleFit
+		year           int
+	}{
+		{"Dragon Ball", "[Group] Dragon Ball - 05 [1080p]", fitNamed, 0},
+		{"Dragon Ball", "[Group] Dragon Ball Z - 05 [1080p]", fitOther, 0},
+		{"Dragon Ball", "Dragon.Ball.GT.1080p", fitOther, 0},
+		{"Dragon Ball", "Dragon.Ball.1080p", fitNamed, 0},
+		{"Dragon Ball", "Dragon.Ballz.1080p", fitOther, 0},
+		{"Ball", "Dragon.Ball.1080p", fitNamed, 0},
+		{"Ball", "Dragonball.1080p", fitOther, 0},
+		{"", "Anything", fitUnknown, 0},
+		{"Frieren", "[Judas] Frieren - S01E01.en.srt", fitNamed, 0},
+		{"Scream", "Scream.VI.2023.1080p.srt", fitOther, 0},
+		{"Bob's Burgers", "Bobs.Burgers.S01E01.720p.srt", fitNamed, 0},
+		{"Breaking Bad", "S01E01.en.srt", fitUnknown, 0},
+		{"Breaking Bad", "…", fitOther, 0},
+		{"Breaking Bad", "[Group]", fitUnknown, 0},
+		{"Doctor Who (2005)", "Doctor.Who.S01E01.720p.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.720p.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.2005.S01E01.720p.HDTV.srt", fitNamed, 0},
+		{"Doctor Who (2005)", "Doctor.Who.1963.Complete.srt", fitOther, 0},
+		{"Doctor Who (2005)", "Doctor.Who.(1963).720p.srt", fitOther, 0},
+		{"Doctor Who (2005)", "Doctor.Who.1963.S01E01.srt", fitOther, 0},
+		{"The Office (US)", "The.Office.US.720p.srt", fitNamed, 0},
+		{"The Office (US)", "The.Office.US.S01E01.720p.srt", fitNamed, 0},
+		{"The Office (US)", "The.Office.UK.Complete.720p.srt", fitOther, 0},
+		{"The Office (US)", "The.Office.UK.S01E01.srt", fitOther, 0},
+		{"The Office", "The.Office.UK.Complete.srt", fitGrouped, 0},
+		{"The Office", "The.Office.UK.S01E01.srt", fitGrouped, 0},
+		{"Charmed", "Charmed.2018.S01E01.srt", fitNamed, 2018},
+		{"Charmed", "Charmed (2018) - S01E01.srt", fitGrouped, 2018},
+		{"Charmed", "Charmed (2018) 720p.srt", fitGrouped, 2018},
+		{"Dune", "Dune.2021.1080p.srt", fitNamed, 2021},
+		{"Blade Runner", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2049},
+		{"Blade Runner 2049", "Blade.Runner.2049.2017.1080p.srt", fitNamed, 2017},
+		{"Sousou no Frieren", "[SubsPlease] Sousou no Frieren (01-28) (1080p) [Batch]", fitNamed, 0},
+		{"Sousou no Frieren", "[Judas] Sousou no Frieren (Season 1) [1080p][HEVC]", fitNamed, 0},
+		{"Sousou no Frieren", "[Group] Sousou no Frieren (BD 1080p) - 05", fitNamed, 0},
+		{"Doctor Who (2005)", "[Group] Doctor Who (1080p) - 05", fitNamed, 0},
+		{"Charmed", "Charmed (1080p) (2018) - S01E01.srt", fitGrouped, 2018},
+		{"The Office", "The Office (UK) (1080p)", fitGrouped, 0},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-				r.timing = timing.Config{Sync: true}
-				r.provider("p", "en").answer(nil, named(name)).serve(name, nil, srtBytes)
-				inst := c.seed(r)
-				rec := r.script(alignedAs(t, timing.Verified))
-				r.mustRun(inst, statedb.Scan)
-				if got := rec.Decisions(); len(got) != 1 || got[0] != c.want {
-					t.Errorf("aligned with %+v, want %+v", got, c.want)
-				}
-			})
-		})
+		if got, year := fitRelease([]string{c.title}, c.release); got != c.want || year != c.year {
+			t.Errorf("fitRelease(%q, %q) = %d, %d, want %d, %d", c.title, c.release, got, year, c.want, c.year)
+		}
 	}
 }
 
-func TestEvidenceFromItemRoot(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		rootA, rootB := show, show
-		rootB.Native.ID = "b73"
-		e1, e2 := episode(1), episode(2)
-		e1.Title, e2.Title = "Alpha", "Gamma"
-		r.readings[evidenceKey{src: "sonarr", root: rootA.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, nil))
-		r.readings[evidenceKey{src: "sonarr-b", root: rootB.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Alpha"), withTitle(e2, "Gamma")}, nil))
-		r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
-		instB := r.seedFrom("sonarr-b", rootB, nil, e2)[0]
-		if got := pickOf(t, r.pick(instB, statedb.Scan), "en", language.Standard); len(got.Ranked) != 1 {
-			t.Errorf("B's item picked %+v, want Gamma kept by B's reading", got)
-		}
-		if want := (evidenceKey{src: "sonarr-b", root: rootB.Native}); !slices.Contains(r.asked, want) {
-			t.Errorf("asked %+v, want B's source and root", r.asked)
-		}
-	})
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		e1, e2 := episode(1), episode(2)
-		r.readings[evidenceKey{src: "sonarr", root: show.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}}))
-		r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
-		instA := r.seed(show, nil, e2)[0]
-		if got := pickOf(t, r.pick(instA, statedb.Scan), "en", language.Standard); len(got.Ranked) != 0 {
-			t.Errorf("A's item picked %+v, want Gamma refused by A's reading, which titles episode 1 so", got)
-		}
-	})
-}
-
-// A reading of another series than the item's key names, as a series id
-// corrected between the item's read and the reading's, or a series moved
-// to TMDB order leaves the TVDB one, is no reading: Gamma, which A's
-// reading would refuse, is matched by its number alone.
-func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
-	moved := show
-	moved.Scheme, moved.External = media.TMDB, media.ExternalIDs{TVDB: show.External.TVDB, TMDB: 4242}
-	moved.Order = mediasource.Order{ID: "official", KeyOrder: true}
-	for name, c := range map[string]struct {
-		root   mediasource.Root
-		scheme media.Scheme
-		id     uint64
+func TestFitTitle(t *testing.T) {
+	cases := []struct {
+		titles []string
+		name   string
+		want   titleFit
+		year   int
 	}{
-		"a corrected series id": {show, media.TVDB, 999},
-		"a move to TMDB order":  {moved, media.TVDB, show.External.TVDB},
-	} {
-		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-				e1, e2 := episode(1), episode(2)
-				ev := airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}})
-				ev.Catalogue.Scheme, ev.Catalogue.ID = c.scheme, c.id
-				r.readings[evidenceKey{src: "sonarr", root: c.root.Native}] = &ev
-				gamma := named("Show.S01E02.Gamma.720p.HDTV.x264-A")
-				gamma.MatchedID = c.root.Scheme
-				r.provider("p", "en").answer(nil, gamma)
-				if c.root.Scheme == media.TMDB {
-					e2.Numbering.Scheme, e2.SeriesNumbering.Scheme = media.TMDB, media.TMDB
-				}
-				inst := r.seed(c.root, nil, e2)[0]
-				if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); len(got.Ranked) != 1 {
-					t.Errorf("picked %+v, want Gamma matched without the other series' reading", got)
-				}
-			})
-		})
+		{[]string{"The King’s Speech"}, "The King's Speech", fitNamed, 0},
+		{[]string{"Ranma ½"}, "Ranma 1/2", fitNamed, 0},
+		{[]string{"Kış Uykusu"}, "KIŞ UYKUSU", fitNamed, 0},
+		{[]string{"Breaking Bad"}, "", fitUnknown, 0},
+		{[]string{"Breaking Bad"}, "…", fitOther, 0},
+		{[]string{"Breaking Bad"}, "́", fitOther, 0},
+		{[]string{"…"}, "́", fitNamed, 0},
+		{[]string{""}, "Anything", fitUnknown, 0},
+		{nil, "Anything", fitUnknown, 0},
+		{[]string{"Doctor Who (2005)"}, "Doctor Who", fitNamed, 0},
+		{[]string{"The Office (US) (2005)"}, "The Office (US)", fitNamed, 0},
+		{[]string{"The Office (US) (2005)"}, "the.office", fitNamed, 0},
+		{[]string{"The Office (US)"}, "The Office US", fitNamed, 0},
+		{[]string{"The Office (US)"}, "The Office (UK)", fitOther, 0},
+		{[]string{"Doctor Who (2005)"}, "Doctor Who (1963)", fitOther, 0},
+		{[]string{"Doctor Who"}, "Doctor Who (2005)", fitGrouped, 2005},
+		{[]string{"Hunter x Hunter"}, "Hunter x Hunter (2011)", fitGrouped, 2011},
+		{[]string{"The Office"}, "The Office (UK)", fitGrouped, 0},
+		{[]string{"The Office"}, "The Office (UK) (2001)", fitGrouped, 2001},
+		{[]string{"The Office (US)", "The Office"}, "The Office (UK)", fitOther, 0},
+		{[]string{"The Office", "The Office (US)"}, "The Office (US)", fitNamed, 0},
+		{[]string{"Blade Runner"}, "Blade Runner 2049", fitOther, 0},
+		{[]string{"The Office"}, "The Office US", fitOther, 0},
+		{[]string{"Charmed"}, "Charmed Reboot", fitOther, 0},
+		{[]string{"(2005)"}, "", fitUnknown, 0},
+		{[]string{"(2005)"}, "…", fitOther, 0},
 	}
-}
-
-func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		e1, e2 := episode(1), episode(2)
-		r.readings[evidenceKey{src: "sonarr", root: show.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, nil))
-		r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
-		inst := r.seed(show, nil, e2)[0]
-		if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); len(got.Ranked) != 1 {
-			t.Errorf("picked %+v, want the number trusted on a series with one order", got)
+	for _, c := range cases {
+		if got, year := fitTitles(c.titles, c.name, fitTitle); got != c.want || year != c.year {
+			t.Errorf("fitTitles(%q, %q) = %d, %d, want %d, %d", c.titles, c.name, got, year, c.want, c.year)
 		}
-	})
-}
-
-func TestEvidenceMissingLanguageMatchedWithout(t *testing.T) {
-	inRig(t, "default: [{tag: fr}]", func(t *testing.T, r *rig) {
-		c := named("Firefly.S01E01.Serenity.720p.HDTV.x264-A")
-		c.Lang = mustTag("fr")
-		wrong := named("Firefly.S01E01.The.Train.Job.720p.HDTV.x264-A")
-		wrong.Lang, wrong.Ref = mustTag("fr"), provider.NewRef("wrong")
-		r.provider("p", "fr").answer(nil, c, wrong)
-		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
-		got := releases(pickOf(t, r.pick(inst, statedb.Scan), "fr", language.Standard))
-		if !slices.Equal(got, []string{c.Release}) {
-			t.Errorf("ranked %q, want the French Serenity matched by its English title alone", got)
-		}
-		if len(r.asked) != 1 {
-			t.Errorf("%d evidence reads, want one per run", len(r.asked))
-		}
-	})
-}
-
-func withTitle(it mediasource.Item, title string) mediasource.Item {
-	it.Title = title
-	return it
-}
-
-var _ search.Evidence = rigEvidence{}
-
-// An instance whose items name two series, as a source correcting a
-// series id between two reads leaves it, is searched and written for
-// neither until a scan places it again.
-func TestInstanceOfTwoSeriesUnplaced(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p, inst, e, h := r.manual()
-		other := show
-		other.Native.ID, other.External = "b73", media.ExternalIDs{TVDB: 555}
-		if got := r.seed(other, nil, episode(1)); len(got) != 1 || got[0] != inst {
-			t.Fatalf("the other series' episode is instance %v, want %d", got, inst)
-		}
-		asked := p.calls()
-		if _, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); !errors.Is(err, search.ErrOrderUnavailable) {
-			t.Errorf("Candidates = %v, want ErrOrderUnavailable", err)
-		}
-		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
-			t.Errorf("Download ended %+v, want Failed with order_unavailable", j)
-		}
-		if got := r.pick(inst, statedb.Scan); got != nil {
-			t.Errorf("planned %+v", got)
-		}
-		if n := p.calls() - asked; n != 0 {
-			t.Errorf("searched %d times", n)
-		}
-	})
+	}
 }

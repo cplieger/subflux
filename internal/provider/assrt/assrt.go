@@ -48,11 +48,12 @@ func NewEntry() provider.Entry {
 		Summary: "Chinese and English subtitles from Assrt by release name; needs an API token.",
 		Hosts:   []string{apiHost, fileHost},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyToken, Label: "API token", Help: "From your assrt.net user panel", Kind: formschema.Secret, Required: true},
+			{Key: keyToken, Help: "The key is in your user panel at assrt.net.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,
 		Credit:    provider.Credit{Text: "Results from Assrt (assrt.net)", URL: "https://assrt.net"},
+		Says:      says,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, token: v.Secret(keyToken), p: p}, nil
 		},
@@ -101,6 +102,9 @@ func statusFailure(s apiStatus) *provider.Failure {
 	}
 	return provider.Fail(provider.Permanent, msg)
 }
+
+// says is what a whole answer says of the token and its number.
+func says(body []byte) error { return quirk(nil, body) }
 
 // quirk reads a non-2xx answer's status, which Assrt sends with its 4xx and
 // 5xx answers: an invalid token answers 400, which is Auth.

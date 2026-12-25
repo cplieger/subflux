@@ -15,8 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// Encoding values are stored in timing's baseline codec: append only, and a
-// renumbering bumps timing.CodecVersion.
+// Encoding is how the bytes of a subtitle spell its text.
 type Encoding uint8
 
 // The encodings Detect names. The ISO-8859 names are x/text's charmap ones.
@@ -57,10 +56,6 @@ var encodingNames = [...]string{
 	ISO8859_7: "ISO8859_7", ISO8859_8: "ISO8859_8", KOI8R: "KOI8R", KOI8U: "KOI8U",
 	ShiftJIS: "ShiftJIS", EUCJP: "EUCJP", GB18030: "GB18030", Big5: "Big5", EUCKR: "EUCKR",
 }
-
-// Valid reports whether e is a declared Encoding, Unknown included: a byte
-// read back from storage may not be.
-func (e Encoding) Valid() bool { return int(e) < len(encodingNames) }
 
 // String is the value's Go name, such as "Windows1250".
 func (e Encoding) String() string {

@@ -2,8 +2,8 @@ package subsync
 
 import "slices"
 
-// Shape is what Settle reads of one mapping, in video time after its scale.
-type Shape struct {
+// shape is what Settle reads of one mapping, in video time after its scale.
+type shape struct {
 	// EdgeSpeechMs is the reference dialogue lying more than maxRiseMs before
 	// the first kept cue's start or after the last kept cue's end.
 	EdgeSpeechMs int64
@@ -23,9 +23,9 @@ type fit struct {
 	displayMs int64
 }
 
-// measure returns the fit's e2 and its Shape against x; InsertedMs is the
+// measure returns the fit's e2 and its shape against x; InsertedMs is the
 // mapping's own and left 0 here.
-func measure(f fit, x refIndex) (float64, Shape) {
+func measure(f fit, x refIndex) (float64, shape) {
 	kept := slices.Clone(f.kept)
 	slices.SortStableFunc(kept, func(a, b Span) int { return byStart(a, b.StartMs) })
 	c := x.coverage()
@@ -37,13 +37,13 @@ func measure(f fit, x refIndex) (float64, Shape) {
 	}
 	conf := e2(total, f.displayMs, c)
 	if len(kept) == 0 {
-		return conf, Shape{EdgeSpeechMs: x.speech(minTime, maxTime)}
+		return conf, shape{EdgeSpeechMs: x.speech(minTime, maxTime)}
 	}
 	end := kept[0].EndMs
 	for _, s := range kept[1:] {
 		end = max(end, s.EndMs)
 	}
-	return conf, Shape{
+	return conf, shape{
 		EdgeSpeechMs: x.speech(minTime, kept[0].StartMs-maxRiseMs) + x.speech(end+maxRiseMs, maxTime),
 		EdgeFit:      edgeFit(kept, overlap, conf, c),
 	}
@@ -55,7 +55,7 @@ const (
 	maxTime = 1 << 62
 )
 
-// edgeFit is Shape.EdgeFit over kept, sorted by start, whose cue i overlaps
+// edgeFit is shape.EdgeFit over kept, sorted by start, whose cue i overlaps
 // overlap[i] ms of reference dialogue; whole is the fit's own e2.
 func edgeFit(kept []Span, overlap []int64, whole, c float64) float64 {
 	n := len(kept)

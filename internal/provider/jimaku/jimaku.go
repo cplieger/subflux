@@ -40,10 +40,11 @@ func NewEntry() provider.Entry {
 		Summary: "Japanese subtitles from Jimaku by TMDB id, mostly Japanese drama and film; needs an API key.",
 		Hosts:   []string{host},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From your jimaku.cc account page", Kind: formschema.Secret, Required: true},
+			{Key: keyAPIKey, Help: "The key is on your account page at jimaku.cc.", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Says:      says,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
 		},

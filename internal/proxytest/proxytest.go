@@ -140,15 +140,6 @@ func (r *Rig) WantProxied(t testing.TB, want string) {
 	}
 }
 
-// WantDirect fails t unless the target accepted a connection and the proxy
-// was asked for nothing.
-func (r *Rig) WantDirect(t testing.TB) {
-	t.Helper()
-	if got := r.Proxied(); len(got) != 0 || r.Direct() == 0 {
-		t.Errorf("proxy asked for %q and the target dialed %d times, want a direct dial and nothing through the proxy", got, r.Direct())
-	}
-}
-
 // ChildTarget is the target a parent's RunWithEnvironmentProxy handed this
 // process, and whether this process is such a child.
 func ChildTarget() (string, bool) {

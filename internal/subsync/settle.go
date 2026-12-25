@@ -28,7 +28,7 @@ const (
 // (referenceGate, or audioGate for audio), else, Unverified, the mapping
 // below names. It refuses with ErrDifferentCut instead when the coverage
 // guard finds a cut in the mapping it returns or, for a reference fit, in
-// the fit's own Shape at any confidence. An unmeasured result has no
+// the fit's own shape at any confidence. An unmeasured result has no
 // reference to judge against. forced skips the EdgeSpeechMs ground.
 func Settle(r *Result, forced bool, below Fallback) (timing.Timing, timing.Verdict, error) {
 	gate := referenceGate
@@ -52,6 +52,6 @@ func Settle(r *Result, forced bool, below Fallback) (timing.Timing, timing.Verdi
 // uncovered is the coverage guard: time the mapping inserts, an end run
 // that fits worse than edgeGate, or reference dialogue it leaves uncovered
 // past either end of the subtitle.
-func uncovered(s Shape, forced bool) bool {
+func uncovered(s shape, forced bool) bool {
 	return s.InsertedMs > maxRiseMs || s.EdgeFit < edgeGate || !forced && s.EdgeSpeechMs > maxEdgeSpeechMs
 }

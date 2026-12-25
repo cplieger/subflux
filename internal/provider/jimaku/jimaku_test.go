@@ -1,26 +1,19 @@
 package jimaku_test
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
-	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/provider/jimaku"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/rank"
@@ -231,112 +224,6 @@ func TestJimakuNoTMDBNoRequest(t *testing.T) {
 func isSkipped(err error) bool {
 	_, ok := errors.AsType[*provider.Skipped](err)
 	return ok
-}
-
-// packs is a search finding One Piece's entry, whose recorded files hold
-// zip, rar and 7z packs and image subtitles beside subtitle files.
-var packs = map[string]string{
-	search("tv:37854", "false"): "search-tv-61222-nonanime.json",
-	search("tv:37854", "true"):  "search-1563.json",
-	"/api/entries/1563/files":   "files-1563-subset.json",
-	"/entry/1563/download/[HorribleSubs] One Piece 442-443 Retimed subs.zip": "pack-442-443.zip",
-	"/entry/1563/download/[Netflix] One Piece 207-219.rar":                   "pack-207-219.rar",
-}
-
-// TestJimakuPacks: subtitle files and zip and rar packs are offered, 7z
-// packs and image subtitles are not, and a pack is fetched as Jimaku serves
-// it, so Extract hands its members to 8.11's choice, which takes the
-// episode's.
-func TestJimakuPacks(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx := providertest.Serve(t, t.Context(), &site{routes: packs}, host)
-		a := adapter(t)
-		got, err := a.Search(ctx, episode(37854))
-		if err != nil {
-			t.Fatalf("search: %v", err)
-		}
-		var names []string
-		for i := range got {
-			names = append(names, got[i].Release)
-		}
-		want := []string{
-			"Dream 9 Toriko (Episode 099) And One Piece (Episode 590) And Dragon Ball Z Special Collaboration!! (2013.04.07).srt",
-			"One Piece - Dr. チョッパーの冒険カルテ ～親友達の人生航路～ [2025-06-22][Recap][TV].srt",
-			"[Anime Land] One Piece Special Episode 4 _Legendary record! Red-haired Shanks!_ (WEBRip 1080p Hi10P AAC) RAW [96472A7F].ass",
-			"[HorribleSubs] One Piece 442-443 Retimed subs.zip",
-			"[Netflix] One Piece 207-219.rar",
-		}
-		if !slices.Equal(names, want) {
-			t.Fatalf("offered %q, want %q", names, want)
-		}
-		zip := fetch(t, ctx, a, got, "pack-442-443.zip")
-		var listed []string
-		if _, err := archive.Extract(zip, func(names []string) (int, error) {
-			listed = names
-			return 0, nil
-		}); err != nil {
-			t.Fatalf("extract the zip: %v", err)
-		}
-		if want := []string{"[HorribleSubs] One Piece - 443 [720p].ass", "[HorribleSubs] One Piece - 442 [720p].ass"}; !slices.Equal(listed, want) {
-			t.Errorf("the zip offers %q to choose, want %q", listed, want)
-		}
-		rar := fetch(t, ctx, a, got, "pack-207-219.rar")
-		var chosen string
-		_, err = archive.Extract(rar, func(names []string) (int, error) {
-			ch := episodematch.Select(&episodematch.Input{Series: season(9, 207, 13), Members: members(names), Item: 210 - 207, Variant: language.Standard})
-			if ch.Member < 0 {
-				return 0, fmt.Errorf("no member: refusal %d", ch.Refusal)
-			}
-			chosen = names[ch.Member]
-			return ch.Member, nil
-		})
-		if want := "ONE PIECE-S9_E210-Episode 210_ja.srt"; err != nil || chosen != want {
-			t.Errorf("the rar for S09E210: took %q (%v), want %q", chosen, err, want)
-		}
-	})
-}
-
-// fetch fetches the candidate of got whose Ref names pack's recorded file
-// and checks Jimaku's bytes come back as served.
-func fetch(t *testing.T, ctx context.Context, a provider.Adapter, got []provider.Candidate, pack string) []byte {
-	t.Helper()
-	ext := path.Ext(pack)
-	i := slices.IndexFunc(got, func(c provider.Candidate) bool { return path.Ext(c.Ref.Token()) == ext })
-	if i < 0 {
-		t.Fatalf("no %s candidate", ext)
-	}
-	b, err := a.Fetch(ctx, got[i].Ref)
-	if err != nil {
-		t.Fatalf("fetch %s: %v", pack, err)
-	}
-	raw, err := os.ReadFile("testdata/" + pack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(b, raw) {
-		t.Fatalf("fetch %s: %d bytes, want the %d recorded", pack, len(b), len(raw))
-	}
-	return b
-}
-
-// season is a series whose one season, numbered season, holds the n
-// episodes numbered from first, each its own absolute number.
-func season(season, first, n int) episodematch.Series {
-	items := make([]mediasource.Item, n)
-	for i := range items {
-		items[i].Numbering = media.Numbering{Scheme: media.TVDB, Season: season, Episode: first + i}
-		items[i].SeriesNumbering = items[i].Numbering
-		items[i].Absolute = first + i
-	}
-	return episodematch.Series{Items: items}
-}
-
-func members(names []string) []episodematch.Member {
-	out := make([]episodematch.Member, len(names))
-	for i, n := range names {
-		out[i] = episodematch.Member{Name: n}
-	}
-	return out
 }
 
 // TestJimakuHosts: a file whose URL is not https on jimaku.cc under /entry/

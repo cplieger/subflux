@@ -1,0 +1,172 @@
+// invented is a Radarr and a subtitle site that do not exist, with films of a few
+// kilobytes, to try subflux without anybody's library.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cplieger/subflux/internal/invented"
+)
+
+// There is what the invented site has, as it says it.
+type there struct {
+	Lang    string `json:"lang"`
+	Release string `json:"release"`
+	Title   string `json:"title"`
+	Year    int    `json:"year"`
+	TMDB    int    `json:"tmdb"`
+	N       int    `json:"n"`
+	text    string
+}
+
+type house struct {
+	radarr *invented.Radarr
+	media  string
+	site   []there
+	log    []string
+	mode   string // what the site answers: "", "refuses" or "tired"
+	mu     sync.Mutex
+}
+
+var names = []string{"The Lantern Keeper", "Nine Rivers North", "A Quiet Meridian", "Salt and Copper", "The Last Orchard", "Paper Harbour", "Winter Cartography", "The Glass Ferry"}
+
+func main() {
+	media := flag.String("media", "", "an empty folder for the films")
+	listen := flag.String("listen", "127.0.0.1:7979", "where Radarr (/api), the site (/site) and the control (/control) answer")
+	n := flag.Int("films", 6, "how many films there are")
+	flag.Parse()
+	h := &house{radarr: invented.NewRadarr(), media: *media}
+	for i := range *n {
+		if err := h.add(context.Background(), i+1, time.Now().Add(-48*time.Hour)); err != nil {
+			log.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/api/", h.radarr)
+	mux.HandleFunc("GET /site/search", h.search)
+	mux.HandleFunc("GET /site/get/{n}", h.get)
+	mux.HandleFunc("GET /site/log", func(w http.ResponseWriter, _ *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(h.log)
+	})
+	mux.HandleFunc("POST /control/film/{n}", func(w http.ResponseWriter, r *http.Request) {
+		i, _ := strconv.Atoi(r.PathValue("n"))
+		if err := h.add(r.Context(), i, time.Now()); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	mux.HandleFunc("POST /control/site/{mode}", func(_ http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.mode = strings.TrimSuffix(r.PathValue("mode"), "well")
+	})
+	log.Print("invented: ", *n, " films in ", *media, ", answering at ", *listen)
+	log.Fatal((&http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+}
+
+// add makes film i: a video of black pictures with an English text track, and what
+// the site has for it.
+func (h *house) add(ctx context.Context, i int, at time.Time) error {
+	name := names[(i-1)%len(names)]
+	year := 1980 + i
+	title := fmt.Sprintf("%s (%d)", name, year)
+	folder := filepath.Join(h.media, title)
+	video := filepath.Join(folder, title+".mkv")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(video); errors.Is(err, os.ErrNotExist) {
+		if err := film(ctx, video); err != nil {
+			return err
+		}
+	}
+	info, err := os.Stat(video)
+	if err != nil {
+		return err
+	}
+	dots := strings.ReplaceAll(name, " ", ".")
+	release := fmt.Sprintf("%s.%d.1080p.BluRay.x264-GRP", dots, year)
+	f := &invented.Film{
+		ID: i, TMDB: 900000 + i, IMDb: fmt.Sprintf("tt99%05d", i), Title: name, Year: year, Language: "English",
+		Folder: "/movies/" + title, File: "/movies/" + title + "/" + title + ".mkv", Size: info.Size(), Release: release,
+	}
+	h.radarr.Put(f, at)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	offer := func(lang, release, title, text string) {
+		h.site = append(h.site, there{Lang: lang, Release: release, Title: title, Year: year, TMDB: f.TMDB, N: len(h.site), text: text})
+	}
+	offer("fr", fmt.Sprintf("%s.%d.720p.WEB-DL-OTHER", dots, year), name, invented.Lines("loin", 300, 0))
+	if i%3 != 0 { // each third film has no good one
+		offer("fr", fmt.Sprintf("%s.%d.1080p.BluRay-SAME", dots, year), name, invented.Lines("ligne", 300, 1700*time.Millisecond))
+	}
+	offer("fr", release, "Another Film", invented.Lines("faux", 300, 0))
+	if i%2 == 0 {
+		offer("de", release, name, invented.Lines("Zeile", 300, 0))
+	}
+	return nil
+}
+
+func film(ctx context.Context, video string) error {
+	text := video + ".srt"
+	if err := os.WriteFile(text, []byte(invented.Lines("line", 300, 0)), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(text)
+	out, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x36:r=24:d=1200", "-i", text, "-c:v", "libx264", "-preset", "ultrafast", //nolint:gosec // our own names
+		"-c:s", "srt", "-metadata:s:s:0", "language=eng", video).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("make a film: %w: %s", err, out)
+	}
+	return nil
+}
+
+func (h *house) search(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.log = append(h.log, "search "+r.URL.RawQuery)
+	switch h.mode {
+	case "refuses":
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	case "tired":
+		w.Header().Set("Retry-After", "600")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	langs := strings.Split(r.URL.Query().Get("langs"), ",")
+	out := []there{}
+	for _, t := range h.site {
+		if strconv.Itoa(t.TMDB) == r.URL.Query().Get("tmdb") && slices.Contains(langs, t.Lang) {
+			out = append(out, t)
+		}
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (h *house) get(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || n < 0 || n >= len(h.site) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	h.log = append(h.log, fmt.Sprintf("get %d %s %s", n, h.site[n].Lang, h.site[n].Release))
+	_, _ = w.Write([]byte(h.site[n].text))
+}

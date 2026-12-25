@@ -23,13 +23,7 @@ const (
 
 const (
 	maxDocumentBytes = 16 << 20
-	// maxParsedBytes bounds the document parse reads after ParseCues' check:
-	// WebVTT's SRT conversion at most doubles a document (a 22-byte timing
-	// line becomes at most 41 bytes, a payload line gains at most its line
-	// break, and the dropped header pays for the last line's), so a stored
-	// conversion of a 16 MiB WebVTT decodes.
-	maxParsedBytes = 2 * maxDocumentBytes
-	maxEvents      = 100_000
+	maxEvents        = 100_000
 )
 
 // Cues is a parsed subtitle document: its bytes, Format and encoding, and
@@ -131,9 +125,10 @@ func checkSize(b []byte, limit int) error {
 	return nil
 }
 
-// parse checks no size: its callers bound the bytes (ParseCues, Clean and
-// decodeCues check them, and parseVTT's conversion at most doubles them,
-// see maxParsedBytes).
+// parse checks no size: its callers bound the bytes. ParseCues and Clean
+// check them, and parseVTT's conversion at most doubles them: a 22-byte
+// timing line becomes at most 41 bytes, a payload line gains at most its line
+// break, and the dropped header pays for the last line's.
 func parse(b []byte, enc subtitleenc.Encoding) (Cues, error) {
 	if name := container(b); name != "" {
 		return Cues{}, errtext.Errorf("%w: %s", ErrFormatUnsupported, errtext.Own(name))

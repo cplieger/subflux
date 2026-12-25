@@ -3,7 +3,6 @@ package ffmpeg
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
-	"github.com/cplieger/subflux/internal/timing"
 )
 
 func TestMain(m *testing.M) { ffmpegtest.Main(m) }
@@ -79,11 +77,11 @@ func TestOutputCapClosesAtOnce(t *testing.T) {
 	r := fake(t, "stdout-flood")
 	start := time.Now()
 	_, err := r.ExtractSubtitle(bounded(t, time.Minute), video(t, ""), 0, false)
-	if !errors.Is(err, ErrOutputCap) {
-		t.Fatalf("error = %v, want ErrOutputCap", err)
+	if !errors.Is(err, errOutputCap) {
+		t.Fatalf("error = %v, want errOutputCap", err)
 	}
 	if took := time.Since(start); took > waitDelay+time.Second {
-		t.Errorf("ErrOutputCap after %v, want within %v", took, waitDelay+time.Second)
+		t.Errorf("errOutputCap after %v, want within %v", took, waitDelay+time.Second)
 	}
 }
 
@@ -102,9 +100,6 @@ func TestMissingBinaryUnavailable(t *testing.T) {
 			}
 			if err := r.PCM(t.Context(), v, 1, func([]int16) error { return nil }); !errors.Is(err, ErrUnavailable) {
 				t.Errorf("PCM error = %v, want ErrUnavailable", err)
-			}
-			if _, err := r.Preview(t.Context(), v, 0); !errors.Is(err, ErrUnavailable) {
-				t.Errorf("Preview error = %v, want ErrUnavailable", err)
 			}
 		})
 	}
@@ -199,75 +194,6 @@ func TestPCMCallbackErrorStops(t *testing.T) {
 	}
 }
 
-func TestPreviewEndsAt128MiB(t *testing.T) {
-	r := fake(t, "stdout-flood")
-	rc, err := r.Preview(bounded(t, 2*time.Minute), video(t, ""), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rc.Close()
-	buf := make([]byte, 1<<20)
-	var n int64
-	var last time.Duration
-	for {
-		start := time.Now()
-		m, err := rc.Read(buf)
-		last = time.Since(start)
-		n += int64(m)
-		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				t.Errorf("read error = %v, want io.EOF at the cap", err)
-			}
-			break
-		}
-	}
-	if n != maxPreviewBytes {
-		t.Errorf("read %d bytes, want %d", n, maxPreviewBytes)
-	}
-	if last > waitDelay+time.Second {
-		t.Errorf("the ending read took %v, want within %v", last, waitDelay+time.Second)
-	}
-	if rc.(*preview).c.cmd.ProcessState == nil {
-		t.Error("the child was not reaped when the stream ended")
-	}
-}
-
-func TestPreviewCloseUnblocksRead(t *testing.T) {
-	r := fake(t, "hang")
-	rc, err := r.Preview(bounded(t, time.Minute), video(t, ""), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := rc.Read(make([]byte, 1))
-		done <- err
-	}()
-	if err := rc.Close(); err != nil {
-		t.Errorf("Close = %v", err)
-	}
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("Read returned no error after Close")
-		}
-	case <-time.After(waitDelay + time.Second):
-		t.Fatal("Read still blocked after Close")
-	}
-}
-
-func TestPreviewChildFailure(t *testing.T) {
-	r := fake(t, "fail")
-	rc, err := r.Preview(bounded(t, time.Minute), video(t, ""), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rc.Close()
-	if _, err := io.ReadAll(rc); err == nil || strings.Contains(err.Error(), "boom") {
-		t.Errorf("read error = %v, want the child's failure without its stderr", err)
-	}
-}
-
 // TestFailureHoldsNoStderr pins that a failed call's error names the call
 // and the exit status, never the child's own stderr text.
 func TestFailureHoldsNoStderr(t *testing.T) {
@@ -298,27 +224,14 @@ func TestCallDeadline(t *testing.T) {
 	ffmpegtest.Use(t, "hang")
 	r := Runner{FFmpeg: ffmpegtest.Path()}
 	ctx := bounded(t, time.Minute)
-	t.Run("a call fails", func(t *testing.T) {
-		c, err := start(ctx, "extract", r.ffmpeg(), 200*time.Millisecond, video(t, ""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = c.readAll(maxExtractBytes)
-		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-			t.Errorf("readAll error = %v, want the call's own deadline", err)
-		}
-	})
-	t.Run("a preview ends", func(t *testing.T) {
-		c, err := start(ctx, "preview", r.ffmpeg(), 200*time.Millisecond, video(t, ""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		p := &preview{c: c, r: io.LimitedReader{R: c.stdout, N: maxPreviewBytes}}
-		defer p.Close()
-		if _, err := io.ReadAll(p); err != nil {
-			t.Errorf("read error = %v, want a clean end at previewTimeout", err)
-		}
-	})
+	c, err := start(ctx, "extract", r.ffmpeg(), 200*time.Millisecond, video(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.readAll(maxExtractBytes)
+	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Errorf("readAll error = %v, want the call's own deadline", err)
+	}
 }
 
 func TestProbe(t *testing.T) {
@@ -365,18 +278,6 @@ func TestCallArguments(t *testing.T) {
 		got := args(t, out, err)
 		has(t, got, "-map", "0:2", "-c:s", "copy", "-f", "ass", "pipe:1")
 	})
-	t.Run("preview from 90s", func(t *testing.T) {
-		rc, err := r.Preview(ctx, v, 90*time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rc.Close()
-		out, err := io.ReadAll(rc)
-		got := args(t, out, err)
-		has(t, got, "-ss", "90.000", "-i", videoArg, "-t", seconds(timing.PreviewSpan))
-		has(t, got, "-vf", "scale=-2:360")
-		has(t, got, "-f", "mp4", "pipe:1")
-	})
 }
 
 func TestCallerBugsRefused(t *testing.T) {
@@ -390,8 +291,5 @@ func TestCallerBugsRefused(t *testing.T) {
 	}
 	if err := r.PCM(t.Context(), v, 0, func([]int16) error { return nil }); err == nil {
 		t.Error("PCM(maxFrames 0) succeeded")
-	}
-	if _, err := r.Preview(t.Context(), v, -time.Second); err == nil {
-		t.Error("Preview(from -1s) succeeded")
 	}
 }

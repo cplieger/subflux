@@ -26,7 +26,7 @@ func TestIdentityByteIdentical(t *testing.T) {
 		t.Run(tc.file, func(t *testing.T) {
 			t.Parallel()
 			c := mustParse(t, fixture(t, tc.file))
-			if got := mustRender(t, c, timing.Identity{}); !bytes.Equal(got, storedDoc(t, c)) {
+			if got := mustRender(t, c, timing.Identity{}); !bytes.Equal(got, c.Doc()) {
 				t.Errorf("Render(Identity) changed the document:\n%q", got)
 			}
 		})
@@ -53,7 +53,7 @@ func TestShiftRoundTripsBytes(t *testing.T) {
 			if got := shifted.Events(); !slices.Equal(got, want) {
 				t.Errorf("shifted Events() = %+v, want %+v", got, want)
 			}
-			if back := mustRender(t, shifted, timing.Shift{Ms: -61_000}); !bytes.Equal(back, storedDoc(t, c)) {
+			if back := mustRender(t, shifted, timing.Shift{Ms: -61_000}); !bytes.Equal(back, c.Doc()) {
 				t.Errorf("shift and back = %q, want the document", back)
 			}
 		})
@@ -185,7 +185,7 @@ func TestRenderRenumbersAfterDrop(t *testing.T) {
 	})
 }
 
-// renderFailures is every Render refusal; codes_test.go drives each too.
+// renderFailures is every Render refusal.
 func renderFailures(t testing.TB) []struct {
 	name string
 	c    timing.Cues

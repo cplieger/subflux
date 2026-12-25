@@ -5,28 +5,20 @@ import (
 
 	"github.com/cplieger/arrapi/v4/releasename"
 	"github.com/cplieger/arrapi/v4/releasename/upstream"
-	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// Release is one release or subtitle name as Compare reads it: the
-// library's facts and, for an episode, whether the name is a season pack.
-type Release struct {
-	facts      releasename.Parsed
-	seasonPack bool
-}
+// Release is one release or subtitle name as Compare reads it.
+type Release struct{ facts releasename.Parsed }
 
 // Read reads Bound(name) with the episode grammar for an Episode and the
-// movie grammar for a Movie; any other Kind reads as nothing. An episode
-// name is a season pack when epmarker.Season finds a season in the bounded
-// name and epmarker.StatesEpisode finds no episode. A caller holding a path
-// passes its base name.
+// movie grammar for a Movie; any other Kind reads as nothing. A caller holding
+// a path passes its base name.
 func Read(name string, k media.Kind) Release {
 	name = Bound(name)
 	switch k {
 	case media.Episode:
-		_, season := epmarker.Season(name)
-		return Release{facts: upstream.Parse(name, releasename.Episode), seasonPack: season && !epmarker.StatesEpisode(name)}
+		return Release{facts: upstream.Parse(name, releasename.Episode)}
 	case media.Movie:
 		return Release{facts: upstream.Parse(name, releasename.Movie)}
 	}

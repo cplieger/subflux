@@ -198,12 +198,13 @@ COPY --from=sources /out/usr/share/licenses /usr/share/licenses
 COPY --from=sources /tmp/subflux-ffmpeg.cdx.json /usr/share/sbom/subflux-ffmpeg.cdx.json
 COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
-# Ship an empty, nonroot-owned /config so the image starts standalone (e.g. the
-# CI image smoke test) with no mount; the first settings save writes
-# config.yaml there. In production /config is a bind mount. 65532 is the
-# distroless nonroot uid/gid.
+# An empty /config of the nonroot user, so that the image starts without a mount,
+# as the smoke test does. In a house it is a folder of the server. 65532 is the
+# number of that user.
 COPY --from=builder --chown=65532:65532 /config-skel /config
 USER nonroot:nonroot
+# In a container the network is the container's own: what is published decides who comes in.
+ENV SUBFLUX_LISTEN=0.0.0.0
 EXPOSE 8373 8374 8375
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
     CMD ["/subflux", "health"]
