@@ -100,8 +100,8 @@ func TestATitlesNumberChanges(t *testing.T) {
 		take(t, s, "radarr", film("1", 603, "/m/a"))
 		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
 		if err := errors.Join(
-			s.SetWaits(t.Context(), Wait{Of: at(MovieID(603), 0, 0, 0), Speech: french, Site: "one", Empty: 3}),
-			s.Tell(t.Context(), &Event{At: time.Now(), What: "saved", Of: []Of{at(MovieID(603), 0, 0, 0)}}),
+			s.SetWaits(t.Context(), Wait{Asked: time.Now(), Of: at(MovieID(603), 0, 0, 0), Speech: french, Site: "one", Empty: 3}),
+			tellOne(t, s, &Event{At: time.Now(), What: "saved", Of: []Of{at(MovieID(603), 0, 0, 0)}}),
 		); err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +231,7 @@ func TestAnEpisodeMoves(t *testing.T) {
 	t.Run("a line about two episodes changes only one name", func(t *testing.T) {
 		s := newStore(t)
 		take(t, s, "sonarr", series("1", 5, "/tv/a", "1x01=11:a.mkv", "1x02=22:a.mkv"))
-		if err := s.Tell(t.Context(), &Event{At: time.Now(), What: "saved", Of: []Of{at(id, 1, 1, 11), at(id, 1, 2, 22)}}); err != nil {
+		if err := tellOne(t, s, &Event{At: time.Now(), What: "saved", Of: []Of{at(id, 1, 1, 11), at(id, 1, 2, 22)}}); err != nil {
 			t.Fatal(err)
 		}
 		take(t, s, "sonarr", series("1", 5, "/tv/a", "1x01=11:a.mkv", "1x03=22:a.mkv"))
@@ -334,7 +334,7 @@ func TestAMarkIsStoredWithWhatItStandsFor(t *testing.T) {
 func TestWhatStaysApart(t *testing.T) {
 	tell := func(t *testing.T, s *Store, what string, id ID) {
 		t.Helper()
-		must(t, s.Tell(t.Context(), &Event{At: time.Now(), What: what, Of: []Of{at(id, 0, 0, 0)}}))
+		must(t, tellOne(t, s, &Event{At: time.Now(), What: what, Of: []Of{at(id, 0, 0, 0)}}))
 	}
 	t.Run("another film that took the folder", func(t *testing.T) {
 		s := newStore(t)
@@ -415,7 +415,7 @@ func TestASourceThatIsTakenOut(t *testing.T) {
 func TestTheWholeHistory(t *testing.T) {
 	s := newStore(t)
 	for i := range 5 {
-		must(t, s.Tell(t.Context(), &Event{At: time.Now(), What: []string{"saved", "chosen"}[i%2], Release: string(rune('a' + i)), Of: []Of{at(MovieID(uint64(i+1)), 0, 0, 0)}}))
+		must(t, tellOne(t, s, &Event{At: time.Now(), What: []string{"saved", "chosen"}[i%2], Release: string(rune('a' + i)), Of: []Of{at(MovieID(uint64(i+1)), 0, 0, 0)}}))
 	}
 	read := func(what string, before uint64, n int) (out string) {
 		t.Helper()
@@ -444,4 +444,9 @@ func TestWhichVideosAreNew(t *testing.T) {
 	if got := take(t, s, "sonarr", one); !slices.Equal(got.Videos, []string{"/tv/a/2.mkv", "/tv/a/3.mkv"}) || len(got.Folders) != 1 {
 		t.Errorf("then %q in %q", got.Videos, got.Folders)
 	}
+}
+
+func tellOne(t *testing.T, s *Store, e *Event) error {
+	t.Helper()
+	return s.db.Update(t.Context(), func(tx *bolttable.Tx) error { return tell(tx, e) })
 }

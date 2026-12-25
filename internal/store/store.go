@@ -438,11 +438,6 @@ func all[K, V any](ctx context.Context, db *bolttable.DB, t *bolttable.Table[K, 
 	return out, err
 }
 
-// Tell adds a line to the history.
-func (s *Store) Tell(ctx context.Context, e *Event) error {
-	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tell(tx, e) })
-}
-
 func tell(tx *bolttable.Tx, e *Event) error {
 	id, err := events.NextID(tx)
 	if err != nil {

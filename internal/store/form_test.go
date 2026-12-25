@@ -36,7 +36,7 @@ func theRecords() oneOfEach {
 	episode := Of{Title: SeriesID(81189), Season: 1, Number: 2, TVDB: 349232}
 	return oneOfEach{
 		locks:  []Lock{{At: at, Of: film, Lang: "fr", By: "person:1"}, {At: at, Of: episode, Lang: "pt-BR", Kind: "sdh"}},
-		waits:  []Wait{{Asked: at, Of: film, Lang: "fr", Site: "one", Empty: 2}},
+		waits:  []Wait{{Asked: at.AddDate(80, 0, 0), Of: film, Lang: "fr", Site: "one", Empty: 2}},
 		events: []Event{{At: at, Lang: "fr", What: "saved", Path: "/films/a.fr.srt", Site: "one", Release: "A-GRP", Of: []Of{film}, ByHand: true}},
 		subtitles: []Subtitle{{
 			Saved: at, Modified: at, Version: Version{Modified: at, Size: 7}, Lang: "fr", Path: "/films/a.fr.srt", Video: "/films/a.mkv", Site: "one", Release: "A-GRP",
