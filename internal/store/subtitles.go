@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -119,8 +120,11 @@ type Plan struct {
 	// Tell are the lines of the history, Failed those if it is not done.
 	Tell   []Event `json:"tell,omitempty"`
 	Failed []Event `json:"failed,omitempty"`
-	// LockBy sets a lock in this name on every episode of For when it is done.
+	// LockBy sets a lock in this name on every episode of For when it is done,
+	// for the language and kind Lock: what was asked for, which the subtitle need
+	// not be to the letter.
 	LockBy string `json:"lock_by,omitempty"`
+	Lock   Speech `json:"lock,omitzero"`
 	// Inform are the names of those who have to be told when it is done.
 	Inform []string `json:"inform,omitempty"`
 }
@@ -254,6 +258,9 @@ func heldNow(r *bolttable.ReadTx, p *Plan) error {
 	if err != nil {
 		return err
 	}
+	if len(p.For) == 0 { // nobody said what it is for
+		return ErrOtherEpisode
+	}
 	for _, o := range p.For {
 		if !slices.ContainsFunc(now, func(n Of) bool {
 			return n.Place == o.Place && (n.TVDB == o.TVDB || n.TVDB == 0 || o.TVDB == 0)
@@ -340,7 +347,7 @@ func (p *Plan) settle(tx *bolttable.Tx) error {
 		return nil
 	}
 	for _, o := range p.For {
-		l := Lock{At: p.At, Of: o, Speech: p.After.Speech, By: p.LockBy}
+		l := Lock{At: p.At, Of: o, Speech: p.Lock, By: p.LockBy}
 		if err := locks.Put(tx, l.key(), &l); err != nil {
 			return err
 		}
@@ -365,6 +372,18 @@ func (s *Store) SubtitlesOf(ctx context.Context, video string) ([]Subtitle, erro
 // SubtitlesIn reads our records of the files in a folder, by path.
 func (s *Store) SubtitlesIn(ctx context.Context, folder string) ([]Subtitle, error) {
 	return s.subtitlesBy(ctx, subtitlesByFolder, folder)
+}
+
+// SubtitleFolders are all folders with a file of ours, by the records.
+func (s *Store) SubtitleFolders(ctx context.Context) ([]string, error) {
+	seen := map[string]bool{}
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		return subtitles.Scan(r, bolttable.Range{}, func(path string, _ *Subtitle) (bool, error) {
+			seen[filepath.Dir(path)] = true
+			return true, nil
+		})
+	})
+	return slices.Sorted(maps.Keys(seen)), err
 }
 
 // LostSubtitles reads the records whose files are lost, by path.

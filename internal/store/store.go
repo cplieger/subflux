@@ -17,6 +17,8 @@ import (
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/bolttable/v2/ordkey"
+	"github.com/cplieger/bolttable/v2/settings"
+	"github.com/cplieger/go/parts/jobtable"
 )
 
 // ID names a title in the calls and in what is kept: its kind and its public
@@ -188,6 +190,11 @@ var (
 	schema = bolttable.Must(bolttable.NewSchema("subflux"))
 	seen   = bolttable.Must(schema.Namespace("seen", bolttable.NamespaceOptions{ID: "subflux.seen", Clearable: true}))
 	kept   = bolttable.Must(schema.Namespace("kept", bolttable.NamespaceOptions{ID: "subflux.kept"}))
+
+	// Settings are the app's settings, which their part of the library keeps.
+	Settings = bolttable.Must(settings.New(kept, "subflux.settings"))
+	// Jobs are the background jobs, which theirs keeps.
+	Jobs = bolttable.Must(jobtable.Define(kept, "subflux.jobs"))
 
 	titles = bolttable.Must(bolttable.DefineTable(seen, "titles", bolttable.StringKey{}, bolttable.JSON[Title](),
 		bolttable.TableOptions{ID: "subflux.titles"}))

@@ -25,7 +25,8 @@ import (
 var (
 	// ErrNoSource is a name that is not in the settings.
 	ErrNoSource = errors.New("there is no such source")
-	// ErrRestarted is a source that was restarted or replaced while it was read.
+	// ErrRestarted is a source that was restarted, replaced or set anew while it
+	// was read.
 	// Nothing was taken from it.
 	ErrRestarted = errors.New("the source restarted while it was read")
 )
@@ -104,6 +105,13 @@ func (l *Library) source(name string) (*source, error) {
 	return nil, ErrNoSource
 }
 
+// current reports whether s is still in the settings as it is.
+func (l *Library) current(s *source) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.sources[s.Name] == s
+}
+
 // Read is what a reading of a source came to.
 type Read struct {
 	store.Taken
@@ -162,7 +170,7 @@ func (l *Library) readAll(ctx context.Context, s *source, emptied bool) (Read, e
 	if err != nil {
 		return Read{}, err
 	}
-	if before != after {
+	if before != after || !l.current(s) {
 		return Read{}, ErrRestarted
 	}
 	out := Read{Whole: true, Refused: s.place(titles)}
@@ -230,6 +238,9 @@ func (l *Library) readSome(ctx context.Context, s *source, inners []string, mark
 			titles = append(titles, t)
 		}
 	}
+	if !l.current(s) {
+		return Read{}, ErrRestarted
+	}
 	out := Read{Refused: s.place(titles)}
 	var err error
 	out.Taken, err = l.store.Take(ctx, store.Reading{Source: s.Name, Titles: titles, Mark: mark})
@@ -257,17 +268,24 @@ func (l *Library) Look(ctx context.Context, folders ...string) (away int, err er
 	return away, nil
 }
 
-// Folders are all with a video that a source lists.
+// Folders are all to look at: first those that only a record of ours names, so
+// that what was moved is missed there before it is found, then those with a video
+// that a source lists.
 func (l *Library) Folders(ctx context.Context) ([]string, error) {
 	titles, err := l.store.Titles(ctx, "")
 	if err != nil {
 		return nil, fmt.Errorf("read the titles: %w", err)
 	}
-	out := map[string]bool{}
+	listed := map[string]bool{}
 	for i := range titles {
 		for _, f := range titles[i].Files {
-			out[folderOf(f.Path)] = true
+			listed[folderOf(f.Path)] = true
 		}
 	}
-	return slices.Sorted(maps.Keys(out)), nil
+	ours, err := l.store.SubtitleFolders(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the folders of our subtitles: %w", err)
+	}
+	ours = slices.DeleteFunc(ours, func(f string) bool { return listed[f] })
+	return append(ours, slices.Sorted(maps.Keys(listed))...), nil
 }

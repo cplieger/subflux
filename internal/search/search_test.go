@@ -89,7 +89,7 @@ func (h *house) start() {
 	h.lib = library.New(st, d, func(context.Context, *os.File) ([]ffmpeg.Stream, error) {
 		return []ffmpeg.Stream{{Type: "video", FrameRate: 24}, {Type: "audio", Language: "eng", Index: 1}}, nil
 	}, quiet)
-	h.e = New(st, h.lib, d, align.New(st, d, func() language.Policy { return h.policy() }, quiet), quiet)
+	h.e = New(st, h.lib, d, align.New(st, d, quiet), quiet)
 	h.set()
 }
 
@@ -335,6 +335,62 @@ func TestTheFileInAnArchive(t *testing.T) {
 	h.wantFile("The Film.fr.srt", "simple")
 }
 
+func TestTheRightFilmOfAnArchive(t *testing.T) {
+	c := &provider.Candidate{Flags: language.Flags{}}
+	c.Lang, _ = language.Parse("fr")
+	w := wantOf(store.Speech{Lang: "fr"})
+	for _, x := range []struct {
+		names  []string
+		want   int
+		person int
+	}{
+		{[]string{"whatever.srt"}, 0, 0},
+		{[]string{"Other.Film.fr.srt", "The.Film.fr.srt"}, 1, 1},
+		{[]string{"Other.Film.fr.srt", "Another.fr.srt"}, -1, 0},
+		{[]string{"The.Film.en.srt", "x.fr.srt"}, 1, 1},
+		{nil, -1, -1},
+	} {
+		titles := []string{"The Film"}
+		if got, person := w.member(titles, c, x.names, false), w.member(titles, c, x.names, true); got != x.want || person != x.person {
+			t.Errorf("%q: %d and for a person %d, want %d and %d", x.names, got, person, x.want, x.person)
+		}
+	}
+}
+
+func TestAPersonsChoiceReplacesOurs(t *testing.T) {
+	h := newHouse(t)
+	h.one.Has = []invented.Subtitle{sub("fr", release, srt("de la machine")), sub("fr", "The.Film.1999.WEB-DL-OTHER", srt("choisi"))}
+	h.want("saved The Film.fr.srt")
+	take := func(name string) {
+		t.Helper()
+		offers, _, err := h.e.Offers(t.Context(), &h.title, h.video, store.Speech{Lang: "fr"}, "ann")
+		h.must(err)
+		i := slices.IndexFunc(offers, func(o Offer) bool { return o.Release == name })
+		_, err = h.e.Take(t.Context(), &h.title, h.video, offers[i].ID, "ann")
+		h.must(err)
+	}
+	take("The.Film.1999.WEB-DL-OTHER")
+	h.wantFile("The Film.fr.srt", "choisi")
+	list, err := h.store.SubtitlesOf(t.Context(), h.video)
+	if err != nil || len(list) != 1 || list[0].Release != "The.Film.1999.WEB-DL-OTHER" {
+		t.Errorf("%+v, %v", list, err)
+	}
+	take(release) // now it is locked: what a person chose stays, too
+	h.wantFile("The Film.fr.srt", "choisi")
+	h.wantFile("The Film.fr.2.srt", "de la machine")
+}
+
+func TestASaveThatWaitsIsNotSearchedAgain(t *testing.T) {
+	h := newHouse(t)
+	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
+	p := &store.Plan{Job: store.Save, Path: strings.TrimSuffix(h.video, "mkv") + "fr.srt", Video: h.video, For: h.title.At(h.video), At: time.Now(), Text: []byte("x"), After: &store.Subtitle{Lang: "fr", Video: h.video}}
+	h.must(h.store.Begin(t.Context(), p))
+	h.want()
+	if len(h.one.Searches) != 0 {
+		t.Error("a site was asked")
+	}
+}
+
 func TestLookOnly(t *testing.T) {
 	h := newHouse(t)
 	h.one.Has = []invented.Subtitle{sub("fr", release, srt("x"))}
@@ -399,6 +455,15 @@ func TestWhatCannotBeSearched(t *testing.T) {
 	none.ID = ""
 	if _, err := h.e.Search(t.Context(), &none, h.video, ""); !errors.Is(err, ErrNotReady) {
 		t.Errorf("without a number: %v", err)
+	}
+	out := h.title
+	out.LeftOut = true
+	if _, err := h.e.Search(t.Context(), &out, h.video, ""); !errors.Is(err, ErrNotReady) {
+		t.Errorf("left out: %v", err)
+	}
+	other := store.Title{ID: store.MovieID(1), Name: "Another", Files: map[string]store.File{"9": {Path: "/x.mkv"}}, Episodes: []store.Listed{{File: "9"}}}
+	if _, err := h.e.Search(t.Context(), &other, h.video, ""); !errors.Is(err, ErrNotReady) {
+		t.Errorf("a video of another title: %v", err)
 	}
 	h.must(os.WriteFile(strings.TrimSuffix(h.video, "mkv")+"mp4", []byte("another"), 0o644))
 	if _, err := h.e.Search(t.Context(), &h.title, h.video, ""); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), string(library.Shared)) {

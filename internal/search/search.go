@@ -68,7 +68,7 @@ type Settings struct {
 	Timing    timing.Config
 	Least     rank.Fit
 	Clean     timing.CleanOptions
-	LookOnly  bool // choose and save nothing
+	LookOnly  bool // without a person, choose and save nothing
 }
 
 func (s *Settings) least(t language.Tag) rank.Fit {
@@ -102,6 +102,7 @@ func (e *Engine) Set(s Settings) { //nolint:gocritic // its own copy
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.set = s
+	clear(e.offers) // their sites are the old ones
 }
 
 // alone waits until nobody else searches for video.
@@ -147,21 +148,16 @@ func (e *Engine) Search(ctx context.Context, t *store.Title, path, who string) (
 	if err != nil {
 		return nil, err
 	}
-	wants := r.missing()
-	if len(wants) == 0 {
-		return nil, nil
-	}
-	if !r.set.LookOnly {
-		if err = e.disk.CanWrite(path); err != nil {
-			return nil, fmt.Errorf("before anything is asked for: %w", err)
-		}
+	wants, err := e.toFind(ctx, r)
+	if err != nil || len(wants) == 0 {
+		return nil, err
 	}
 	waits, err := e.waits(ctx, r)
 	if err != nil {
 		return nil, err
 	}
 	asks := r.asks(wants, waits)
-	r.ask(ctx, asks)
+	e.ask(ctx, r, asks)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -178,7 +174,7 @@ func (e *Engine) Search(ctx context.Context, t *store.Title, path, who string) (
 			return out[:i], err
 		}
 		if out[i].Why == Nothing {
-			out[i].Why = whyNothing(&wants[i], asks, r.set.Sites.List)
+			out[i].Why = whyNothing(&wants[i], asks)
 		}
 	}
 	return out, nil
@@ -193,6 +189,31 @@ func (r *run) missing() []want {
 		}
 	}
 	return out
+}
+
+// toFind is what to search for, once it is certain that it can be saved.
+func (e *Engine) toFind(ctx context.Context, r *run) ([]want, error) {
+	wants, err := e.withoutWaiting(ctx, r.video.Path, r.missing())
+	if err != nil || len(wants) == 0 || r.set.LookOnly && r.who == "" {
+		return wants, err
+	}
+	if err := e.disk.CanWrite(r.video.Path); err != nil {
+		return nil, fmt.Errorf("before anything is asked for: %w", err)
+	}
+	return wants, nil
+}
+
+// withoutWaiting is wants without those for which a subtitle waits for the disk.
+func (e *Engine) withoutWaiting(ctx context.Context, path string, wants []want) ([]want, error) {
+	plans, err := e.store.Plans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(wants, func(w want) bool {
+		return slices.ContainsFunc(plans, func(p store.Plan) bool {
+			return p.Job == store.Save && p.Video == path && (p.Lock == w.Speech || p.After != nil && p.After.Speech == w.Speech)
+		})
+	}), nil
 }
 
 // begin looks at the video afresh and makes what every search needs.
@@ -221,6 +242,10 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 		return nil, fmt.Errorf("%w: %s", ErrNotReady, r.video.State)
 	case t.ID == "":
 		return nil, fmt.Errorf("%w: its title has no public number", ErrNotReady)
+	case len(r.video.Of) == 0:
+		return nil, fmt.Errorf("%w: it is not a video of this title", ErrNotReady)
+	case t.LeftOut && who == "":
+		return nil, fmt.Errorf("%w: its title is left out", ErrNotReady)
 	}
 	tries, err := e.store.TriesOf(ctx, path, r.video.Version)
 	if err != nil {
@@ -233,7 +258,6 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 	r.set = e.set
 	e.mu.Unlock()
 	r.describe()
-	r.query.OSHash = e.hash(path)
 	return r, nil
 }
 
@@ -369,7 +393,10 @@ const (
 )
 
 // ask asks all sites at once. A site that failed keeps what it had answered.
-func (r *run) ask(ctx context.Context, asks []*ask) {
+func (e *Engine) ask(ctx context.Context, r *run, asks []*ask) {
+	if slices.ContainsFunc(asks, func(a *ask) bool { return len(a.langs) > 0 }) {
+		r.query.OSHash = e.hash(r.video.Path)
+	}
 	limit := patience
 	if r.who != "" {
 		limit, ctx = patiencePerson, site.First(ctx)
@@ -413,11 +440,15 @@ func (r *run) tried(o *offer) (store.Try, bool) {
 	return t, was
 }
 
+// failedFor is how long a subtitle is not asked for again when nobody knows
+// whether its site counted the last time.
+const failedFor = 24 * time.Hour
+
 // open reports whether o may be taken without a person: it was not tried, or a
 // kill fell between its fetch and its save.
 func (r *run) open(o *offer) bool {
 	t, was := r.tried(o)
-	return o.why == "" && (!was || t.Text != nil)
+	return o.why == "" && (!was || t.Text != nil || t.Why == string(SiteFailed) && time.Since(t.At) > failedFor)
 }
 
 // remember stores which sites had something for which want. A site that failed,
@@ -455,7 +486,7 @@ func (r *run) answered(a *ask, s store.Speech, found []offer) []store.Wait {
 }
 
 // whyNothing says why there was no candidate at all for w.
-func whyNothing(w *want, asks []*ask, all []sites.Site) Why {
+func whyNothing(w *want, asks []*ask) Why {
 	asked, failed, waits := false, false, false
 	for _, a := range asks {
 		waits = waits || slices.Contains(a.waits, w.Speech)
@@ -470,8 +501,6 @@ func whyNothing(w *want, asks []*ask, all []sites.Site) Why {
 		return Nothing
 	case waits:
 		return Waiting
-	case len(all) == 0:
-		return NoSites
 	}
 	return NoSites
 }

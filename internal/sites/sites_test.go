@@ -21,6 +21,8 @@ import (
 
 const host = "api.invented.test"
 
+var quiet = slog.New(slog.DiscardHandler)
+
 // kept is the memory of the paces, as text, so that nothing is shared.
 type kept map[string]string
 
@@ -107,7 +109,7 @@ func TestAPaceForEachSite(t *testing.T) {
 				}
 				memory := kept{}
 				start := func(keyID string) *Site {
-					set, err := Open(ctx, []provider.Entry{e}, []Setting{{Config: providertest.Config(t, e, values), KeyID: keyID}}, memory, new(provider.Robots), nil, slog.New(slog.DiscardHandler))
+					set, err := Open(ctx, []provider.Entry{e}, []Setting{{Config: providertest.Config(t, e, values), KeyID: keyID}}, NewPaces(memory, quiet), new(provider.Robots), nil)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -149,15 +151,40 @@ func TestEverySiteOpens(t *testing.T) {
 			t.Errorf("%q is not whole", e.ID)
 		}
 	}
-	quiet := slog.New(slog.DiscardHandler)
-	if _, err := Open(t.Context(), Table(), []Setting{{ID: "none", Enabled: true}}, kept{}, new(provider.Robots), nil, quiet); err == nil {
+	if _, err := Open(t.Context(), Table(), []Setting{{ID: "none", Enabled: true}}, NewPaces(kept{}, quiet), new(provider.Robots), nil); err == nil {
 		t.Error("a site nobody knows was opened")
 	}
-	set, err := Open(t.Context(), Table(), []Setting{{ID: "gestdown"}}, kept{}, new(provider.Robots), nil, quiet)
+	set, err := Open(t.Context(), Table(), []Setting{{ID: "gestdown"}}, NewPaces(kept{}, quiet), new(provider.Robots), nil)
 	if err != nil || len(set.List) != 0 {
 		t.Errorf("one that is switched off: %+v, %v", set, err)
 	}
 	if err := set.Close(t.Context()); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestASiteHasOnePaceForAllSettings(t *testing.T) {
+	paces := NewPaces(kept{}, quiet)
+	e := invented.Entry("one", "fr")
+	e.Hosts = []string{host}
+	e.New = func(c provider.Client, _ formschema.Values) (provider.Adapter, error) { return asker{c}, nil }
+	open := func(keyID string) *site.Site {
+		set, err := Open(t.Context(), []provider.Entry{e}, []Setting{{Config: providertest.Config(t, e, ""), KeyID: keyID}}, paces, new(provider.Robots), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set.List[0].pace
+	}
+	first := open("1")
+	turn, err := first.Enter(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn.End(site.Answer{Kind: site.TooMany, Wait: time.Hour})
+	if again := open("1"); again != first || again.State().Until.IsZero() {
+		t.Errorf("another setting made another pace: %+v", again.State())
+	}
+	if again := open("2"); again != first {
+		t.Error("another key made another pace")
 	}
 }

@@ -73,10 +73,10 @@ func paths(t *testing.T, s *Store, video string) []string {
 func TestASaveIsAllOrNothing(t *testing.T) {
 	t.Run("done", func(t *testing.T) {
 		s := withEpisode(t)
-		must(t, s.Begin(t.Context(), &Plan{Path: "/tv/a/old.srt", SHA256: "o", Job: Save, Video: video, After: &Subtitle{Path: "/tv/a/old.srt", Video: video, SHA256: "o"}}))
+		must(t, s.Begin(t.Context(), &Plan{Path: "/tv/a/old.srt", SHA256: "o", Job: Save, Video: video, For: saving().For, After: &Subtitle{Path: "/tv/a/old.srt", Video: video, SHA256: "o"}}))
 		must(t, end(t, s, "/tv/a/old.srt", true))
 		p := saving()
-		p.Removes, p.LockBy = []Must{{Path: "/tv/a/old.srt", SHA256: "o"}}, "ann"
+		p.Removes, p.LockBy, p.Lock = []Must{{Path: "/tv/a/old.srt", SHA256: "o"}}, "ann", p.After.Speech
 		must(t, s.Begin(t.Context(), p))
 		if got := paths(t, s, video); !slices.Equal(got, []string{"/tv/a/old.srt"}) {
 			t.Errorf("records before the end: %q", got)

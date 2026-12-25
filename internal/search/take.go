@@ -1,8 +1,11 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/outbound/site"
@@ -30,32 +33,17 @@ const (
 // take fetches the best of offers, the next if that is no good, and saves it.
 func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Outcome, error) {
 	out := Outcome{Speech: w.Speech, Why: Nothing}
-	fetched := 0
-	for i := range offers {
-		o := &offers[i]
-		if !r.open(o) {
-			switch {
-			case out.Why != Nothing:
-			case o.why != "":
-				out.Why = o.why
-			default:
-				out.Why = Tried
-			}
-			continue
+	if len(offers) > 0 {
+		out.Why = cmp.Or(offers[0].why, Tried)
+	}
+	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
+	for i := range offers[:min(len(offers), most)] {
+		if r.set.LookOnly && r.who == "" {
+			return Outcome{Speech: w.Speech, Site: string(offers[i].site.Entry.ID), Why: LookOnly}, nil
 		}
-		if fetched == most {
-			break
-		}
-		if r.set.LookOnly {
-			return Outcome{Speech: w.Speech, Site: string(o.site.Entry.ID), Why: LookOnly}, nil
-		}
-		fetched++
-		got, err := e.try(ctx, r, w, o)
-		if err != nil {
+		var err error
+		if out, err = e.try(ctx, r, w, &offers[i]); err != nil || out.Why == "" || out.Waits || out.Why == NotSaved {
 			return out, err
-		}
-		if out = got; out.Why == "" || out.Waits || out.Why == NotSaved {
-			return out, nil
 		}
 	}
 	return out, nil
@@ -76,10 +64,12 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		}
 		text, err := fetch(ctx, r, o)
 		if err != nil {
-			return no(e.notFetched(ctx, &t, err)), ctx.Err()
+			why := e.notFetched(ctx, &t, err)
+			r.tries[t.Site+"\x00"+t.Key] = t
+			return no(why), ctx.Err()
 		}
 		t.Text = text
-		if err := e.store.SetTry(ctx, &t); err != nil {
+		if err := e.store.SetTry(context.WithoutCancel(ctx), &t); err != nil { // it is paid for
 			return Outcome{}, err
 		}
 	}
@@ -103,11 +93,11 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		e.log.Warn("a subtitle could not be saved", "site", t.Site, "error", err)
 		out = no(NotSaved)
 	}
-	if out.Why == NotSaved { // it was paid for and is good: the next search saves it
+	if out.Why == NotSaved || out.Waits { // it was paid for and is good: if it is not saved in the end, the next search does it
 		return out, nil
 	}
 	t.Text, t.Why = nil, string(out.Why)
-	if out.Why == "" || out.Waits {
+	if out.Why == "" {
 		t.Why = saved
 	}
 	r.tries[t.Site+"\x00"+t.Key] = t
@@ -123,25 +113,22 @@ func fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
 	return o.site.Fetch(ctx, o.cand.Ref)
 }
 
-// notFetched notes what became of t. Only what another day can change is asked
-// for again.
+// notFetched notes what became of t. What was never sent is forgotten; what the
+// site has no more stays; and where nobody knows whether the site counted it, it
+// is not asked for again for a while.
 func (e *Engine) notFetched(ctx context.Context, t *store.Try, err error) Why {
 	e.log.Info("a site did not hand out a subtitle", "site", t.Site, "error", err)
 	ctx = context.WithoutCancel(ctx)
+	why := SiteFailed
 	f, known := errors.AsType[*provider.Failure](err)
-	why, keep := SiteFailed, false
-	switch {
-	case known && f.Paused != nil: // nothing was sent
-	case known && (f.Kind == provider.NotFound || f.Kind == provider.Permanent && !f.Spent()):
-		why, keep = GoneThere, true
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		keep = true // nobody knows whether the site counted it
+	if known && (f.Kind == provider.NotFound || f.Kind == provider.Permanent && !f.Spent()) {
+		why = GoneThere
 	}
-	if keep {
-		t.Why = string(why)
-		err = e.store.SetTry(ctx, t)
-	} else {
+	t.Why = string(why)
+	if known && f.Paused != nil {
 		err = e.store.DropTry(ctx, t)
+	} else {
+		err = e.store.SetTry(ctx, t)
 	}
 	if err != nil {
 		e.log.Error("what a site answered could not be stored", "error", err)
@@ -159,7 +146,7 @@ func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte
 		return align.Timed{}, language.Tag{}, flags, timing.ErrFormatUnsupported
 	}
 	one, err := archive.Extract(text, func(names []string) (int, error) {
-		i := w.member(r.subject.titles, o.cand, names)
+		i := w.member(r.subject.titles, o.cand, names, r.chose)
 		if i < 0 {
 			return 0, errNoMember
 		}
@@ -186,6 +173,23 @@ type made struct {
 	byHand bool
 }
 
+// replaced are the subtitles that make room for one a person chose: ours for the
+// same want, unless a person chose them.
+func (r *run) replaced(w *want) []store.Must {
+	var out []store.Must
+	for i := range r.video.Files {
+		f := &r.video.Files[i]
+		if r.chose && f.Ours != nil && !f.Waits && f.Ours.Speech == w.Speech && !f.Ours.ByHand && !r.locked(w) {
+			out = append(out, store.Must{Path: f.Path, SHA256: f.Ours.SHA256})
+		}
+	}
+	return out
+}
+
+func (r *run) locked(w *want) bool {
+	return slices.ContainsFunc(r.video.Wants, func(v library.Want) bool { return v.Speech == w.Speech && v.Locked })
+}
+
 // save puts m beside the video under a free name, with its record and a line in
 // the history. One that a person chose is locked.
 func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, error) {
@@ -204,45 +208,62 @@ func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, e
 	case m.flags.HI:
 		speech.Kind = library.SDH
 	}
-	now := time.Now().UTC()
-	sub := store.Subtitle{
-		Saved: now, Version: r.video.Version, Speech: speech, Video: r.video.Path, Site: m.site, Release: m.release,
-		SHA256: disk.Sum(text), Size: int64(len(text)), Shift: align.ShiftOf(cues, m.Timing), ByHand: m.byHand, Doubtful: m.Verdict == timing.Unverified,
-	}
-	line := store.Event{At: now, Speech: speech, What: saved, Site: m.site, Release: m.release, Of: r.video.Of, ByHand: r.chose}
-	lock := ""
-	if r.chose {
-		lock = r.who
-	}
-	failed := line
-	failed.What = notSaved
+	p := r.plan(w, m, speech, text)
+	p.After.Shift = align.ShiftOf(cues, m.Timing)
 	name := subtitlefile.Name{Tag: m.tag, Flags: m.flags, Ext: subtitlefile.ExtOf(cues.Format())}
 	for again := false; ; again = true {
-		folder := e.lib.Folder(r.video.Path)
-		if folder == nil {
-			return Outcome{}, disk.ErrAway
-		}
-		path, err := folder.Free(r.video.Path, name)
-		if err != nil {
+		if err := e.place(p, name, speech == w.Speech); err != nil {
 			return Outcome{}, err
 		}
-		sub.Path, line.Path = path, path
-		p := &store.Plan{
-			At: now, Path: path, SHA256: sub.SHA256, Job: store.Save, Video: r.video.Path, After: &sub, Text: text, For: r.video.Of,
-			Tell: []store.Event{line}, Failed: []store.Event{failed}, LockBy: lock, Inform: r.set.Inform,
-		}
-		err = e.disk.Do(ctx, p)
-		if _, lerr := e.lib.Look(context.WithoutCancel(ctx), folderOf(path)); lerr != nil {
+		err := e.disk.Do(ctx, p)
+		if _, lerr := e.lib.Look(context.WithoutCancel(ctx), folderOf(p.Path)); lerr != nil {
 			e.log.Warn("the folder of a new subtitle could not be looked at", "error", lerr)
 		}
 		switch {
 		case err == nil:
-			return Outcome{Speech: w.Speech, Path: path, Site: m.site}, nil
+			return Outcome{Speech: w.Speech, Path: p.Path, Site: m.site}, nil
 		case errors.Is(err, disk.ErrWaits):
-			return Outcome{Speech: w.Speech, Path: path, Site: m.site, Why: WaitsDisk, Waits: true}, nil
+			return Outcome{Speech: w.Speech, Path: p.Path, Site: m.site, Why: WaitsDisk, Waits: true}, nil
 		case errors.Is(err, disk.ErrTaken) && !again: // since the look
 		default:
 			return Outcome{}, err
 		}
 	}
+}
+
+// plan is the save of text, still without a path.
+func (r *run) plan(w *want, m *made, speech store.Speech, text []byte) *store.Plan {
+	now, sum := time.Now().UTC(), disk.Sum(text)
+	line := store.Event{At: now, Speech: speech, What: saved, Site: m.site, Release: m.release, Of: r.video.Of, ByHand: r.chose}
+	failed := line
+	failed.What = notSaved
+	p := &store.Plan{
+		At: now, SHA256: sum, Job: store.Save, Video: r.video.Path, Text: text, For: r.video.Of,
+		Tell: []store.Event{line}, Failed: []store.Event{failed}, Lock: w.Speech, Inform: r.set.Inform, Removes: r.replaced(w),
+		After: &store.Subtitle{
+			Saved: now, Version: r.video.Version, Speech: speech, Video: r.video.Path, Site: m.site, Release: m.release,
+			SHA256: sum, Size: int64(len(text)), ByHand: m.byHand || r.chose, Doubtful: m.Verdict == timing.Unverified,
+		},
+	}
+	if r.chose {
+		p.LockBy = r.who
+	}
+	return p
+}
+
+// place gives p a free name, or that of the one file it replaces by its like.
+func (e *Engine) place(p *store.Plan, name subtitlefile.Name, like bool) error {
+	folder := e.lib.Folder(p.Video)
+	if folder == nil {
+		return disk.ErrAway
+	}
+	path, err := folder.Free(p.Video, name)
+	if err != nil {
+		return err
+	}
+	if len(p.Removes) == 1 && filepath.Ext(p.Removes[0].Path) == name.Ext.String() && like {
+		path = p.Removes[0].Path
+	}
+	p.Path, p.After.Path, p.Tell[0].Path = path, path, path
+	return nil
 }

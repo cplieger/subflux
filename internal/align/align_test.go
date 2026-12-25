@@ -65,7 +65,7 @@ func newBench(t *testing.T) *bench {
 	v, err := d.VersionOf(b.video)
 	b.must(err)
 	b.must(st.SetTracks(t.Context(), b.video, &store.Tracks{Version: v, List: []store.Track{{Lang: "en", Codec: "srt"}}}))
-	b.a = New(st, d, func() language.Policy { return language.Policy{} }, quiet)
+	b.a = New(st, d, quiet)
 	b.fr, _ = language.Parse("fr")
 	return b
 }
@@ -89,6 +89,17 @@ func TestASubtitleIsMovedToTheVideo(t *testing.T) {
 	}
 	if len(b.a.kept) != 1 {
 		t.Errorf("the track was read %d times", len(b.a.kept))
+	}
+}
+
+func TestTheSecondTrackHelpsWhenTheFirstIsBroken(t *testing.T) {
+	b := newBench(t)
+	v, err := b.a.disk.VersionOf(b.video)
+	b.must(err)
+	b.must(b.a.store.SetTracks(t.Context(), b.video, &store.Tracks{Version: v, List: []store.Track{{Lang: "de", Codec: "srt", Index: 7}, {Lang: "en", Codec: "srt", Kind: "sdh"}}}))
+	got, err := b.a.Align(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.Decision{Action: timing.ActionReference})
+	if err != nil || got.Verdict != timing.Verified {
+		t.Errorf("%+v, %v", got.Outcome, err)
 	}
 }
 

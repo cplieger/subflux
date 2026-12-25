@@ -34,14 +34,13 @@ const keptTracks = 32
 
 // Aligner times one subtitle after another, since each takes a whole processor.
 type Aligner struct {
-	store  *store.Store
-	disk   *disk.Disk
-	policy func() language.Policy
-	log    *slog.Logger
-	slot   chan struct{}
-	run    ffmpeg.Runner
-	kept   []kept // the latest last
-	mu     sync.Mutex
+	store *store.Store
+	disk  *disk.Disk
+	log   *slog.Logger
+	slot  chan struct{}
+	run   ffmpeg.Runner
+	kept  []kept // the latest last
+	mu    sync.Mutex
 }
 
 type kept struct {
@@ -51,9 +50,9 @@ type kept struct {
 	track   int
 }
 
-// New is an Aligner. policy gives the language rules as they are set now.
-func New(st *store.Store, d *disk.Disk, policy func() language.Policy, log *slog.Logger) *Aligner {
-	return &Aligner{store: st, disk: d, policy: policy, log: log, slot: make(chan struct{}, 1)}
+// New is an Aligner.
+func New(st *store.Store, d *disk.Disk, log *slog.Logger) *Aligner {
+	return &Aligner{store: st, disk: d, log: log, slot: make(chan struct{}, 1)}
 }
 
 // Timed is a subtitle and the timing that fits it to a video.
@@ -119,18 +118,9 @@ func (a *Aligner) fit(ctx context.Context, video string, cues timing.Cues, tag l
 	}
 	defer f.Close()
 	spoken := subsync.DialogueSpans(cues)
-	ref, err := a.reference(ctx, f, video, v, tag)
-	if err != nil && (how != timing.ReferenceThenAudio || errors.Is(err, ffmpeg.ErrUnavailable)) {
+	out, ref, err := a.byTexts(ctx, f, video, v, spoken, tag, how)
+	if errors.Is(err, subsync.ErrDifferentCut) || errors.Is(err, ffmpeg.ErrUnavailable) || ctx.Err() != nil {
 		return out, err
-	}
-	if ref != nil {
-		var ferr error
-		if out, ferr = byText(ctx, ref, spoken, how); ferr != nil {
-			return out, ferr
-		}
-		if !out.fit.Measured { // then it says nothing of the cut
-			ref = nil
-		}
 	}
 	if out.verdict == timing.Verified || how != timing.ReferenceThenAudio {
 		return out, err
@@ -153,6 +143,36 @@ func byText(ctx context.Context, ref, spoken []subsync.Span, how timing.Action) 
 		return result{timing: timing.Identity{}, verdict: timing.Unverified}, err
 	}
 	return settle(&fit)
+}
+
+// byTexts fits spoken to the text tracks of the video, one after another until one
+// verifies it. ref is one that can tell of another cut. An error is the last one,
+// and there can be a result beside it.
+func (a *Aligner) byTexts(ctx context.Context, f *os.File, video string, v store.Version, spoken []subsync.Span, tag language.Tag, how timing.Action) (out result, ref []subsync.Span, err error) {
+	out = result{timing: timing.Identity{}, verdict: timing.Unverified}
+	tracks, _, err := a.store.TracksOf(ctx, video, v)
+	if err != nil {
+		return out, nil, err
+	}
+	for _, t := range references(tracks.List, tag) {
+		spans, serr := a.spans(ctx, f, video, v, t)
+		if serr != nil {
+			err = serr
+			continue
+		}
+		got, ferr := byText(ctx, spans, spoken, how)
+		if ferr != nil {
+			return out, ref, ferr
+		}
+		out = got
+		if out.fit.Measured { // else it says nothing of the cut
+			ref = spans
+		}
+		if out.verdict == timing.Verified {
+			return out, ref, nil
+		}
+	}
+	return out, ref, err
 }
 
 // bySound fits spoken to when somebody speaks in the video. ref tells of another
@@ -181,17 +201,8 @@ func (a *Aligner) listen(ctx context.Context, video *os.File) ([]float64, error)
 	return llr, err
 }
 
-// reference is when somebody speaks by a text track of the video, nil if it has
-// none to go by.
-func (a *Aligner) reference(ctx context.Context, f *os.File, video string, v store.Version, tag language.Tag) ([]subsync.Span, error) {
-	tracks, _, err := a.store.TracksOf(ctx, video, v)
-	if err != nil {
-		return nil, err
-	}
-	t := a.choose(tracks.List, tag)
-	if t == nil {
-		return nil, nil
-	}
+// spans is when somebody speaks by the text track t of the video.
+func (a *Aligner) spans(ctx context.Context, f *os.File, video string, v store.Version, t *store.Track) ([]subsync.Span, error) {
 	if spans := a.remembered(video, v, t.Index); spans != nil {
 		return spans, nil
 	}
@@ -209,22 +220,19 @@ func (a *Aligner) reference(ctx context.Context, f *os.File, video string, v sto
 	return spans, nil
 }
 
-// choose is the text track to go by. One in the language of the subtitle is none:
-// it can be the same text, with the same fault.
-func (a *Aligner) choose(tracks []store.Track, tag language.Tag) *store.Track {
-	var best *store.Track
-	policy := a.policy()
+// references are the two best text tracks to go by. One in the language of the
+// subtitle is none: it can be the same text, with the same fault.
+func references(tracks []store.Track, tag language.Tag) []*store.Track {
+	var out []*store.Track
 	for i := range tracks {
 		t := &tracks[i]
 		have, _ := language.Parse(t.Lang)
-		if t.Sound || !slices.Contains(textCodecs, t.Codec) || policy.Grade(tag, have).Closeness <= language.SameLanguage {
-			continue
-		}
-		if best == nil || before(t, best) < 0 {
-			best = t
+		if !t.Sound && slices.Contains(textCodecs, t.Codec) && (language.Policy{}).Grade(tag, have).Closeness > language.SameLanguage {
+			out = append(out, t)
 		}
 	}
-	return best
+	slices.SortFunc(out, before)
+	return out[:min(len(out), 2)]
 }
 
 // before puts whole dialogue before the few foreign lines, SRT before the others,

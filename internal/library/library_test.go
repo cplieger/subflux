@@ -311,7 +311,7 @@ func TestAFilmThatMovedKeepsItsSubtitle(t *testing.T) {
 	video := filepath.Join(h.media, "One", "One.mkv")
 	v, err := h.lib.disk.VersionOf(video)
 	h.must(err)
-	p := &store.Plan{Job: store.Save, Video: video, Text: []byte("un"), At: time.Now()}
+	p := &store.Plan{Job: store.Save, Video: video, For: []store.Of{{Title: store.MovieID(601)}}, Text: []byte("un"), At: time.Now()}
 	p.Path = filepath.Join(h.media, "One", "One.fr.srt")
 	p.SHA256 = disk.Sum(p.Text)
 	p.After = &store.Subtitle{Path: p.Path, Video: video, SHA256: p.SHA256, Size: 2, Version: v}
@@ -319,9 +319,9 @@ func TestAFilmThatMovedKeepsItsSubtitle(t *testing.T) {
 	h.must(h.lib.disk.Do(t.Context(), p))
 
 	h.must(os.Rename(filepath.Join(h.media, "One"), filepath.Join(h.media, "Uno")))
-	one := made(1, "One")
-	one.Folder, one.File = "/movies/Uno", "/movies/Uno/One.mkv"
-	h.radarr.Put(&one, time.Now())
+	moved := made(1, "One")
+	moved.Folder, moved.File = "/movies/Uno", "/movies/Uno/One.mkv"
+	h.radarr.Put(&moved, time.Now())
 	r, err := h.lib.ReadChanges(t.Context(), "films")
 	h.must(err)
 	h.look(r)

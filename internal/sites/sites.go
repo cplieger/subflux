@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/outbound/site"
@@ -65,6 +66,57 @@ type Pace interface {
 	SetPace(ctx context.Context, name string, s *site.State) error
 }
 
+// Paces holds the pace of each site for as long as the app runs, whatever happens
+// to the settings, so that a site never sees two.
+type Paces struct {
+	kept  Pace
+	log   *slog.Logger
+	sites map[string]*paced
+	mu    sync.Mutex
+}
+
+type paced struct {
+	*site.Site
+	keyID string
+}
+
+// NewPaces keeps what must be remembered in kept.
+func NewPaces(kept Pace, log *slog.Logger) *Paces {
+	return &Paces{kept: kept, log: log, sites: map[string]*paced{}}
+}
+
+// of is the pace of e, with the key that keyID stands for.
+func (p *Paces) of(ctx context.Context, e *provider.Entry, keyID string) (*site.Site, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	name := string(e.ID)
+	if s := p.sites[name]; s != nil {
+		if s.keyID != keyID {
+			s.keyID = keyID
+			s.Restart(keyID)
+		}
+		return s.Site, nil
+	}
+	state, err := p.kept.Pace(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("read the pace of %s: %w", name, err)
+	}
+	c := site.Config{
+		Name: name, KeyID: keyID, State: state, Log: p.log, Refusals: 3, Read: reader(e), //nolint:bodyclose // the transport closes it
+		Every: everyCall, AtOnce: atOnce,
+		Save: func(st site.State) error { return p.kept.SetPace(context.WithoutCancel(ctx), name, &st) },
+	}
+	if e.Exception {
+		c.Every, c.AtOnce = askedPage, 1
+	}
+	if e.LocksAccounts {
+		c.Refusals = 1
+	}
+	s := &paced{site.New(c), keyID}
+	p.sites[name] = s
+	return s.Site, nil
+}
+
 // Site is one that is switched on.
 type Site struct {
 	provider.Adapter
@@ -78,7 +130,7 @@ type Set struct{ List []Site }
 
 // Open makes the sites of settings. robots must be the same for as long as the
 // app runs, and proxy picks the way out, nil for none.
-func Open(ctx context.Context, entries []provider.Entry, settings []Setting, kept Pace, robots *provider.Robots, proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (*Set, error) {
+func Open(ctx context.Context, entries []provider.Entry, settings []Setting, paces *Paces, robots *provider.Robots, proxy func(*http.Request) (*url.URL, error)) (*Set, error) {
 	out := &Set{}
 	for i := range settings {
 		s := &settings[i]
@@ -89,9 +141,9 @@ func Open(ctx context.Context, entries []provider.Entry, settings []Setting, kep
 		if at < 0 {
 			return nil, fmt.Errorf("there is no site %q", s.ID)
 		}
-		one, err := open(ctx, &entries[at], s, kept, robots, proxy, log)
+		one, err := open(ctx, &entries[at], s, paces, robots, proxy)
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(err, out.Close(ctx))
 		}
 		out.List = append(out.List, one)
 	}
@@ -104,30 +156,16 @@ func Open(ctx context.Context, entries []provider.Entry, settings []Setting, kep
 	return out, nil
 }
 
-func open(ctx context.Context, e *provider.Entry, s *Setting, kept Pace, robots *provider.Robots, proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (Site, error) {
-	name := string(e.ID)
-	state, err := kept.Pace(ctx, name)
-	if err != nil {
-		return Site{}, fmt.Errorf("read the pace of %s: %w", name, err)
-	}
-	c := site.Config{
-		Name: name, KeyID: s.KeyID, State: state, Log: log, Refusals: 3, Read: reader(e), //nolint:bodyclose // the transport closes it
-		Every: everyCall, AtOnce: atOnce,
-		Save: func(st site.State) error { return kept.SetPace(context.WithoutCancel(ctx), name, &st) },
-	}
-	if e.Exception {
-		c.Every, c.AtOnce = askedPage, 1
-	}
-	if e.LocksAccounts {
-		c.Refusals = 1
-	}
-	out := Site{Entry: *e, Priority: s.Priority, pace: site.New(c)}
-	a, err := provider.Build(*e, s.Config, robots, proxy, out.pace.Wrap)
+func open(ctx context.Context, e *provider.Entry, s *Setting, paces *Paces, robots *provider.Robots, proxy func(*http.Request) (*url.URL, error)) (Site, error) {
+	pace, err := paces.of(ctx, e, s.KeyID)
 	if err != nil {
 		return Site{}, err
 	}
-	out.Adapter = a
-	return out, nil
+	a, err := provider.Build(*e, s.Config, robots, proxy, pace.Wrap)
+	if err != nil {
+		return Site{}, err
+	}
+	return Site{Adapter: a, Entry: *e, Priority: s.Priority, pace: pace}, nil
 }
 
 // said is how much of an answer is looked at for a refusal: those are short.
@@ -177,9 +215,8 @@ func ownWords(e *provider.Entry, r *http.Response, a site.Answer) site.Answer {
 // State is how the site is doing.
 func (s *Site) State() site.State { return s.pace.State() }
 
-// Restart lets a stopped site go on, after its key changed or because a person
-// wants it.
-func (s *Site) Restart(keyID string) { s.pace.Restart(keyID) }
+// Restart lets a stopped site go on with the same key, because a person wants it.
+func (s *Site) Restart() { s.pace.Restart(s.pace.State().KeyID) }
 
 // Close ends what the sites still do.
 func (s *Set) Close(ctx context.Context) error {

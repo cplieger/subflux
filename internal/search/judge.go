@@ -108,13 +108,28 @@ func first(a, b bool) int {
 	return 1
 }
 
-// member is the file of an archive that serves w, -1 for none: the first whose
-// name gives neither another language nor another kind.
-func (w *want) member(titles []string, c *provider.Candidate, names []string) int {
-	return slices.IndexFunc(names, func(n string) bool {
+// member is the file of an archive that serves w, -1 for none. Its name gives
+// neither another language nor another kind. Where several do, it must name the
+// film, since an archive can hold more than one; a person takes the first.
+func (w *want) member(titles []string, c *provider.Candidate, names []string, person bool) int {
+	var serve, named []int
+	for i, n := range names {
 		n = rank.Bound(n[strings.LastIndexAny(n, `/\`)+1:])
-		return !otherLanguage(n, c.Lang) && provider.Flags(c.Flags, titles, n).Serves(w.variant)
-	})
+		if otherLanguage(n, c.Lang) || !provider.Flags(c.Flags, titles, n).Serves(w.variant) {
+			continue
+		}
+		serve = append(serve, i)
+		if fit, _ := fitRelease(titles, n); fit == fitNamed {
+			named = append(named, i)
+		}
+	}
+	switch {
+	case len(named) > 0:
+		return named[0]
+	case len(serve) == 1, len(serve) > 1 && person:
+		return serve[0]
+	}
+	return -1
 }
 
 // otherLanguage reports whether name, such as "Film.fr.srt", gives it another

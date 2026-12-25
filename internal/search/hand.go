@@ -96,7 +96,7 @@ func (e *Engine) Offers(ctx context.Context, t *store.Title, path string, s stor
 		}
 		asks = append(asks, a)
 	}
-	r.ask(ctx, asks)
+	e.ask(ctx, r, asks)
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
