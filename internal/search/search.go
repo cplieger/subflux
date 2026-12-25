@@ -338,7 +338,7 @@ func (r *run) describeEpisode(name string, imdb uint64) {
 	r.query = provider.Query{
 		Video: name, Titles: r.subject.titles, Year: t.Year, Kind: media.Episode, Identifying: media.TVDB,
 		External:  media.ExternalIDs{TVDB: number, TMDB: t.TMDB, IMDb: imdb},
-		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute,
+		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute, EpisodeTitle: first.Name,
 	}
 }
 

@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -36,7 +35,6 @@ func TestCandidateBounds(t *testing.T) {
 		cands := []provider.Candidate{
 			{Ref: provider.NewRef(strings.Repeat("t", 10<<20))},
 			{Ref: provider.NewRef("")},
-			{Ref: provider.NewRef("covers"), Covers: make([]media.Numbering, provider.MaxCovers+1)},
 			{Ref: provider.NewRef("long-name"), Release: long, Title: "Show"},
 		}
 		for i := range 10_000 {
@@ -66,7 +64,7 @@ func TestCandidateBounds(t *testing.T) {
 			}
 		}
 		line := logs.String()
-		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "dropped_covers=1", "names_cut=1", "provider=scripted"} {
+		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "names_cut=1", "provider=scripted"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("log %q lacks %s", line, want)
 			}

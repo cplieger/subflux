@@ -60,7 +60,9 @@ func identify(s *subject, c *provider.Candidate) identity {
 	}
 	placed := identityOK
 	if s.kind == media.Episode {
-		placed = s.placed(c.Release)
+		if placed = s.placed(c.Release); c.Placed && len(s.episodes) == 1 {
+			placed = identityOK // the site's own list says so, whatever the name does
+		}
 	}
 	switch {
 	case placed == identityContradicted:

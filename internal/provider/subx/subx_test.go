@@ -185,9 +185,9 @@ func TestSubXSearch(t *testing.T) {
 					if w.byID {
 						wantBy = rank.ID
 					}
-					if g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Title != w.title || g.Year != w.year || g.MatchedBy != wantBy || w.byID && g.MatchedID != media.IMDb || g.Covers != nil {
-						t.Errorf("candidate %s: %v %q titled %q, %d, matched by %v, covers %v; want %s %q titled %q, %d, matched by %v, no Covers",
-							w.ref, g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, g.Covers, w.lang, w.release, w.title, w.year, wantBy)
+					if g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Title != w.title || g.Year != w.year || g.MatchedBy != wantBy || w.byID && g.MatchedID != media.IMDb {
+						t.Errorf("candidate %s: %v %q titled %q, %d, matched by %v; want %s %q titled %q, %d, matched by %v",
+							w.ref, g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, w.lang, w.release, w.title, w.year, wantBy)
 					}
 				}
 			})
