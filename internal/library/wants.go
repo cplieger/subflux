@@ -158,6 +158,9 @@ func (l *Library) see(ctx context.Context, v *Video) (State, error) {
 }
 
 func (r *Rules) wants(t *store.Title, v *Video) []Want {
+	if silent(v.Tracks.List) {
+		return nil
+	}
 	original, _ := language.Parse(t.Original)
 	var audio []language.Tag
 	have := make([]store.Speech, 0, len(v.Files)+len(v.Tracks.List))
@@ -185,6 +188,21 @@ func (r *Rules) wants(t *store.Title, v *Video) []Want {
 		}
 	}
 	return out
+}
+
+// silent reports whether every sound track says that nobody speaks in it. Then
+// there is nothing to translate.
+func silent(tracks []store.Track) bool {
+	sounds := 0
+	for i := range tracks {
+		if tracks[i].Sound && !tracks[i].Silent {
+			return false
+		}
+		if tracks[i].Sound {
+			sounds++
+		}
+	}
+	return sounds > 0
 }
 
 func kindOf(v language.Variant) string {

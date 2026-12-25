@@ -401,6 +401,9 @@ func TestLookOnly(t *testing.T) {
 	if len(h.one.Fetched) != 0 {
 		t.Error("it was fetched")
 	}
+	if list, err := h.store.History(t.Context(), h.title.ID, 9); err != nil || len(list) != 1 || list[0].What != "chosen" || list[0].Release != release {
+		t.Errorf("the history says %+v, %v", list, err)
+	}
 }
 
 func TestAPersonChooses(t *testing.T) {

@@ -539,7 +539,7 @@ func (a *app) search(ctx context.Context, r *job.Run) error {
 	var all []gap
 	for i := range titles {
 		for _, f := range titles[i].Files {
-			all = append(all, gap{titles[i], f.Path})
+			all = append(all, gap{title: titles[i], path: f.Path})
 		}
 	}
 	var failed error
@@ -586,8 +586,15 @@ func (a *app) searchOne(ctx context.Context, t *store.Title, path, who string) (
 
 // gap is a video that misses something.
 type gap struct {
-	title store.Title
+	asked time.Time // when a site was last asked about it
 	path  string
+	title store.Title
+}
+
+// compare puts first what waits longest, and of that the newest film, so that
+// everything has its turn.
+func (g gap) compare(o gap) int { //nolint:gocritic // as SortStableFunc has it
+	return cmp.Or(g.asked.Compare(o.asked), cmp.Compare(o.title.Year, g.title.Year))
 }
 
 // fill searches by itself for videos that were there before, so many in a day.
@@ -616,7 +623,8 @@ func (a *app) fill(ctx context.Context, r *job.Run) error {
 }
 
 // gaps are the videos to search for that no site was asked about in the last day,
-// the newest films first, and for how many some site was: also those a person
+// those first that wait longest and of them the newest films, and for how many some
+// site was: also those a person
 // searched for, and before the app was started anew.
 func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
 	waits, err := a.store.Waits(ctx)
@@ -624,26 +632,32 @@ func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
 		return nil, 0, err
 	}
 	day := time.Now().Add(-24 * time.Hour)
-	lately := map[store.Place]bool{}
+	asked := map[store.Place]time.Time{}
 	for i := range waits {
-		if waits[i].Asked.After(day) {
-			lately[waits[i].Place] = true
+		if w := &waits[i]; w.Asked.After(asked[w.Place]) {
+			asked[w.Place] = w.Asked
 		}
 	}
 	a.mu.Lock()
 	last := maps.Clone(a.last)
 	a.mu.Unlock()
 	err = a.each(ctx, func(t *store.Title, v *library.Video) {
-		if slices.ContainsFunc(v.Of, func(o store.Of) bool { return lately[o.Place] }) {
+		var at time.Time
+		for _, o := range v.Of {
+			if asked[o.Place].After(at) {
+				at = asked[o.Place]
+			}
+		}
+		if at.After(day) {
 			today++
 			return
 		}
 		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
 		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
-			out = append(out, gap{*t, v.Path})
+			out = append(out, gap{title: *t, path: v.Path, asked: at})
 		}
 	})
-	slices.SortStableFunc(out, func(a, b gap) int { return cmp.Compare(b.title.Year, a.title.Year) })
+	slices.SortStableFunc(out, gap.compare)
 	return out, today, err
 }
 

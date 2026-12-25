@@ -19,10 +19,11 @@ type Tracks struct {
 // Track is one track of sound or text in a video.
 type Track struct {
 	Speech
-	Codec string `json:"codec,omitempty"`
-	Title string `json:"title,omitempty"`
-	Index int    `json:"index"`
-	Sound bool   `json:"sound,omitempty"` // else text
+	Codec  string `json:"codec,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Index  int    `json:"index"`
+	Sound  bool   `json:"sound,omitempty"`  // else text
+	Silent bool   `json:"silent,omitempty"` // a sound track in which nobody speaks or sings
 }
 
 // Try is a subtitle of a site that was asked for, for one video, so that it is
@@ -58,7 +59,7 @@ func (n *News) key() []byte { return ordkey.AppendString(ordkey.AppendString(nil
 
 var (
 	tracks = bolttable.Must(bolttable.DefineTable(seen, "tracks", bolttable.StringKey{}, bolttable.JSON[Tracks](),
-		bolttable.TableOptions{ID: "subflux.tracks"}))
+		bolttable.TableOptions{ID: "subflux.tracks", Form: 2}))
 	tries = bolttable.Must(bolttable.DefineTable(kept, "tries", bolttable.BytesKey{}, bolttable.JSON[Try](),
 		bolttable.TableOptions{ID: "subflux.tries"}))
 	_ = bolttable.Must(0, bolttable.DefineEnd(tries, bolttable.EndOptions[[]byte, Try]{

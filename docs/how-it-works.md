@@ -10,7 +10,7 @@ A film is known by its TMDB number. The history and the locks belong to that num
 
 ## What is missing
 
-The setting `languages` says what every video should have, and by rules something else for films in one original language: a French film may need no subtitles. For each language you choose the kinds:
+The setting `languages` says what every video should have, and by rules something else for films in one original language: a French film may need no subtitles. A film whose sound says that nobody speaks in it (`zxx`) needs none. For each language you choose the kinds:
 
 - **plain:** all that is said.
 - **sdh:** for the deaf and hard of hearing, with the sounds.
