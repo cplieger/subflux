@@ -57,6 +57,8 @@ The file is written under a hidden name first and gets its real one in one step,
 - When the disk is away or full, the save is written down with its text and done later.
 - You removed or changed one of its files: subflux forgets it, and says so in the history. You renamed it: it knows it again by its content.
 
+Each Plex and Jellyfin in the setting `servers` is told of every subtitle that was saved, timed or deleted, and shows it without a scan of the library. One that is away is told later.
+
 A subtitle you chose, uploaded or timed by hand is locked. The language is then left alone until you free it with `titles.lock`.
 
 ## Limits

@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 plexImage=docker.io/plexinc/pms-docker:1.43.6.11212-fa660d0cd@sha256:78be67b5a53da4ca21c9c78614486b9e54a39715f2c4eb558b451c7ff49e02ff
-jellyfinImage=docker.io/jellyfin/jellyfin:12.4
+jellyfinImage=docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
 D=$(mktemp -d)
 mkdir "$D/data" "$D/films" "$D/plex" "$D/jellyfin"
 failed=0
@@ -104,8 +104,8 @@ want "subflux runs" "$(within 30 well healthy)" well
 save() { c "settings.save_$1" -; }
 save folders <<<"{\"If-Match\":\"\\\"default\\\"\",\"media\":[\"$D/films\"]}" >/dev/null
 save languages <<<'{"If-Match":"\"default\"","wanted":[{"language":"fr","kinds":["plain"]}],"rules":[],"close_forms":false,"ignored":["pgs"]}' >/dev/null
-source() { echo "{\"id\":\"$1\",\"kind\":\"$1\",\"url\":\"http://127.0.0.1:27979\",\"key\":{\"value\":\"invented\"},\"paths\":[{\"there\":\"/movies\",\"here\":\"$D/films\"}],\"leave_out\":[]}"; }
-save sources <<<"{\"If-Match\":\"\\\"default\\\"\",\"sources\":[$(source radarr),$(source sonarr)]}" >/dev/null
+from() { echo "{\"id\":\"$1\",\"kind\":\"$1\",\"url\":\"http://127.0.0.1:27979\",\"key\":{\"value\":\"invented\"},\"paths\":[{\"there\":\"/movies\",\"here\":\"$D/films\"}],\"leave_out\":[]}"; }
+save sources <<<"{\"If-Match\":\"\\\"default\\\"\",\"sources\":[$(from radarr),$(from sonarr)]}" >/dev/null
 server() { echo "{\"id\":\"$1\",\"kind\":\"$1\",\"url\":\"$2\",\"key\":{\"value\":\"$3\"},\"paths\":[{\"there\":\"$4\",\"here\":\"$D/films\"}]}"; }
 want "both servers are taken" "$(save servers <<<"{\"If-Match\":\"\\\"default\\\"\",\"servers\":[$(server plex http://127.0.0.1:32400 "$token" /data/films),$(server jellyfin http://127.0.0.1:8096 "$key" /media/films)]}" | jq -c '[.value.servers[].id]')" '["plex","jellyfin"]'
 known() { c titles.list '{}' | jq -c '[.total,.counts.show.unknown]'; }
@@ -123,8 +123,8 @@ upload series-tvdb-990001 "$episode"
 begun=$SECONDS
 want "Plex shows it at the film" "$(within 90 '["fr"]' plexSays 1 1 "$film")" '["fr"]'
 want "and at the episodes" "$(within 60 '["fr"]' plexSays 2 4 "$episode")" '["fr"]'
-want "Jellyfin shows it at the film" "$(within 90 '["fre"]' jellySays "$film")" '["fre"]'
-want "and at the episodes" "$(within 60 '["fre"]' jellySays "$episode")" '["fre"]'
+want "Jellyfin shows it at the film" "$(within 90 '["fra"]' jellySays "$film")" '["fra"]'
+want "and at the episodes" "$(within 60 '["fra"]' jellySays "$episode")" '["fra"]'
 echo "      after $((SECONDS - begun)) seconds"
 want "no problem" "$(c problems.list | jq -c '[.items[].code]')" '[]'
 want "no key in the log" "$(grep -c -e "$key" -e "$token" "$D/app.log" || true)" 0

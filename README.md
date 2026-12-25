@@ -7,7 +7,7 @@ subflux finds the subtitles that are missing beside your films and series, times
 
 ## ⚠️ Being rebuilt
 
-This branch holds a new subflux, written again from the ground up. The web page and telling Plex and Jellyfin about new subtitles come next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
+This branch holds a new subflux, written again from the ground up. The web page comes next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
 
 ## What it does
 
@@ -15,6 +15,7 @@ This branch holds a new subflux, written again from the ground up. The web page 
 - Says which subtitles are missing, by languages you choose. A subtitle track inside the video counts.
 - Asks the subtitle sites you switched on, refuses what is for another film, episode or cut, and takes the release nearest to yours.
 - Times each subtitle against a subtitle track in the video, so that it fits.
+- Tells Plex and Jellyfin, which then show the new subtitle right away.
 - Saves nothing by itself until you say so. At first you can let it only choose, and look at its choices.
 
 What it saved it knows again, also under another name or in another folder. A subtitle you chose or uploaded yourself is locked, and the app leaves it alone. When a disk is not mounted, it concludes nothing and waits.
@@ -74,7 +75,7 @@ docker exec subflux /subflux call settings.save_languages \
   '{"If-Match":"\"default\"","wanted":[{"language":"fr","kinds":["plain"]}],"rules":[],"close_forms":false,"ignored":["pgs","vobsub"]}'
 ```
 
-The settings to make first are `folders` (your media folders), `sources` (the address and key of Radarr and Sonarr), `languages`, and `site_...` for each site you want. A save checks them: a wrong key or an address where nothing answers is refused, with the field it is about.
+The settings to make first are `folders` (your media folders), `sources` (the address and key of Radarr and Sonarr), `languages`, `site_...` for each site you want, and `servers` if you have Plex or Jellyfin. A save checks them: a wrong key or an address where nothing answers is refused, with the field it is about.
 
 ## Using it
 
