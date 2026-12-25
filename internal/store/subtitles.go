@@ -498,6 +498,9 @@ func (s *Store) Remap(ctx context.Context, source, from, to string) error {
 		if err != nil {
 			return err
 		}
+		if err := moveNews(tx, from, to); err != nil {
+			return err
+		}
 		return rekey(tx, homes, func(h *Home) (string, bool) {
 			var moved bool
 			h.Folder, moved = below(h.Folder, from, to)

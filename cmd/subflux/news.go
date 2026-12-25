@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/cplieger/subflux/internal/mediaserver"
@@ -16,12 +17,18 @@ const (
 	// newsTries is how often a server is told of a video it does not know: it finds
 	// the subtitle with the video when it scans.
 	newsTries = 6
+	// newsPause is between two for the same server.
+	newsPause = 200 * time.Millisecond
 )
 
 // audience is a media server as the settings have it.
 type audience struct {
-	server mediaserver.Server
+	server mediaserver.Server // nil when its settings cannot be used
 	paths  []pathSetting
+	fresh  time.Time // since when these are its settings: what waited is due again
+	until  time.Time // it did not answer and is left alone
+	lost   string    // a video whose folder no library of it has
+	failed int       // how often in a row it did not answer
 }
 
 // there is path as the server sees it.
@@ -36,6 +43,11 @@ func (a *audience) there(path string) string {
 	return out
 }
 
+// dueAnew reports whether n was tried last with the settings before these.
+func (a *audience) dueAnew(n *store.News) bool {
+	return n.Tries > 0 && n.Next.Add(-wait(n.Tries-1)).Before(a.fresh)
+}
+
 // report tells the media servers what changed, until ctx ends.
 func (a *app) report(ctx context.Context) {
 	every := time.NewTicker(newsEvery)
@@ -45,16 +57,16 @@ func (a *app) report(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-every.C:
-			if err := a.tell(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			if err := a.tell(ctx); err != nil && ctx.Err() == nil {
 				a.log.Error("who has to be told of new subtitles could not be read", "error", err)
 			}
 		}
 	}
 }
 
-// tell tells everybody what is due at now. After a server did not answer it is left
-// alone for this time.
-func (a *app) tell(ctx context.Context, now time.Time) error {
+// tell tells every server what is due, all of them at the same time: a slow one
+// holds up no other.
+func (a *app) tell(ctx context.Context) error {
 	list, err := a.store.News(ctx)
 	if err != nil {
 		return err
@@ -62,54 +74,96 @@ func (a *app) tell(ctx context.Context, now time.Time) error {
 	a.mu.Lock()
 	servers := a.servers
 	a.mu.Unlock()
-	silent := map[string]bool{}
+	of := map[string][]store.News{}
 	for i := range list {
-		n := &list[i]
-		if n.Next.After(now) || silent[n.Who] || ctx.Err() != nil {
-			continue
+		of[list[i].Who] = append(of[list[i].Who], list[i])
+	}
+	var all sync.WaitGroup
+	failed := make(chan error, len(of))
+	for name, news := range of {
+		all.Go(func() {
+			s, known := servers[name]
+			if !known { // it is not in the settings any more
+				failed <- a.forget(ctx, news)
+				return
+			}
+			failed <- a.tellOne(ctx, name, s, news)
+		})
+	}
+	all.Wait()
+	close(failed)
+	for one := range failed {
+		err = errors.Join(err, one)
+	}
+	return err
+}
+
+func (a *app) forget(ctx context.Context, news []store.News) error {
+	var err error
+	for i := range news {
+		err = errors.Join(err, a.store.Told(ctx, &news[i]))
+	}
+	return err
+}
+
+// tellOne tells one server. When it does not answer it is left alone for a while,
+// longer each time.
+func (a *app) tellOne(ctx context.Context, name string, s *audience, news []store.News) error {
+	for i := range news {
+		n := &news[i]
+		if s.server == nil || time.Now().Before(s.until) {
+			return nil
 		}
-		s := servers[n.Who]
-		if s == nil { // it is not in the settings any more
-			err = errors.Join(err, a.store.Told(ctx, n))
+		if n.Next.After(time.Now()) && !s.dueAnew(n) {
 			continue
 		}
 		one, cancel := context.WithTimeout(ctx, time.Minute)
 		told := s.server.Tell(one, s.there(n.Video))
 		cancel()
-		if ctx.Err() != nil {
+		if told != nil && ctx.Err() != nil {
 			return nil
 		}
-		err = errors.Join(err, a.heard(ctx, n, told, now))
-		silent[n.Who] = a.unheard(n.Who, told)
+		if err := a.heard(context.WithoutCancel(ctx), name, s, n, told); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(newsPause):
+		}
 	}
-	return err
+	return nil
 }
 
-// heard notes how telling n went: it is done, or tried again later.
-func (a *app) heard(ctx context.Context, n *store.News, told error, now time.Time) error {
+// wait is how long after the nth failure in a row something is tried again.
+func wait(n int) time.Duration {
 	const first, most = 15 * time.Second, 6 * time.Hour
-	unknown := errors.Is(told, mediaserver.ErrNotYet) || errors.Is(told, mediaserver.ErrFolder)
-	if told == nil || unknown && n.Tries+1 >= newsTries {
+	return min(first<<(2*min(n, 10)), most)
+}
+
+// heard notes how telling n went: it is done, tried again later, or given up.
+func (a *app) heard(ctx context.Context, name string, s *audience, n *store.News, told error) error {
+	lost, unknown := errors.Is(told, mediaserver.ErrFolder), errors.Is(told, mediaserver.ErrNotYet)
+	if told != nil && !lost && !unknown {
+		a.log.Info("a media server could not be told of a new subtitle", "server", name, "error", told)
+		a.problems.Set(serverAway, name, nil)
+		s.until, s.failed = time.Now().Add(wait(s.failed)), s.failed+1
+		return nil // the news waits as it is
+	}
+	s.failed = 0
+	a.problems.Clear(serverAway, name)
+	switch {
+	case lost:
+		s.lost = n.Video
+		a.problems.Set(serverFolder, name, nil)
+	case n.Video == s.lost: // the library is there now
+		s.lost = ""
+		a.problems.Clear(serverFolder, name)
+	}
+	if told == nil || n.Tries+1 >= newsTries {
 		return a.store.Told(ctx, n)
 	}
-	n.Next = now.Add(min(first<<(2*min(n.Tries, 10)), most))
+	n.Next = time.Now().Add(wait(n.Tries))
 	n.Tries++
 	return a.store.SetNews(ctx, n)
-}
-
-// unheard says what is wrong with a server, and reports whether it did not answer.
-func (a *app) unheard(name string, told error) bool {
-	switch {
-	case errors.Is(told, mediaserver.ErrFolder):
-		a.problems.Clear(serverAway, name)
-		a.problems.Set(serverFolder, name, nil)
-		return false
-	case told == nil, errors.Is(told, mediaserver.ErrNotYet):
-		a.problems.Clear(serverAway, name)
-		a.problems.Clear(serverFolder, name)
-		return false
-	}
-	a.log.Info("a media server could not be told of a new subtitle", "server", name, "error", told)
-	a.problems.Set(serverAway, name, nil)
-	return true
 }

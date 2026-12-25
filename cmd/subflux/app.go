@@ -166,12 +166,11 @@ func (p *plan) readServers(log *slog.Logger, all *serverSettings) {
 	for i := range all.Servers {
 		s := &all.Servers[i]
 		c, err := s.server()
-		if err != nil {
+		if err != nil { // what it has to be told waits until this is repaired
 			log.Error("a media server cannot be used", "server", s.ID, "error", err)
 			p.bad = append(p.bad, "servers")
-			continue
 		}
-		p.servers[s.ID], p.informs = &audience{server: c, paths: s.Paths}, append(p.informs, s.ID)
+		p.servers[s.ID], p.informs = &audience{server: c, paths: s.Paths, fresh: time.Now()}, append(p.informs, s.ID)
 	}
 }
 
@@ -232,7 +231,7 @@ func (a *app) apply(ctx context.Context) error {
 	a.problems.Keep(sourceEmpty, p.names...)
 	a.problems.Keep(misplaced, p.names...)
 	a.problems.Keep(serverAway, p.informs...)
-	a.problems.Keep(serverFolder, p.informs...)
+	a.problems.Keep(serverFolder) // said again if it is still so
 	a.watchSites()
 	a.foldersAway()
 	// What still runs with the old ones ends in a while.

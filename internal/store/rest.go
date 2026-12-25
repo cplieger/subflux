@@ -117,9 +117,40 @@ func (s *Store) TriesOf(ctx context.Context, video string, v Version) ([]Try, er
 // News reads who has still to be told what.
 func (s *Store) News(ctx context.Context) ([]News, error) { return all(ctx, s.db, news) }
 
-// SetNews stores n again, after a try that failed.
+// SetNews stores n again, after a try that failed, unless the video changed again
+// since it was read.
 func (s *Store) SetNews(ctx context.Context, n *News) error {
-	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return news.Put(tx, n.key(), n) })
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		now, found, err := news.Get(tx.Read(), n.key())
+		if err != nil || !found || !now.Since.Equal(n.Since) {
+			return err
+		}
+		return news.Put(tx, n.key(), n)
+	})
+}
+
+// moveNews gives the videos below from their name below to.
+func moveNews(tx *bolttable.Tx, from, to string) error {
+	var list []News
+	err := news.Scan(tx.Read(), bolttable.Range{}, func(_ []byte, n *News) (bool, error) {
+		if _, moves := below(n.Video, from, to); moves {
+			list = append(list, *n)
+		}
+		return true, nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		if _, err := news.Delete(tx, list[i].key()); err != nil {
+			return err
+		}
+		list[i].Video, _ = below(list[i].Video, from, to)
+		if err := news.Put(tx, list[i].key(), &list[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Told ends n, unless the video changed again since it was read.

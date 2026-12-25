@@ -86,8 +86,8 @@ plexSays() { # section type file
   plex GET "/library/metadata/$id" | jq -c '[.MediaContainer.Metadata[0].Media[0].Part[0].Stream[]|select(.streamType==3 and .key!=null)|.languageTag]'
 }
 jellySays() { # file
-  jelly GET '/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path,MediaSources,MediaStreams' |
-    jq -c --arg f "$1" '[.Items[]|select(.Path|endswith($f))][0]|[.MediaStreams[]|select(.Type=="Subtitle" and .IsExternal)|.Language]'
+  jelly GET '/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path,MediaSources,MediaStreams' \
+    | jq -c --arg f "$1" '[.Items[]|select(.Path|endswith($f))][0]|[.MediaStreams[]|select(.Type=="Subtitle" and .IsExternal)|.Language]'
 }
 film="The Lantern Keeper (1981).mkv"
 episode="The Salt Road - S01E03E04.mkv"

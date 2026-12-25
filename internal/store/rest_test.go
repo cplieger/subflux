@@ -36,11 +36,19 @@ func TestWhoHasToBeTold(t *testing.T) {
 	}
 	again := list[0]
 	again.Since = again.Since.Add(time.Second)
-	must(t, s.SetNews(t.Context(), &again)) // the video changed once more while Jellyfin was told
+	// The video changed once more while it was told, and that failed or not.
+	must(t, s.db.Update(t.Context(), func(tx *bolttable.Tx) error { return news.Put(tx, again.key(), &again) }))
+	late := list[0]
+	late.Tries = 5
+	must(t, s.SetNews(t.Context(), &late))
 	must(t, s.Told(t.Context(), &list[0]))
 	must(t, s.Told(t.Context(), &list[1]))
-	if left, err := s.News(t.Context()); err != nil || len(left) != 1 || left[0].Who != again.Who {
+	if left, err := s.News(t.Context()); err != nil || len(left) != 1 || left[0].Who != again.Who || left[0].Tries != 0 {
 		t.Errorf("%+v, %v; want the newer one left", left, err)
+	}
+	must(t, s.Remap(t.Context(), "sonarr", "/tv", "/media"))
+	if left, err := s.News(t.Context()); err != nil || len(left) != 1 || left[0].Video != "/media/a/a.mkv" {
+		t.Errorf("%+v, %v; want it under its new name", left, err)
 	}
 }
 
