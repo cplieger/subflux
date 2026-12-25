@@ -71,6 +71,7 @@ const (
 	siteStopped = "site_refuses"
 	settingBad  = "setting_unusable"
 	sourceEmpty = "source_empty"
+	copyFailed  = "copy_failed"
 )
 
 var problemKinds = []problem.ProblemKind{
@@ -78,6 +79,7 @@ var problemKinds = []problem.ProblemKind{
 	{Code: sourceEmpty, About: "A source lists no title any more, although it did. Nothing was forgotten. If that is right, read it again and confirm it.", Grave: true, Where: "read.start"},
 	{Code: folderAway, About: "A media folder is not there, or empty like a disk that is not mounted. Nothing is concluded from it, and what is to be saved waits.", Grave: true, Where: "folders"},
 	{Code: siteStopped, About: "A site refuses the key. It is asked nothing more until the key changes or somebody lets it go on.", Where: "sites.restart"},
+	{Code: copyFailed, About: "The nightly copy of the data could not be made. Look for space and rights in the folder copies of the data folder.", Where: "copy.start"},
 	{Code: settingBad, About: "A part of the settings cannot be used. What it is about is switched off.", Grave: true},
 }
 
@@ -303,16 +305,25 @@ const (
 	codeSites     = "sites_failed"
 )
 
+// ready is an error while work hangs that only a restart ends.
+func (a *app) ready() error {
+	if !a.runner.OK() {
+		return errors.New("a job does not end")
+	}
+	return nil
+}
+
 func (a *app) jobs() []job.Kind {
+	const day = 24 * time.Hour // the first look into every video of a large library takes hours
 	disks := func(string) string { return "disk" }
 	return []job.Kind{
 		{
-			Name: readJob, Work: a.read, Cadence: job.Every(6 * time.Hour).Retry(10 * time.Minute), Lane: disks,
+			Name: readJob, Work: a.read, Cadence: job.Every(6 * time.Hour).Retry(10 * time.Minute), Lane: disks, Limit: day,
 			Targets: func() []string { _, names := a.now(); return names },
 		},
-		{Name: lookJob, Work: a.look, Lane: disks, Cadence: job.Daily(4, 0, time.Local), Keep: 5},
-		{Name: searchJob, Work: a.search, Keep: 200},
-		{Name: fillJob, Work: a.fill, Keep: 5},
+		{Name: lookJob, Work: a.look, Lane: disks, Limit: day, Cadence: job.Daily(4, 0, time.Local), Keep: 5},
+		{Name: searchJob, Work: a.search, Limit: 3 * time.Hour, Keep: 200},
+		{Name: fillJob, Work: a.fill, Limit: day, Keep: 5},
 	}
 }
 

@@ -841,17 +841,13 @@ property of their respective owners.
 
 `internal/subtitlefile/owner.go` carries the video-file extension list of `src/NzbDrone.Core/MediaFiles/MediaFileExtensions.cs` and the file-name prefixes `src/NzbDrone.Core/MediaFiles/DiskScanService.cs` leaves out (`._` and `.unmanic`), as subflux's definition of a video file. Sonarr is licensed under the GNU General Public License version 3, whose text is reproduced in the alass section above.
 
-### Design followed, no code included
-
-`internal/seriesorder/language.go` (`english`) asks SkyHook in English for a series whose metadata language has no code, as `src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs` does (`IsoLanguages.Get(language) ?? IsoLanguages.Get(Language.English)`).
-
 ## Bazarr+ provider catalog
 
 <https://github.com/LavX/bazarr-provider-catalog> at commit `242b97605fc99d8a838bedcf8d623388fbb432bf`
 
 ### Data included
 
-`internal/provider/tvsubtitles/languages.go` carries the flag-code table of `providers/tvsubtitles/provider.py` (`FLAG_TO_LANGUAGE` and the two-letter codes of `LANGUAGES`): which TVsubtitles.net flag image names which language. `internal/provider/moviesubtitles/languages.go` carries the label table of `providers/moviesubtitles/provider.py` (the `name` and `alpha2` of each `LANGUAGES` row): which MovieSubtitles.org language label names which language. One row differs: the catalog's `portuguese` and `pt` row is the site's own label `portugese(br)` there, mapped to `pt-BR`, because the recorded blocks carry that label. Each adapter's code is subflux's own; it takes the site's page flow and markup from the same file as facts, each checked against a recording of the live site.
+`internal/provider/moviesubtitles/languages.go` carries the label table of `providers/moviesubtitles/provider.py` (the `name` and `alpha2` of each `LANGUAGES` row): which MovieSubtitles.org language label names which language. One row differs: the catalog's `portuguese` and `pt` row is the site's own label `portugese(br)` there, mapped to `pt-BR`, because the recorded blocks carry that label. Each adapter's code is subflux's own; it takes the site's page flow and markup from the same file as facts, each checked against a recording of the live site.
 
 The catalog is licensed under the MIT License, from its `LICENSE` file:
 

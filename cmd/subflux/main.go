@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"maps"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -35,6 +34,7 @@ import (
 	settingcalls "github.com/cplieger/go/parts/settings"
 	"github.com/cplieger/go/parts/stopped"
 	"github.com/cplieger/go/process/command"
+	"github.com/cplieger/go/process/health"
 	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/measure"
 	"github.com/cplieger/go/process/problem"
@@ -58,7 +58,7 @@ func main() {
 	o := parse()
 	code := 0
 	if flag.Arg(0) == "health" { // what the container asks every half minute
-		code = healthy(ctx, o.ops)
+		code = health.Command(ctx, os.Stderr, o.ops)
 	} else if flag.NArg() > 0 { // a command: it asks the running app, or works on the files of the stopped one
 		code = command.Run(ctx, command.Env{
 			In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Socket: o.file("app.sock"), Describe: description, Stopped: stoppedCommands(&o),
@@ -71,33 +71,10 @@ func main() {
 	os.Exit(code)
 }
 
-// healthy asks the running app whether it is well: 0 if so.
-func healthy(ctx context.Context, ops string) int {
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	_, port, err := net.SplitHostPort(ops)
-	if err != nil {
-		return 1
-	}
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/healthz", http.NoBody)
-	if err != nil {
-		return 1
-	}
-	resp, err := http.DefaultClient.Do(r)
-	if err != nil {
-		return 1
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 1
-	}
-	return 0
-}
-
 // options are what the app is started with. Everything else is a setting.
 type options struct {
-	data, page, describe, code, listen, ops, url, proxies, secret string
-	shift                                                         int
+	data, page, describe, code, listen, ops, opsNames, url, proxies, secret string
+	shift                                                                   int
 }
 
 func parse() options {
@@ -112,6 +89,7 @@ func parse() options {
 	flag.StringVar(&o.page, "page", env("SUBFLUX_PAGE", ""), "folder with the page's files")
 	flag.StringVar(&o.listen, "listen", env("SUBFLUX_LISTEN", "127.0.0.1"), "IP address the ports for people and programs listen on")
 	flag.StringVar(&o.ops, "ops", env("SUBFLUX_OPS", "127.0.0.1:8375"), "address for /healthz and /metrics; whoever reaches it reads the numbers")
+	flag.StringVar(&o.opsNames, "ops-names", env("SUBFLUX_OPS_NAMES", ""), "names other machines and containers ask that address by, with commas between")
 	flag.StringVar(&o.url, "url", env("SUBFLUX_URL", ""), "https address people open the app under, such as https://subflux.example.org")
 	flag.StringVar(&o.proxies, "proxy", env("SUBFLUX_PROXY", ""), "addresses of the proxies in front, with commas between")
 	flag.StringVar(&o.secret, "proxy-secret-file", env("SUBFLUX_PROXY_SECRET_FILE", ""), "file with the secret the proxy sends as X-Proxy-Secret")
@@ -207,8 +185,13 @@ const waiting = 2000
 // copies they are about.
 func (a *app) build(ctx context.Context, stop func(), o *options, people *door.Door, changes *api.Changes) (*api.API, error) {
 	daily := &copies.Set{App: name, Version: buildinfo.Version(), Folder: o.file("copies"), Stores: []copies.Store{{DB: a.store.DB(), Name: ownFile}, people.Store()}}
-	kinds := append(a.jobs(), job.Kind{Name: copyJob, Cadence: job.Daily(3, 30, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
+	kinds := append(a.jobs(), job.Kind{Name: copyJob, Cadence: job.Daily(3, 30, time.Local).Retry(time.Hour), Limit: 2 * time.Hour, Work: func(ctx context.Context, _ *job.Run) error {
 		_, err := daily.Make(ctx)
+		if err != nil && ctx.Err() == nil {
+			a.problems.Set(copyFailed, "", nil)
+		} else if err == nil {
+			a.problems.Clear(copyFailed, "")
+		}
 		return err
 	}})
 	runner, jobs, err := jobcalls.New(ctx, job.Config{Store: store.Jobs.In(a.store.DB()), Kinds: kinds, Log: a.log, Waiting: waiting}, changes)
@@ -273,6 +256,10 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 			api.ProxyWrong.Name:     "It stands in the file SUBFLUX_PROXY_SECRET_FILE names.",
 		},
 		Blind: func() { a.problems.Set(serve.CallersUnseen, "", nil) },
+		Ready: a.ready,
+	}
+	if o.opsNames != "" {
+		c.OpsHosts = strings.Split(o.opsNames, ",")
 	}
 	if o.url != "" {
 		c.PublicURLs = []string{o.url}
