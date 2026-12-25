@@ -167,11 +167,19 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 for t in $(r "$P/api/titles?show=missing" | jq -r '.items[].id'); do post /api/searches "{\"title\":\"$t\"}" >/dev/null; done
 quiet
+want "what was fetched was fetched once" "$(gets | uniq -d | wc -l)" 0
+# A kill in the very moment of the fetch: nobody knows whether the site counted it,
+# so the app lets it be for a day. A person need not wait.
+for t in $(r "$P/api/titles?show=missing" | jq -r '.items[].id'); do
+  F=$(r $P/api/titles/"$t" | jq -c '.videos[0]')
+  want "one that a kill met while it was fetched" "$(jq -r '.wants[0].last.why' <<<"$F")" all_tried
+  at=$P/api/titles/$t/videos/$(jq -r .id <<<"$F")/offers
+  r -X POST "$at/$(r -H "$J" -d '{"language":"fr","kind":"plain"}' "$at" | jq -r '.items[0].id')" >/dev/null
+done
 want "after eight kills: nothing is missing" "$(r $P/api/titles | jq -c .counts.show.missing)" 0
 want "one French file for each film" "$(find "$D/films" -name '*.fr.srt' | wc -l) $(find "$D/films" -name '*.fr.*.srt' ! -name '*sdh*' | wc -l)" "6 0"
 want "each of them whole" "$(for f in "$D"/films/*/*.fr.srt; do grep -c -- '-->' "$f"; done | sort -u)" 300
 want "nothing half is left" "$(find "$D/films" -name '.*' -newermt '1 hour ago' ! -name '.' | grep -vc atomicfile)" 0
-want "what was fetched was fetched once" "$(gets | uniq -d | wc -l)" 0
 
 # A disk that goes away, and a new film.
 mv "$D/films" "$D/away"
