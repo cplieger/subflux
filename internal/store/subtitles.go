@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -57,8 +58,10 @@ type Shift struct {
 
 // Subtitle is one that subflux wrote or that somebody handed to it.
 type Subtitle struct {
-	Saved   time.Time `json:"saved"`
-	Version Version   `json:"version"` // of the video it was timed to
+	Saved time.Time `json:"saved"`
+	// Modified is the time of its file when that was last read and found right.
+	Modified time.Time `json:"modified,omitzero"`
+	Version  Version   `json:"version"` // of the video it was timed to
 	Speech
 	Path    string `json:"path"`
 	Video   string `json:"video"`
@@ -128,6 +131,17 @@ var (
 	subtitlesByVideo = bolttable.Must(bolttable.DefineIndex(subtitles, "video", bolttable.IndexOptions{},
 		func(_ string, s *Subtitle) ([]bolttable.Entry, error) {
 			return []bolttable.Entry{{Key: []byte(s.Video)}}, nil
+		}))
+	subtitlesByFolder = bolttable.Must(bolttable.DefineIndex(subtitles, "folder", bolttable.IndexOptions{},
+		func(path string, _ *Subtitle) ([]bolttable.Entry, error) {
+			return []bolttable.Entry{{Key: []byte(filepath.Dir(path))}}, nil
+		}))
+	subtitlesLost = bolttable.Must(bolttable.DefineIndex(subtitles, "lost", bolttable.IndexOptions{},
+		func(_ string, s *Subtitle) ([]bolttable.Entry, error) {
+			if !s.Lost {
+				return nil, nil
+			}
+			return []bolttable.Entry{{Key: []byte("lost")}}, nil
 		}))
 	plans = bolttable.Must(bolttable.DefineTable(kept, "plans", bolttable.StringKey{}, bolttable.JSON[Plan](),
 		bolttable.TableOptions{ID: "subflux.plans"}))
@@ -345,10 +359,24 @@ func tellAll(tx *bolttable.Tx, list []Event) error {
 
 // SubtitlesOf reads our records of a video, by path.
 func (s *Store) SubtitlesOf(ctx context.Context, video string) ([]Subtitle, error) {
+	return s.subtitlesBy(ctx, subtitlesByVideo, video)
+}
+
+// SubtitlesIn reads our records of the files in a folder, by path.
+func (s *Store) SubtitlesIn(ctx context.Context, folder string) ([]Subtitle, error) {
+	return s.subtitlesBy(ctx, subtitlesByFolder, folder)
+}
+
+// LostSubtitles reads the records whose files are lost, by path.
+func (s *Store) LostSubtitles(ctx context.Context) ([]Subtitle, error) {
+	return s.subtitlesBy(ctx, subtitlesLost, "lost")
+}
+
+func (s *Store) subtitlesBy(ctx context.Context, index *bolttable.Index[string, Subtitle], key string) ([]Subtitle, error) {
 	var out []Subtitle
 	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
-		return subtitlesByVideo.Scan(r, bolttable.Exact([]byte(video)), func(h bolttable.IndexHit[string]) (bool, error) {
-			sub, found, err := subtitlesByVideo.Row(r, h)
+		return index.Scan(r, bolttable.Exact([]byte(key)), func(h bolttable.IndexHit[string]) (bool, error) {
+			sub, found, err := index.Row(r, h)
 			if err == nil && found {
 				out = append(out, sub)
 			}
@@ -361,12 +389,14 @@ func (s *Store) SubtitlesOf(ctx context.Context, video string) ([]Subtitle, erro
 // Followed says where the file of a record was found: under another name, or
 // not for certain anywhere when To is empty. Then the record stays, marked.
 type Followed struct {
-	From  Must
-	To    string
-	Video string
+	Modified time.Time // of the file, which was read and is the one
+	From     Must
+	To       string
+	Video    string
 }
 
-// Follow brings the record to its file's new name. It refuses with ErrNotOurs
+// Follow brings the record to its file's new name, or to the same one with what
+// changed around it. It refuses with ErrNotOurs
 // when the record changed since the look or the new name has one, and with
 // ErrBusy while a plan is open for either name.
 func (s *Store) Follow(ctx context.Context, f Followed) error {
@@ -382,8 +412,30 @@ func (s *Store) Follow(ctx context.Context, f Followed) error {
 		if _, err := subtitles.Delete(tx, sub.Path); err != nil {
 			return err
 		}
-		sub.Path, sub.Video, sub.Lost = f.To, f.Video, false
+		sub.Path, sub.Video, sub.Modified, sub.Lost = f.To, f.Video, f.Modified, false
 		return subtitles.Put(tx, sub.Path, &sub)
+	})
+}
+
+// Forget drops the record of a file that is gone or that somebody changed, with
+// the line what in the history. It refuses like Follow.
+func (s *Store) Forget(ctx context.Context, m Must, what string) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		sub, err := (&Followed{From: m}).record(tx.Read())
+		if err != nil {
+			return err
+		}
+		if _, err = subtitles.Delete(tx, sub.Path); err != nil {
+			return err
+		}
+		of, err := holds(tx.Read(), sub.Video)
+		switch {
+		case errors.Is(err, ErrUnknownVideo), errors.Is(err, ErrResting), errors.Is(err, ErrClash):
+			return nil // nobody can say whose history it is
+		case err != nil:
+			return err
+		}
+		return tell(tx, &Event{At: time.Now().UTC(), Speech: sub.Speech, What: what, Path: sub.Path, Site: sub.Site, Release: sub.Release, Of: of})
 	})
 }
 

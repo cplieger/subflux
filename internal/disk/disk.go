@@ -100,6 +100,10 @@ func (d *Disk) open(video string) (*place, error) {
 	folder := filepath.Dir(rel)
 	root, err := top.OpenRoot(folder)
 	if err == nil {
+		if empty := lists(root); empty != nil {
+			_ = root.Close()
+			return nil, empty
+		}
 		return &place{Dir: filesafe.In(root), root: root}, nil
 	}
 	if !missing(err) {
