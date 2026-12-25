@@ -48,13 +48,11 @@ func (v Version) Same(o Version) bool {
 	return v.Size == o.Size && v.Modified.Equal(o.Modified) && (source != other || v.Number == o.Number)
 }
 
-// Shift is how a subtitle was moved against its original.
+// Shift is how a subtitle was moved against its original: a time t of that is
+// t times Rate plus Offset in the file.
 type Shift struct {
-	// Early are the times of the lines the shift pushed to the start or before
-	// it, which the file no longer tells.
-	Early  []time.Duration `json:"early,omitempty"`
-	Offset time.Duration   `json:"offset,omitempty"`
-	Rate   float64         `json:"rate,omitempty"` // of the video by that of the original; 0 is 1
+	Offset time.Duration `json:"offset,omitempty"`
+	Rate   float64       `json:"rate,omitempty"` // 0 is 1
 }
 
 // Subtitle is one that subflux wrote or that somebody handed to it.

@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/sites"
 	"github.com/cplieger/subflux/internal/store"
+	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -55,6 +56,9 @@ var (
 	mediaAway   = api.Code{Name: "media_away", Status: http.StatusConflict, About: "The media folder is not there, or takes no file. Try again when it is."}
 	busy        = api.Code{Name: "subtitle_busy", Status: http.StatusConflict, About: "Another change of this subtitle has not ended."}
 	notSubtitle = api.Code{Name: "not_a_subtitle", Status: http.StatusUnprocessableEntity, About: "The file is no subtitle in SRT, ASS, SSA or WebVTT."}
+	otherCut    = api.Code{Name: "other_cut", Status: http.StatusConflict, About: "The subtitle is for another cut of the video, so no timing fits."}
+	noOriginal  = api.Code{Name: "timing_unchanged", Status: http.StatusConflict, About: "This subtitle has the timing its maker gave it."}
+	badTiming   = api.Code{Name: "timing_out_of_range", Status: http.StatusBadRequest, About: "Move a subtitle by six hours at most, and stretch it by a tenth at most."}
 	noLanguage  = api.Code{Name: "no_language", Status: http.StatusBadRequest, About: "Send a language tag a subtitle can have, such as fr or pt-BR."}
 )
 
@@ -63,10 +67,23 @@ func translate(err error) *api.Error {
 		is   error
 		code api.Code
 	}{
-		{search.ErrNotReady, notReady}, {search.ErrNoOffer, noOffer}, {search.ErrLanguage, noLanguage},
-		{disk.ErrAway, mediaAway}, {disk.ErrVideoGone, notReady}, {disk.ErrOtherVideo, notReady}, {disk.ErrChanged, api.Changed},
-		{store.ErrBusy, busy}, {store.ErrNotOurs, api.Changed}, {timing.ErrFormatUnsupported, notSubtitle},
-		{store.ErrUnknownVideo, notReady}, {store.ErrResting, notReady}, {store.ErrClash, notReady}, {store.ErrOtherEpisode, notReady},
+		{search.ErrNotReady, notReady},
+		{search.ErrNoOffer, noOffer},
+		{search.ErrLanguage, noLanguage},
+		{disk.ErrAway, mediaAway},
+		{disk.ErrVideoGone, notReady},
+		{disk.ErrOtherVideo, notReady},
+		{disk.ErrChanged, api.Changed},
+		{store.ErrBusy, busy},
+		{store.ErrNotOurs, api.Changed},
+		{timing.ErrFormatUnsupported, notSubtitle},
+		{subsync.ErrDifferentCut, otherCut},
+		{search.ErrNoOriginal, noOriginal},
+		{timing.ErrTimingInvalid, badTiming},
+		{store.ErrUnknownVideo, notReady},
+		{store.ErrResting, notReady},
+		{store.ErrClash, notReady},
+		{store.ErrOtherEpisode, notReady},
 	} {
 		if errors.Is(err, t.is) {
 			return api.Refuse(t.code, "")
@@ -182,6 +199,8 @@ type Subtitle struct {
 	Saved    *time.Time `json:"saved,omitempty"`
 	// Nobody could check that its timing fits.
 	Doubtful bool `json:"doubtful,omitempty"`
+	// Its timing is not that of its maker, which can be brought back.
+	Timed bool `json:"timed,omitempty"`
 	// It may be a file of ours that was given another name.
 	Maybe bool `json:"maybe,omitempty"`
 	// A change of it waits for the disk.
@@ -205,7 +224,9 @@ type TitleDetail struct {
 type Showing string
 
 // Values lists the filters.
-func (Showing) Values() []string { return []string{"all", "missing", "unknown"} }
+func (Showing) Values() []string {
+	return []string{"all", string(library.Missing), string(library.Unknown)}
+}
 
 type titlesList struct {
 	api.Page
@@ -222,6 +243,26 @@ func nameOf(path string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// add counts the videos of t, as one source has it, into l.
+func (l *Title) add(t *store.Title, videos []library.Video, lang string) {
+	l.Sources = append(l.Sources, t.Source)
+	l.LeftOut = l.LeftOut && t.LeftOut
+	l.Videos += len(videos)
+	for i := range videos {
+		if videos[i].State != library.Ready {
+			l.Unknown++
+		}
+		if t.LeftOut {
+			continue
+		}
+		for _, w := range videos[i].Wants {
+			if w.Have == library.Missing && !w.Locked && (lang == "" || w.Lang == lang) {
+				l.Missing++
+			}
+		}
+	}
+}
+
 // overview is every title once, whatever number of sources has it.
 func (a *app) overview(ctx context.Context, lang string) ([]Title, error) {
 	at := map[store.ID]int{}
@@ -234,26 +275,9 @@ func (a *app) overview(ctx context.Context, lang string) ([]Title, error) {
 		if !known {
 			i = len(out)
 			at[t.ID] = i
-			out = append(out, Title{ID: string(t.ID), Name: t.Name, Year: t.Year, Sources: []string{}, LeftOut: t.LeftOut})
+			out = append(out, Title{ID: string(t.ID), Name: t.Name, Year: t.Year, Sources: []string{}, LeftOut: true})
 		}
-		line := &out[i]
-		line.Sources = append(line.Sources, t.Source)
-		line.LeftOut = line.LeftOut && t.LeftOut
-		line.Videos += len(videos)
-		for j := range videos {
-			missing := 0
-			for _, w := range videos[j].Wants {
-				if w.Have == library.Missing && !w.Locked && (lang == "" || w.Lang == lang) {
-					missing++
-				}
-			}
-			if !t.LeftOut {
-				line.Missing += missing
-			}
-			if videos[j].State != library.Ready {
-				line.Unknown++
-			}
-		}
+		out[i].add(t, videos, lang)
 	})
 	slices.SortFunc(out, func(a, b Title) int {
 		return cmp.Or(cmp.Compare(b.Missing, a.Missing), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
@@ -261,62 +285,59 @@ func (a *app) overview(ctx context.Context, lang string) ([]Title, error) {
 	return out, err
 }
 
+// shows reports whether a list asked for in this way holds t.
+func (in *titlesList) shows(t *Title) bool {
+	switch {
+	case in.Show == Showing(library.Missing) && t.Missing == 0, in.Show == Showing(library.Unknown) && t.Unknown == 0, in.Language != "" && t.Missing == 0:
+		return false
+	}
+	return strings.Contains(strings.ToLower(t.Name), strings.ToLower(in.Text))
+}
+
 func (a *app) listTitles(ctx context.Context, in titlesList) (api.List[Title], error) {
+	var none api.List[Title]
 	lang := ""
 	if in.Language != "" {
 		tag, ok := language.Parse(in.Language)
 		if !ok {
-			return api.List[Title]{}, api.Faulty("query.language", "not_allowed")
+			return none, api.Faulty("query.language", "not_allowed")
 		}
 		lang = tag.String()
 	}
 	all, err := a.overview(ctx, lang)
 	if err != nil {
-		return api.List[Title]{}, err
+		return none, err
 	}
-	counts := map[string]int{"all": len(all)}
-	text := strings.ToLower(in.Text)
-	kept := all[:0]
+	missing, unknown := string(library.Missing), string(library.Unknown)
+	counts := map[string]int{"all": len(all), missing: 0, unknown: 0}
 	for i := range all {
-		t := &all[i]
-		if t.Missing > 0 {
-			counts["missing"]++
-		}
-		if t.Unknown > 0 {
-			counts["unknown"]++
-		}
-		if in.Show == "missing" && t.Missing == 0 || in.Show == "unknown" && t.Unknown == 0 || !strings.Contains(strings.ToLower(t.Name), text) ||
-			lang != "" && t.Missing == 0 {
-			continue
-		}
-		kept = append(kept, *t)
+		counts[missing] += min(all[i].Missing, 1)
+		counts[unknown] += min(all[i].Unknown, 1)
 	}
-	out := api.List[Title]{Items: []Title{}, Counts: map[string]map[string]int{"show": counts}}
-	total := len(kept)
-	out.Total = &total
-	from := 0
+	all = slices.DeleteFunc(all, func(t Title) bool { return !in.shows(&t) })
+	total, from := len(all), 0
 	if in.Position != "" { // the title after which the page begins
-		if from = slices.IndexFunc(kept, func(t Title) bool { return t.ID == in.Position }) + 1; from == 0 {
-			return api.List[Title]{}, api.Refuse(api.InvalidNext, "")
+		if from = slices.IndexFunc(all, func(t Title) bool { return t.ID == in.Position }) + 1; from == 0 {
+			return none, api.Refuse(api.InvalidNext, "")
 		}
 	}
 	to := min(from+in.Limit, total)
-	out.Items = append(out.Items, kept[from:to]...)
+	out := api.List[Title]{Items: append([]Title{}, all[from:to]...), Total: &total, Counts: map[string]map[string]int{"show": counts}}
 	if to < total {
-		out.Next = &kept[to-1].ID
+		out.Next = &all[to-1].ID
 	}
-	_, out.Missing = a.unreached()
+	out.Missing = a.unreached()
 	return out, nil
 }
 
 // unreached are the sources that did not answer the last time.
-func (a *app) unreached() (all bool, names []string) {
+func (a *app) unreached() (names []string) {
 	for _, p := range a.problems.Open() {
 		if p.Code == sourceAway {
 			names = append(names, p.ID)
 		}
 	}
-	return len(names) == 0, names
+	return names
 }
 
 type titleRef struct {
@@ -335,30 +356,17 @@ func (a *app) getTitle(ctx context.Context, in titleRef) (TitleDetail, error) {
 	if err != nil {
 		return TitleDetail{}, err
 	}
-	first := &titles[0]
-	out := TitleDetail{Detail: []Video{}, ID: in.Title, Name: first.Name, Year: first.Year, Sources: []string{}, LeftOut: true}
+	out := TitleDetail{Detail: []Video{}, ID: in.Title, Name: titles[0].Name, Year: titles[0].Year, Sources: []string{}, LeftOut: true}
 	for i := range titles {
-		t := &titles[i]
-		out.Sources = append(out.Sources, t.Source)
-		out.LeftOut = out.LeftOut && t.LeftOut
-		videos, err := a.lib.Videos(ctx, t, locks)
+		videos, err := a.lib.Videos(ctx, &titles[i], locks)
 		if err != nil {
 			return TitleDetail{}, err
 		}
+		out.add(&titles[i], videos, "")
 		for j := range videos {
-			v := a.video(t, &videos[j])
-			for _, w := range v.Wants {
-				if w.Have == HaveWord(library.Missing) && !w.Locked && !t.LeftOut {
-					out.Missing++
-				}
-			}
-			if v.State != "" {
-				out.Unknown++
-			}
-			out.Detail = append(out.Detail, v)
+			out.Detail = append(out.Detail, a.video(&titles[i], &videos[j]))
 		}
 	}
-	out.Videos = len(out.Detail)
 	return out, nil
 }
 
@@ -381,6 +389,7 @@ func (a *app) video(t *store.Title, v *library.Video) Video {
 		s := Subtitle{ID: nameOf(f.Path), Name: filepath.Base(f.Path), Speech: speechOf(f.Speech), Bytes: f.Size, Maybe: f.Maybe, Waits: f.Waits}
 		if o := f.Ours; o != nil {
 			s.Ours, s.Checksum, s.Site, s.Release, s.Saved, s.Doubtful = true, o.SHA256, o.Site, o.Release, &o.Saved, o.Doubtful
+			s.Timed = o.Shift != store.Shift{}
 		}
 		out.Subtitles = append(out.Subtitles, s)
 	}
@@ -551,51 +560,157 @@ func (a *app) upload(ctx context.Context, in upload) (Saved, error) {
 	return a.savedAs(t, &got), nil
 }
 
-type deletion struct {
+type subtitleRef struct {
 	videoRef
 	Subtitle string `path:"subtitle" max:"16"`
-	// The checksum the subtitle was shown with. Needed for one the app saved.
-	Checksum string `query:"checksum,optional" max:"64"`
+}
+
+// SubtitleText is the content of a subtitle.
+type SubtitleText struct {
+	Text string `json:"text"`
+	// Changes with the content. Every change of the file names it.
+	Checksum string `json:"checksum"`
+}
+
+// path is where the subtitle of a call lies.
+func (a *app) path(ctx context.Context, in *subtitleRef) (t *store.Title, video, path string, err error) {
+	if t, video, err = a.find(ctx, in.Title, in.Video); err != nil {
+		return nil, "", "", err
+	}
+	v, err := a.lib.Video(ctx, t, video, nil)
+	if err != nil {
+		return nil, "", "", err
+	}
+	i := slices.IndexFunc(v.Files, func(f disk.Found) bool { return nameOf(f.Path) == in.Subtitle })
+	if i < 0 {
+		return nil, "", "", api.Refuse(noSubtitle, "")
+	}
+	return t, video, v.Files[i].Path, nil
+}
+
+func (a *app) readSubtitle(ctx context.Context, in subtitleRef) (SubtitleText, error) {
+	_, _, path, err := a.path(ctx, &in)
+	if err != nil {
+		return SubtitleText{}, err
+	}
+	text, sum, err := a.disk.Read(path)
+	return SubtitleText{Text: strings.ToValidUTF8(string(text), "\ufffd"), Checksum: sum}, err
+}
+
+// Seen says which content of a subtitle the caller means.
+type Seen struct {
+	// The checksum it was shown with.
+	Checksum string `json:"checksum" min:"64" max:"64"`
+}
+
+// Timing moves a subtitle: a time t becomes t times rate plus offset.
+type Timing struct {
+	// In milliseconds; less than zero is earlier.
+	Offset int64 `json:"offset"`
+	// One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.
+	Rate float64 `json:"rate"`
+}
+
+// Proposal is how a subtitle would fit its video better.
+type Proposal struct {
+	Timing
+	// Measured against the video and found right. Else look at it first.
+	Sure bool `json:"sure"`
+	// False: there is nothing in the video to go by.
+	Found bool `json:"found"`
+}
+
+type proposalOf struct {
+	subtitleRef
+	Body Seen
+}
+
+func (a *app) proposeTiming(ctx context.Context, in proposalOf) (Proposal, error) {
+	t, video, path, err := a.path(ctx, &in.subtitleRef)
+	if err != nil {
+		return Proposal{}, err
+	}
+	p, err := a.engine.Propose(ctx, t, video, path, in.Body.Checksum, api.Caller(ctx).ID)
+	return Proposal{Offset: p.Offset.Milliseconds(), Rate: p.Rate, Sure: p.Sure, Found: p.Found}, err
+}
+
+// TimingEdit is a change of the timing.
+type TimingEdit struct {
+	Seen
+	Timing
+}
+
+type timingOf struct {
+	subtitleRef
+	Body TimingEdit
+}
+
+func (a *app) saveTiming(ctx context.Context, in timingOf) (api.None, error) {
+	t, video, path, err := a.path(ctx, &in.subtitleRef)
+	if err != nil {
+		return api.None{}, err
+	}
+	b := &in.Body
+	err = a.engine.Retime(ctx, t, video, path, b.Checksum, time.Duration(b.Offset)*time.Millisecond, b.Rate, api.Caller(ctx).ID)
+	return a.after(t, err)
+}
+
+func (a *app) resetTiming(ctx context.Context, in proposalOf) (api.None, error) {
+	t, video, path, err := a.path(ctx, &in.subtitleRef)
+	if err != nil {
+		return api.None{}, err
+	}
+	return a.after(t, a.engine.Original(ctx, t, video, path, in.Body.Checksum, api.Caller(ctx).ID))
+}
+
+// after ends a change of a file of t. One that waits for the disk is as good.
+func (a *app) after(t *store.Title, err error) (api.None, error) {
+	a.titles.Changed(string(t.ID))
+	if errors.Is(err, disk.ErrWaits) {
+		err = nil
+	}
+	return api.None{}, err
+}
+
+type deletion struct {
+	subtitleRef
+	// The checksum the subtitle was shown with; subtitles.text gives that of a
+	// file the app did not save.
+	Checksum string `query:"checksum" min:"64" max:"64"`
 }
 
 func (a *app) deleteSubtitle(ctx context.Context, in deletion) (api.None, error) {
-	t, path, err := a.find(ctx, in.Title, in.Video)
+	t, video, path, err := a.path(ctx, &in.subtitleRef)
 	if err != nil {
 		return api.None{}, err
 	}
-	if _, err := a.lib.Look(ctx, folderOf(path)); err != nil {
+	if _, err = a.lib.Look(ctx, folderOf(path)); err != nil {
 		return api.None{}, err
 	}
-	v, err := a.lib.Video(ctx, t, path, nil)
+	v, err := a.lib.Video(ctx, t, video, nil)
 	if err != nil {
 		return api.None{}, err
 	}
-	i := slices.IndexFunc(v.Files, func(f disk.Found) bool { return nameOf(f.Path) == in.Subtitle })
+	i := slices.IndexFunc(v.Files, func(f disk.Found) bool { return f.Path == path })
 	if i < 0 {
 		return api.None{}, api.Refuse(noSubtitle, "")
 	}
 	f := &v.Files[i]
-	sum := in.Checksum
 	if f.Ours == nil {
-		if err := api.May(ctx, deleteAny); err != nil {
-			return api.None{}, err
-		}
-		if _, now, err := a.disk.Read(f.Path); err != nil {
-			return api.None{}, err
-		} else if sum == "" {
-			sum = now
+		if merr := api.May(ctx, deleteAny); merr != nil {
+			return api.None{}, merr
 		}
 	}
-	p := &store.Plan{
-		At: time.Now().UTC(), Job: store.Delete, Path: f.Path, SHA256: sum, Video: path,
-		Tell: []store.Event{{At: time.Now().UTC(), Speech: f.Speech, What: "deleted", Path: f.Path, Of: v.Of, ByHand: true}},
-	}
-	if err := a.disk.Do(ctx, p); err != nil && !errors.Is(err, disk.ErrWaits) {
-		return api.None{}, err
-	}
-	_, err = a.lib.Look(ctx, folderOf(path))
-	a.titles.Changed(string(t.ID))
-	return api.None{}, err
+	now := time.Now().UTC()
+	return a.after(t, errors.Join(a.disk.Do(ctx, &store.Plan{
+		At: now, Job: store.Delete, Path: path, SHA256: in.Checksum, Video: video,
+		Tell: []store.Event{{At: now, Speech: f.Speech, What: "deleted", Path: path, Of: v.Of, ByHand: true}},
+	}), a.lookAgain(ctx, path)))
+}
+
+func (a *app) lookAgain(ctx context.Context, path string) error {
+	_, err := a.lib.Look(context.WithoutCancel(ctx), folderOf(path))
+	return err
 }
 
 type lockOf struct {
@@ -688,7 +803,7 @@ type none struct{}
 
 func (a *app) listSources(ctx context.Context, _ none) (Sources, error) {
 	_, names := a.now()
-	_, away := a.unreached()
+	away := a.unreached()
 	out := Sources{Items: []Source{}}
 	for _, name := range names {
 		mark, err := a.store.SourceOf(ctx, name)
@@ -794,9 +909,9 @@ type readSource struct {
 func (a *app) calls() []api.Call {
 	video := []api.Code{noTitle, noVideo, notReady, mediaAway}
 	return []api.Call{
-		{Name: "titles.list", Method: http.MethodGet, Path: "/api/titles", Needs: readLibrary, About: "All titles, those that miss most first.", Shows: []string{"titles"}, Handle: api.Do(a.listTitles)},
-		{Name: "titles.get", Method: http.MethodGet, Path: "/api/titles/{title}", Needs: readLibrary, About: "One title: its videos, what lies beside and inside them, and what is missing.", Codes: []api.Code{noTitle}, Shows: []string{"titles"}, Handle: api.Do(a.getTitle)},
-		{Name: "titles.history", Method: http.MethodGet, Path: "/api/titles/{title}/history", Needs: readLibrary, About: "What happened to the subtitles of a title.", Shows: []string{"titles"}, Handle: api.Do(a.history)},
+		{Name: "titles.list", Method: http.MethodGet, Path: "/api/titles", Needs: readLibrary, About: "All titles, those that miss most first.", Shows: []string{titlesKind}, Handle: api.Do(a.listTitles)},
+		{Name: "titles.get", Method: http.MethodGet, Path: "/api/titles/{title}", Needs: readLibrary, About: "One title: its videos, what lies beside and inside them, and what is missing.", Codes: []api.Code{noTitle}, Shows: []string{titlesKind}, Handle: api.Do(a.getTitle)},
+		{Name: "titles.history", Method: http.MethodGet, Path: "/api/titles/{title}/history", Needs: readLibrary, About: "What happened to the subtitles of a title.", Shows: []string{titlesKind}, Handle: api.Do(a.history)},
 		{Name: "titles.lock", Method: http.MethodPut, Path: "/api/titles/{title}/lock", Needs: editSubs, About: "Locks one language of a title, so that nothing is searched or replaced, or frees it.", Codes: []api.Code{noTitle, noLanguage}, Handle: api.Do(a.lock)},
 		{
 			Name: "offers.list", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/offers", Needs: fetchSubs, Hold: 2 * time.Minute,
@@ -816,8 +931,21 @@ func (a *app) calls() []api.Call {
 			Name: "subtitles.delete", Method: http.MethodDelete, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}", Needs: editSubs, MayNeed: []string{deleteAny},
 			About: "Deletes a subtitle file. One the app did not save needs subtitles.delete.", Codes: append(slices.Clone(video), noSubtitle, busy, api.Changed), Handle: api.Do(a.deleteSubtitle),
 		},
-		{Name: "sources.list", Method: http.MethodGet, Path: "/api/sources", Needs: readLibrary, About: "The sources, when they were read, and what of theirs could not be placed.", Shows: []string{"titles"}, Handle: api.Do(a.listSources)},
-		{Name: "sites.list", Method: http.MethodGet, Path: "/api/sites", Needs: seeSettings, About: "Every site the app knows, and how those that are on are doing.", Shows: []string{"sites"}, Handle: api.Do(a.listSites)},
+		{Name: "subtitles.text", Method: http.MethodGet, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}", Needs: readLibrary, About: "The content of a subtitle.", Codes: append(slices.Clone(video), noSubtitle, api.Changed), Handle: api.Do(a.readSubtitle)},
+		{
+			Name: "timings.propose", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/proposal", Needs: editSubs, Hold: 15 * time.Minute,
+			About: "Measures how a subtitle would fit its video better, and changes nothing. It can take minutes.", Codes: append(slices.Clone(video), noSubtitle, notSubtitle, otherCut, api.Changed), Handle: api.Do(a.proposeTiming),
+		},
+		{
+			Name: "timings.save", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/timing", Needs: editSubs,
+			About: "Moves a subtitle and locks it. One the app did not save belongs to it from then on.", Codes: append(slices.Clone(video), noSubtitle, notSubtitle, badTiming, busy, api.Changed), Handle: api.Do(a.saveTiming),
+		},
+		{
+			Name: "timings.reset", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/original", Needs: editSubs,
+			About: "Gives a subtitle the timing back that its maker gave it, before the app or a person changed it.", Codes: append(slices.Clone(video), noSubtitle, notSubtitle, noOriginal, busy, api.Changed), Handle: api.Do(a.resetTiming),
+		},
+		{Name: "sources.list", Method: http.MethodGet, Path: "/api/sources", Needs: readLibrary, About: "The sources, when they were read, and what of theirs could not be placed.", Shows: []string{titlesKind}, Handle: api.Do(a.listSources)},
+		{Name: "sites.list", Method: http.MethodGet, Path: "/api/sites", Needs: seeSettings, About: "Every site the app knows, and how those that are on are doing.", Shows: []string{sitesKind}, Handle: api.Do(a.listSites)},
 		{Name: "sites.restart", Method: http.MethodPost, Path: "/api/sites/{site}/restart", Needs: editConnections, About: "Lets a site that refused the key go on with the same key.", Codes: []api.Code{noSuchSite}, Handle: api.Do(a.restartSite)},
 		jobcalls.Start(a.runner, searchJob, "/api/searches", fetchSubs, "Searches everything that is missing of one title, also at sites that had nothing lately.",
 			func(ctx context.Context, in searchFor) (string, any, error) {

@@ -49,11 +49,23 @@ var description []byte
 // apiVersion is that of the calls: main.minor.
 const apiVersion = "2.0"
 
+// name is the app's, in its files, its numbers and its certificate.
+const name = "subflux"
+
 func main() {
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	o := parse()
+	code := 0
+	if flag.NArg() > 0 { // a command: it asks the running app, or works on the files of the stopped one
+		code = command.Run(ctx, command.Env{
+			In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Socket: o.file("app.sock"), Describe: description, Stopped: stoppedCommands(&o),
+		}, flag.Args())
+	} else if err := run(ctx, stop, &o); err != nil {
 		slog.Error("subflux ends", "error", err)
-		os.Exit(1)
+		code = 1
 	}
+	stop()
+	os.Exit(code)
 }
 
 // options are what the app is started with. Everything else is a setting.
@@ -83,97 +95,111 @@ func parse() options {
 	return o
 }
 
-func run() error {
-	o := parse()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	log := slog.Default()
-	copyFolder, socket := filepath.Join(o.data, "copies"), filepath.Join(o.data, "app.sock")
-	if flag.NArg() > 0 { // a command: it asks the running app, or works on the files of the stopped one
-		os.Exit(command.Run(ctx, command.Env{
-			In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Socket: socket, Describe: description, Stopped: stoppedCommands(o.data, copyFolder),
-		}, flag.Args()))
+// file is a file in the data folder.
+func (o *options) file(name ...string) string { return filepath.Join(o.data, filepath.Join(name...)) }
+
+// The files of the app beside its key.
+const (
+	ownFile      = "subflux.db"
+	accountsFile = "accounts.db"
+)
+
+// describes reports that the app only lists its calls, on files that nobody keeps.
+func (o *options) describes() bool { return o.describe+o.code != "" }
+
+// key opens the key for the stored secrets. It makes one only where there is no
+// data yet: with data, a lost key must come back.
+func (o *options) key() (*sealed.Sealer, error) {
+	if o.describes() {
+		return sealed.NewEphemeral(), nil
 	}
-	running := o.describe+o.code == "" // else it only lists the calls
-	files, seal := o.data, sealed.NewEphemeral()
-	if running {
-		key, err := sealed.CreateKeyFile(filepath.Join(o.data, "key", "seal.key"))
-		if err != nil {
-			return err
-		}
-		seal = key.Sealer()
-	} else {
-		dir, err := os.MkdirTemp("", "subflux")
+	k, err := sealed.KeyFileFor(o.file("key", "seal.key"), o.file(accountsFile), o.file(ownFile))
+	if err != nil {
+		return nil, err
+	}
+	return k.Sealer(), nil
+}
+
+func run(ctx context.Context, stop func(), o *options) error {
+	log := slog.Default()
+	if o.describes() {
+		dir, err := os.MkdirTemp("", name)
 		if err != nil {
 			return err
 		}
 		defer os.RemoveAll(dir)
-		files = dir
+		o.data = dir
 	}
-
+	seal, err := o.key()
+	if err != nil {
+		return err
+	}
+	proxy, err := httpclient.ProxyFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
 	changes := api.NewChanges(buildinfo.Version())
-	people, err := door.Open(ctx, door.Options{
-		Path: filepath.Join(files, "accounts.db"), App: "subflux", Site: o.url, Sealer: seal, Changes: changes, Permissions: rightsOf(permissions),
-	})
+	people, err := door.Open(ctx, door.Options{Path: o.file(accountsFile), App: name, Site: o.url, Sealer: seal, Changes: changes, Permissions: rightsOf(permissions)})
 	if err != nil {
 		return err
 	}
 	defer people.Close()
 	// The settings are a part of what the store holds, so they come before it.
-	var a *app
+	saved := make(chan struct{}, 1)
 	sections := define(func(context.Context) {
 		select {
-		case a.saved <- struct{}{}:
+		case saved <- struct{}{}:
 		default: // one save is waiting already
 		}
 	})
-	st, err := store.Open(ctx, filepath.Join(files, "subflux.db"), bolttable.Options{})
+	st, err := store.Open(ctx, o.file(ownFile), bolttable.Options{})
 	if err != nil {
 		return err
 	}
 	defer closeStore(st)
-
-	proxy, err := httpclient.ProxyFromEnv(os.LookupEnv)
-	if err != nil {
+	a := newApp(st, log, proxy)
+	a.titles, a.siteKind, a.settings, a.saved = changes.Kind(titlesKind, readLibrary), changes.Kind(sitesKind, seeSettings), sections, saved
+	h, err := a.build(ctx, stop, o, people, changes)
+	switch {
+	case err != nil:
 		return err
-	}
-	a = newApp(st, log, proxy)
-	a.titles, a.siteKind = changes.Kind("titles", readLibrary), changes.Kind("sites", seeSettings)
-	a.settings = sections
-
-	daily := copies.Set{App: "subflux", Version: buildinfo.Version(), Folder: copyFolder, Stores: []copies.Store{{DB: st.DB(), Name: "subflux.db"}, people.Store()}}
-	kinds := append(a.jobs(), job.Kind{Name: copyJob, Cadence: job.Daily(3, 30, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
-		_, err := daily.Make(ctx)
-		return err
-	}})
-	var jobs, problems []api.Call
-	if a.runner, jobs, err = jobcalls.New(ctx, job.Config{Store: store.Jobs.In(st.DB()), Kinds: kinds, Log: log}, changes); err != nil {
-		return err
-	}
-	a.problems, problems = problemcalls.New(problem.Config{Log: log, Kinds: append(problemKinds, problem.ProblemKind{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout})}, changes)
-
-	copying := copycalls.Config{Set: &daily, DB: st.DB(), Restart: stop} // the container starts it again
-	calls := slices.Concat(a.calls(), people.Calls(), jobs, problems, copycalls.Calls(copying),
-		settingcalls.Calls(settingcalls.Config{All: store.Settings, DB: st.DB(), Changes: changes, Copies: &copying}, a.settings.calls...),
-		[]api.Call{jobcalls.Start(a.runner, copyJob, "/api/copies", copycalls.Make.Name, "Makes a copy of all data now.",
-			func(context.Context, none) (string, any, error) { return "", nil, nil })})
-	cfg := api.Config{
-		Title: "subflux", Version: apiVersion, Permissions: people.Permissions(), Calls: calls, Changes: changes, Description: description,
-		Guard: people.Guard, GuardCodes: door.GuardCodes(), Translate: []func(error) *api.Error{translate}, FieldCodes: settingWords, Log: log,
-	}
-	maps.Copy(cfg.FieldCodes, settingcalls.FieldCodes)
-	maps.Copy(cfg.FieldCodes, door.FieldCodes())
-	h, err := api.New(cfg)
-	if err != nil {
-		return err
-	}
-	if !running {
+	case o.describes():
 		return write(h, o)
 	}
 	if err := a.apply(ctx); err != nil {
 		return err
 	}
-	return a.serve(ctx, stop, o, h, people, socket)
+	return a.serve(ctx, stop, o, h, people)
+}
+
+// build puts the calls together, and with them the jobs, the problems and the
+// copies they are about.
+func (a *app) build(ctx context.Context, stop func(), o *options, people *door.Door, changes *api.Changes) (*api.API, error) {
+	daily := &copies.Set{App: name, Version: buildinfo.Version(), Folder: o.file("copies"), Stores: []copies.Store{{DB: a.store.DB(), Name: ownFile}, people.Store()}}
+	kinds := append(a.jobs(), job.Kind{Name: copyJob, Cadence: job.Daily(3, 30, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
+		_, err := daily.Make(ctx)
+		return err
+	}})
+	runner, jobs, err := jobcalls.New(ctx, job.Config{Store: store.Jobs.In(a.store.DB()), Kinds: kinds, Log: a.log}, changes)
+	if err != nil {
+		return nil, err
+	}
+	a.runner = runner
+	open, problems := problemcalls.New(problem.Config{Log: a.log, Kinds: append(problemKinds, problem.ProblemKind{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout})}, changes)
+	a.problems = open
+
+	copying := copycalls.Config{Set: daily, DB: a.store.DB(), Restart: stop} // the container starts it again
+	cfg := api.Config{
+		Title: name, Version: apiVersion, Permissions: people.Permissions(), Changes: changes, Description: description,
+		Guard: people.Guard, GuardCodes: door.GuardCodes(), Translate: []func(error) *api.Error{translate}, FieldCodes: maps.Clone(settingWords), Log: a.log,
+		Calls: slices.Concat(a.calls(), people.Calls(), jobs, problems, copycalls.Calls(copying),
+			settingcalls.Calls(settingcalls.Config{All: store.Settings, DB: a.store.DB(), Changes: changes, Copies: &copying}, a.settings.calls...),
+			[]api.Call{jobcalls.Start(runner, copyJob, "/api/copies", copycalls.Make.Name, "Makes a copy of all data now.",
+				func(context.Context, none) (string, any, error) { return "", nil, nil })}),
+	}
+	maps.Copy(cfg.FieldCodes, settingcalls.FieldCodes)
+	maps.Copy(cfg.FieldCodes, door.FieldCodes())
+	return api.New(cfg)
 }
 
 func rightsOf(own []api.Permission) []rights.Permission {
@@ -187,7 +213,7 @@ func rightsOf(own []api.Permission) []rights.Permission {
 }
 
 // write writes what a build needs of the calls.
-func write(h *api.API, o options) error {
+func write(h *api.API, o *options) error {
 	text, code, err := h.Generate()
 	if err != nil {
 		return err
@@ -200,12 +226,12 @@ func write(h *api.API, o options) error {
 	return err
 }
 
-func (a *app) serve(ctx context.Context, stop func(), o options, h *api.API, people *door.Door, socket string) error {
-	numbers := measure.New("subflux", buildinfo.Version(), a.log)
+func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, people *door.Door) error {
+	numbers := measure.New(name, buildinfo.Version(), a.log)
 	a.problems.Numbers(numbers)
 	at := func(ip string, port int) string { return net.JoinHostPort(ip, strconv.Itoa(port+o.shift)) }
 	c := serve.Config{
-		Name: "subflux", Data: o.data, HTTPS: at(o.listen, 8374), Plain: at(o.listen, 8373), Ops: at("127.0.0.1", 8375),
+		Name: name, Data: o.data, HTTPS: at(o.listen, 8374), Plain: at(o.listen, 8373), Ops: at("127.0.0.1", 8375),
 		Cookies: people.Cookies(), Count: numbers.Requests(), Metrics: numbers,
 		Help: map[string]string{
 			api.HostNotAllowed.Name: "Set SUBFLUX_URL to this address.",
@@ -239,8 +265,8 @@ func (a *app) serve(ctx context.Context, stop func(), o options, h *api.API, peo
 	side.Go(func() { a.watch(ctx) })
 	side.Go(func() { a.follow(ctx) })
 	side.Go(func() {
-		if err := command.Serve(ctx, socket, h.For(people.ServerGuard), a.log); err != nil {
-			a.log.Error("no command can reach the app", "error", err)
+		if serr := command.Serve(ctx, o.file("app.sock"), h.For(people.ServerGuard), a.log); serr != nil {
+			a.log.Error("no command can reach the app", "error", serr)
 		}
 	})
 	err = s.Run()
@@ -259,23 +285,23 @@ func closeStore(st *store.Store) {
 
 // stoppedCommands bring back a copy, or what was there before an update, while
 // the app is stopped.
-func stoppedCommands(data, folder string) []command.Stopped {
-	set := &copies.Set{App: "subflux", Folder: folder}
-	own, accounts, key := filepath.Join(data, "subflux.db"), filepath.Join(data, "accounts.db"), filepath.Join(data, "key", "seal.key")
+func stoppedCommands(o *options) []command.Stopped {
+	set := &copies.Set{App: name, Folder: o.file("copies")}
+	key := o.file("key", "seal.key")
 	return []command.Stopped{
-		stopped.Restore("restore", "Replaces the data by a copy; the accounts stay.", set, stopped.File{Name: "subflux.db", Restore: func(ctx context.Context, from string) error {
-			return store.Restore(ctx, own, from)
+		stopped.Restore("restore", "Replaces the data by a copy; the accounts stay.", set, stopped.File{Name: ownFile, Restore: func(ctx context.Context, from string) error {
+			return store.Restore(ctx, o.file(ownFile), from)
 		}}),
-		stopped.Restore("restore-accounts", "Replaces everybody's accounts by those of a copy; afterwards everybody sleeps.", set, stopped.File{Name: "accounts.db", Restore: func(ctx context.Context, from string) error {
+		stopped.Restore("restore-accounts", "Replaces everybody's accounts by those of a copy; afterwards everybody sleeps.", set, stopped.File{Name: accountsFile, Restore: func(ctx context.Context, from string) error {
 			k, err := sealed.OpenKeyFile(key)
 			if err != nil {
 				return fmt.Errorf("open the key: %w", err)
 			}
-			return door.RestoreFile(ctx, accounts, from, k.Sealer(), slog.Default())
+			return door.RestoreFile(ctx, o.file(accountsFile), from, k.Sealer(), slog.Default())
 		}}),
-		stopped.GoBack("go-back", "Goes back to the data from before the last update.", own),
-		stopped.NewKey("new-key", "Gives the app a new key for its stored secrets.", key, stopped.Sealed{Path: accounts, Change: func(ctx context.Context, both, fresh *sealed.Sealer) error {
-			return door.ChangeKey(ctx, accounts, both, fresh, slog.Default())
+		stopped.GoBack("go-back", "Goes back to the data from before the last update.", o.file(ownFile)),
+		stopped.NewKey("new-key", "Gives the app a new key for its stored secrets.", key, stopped.Sealed{Path: o.file(accountsFile), Change: func(ctx context.Context, both, fresh *sealed.Sealer) error {
+			return door.ChangeKey(ctx, o.file(accountsFile), both, fresh, slog.Default())
 		}}),
 	}
 }

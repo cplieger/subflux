@@ -2282,6 +2282,36 @@
         ],
         "type": "object"
       },
+      "Proposal": {
+        "description": "Proposal is how a subtitle would fit its video better.",
+        "properties": {
+          "found": {
+            "description": "False: there is nothing in the video to go by.",
+            "type": "boolean"
+          },
+          "offset": {
+            "description": "In milliseconds; less than zero is earlier.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "rate": {
+            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
+            "type": "number"
+          },
+          "sure": {
+            "description": "Measured against the video and found right. Else look at it first.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offset",
+          "rate",
+          "sure",
+          "found"
+        ],
+        "type": "object"
+      },
       "RemovePerson": {
         "description": "RemovePerson says what becomes of the keys of a person who is removed.",
         "properties": {
@@ -2414,6 +2444,21 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "Seen": {
+        "description": "Seen says which content of a subtitle the caller means.",
+        "properties": {
+          "checksum": {
+            "description": "The checksum it was shown with.",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "checksum"
+        ],
         "type": "object"
       },
       "ServiceBegin": {
@@ -3391,6 +3436,10 @@
           "site": {
             "type": "string"
           },
+          "timed": {
+            "description": "Its timing is not that of its maker, which can be brought back.",
+            "type": "boolean"
+          },
           "waits": {
             "description": "A change of it waits for the disk.",
             "type": "boolean"
@@ -3414,6 +3463,23 @@
           "forced"
         ],
         "type": "string"
+      },
+      "SubtitleText": {
+        "description": "SubtitleText is the content of a subtitle.",
+        "properties": {
+          "checksum": {
+            "description": "Changes with the content. Every change of the file names it.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "checksum"
+        ],
+        "type": "object"
       },
       "TableContents": {
         "description": "TableContents is one table of a StoreContents.",
@@ -3478,6 +3544,33 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "TimingEdit": {
+        "description": "TimingEdit is a change of the timing.",
+        "properties": {
+          "checksum": {
+            "description": "The checksum it was shown with.",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "offset": {
+            "description": "In milliseconds; less than zero is earlier.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "rate": {
+            "description": "One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "checksum",
+          "offset",
+          "rate"
+        ],
         "type": "object"
       },
       "Title": {
@@ -11178,12 +11271,13 @@
             }
           },
           {
-            "description": "The checksum the subtitle was shown with. Needed for one the app saved.",
+            "description": "The checksum the subtitle was shown with; subtitles.text gives that of a\nfile the app did not save.",
             "in": "query",
             "name": "checksum",
-            "required": false,
+            "required": true,
             "schema": {
               "maxLength": 64,
+              "minLength": 64,
               "type": "string"
             }
           }
@@ -11227,6 +11321,355 @@
         "x-may-need": [
           "subtitles.delete"
         ],
+        "x-permission": "subtitles.edit"
+      },
+      "get": {
+        "description": "The content of a subtitle.",
+        "operationId": "subtitles.text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subtitle",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleText"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "subtitles"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "no_such_title",
+          "no_such_video",
+          "no_such_subtitle",
+          "video_not_ready",
+          "media_away",
+          "other_caller",
+          "changed"
+        ],
+        "x-permission": "library.read"
+      }
+    },
+    "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/original": {
+      "post": {
+        "description": "Gives a subtitle the timing back that its maker gave it, before the app or a person changed it.",
+        "operationId": "timings.reset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subtitle",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "timings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_title",
+          "no_such_video",
+          "no_such_subtitle",
+          "too_slow",
+          "video_not_ready",
+          "media_away",
+          "timing_unchanged",
+          "subtitle_busy",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "not_a_subtitle"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "subtitles.edit"
+      }
+    },
+    "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/proposal": {
+      "post": {
+        "description": "Measures how a subtitle would fit its video better, and changes nothing. It can take minutes.",
+        "operationId": "timings.propose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subtitle",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "timings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_title",
+          "no_such_video",
+          "no_such_subtitle",
+          "too_slow",
+          "video_not_ready",
+          "media_away",
+          "other_cut",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "not_a_subtitle",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-hold-ms": 900000,
+        "x-max-bytes": 65536,
+        "x-permission": "subtitles.edit"
+      }
+    },
+    "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/timing": {
+      "post": {
+        "description": "Moves a subtitle and locks it. One the app did not save belongs to it from then on.",
+        "operationId": "timings.save",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subtitle",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimingEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "timings"
+        ],
+        "x-codes": [
+          "timing_out_of_range",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_title",
+          "no_such_video",
+          "no_such_subtitle",
+          "too_slow",
+          "video_not_ready",
+          "media_away",
+          "subtitle_busy",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "not_a_subtitle"
+        ],
+        "x-max-bytes": 65536,
         "x-permission": "subtitles.edit"
       }
     }
@@ -11516,6 +11959,11 @@
       "about": "This was meant for somebody else, who is no longer the one signed in. Nothing was done. Load the page anew."
     },
     {
+      "code": "other_cut",
+      "status": 409,
+      "about": "The subtitle is for another cut of the video, so no timing fits."
+    },
+    {
       "code": "other_site",
       "status": 403,
       "about": "A write from a browser must come from the app's own page."
@@ -11571,6 +12019,16 @@
       "code": "tag_needed",
       "status": 428,
       "about": "Send If-Match with the ETag of your last read."
+    },
+    {
+      "code": "timing_out_of_range",
+      "status": 400,
+      "about": "Move a subtitle by six hours at most, and stretch it by a tenth at most."
+    },
+    {
+      "code": "timing_unchanged",
+      "status": 409,
+      "about": "This subtitle has the timing its maker gave it."
     },
     {
       "code": "too_large",

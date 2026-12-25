@@ -23,7 +23,7 @@ type OpenSite struct {
 type KeySite struct {
 	OpenSite
 	// The key from your account at the site.
-	Key settings.Secret `json:"key,omitempty"`
+	Key settings.Secret `json:"key,omitzero"`
 }
 
 // AccountSite is a site that wants your name and a key.
@@ -32,7 +32,7 @@ type AccountSite struct {
 	// The name of your account.
 	Name string `json:"name" max:"200"`
 	// The passkey from your account at the site.
-	Key settings.Secret `json:"key,omitempty"`
+	Key settings.Secret `json:"key,omitzero"`
 }
 
 // OpenSubtitlesSite is OpenSubtitles.com. You need an account and a key of your
@@ -41,9 +41,9 @@ type OpenSubtitlesSite struct {
 	OpenSite
 	// The name of your account.
 	Name     string          `json:"name" max:"200"`
-	Password settings.Secret `json:"password,omitempty"`
+	Password settings.Secret `json:"password,omitzero"`
 	// Your own API key, not your password.
-	Key settings.Secret `json:"key,omitempty"`
+	Key settings.Secret `json:"key,omitzero"`
 	// Ask for the very file, too. It is exact when the site knows it.
 	ByFile bool `json:"by_file"`
 	// Take subtitles that the site's own machine translated.

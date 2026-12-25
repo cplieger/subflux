@@ -43,7 +43,7 @@ type SourceSetting struct {
 	// Its address, such as http://radarr:7878.
 	URL string `json:"url" min:"1" max:"300" form:"address"`
 	// Its API key, from Settings, General.
-	Key settings.Secret `json:"key,omitempty" for:"url"`
+	Key settings.Secret `json:"key,omitzero" for:"url"`
 	// Where its folders are here, if this container has them under other names.
 	Paths []PathSetting `json:"paths" max:"20"`
 	// Titles with one of these tags are neither searched nor counted.
@@ -153,10 +153,14 @@ func (ByItself) Values() []string {
 // Nearness is how near the release of a subtitle must be to that of the video.
 type Nearness string
 
-var nearness = map[Nearness]rank.Fit{"any": rank.Other, "same_source": rank.SameSource, "same_release": rank.SameRelease, "same_file": rank.Exact}
+const anyRelease Nearness = "any"
+
+var nearness = map[Nearness]rank.Fit{anyRelease: rank.Other, "same_source": rank.SameSource, "same_release": rank.SameRelease, "same_file": rank.Exact}
 
 // Values lists the choices, the least first.
-func (Nearness) Values() []string { return []string{"any", "same_source", "same_release", "same_file"} }
+func (Nearness) Values() []string {
+	return []string{string(anyRelease), "same_source", "same_release", "same_file"}
+}
 
 // SearchSettings say how subtitles are searched and chosen.
 type SearchSettings struct {
@@ -217,7 +221,7 @@ func define(saved func(context.Context)) *sections {
 		folders: section("folders", "Where the videos are.", editSettings, FolderSettings{Media: []string{"/media"}}, checkFolders, saved),
 		languages: section("languages", "Which subtitles a video should have.", editSettings,
 			LanguageSettings{Wanted: []WantedLanguage{}, Rules: []LanguageRule{}, Ignored: []TrackFormat{"pgs", "vobsub"}}, checkLanguages, saved),
-		search: section("search", "How subtitles are searched and chosen.", editSettings, SearchSettings{ByItself: DoNothing, PerDay: 10, Nearest: "any", Timing: true}, nil, saved),
+		search: section("search", "How subtitles are searched and chosen.", editSettings, SearchSettings{ByItself: DoNothing, PerDay: 10, Nearest: anyRelease, Timing: true}, nil, saved),
 	}
 	s.calls = []parts.Section{parts.Of(s.sources, editConnections), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, "")}
 	for _, e := range sites.Table() {
@@ -265,12 +269,13 @@ func checkSources(ctx context.Context, old, next *SourceSettings) (out []setting
 }
 
 func tryRadarr(ctx context.Context, s *SourceSetting) (field, code string) {
+	const address, key = "url", "key"
 	c, err := radarrOf(s)
 	switch {
 	case errors.Is(err, arrapi.ErrKey):
-		return "key", missingAnswer
+		return key, missingAnswer
 	case err != nil:
-		return "url", noAnswer
+		return address, noAnswer
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -281,11 +286,11 @@ func tryRadarr(ctx context.Context, s *SourceSetting) (field, code string) {
 	case err == nil:
 		return "", ""
 	case answered && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden):
-		return "key", keyRefused
+		return key, keyRefused
 	case other, answered && status.Code == http.StatusNotFound:
-		return "url", otherServer
+		return address, otherServer
 	}
-	return "url", noAnswer
+	return address, noAnswer
 }
 
 func radarrOf(s *SourceSetting) (*radarr.Client, error) {
@@ -323,7 +328,7 @@ func policyOf(s *LanguageSettings) (language.Policy, []settings.Fault) {
 		return language.Policy{}, nil
 	}
 	targets := func(list []WantedLanguage) []target {
-		out := []target{}
+		out := make([]target, 0, len(list))
 		for _, w := range list {
 			t := target{Tag: w.Language}
 			for _, k := range w.Kinds {

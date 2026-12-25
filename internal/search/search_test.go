@@ -470,3 +470,60 @@ func TestWhatCannotBeSearched(t *testing.T) {
 		t.Errorf("two with one name: %v", err)
 	}
 }
+
+// timesOf are when the first and the last line of a file begin.
+func (h *house) timesOf(name string) (first, last time.Duration, sum string) {
+	h.Helper()
+	b, sum, err := h.e.disk.Read(filepath.Join(filepath.Dir(h.video), name))
+	h.must(err)
+	c, err := timing.ParseCues(b)
+	h.must(err)
+	list := c.Events()
+	return time.Duration(list[0].StartMs) * time.Millisecond, time.Duration(list[len(list)-1].StartMs) * time.Millisecond, sum
+}
+
+func TestTimingByHand(t *testing.T) {
+	const name = "The Film.fr.srt"
+	near := func(a, b time.Duration) bool { return (a - b).Abs() <= 6*time.Millisecond }
+	for _, whose := range []string{"ours", "somebody's"} {
+		t.Run(whose, func(t *testing.T) {
+			h := newHouse(t)
+			path := filepath.Join(filepath.Dir(h.video), name)
+			text := invented.Lines("ligne", 300, 0)
+			if whose == "ours" {
+				h.one.Has = []invented.Subtitle{sub("fr", release, text)}
+				h.want("saved " + name)
+			} else {
+				h.must(os.WriteFile(path, []byte(text), 0o644))
+			}
+			first, last, sum := h.timesOf(name)
+			if err := h.e.Original(t.Context(), &h.title, h.video, path, sum, "ann"); !errors.Is(err, ErrNoOriginal) {
+				t.Errorf("nothing was changed: %v", err)
+			}
+			if err := h.e.Retime(t.Context(), &h.title, h.video, path, "another", time.Second, 1, "ann"); !errors.Is(err, disk.ErrChanged) {
+				t.Errorf("of another content: %v", err)
+			}
+			h.must(h.e.Retime(t.Context(), &h.title, h.video, path, sum, 1500*time.Millisecond, 1, "ann"))
+			_, _, sum = h.timesOf(name)
+			h.must(h.e.Retime(t.Context(), &h.title, h.video, path, sum, -200*time.Millisecond, 1.04, "ann"))
+			f, l, sum := h.timesOf(name)
+			by := func(d time.Duration) time.Duration {
+				return time.Duration(float64(d+1500*time.Millisecond)*1.04) - 200*time.Millisecond
+			}
+			if !near(f, by(first)) || !near(l, by(last)) {
+				t.Errorf("begins at %v and %v, want %v and %v", f, l, by(first), by(last))
+			}
+			list, err := h.store.SubtitlesOf(t.Context(), h.video)
+			if err != nil || len(list) != 1 || list[0].SHA256 != sum || (whose == "ours") == (list[0].Original != nil) {
+				t.Errorf("%+v, %v", list, err)
+			}
+			if locks, err := h.store.Locks(t.Context()); err != nil || len(locks) != 1 || locks[0].By != "ann" {
+				t.Errorf("%+v, %v", locks, err)
+			}
+			h.must(h.e.Original(t.Context(), &h.title, h.video, path, sum, "ann"))
+			if f, l, _ := h.timesOf(name); !near(f, first) || !near(l, last) {
+				t.Errorf("back at %v and %v, want %v and %v", f, l, first, last)
+			}
+		})
+	}
+}

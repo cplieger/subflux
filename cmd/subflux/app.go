@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -168,6 +169,12 @@ func (a *app) changed(ctx context.Context) {
 	}
 	a.titles.Changed()
 	a.siteKind.Changed()
+	a.catchUp(ctx)
+}
+
+// catchUp reads the sources nobody read yet, also after an update or a restored
+// copy that left out what can be read again, and looks at every folder.
+func (a *app) catchUp(ctx context.Context) {
 	_, names := a.now()
 	for _, name := range names {
 		if mark, err := a.store.SourceOf(ctx, name); err == nil && mark.Whole.IsZero() {
@@ -177,9 +184,13 @@ func (a *app) changed(ctx context.Context) {
 	a.start(ctx, lookJob, "")
 }
 
+// byApp stands in a job that the app started for a reason of its own. A start by
+// job.ByTime would only count when the timetable says so.
+const byApp = "app"
+
 // start starts a job for nobody in particular. One that runs already is as good.
 func (a *app) start(ctx context.Context, kind, target string) {
-	if _, _, err := a.runner.Start(ctx, kind, target, job.ByTime, nil); err != nil && !errors.Is(err, job.ErrRunning) {
+	if _, _, err := a.runner.Start(ctx, kind, target, byApp, nil); err != nil && !errors.Is(err, job.ErrRunning) {
 		a.log.Warn("a job did not start", "kind", kind, "error", err)
 	}
 }
@@ -189,9 +200,9 @@ func (a *app) openSites(ctx context.Context) (set *sites.Set, unusable []string,
 	var entries []provider.Entry
 	for i := range a.settings.sites {
 		s := &a.settings.sites[i]
-		one, err := s.read(ctx, a.store.DB())
-		if err != nil {
-			a.log.Error("a site cannot be used", "site", s.entry.ID, "error", err)
+		one, rerr := s.read(ctx, a.store.DB())
+		if rerr != nil {
+			a.log.Error("a site cannot be used", "site", s.entry.ID, "error", rerr)
 			unusable = append(unusable, "site_"+string(s.entry.ID))
 			continue
 		}
@@ -216,11 +227,17 @@ func (a *app) watchSites() {
 	a.problems.Keep(siteStopped, stopped...)
 }
 
-func (a *app) now() (SearchSettings, []string) {
+func (a *app) now() (searches SearchSettings, sources []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.searches, slices.Clone(a.sources)
 }
+
+// The kinds of things that change.
+const (
+	titlesKind = "titles"
+	sitesKind  = "sites"
+)
 
 // The kinds of jobs.
 const (
@@ -336,9 +353,8 @@ func (a *app) lookAt(ctx context.Context, r *job.Run, folders []string) error {
 
 // foldersAway says which media folders are not there.
 func (a *app) foldersAway() {
-	var gone []string
-	for _, f := range a.disk.Away() {
-		gone = append(gone, f)
+	gone := a.disk.Away()
+	for _, f := range gone {
 		a.problems.Set(folderAway, f, nil)
 	}
 	a.problems.Keep(folderAway, gone...)
@@ -445,53 +461,57 @@ func (a *app) searchOne(ctx context.Context, t *store.Title, path, who string) (
 	return out, err
 }
 
+// gap is a video that misses something.
+type gap struct {
+	title store.Title
+	path  string
+}
+
 // fill searches by itself for videos that were there before, so many in a day.
 func (a *app) fill(ctx context.Context, r *job.Run) error {
 	s, _ := a.now()
 	if s.ByItself == DoNothing {
 		return nil
 	}
-	type one struct {
-		title store.Title
-		path  string
-	}
-	left := s.PerDay
-	var all []one
-	a.mu.Lock()
-	last := make(map[string]searched, len(a.last))
-	for p, l := range a.last {
-		last[p] = l
-	}
-	a.mu.Unlock()
-	day := time.Now().Add(-24 * time.Hour)
-	for _, l := range last {
-		if l.at.After(day) && asked(l.outcomes) {
-			left--
-		}
-	}
-	err := a.each(ctx, func(t *store.Title, v *library.Video) {
-		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
-		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
-			all = append(all, one{*t, v.Path})
-		}
-	})
+	gaps, today, err := a.gaps(ctx)
 	if err != nil {
 		return err
 	}
-	slices.SortStableFunc(all, func(a, b one) int { return cmp.Compare(b.title.Year, a.title.Year) })
-	for i := 0; i < len(all) && left > 0; i++ {
-		out, err := a.searchOne(ctx, &all[i].title, all[i].path, "")
+	for i := 0; i < len(gaps) && today < s.PerDay; i++ {
+		out, err := a.searchOne(ctx, &gaps[i].title, gaps[i].path, "")
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case err != nil:
 			a.log.Warn("a video could not be searched for", "error", err)
 		case asked(out):
-			left--
+			today++
 		}
-		r.Progress(i+1, len(all))
+		r.Progress(i+1, len(gaps))
 	}
 	return nil
+}
+
+// gaps are the videos to search for that nobody searched for in the last day, the
+// newest films first, and how many were searched for in it.
+func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
+	a.mu.Lock()
+	last := maps.Clone(a.last)
+	a.mu.Unlock()
+	day := time.Now().Add(-24 * time.Hour)
+	for _, l := range last {
+		if l.at.After(day) && asked(l.outcomes) {
+			today++
+		}
+	}
+	err = a.each(ctx, func(t *store.Title, v *library.Video) {
+		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
+		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
+			out = append(out, gap{*t, v.Path})
+		}
+	})
+	slices.SortStableFunc(out, func(a, b gap) int { return cmp.Compare(b.title.Year, a.title.Year) })
+	return out, today, err
 }
 
 // asked reports whether a site was asked for any of out.
@@ -509,7 +529,7 @@ const (
 // watch asks the sources what changed and finishes what waits, until ctx ends.
 func (a *app) watch(ctx context.Context) {
 	a.settle(ctx)
-	a.start(ctx, lookJob, "")
+	a.catchUp(ctx)
 	changes, waiting := time.NewTicker(watchEvery), time.NewTicker(settleEvery)
 	defer changes.Stop()
 	defer waiting.Stop()

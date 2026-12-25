@@ -62,11 +62,32 @@ type Timed struct {
 	timing.Outcome
 }
 
+// task is one subtitle to time.
+type task struct {
+	file   *os.File // the video
+	video  string   // its path
+	v      store.Version
+	spoken []subsync.Span // when somebody speaks by the subtitle
+	tag    language.Tag
+	how    timing.Action
+	below  subsync.Fallback // what becomes of a fit that is not certain
+}
+
 // Align reads text and times it as how says. A subtitle for another cut is
 // [subsync.ErrDifferentCut], a text no parser reads
 // [timing.ErrFormatUnsupported]. Where nothing could verify the timing, also
 // after a failure of ffmpeg, the subtitle comes back as it was, Unverified.
 func (a *Aligner) Align(ctx context.Context, video string, text []byte, tag language.Tag, how timing.Decision) (Timed, error) {
+	return a.time(ctx, video, text, how, &task{video: video, tag: tag, how: how.Action, below: subsync.AtIdentity})
+}
+
+// Measure is Align for a person who decides: what it found comes back also where
+// it is not certain.
+func (a *Aligner) Measure(ctx context.Context, video string, text []byte, tag language.Tag, how timing.Action) (Timed, error) {
+	return a.time(ctx, video, text, timing.Decision{Action: how}, &task{video: video, tag: tag, how: how, below: subsync.AtFit})
+}
+
+func (a *Aligner) time(ctx context.Context, video string, text []byte, how timing.Decision, t *task) (Timed, error) {
 	cues, err := timing.ParseCues(text)
 	if err != nil {
 		return Timed{}, err
@@ -81,7 +102,12 @@ func (a *Aligner) Align(ctx context.Context, video string, text []byte, tag lang
 	case <-ctx.Done():
 		return Timed{}, ctx.Err()
 	}
-	got, err := a.fit(ctx, video, cues, tag, how.Action)
+	got := result{timing: timing.Identity{}, verdict: timing.Unverified}
+	if t.file, t.v, err = a.disk.Open(video); err == nil {
+		defer t.file.Close()
+		t.spoken = subsync.DialogueSpans(cues)
+		got, err = a.fit(ctx, t)
+	}
 	switch {
 	case ctx.Err() != nil:
 		return Timed{}, ctx.Err()
@@ -103,64 +129,44 @@ type result struct {
 }
 
 // settle is what is made of fit.
-func settle(fit *subsync.Result) (result, error) {
-	tm, verdict, err := subsync.Settle(fit, false, subsync.AtIdentity)
+func (t *task) settle(fit *subsync.Result) (result, error) {
+	tm, verdict, err := subsync.Settle(fit, false, t.below)
 	return result{tm, *fit, verdict}, err
 }
 
 // fit is the best that could be made of the video. An error beside a result that
 // is Unverified is what kept it from being better.
-func (a *Aligner) fit(ctx context.Context, video string, cues timing.Cues, tag language.Tag, how timing.Action) (result, error) {
-	out := result{timing: timing.Identity{}, verdict: timing.Unverified}
-	f, v, err := a.disk.Open(video)
-	if err != nil {
-		return out, err
-	}
-	defer f.Close()
-	spoken := subsync.DialogueSpans(cues)
-	out, ref, err := a.byTexts(ctx, f, video, v, spoken, tag, how)
+func (a *Aligner) fit(ctx context.Context, t *task) (result, error) {
+	out, ref, err := a.byTexts(ctx, t)
 	if errors.Is(err, subsync.ErrDifferentCut) || errors.Is(err, ffmpeg.ErrUnavailable) || ctx.Err() != nil {
 		return out, err
 	}
-	if out.verdict == timing.Verified || how != timing.ReferenceThenAudio {
+	if out.verdict == timing.Verified || t.how != timing.ReferenceThenAudio {
 		return out, err
 	}
-	heard, herr := a.bySound(ctx, f, ref, spoken)
+	heard, herr := a.bySound(ctx, t, ref)
 	if herr != nil || heard.fit.Method == timing.MethodNone {
 		return out, errors.Join(err, herr)
 	}
 	return heard, err
 }
 
-// byText fits spoken to ref, a text track of the video.
-func byText(ctx context.Context, ref, spoken []subsync.Span, how timing.Action) (result, error) {
-	upTo := subsync.MaxModel
-	if how == timing.RigidReference {
-		upTo = min(upTo, subsync.ModelLinear)
-	}
-	fit, err := subsync.AlignReference(ctx, ref, spoken, upTo)
-	if err != nil {
-		return result{timing: timing.Identity{}, verdict: timing.Unverified}, err
-	}
-	return settle(&fit)
-}
-
-// byTexts fits spoken to the text tracks of the video, one after another until one
+// byTexts fits t to the text tracks of the video, one after another until one
 // verifies it. ref is one that can tell of another cut. An error is the last one,
 // and there can be a result beside it.
-func (a *Aligner) byTexts(ctx context.Context, f *os.File, video string, v store.Version, spoken []subsync.Span, tag language.Tag, how timing.Action) (out result, ref []subsync.Span, err error) {
+func (a *Aligner) byTexts(ctx context.Context, t *task) (out result, ref []subsync.Span, err error) {
 	out = result{timing: timing.Identity{}, verdict: timing.Unverified}
-	tracks, _, err := a.store.TracksOf(ctx, video, v)
+	tracks, _, err := a.store.TracksOf(ctx, t.video, t.v)
 	if err != nil {
 		return out, nil, err
 	}
-	for _, t := range references(tracks.List, tag) {
-		spans, serr := a.spans(ctx, f, video, v, t)
+	for _, track := range references(tracks.List, t.tag) {
+		spans, serr := a.spans(ctx, t, track)
 		if serr != nil {
 			err = serr
 			continue
 		}
-		got, ferr := byText(ctx, spans, spoken, how)
+		got, ferr := t.byText(ctx, spans)
 		if ferr != nil {
 			return out, ref, ferr
 		}
@@ -175,18 +181,31 @@ func (a *Aligner) byTexts(ctx context.Context, f *os.File, video string, v store
 	return out, ref, err
 }
 
-// bySound fits spoken to when somebody speaks in the video. ref tells of another
-// cut, if there is one.
-func (a *Aligner) bySound(ctx context.Context, video *os.File, ref, spoken []subsync.Span) (result, error) {
-	llr, err := a.listen(ctx, video)
+// byText fits t to ref, a text track of the video.
+func (t *task) byText(ctx context.Context, ref []subsync.Span) (result, error) {
+	upTo := subsync.MaxModel
+	if t.how == timing.RigidReference {
+		upTo = min(upTo, subsync.ModelLinear)
+	}
+	fit, err := subsync.AlignReference(ctx, ref, t.spoken, upTo)
+	if err != nil {
+		return result{timing: timing.Identity{}, verdict: timing.Unverified}, err
+	}
+	return t.settle(&fit)
+}
+
+// bySound fits t to when somebody speaks in the video. ref tells of another cut,
+// if there is one.
+func (a *Aligner) bySound(ctx context.Context, t *task, ref []subsync.Span) (result, error) {
+	llr, err := a.listen(ctx, t.file)
 	if err != nil || len(llr) == 0 {
 		return result{}, err
 	}
-	fit, err := subsync.AlignAudio(ctx, subsync.Speech{LLR: llr}, ref, spoken, int64(len(llr))*vad.FrameSamples/8)
+	fit, err := subsync.AlignAudio(ctx, subsync.Speech{LLR: llr}, ref, t.spoken, int64(len(llr))*vad.FrameSamples/8)
 	if err != nil || fit.Method == timing.MethodNone {
 		return result{}, err
 	}
-	return settle(&fit)
+	return t.settle(&fit)
 }
 
 // listen says for each hundredth of a second of the first sound track how likely
@@ -201,22 +220,22 @@ func (a *Aligner) listen(ctx context.Context, video *os.File) ([]float64, error)
 	return llr, err
 }
 
-// spans is when somebody speaks by the text track t of the video.
-func (a *Aligner) spans(ctx context.Context, f *os.File, video string, v store.Version, t *store.Track) ([]subsync.Span, error) {
-	if spans := a.remembered(video, v, t.Index); spans != nil {
+// spans is when somebody speaks by a text track of the video.
+func (a *Aligner) spans(ctx context.Context, t *task, track *store.Track) ([]subsync.Span, error) {
+	if spans := a.remembered(t.video, t.v, track.Index); spans != nil {
 		return spans, nil
 	}
 	// The styles of ASS and SSA tell signs from speech, so those stay as they are.
-	doc, err := a.run.ExtractSubtitle(ctx, f, t.Index, t.Codec == "ass" || t.Codec == "ssa")
+	doc, err := a.run.ExtractSubtitle(ctx, t.file, track.Index, track.Codec == "ass" || track.Codec == "ssa")
 	if err != nil {
 		return nil, err
 	}
 	cues, err := timing.ParseCues(doc)
 	if err != nil {
-		return nil, fmt.Errorf("read text track %d of a video: %w", t.Index, err)
+		return nil, fmt.Errorf("read text track %d of a video: %w", track.Index, err)
 	}
 	spans := subsync.DialogueSpans(cues)
-	a.remember(kept{spans, v, video, t.Index})
+	a.remember(kept{spans, t.v, t.video, track.Index})
 	return spans, nil
 }
 
@@ -277,17 +296,10 @@ func (a *Aligner) remember(k kept) {
 
 // ShiftOf is t for the record of a subtitle: with it the times of the original
 // come back from the file.
-func ShiftOf(cues timing.Cues, t timing.Timing) store.Shift {
+func ShiftOf(t timing.Timing) store.Shift {
 	s := store.Shift{Offset: time.Duration(timing.OffsetMs(t)) * time.Millisecond}
-	rate := 1.0
 	if l, ok := t.(timing.Linear); ok {
-		rate, s.Rate = l.Scale, l.Scale
-	}
-	for _, e := range cues.Events() {
-		at := time.Duration(float64(e.StartMs)*rate)*time.Millisecond + s.Offset
-		if s.Offset < 0 && at <= 0 {
-			s.Early = append(s.Early, time.Duration(e.StartMs)*time.Millisecond)
-		}
+		s.Rate = l.Scale
 	}
 	return s
 }

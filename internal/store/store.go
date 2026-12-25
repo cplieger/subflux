@@ -268,7 +268,7 @@ func Open(ctx context.Context, file string, opts bolttable.Options) (*Store, err
 }
 
 // Restore replaces the memory in file by the copy from, while nobody has it open.
-// Saves that had not ended are dropped: what they were for may be there already,
+// Changes that had not ended are dropped: what they were for may be there already,
 // or is asked for again.
 func Restore(ctx context.Context, file, from string) error {
 	if _, err := bolttable.Restore(ctx, file, from, schema, bolttable.Options{Name: "subflux"}); err != nil {
@@ -278,22 +278,20 @@ func Restore(ctx context.Context, file, from string) error {
 	if err != nil {
 		return err
 	}
-	err = s.db.Update(ctx, func(tx *bolttable.Tx) error {
-		var open []string
-		if err := plans.Scan(tx.Read(), bolttable.Range{}, func(k string, _ *Plan) (bool, error) {
-			open = append(open, k)
-			return true, nil
-		}); err != nil {
-			return err
-		}
-		for _, k := range open {
-			if _, err := plans.Delete(tx, k); err != nil {
-				return err
-			}
-		}
-		return nil
+	return errors.Join(s.db.Update(ctx, dropPlans), s.Close(ctx))
+}
+
+func dropPlans(tx *bolttable.Tx) error {
+	var open []string
+	err := plans.Scan(tx.Read(), bolttable.Range{}, func(k string, _ *Plan) (bool, error) {
+		open = append(open, k)
+		return true, nil
 	})
-	return errors.Join(err, s.Close(ctx))
+	for _, k := range open {
+		_, gone := plans.Delete(tx, k)
+		err = errors.Join(err, gone)
+	}
+	return err
 }
 
 // DB is for the parts of the libraries that stand in the same file.

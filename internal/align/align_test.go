@@ -122,16 +122,19 @@ func TestAnotherCutIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheShiftGivesTheOriginalBack(t *testing.T) {
-	cues, err := timing.ParseCues([]byte("1\n00:00:01,000 --> 00:00:04,000\na\n\n2\n00:00:09,000 --> 00:00:10,000\nb\n\n"))
-	if err != nil {
-		t.Fatal(err)
+func TestWhatAPersonIsShown(t *testing.T) {
+	b := newBench(t)
+	got, err := b.a.Measure(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.ActionReference)
+	if err != nil || got.OffsetMs > -940 || got.OffsetMs < -1060 {
+		t.Errorf("%+v, %v; want a second earlier", got.Outcome, err)
 	}
-	s := ShiftOf(cues, timing.Shift{Ms: -2000})
-	if s.Offset != -2*time.Second || s.Rate != 0 || len(s.Early) != 1 || s.Early[0] != time.Second {
+}
+
+func TestShiftOf(t *testing.T) {
+	if s := ShiftOf(timing.Shift{Ms: -2000}); s != (store.Shift{Offset: -2 * time.Second}) {
 		t.Errorf("%+v", s)
 	}
-	if s = ShiftOf(cues, timing.Linear{Scale: 1.001, OffsetMs: 40}); s.Rate != 1.001 || s.Offset != 40*time.Millisecond || s.Early != nil {
+	if s := ShiftOf(timing.Linear{Scale: 1.001, OffsetMs: 40}); s != (store.Shift{Offset: 40 * time.Millisecond, Rate: 1.001}) {
 		t.Errorf("%+v", s)
 	}
 }

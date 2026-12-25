@@ -128,7 +128,7 @@ func film(ctx context.Context, video string) error {
 		return err
 	}
 	defer os.Remove(text)
-	out, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x36:r=24:d=1200", "-i", text, "-c:v", "libx264", "-preset", "ultrafast",
+	out, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=64x36:r=24:d=1200", "-i", text, "-c:v", "libx264", "-preset", "ultrafast", //nolint:gosec // our own names
 		"-c:s", "srt", "-metadata:s:s:0", "language=eng", video).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("make a film: %w: %s", err, out)

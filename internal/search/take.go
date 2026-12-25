@@ -209,7 +209,7 @@ func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, e
 		speech.Kind = library.SDH
 	}
 	p := r.plan(w, m, speech, text)
-	p.After.Shift = align.ShiftOf(cues, m.Timing)
+	p.After.Shift = align.ShiftOf(m.Timing)
 	name := subtitlefile.Name{Tag: m.tag, Flags: m.flags, Ext: subtitlefile.ExtOf(cues.Format())}
 	for again := false; ; again = true {
 		if err := e.place(p, name, speech == w.Speech); err != nil {

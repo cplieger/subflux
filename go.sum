@@ -6,8 +6,8 @@ github.com/cplieger/bolttable/v2 v2.0.0-dev.34 h1:86bsnFSO2ooT+ckQ/3ZN82nUnpDqLt
 github.com/cplieger/bolttable/v2 v2.0.0-dev.34/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
 github.com/cplieger/go/api v1.0.0-dev.5 h1:HVIE6U2/v7xK7jhulGb5sWLM7xr2OZKvLRGdx9yiTWA=
 github.com/cplieger/go/api v1.0.0-dev.5/go.mod h1:AWgev0DjoT7dMoQKscuyDP1+EX+xhndFYvajNb6QyRE=
-github.com/cplieger/go/core v1.0.0-dev.2 h1:BmrAOc03ulml2f1wMRENHSrPeKN9TpDL2CtNPuoimDg=
-github.com/cplieger/go/core v1.0.0-dev.2/go.mod h1:R5SA03YF4OhOyyyNCrcsk+QN98CXMpOo89dhp3YaRvk=
+github.com/cplieger/go/core v1.0.0-dev.3 h1:T/v6KVspbqcIezAA+UgUBRsHjcucidEHgVNhLri+7vg=
+github.com/cplieger/go/core v1.0.0-dev.3/go.mod h1:R5SA03YF4OhOyyyNCrcsk+QN98CXMpOo89dhp3YaRvk=
 github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBAr+z5ITMldQ=
 github.com/cplieger/go/errcode v1.0.0-dev.9/go.mod h1:ZRlFEtYmWNmee3TuFi5kHL2FIc/gqmVW43OiF6XnMsA=
 github.com/cplieger/go/filesafe v1.3.0-dev.18 h1:9109ZWDqYkatWpa1kRV3hTFLi3SFJi1ahxzeIV6N6do=
