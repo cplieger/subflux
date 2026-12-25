@@ -12,10 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/subflux/internal/episodematch"
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -237,12 +234,12 @@ func TestSubsRoFetch(t *testing.T) {
 		}
 		var chosen string
 		_, err = archive.Extract(rar, func(names []string) (int, error) {
-			ch := episodematch.Select(&episodematch.Input{Series: season(1, 7), Members: members(names), Item: 2, Variant: language.Standard})
-			if ch.Member < 0 {
+			i := slices.IndexFunc(names, func(n string) bool { return strings.Contains(n, "S01E03") })
+			if i < 0 {
 				return 0, errors.New("no member")
 			}
-			chosen = names[ch.Member]
-			return ch.Member, nil
+			chosen = names[i]
+			return i, nil
 		})
 		if err != nil || !strings.HasPrefix(chosen, "Breaking.Bad.S01E03.") {
 			t.Errorf("the rar for S01E03: took %q (%v), want an S01E03 member", chosen, err)
@@ -330,21 +327,3 @@ func TestProviderMaps(t *testing.T) {
 }
 
 var recordedLabel = regexp.MustCompile(`"language":"([^"]*)"`)
-
-// season is a series of one season of n episodes numbered s.
-func season(s, n int) episodematch.Series {
-	items := make([]mediasource.Item, n)
-	for i := range items {
-		items[i].Numbering = media.Numbering{Scheme: media.TVDB, Season: s, Episode: i + 1}
-		items[i].SeriesNumbering = items[i].Numbering
-	}
-	return episodematch.Series{Items: items}
-}
-
-func members(names []string) []episodematch.Member {
-	out := make([]episodematch.Member, len(names))
-	for i, n := range names {
-		out[i] = episodematch.Member{Name: n}
-	}
-	return out
-}
