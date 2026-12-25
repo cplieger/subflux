@@ -166,3 +166,10 @@ func TestMark(t *testing.T) {
 		}
 	}
 }
+
+func TestANumberNoTitleCanHave(t *testing.T) {
+	q := &provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 1<<40 + 10}, Numbering: media.Numbering{Season: 2, Episode: 5}}
+	if ls := animemap.Landings(index3(t, tmdbShow()), q); len(ls) != 0 {
+		t.Errorf("it lands on %+v", ls)
+	}
+}

@@ -1,6 +1,7 @@
 package animemap
 
 import (
+	"math"
 	"slices"
 
 	"github.com/cplieger/animap/mapread"
@@ -58,10 +59,14 @@ func Single(x *mapread.Index, aid int) bool {
 	return ok && a.Last.Regular == 1
 }
 
-// mapID is an external id as mapread keys it. Every id it is called on
-// passes media.ValidExternalID, below 2^53, so none overflows the 64-bit int
-// of every target subflux builds for.
-func mapID(id uint64) int { return int(id) } //nolint:gosec // G115: bounded by media.ValidExternalID
+// mapID is an external id as mapread keys it, 0, which it has nothing for, when no
+// title can have that number.
+func mapID(id uint64) int {
+	if id > math.MaxInt32 {
+		return 0
+	}
+	return int(id)
+}
 
 // places are ref's episodes on the series of episode query q. A placement on
 // another series is left out, and so is a default a stated landing supersedes at
