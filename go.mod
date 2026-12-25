@@ -18,7 +18,9 @@ require (
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
+	github.com/cplieger/jellyapi v1.0.0-dev.39
 	github.com/cplieger/langtag/v3 v3.3.0-dev.12
+	github.com/cplieger/plexapi/v4 v4.0.0-dev.49
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18
 	go.yaml.in/yaml/v4 v4.0.0

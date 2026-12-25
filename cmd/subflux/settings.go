@@ -23,8 +23,11 @@ import (
 	"github.com/cplieger/go/outbound/httpclient"
 	"github.com/cplieger/go/outbound/rest"
 	parts "github.com/cplieger/go/parts/settings"
+	"github.com/cplieger/jellyapi"
+	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sites"
@@ -58,9 +61,39 @@ type sourceSetting struct {
 	LeaveOut []string `json:"leave_out" max:"20"`
 }
 
+// serverKind is what a media server is.
+type serverKind string
+
+const (
+	aPlex     = "plex"
+	aJellyfin = "jellyfin"
+)
+
+// Values lists the kinds.
+func (serverKind) Values() []string { return []string{aPlex, aJellyfin} }
+
+// serverSetting is one server that shows the videos and is told when the subtitles
+// beside one changed.
+type serverSetting struct {
+	// A short name of your own, such as "plex".
+	ID   string     `json:"id" min:"1" max:"40"`
+	Kind serverKind `json:"kind"`
+	// Its address, such as http://plex:32400 or http://jellyfin:8096.
+	URL string `json:"url" min:"1" max:"300" form:"address"`
+	// For Plex the token of its owner, for Jellyfin an API key from its dashboard.
+	Key settings.Secret `json:"key,omitzero" for:"url"`
+	// Where its folders are here, if it has them under other names.
+	Paths []pathSetting `json:"paths" max:"20"`
+}
+
+// serverSettings are the servers that show the videos.
+type serverSettings struct {
+	Servers []serverSetting `json:"servers" max:"20"`
+}
+
 // pathSetting is one folder under two names.
 type pathSetting struct {
-	// The folder as the source shows it.
+	// The folder as the other server shows it.
 	There string `json:"there" min:"1" max:"1000"`
 	// The same folder in this container.
 	Here string `json:"here" min:"1" max:"1000"`
@@ -203,6 +236,7 @@ const (
 	notAFolder    = "not_a_folder"
 	siteSetting   = "site_refuses"
 	missingAnswer = "missing"
+	repeated      = "repeated"
 )
 
 var settingWords = map[string]string{
@@ -224,6 +258,7 @@ const (
 type sections struct {
 	sources   *settings.Section[sourceSettings]
 	folders   *settings.Section[folderSettings]
+	servers   *settings.Section[serverSettings]
 	languages *settings.Section[languageSettings]
 	search    *settings.Section[searchSettings]
 	sites     []siteSection
@@ -234,11 +269,12 @@ func define(saved func(context.Context)) *sections {
 	s := &sections{
 		sources: section("sources", "The servers that say which titles there are.", editConnections, sourceSettings{Sources: []sourceSetting{}}, checkSources, saved),
 		folders: section("folders", "Where the videos are.", editSettings, folderSettings{Media: []string{"/media"}}, checkFolders, saved),
+		servers: section("servers", "Plex and Jellyfin, which are told of new subtitles.", editConnections, serverSettings{Servers: []serverSetting{}}, checkServers, saved),
 		languages: section("languages", "Which subtitles a video should have.", editSettings,
 			languageSettings{Wanted: []wantedLanguage{}, Rules: []languageRule{}, Ignored: []trackFormat{"pgs", "vobsub"}}, checkLanguages, saved),
 		search: section("search", "How subtitles are searched and chosen.", editSettings, searchSettings{ByItself: doNothing, PerDay: 10, Nearest: anyRelease, Timing: true}, nil, saved),
 	}
-	s.calls = []parts.Section{parts.Of(s.sources, ""), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, "")}
+	s.calls = []parts.Section{parts.Of(s.sources, ""), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, ""), parts.Of(s.servers, "")}
 	for _, e := range sites.Table() {
 		one := siteOf(&e, saved)
 		s.sites, s.calls = append(s.sites, one), append(s.calls, one.call)
@@ -267,9 +303,9 @@ func checkSources(ctx context.Context, old, next *sourceSettings) (out []setting
 		s := &next.Sources[i]
 		at := fmt.Sprintf("sources[%d].", i)
 		if slices.ContainsFunc(next.Sources[:i], func(o sourceSetting) bool { return o.ID == s.ID }) {
-			out = append(out, settings.Fault{Path: at + "id", Code: "repeated"})
+			out = append(out, settings.Fault{Path: at + "id", Code: repeated})
 		}
-		out = append(out, s.badPaths(at)...)
+		out = append(out, badPaths(at, s.Paths)...)
 		if slices.ContainsFunc(old.Sources, func(o sourceSetting) bool { return o.Kind == s.Kind && o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
 			continue
 		}
@@ -280,9 +316,10 @@ func checkSources(ctx context.Context, old, next *sourceSettings) (out []setting
 	return out
 }
 
-// badPaths are the paths of s, which stands at at, that are no whole paths.
-func (s *sourceSetting) badPaths(at string) (out []settings.Fault) {
-	for i, p := range s.Paths {
+// badPaths are those of paths that are no whole paths. What they belong to stands
+// at at.
+func badPaths(at string, paths []pathSetting) (out []settings.Fault) {
+	for i, p := range paths {
 		if !filepath.IsAbs(p.There) {
 			out = append(out, settings.Fault{Path: fmt.Sprintf("%spaths[%d].there", at, i), Code: notAFolder})
 		}
@@ -295,17 +332,26 @@ func (s *sourceSetting) badPaths(at string) (out []settings.Fault) {
 
 // try asks s which server it is.
 func (s *sourceSetting) try(ctx context.Context) (field, code string) {
-	const address, key = "url", "key"
 	c, err := s.server()
+	return tried(ctx, err, func(ctx context.Context) error {
+		_, err := c.Info(ctx)
+		return err
+	})
+}
+
+// tried says what is wrong with a server that could not be made for the reason
+// err, or that ask is asked of.
+func tried(ctx context.Context, err error, ask func(context.Context) error) (field, code string) {
+	const address, key = "url", "key"
 	switch {
-	case errors.Is(err, arrapi.ErrKey):
+	case errors.Is(err, arrapi.ErrKey), errors.Is(err, plexapi.ErrKey), errors.Is(err, jellyapi.ErrKey):
 		return key, missingAnswer
 	case err != nil:
 		return address, noAnswer
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, err = c.Info(ctx)
+	err = ask(ctx)
 	status, answered := errors.AsType[*httpclient.StatusError](err)
 	_, other := errors.AsType[*rest.AnswerError](err)
 	switch {
@@ -424,4 +470,41 @@ type siteSection struct {
 	read  func(*bolttable.ReadTx) (sites.Setting, error)
 	call  parts.Section
 	entry provider.Entry
+}
+
+// server is the client that tells s.
+func (s *serverSetting) server() (mediaserver.Server, error) {
+	key, client := masked.NewSecret(s.Key.Text()), httpclient.New(30*time.Second)
+	if s.Kind == aJellyfin {
+		c, err := jellyapi.New(s.URL, key, client)
+		if err != nil {
+			return nil, err
+		}
+		return mediaserver.Jellyfin(c), nil
+	}
+	c, err := plexapi.New(s.URL, key, client)
+	if err != nil {
+		return nil, err
+	}
+	return mediaserver.Plex(c), nil
+}
+
+// checkServers asks each server whose address or key is new.
+func checkServers(ctx context.Context, old, next *serverSettings) (out []settings.Fault) {
+	for i := range next.Servers {
+		s := &next.Servers[i]
+		at := fmt.Sprintf("servers[%d].", i)
+		if slices.ContainsFunc(next.Servers[:i], func(o serverSetting) bool { return o.ID == s.ID }) {
+			out = append(out, settings.Fault{Path: at + "id", Code: repeated})
+		}
+		out = append(out, badPaths(at, s.Paths)...)
+		if slices.ContainsFunc(old.Servers, func(o serverSetting) bool { return o.Kind == s.Kind && o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
+			continue
+		}
+		c, err := s.server()
+		if field, code := tried(ctx, err, func(ctx context.Context) error { return c.Check(ctx) }); code != "" {
+			out = append(out, settings.Fault{Path: at + field, Code: code})
+		}
+	}
+	return out
 }

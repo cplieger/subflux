@@ -1,4 +1,4 @@
-// invented is a Radarr, a Sonarr and a subtitle site that do not exist, with films
+// invented is a Radarr, a Sonarr, a Plex and a subtitle site that do not exist, with films
 // and episodes of a few kilobytes, to try subflux without anybody's library.
 package main
 
@@ -38,6 +38,7 @@ type there struct {
 type house struct {
 	radarr *invented.Radarr
 	sonarr *invented.Sonarr
+	plex   *invented.Plex
 	media  string
 	site   []there
 	log    []string
@@ -47,12 +48,17 @@ type house struct {
 
 var names = []string{"The Lantern Keeper", "Nine Rivers North", "A Quiet Meridian", "Salt and Copper", "The Last Orchard", "Paper Harbour", "Winter Cartography", "The Glass Ferry"}
 
+// inPlex is the folder of the films as Plex sees it.
+const inPlex = "/data/films"
+
 func main() {
 	media := flag.String("media", "", "an empty folder for the films")
 	listen := flag.String("listen", "127.0.0.1:7979", "where Radarr (/api), the site (/site) and the control (/control) answer")
 	n := flag.Int("films", 6, "how many films there are")
 	flag.Parse()
-	h := &house{radarr: invented.NewRadarr(), sonarr: invented.NewSonarr(), media: *media}
+	h := &house{radarr: invented.NewRadarr(), sonarr: invented.NewSonarr(), plex: invented.NewPlex(), media: *media}
+	h.plex.Library("1", "movie", inPlex)
+	h.plex.Library("2", "show", inPlex+"/The Salt Road")
 	for i := range *n {
 		if err := h.add(context.Background(), i+1, time.Now().Add(-48*time.Hour)); err != nil {
 			log.Fatal(err)
@@ -64,6 +70,9 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", h.radarr)
 	mux.Handle("/api/v5/", h.sonarr)
+	mux.Handle("/library/", h.plex)
+	mux.HandleFunc("GET /control/plex", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(h.plex.Read()) })
+	mux.HandleFunc("POST /control/plex/{how}", func(_ http.ResponseWriter, r *http.Request) { h.plex.Away(r.PathValue("how") == "away") })
 	mux.HandleFunc("POST /control/renumber", func(w http.ResponseWriter, r *http.Request) {
 		if err := h.show(r.Context(), 10, time.Now()); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -118,6 +127,7 @@ func (h *house) add(ctx context.Context, i int, at time.Time) error {
 		Folder: "/movies/" + title, File: "/movies/" + title + "/" + title + ".mkv", Size: info.Size(), Release: release,
 	}
 	h.radarr.Put(f, at)
+	h.plex.Item("1", strconv.Itoa(100+i), inPlex+"/"+title+"/"+title+".mkv")
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	offer := func(lang, release, title, text string) {
@@ -153,7 +163,10 @@ func (h *house) show(ctx context.Context, moved int, at time.Time) error {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
-	for _, f := range slices.Compact(files) {
+	for i, f := range slices.Compact(slices.Clone(files)) {
+		if moved == 0 {
+			h.plex.Item("2", strconv.Itoa(200+i), inPlex+"/"+name+"/Season 1/"+name+" - "+f+".mkv")
+		}
 		video := filepath.Join(folder, name+" - "+f+".mkv")
 		if _, err := os.Stat(video); errors.Is(err, os.ErrNotExist) {
 			if err := film(ctx, video); err != nil {

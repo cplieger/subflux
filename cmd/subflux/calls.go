@@ -817,9 +817,16 @@ func (a *app) deleteSubtitle(ctx context.Context, in deletion) (done, error) {
 	}
 	now := time.Now().UTC()
 	return a.after(t, errors.Join(a.disk.Do(ctx, &store.Plan{
-		At: now, Job: store.Delete, Path: path, SHA256: in.Checksum, Video: video,
+		At: now, Job: store.Delete, Path: path, SHA256: in.Checksum, Video: video, Inform: a.toInform(),
 		Tell: []store.Event{{At: now, Speech: f.Speech, What: "deleted", Path: path, Of: v.Of, ByHand: true}},
 	}), a.lookAgain(ctx, path)))
+}
+
+// toInform are the names of the servers that are told of a change.
+func (a *app) toInform() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.informs
 }
 
 func (a *app) lookAgain(ctx context.Context, path string) error {
