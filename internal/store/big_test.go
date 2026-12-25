@@ -28,7 +28,7 @@ func TestALargeLibraryIsReadQuickly(t *testing.T) {
 	take(t, s, "one", list...)
 	first := time.Since(began)
 	began = time.Now()
-	if got := take(t, s, "one", list...); got != (Taken{}) {
+	if got := take(t, s, "one", list...); got.Written+got.Gone+got.Moved != 0 {
 		t.Errorf("%+v, want nothing", got)
 	}
 	again := time.Since(began)

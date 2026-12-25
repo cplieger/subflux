@@ -305,7 +305,7 @@ func TestTheSameAgainWritesNothing(t *testing.T) {
 		t.Errorf("%+v, want 3 written", got)
 	}
 	slices.Reverse(list)
-	if got := take(t, s, "one", list...); got != (Taken{}) {
+	if got := take(t, s, "one", list...); got.Written+got.Gone+got.Moved != 0 {
 		t.Errorf("%+v, want nothing", got)
 	}
 }

@@ -52,7 +52,9 @@ type Title struct {
 	ID       ID              `json:"id,omitempty"`     // empty: the title rests
 	Folder   string          `json:"folder,omitempty"` // as subflux sees it
 	Name     string          `json:"name"`
-	Names    []string        `json:"names,omitempty"` // other names to search by
+	Original string          `json:"original,omitempty"` // the language it was made in, a tag
+	IMDb     string          `json:"imdb,omitempty"`     // "tt" and digits; some sites search by it
+	Names    []string        `json:"names,omitempty"`    // other names to search by
 	Episodes []Listed        `json:"episodes,omitempty"`
 	Year     int             `json:"year,omitempty"`
 	LeftOut  bool            `json:"left_out,omitempty"` // by a tag: not searched and not counted

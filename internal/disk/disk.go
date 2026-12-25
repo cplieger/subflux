@@ -202,6 +202,31 @@ func (d *Disk) VersionOf(video string) (store.Version, error) {
 	return v, err
 }
 
+// Open opens video for reading. The caller closes it.
+func (d *Disk) Open(video string) (*os.File, store.Version, error) {
+	p, err := d.open(video)
+	if err != nil {
+		return nil, store.Version{}, err
+	}
+	defer p.close()
+	f, err := p.root.OpenFile(filepath.Base(video), os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe does not hold it up
+	if missing(err) {
+		return nil, store.Version{}, ErrVideoGone
+	}
+	if err != nil {
+		return nil, store.Version{}, plain(err)
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("it is no regular file")
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, store.Version{}, plain(err)
+	}
+	return f, store.Version{Size: info.Size(), Modified: info.ModTime()}, nil
+}
+
 // CanWrite tries whether a file can be written beside video. Ask before a
 // download is paid for.
 func (d *Disk) CanWrite(video string) error {

@@ -16,7 +16,7 @@ func TestTracksAreOfOneVersion(t *testing.T) {
 		t.Errorf("never looked: known %t, %v", known, err)
 	}
 	must(t, s.SetTracks(t.Context(), video, &Tracks{Version: v}))
-	if list, known, err := s.TracksOf(t.Context(), video, v); !known || len(list) != 0 || err != nil {
+	if list, known, err := s.TracksOf(t.Context(), video, v); !known || len(list.List) != 0 || err != nil {
 		t.Errorf("%v, known %t, %v; want none and known", list, known, err)
 	}
 	if _, known, err := s.TracksOf(t.Context(), video, Version{Size: 8, Modified: v.Modified}); known || err != nil {

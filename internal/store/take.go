@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"path"
 	"reflect"
 	"slices"
 
@@ -30,6 +31,10 @@ type Reading struct {
 
 // Taken says what a reading changed.
 type Taken struct {
+	// Folders are those with the videos of titles that are new, changed or gone,
+	// the ones that no title of the reading has any more first: what was moved
+	// is missed there before it is found.
+	Folders []string
 	Written int // titles that are new or changed
 	Gone    int
 	Moved   int // locks, waits and lines of the history that followed a title or an episode
@@ -64,7 +69,7 @@ func (s *Store) Take(ctx context.Context, in Reading) (Taken, error) {
 			return Taken{}, err
 		}
 	}
-	return Taken{Written: len(c.first) + len(c.later), Gone: len(c.gone), Moved: c.moves.count()}, nil
+	return Taken{Folders: before.folders(c), Written: len(c.first) + len(c.later), Gone: len(c.gone), Moved: c.moves.count()}, nil
 }
 
 // change is what a reading does to the world.
@@ -83,6 +88,28 @@ type world struct {
 	waits  map[string]Wait
 	events map[uint64]Event
 	plans  map[string]Plan
+}
+
+// folders lists where something may have changed on the disk.
+func (w *world) folders(c *change) []string {
+	was, is := map[string]bool{}, map[string]bool{}
+	note := func(to map[string]bool, t *Title) {
+		if t == nil {
+			return
+		}
+		for _, f := range t.Files {
+			to[path.Dir(f.Path)] = true
+		}
+	}
+	for _, k := range c.gone {
+		note(was, w.titles[k])
+	}
+	for _, k := range slices.Concat(c.first, c.later) {
+		note(was, w.titles[k])
+		note(is, c.now[k])
+	}
+	maps.DeleteFunc(was, func(f string, _ bool) bool { return is[f] })
+	return append(slices.Sorted(maps.Keys(was)), slices.Sorted(maps.Keys(is))...)
 }
 
 func (w *world) home(source, folder string) *Home {

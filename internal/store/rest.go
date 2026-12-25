@@ -13,6 +13,7 @@ import (
 type Tracks struct {
 	Version Version `json:"version"`
 	List    []Track `json:"list"`
+	FPS     float64 `json:"fps,omitempty"` // pictures a second, 0 if the video does not say
 }
 
 // Track is one track of sound or text in a video.
@@ -47,12 +48,12 @@ var (
 
 // TracksOf reads what the video at path holds. It answers false where nobody
 // looked into this version yet, which is not the same as no tracks.
-func (s *Store) TracksOf(ctx context.Context, path string, v Version) ([]Track, bool, error) {
+func (s *Store) TracksOf(ctx context.Context, path string, v Version) (Tracks, bool, error) {
 	t, found, err := one(ctx, s.db, tracks, path)
 	if err != nil || !found || !t.Version.Same(v) {
-		return nil, false, err
+		return Tracks{}, false, err
 	}
-	return t.List, true, nil
+	return t, true, nil
 }
 
 // SetTracks stores what a look into the video at path found. A look that failed

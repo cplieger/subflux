@@ -167,7 +167,7 @@ func holds(r *bolttable.ReadTx, path string) ([]Of, error) {
 		if err != nil || !found {
 			return err == nil, err
 		}
-		of := t.at(path)
+		of := t.At(path)
 		clash = clash || known && !slices.Equal(first, of)
 		first, known = of, true
 		return true, nil
@@ -185,8 +185,8 @@ func holds(r *bolttable.ReadTx, path string) ([]Of, error) {
 	return first, nil
 }
 
-// at are the episodes of t in the file at path, in order.
-func (t *Title) at(path string) []Of {
+// At are the episodes of t in the file at path, in order.
+func (t *Title) At(path string) []Of {
 	var out []Of
 	for _, e := range t.Episodes {
 		if e.File != "" && t.Files[e.File].Path == path {
