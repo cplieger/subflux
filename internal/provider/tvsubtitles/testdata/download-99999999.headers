@@ -1,0 +1,10 @@
+HTTP 302
+Date: Tue, 08 Dec 2026 01:18:47 GMT
+Server: Apache/2.4.6 (CentOS) OpenSSL/1.0.2k-fips mod_fcgid/2.3.9 PHP/5.3.29
+Strict-Transport-Security: max-age=31536000; preload
+X-Powered-By: PHP/5.3.29
+Set-Cookie: visited=1; expires=Tue, 08-Dec-2026 13:18:47 GMT
+Location: /subtitle-99999999.html
+Content-Length: 0
+Connection: close
+Content-Type: text/html; charset=utf-8

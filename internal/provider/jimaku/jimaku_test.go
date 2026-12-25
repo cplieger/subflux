@@ -191,7 +191,7 @@ func TestJimakuByTMDB(t *testing.T) {
 				}
 				for i, f := range want {
 					g := &got[i]
-					if g.Ref.Token() != f.URL || g.Release != f.Name || g.Lang != ja || g.MatchedBy != rank.ID || g.MatchedID != media.TMDB || g.Covers != nil || g.Title != c.title {
+					if g.Ref.Token() != f.URL || g.Release != f.Name || g.Lang != ja || g.MatchedBy != rank.ID || g.MatchedID != media.TMDB || g.Title != c.title {
 						t.Errorf("candidate %d: %+v, want %s (%q) in ja titled %q, matched by TMDB id with no Covers", i, g, f.URL, f.Name, c.title)
 					}
 				}

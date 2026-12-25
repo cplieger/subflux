@@ -29,6 +29,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/subsource"
 	"github.com/cplieger/subflux/internal/provider/subsro"
 	"github.com/cplieger/subflux/internal/provider/subx"
+	"github.com/cplieger/subflux/internal/provider/tvsubtitles"
 	"github.com/cplieger/subflux/internal/provider/yifysubtitles"
 )
 
@@ -40,7 +41,7 @@ func Table() []provider.Entry {
 	return append([]provider.Entry{
 		assrt.NewEntry(), betaseries.NewEntry(), gestdown.NewEntry(), hdbits.NewEntry(), jimaku.NewEntry(),
 		moviesubtitles.NewEntry(), opensubtitles.NewEntry(), subdl.NewEntry(), subsource.NewEntry(),
-		subsro.NewEntry(), subx.NewEntry(), yifysubtitles.NewEntry(),
+		subsro.NewEntry(), subx.NewEntry(), tvsubtitles.NewEntry(), yifysubtitles.NewEntry(),
 	}, More...)
 }
 

@@ -176,7 +176,7 @@ func TestAssrtSearch(t *testing.T) {
 			for i, w := range want {
 				g := &got[i]
 				_, name, _ := strings.Cut(w.ref, "/")
-				if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != name || g.MatchedBy != rank.Title || g.Covers != nil || g.Year != 0 {
+				if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != name || g.MatchedBy != rank.Title || g.Year != 0 {
 					t.Errorf("candidate %d: %s %v %q matched by %v, want %s %s matched by name", i, g.Ref.Token(), g.Lang, g.Release, g.MatchedBy, w.ref, w.lang)
 				}
 			}

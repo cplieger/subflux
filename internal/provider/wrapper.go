@@ -165,16 +165,12 @@ func (w *wrapped) redact(s errtext.Said) errtext.Said {
 // bound drops the malformed candidates, then keeps the first MaxAnswer, and
 // logs one line counting what it dropped or cut.
 func (w *wrapped) bound(cands []Candidate) []Candidate {
-	var overMax, badToken, overCovers, cut int
+	var overMax, badToken, cut int
 	out := make([]Candidate, 0, min(len(cands), MaxAnswer))
 	for i := range cands {
 		c := cands[i]
-		switch tok := c.Ref.Token(); {
-		case tok == "" || len(tok) > MaxRefToken:
+		if tok := c.Ref.Token(); tok == "" || len(tok) > MaxRefToken {
 			badToken++
-			continue
-		case len(c.Covers) > MaxCovers:
-			overCovers++
 			continue
 		}
 		if len(out) == MaxAnswer {
@@ -189,9 +185,9 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 		}
 		out = append(out, c)
 	}
-	if overMax+badToken+overCovers+cut > 0 {
+	if overMax+badToken+cut > 0 {
 		slog.Warn("provider answer bounded", "provider", w.id,
-			"dropped_over_max", overMax, "dropped_ref", badToken, "dropped_covers", overCovers, "names_cut", cut)
+			"dropped_over_max", overMax, "dropped_ref", badToken, "names_cut", cut)
 	}
 	return out
 }

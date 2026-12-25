@@ -102,6 +102,20 @@ func TestTheRightEpisode(t *testing.T) {
 	}
 }
 
+// A site that keeps a list of its own by title knows better than the name.
+func TestAnEpisodeTheSitePlaced(t *testing.T) {
+	h := newShow(t)
+	placed := episodeSub("The.Show.S01E04.720p.WEB-X", srt("bon"))
+	placed.Placed = true
+	h.one.Has = []sitetest.Subtitle{placed}
+	h.want("saved The Show - S01E01.fr.srt")
+	if q := h.one.Searches[0]; q.EpisodeTitle != "The Well" {
+		t.Errorf("asked for %q", q.EpisodeTitle)
+	}
+	h.episode("3") // but it is asked for one of two
+	h.want("part_only")
+}
+
 func TestASeasonInOneArchive(t *testing.T) {
 	h := newShow(t)
 	whole := h.zip([2]string{"S01/The.Show.S01E01.srt", "un"}, [2]string{"S01/The.Show.S01E02.srt", "deux"}, [2]string{"S01/The.Show.S01E03.srt", "trois"}, [2]string{"S01/The.Show.S01E04.srt", "quatre"})

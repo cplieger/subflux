@@ -68,7 +68,7 @@ func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (o
 	}
 	o := offer{site: s, cand: c, grade: grade, place: place, key: keyOf(s, c)}
 	o.facts = rank.Compare(r.release, r.video.Tracks.FPS, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, id == identityOK)
-	o.facts.EpisodeByNumber = r.subject.kind == media.Episode && !r.subject.certain(c.Release, r.query.Video)
+	o.facts.EpisodeByNumber = r.subject.kind == media.Episode && !c.Placed && !r.subject.certain(c.Release, r.query.Video)
 	o.fit = rank.FitOf(o.facts)
 	switch {
 	case id == identityUnconfirmed:

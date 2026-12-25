@@ -107,15 +107,17 @@ type Closer interface {
 // video's release name, else its file's base name less its extension, "" when
 // neither is known.
 type Query struct {
-	Video     string
-	Titles    []string
-	Langs     []language.Tag
-	External  media.ExternalIDs
-	OSHash    uint64
-	Numbering media.Numbering
-	Year      int
-	Absolute  int
-	Kind      media.Kind
+	Video string
+	// EpisodeTitle is that of the episode, "" when it is not known or there is none.
+	EpisodeTitle string
+	Titles       []string
+	Langs        []language.Tag
+	External     media.ExternalIDs
+	OSHash       uint64
+	Numbering    media.Numbering
+	Year         int
+	Absolute     int
+	Kind         media.Kind
 	// Identifying is the scheme whose id in External identifies the root; a
 	// site taking several ids tries that one first (IDOrder).
 	Identifying media.Scheme
@@ -139,15 +141,12 @@ func IDOrder(q *Query, schemes ...media.Scheme) []media.Scheme {
 
 // Candidate is one result. Title is the site's name for the media it filed
 // the file under and Year its year, whatever matched ("" and 0 when the site
-// gives none); Covers is the numbering the provider claims, nil for none. An adapter sets Covers with MatchedBy ID only when a published
-// mapping placed the file on those episodes, since search then reads them
-// instead of the name.
+// gives none).
 type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
 	Release string
 	Title   string
-	Covers  []media.Numbering
 	Year    int
 	FPS     float64
 	Flags   language.Flags
@@ -157,6 +156,10 @@ type Candidate struct {
 	// is ID. A match on another than Query.Identifying is accepted
 	// automatically only when Title matches the media.
 	MatchedID media.Scheme
+	// Placed: the site's own list says by the title of the episode, or a published
+	// map by its number, that the file is for the very episode of the query. Its name
+	// is not read then.
+	Placed bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool
@@ -178,14 +181,13 @@ func (r Ref) Token() string { return r.token }
 const MaxBody = 10 << 20
 
 // The wrapper's answer bounds: candidates past MaxAnswer are dropped, a
-// candidate whose Ref token is empty or over MaxRefToken bytes or with more
-// than MaxCovers entries is dropped whole, and Release and Title are
+// candidate whose Ref token is empty or over MaxRefToken bytes is dropped whole,
+// and Release and Title are
 // sanitized to one line of at most MaxText bytes.
 const (
 	MaxAnswer   = 500
 	MaxRefToken = 1 << 10
 	MaxText     = 512
-	MaxCovers   = 64
 )
 
 // boundText is s as the answer bounds keep a Release or Title: one line of

@@ -140,8 +140,8 @@ func TestSubsRoByIMDb(t *testing.T) {
 				}
 				for i, w := range c.want {
 					g := &got[i]
-					if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Year != w.year || g.MatchedBy != rank.ID || g.MatchedID != media.IMDb || g.Covers != nil || g.Title != w.title {
-						t.Errorf("candidate %d: %s %v %q %q %d matched by %v covers %v, want %s %s %q %q %d matched by IMDb id with no Covers", i, g.Ref.Token(), g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, g.Covers, w.ref, w.lang, w.release, w.title, w.year)
+					if g.Ref.Token() != w.ref || g.Lang != tags(w.lang)[0] || g.Release != w.release || g.Year != w.year || g.MatchedBy != rank.ID || g.MatchedID != media.IMDb || g.Title != w.title {
+						t.Errorf("candidate %d: %s %v %q %q %d matched by %v, want %s %s %q %q %d matched by IMDb id", i, g.Ref.Token(), g.Lang, g.Release, g.Title, g.Year, g.MatchedBy, w.ref, w.lang, w.release, w.title, w.year)
 					}
 				}
 			})

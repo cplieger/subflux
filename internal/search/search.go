@@ -338,7 +338,7 @@ func (r *run) describeEpisode(name string, imdb uint64) {
 	r.query = provider.Query{
 		Video: name, Titles: r.subject.titles, Year: t.Year, Kind: media.Episode, Identifying: media.TVDB,
 		External:  media.ExternalIDs{TVDB: number, TMDB: t.TMDB, IMDb: imdb},
-		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute,
+		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute, EpisodeTitle: first.Name,
 	}
 }
 
@@ -544,11 +544,15 @@ const failedFor = 24 * time.Hour
 const uncertainFor = 30 * 24 * time.Hour
 
 // open reports whether o may be taken without a person: it was not tried, or a
-// kill fell between its fetch and its save.
+// kill fell between its fetch and its save. After one in the middle of the fetch
+// nobody knows whether the site counted it.
 func (r *run) open(o *offer) bool {
 	t, was := r.tried(o)
-	return o.why == "" && (!was || t.Text != nil || t.Why == string(SiteFailed) && time.Since(t.At) > failedFor ||
-		t.Why == string(NotCertain) && time.Since(t.At) > uncertainFor)
+	if o.why != "" || !was || t.Text != nil {
+		return o.why == ""
+	}
+	age := time.Since(t.At)
+	return (t.Why == "" || t.Why == string(SiteFailed)) && age > failedFor || t.Why == string(NotCertain) && age > uncertainFor
 }
 
 // remember stores which sites had something for which want. A site that failed,
