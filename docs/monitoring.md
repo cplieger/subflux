@@ -26,6 +26,13 @@ Beside the problems there are `subflux_build_info`, `subflux_http_requests_total
 
 ## Alerts
 
-[`alerts/promql.yaml`](../alerts/promql.yaml) has four rules: the app is not scraped, is no longer a target, answers with errors, or has a problem for 15 minutes. Load it into Prometheus or the Mimir ruler, and set `job="subflux"` to the name of your scrape job.
+Load [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus or the Mimir ruler, and set `job="subflux"` to the name of your scrape job.
+
+| Alert | When it fires |
+| --- | --- |
+| `SubfluxTargetDown` | No scrape worked for 15 minutes |
+| `SubfluxTargetAbsent` | subflux is no scrape target any more |
+| `SubfluxHTTP5xx` | More than 5 requests in 10 minutes ended in an error of the app |
+| `SubfluxProblem` | One of the problems above has lasted 15 minutes; its code is in the alert |
 
 The log is text on the standard output. It names no path, no key and no film, so you can show it to somebody who helps you.
