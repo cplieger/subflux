@@ -81,6 +81,15 @@ type change struct {
 	gone         []string
 }
 
+// world is everything a move is judged by.
+type world struct {
+	titles map[string]*Title
+	homes  map[string]ID
+	locks  map[string]Lock
+	waits  map[string]Wait
+	events map[uint64]Event
+}
+
 func (w *world) compare(in Reading) (*change, error) {
 	c := &change{now: map[string]*Title{}}
 	for i := range in.Titles {
@@ -131,15 +140,6 @@ func put(tx *bolttable.Tx, now map[string]*Title, keys []string, known map[strin
 		}
 	}
 	return nil
-}
-
-// world is everything a move is judged by.
-type world struct {
-	titles map[string]*Title
-	homes  map[string]ID
-	locks  map[string]Lock
-	waits  map[string]Wait
-	events map[uint64]Event
 }
 
 func (w *world) read(r *bolttable.ReadTx) error {
