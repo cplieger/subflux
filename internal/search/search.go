@@ -242,8 +242,8 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 			return nil, err
 		}
 	}
-	if err = r.ready(); err != nil {
-		return nil, err
+	if unready := r.ready(); unready != nil {
+		return nil, unready
 	}
 	tries, err := e.store.TriesOf(ctx, path, r.video.Version)
 	if err != nil {
