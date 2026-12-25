@@ -66,7 +66,7 @@ func at(id ID, season, number int, own uint64) Of {
 
 func lock(t *testing.T, s *Store, by string, of Of) {
 	t.Helper()
-	if err := s.SetLock(t.Context(), &Lock{Of: of, Speech: french, By: by}); err != nil {
+	if err := s.SetLocks(t.Context(), Lock{Of: of, Speech: french, By: by}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -130,7 +130,9 @@ func TestATitlesNumberChanges(t *testing.T) {
 		s := newStore(t)
 		take(t, s, "radarr", film("1", 603, "/m/a"))
 		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
-		take(t, s, "radarr", film("1", 700, "/m/other"))
+		other := film("1", 700, "/m/other")
+		other.Files["f1"] = File{Path: "/m/other/other.mkv", Size: 9}
+		take(t, s, "radarr", other)
 		wantHeld(t, s, "ann@movie-tmdb-603 0x00")
 	})
 	t.Run("first none, then another", func(t *testing.T) {
@@ -326,4 +328,70 @@ func TestAMarkIsStoredWithWhatItStandsFor(t *testing.T) {
 	if got, err := s.SourceOf(t.Context(), "two"); err != nil || got != (Source{}) {
 		t.Errorf("%+v, %v; want no mark", got, err)
 	}
+}
+
+// What a reading must not mix up, found by an outside reader.
+func TestWhatStaysApart(t *testing.T) {
+	tell := func(t *testing.T, s *Store, what string, id ID) {
+		t.Helper()
+		must(t, s.Tell(t.Context(), &Event{At: time.Now(), What: what, Of: []Of{at(id, 0, 0, 0)}}))
+	}
+	t.Run("another film that took the folder", func(t *testing.T) {
+		s := newStore(t)
+		take(t, s, "radarr", film("1", 603, "/m/a"))
+		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
+		other := film("2", 700, "/m/a")
+		other.Files["f2"] = File{Path: "/m/a/other.mkv", Size: 9}
+		take(t, s, "radarr", other)
+		wantHeld(t, s, "ann@movie-tmdb-603 0x00")
+	})
+	t.Run("a number lost while the folder moved comes back changed", func(t *testing.T) {
+		s := newStore(t)
+		take(t, s, "radarr", film("1", 603, "/m/a"))
+		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
+		take(t, s, "radarr", film("1", 0, "/m/b"))
+		take(t, s, "radarr", film("1", 604, "/m/b"))
+		wantHeld(t, s, "ann@movie-tmdb-604 0x00")
+	})
+	t.Run("the history of a number that is taken", func(t *testing.T) {
+		s := newStore(t)
+		take(t, s, "radarr", film("1", 603, "/m/a"), film("2", 604, "/m/b"))
+		tell(t, s, "first", MovieID(603))
+		tell(t, s, "second", MovieID(604))
+		take(t, s, "radarr", film("1", 604, "/m/a"), film("2", 604, "/m/b"))
+		if a, b := lines(t, s, MovieID(603)), lines(t, s, MovieID(604)); !slices.Equal(a, []string{"first"}) || !slices.Equal(b, []string{"second"}) {
+			t.Errorf("603: %q, 604: %q; want each its own", a, b)
+		}
+	})
+	t.Run("a better file under the same number", func(t *testing.T) {
+		s := newStore(t)
+		take(t, s, "radarr", film("1", 603, "/m/a"))
+		take(t, s, "radarr4k", film("8", 603, "/4k/a"))
+		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
+		better := film("8", 603, "/4k/a")
+		better.Files["f8"] = File{Path: "/4k/a/better.mkv", Size: 99}
+		take(t, s, "radarr4k", better)
+		take(t, s, "radarr", film("1", 604, "/m/a"))
+		wantHeld(t, s, "ann@movie-tmdb-603 0x00") // the other source still has it
+	})
+	t.Run("two sources with a file each and no own numbers", func(t *testing.T) {
+		for range 20 { // it must not depend on the order of a map
+			s := newStore(t)
+			take(t, s, "one", series("1", 5, "/a", "1x01=0:a.mkv"))
+			take(t, s, "two", series("1", 5, "/b", "1x01=0:b.mkv"))
+			lock(t, s, "ann", at(SeriesID(5), 1, 1, 0))
+			take(t, s, "one", series("1", 5, "/a", "1x02=0:a.mkv"))
+			wantHeld(t, s, "ann@series-tvdb-5 1x01")
+		}
+	})
+}
+
+func TestLocksOfAVideoAreSetTogether(t *testing.T) {
+	s := newStore(t)
+	a, b := Lock{Of: at(SeriesID(5), 1, 1, 11), Speech: french, By: "ann"}, Lock{Of: at(SeriesID(5), 1, 2, 22), Speech: french, By: "ann"}
+	must(t, s.SetLocks(t.Context(), a, b))
+	wantHeld(t, s, "ann@series-tvdb-5 1x01", "ann@series-tvdb-5 1x02")
+	must(t, s.EndLocks(t.Context(), a, b))
+	must(t, s.EndLocks(t.Context(), a))
+	wantHeld(t, s)
 }

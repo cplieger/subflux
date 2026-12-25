@@ -29,7 +29,7 @@ func TestWhoHasToBeTold(t *testing.T) {
 	p := saving()
 	p.Inform = []string{"plex", "jellyfin"}
 	must(t, s.Begin(t.Context(), p))
-	must(t, s.End(t.Context(), ours, true))
+	must(t, end(t, s, ours, true))
 	list, err := s.News(t.Context())
 	if err != nil || len(list) != 2 {
 		t.Fatalf("%+v, %v", list, err)

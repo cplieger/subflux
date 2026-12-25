@@ -9,6 +9,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -144,13 +145,39 @@ type Source struct {
 	UpTo  time.Time `json:"up_to,omitzero"` // every change before this moment was taken; zero asks for a whole read
 }
 
-// Home is the last public number of the title in one folder of a source. It
-// tells a corrected number from another title, also after an update emptied the
-// titles or while the source gives none.
+// Home is the last public number of the title in one folder of a source, and
+// what lay there. It tells a corrected number from another title that took the
+// folder, also after an update emptied the titles or while the source gives no
+// number.
 type Home struct {
-	Source string `json:"source"`
-	Folder string `json:"folder"`
-	ID     ID     `json:"id"`
+	Source string   `json:"source"`
+	Folder string   `json:"folder"`
+	Inner  string   `json:"inner"`
+	ID     ID       `json:"id"`
+	Files  []string `json:"files,omitempty"` // some of its files, by name and size
+}
+
+// homeFiles is how many files of a title a Home remembers.
+const homeFiles = 20
+
+// prints are the names and sizes of some files of t. The folder is left out,
+// since it can be renamed with the title.
+func (t *Title) prints() []string {
+	out := make([]string, 0, len(t.Files))
+	for _, f := range t.Files {
+		out = append(out, fmt.Sprintf("%s %d", path.Base(f.Path), f.Size))
+	}
+	slices.Sort(out)
+	return out[:min(len(out), homeFiles)]
+}
+
+// shares reports whether one of the files that lay in h is a file of t.
+func (h *Home) shares(t *Title) bool {
+	all := map[string]bool{}
+	for _, f := range t.Files {
+		all[fmt.Sprintf("%s %d", path.Base(f.Path), f.Size)] = true
+	}
+	return slices.ContainsFunc(h.Files, func(p string) bool { return all[p] })
 }
 
 func (h Home) key() string { return h.Source + "\x00" + h.Folder }
@@ -220,10 +247,10 @@ func speechKey(p Place, s Speech) []byte {
 // Store is the open memory.
 type Store struct{ db *bolttable.DB }
 
-// Open opens the memory at path and makes it when it is missing.
-func Open(ctx context.Context, path string, opts bolttable.Options) (*Store, error) {
+// Open opens the memory in file and makes it when it is missing.
+func Open(ctx context.Context, file string, opts bolttable.Options) (*Store, error) {
 	opts.Name = "subflux"
-	db, err := bolttable.Open(ctx, path, schema, opts)
+	db, err := bolttable.Open(ctx, file, schema, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -258,9 +285,29 @@ func titlesOf(r *bolttable.ReadTx, source string) ([]Title, error) {
 	return out, err
 }
 
-// SetLock stores l; an older one of the same place and language goes.
-func (s *Store) SetLock(ctx context.Context, l *Lock) error {
-	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return locks.Put(tx, l.key(), l) })
+// SetLocks stores list, all or none: a video with two episodes is locked for
+// both. An older lock of the same place and language goes.
+func (s *Store) SetLocks(ctx context.Context, list ...Lock) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		for i := range list {
+			if err := locks.Put(tx, list[i].key(), &list[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// EndLocks removes list, all or none. One that is not there is no error.
+func (s *Store) EndLocks(ctx context.Context, list ...Lock) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		for i := range list {
+			if _, err := locks.Delete(tx, list[i].key()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Locks reads every lock.

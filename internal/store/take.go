@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -38,29 +39,22 @@ type Taken struct {
 // title or an episode follows it to another number: all changes are judged at
 // once, so two that swapped take their own along.
 func (s *Store) Take(ctx context.Context, in Reading) (Taken, error) {
+	// What moved and the titles it moved with are one save, which also reads what
+	// it judges by: a lock somebody sets meanwhile waits for it. The other titles
+	// follow in portions; after a kill between them the next reading writes the
+	// rest.
 	var before world
-	if err := s.db.View(ctx, before.read); err != nil {
-		return Taken{}, err
-	}
-	c, err := before.compare(in)
+	var c *change
+	err := s.db.Update(ctx, func(tx *bolttable.Tx) (err error) {
+		c, err = before.begin(tx, in)
+		return err
+	})
 	if err != nil {
 		return Taken{}, err
 	}
-	// What moved and the titles it moved with are one save. The others follow in
-	// portions; after a kill between them the next reading writes the rest.
-	saves := []func(*bolttable.Tx) error{func(tx *bolttable.Tx) error {
-		if err := c.moves.save(tx); err != nil {
-			return err
-		}
-		for _, k := range c.gone {
-			if _, err := titles.Delete(tx, k); err != nil {
-				return err
-			}
-		}
-		return put(tx, c.now, c.first, before.homes)
-	}}
+	var saves []func(*bolttable.Tx) error
 	for part := range slices.Chunk(c.later, 200) {
-		saves = append(saves, func(tx *bolttable.Tx) error { return put(tx, c.now, part, before.homes) })
+		saves = append(saves, func(tx *bolttable.Tx) error { return before.put(tx, c.now, part) })
 	}
 	if in.Mark != nil {
 		saves = append(saves, func(tx *bolttable.Tx) error { return sources.Put(tx, in.Source, in.Mark) })
@@ -84,10 +78,54 @@ type change struct {
 // world is everything a move is judged by.
 type world struct {
 	titles map[string]*Title
-	homes  map[string]ID
+	homes  map[string]Home
 	locks  map[string]Lock
 	waits  map[string]Wait
 	events map[uint64]Event
+	plans  map[string]Plan
+}
+
+func (w *world) home(source, folder string) *Home {
+	if h, ok := w.homes[Home{Source: source, Folder: folder}.key()]; ok {
+		return &h
+	}
+	return nil
+}
+
+// last is the last number t had, "" if it is new. In the folder it lives in now
+// the source's own number or one of the files proves that it is the same title.
+// In the folder it lived in before, that number proves it only while t has no
+// public one: a newly installed source gives its numbers to other titles.
+func (w *world) last(t *Title) ID {
+	if h := w.home(t.Source, t.Folder); h != nil && (h.Inner == t.Inner || h.shares(t)) {
+		return h.ID
+	}
+	if old := w.titles[t.Key()]; old != nil {
+		if h := w.home(t.Source, old.Folder); h != nil && (t.ID == "" || h.shares(t)) {
+			return h.ID
+		}
+	}
+	return ""
+}
+
+// begin reads the world, compares it with in and saves what moves.
+func (w *world) begin(tx *bolttable.Tx, in Reading) (*change, error) {
+	if err := w.read(tx.Read()); err != nil {
+		return nil, err
+	}
+	c, err := w.compare(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.moves.save(tx); err != nil {
+		return nil, err
+	}
+	for _, k := range c.gone {
+		if _, err := titles.Delete(tx, k); err != nil {
+			return nil, err
+		}
+	}
+	return c, w.put(tx, c.now, c.first)
 }
 
 func (w *world) compare(in Reading) (*change, error) {
@@ -125,14 +163,16 @@ func (w *world) compare(in Reading) (*change, error) {
 	return c, nil
 }
 
-func put(tx *bolttable.Tx, now map[string]*Title, keys []string, known map[string]ID) error {
+// put writes titles and where they live. One that has no number now, or that
+// moved to another folder, keeps the last number it had.
+func (w *world) put(tx *bolttable.Tx, now map[string]*Title, keys []string) error {
 	for _, k := range keys {
 		t := now[k]
 		if err := titles.Put(tx, k, t); err != nil {
 			return err
 		}
-		h := Home{Source: t.Source, Folder: t.Folder, ID: t.ID}
-		if t.ID == "" || t.Folder == "" || known[h.key()] == t.ID {
+		h := Home{Source: t.Source, Folder: t.Folder, Inner: t.Inner, ID: cmp.Or(t.ID, w.last(t)), Files: t.prints()}
+		if h.ID == "" || h.Folder == "" || reflect.DeepEqual(w.homes[h.key()], h) {
 			continue
 		}
 		if err := homes.Put(tx, h.key(), &h); err != nil {
@@ -143,7 +183,7 @@ func put(tx *bolttable.Tx, now map[string]*Title, keys []string, known map[strin
 }
 
 func (w *world) read(r *bolttable.ReadTx) error {
-	w.titles, w.homes = map[string]*Title{}, map[string]ID{}
+	w.titles, w.homes, w.plans = map[string]*Title{}, map[string]Home{}, map[string]Plan{}
 	w.locks, w.waits, w.events = map[string]Lock{}, map[string]Wait{}, map[uint64]Event{}
 	return errors.Join(
 		titles.Scan(r, bolttable.Range{}, func(k string, t *Title) (bool, error) {
@@ -152,7 +192,11 @@ func (w *world) read(r *bolttable.ReadTx) error {
 			return true, nil
 		}),
 		homes.Scan(r, bolttable.Range{}, func(k string, h *Home) (bool, error) {
-			w.homes[k] = h.ID
+			w.homes[k] = *h
+			return true, nil
+		}),
+		plans.Scan(r, bolttable.Range{}, func(k string, p *Plan) (bool, error) {
+			w.plans[k] = *p
 			return true, nil
 		}),
 		locks.Scan(r, bolttable.Range{}, func(k []byte, l *Lock) (bool, error) {

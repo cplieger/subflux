@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -16,13 +17,14 @@ type moves struct {
 	unwait  [][]byte
 	waits   []Wait
 	events  map[uint64]Event
+	plans   map[string]Plan
 }
 
 func (m *moves) count() int { return len(m.locks) + len(m.waits) + len(m.events) }
 
 // follow finds what moves when the titles become after.
 func (w *world) follow(after map[string]*Title) *moves {
-	m := &moves{titles: w.renumbered(after), touched: map[ID]bool{}, events: map[uint64]Event{}}
+	m := &moves{titles: w.renumbered(after), touched: map[ID]bool{}, events: map[uint64]Event{}, plans: map[string]Plan{}}
 	to := newPlaces(w.titles, after, m.titles)
 	for _, id := range m.titles {
 		m.touched[id] = true
@@ -54,33 +56,55 @@ func (w *world) follow(after map[string]*Title) *moves {
 		m.unwait, m.waits = append(m.unwait, []byte(k)), append(m.waits, v)
 	}
 	for id, e := range w.events {
-		of, moved := slices.Clone(e.Of), false
-		for i := range of {
-			var one bool
-			of[i], one = goes(of[i])
-			moved = moved || one
-		}
-		if moved {
-			e.Of = of
+		if e.move(goes) {
 			m.events[id] = e
+		}
+	}
+	for k, p := range w.plans { // a change that has not ended ends under the new number
+		if p.move(goes) {
+			m.plans[k] = p
 		}
 	}
 	return m
 }
 
-// renumbered finds the titles whose public number changed: the folder is the
-// same, and nobody who had the old number before still has it.
+// moveAll brings every place of of to where it stands now, in a copy.
+func moveAll(of *[]Of, goes func(Of) (Of, bool)) (moved bool) {
+	*of = slices.Clone(*of)
+	for i, o := range *of {
+		n, one := goes(o)
+		(*of)[i], moved = n, moved || one
+	}
+	return moved
+}
+
+func (e *Event) move(goes func(Of) (Of, bool)) bool { return moveAll(&e.Of, goes) }
+
+func (p *Plan) move(goes func(Of) (Of, bool)) bool {
+	moved := moveAll(&p.For, goes)
+	for _, lines := range []*[]Event{&p.Tell, &p.Failed} {
+		*lines = slices.Clone(*lines)
+		for i := range *lines {
+			moved = (*lines)[i].move(goes) || moved
+		}
+	}
+	return moved
+}
+
+// renumbered finds the titles whose public number changed: the folder and a file
+// in it are the same, nobody who had the old number before still has it, and
+// the new one has nothing of its own.
 func (w *world) renumbered(after map[string]*Title) map[ID]ID {
-	was := func(t *Title) ID { return w.homes[Home{Source: t.Source, Folder: t.Folder}.key()] }
-	out, stays := map[ID]ID{}, map[ID]bool{}
+	stays := map[ID]bool{}
 	for _, t := range after {
-		if t.ID != "" && was(t) == t.ID {
+		if h := w.home(t.Source, t.Folder); t.ID != "" && h != nil && h.ID == t.ID {
 			stays[t.ID] = true
 		}
 	}
+	out := map[ID]ID{}
 	for _, t := range after {
-		old := was(t)
-		if t.ID == "" || t.Folder == "" || old == "" || old == t.ID || stays[old] {
+		old := w.last(t)
+		if t.ID == "" || old == "" || old == t.ID || stays[old] {
 			continue
 		}
 		if other, twice := out[old]; twice && other != t.ID {
@@ -89,6 +113,37 @@ func (w *world) renumbered(after map[string]*Title) map[ID]ID {
 			continue
 		}
 		out[old] = t.ID
+	}
+	w.unblocked(out, stays)
+	return out
+}
+
+// unblocked leaves only the changes to a number that is free: nobody stays
+// there, and what is kept for it leaves too.
+func (w *world) unblocked(moves map[ID]ID, stays map[ID]bool) {
+	own := w.owners()
+	for n := -1; n != len(moves); {
+		n = len(moves)
+		maps.DeleteFunc(moves, func(_, to ID) bool {
+			_, leaves := moves[to]
+			return stays[to] || own[to] && !leaves
+		})
+	}
+}
+
+// owners are the titles something is kept for.
+func (w *world) owners() map[ID]bool {
+	out := map[ID]bool{}
+	for _, l := range w.locks {
+		out[l.Title] = true
+	}
+	for _, v := range w.waits {
+		out[v.Title] = true
+	}
+	for _, e := range w.events {
+		for _, o := range e.Of {
+			out[o.Title] = true
+		}
 	}
 	return out
 }
@@ -133,18 +188,25 @@ func blocked[V any](records map[string]V, to map[string]string) (back []string) 
 // places tells where an episode stands now.
 type places struct {
 	titles map[ID]ID
-	before map[Place]Listed            // what stood where
-	files  map[Place]string            // and the path of its file
+	before map[Place]uint64            // the own number of what stood where, 0 if two sources did not agree
+	files  map[Place][]string          // and the paths of its files
 	now    map[ID]map[uint64][]Episode // by the episode's own number
 	held   map[ID]map[string][]Episode // by the path of the file
 }
 
 func newPlaces(before, after map[string]*Title, renumbered map[ID]ID) *places {
-	p := &places{titles: renumbered, before: map[Place]Listed{}, files: map[Place]string{}, now: map[ID]map[uint64][]Episode{}, held: map[ID]map[string][]Episode{}}
+	p := &places{titles: renumbered, before: map[Place]uint64{}, files: map[Place][]string{}, now: map[ID]map[uint64][]Episode{}, held: map[ID]map[string][]Episode{}}
 	for _, t := range before {
 		for _, e := range t.Episodes {
 			at := Place{Title: t.ID, Episode: e.Episode}
-			p.before[at], p.files[at] = e, t.Files[e.File].Path
+			if own, known := p.before[at]; known && own != e.TVDB {
+				p.before[at] = 0
+			} else {
+				p.before[at] = e.TVDB
+			}
+			if path := t.Files[e.File].Path; path != "" {
+				p.files[at] = append(p.files[at], path)
+			}
 		}
 	}
 	for _, t := range after {
@@ -185,13 +247,15 @@ func (p *places) of(o Of) Of {
 	}
 	own := o.TVDB
 	if own == 0 {
-		own = p.before[o.Place].TVDB
+		own = p.before[o.Place]
 	}
 	at := p.now[n.Title][own]
 	if own == 0 {
 		at = nil
-		if path := p.files[o.Place]; path != "" {
-			at = p.held[n.Title][path]
+		for _, path := range p.files[o.Place] {
+			for _, e := range p.held[n.Title][path] {
+				at = add(at, e)
+			}
 		}
 	}
 	if len(at) == 1 { // more is a file or a clash that does not say which
@@ -212,18 +276,26 @@ func (m *moves) save(tx *bolttable.Tx) error {
 			return err
 		}
 	}
-	for i := range m.locks {
-		if err := locks.Put(tx, m.locks[i].key(), &m.locks[i]); err != nil {
+	return errors.Join(
+		putAll(tx, locks, m.locks, (*Lock).key),
+		putAll(tx, waits, m.waits, (*Wait).key),
+		putMap(tx, events, m.events),
+		putMap(tx, plans, m.plans),
+	)
+}
+
+func putAll[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], list []V, key func(*V) K) error {
+	for i := range list {
+		if err := t.Put(tx, key(&list[i]), &list[i]); err != nil {
 			return err
 		}
 	}
-	for i := range m.waits {
-		if err := waits.Put(tx, m.waits[i].key(), &m.waits[i]); err != nil {
-			return err
-		}
-	}
-	for id, e := range m.events {
-		if err := events.Put(tx, id, &e); err != nil {
+	return nil
+}
+
+func putMap[K comparable, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], list map[K]V) error {
+	for k, v := range list {
+		if err := t.Put(tx, k, &v); err != nil {
 			return err
 		}
 	}

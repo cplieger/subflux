@@ -24,6 +24,16 @@ func saving() *Plan {
 	}
 }
 
+// end ends the plan that is open for path.
+func end(t *testing.T, s *Store, path string, done bool) error {
+	t.Helper()
+	p, err := s.PlanFor(t.Context(), path)
+	if err != nil {
+		return err
+	}
+	return s.End(t.Context(), &p, done)
+}
+
 func withEpisode(t *testing.T) *Store {
 	t.Helper()
 	s := newStore(t)
@@ -64,14 +74,14 @@ func TestASaveIsAllOrNothing(t *testing.T) {
 	t.Run("done", func(t *testing.T) {
 		s := withEpisode(t)
 		must(t, s.Begin(t.Context(), &Plan{Path: "/tv/a/old.srt", SHA256: "o", Job: Save, Video: video, After: &Subtitle{Path: "/tv/a/old.srt", Video: video, SHA256: "o"}}))
-		must(t, s.End(t.Context(), "/tv/a/old.srt", true))
+		must(t, end(t, s, "/tv/a/old.srt", true))
 		p := saving()
 		p.Removes, p.LockBy = []Must{{Path: "/tv/a/old.srt", SHA256: "o"}}, "ann"
 		must(t, s.Begin(t.Context(), p))
 		if got := paths(t, s, video); !slices.Equal(got, []string{"/tv/a/old.srt"}) {
 			t.Errorf("records before the end: %q", got)
 		}
-		must(t, s.End(t.Context(), ours, true))
+		must(t, end(t, s, ours, true))
 		if got := paths(t, s, video); !slices.Equal(got, []string{ours}) {
 			t.Errorf("records %q, want ours alone", got)
 		}
@@ -79,7 +89,7 @@ func TestASaveIsAllOrNothing(t *testing.T) {
 		if got := lines(t, s, SeriesID(5)); !slices.Equal(got, []string{"saved"}) {
 			t.Errorf("history %q", got)
 		}
-		if err := s.End(t.Context(), ours, true); !errors.Is(err, ErrPlanGone) {
+		if err := end(t, s, ours, true); !errors.Is(err, ErrPlanGone) {
 			t.Errorf("ended twice: %v", err)
 		}
 	})
@@ -88,7 +98,7 @@ func TestASaveIsAllOrNothing(t *testing.T) {
 		p := saving()
 		p.LockBy = "ann"
 		must(t, s.Begin(t.Context(), p))
-		must(t, s.End(t.Context(), ours, false))
+		must(t, end(t, s, ours, false))
 		wantHeld(t, s)
 		if got := lines(t, s, SeriesID(5)); len(paths(t, s, video)) != 0 || !slices.Equal(got, []string{"not_saved"}) {
 			t.Errorf("history %q, want the failure alone and no record", got)
@@ -113,7 +123,7 @@ func TestAPlanSurvivesAKillWithItsText(t *testing.T) {
 	if err != nil || string(p.Text) != "text" {
 		t.Errorf("text %q, %v", p.Text, err)
 	}
-	must(t, s.End(t.Context(), ours, true))
+	must(t, end(t, s, ours, true))
 }
 
 func TestWhatASaveRefuses(t *testing.T) {
@@ -174,7 +184,7 @@ func saved(t *testing.T) *Store {
 	t.Helper()
 	s := withEpisode(t)
 	must(t, s.Begin(t.Context(), saving()))
-	must(t, s.End(t.Context(), ours, true))
+	must(t, end(t, s, ours, true))
 	return s
 }
 
@@ -183,7 +193,7 @@ func TestRetimeAndDelete(t *testing.T) {
 		s := saved(t)
 		after := &Subtitle{Path: ours, Video: video, Speech: french, SHA256: "later", Shift: Shift{Offset: time.Second}}
 		must(t, s.Begin(t.Context(), &Plan{Path: ours, SHA256: "new", Job: Retime, Video: video, After: after}))
-		must(t, s.End(t.Context(), ours, true))
+		must(t, end(t, s, ours, true))
 		list, err := s.SubtitlesOf(t.Context(), video)
 		if err != nil || len(list) != 1 || list[0].Written != 2 || list[0].Shift.Offset != time.Second {
 			t.Errorf("%+v, %v", list, err)
@@ -192,7 +202,7 @@ func TestRetimeAndDelete(t *testing.T) {
 	t.Run("a delete", func(t *testing.T) {
 		s := saved(t)
 		must(t, s.Begin(t.Context(), &Plan{Path: ours, SHA256: "new", Job: Delete, Video: video}))
-		must(t, s.End(t.Context(), ours, true))
+		must(t, end(t, s, ours, true))
 		if got := paths(t, s, video); len(got) != 0 {
 			t.Errorf("records %q", got)
 		}
@@ -234,4 +244,78 @@ func TestAChangedMapping(t *testing.T) {
 	}
 	take(t, s, "sonarr", series("1", 6, "/media/series/a", "1x01=11:a.mkv"))
 	wantHeld(t, s, "a@series-tvdb-6 1x01")
+}
+
+// A place can get another episode while the file stays: that is not the one the
+// subtitle was chosen for.
+func TestAnotherEpisodeInTheSamePlace(t *testing.T) {
+	s := withEpisode(t)
+	p := saving()
+	must(t, s.Begin(t.Context(), p))
+	take(t, s, "sonarr", series("1", 5, "/tv/a", "1x01=22:a.mkv"))
+	if err := s.StillHeld(t.Context(), p); !errors.Is(err, ErrOtherEpisode) {
+		t.Errorf("%v, want ErrOtherEpisode", err)
+	}
+}
+
+// Case K7: who ends a plan late must not end the next one for the same file.
+func TestALateEndTouchesNoOtherPlan(t *testing.T) {
+	s := withEpisode(t)
+	first, second := saving(), saving()
+	must(t, s.Begin(t.Context(), first))
+	must(t, s.End(t.Context(), first, false))
+	must(t, s.Begin(t.Context(), second))
+	if err := s.End(t.Context(), first, true); !errors.Is(err, ErrPlanGone) {
+		t.Errorf("%v, want ErrPlanGone", err)
+	}
+	if list, err := s.Plans(t.Context()); err != nil || len(list) != 1 || len(paths(t, s, video)) != 0 {
+		t.Errorf("%+v, %v; want the second plan open and no record", list, err)
+	}
+}
+
+// Cases A14 and C15: the number changes while a save has not ended.
+func TestASaveEndsUnderTheNewNumber(t *testing.T) {
+	s := withEpisode(t)
+	p := saving()
+	p.LockBy = "ann"
+	must(t, s.Begin(t.Context(), p))
+	take(t, s, "sonarr", series("1", 6, "/tv/a", "1x02=11:a.mkv"))
+	must(t, s.End(t.Context(), p, true))
+	wantHeld(t, s, "ann@series-tvdb-6 1x02")
+	if now, before := lines(t, s, SeriesID(6)), lines(t, s, SeriesID(5)); !slices.Equal(now, []string{"saved"}) || len(before) != 0 {
+		t.Errorf("history %q, under the old number %q", now, before)
+	}
+}
+
+func TestAMappingTakesNoOthersPlace(t *testing.T) {
+	s := saved(t) // ours lies below /tv/a
+	take(t, s, "two", series("9", 7, "/new/a", "1x01=77:a.mkv"))
+	other := saving()
+	other.Path, other.Video, other.For = "/new/a/a.fr.srt", "/new/a/a.mkv", []Of{at(SeriesID(7), 1, 1, 77)}
+	other.SHA256 = "other"
+	other.After = &Subtitle{Path: other.Path, Video: other.Video, SHA256: "other"}
+	must(t, s.Begin(t.Context(), other))
+	must(t, s.End(t.Context(), other, true))
+	must(t, s.Remap(t.Context(), "sonarr", "/tv", "/new"))
+	list, err := s.SubtitlesOf(t.Context(), other.Video)
+	if err != nil || len(list) != 1 || list[0].SHA256 != "other" || len(paths(t, s, video)) != 1 {
+		t.Errorf("%+v, %v; want both records where they were", list, err)
+	}
+}
+
+func TestVersions(t *testing.T) {
+	v := Version{Size: 1, Modified: time.Unix(1, 0), Number: "radarr/1"}
+	for name, tc := range map[string]struct {
+		o    Version
+		same bool
+	}{
+		"the same":                {Version{Size: 1, Modified: time.Unix(1, 0).UTC(), Number: "radarr/1"}, true},
+		"another file, same size": {Version{Size: 1, Modified: time.Unix(1, 0), Number: "radarr/2"}, false},
+		"seen by another source":  {Version{Size: 1, Modified: time.Unix(1, 0), Number: "radarr4k/2"}, true},
+		"changed on the disk":     {Version{Size: 1, Modified: time.Unix(2, 0), Number: "radarr/1"}, false},
+	} {
+		if v.Same(tc.o) != tc.same {
+			t.Errorf("%s: want %t", name, tc.same)
+		}
+	}
 }

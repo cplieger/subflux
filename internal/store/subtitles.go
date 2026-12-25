@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -31,12 +32,19 @@ var (
 
 // Version tells one video from another under the same name.
 type Version struct {
-	Modified time.Time `json:"modified,omitzero"`
-	Size     int64     `json:"size,omitempty"`
+	Modified time.Time `json:"modified,omitzero"` // as the disk says
+	// Number is a source and its own number of the file, such as "radarr/12".
+	Number string `json:"number,omitempty"`
+	Size   int64  `json:"size,omitempty"`
 }
 
-// Same reports the same version.
-func (v Version) Same(o Version) bool { return v.Size == o.Size && v.Modified.Equal(o.Modified) }
+// Same reports the same version. The numbers of two sources say nothing about
+// each other.
+func (v Version) Same(o Version) bool {
+	source, _, _ := strings.Cut(v.Number, "/")
+	other, _, _ := strings.Cut(o.Number, "/")
+	return v.Size == o.Size && v.Modified.Equal(o.Modified) && (source != other || v.Number == o.Number)
+}
 
 // Shift is how a subtitle was moved against its original.
 type Shift struct {
@@ -92,6 +100,9 @@ type Plan struct {
 	Must
 	Job   Job    `json:"job"`
 	Video string `json:"video"`
+	// Token is this plan's own, set by Begin: a later plan for the same file is
+	// another one.
+	Token string `json:"token"`
 	// After is the record once it is done, nil for a delete.
 	After *Subtitle `json:"after,omitempty"`
 	// Text is what the file will hold. A download is paid for, so it lies here
@@ -183,6 +194,7 @@ func (s *Store) Begin(ctx context.Context, p *Plan) error {
 		if err := p.allowed(tx.Read()); err != nil {
 			return err
 		}
+		p.Token = rand.Text()
 		return plans.Put(tx, p.Path, p)
 	})
 }
@@ -229,7 +241,9 @@ func heldNow(r *bolttable.ReadTx, p *Plan) error {
 		return err
 	}
 	for _, o := range p.For {
-		if !slices.ContainsFunc(now, func(n Of) bool { return n.Place == o.Place }) {
+		if !slices.ContainsFunc(now, func(n Of) bool {
+			return n.Place == o.Place && (n.TVDB == o.TVDB || n.TVDB == 0 || o.TVDB == 0)
+		}) {
 			return ErrOtherEpisode
 		}
 	}
@@ -254,34 +268,37 @@ func (s *Store) PlanFor(ctx context.Context, path string) (Plan, error) {
 	return p, err
 }
 
-// End ends the plan for path, done or not. All of it is one save: the record,
-// those of the files that went, the locks and the lines of the history.
-func (s *Store) End(ctx context.Context, path string, done bool) error {
+// End ends the plan done, as Begin wrote it or Plans and PlanFor read it, by
+// success or not. All of it is one save: the record, those of the files that
+// went, the locks and the lines of the history. What a title or an episode is
+// called now counts, not what it was called when the plan was made.
+func (s *Store) End(ctx context.Context, plan *Plan, done bool) error {
 	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
-		p, found, err := plans.Get(tx.Read(), path)
+		p, found, err := plans.Get(tx.Read(), plan.Path)
 		if err != nil {
 			return err
 		}
-		if !found {
+		if !found || p.Token != plan.Token {
 			return ErrPlanGone
 		}
-		if _, err := plans.Delete(tx, path); err != nil {
+		if _, err := plans.Delete(tx, p.Path); err != nil {
 			return err
 		}
 		if !done {
 			return tellAll(tx, p.Failed)
 		}
-		if err := p.settle(tx); err != nil {
+		return errors.Join(p.settle(tx), p.inform(tx), tellAll(tx, p.Tell))
+	})
+}
+
+func (p *Plan) inform(tx *bolttable.Tx) error {
+	for _, who := range p.Inform {
+		n := News{Who: who, Video: p.Video, Since: time.Now().UTC()}
+		if err := news.Put(tx, n.key(), &n); err != nil {
 			return err
 		}
-		for _, who := range p.Inform {
-			n := News{Who: who, Video: p.Video, Since: time.Now().UTC()}
-			if err := news.Put(tx, n.key(), &n); err != nil {
-				return err
-			}
-		}
-		return tellAll(tx, p.Tell)
-	})
+	}
+	return nil
 }
 
 func (p *Plan) settle(tx *bolttable.Tx) error {
@@ -425,27 +442,27 @@ func below(path, from, to string) (string, bool) {
 	return to + rest, true
 }
 
-// rekey stores the records that change says move under their new key. All of
-// them leave before one arrives.
+// rekey stores the records that change says move under their new key. One whose
+// new key belongs to a record that stays there stays too.
 func rekey[V any](tx *bolttable.Tx, t *bolttable.Table[string, V], change func(*V) (key string, moves bool)) error {
-	left, arrives := []string{}, map[string]V{}
+	records := map[string]V{}
 	err := t.Scan(tx.Read(), bolttable.Range{}, func(k string, v *V) (bool, error) {
-		own := *v
-		if n, moves := change(&own); moves {
-			left, arrives[n] = append(left, k), own
-		}
+		records[k] = *v
 		return true, nil
 	})
 	if err != nil {
 		return err
 	}
-	for _, k := range left {
+	leave := arrivals(records, func(v V) (string, bool) { return change(&v) })
+	for _, k := range leave {
 		if _, err := t.Delete(tx, k); err != nil {
 			return err
 		}
 	}
-	for k, v := range arrives {
-		if err := t.Put(tx, k, &v); err != nil {
+	for _, k := range leave {
+		v := records[k]
+		n, _ := change(&v)
+		if err := t.Put(tx, n, &v); err != nil {
 			return err
 		}
 	}
