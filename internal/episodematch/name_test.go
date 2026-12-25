@@ -40,12 +40,12 @@ func TestNoTitleForDigits(t *testing.T) {
 		"Doctor.Who.2005.S03E07.42.720p.HDTV.x264.srt",
 		"Doctor.Who.2005.S03E07.720p.HDTV.x264-FoV.srt",
 	} {
-		if got := ReadName(n); got.Title != "" || !slices.Equal(got.Claims, []epmarker.Marker{{Season: 3, Episode: 7}}) {
-			t.Errorf("ReadName(%q) = %+v; want S03E07 and no title", n, got)
+		if got := readName(n); got.Title != "" || !slices.Equal(got.Claims, []epmarker.Marker{{Season: 3, Episode: 7}}) {
+			t.Errorf("readName(%q) = %+v; want S03E07 and no title", n, got)
 		}
 	}
 	who := Series{{Title: "Human Nature", Season: 3, Number: 8}, {Title: "42", Season: 3, Number: 7}}
-	if e := who.assign(ReadPack([]string{"Doctor.Who.2005.S03E07.42.720p.HDTV.x264.srt"}, 3))[0]; e != unassigned {
+	if e := who.assign(readPack([]string{"Doctor.Who.2005.S03E07.42.720p.HDTV.x264.srt"}, 3))[0]; e != unassigned {
 		t.Errorf("the 42 member is assigned episode %d", e)
 	}
 }
@@ -64,16 +64,16 @@ func TestReadName(t *testing.T) {
 		{"Show.S01E01-E02.srt", []epmarker.Marker{{Season: 1, Episode: 1}, {Season: 1, Episode: 2}}, false},
 		{"03 - Title.srt", nil, false},
 	} {
-		got := ReadName(c.name)
+		got := readName(c.name)
 		if !slices.Equal(got.Claims, c.claims) || got.Special != c.special {
-			t.Errorf("ReadName(%q) = %+v; want claims %v, special %t", c.name, got, c.claims, c.special)
+			t.Errorf("readName(%q) = %+v; want claims %v, special %t", c.name, got, c.claims, c.special)
 		}
 	}
 }
 
 func TestReadPackBareNumber(t *testing.T) {
 	t.Run("an unmarked pack reads its leading numbers under its season", func(t *testing.T) {
-		got := ReadPack([]string{"01 - Winter Is Coming.srt", "02 - The Kingsroad.srt", "Extras.srt"}, 1)
+		got := readPack([]string{"01 - Winter Is Coming.srt", "02 - The Kingsroad.srt", "Extras.srt"}, 1)
 		want := [][]epmarker.Marker{{{Season: 1, Episode: 1}}, {{Season: 1, Episode: 2}}, nil}
 		for i := range got {
 			if !slices.Equal(got[i].Claims, want[i]) {
@@ -82,18 +82,18 @@ func TestReadPackBareNumber(t *testing.T) {
 		}
 	})
 	t.Run("a marked member turns the reading off", func(t *testing.T) {
-		got := ReadPack([]string{"01 - Winter Is Coming.srt", "Show.S01E02.srt"}, 1)
+		got := readPack([]string{"01 - Winter Is Coming.srt", "Show.S01E02.srt"}, 1)
 		if got[0].Claims != nil {
 			t.Errorf("the bare member reads %+v", got[0])
 		}
 	})
 	t.Run("no season reads none", func(t *testing.T) {
-		if got := ReadPack([]string{"01 - Winter Is Coming.srt"}, -1); got[0].Claims != nil {
+		if got := readPack([]string{"01 - Winter Is Coming.srt"}, -1); got[0].Claims != nil {
 			t.Errorf("claims %v", got[0].Claims)
 		}
 	})
 	t.Run("season 0 reads specials", func(t *testing.T) {
-		if got := ReadPack([]string{"03 - Inside.srt"}, 0); !got[0].Special || !slices.Equal(got[0].Claims, []epmarker.Marker{{Season: 0, Episode: 3}}) {
+		if got := readPack([]string{"03 - Inside.srt"}, 0); !got[0].Special || !slices.Equal(got[0].Claims, []epmarker.Marker{{Season: 0, Episode: 3}}) {
 			t.Errorf("got %+v; want special S00E03", got[0])
 		}
 	})
