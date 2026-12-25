@@ -2,24 +2,6 @@
   "description": "Adjudications for subflux.",
   "ignore": [
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/language#ClosenessUnrelated",
-      "path": "internal/language/grade_types.go",
-      "reason": "A member of language.Closeness, an exported closed enum: a package holding a Closeness names any of its values, so the set is exported whole."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/language#OtherRegion",
-      "path": "internal/language/grade_types.go",
-      "reason": "A member of language.Closeness, an exported closed enum: a package holding a Closeness names any of its values, so the set is exported whole."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/language#Grade.Reason",
-      "path": "internal/language/grade_types.go",
-      "reason": "Policy.Grade's description line: search's substitute-delivery log, in SE-2, is its first reader."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/language#CloseName.Tag",
       "path": "internal/language/names.go",
@@ -32,34 +14,10 @@
       "reason": "Each read exception row carries its evidence of common use as data, which TestExceptionRows requires; no production path reads it."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/subtitleenc#SampleBytes",
-      "path": "internal/subtitleenc/detect.go",
-      "reason": "Detect's caller contract: it reads only this many leading bytes, so a caller may pass that prefix alone."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/subtitleenc#SiblingMargin",
-      "path": "internal/subtitleenc/detect.go",
-      "reason": "Detect's documented tie rule: two legacy pages scoring within this margin that decode differently answer Unknown."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/timing#lineScan.work",
       "path": "internal/timing/striphi.go",
       "reason": "The bytes-examined counter TestCleanStackedLabelsLinear holds to 4 times a line's length: the scan's linear bound is asserted through it."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/subsync#ModelShift",
-      "path": "internal/subsync/reference.go",
-      "reason": "A value of the exported Model enum, whose ModelLinear and ModelPiecewise syncsched names: the enum is exported whole."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/subsync/ffmpeg#ErrOutputCap",
-      "path": "internal/subsync/ffmpeg/runner.go",
-      "reason": "One of Runner's failure sentinels, for errors.Is at a caller beside ErrUnavailable."
     },
     {
       "code": "DS1102",

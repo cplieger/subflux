@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -27,33 +26,17 @@ import (
 	"github.com/cplieger/go/textsafe"
 )
 
-const (
-	// maxLine bounds a Line, in bytes.
-	maxLine = 256
-	// maxText bounds a Text, in bytes.
-	maxText = 512
-	// maxCode bounds a Code word, in bytes.
-	maxCode = 64
-)
-
-// Sentence is an error whose text is its Said, which Line renders as is.
-type Sentence interface {
+// sentenceError is an error whose text is its Said, which facts renders as is.
+type sentenceError interface {
 	error
 	Said() Said
 }
 
-// Said is a sentence only New, Errorf and Say build, with the Go types its
-// error and Said operands' lines fell back on, which Type gives for the line.
-type Said struct {
-	s     string
-	types []string
-}
+// Said is a sentence only New, Errorf and Say build.
+type Said struct{ s string }
 
 // String is the sentence.
 func (s Said) String() string { return s.s }
-
-// Text is the sentence as a Text.
-func (s Said) Text() Text { return stored(s.s) }
 
 // Value is an Errorf or Say operand the caller marked as its own words.
 type Value struct{ s string }
@@ -87,11 +70,11 @@ func (e *sentence) Error() string   { return e.said.s }
 func (e *sentence) Unwrap() []error { return e.errs }
 func (e *sentence) Said() Said      { return e.said }
 
-// New is a Sentence error whose text is text, a constant.
+// New is an error whose text is text, a constant.
 func New(text string) error { return &sentence{said: Said{s: text}} }
 
-// Errorf is fmt.Errorf's Sentence over a constant format: every error
-// operand renders as its Uncut text, uncapped, and is wrapped, %w included.
+// Errorf is fmt.Errorf's sentence over a constant format: every error
+// operand renders as its facts, uncapped, and is wrapped, %w included.
 // Every other operand is a constant, a number or bool (of a subflux type when
 // named), a Value or a Said; testrig's TestSentenceOperands holds every call
 // site to that. An error operand formats as a string, so %T of one prints
@@ -101,8 +84,8 @@ func Errorf(format string, args ...any) error {
 	return &sentence{said: said, errs: errs}
 }
 
-// Say is Errorf's sentence alone, for a type that is a Sentence by its own
-// fields and unwraps them itself.
+// Say is Errorf's sentence alone, for a type that says it by its own fields
+// and unwraps them itself.
 func Say(format string, args ...any) Said {
 	said, _ := say(format, args)
 	return said
@@ -110,21 +93,16 @@ func Say(format string, args ...any) Said {
 
 func say(format string, args []any) (Said, []error) {
 	var errs []error
-	var fb fallback
 	shown := make([]any, len(args))
 	for i, a := range args {
 		if err, ok := a.(error); ok {
 			errs = append(errs, err)
-			shown[i] = facts(err, nil, &fb)
-			continue
-		}
-		if said, ok := a.(Said); ok {
-			shown[i] = fb.said(said)
+			shown[i] = facts(err)
 			continue
 		}
 		shown[i] = a
 	}
-	return Said{s: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...), types: fb.types}, errs
+	return Said{s: fmt.Sprintf(strings.ReplaceAll(format, "%w", "%v"), shown...)}, errs
 }
 
 // Redact is s with every non-empty secret replaced, then cleaned to one
@@ -132,115 +110,28 @@ func say(format string, args []any) (Said, []error) {
 // the cut leaves no prefix of a secret the cut split.
 func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 	t, _ := textsafe.RedactSingleLineCapped(s.s, limit, cut, secrets...)
-	return Said{s: t, types: s.types}
-}
-
-// Line is err as one line of at most 256 bytes, the same under any plain
-// %w a caller adds. Along err's chain it is the Said of the first Sentence,
-// or at a join holding a Sentence or a Wrap, its parts' lines separated by
-// "; "; else the words of the Wrap nearest the fact; else at a join, the
-// lines of the parts that hold words or a typed fact; else words for the
-// first typed fact err holds (a proxy failure, an ssrf refusal, a context
-// end, an os operation and errno, a JSON decode, a redirect's unparsable
-// Location, an end of input, an httpclient transport cause, an errno, an
-// io/fs sentinel); else "an unexpected error", whose Go type Type gives. It
-// is "" for nil.
-func Line(err error) string {
-	if err == nil {
-		return ""
-	}
-	line, _ := textsafe.SanitizeSingleLineCapped(facts(err, nil, nil), maxLine, "…")
-	return line
+	return Said{s: t}
 }
 
 // unexpected is the words for an error that holds none of subflux's words
 // and no typed fact.
 const unexpected = "an unexpected error"
 
-// Type is the Go type of each part of err that Line reads as "an unexpected
-// error" (the chain's end, a join's first part standing for the join), as
-// the value of the "error_type" log attribute, comma-separated; an empty group,
-// which a handler drops, when Line names everything. It goes to a log only,
-// never to a condition, a job cause or an API answer.
-func Type(err error) slog.Value {
-	if err == nil {
-		return slog.GroupValue()
-	}
-	var fb fallback
-	facts(err, nil, &fb)
-	if len(fb.types) == 0 {
-		return slog.GroupValue()
-	}
-	return slog.StringValue(strings.Join(fb.types, ", "))
-}
-
-// fallback gathers the Go types a line fell back on, for Type; a nil
-// fallback gathers nothing.
-type fallback struct{ types []string }
-
-// unexpected is the fallback words for err, whose type fb keeps.
-func (fb *fallback) unexpected(err error) string {
-	if fb != nil {
-		if t := fmt.Sprintf("%T", err); !slices.Contains(fb.types, t) {
-			fb.types = append(fb.types, t)
-		}
-	}
-	return unexpected
-}
-
-// said is s's text, keeping the types its operands fell back on: a
-// Sentence's line names what its Said printed, never what it only unwraps.
-func (fb *fallback) said(s Said) string {
-	if fb != nil {
-		for _, t := range s.types {
-			if !slices.Contains(fb.types, t) {
-				fb.types = append(fb.types, t)
-			}
-		}
-	}
-	return s.s
-}
-
-// Uncut is Line's text before its cleaning and cap, for a caller that
-// redacts a secret first: a cap can cut a secret its redaction then misses.
-func Uncut(err error) string {
-	if err == nil {
-		return ""
-	}
-	return facts(err, nil, nil)
-}
-
-type library struct {
-	err   error
-	words func(error) (Said, bool)
-}
-
-func (e *library) Error() string { return e.err.Error() }
-func (e *library) Unwrap() error { return e.err }
-
-// Wrap is err with words, which Line reads err with before its typed facts;
-// of nested Wraps the innermost wins, in each branch of a join on its own.
-// words reads a chain through errors.Is and errors.As only. Wrap changes
-// neither err's text nor what it matches, and is err itself when words
-// names nothing in it, nil included.
-func Wrap(err error, words func(error) (Said, bool)) error {
-	if err == nil {
-		return nil
-	}
-	if _, ok := words(err); !ok {
-		return err
-	}
-	return &library{err: err, words: words}
-}
-
-// facts is Line's text, words being the words of the Wrap above err, if any,
-// and fb gathering the types it fell back on. Under a test it panics on a
-// text opening with a package prefix, so every package's tests hold each
-// line, each join part and each Errorf error operand to subflux's words.
-func facts(err error, words func(error) (Said, bool), fb *fallback) string {
-	line, ok := named(err, words, fb)
+// facts is err's text in subflux's words, the same under any plain %w a
+// caller adds. Along err's chain it is the Said of the first sentenceError, or at
+// a join holding a sentenceError, its parts' lines separated by "; "; else at a
+// join, the lines of the parts that hold words or a typed fact; else words
+// for the first typed fact err holds (a proxy failure, an ssrf refusal, a
+// context end, an os operation and errno, a JSON decode, a redirect's
+// unparsable Location, an end of input, an httpclient transport cause, an
+// errno, an io/fs sentinel); else "an unexpected error". Under a test it
+// panics on a text opening with a package prefix, so every package's tests
+// hold each line, each join part and each Errorf error operand to subflux's
+// words.
+func facts(err error) string {
+	line, ok := named(err)
 	if !ok {
-		line = fb.unexpected(chainLast(err))
+		line = unexpected
 	}
 	if testing.Testing() {
 		if p := packagePrefix.FindString(line); p != "" {
@@ -254,20 +145,15 @@ func facts(err error, words func(error) (Said, bool), fb *fallback) string {
 // them, and a colon: code text, never subflux's words.
 var packagePrefix = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*: `)
 
-// named is err's line from own words, a Wrap's words or typed facts, and
-// false when err holds none of them.
-func named(err error, words func(error) (Said, bool), fb *fallback) (string, bool) {
-	end := walk(err, words, fb)
+// named is err's line from own words or typed facts, and false when err holds
+// none of them.
+func named(err error) (string, bool) {
+	end := walk(err)
 	if end.said {
 		return end.line, true
 	}
-	if end.words != nil {
-		if said, ok := end.words(err); ok {
-			return fb.said(said), true
-		}
-	}
 	if j, ok := end.last.(interface{ Unwrap() []error }); ok {
-		if line, ok := namedParts(j.Unwrap(), end.words, fb); ok {
+		if line, ok := namedParts(j.Unwrap()); ok {
 			return line, true
 		}
 	}
@@ -276,7 +162,7 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 			return line, true
 		}
 	}
-	if line, ok := osFacts(err, fb); ok {
+	if line, ok := osFacts(err); ok {
 		return line, true
 	}
 	for _, find := range []func(error) (string, bool){decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
@@ -288,88 +174,64 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 }
 
 // namedParts is the lines of the parts of a join that named reads.
-func namedParts(errs []error, words func(error) (Said, bool), fb *fallback) (string, bool) {
+func namedParts(errs []error) (string, bool) {
 	parts := make([]string, 0, len(errs))
 	for _, e := range errs {
 		if e == nil {
 			continue
 		}
-		if line, ok := named(e, words, fb); ok {
+		if line, ok := named(e); ok {
 			parts = append(parts, line)
 		}
 	}
 	return strings.Join(parts, "; "), len(parts) > 0
 }
 
-// chainLast is the end of err's chain, read through a join's first part.
-func chainLast(err error) error {
-	for {
-		if j, ok := err.(interface{ Unwrap() []error }); ok {
-			i := slices.IndexFunc(j.Unwrap(), func(e error) bool { return e != nil })
-			if i < 0 {
-				return err
-			}
-			err = j.Unwrap()[i]
-			continue
-		}
-		next := errors.Unwrap(err)
-		if next == nil {
-			return err
-		}
-		err = next
-	}
-}
-
 // chainEnd is where walk stopped: a line when said, else the chain's last
-// link (a join is one) and the words of the innermost Wrap on the chain.
+// link (a join is one).
 type chainEnd struct {
-	last  error
-	words func(error) (Said, bool)
-	line  string
-	said  bool
+	last error
+	line string
+	said bool
 }
 
-// walk follows err's single-error chain to a Sentence or to a join holding
+// walk follows err's single-error chain to a sentenceError or to a join holding
 // own words, which give the line, else to its end.
-func walk(err error, words func(error) (Said, bool), fb *fallback) chainEnd {
+func walk(err error) chainEnd {
 	for link := err; ; {
 		switch e := link.(type) {
-		case *library:
-			words, link = e.words, e.err
-			continue
-		case Sentence:
-			return chainEnd{last: link, words: words, line: fb.said(e.Said()), said: true}
+		case sentenceError:
+			return chainEnd{last: link, line: e.Said().s, said: true}
 		case interface{ Unwrap() []error }:
 			if holdsOwnWords(link) {
-				return chainEnd{last: link, words: words, line: partFacts(e.Unwrap(), words, fb), said: true}
+				return chainEnd{last: link, line: partFacts(e.Unwrap()), said: true}
 			}
-			return chainEnd{last: link, words: words}
+			return chainEnd{last: link}
 		}
 		next := errors.Unwrap(link)
 		if next == nil {
-			return chainEnd{last: link, words: words}
+			return chainEnd{last: link}
 		}
 		link = next
 	}
 }
 
 // partFacts is the parts' lines of a join subflux's own words sit in.
-func partFacts(errs []error, words func(error) (Said, bool), fb *fallback) string {
+func partFacts(errs []error) string {
 	parts := make([]string, 0, len(errs))
 	for _, e := range errs {
 		if e != nil {
-			parts = append(parts, facts(e, words, fb))
+			parts = append(parts, facts(e))
 		}
 	}
 	return strings.Join(parts, "; ")
 }
 
-// holdsOwnWords is whether a Sentence or a Wrap sits in err's tree, which
-// makes a join subflux's composite rather than one library error.
+// holdsOwnWords is whether a sentenceError sits in err's tree, which makes a join
+// subflux's composite rather than one library error.
 func holdsOwnWords(err error) bool {
-	_, said := errors.AsType[Sentence](err)
-	_, wrapped := errors.AsType[*library](err)
-	return said || wrapped
+	_, said := errors.AsType[sentenceError](err)
+	return said
 }
 
 func contextFacts(err error) (string, bool) {
@@ -441,17 +303,10 @@ func ssrfFacts(err error) (string, bool) {
 }
 
 func transportFacts(err error) (string, bool) {
-	said, ok := Transport(err)
-	return said.s, ok
-}
-
-// Transport is the words for the httpclient transport cause err's chain
-// holds, for a Wrap's words that name a library's error and its cause.
-func Transport(err error) (Said, bool) {
 	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
-		return Said{s: transportWords(c)}, true
+		return transportWords(c), true
 	}
-	return Said{}, false
+	return "", false
 }
 
 // endFacts is an end of input: before transportFacts, whose CauseOf reads a
@@ -489,18 +344,18 @@ func fsFacts(err error) (string, bool) {
 // syscall error names its operation in code text, which opWords reads. A
 // syscall error under a *net.OpError is a socket's, which transportFacts
 // names, not a file's.
-func osFacts(err error, fb *fallback) (string, bool) {
+func osFacts(err error) (string, bool) {
 	if e, ok := errors.AsType[*fs.PathError](err); ok {
-		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err, fb), true
+		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err), true
 	}
 	if e, ok := errors.AsType[*os.LinkError](err); ok {
-		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err, fb), true
+		return opWords(e.Op, "a file operation failed") + ": " + errnoWords(e.Err), true
 	}
 	if _, onSocket := errors.AsType[*net.OpError](err); onSocket {
 		return "", false
 	}
 	if e, ok := errors.AsType[*os.SyscallError](err); ok {
-		return opWords(e.Syscall, "a system call failed") + ": " + errnoWords(e.Err, fb), true
+		return opWords(e.Syscall, "a system call failed") + ": " + errnoWords(e.Err), true
 	}
 	return "", false
 }
@@ -625,11 +480,11 @@ func locationFacts(err error) (string, bool) {
 	return "", false
 }
 
-func errnoWords(err error, fb *fallback) string {
+func errnoWords(err error) string {
 	if e, ok := errors.AsType[syscall.Errno](err); ok {
 		return e.Error()
 	}
-	return fb.unexpected(err)
+	return unexpected
 }
 
 func transportWords(c httpclient.Cause) string {
@@ -649,11 +504,6 @@ func transportWords(c httpclient.Cause) string {
 	default:
 		return "transport failed (" + c.String() + ")"
 	}
-}
-
-// TooLarge is the words for an answer over its limit of limit bytes.
-func TooLarge(limit int64) string {
-	return "the answer is over its " + strconv.FormatInt(limit, 10) + "-byte limit"
 }
 
 func proxyWords(r ssrf.ProxyReason) string {
@@ -697,57 +547,4 @@ func ssrfWords(k ssrf.ErrorKind) string {
 	default:
 		return "refused"
 	}
-}
-
-// Text is a line built only here: a Code word, the Line of an error (Of), a
-// Said (Said.Text) or a List of Texts. The zero Text is empty.
-type Text struct{ s string }
-
-// Code is word as a Text when word is one to 64 lowercase ASCII letters,
-// digits and underscores, the wire code grammar; any other word gives the
-// zero Text.
-func Code(word string) Text {
-	if word == "" || len(word) > maxCode {
-		return Text{}
-	}
-	for i := range len(word) {
-		switch c := word[i]; {
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_':
-		default:
-			return Text{}
-		}
-	}
-	return Text{s: word}
-}
-
-// Of is Line(err) as a Text.
-func Of(err error) Text { return Text{s: Line(err)} }
-
-// List is the non-empty parts separated by commas, cut to 512 bytes.
-func List(parts ...Text) Text {
-	words := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p.s != "" {
-			words = append(words, p.s)
-		}
-	}
-	return stored(strings.Join(words, ","))
-}
-
-// String is the text.
-func (t Text) String() string { return t.s }
-
-// MarshalText writes the text.
-func (t Text) MarshalText() ([]byte, error) { return []byte(t.s), nil }
-
-// UnmarshalText reads a text MarshalText wrote, cleaned to one line of at
-// most 512 bytes again, since a stored copy can be edited.
-func (t *Text) UnmarshalText(b []byte) error {
-	*t = stored(string(b))
-	return nil
-}
-
-func stored(s string) Text {
-	line, _ := textsafe.SanitizeSingleLineCapped(s, maxText, "…")
-	return Text{s: line}
 }

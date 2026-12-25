@@ -11,6 +11,12 @@ import (
 	"testing"
 )
 
+// closenessNames and classNames are the words of the golden file.
+var (
+	closenessNames = []string{"identical", "same_language", "other_region", "intelligible", "other_script", "unrelated"}
+	classNames     = []string{"exact", "substitute", "manual_only", "unrelated"}
+)
+
 func nameTags(ns []Name) []string {
 	out := make([]string, len(ns))
 	for i, n := range ns {

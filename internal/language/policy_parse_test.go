@@ -2,6 +2,7 @@ package language
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -67,8 +68,8 @@ func TestPreMarkedNodeParsesSame(t *testing.T) {
 	quoted := mustPolicy(t, strings.Replace(validSection, "close_varieties: true", `close_varieties: "true"`, 1))
 	for name, p := range map[string]Policy{"pre-marked": premarked, "quoted true": quoted} {
 		t.Run(name, func(t *testing.T) {
-			if p.Digest() != loaded.Digest() || !p.CloseVarieties() {
-				t.Errorf("digest %x, switch %v; want %x, true", p.Digest(), p.CloseVarieties(), loaded.Digest())
+			if !reflect.DeepEqual(p, loaded) || !p.closeVarieties() {
+				t.Errorf("policy %+v, switch %v; want %+v, true", p.p, p.closeVarieties(), loaded.p)
 			}
 		})
 	}
@@ -200,8 +201,8 @@ func TestParsePolicyRows(t *testing.T) {
 			if !slices.Contains(errs, want) {
 				t.Errorf("errors %v; want %+v", errs, want)
 			}
-			if p.Digest() != (Policy{}).Digest() || len(p.Targets()) != 0 {
-				t.Errorf("a refused section answered a Policy with %d targets", len(p.Targets()))
+			if p != (Policy{}) {
+				t.Errorf("a refused section answered the Policy %+v", p.p)
 			}
 		})
 	}
@@ -370,9 +371,9 @@ func rulesN(n int) string {
 func TestParsePolicyAccepts(t *testing.T) {
 	p := mustPolicy(t, validSection)
 	t.Run("default variant", func(t *testing.T) {
-		got := p.Targets()
-		if len(got) != 2 || got[1].Tag.String() != "en" || !slices.Equal(got[1].Variants, []Variant{Standard, HI}) {
-			t.Errorf("Targets() = %v; want pt-BR then en with standard (default) and hi", got)
+		got := p.TargetsFor(Tag{}, nil)
+		if len(got) != 2 || got[1].Tag.String() != "en" || !slices.Equal(got[1].Variants, []Variant{Standard}) {
+			t.Errorf("TargetsFor = %v; want pt-BR then en with standard, the default", got)
 		}
 	})
 	t.Run("an empty rule targets list", func(t *testing.T) {

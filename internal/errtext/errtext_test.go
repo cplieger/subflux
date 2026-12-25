@@ -22,7 +22,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/jsonx/v2"
@@ -30,7 +29,10 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// own is a Sentence over a field and what it wraps.
+// line is the words an error operand gets in a sentence.
+func line(err error) string { return errtext.Say("%w", err).String() }
+
+// own is a sentenceError over a field and what it wraps.
 type own struct {
 	err  error
 	name string
@@ -41,6 +43,16 @@ func (e *own) Unwrap() error { return e.err }
 func (e *own) Said() errtext.Said {
 	return errtext.Say("own %s: %w", errtext.Own(e.name), e.err)
 }
+
+// quiet is a sentenceError whose Said need not print the error it unwraps.
+type quiet struct {
+	err  error
+	said errtext.Said
+}
+
+func (e *quiet) Error() string      { return e.said.String() }
+func (e *quiet) Said() errtext.Said { return e.said }
+func (e *quiet) Unwrap() error      { return e.err }
 
 // cutStream is jsontext's error for a value its reader ends inside, which
 // wraps io.ErrUnexpectedEOF.
@@ -62,37 +74,8 @@ func decodeErr(t *testing.T, body string, into any) error {
 	return err
 }
 
-var errNamed = errors.New("MARKER: a library's sentinel")
-
-func namedWords(err error) (errtext.Said, bool) {
-	if !errors.Is(err, errNamed) {
-		return errtext.Said{}, false
-	}
-	if e, ok := errors.AsType[syscall.Errno](err); ok {
-		return errtext.Say("the named thing failed: %s", errtext.Own(e.Error())), true
-	}
-	return errtext.Say("the named thing failed"), true
-}
-
-// otherWords names what namedWords names in other words, so a Line shows
-// which of two nested Wraps it took.
-func otherWords(err error) (errtext.Said, bool) {
-	if !errors.Is(err, errNamed) {
-		return errtext.Said{}, false
-	}
-	return errtext.Say("the other thing failed"), true
-}
-
-// namedErrno is a library error matching errNamed and wrapping an errno, as
-// bolttable's commit error wraps bbolt's.
-type namedErrno struct{ errno syscall.Errno }
-
-func (namedErrno) Error() string        { return "MARKER" }
-func (e namedErrno) Unwrap() error      { return e.errno }
-func (namedErrno) Is(target error) bool { return target == errNamed }
-
 // ssrfRefusal is ssrf's own refusal of raw, whose Host, or else Value, holds
-// MARKER, so Line is seen leaving out what the library boxed.
+// MARKER, so the line is seen leaving out what the library boxed.
 func ssrfRefusal(t *testing.T, raw string, inHost bool) error {
 	t.Helper()
 	e, ok := errors.AsType[*ssrf.Error](ssrf.ValidateURL(raw))
@@ -111,17 +94,17 @@ func ssrfRefusal(t *testing.T, raw string, inHost bool) error {
 
 func TestLineRendersTypedFactsOnly(t *testing.T) {
 	marker := errors.New("MARKER")
-	nestedWraps := errtext.Wrap(errtext.Wrap(errNamed, namedWords), otherWords)
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	cases := map[string]struct {
 		err  error
 		want string
 	}{
-		"nil":                        {nil, ""},
 		"an untyped error":           {marker, "an unexpected error"},
 		"an untyped wrap":            {fmt.Errorf("dial https://u:MARKER@h: %w", marker), "an unexpected error"},
 		"an own sentence":            {fmt.Errorf("MARKER: %w", &own{name: "scan", err: context.Canceled}), "own scan: canceled"},
+		"an error left unsaid":       {&quiet{said: errtext.Say("the store is closed"), err: marker}, "the store is closed"},
+		"a Said operand":             {errtext.Errorf("the search was skipped: %s", errtext.Say("%w", marker)), "the search was skipped: an unexpected error"},
 		"a cancel":                   {fmt.Errorf("MARKER: %w", context.Canceled), "canceled"},
 		"a deadline":                 {fmt.Errorf("MARKER: %w", context.DeadlineExceeded), "deadline exceeded"},
 		"a path error":               {&fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}, "could not open the file: no such file or directory"},
@@ -168,21 +151,11 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
 		"a join":                     {errors.Join(errtext.New("one"), marker, &fs.PathError{Op: "open", Path: "/MARKER", Err: syscall.ENOENT}), "one; an unexpected error; could not open the file: no such file or directory"},
 		"a two-%w wrap":              {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
-		"an unwrapped sentinel":      {fmt.Errorf("MARKER: %w", errNamed), "an unexpected error"},
-		"a wrapped sentinel":         {errtext.Wrap(fmt.Errorf("MARKER: %w", errNamed), namedWords), "the named thing failed"},
-		"a wrapped errno":            {errtext.Wrap(namedErrno{syscall.ENOSPC}, namedWords), "the named thing failed: no space left on device"},
-		"a wrapped two-%w wrap":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.EIO), namedWords), "the named thing failed: input/output error"},
-		"a wrapped nested join":      {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, fmt.Errorf("%w: %w", marker, syscall.EIO)), namedWords), "the named thing failed: input/output error"},
-		"own words in a Wrap's join": {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, errtext.New("own words")), namedWords), "the named thing failed; own words"},
-		"a wrap under a wrap":        {fmt.Errorf("MARKER: %w", errtext.Wrap(errNamed, namedWords)), "the named thing failed"},
-		"nested Wraps":               {nestedWraps, "the named thing failed"},
-		"nested Wraps under a wrap":  {fmt.Errorf("MARKER: %w", nestedWraps), "the named thing failed"},
-		"a Wrap in a join's branch":  {errtext.Wrap(errors.Join(fmt.Errorf("MARKER: %w", errtext.Wrap(errNamed, namedWords)), fmt.Errorf("MARKER: %w", errNamed)), otherWords), "the named thing failed; the other thing failed"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := errtext.Line(c.err); got != c.want {
-				t.Errorf("Line = %q, want %q", got, c.want)
+			if got := line(c.err); got != c.want {
+				t.Errorf("line = %q, want %q", got, c.want)
 			}
 		})
 	}
@@ -227,13 +200,13 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 				_ = resp.Body.Close()
 				t.Fatal("the request through the refusing proxy succeeded")
 			}
-			got := errtext.Line(err)
+			got := line(err)
 			if got != c.want {
-				t.Errorf("Line = %q, want %q", got, c.want)
+				t.Errorf("line = %q, want %q", got, c.want)
 			}
 			_, port, _ := net.SplitHostPort(addr)
 			if strings.Contains(strings.ToUpper(got), "MARKER") || strings.Contains(got, port) {
-				t.Errorf("Line = %q holds the proxy's login, port or answer", got)
+				t.Errorf("line = %q holds the proxy's login, port or answer", got)
 			}
 		})
 	}
@@ -320,14 +293,14 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 				_ = resp.Body.Close()
 				t.Fatal("the request through the failing proxy succeeded")
 			}
-			got := errtext.Line(err)
+			got := line(err)
 			if got != c.want {
-				t.Errorf("Line = %q, want %q", got, c.want)
+				t.Errorf("line = %q, want %q", got, c.want)
 			}
 			u, _ := url.Parse(proxyURL)
 			if strings.Contains(strings.ToUpper(got), "MARKER") || strings.Contains(got, u.Port()) ||
 				(c.answer != "" && strings.Contains(got, c.answer)) {
-				t.Errorf("Line = %q holds the proxy's login, port or answer", got)
+				t.Errorf("line = %q holds the proxy's login, port or answer", got)
 			}
 		})
 	}
@@ -439,7 +412,7 @@ func serveSOCKS(conn net.Conn, login, reply byte) {
 	_, _ = conn.Write([]byte{5, reply, 0, 1, 0, 0, 0, 0, 0, 0})
 }
 
-// TestOneLineWhereverWrapped holds a caller's %w to adding nothing to Line,
+// TestOneLineWhereverWrapped holds a caller's %w to adding nothing to its line,
 // so an alert and a log of the same failure read alike.
 func TestOneLineWhereverWrapped(t *testing.T) {
 	marker := errors.New("MARKER")
@@ -455,34 +428,15 @@ func TestOneLineWhereverWrapped(t *testing.T) {
 		"a library's join":              {fmt.Errorf("%w: %w", marker, syscall.ENOSPC), "no space left on device"},
 		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "the connection was refused"},
 		"own words in a join":           {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
-		"a wrapped errno":               {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.ENOSPC), namedWords), "the named thing failed: no space left on device"},
-		"own words in a Wrap's join":    {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, errtext.New("own words")), namedWords), "the named thing failed; own words"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			for _, err := range []error{c.err, fmt.Errorf("MARKER: %w", c.err), fmt.Errorf("MARKER: %w", fmt.Errorf("MARKER: %w", c.err))} {
-				if got := errtext.Line(err); got != c.want {
-					t.Errorf("Line(%T) = %q, want %q", err, got, c.want)
+				if got := line(err); got != c.want {
+					t.Errorf("line(%T) = %q, want %q", err, got, c.want)
 				}
 			}
 		})
-	}
-}
-
-func TestWrapKeepsTheError(t *testing.T) {
-	if errtext.Wrap(nil, namedWords) != nil {
-		t.Error("Wrap(nil) is not nil")
-	}
-	if other := errors.New("MARKER"); errtext.Wrap(other, namedWords) != other { //nolint:errorlint // Wrap returns it as it is
-		t.Error("Wrap of an error namedWords does not name is not that error")
-	}
-	inner := fmt.Errorf("MARKER: %w", namedErrno{syscall.ENOSPC})
-	err := errtext.Wrap(inner, namedWords)
-	if err.Error() != inner.Error() || !errors.Is(err, errNamed) || !errors.Is(err, syscall.ENOSPC) {
-		t.Errorf("Wrap = %q, want %q matching errNamed and ENOSPC", err, inner)
-	}
-	if _, ok := errors.AsType[errtext.Sentence](err); ok {
-		t.Error("Wrap is a Sentence")
 	}
 }
 
@@ -490,8 +444,8 @@ func TestOwnSentences(t *testing.T) {
 	opened := &fs.PathError{Op: "open", Path: "/srv/MARKER", Err: syscall.ENOENT}
 	sentinel := errtext.New("the folder is not served")
 	err := errtext.Errorf("root %s: %w, then %v", "r1", opened, sentinel)
-	if got, want := errtext.Line(err), "root r1: could not open the file: no such file or directory, then the folder is not served"; got != want {
-		t.Errorf("Line(Errorf) = %q, want %q", got, want)
+	if got, want := line(err), "root r1: could not open the file: no such file or directory, then the folder is not served"; got != want {
+		t.Errorf("line(Errorf) = %q, want %q", got, want)
 	}
 	if got := err.Error(); strings.Contains(got, "MARKER") {
 		t.Errorf("Errorf's text %q holds the path", got)
@@ -499,58 +453,9 @@ func TestOwnSentences(t *testing.T) {
 	if !errors.Is(err, sentinel) || !errors.As(err, new(*fs.PathError)) {
 		t.Errorf("Errorf wraps neither %v nor the path error", sentinel)
 	}
-	if got := errtext.Line(fmt.Errorf("MARKER: %w", sentinel)); got != "the folder is not served" {
-		t.Errorf("Line(New wrapped) = %q, want the sentence", got)
+	if got := line(fmt.Errorf("MARKER: %w", sentinel)); got != "the folder is not served" {
+		t.Errorf("line(New wrapped) = %q, want the sentence", got)
 	}
-}
-
-func TestLineIsOneCappedLine(t *testing.T) {
-	long := &own{name: strings.Repeat("x\n", 400)}
-	got := errtext.Line(long)
-	if len(got) > 256 || strings.ContainsAny(got, "\r\n") || !utf8.ValidString(got) || !strings.HasPrefix(got, "own x x") {
-		t.Errorf("Line = %q (%d bytes), want one valid line of at most 256 bytes", got, len(got))
-	}
-}
-
-func TestText(t *testing.T) {
-	t.Run("a code word", func(t *testing.T) {
-		if got := errtext.Code("provider_failed").String(); got != "provider_failed" {
-			t.Errorf("Code = %q, want provider_failed", got)
-		}
-	})
-	t.Run("a word outside the code grammar", func(t *testing.T) {
-		for _, w := range []string{"", "MARKER", "no space", "a-b", "https://h", strings.Repeat("a", 65)} {
-			if got := errtext.Code(w); got != (errtext.Text{}) {
-				t.Errorf("Code(%q) = %q, want the zero Text", w, got)
-			}
-		}
-	})
-	t.Run("an error", func(t *testing.T) {
-		if got := errtext.Of(errors.New("MARKER")).String(); got != "an unexpected error" {
-			t.Errorf("Of = %q, want the fallback words", got)
-		}
-		if got := errtext.Of(nil); got != (errtext.Text{}) {
-			t.Errorf("Of(nil) = %q, want the zero Text", got)
-		}
-	})
-	t.Run("a list", func(t *testing.T) {
-		got := errtext.List(errtext.Code("no_candidate"), errtext.Text{}, errtext.Code("different_cut"))
-		if got.String() != "no_candidate,different_cut" {
-			t.Errorf("List = %q, want the two words", got)
-		}
-	})
-	t.Run("a stored text", func(t *testing.T) {
-		b, err := errtext.Code("sync_failed").MarshalText()
-		var back errtext.Text
-		if err != nil || back.UnmarshalText(b) != nil || back != errtext.Code("sync_failed") {
-			t.Errorf("round trip = %q, %v; want sync_failed", back, err)
-		}
-		var edited errtext.Text
-		_ = edited.UnmarshalText([]byte(strings.Repeat("y\n", 400)))
-		if s := edited.String(); len(s) > 512 || len(s) < 500 || strings.ContainsAny(s, "\r\n") {
-			t.Errorf("edited text = %q (%d bytes), want one line cut at 512 bytes", s, len(s))
-		}
-	})
 }
 
 // dialErr is a real dial's failure that touches no network: a deadline

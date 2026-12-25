@@ -54,7 +54,7 @@ type probeStream struct {
 // not a finite positive number, or a cover picture's, reads as 0.
 func parseProbeOutput(data []byte) ([]Stream, error) {
 	if len(data) > maxProbeBytes {
-		return nil, errtext.Errorf("ffprobe's output is %d bytes, over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
+		return nil, errtext.Errorf("ffprobe's output is %d bytes, over %d: %w", len(data), maxProbeBytes, errOutputCap)
 	}
 	var out probeOutput
 	if err := json.Unmarshal(data, &out); err != nil {

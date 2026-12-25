@@ -10,7 +10,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -34,11 +33,6 @@ type Entry struct {
 	// number with a 200: what such an answer, an object of JSON, says of them, a
 	// *Failure of the kind Auth or RateLimited, else anything.
 	Says func(body []byte) error
-	// Data, nil for none, takes the engine's report for data the entry
-	// downloads: the entry calls report with whether that data is failing and
-	// its last good refresh, zero when none, at once and when each refresh of
-	// it ends, and a later Data call replaces the earlier report.
-	Data func(report func(failing bool, refreshed time.Time))
 	ID   ProviderID
 	// Summary is one English line of 1 to 120 bytes on what the provider
 	// covers and whether it needs an account.
@@ -111,19 +105,17 @@ type Closer interface {
 // alternative titles; Langs are this provider's tags from the query union;
 // OSHash is the video's OpenSubtitles hash, zero when unknown; Video is the
 // video's release name, else its file's base name less its extension, "" when
-// neither is known. EpisodeTitle is the first item's episode title as its
-// source lists it, "" when unknown or for a film.
+// neither is known.
 type Query struct {
-	Video        string
-	EpisodeTitle string
-	Titles       []string
-	Langs        []language.Tag
-	External     media.ExternalIDs
-	OSHash       uint64
-	Numbering    media.Numbering
-	Year         int
-	Absolute     int
-	Kind         media.Kind
+	Video     string
+	Titles    []string
+	Langs     []language.Tag
+	External  media.ExternalIDs
+	OSHash    uint64
+	Numbering media.Numbering
+	Year      int
+	Absolute  int
+	Kind      media.Kind
 	// Identifying is the scheme whose id in External identifies the root; a
 	// site taking several ids tries that one first (IDOrder).
 	Identifying media.Scheme
@@ -147,12 +139,9 @@ func IDOrder(q *Query, schemes ...media.Scheme) []media.Scheme {
 
 // Candidate is one result. Title is the site's name for the media it filed
 // the file under and Year its year, whatever matched ("" and 0 when the site
-// gives none); Covers is the numbering the provider claims, each place in the
-// scheme it names, nil for none; search counts a place only in the item's
-// own scheme. An adapter sets Covers with MatchedBy ID only when a published
-// mapping placed the file on those episodes, or with Placed only when the
-// site's own episode list, matched by the queried episode's title, placed
-// it, since search then reads them instead of the name.
+// gives none); Covers is the numbering the provider claims, nil for none. An adapter sets Covers with MatchedBy ID only when a published
+// mapping placed the file on those episodes, since search then reads them
+// instead of the name.
 type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
@@ -168,7 +157,6 @@ type Candidate struct {
 	// is ID. A match on another than Query.Identifying is accepted
 	// automatically only when Title matches the media.
 	MatchedID media.Scheme
-	Placed    bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool
@@ -200,9 +188,9 @@ const (
 	MaxCovers   = 64
 )
 
-// BoundText is s as the answer bounds keep a Release or Title: one line of
+// boundText is s as the answer bounds keep a Release or Title: one line of
 // at most MaxText bytes; cut reports that s changed.
-func BoundText(s string) (text string, cut bool) {
+func boundText(s string) (text string, cut bool) {
 	return textsafe.SanitizeSingleLineCapped(s, MaxText, "")
 }
 

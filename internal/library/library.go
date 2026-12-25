@@ -39,11 +39,11 @@ type Reader interface {
 	All(ctx context.Context) ([]store.Title, error)
 	One(ctx context.Context, inner string) (store.Title, bool, error)
 	// Since reads what changed the files of titles from then on, the oldest first.
-	Since(ctx context.Context, then time.Time) ([]Change, error)
+	Since(ctx context.Context, then time.Time) ([]change, error)
 }
 
-// Change is an event in the history of a source.
-type Change struct {
+// change is an event in the history of a source.
+type change struct {
 	At    time.Time
 	Inner string // the title
 	ID    int
@@ -127,7 +127,6 @@ type Read struct {
 	// Refused are files left out because their path has a sign that no path
 	// should have, such as a line break.
 	Refused int
-	Whole   bool
 }
 
 const (
@@ -182,7 +181,7 @@ func (l *Library) readAll(ctx context.Context, s *source, emptied bool) (Read, e
 	if before != after || !l.current(s) {
 		return Read{}, ErrRestarted
 	}
-	out := Read{Whole: true, Refused: s.place(titles)}
+	out := Read{Refused: s.place(titles)}
 	out.Taken, err = l.store.Take(ctx, store.Reading{
 		Source: s.Name, Titles: titles, Whole: true, Emptied: emptied,
 		Mark: &store.Source{Whole: begun.UTC(), UpTo: upTo.UTC(), Print: s.Print},
@@ -235,7 +234,7 @@ func (l *Library) ReadChanges(ctx context.Context, name string) (Read, error) {
 }
 
 // news are the titles in changes that were not read since.
-func (s *source) news(changes []Change) []string {
+func (s *source) news(changes []change) []string {
 	out := map[string]bool{}
 	for _, c := range changes {
 		if _, known := s.seen[c.ID]; !known {

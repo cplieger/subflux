@@ -194,8 +194,9 @@ func (r *run) locked(w *want) bool {
 // save puts m beside the video under a free name, with its record and a line in
 // the history. One that a person chose is locked.
 func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, error) {
-	cues, err := m.Cues, error(nil)
+	cues := m.Cues
 	if !m.asIs {
+		var err error
 		if cues, err = timing.Clean(m.Cues, r.set.Clean, m.tag); err != nil {
 			return Outcome{}, err
 		}

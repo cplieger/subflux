@@ -43,8 +43,6 @@ func ParsePolicy(n *yaml.Node) (Policy, []formschema.FieldError) {
 	if len(errs) > 0 {
 		return Policy{}, errs
 	}
-	p.targets = unionTargets(p)
-	p.digest = digestOf(p)
 	return Policy{p}, nil
 }
 

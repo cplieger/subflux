@@ -1,13 +1,10 @@
 package jimaku_test
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -227,39 +224,6 @@ func TestJimakuNoTMDBNoRequest(t *testing.T) {
 func isSkipped(err error) bool {
 	_, ok := errors.AsType[*provider.Skipped](err)
 	return ok
-}
-
-// packs is a search finding One Piece's entry, whose recorded files hold
-// zip, rar and 7z packs and image subtitles beside subtitle files.
-var packs = map[string]string{
-	search("tv:37854", "false"): "search-tv-61222-nonanime.json",
-	search("tv:37854", "true"):  "search-1563.json",
-	"/api/entries/1563/files":   "files-1563-subset.json",
-	"/entry/1563/download/[HorribleSubs] One Piece 442-443 Retimed subs.zip": "pack-442-443.zip",
-	"/entry/1563/download/[Netflix] One Piece 207-219.rar":                   "pack-207-219.rar",
-}
-
-// fetch fetches the candidate of got whose Ref names pack's recorded file
-// and checks Jimaku's bytes come back as served.
-func fetch(t *testing.T, ctx context.Context, a provider.Adapter, got []provider.Candidate, pack string) []byte {
-	t.Helper()
-	ext := path.Ext(pack)
-	i := slices.IndexFunc(got, func(c provider.Candidate) bool { return path.Ext(c.Ref.Token()) == ext })
-	if i < 0 {
-		t.Fatalf("no %s candidate", ext)
-	}
-	b, err := a.Fetch(ctx, got[i].Ref)
-	if err != nil {
-		t.Fatalf("fetch %s: %v", pack, err)
-	}
-	raw, err := os.ReadFile("testdata/" + pack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(b, raw) {
-		t.Fatalf("fetch %s: %d bytes, want the %d recorded", pack, len(b), len(raw))
-	}
-	return b
 }
 
 // TestJimakuHosts: a file whose URL is not https on jimaku.cc under /entry/

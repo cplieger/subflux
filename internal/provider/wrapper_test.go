@@ -241,19 +241,6 @@ func TestSkippedPassesThrough(t *testing.T) {
 			t.Errorf("%+v, want Permanent", f)
 		}
 	})
-	t.Run("after a detached request", func(t *testing.T) {
-		ctx := providertest.Serve(t, t.Context(), text("{}"), host)
-		s := &scripted{search: func(ctx context.Context, c provider.Client, _ provider.Query) ([]provider.Candidate, error) {
-			if _, err := get(t, provider.Detached(ctx), c, "https://"+host+"/"); err != nil {
-				return nil, err
-			}
-			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
-		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
-		if _, ok := errors.AsType[*provider.Skipped](err); !ok {
-			t.Errorf("err %v (%T), want the *Skipped: a detached request is not the call's", err, err)
-		}
-	})
 }
 
 type testerAdapter struct {

@@ -115,9 +115,9 @@ func TestDetectSampleEndsOnALine(t *testing.T) {
 	t.Parallel()
 	line := subtitle("妹に何があったのか分からない。", "もちろん、駅まで一緒に行くよ。", "私の黄色いコートはどこ？")
 	for pad := range 64 {
-		text := strings.Repeat("x", pad) + strings.Repeat(line, SampleBytes/len(mustEncode(t, ShiftJIS, line))+2)
+		text := strings.Repeat("x", pad) + strings.Repeat(line, sampleBytes/len(mustEncode(t, ShiftJIS, line))+2)
 		data := mustEncode(t, ShiftJIS, text)
-		if _, err := ShiftJIS.Decode(data[:SampleBytes]); err == nil {
+		if _, err := ShiftJIS.Decode(data[:sampleBytes]); err == nil {
 			continue
 		}
 		if got := Detect(data, mustTag(t, "ja")); got != ShiftJIS {
@@ -125,7 +125,7 @@ func TestDetectSampleEndsOnALine(t *testing.T) {
 		}
 		return
 	}
-	t.Fatal("no padding puts the SampleBytes cut inside a character")
+	t.Fatal("no padding puts the sampleBytes cut inside a character")
 }
 
 func TestPick(t *testing.T) {
@@ -138,8 +138,8 @@ func TestPick(t *testing.T) {
 	}{
 		{"none", nil, Unknown},
 		{"top_score", []reading{{enc: Windows1250, text: a, score: 40}, {enc: ISO8859_2, text: b, score: 50}}, ISO8859_2},
-		{"lead_of_sibling_margin", []reading{{enc: Windows1250, text: a, score: 50}, {enc: ISO8859_2, text: b, score: 50 - SiblingMargin}}, Windows1250},
-		{"lead_under_sibling_margin", []reading{{enc: Windows1250, text: a, score: 50}, {enc: ISO8859_2, text: b, score: 51 - SiblingMargin}}, Unknown},
+		{"lead_of_sibling_margin", []reading{{enc: Windows1250, text: a, score: 50}, {enc: ISO8859_2, text: b, score: 50 - siblingMargin}}, Windows1250},
+		{"lead_under_sibling_margin", []reading{{enc: Windows1250, text: a, score: 50}, {enc: ISO8859_2, text: b, score: 51 - siblingMargin}}, Unknown},
 		{"tie_decoding_alike_takes_the_row_order", []reading{{enc: Windows1255, text: a, score: 50}, {enc: ISO8859_8, text: a, score: 50}}, Windows1255},
 		{"third_within_margin", []reading{{enc: Windows1251, text: a, score: 60}, {enc: KOI8R, text: a, score: 59}, {enc: ISO8859_5, text: b, score: 58}}, Unknown},
 	}

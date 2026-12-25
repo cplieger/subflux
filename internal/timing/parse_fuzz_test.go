@@ -10,9 +10,8 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// FuzzParseCues: every accepted document stores at most twice its length
-// and reloads to the same format and events, and the reloaded Cues stores to
-// the same bytes.
+// FuzzParseCues: every accepted document is held in at most twice its length,
+// and what is held reads as the same format and events and as itself.
 func FuzzParseCues(f *testing.F) {
 	files, err := filepath.Glob(filepath.Join("testdata", "*.*"))
 	if err != nil {
@@ -32,19 +31,18 @@ func FuzzParseCues(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if n := storedDocLen(t, c); n > 2*len(b) {
-			t.Fatalf("stored document of %d bytes for %d input bytes", n, len(b))
+		if n := len(c.Doc()); n > 2*len(b) {
+			t.Fatalf("a document of %d bytes for %d input bytes", n, len(b))
 		}
-		stored := timing.AppendCues(nil, c)
-		got, err := timing.DecodeCues(stored)
+		got, err := timing.Reparse(c)
 		if err != nil {
-			t.Fatalf("DecodeCues(AppendCues(ParseCues(%q))): %v", b, err)
+			t.Fatalf("Reparse(ParseCues(%q)): %v", b, err)
 		}
 		if got.Format() != c.Format() || !slices.Equal(got.Events(), c.Events()) {
-			t.Fatalf("reloaded %v %+v, parsed %v %+v", got.Format(), got.Events(), c.Format(), c.Events())
+			t.Fatalf("read again %v %+v, parsed %v %+v", got.Format(), got.Events(), c.Format(), c.Events())
 		}
-		if again := timing.AppendCues(nil, got); !bytes.Equal(again, stored) {
-			t.Fatalf("reloaded Cues stores differently")
+		if !bytes.Equal(got.Doc(), c.Doc()) {
+			t.Fatalf("the document read again is %q, want %q", got.Doc(), c.Doc())
 		}
 	})
 }
