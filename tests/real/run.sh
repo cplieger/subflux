@@ -16,7 +16,7 @@ want() { if [ "$2" = "$3" ]; then printf 'ok    %-52s %s\n' "$1" "$2"; else
 fi; }
 
 ending() {
-  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -iE "warn|error" | tail -20; }
+  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -E "^\[(Info|Warn|Error|Fatal|Debug)\]" | grep -v Migrat | tail -30; }
   kill "$app" 2>/dev/null || true
   docker rm -f radarr >/dev/null 2>&1 || true
 }
@@ -35,6 +35,7 @@ within() {
 
 key=$(openssl rand -hex 16)
 echo "<Config><ApiKey>$key</ApiKey></Config>" >"$D/config/config.xml"
+echo "a folder without a film" >"$D/movies/readme" # an empty one looks like a disk that is not mounted
 sudo chown -R 1000:1000 "$D/config" "$D/movies" "$D/downloads"
 sudo chmod -R a+rX "$D"
 docker run -d --name radarr -p 127.0.0.1:17878:7878 -v "$D/config:/config" -v "$D/movies:/movies" -v "$D/downloads:/downloads" "$radarr" >/dev/null
