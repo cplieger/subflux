@@ -37,6 +37,7 @@ At most three subtitles are fetched for one gap in one search. Each is written d
 A site is asked for an episode by its number in the order in which the series was first shown. Others count differently, such as the discs, so a number alone is not always proof:
 
 - A name with the title of another episode is refused, whatever its number says, and one with the right title is taken.
+- **Which numbers are in doubt** is asked of SkyHook, the service Sonarr has its lists from: once for each series that is searched for, and again after two months or for a new episode. A number that means another episode in another order of TheTVDB is no proof.
 - A number is trusted when your video's own release has the same. Else, and when the name is that of another series or its title and number contradict each other, the subtitle is compared with a text track in the video. Without such a track it is not saved (`not_certain`).
 - **A whole season in one archive:** subflux takes the file with the title of the episode. Without titles it goes by the numbers, if the archive holds just the episodes that were shown of that season. A person who chose the archive needs only the number. It is fetched once for all episodes you search within the hour.
 - **Two episodes in one video:** a subtitle for one of them is only shown to a person (`part_only`), and so is one for more episodes than your video holds.
@@ -63,7 +64,7 @@ A subtitle you chose, uploaded or timed by hand is locked. The language is then 
 
 ## Limits
 
-- A series that Sonarr 5 numbers in another order, such as that of the DVDs, rests: its numbers would name other episodes. `sources.list` names it under `not_placed`.
+- A series that Sonarr 5 numbers in another order, such as that of the DVDs, is listed under the numbers with which it was first shown. If nobody can say those, it rests, and `sources.list` names it under `not_placed`.
 - `.sub` files count as subtitles, but are neither timed nor read: they are half of a pair.
 - Found subtitles are not replaced later by a better one.
 - A video that is a link to a place outside of the media folders cannot be read.

@@ -91,7 +91,7 @@ func (h *house) start() {
 	h.lib = library.New(st, d, func(context.Context, *os.File) ([]ffmpeg.Stream, error) {
 		return append([]ffmpeg.Stream{{Type: "video", FrameRate: 24}, {Type: "audio", Language: "eng", Index: 1}}, h.inside...), nil
 	}, quiet)
-	h.e = New(st, h.lib, d, align.New(st, d, quiet), quiet)
+	h.e = New(st, h.lib, d, align.New(st, d, quiet), nil, quiet)
 	h.set()
 }
 

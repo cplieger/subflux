@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/store"
 	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
@@ -37,6 +38,8 @@ const (
 type subject struct {
 	series      episodematch.Series // of an episode: all of them
 	episodes    []int               // the places in series that the video holds
+	doubted     []store.Episode     // numbers that mean another episode in another order
+	unordered   bool                // nobody knows which do
 	titles      []string
 	year        int
 	kind        media.Kind
@@ -111,8 +114,9 @@ func (s *subject) claimsOthers(name string) bool {
 // certain reports whether name says of each episode of the video that it is that
 // one: by its title, or by numbers that are known to be counted as the series is,
 // since the release of the video itself has the same. A title and a number that
-// contradict each other, the name of another series, and the number of a special,
-// which every list counts in its own way, are not certain.
+// contradict each other, the name of another series, the number of a special, which
+// every list counts in its own way, and one that means another episode in another
+// order are not certain.
 func (s *subject) certain(name, video string) bool {
 	if part := epmarker.FirstIndex(filepath.Base(name)); part > 0 {
 		if fit, _ := fitRelease(s.titles, filepath.Base(name)); fit == fitOther {
@@ -125,7 +129,7 @@ func (s *subject) certain(name, video string) bool {
 		switch {
 		case got.Titled:
 			return states && !got.Numbered && s.series[i].Season > 0
-		case s.series[i].Season == 0:
+		case s.series[i].Season == 0, s.unordered, slices.Contains(s.doubted, store.Episode{Season: s.series[i].Season, Number: s.series[i].Number}):
 			return true
 		}
 		return !got.Numbered || !s.series.Read(i, video).Numbered

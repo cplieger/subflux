@@ -24,9 +24,11 @@ import (
 	"github.com/cplieger/subflux/internal/disk"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/orders"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/sites"
+	"github.com/cplieger/subflux/internal/skyhook"
 	"github.com/cplieger/subflux/internal/store"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 	"github.com/cplieger/subflux/internal/timing"
@@ -39,6 +41,7 @@ type app struct {
 	disk     *disk.Disk
 	lib      *library.Library
 	engine   *search.Engine
+	orders   *orders.Book
 	settings *sections
 	runner   *job.Runner
 	problems *problem.List
@@ -93,12 +96,19 @@ var problemKinds = []problem.ProblemKind{
 	{Code: settingBad, About: "A part of the settings cannot be used. What it is about is switched off.", Grave: true},
 }
 
+// lists is who says how the episodes of a series are numbered. A build for trying
+// the app has another.
+var lists = func(proxy func(*http.Request) (*url.URL, error), log *slog.Logger) orders.Shows {
+	return skyhook.New(&http.Client{Timeout: time.Minute}, proxy, log)
+}
+
 func newApp(st *store.Store, log *slog.Logger, proxy func(*http.Request) (*url.URL, error)) *app {
 	a := &app{log: log, store: st, proxy: proxy, last: map[string]searched{}, sites: &sites.Set{}, paces: sites.NewPaces(st, log)}
 	a.media.Store(&[]string{})
 	a.disk = disk.New(st, func() []string { return *a.media.Load() }, log)
 	a.lib = library.New(st, a.disk, ffmpeg.Runner{}.Probe, log)
-	a.engine = search.New(st, a.lib, a.disk, align.New(st, a.disk, log), log)
+	a.orders = orders.New(lists(proxy, log), st)
+	a.engine = search.New(st, a.lib, a.disk, align.New(st, a.disk, log), a.orders, log)
 	return a
 }
 
@@ -134,7 +144,7 @@ func (a *app) plan(ctx context.Context) (*plan, error) {
 		p.media, p.searches = folders.Value.Media, searches.Value
 		p.readLanguages(&languages.Value)
 		for i := range sources.Value.Sources {
-			s, err := sources.Value.Sources[i].reader()
+			s, err := sources.Value.Sources[i].reader(a.orders)
 			if err != nil {
 				a.log.Error("a source cannot be used", "source", sources.Value.Sources[i].ID, "error", err)
 				p.bad = append(p.bad, "sources")

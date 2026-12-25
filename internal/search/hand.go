@@ -89,6 +89,10 @@ func (e *Engine) Offers(ctx context.Context, t *store.Title, path string, s stor
 	if err != nil {
 		return nil, nil, err
 	}
+	err = e.readOrders(ctx, r)
+	if err != nil {
+		return nil, nil, err
+	}
 	var asks []*ask
 	for i := range r.set.Sites.List {
 		s := &r.set.Sites.List[i]
