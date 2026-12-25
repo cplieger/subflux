@@ -28,8 +28,8 @@ github.com/cplieger/go/keyenc v1.4.0-dev.3 h1:Ut/xPbQaCZNelbHTOEKiJhjjjqC+V2xjwa
 github.com/cplieger/go/keyenc v1.4.0-dev.3/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/outbound v1.0.0-dev.6 h1:j8VG23papIa9W8oiJdAP6/o+HAa5M0cJjUs5fqKUJJE=
 github.com/cplieger/go/outbound v1.0.0-dev.6/go.mod h1:Ex9MWPtAw/SSlDSgbPJxf1zj6c+DZnMlMoU2pqVRZ+M=
-github.com/cplieger/go/parts v1.0.0-dev.6 h1:96LVlEEayw6VLdPKCuN+rf22JV2UkDaeOzWQrK6YiPc=
-github.com/cplieger/go/parts v1.0.0-dev.6/go.mod h1:T4y5uKgZiq9SPBvcDwG0V/LKkDox05dDNBPbniJnONU=
+github.com/cplieger/go/parts v1.0.0-dev.7 h1:lw6L8HpHssro1Xxnps7mMMkAUuiK54S58C22ou6Wq/U=
+github.com/cplieger/go/parts v1.0.0-dev.7/go.mod h1:T4y5uKgZiq9SPBvcDwG0V/LKkDox05dDNBPbniJnONU=
 github.com/cplieger/go/process v1.0.0-dev.5 h1:QxgRNrgfKG8PnwR/GBGQlOFrc0GVLuAuHdTOm1o0mh8=
 github.com/cplieger/go/process v1.0.0-dev.5/go.mod h1:DDZUhwk+qyXJ/LeLkscaT2QFUizhCNFauy1JrZekt9Q=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=
