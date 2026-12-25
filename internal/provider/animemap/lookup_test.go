@@ -140,3 +140,29 @@ func TestDefaultSupersededAtSlot(t *testing.T) {
 		}
 	}
 }
+
+// TestMark: only what the map states of one whole episode is certain.
+func TestMark(t *testing.T) {
+	def := tmdbShow()
+	def.Episodes[0].TVDB = targets(mapread.Target{Season: 2, Episode: 1, Default: true})
+	stated := tmdbShow()
+	stated.Episodes[0].TVDB = targets(mapread.Target{Season: 2, Episode: 1})
+	five := mapread.Ref{AniDB: 1, Kind: mapread.Regular, Number: 5}
+	q := &provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 10}, Numbering: media.Numbering{Season: 2, Episode: 5}}
+	for _, c := range []struct {
+		name                string
+		anime               mapread.Anime
+		file                string
+		placed, unconfirmed bool
+	}{
+		{"stated", stated, "[Grp] Show - 05.mkv", true, false},
+		{"taken for granted", def, "[Grp] Show - 05.mkv", false, false},
+		{"a file of two", stated, "[Grp] Show S02E05E06.mkv", false, true},
+	} {
+		var got provider.Candidate
+		animemap.Mark(&got, index3(t, c.anime), five, c.file, q)
+		if got.Placed != c.placed || got.Unconfirmed != c.unconfirmed {
+			t.Errorf("%s: placed %t, unconfirmed %t; want %t, %t", c.name, got.Placed, got.Unconfirmed, c.placed, c.unconfirmed)
+		}
+	}
+}

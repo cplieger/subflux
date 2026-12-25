@@ -112,7 +112,8 @@ func TestAnEpisodeTheSitePlaced(t *testing.T) {
 	if q := h.one.Searches[0]; q.EpisodeTitle != "The Well" {
 		t.Errorf("asked for %q", q.EpisodeTitle)
 	}
-	h.episode("3") // but it is asked for one of two
+	h.episode("3") // but it is asked for one of two, whatever its name says
+	h.one.Has[0].Release = "The.Show.S01E03E04.720p.WEB-X"
 	h.want("part_only")
 }
 

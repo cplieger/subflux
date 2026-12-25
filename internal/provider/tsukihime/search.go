@@ -246,17 +246,16 @@ func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider
 	if !ok || !slices.Contains(s.q.Langs, tag) {
 		return provider.Candidate{}, false
 	}
-	placed := s.q.Kind == media.Episode && animemap.Whole(s.x, l.Ref, s.q)
-	return provider.Candidate{
-		Ref:         provider.NewRef(strconv.FormatInt(at.ID, 10)),
-		Lang:        tag,
-		Flags:       provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
-		Release:     f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
-		MatchedBy:   rank.ID,
-		MatchedID:   animemap.KeyedBy(s.q),
-		Placed:      placed,
-		Unconfirmed: s.q.Kind == media.Episode && !placed,
-	}, true
+	c := provider.Candidate{
+		Ref:       provider.NewRef(strconv.FormatInt(at.ID, 10)),
+		Lang:      tag,
+		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
+		Release:   f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
+		MatchedBy: rank.ID,
+		MatchedID: animemap.KeyedBy(s.q),
+	}
+	animemap.Mark(&c, s.x, l.Ref, f.Filename, s.q)
+	return c, true
 }
 
 // get decodes the answer to path into v, one request of the Search's cap.

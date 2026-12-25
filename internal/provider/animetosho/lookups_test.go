@@ -219,3 +219,18 @@ func TestAnimeToshoLookups(t *testing.T) {
 		})
 	})
 }
+
+// TestTheOneFileOfAnotherEpisode: found by title, an entry with a single file is not
+// taken when that states another episode.
+func TestTheOneFileOfAnotherEpisode(t *testing.T) {
+	q := episodeQuery(t, 0, 1, 5)
+	for file, want := range map[string]bool{"[Grp] Show S01E04.mkv": false, "[Grp] Show - 04.mkv": false, "[Grp] Show S01E05.mkv": true, "[Grp] Show - 05.mkv": true, "[Grp] Show.mkv": true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := newTosho()
+			f.entry("q=Show S01", 1, "[Grp] Show S01E05", file)
+			if got, _ := lookup(t, doc(), f, q); (len(got) > 0) != want {
+				t.Errorf("%s: %q, want it %t", file, placed(got), want)
+			}
+		})
+	}
+}

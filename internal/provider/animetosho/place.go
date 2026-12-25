@@ -52,19 +52,26 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 			if !ok {
 				continue
 			}
-			p.match(&c, &pl)
+			p.match(&c, &pl, an.files[i].Filename)
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
-// match says how c, a subtitle of a file at pl, was found: by the id, and for the
-// very episode if the file is that one and no other.
-func (p *placer) match(c *provider.Candidate, pl *place) {
-	c.MatchedBy, c.MatchedID = rank.ID, animemap.KeyedBy(p.q)
-	c.Placed = p.q.Kind == media.Episode && slices.ContainsFunc(pl.refs, func(r mapread.Ref) bool { return animemap.Whole(p.x, r, p.q) })
-	c.Unconfirmed = pl.offered || p.q.Kind == media.Episode && !c.Placed
+// match says how c, a subtitle of a file at pl, was found, and how sure it is that
+// it is for the episode. Of several landings the surest counts.
+func (p *placer) match(c *provider.Candidate, pl *place, file string) {
+	c.MatchedBy, c.MatchedID, c.Unconfirmed = rank.ID, animemap.KeyedBy(p.q), pl.offered
+	for k, ref := range pl.refs {
+		one := *c
+		animemap.Mark(&one, p.x, ref, file, p.q)
+		if k == 0 {
+			*c = one
+			continue
+		}
+		c.Placed, c.Unconfirmed = c.Placed || one.Placed, c.Unconfirmed && one.Unconfirmed
+	}
 }
 
 // place reads claim c of a file of anime's answer: placed on each searched
@@ -132,7 +139,7 @@ func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 }
 
 // titleFiles reports which files of a title answer's entry are the query's.
-// A single file is kept. Of more, a movie keeps each claiming no episode, a
+// A single file is kept unless it states another episode. Of more, a movie keeps each claiming no episode, a
 // one-number form counting as none. An episode keeps those whose one-number
 // form is its Absolute when Absolute is above 0 and any file has it, since
 // a batch names its files in one numbering; else those whose marker names its
@@ -141,11 +148,11 @@ func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 // read.
 func titleFiles(names []string, q *provider.Query) []bool {
 	keep := make([]bool, len(names))
-	if len(names) == 1 {
+	claims := animemap.ReadEntry(names, false)
+	if len(names) == 1 && (q.Kind == media.Movie || claims[0].Step == animemap.NoClaim) {
 		keep[0] = true
 		return keep
 	}
-	claims := animemap.ReadEntry(names, false)
 	if q.Kind == media.Movie {
 		for i, c := range claims {
 			keep[i] = c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute

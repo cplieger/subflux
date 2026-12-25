@@ -80,11 +80,25 @@ func places(x *mapread.Index, ref mapread.Ref, q *provider.Query) []media.Number
 	return out
 }
 
-// Whole reports whether AniDB episode ref is just the episode of q: some are two
-// episodes of TheTVDB in one, and a subtitle for that fits no video of one of them.
-func Whole(x *mapread.Index, ref mapread.Ref, q *provider.Query) bool {
+// Mark says of c how sure it is that file, found at AniDB episode ref, is for the
+// very episode of q. Some episodes of AniDB are two of TheTVDB in one, and some
+// files hold two: those are only shown to a person. Where the map only takes it for
+// granted that the numbers match, the name has its say.
+func Mark(c *provider.Candidate, x *mapread.Index, ref mapread.Ref, file string, q *provider.Query) {
+	if q.Kind != media.Episode {
+		return
+	}
 	at := places(x, ref, q)
-	return len(at) == 1 && at[0] == q.Numbering
+	alone := len(at) == 1 && at[0] == q.Numbering && !severalIn(file)
+	c.Placed = alone && slices.ContainsFunc(x.AtTVDB(mapread.TVDBEpisode{Series: mapID(q.External.TVDB), Season: q.Numbering.Season, Episode: q.Numbering.Episode}),
+		func(l mapread.Landing) bool { return l.Ref == ref && !l.Default })
+	c.Unconfirmed = !alone
+}
+
+// severalIn reports whether a file's name states more than one episode.
+func severalIn(file string) bool {
+	c := ReadEntry([]string{file}, true)[0]
+	return len(c.Markers) > 1 || len(c.Episodes) > 1
 }
 
 func held(x *mapread.Index, ps []mapread.Placement) []mapread.Placement {
