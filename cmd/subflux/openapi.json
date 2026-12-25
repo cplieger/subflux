@@ -138,7 +138,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -163,7 +163,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -424,7 +424,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -449,7 +449,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -1463,7 +1463,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -1488,7 +1488,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -2277,7 +2277,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -2302,7 +2302,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -4050,7 +4050,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -4075,7 +4075,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -4158,7 +4158,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -4183,7 +4183,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
