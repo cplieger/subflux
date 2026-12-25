@@ -48,7 +48,7 @@ The log names no path, no key and no film.
 
 ## What it asks outside
 
-Radarr, Sonarr, Plex and Jellyfin at the addresses you gave, the sites that are on, and for series `skyhook.sonarr.tv`, the service Sonarr has its lists from: it gets the number of a series at TheTVDB and nothing else. Each site is reached only under its own names, only encrypted, and never at an address inside your network. What a site sends is limited in size, and an archive that would grow beyond measure is refused.
+Radarr, Sonarr, Plex and Jellyfin at the addresses you gave, the sites that are on, and for series `skyhook.sonarr.tv`, the service Sonarr has its lists from: it gets the number of a series at TheTVDB and nothing else. With AnimeTosho or TsukiHime on, also `github.com`, for the map of anime episodes, which is only taken when its record shows that the project itself built it. Each site is reached only under its own names, only encrypted, and never at an address inside your network. What a site sends is limited in size, and an archive that would grow beyond measure is refused.
 
 ## The container
 

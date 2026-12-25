@@ -60,8 +60,11 @@ func identify(s *subject, c *provider.Candidate) identity {
 	}
 	placed := identityOK
 	if s.kind == media.Episode {
-		if placed = s.placed(c.Release); c.Placed && len(s.episodes) == 1 {
-			placed = identityOK // the site's own list says so, whatever the name does
+		switch {
+		case !c.Placed:
+			placed = s.placed(c.Release)
+		case len(s.episodes) > 1:
+			placed = identityPartial // it is for the one that was asked for
 		}
 	}
 	switch {

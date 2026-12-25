@@ -8,8 +8,8 @@ import (
 	"github.com/cplieger/subflux/internal/epmarker"
 )
 
-// named is what one member or release name says about its episode.
-type named struct {
+// Name is what one member or release name says about its episode.
+type Name struct {
 	// Title is the episode title the name carries, "" when none.
 	Title string
 	// Claims are the episodes the name states, ranges expanded; nil when
@@ -18,15 +18,17 @@ type named struct {
 	// Special is set for a season 0 claim, an episode 0 claim (x00, E00) or
 	// the word "Special".
 	Special bool
+	// Bare marks Claims read from a bare leading number, which states no season.
+	Bare bool
 }
 
-// readPack reads every member name of one pack by its base name. season is
+// ReadPack reads every member name of one pack by its base name. season is
 // the pack's season, the one its search asked for: a name with no claim
 // states its bare leading number under it, or under that of its folder, but only when no
 // member claims a marker (epmarker.BareEpisode's precondition)
 // and season is 0 or more.
-func readPack(names []string, season int) []named {
-	out := make([]named, len(names))
+func ReadPack(names []string, season int) []Name {
+	out := make([]Name, len(names))
 	marked := false
 	for i, n := range names {
 		out[i] = readName(n)
@@ -36,22 +38,25 @@ func readPack(names []string, season int) []named {
 		return out
 	}
 	for i, n := range names {
-		if ep, ok := epmarker.BareEpisode(baseName(n)); ok {
-			in := season
-			if folder, stated := epmarker.Season(n[:len(n)-len(baseName(n))]); stated {
-				in = folder
-			}
-			out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
-			out[i].Special = out[i].Special || in == 0 || ep == 0
+		ep, ok := epmarker.BareEpisode(baseName(n))
+		if !ok {
+			continue
 		}
+		in := season
+		if folder, stated := epmarker.Season(n[:len(n)-len(baseName(n))]); stated {
+			in = folder
+		}
+		out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
+		out[i].Bare = true
+		out[i].Special = out[i].Special || in == 0 || ep == 0
 	}
 	return out
 }
 
 // readName reads one name by its base name, with no bare-number reading.
-func readName(name string) named {
+func readName(name string) Name {
 	base := baseName(name)
-	n := named{Claims: epmarker.Claims(base), Title: extractTitle(base)}
+	n := Name{Claims: epmarker.Claims(base), Title: extractTitle(base)}
 	for _, c := range n.Claims {
 		n.Special = n.Special || c.Season == 0 || c.Episode == 0
 	}

@@ -18,6 +18,8 @@ import (
 	"github.com/cplieger/go/outbound/site"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/animemap"
+	"github.com/cplieger/subflux/internal/provider/animetosho"
 	"github.com/cplieger/subflux/internal/provider/assrt"
 	"github.com/cplieger/subflux/internal/provider/betaseries"
 	"github.com/cplieger/subflux/internal/provider/gestdown"
@@ -29,6 +31,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/subsource"
 	"github.com/cplieger/subflux/internal/provider/subsro"
 	"github.com/cplieger/subflux/internal/provider/subx"
+	"github.com/cplieger/subflux/internal/provider/tsukihime"
 	"github.com/cplieger/subflux/internal/provider/tvsubtitles"
 	"github.com/cplieger/subflux/internal/provider/yifysubtitles"
 )
@@ -36,12 +39,15 @@ import (
 // More are sites that only a build for trying the app has.
 var More []provider.Entry
 
+// animes is the map of the numbers of anime, which two sites read together.
+var animes = sync.OnceValue(animemap.New)
+
 // Table is every site, by name.
 func Table() []provider.Entry {
 	return append([]provider.Entry{
-		assrt.NewEntry(), betaseries.NewEntry(), gestdown.NewEntry(), hdbits.NewEntry(), jimaku.NewEntry(),
+		animetosho.NewEntry(animes()), assrt.NewEntry(), betaseries.NewEntry(), gestdown.NewEntry(), hdbits.NewEntry(), jimaku.NewEntry(),
 		moviesubtitles.NewEntry(), opensubtitles.NewEntry(), subdl.NewEntry(), subsource.NewEntry(),
-		subsro.NewEntry(), subx.NewEntry(), tvsubtitles.NewEntry(), yifysubtitles.NewEntry(),
+		subsro.NewEntry(), subx.NewEntry(), tsukihime.NewEntry(animes()), tvsubtitles.NewEntry(), yifysubtitles.NewEntry(),
 	}, More...)
 }
 

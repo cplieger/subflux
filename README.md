@@ -37,6 +37,7 @@ People who run Radarr, Sonarr or both on a Docker host and want subtitles withou
 | Gestdown | Episodes, from Addic7ed | Nothing |
 | BetaSeries | Episodes, English and French | An API key of your own |
 | TVsubtitles.net | Episodes, many languages | Nothing |
+| AnimeTosho, TsukiHime | Anime, from the releases they list | Nothing |
 
 Every key is your own: subflux brings none, and a site without one stays off. Each site is read through its official interface, but four: YIFY Subtitles, MovieSubtitles.org and TVsubtitles.net have none, and SubX hands on what Subdivx has. Those get at most one request in 10 seconds, their `robots.txt` counts, and one that says no is left alone for an hour. A site that refuses your key is asked no more until you change it.
 
