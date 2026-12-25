@@ -38,8 +38,12 @@ github.com/cplieger/go/textsafe v1.2.0-dev.3 h1:TvyPxET3BOu9Rflte2zXyILuVtDh3Cv0
 github.com/cplieger/go/textsafe v1.2.0-dev.3/go.mod h1:Rtaf+NDDYytxacLjtKbcyyf1BByRHr89W4Dr0FZ6dfI=
 github.com/cplieger/go/urlform v1.3.0-dev.2 h1:vy/2eO26zrubrD7hsyBPfuKcHQ5jImocvkBm5UPO1ug=
 github.com/cplieger/go/urlform v1.3.0-dev.2/go.mod h1:YkfZlnh8zFjWs7RuwHuM9NGEDQPX0tZPx+TSou+LU/U=
+github.com/cplieger/jellyapi v1.0.0-dev.39 h1:HBNeTY9UGtN7+6THg7+cGDuuo/0cZft0wtXGxX461qk=
+github.com/cplieger/jellyapi v1.0.0-dev.39/go.mod h1:xnFFt5+CxLrFz67akTAA5CngrfQmln9UM44oTNFMYVc=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12 h1:wBGcDoqk9psdDlHJ6+4EPQHLIZRFGnlCQ63ZPL3E3oU=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.49 h1:Kr8zxpwv5/Doqu2U2uSOVmJ7SM98rfXPidY6iicGNfQ=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.49/go.mod h1:ta/xkcRqpOOp22/ZhrNu5+1XIpCLhLfDFZooMEoSGqU=
 github.com/dlclark/regexp2/v2 v2.16.2 h1:P1XnX0qIUaqkMW/qq+FQG38AYC6jrqsYmHmRrlZq36A=
 github.com/dlclark/regexp2/v2 v2.16.2/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=

@@ -287,6 +287,7 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 	side.Go(func() { a.runner.Run(ctx) })
 	side.Go(func() { a.watch(ctx) })
 	side.Go(func() { a.follow(ctx) })
+	side.Go(func() { a.report(ctx) })
 	side.Go(func() {
 		if serr := command.Serve(ctx, o.file("app.sock"), h.For(people.ServerGuard), a.log); serr != nil {
 			a.log.Error("no command can reach the app", "error", serr)

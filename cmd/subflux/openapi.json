@@ -1957,7 +1957,7 @@
             "type": "string"
           },
           "there": {
-            "description": "The folder as the source shows it.",
+            "description": "The folder as the other server shows it.",
             "maxLength": 1000,
             "minLength": 1,
             "type": "string"
@@ -2522,6 +2522,99 @@
         },
         "required": [
           "checksum"
+        ],
+        "type": "object"
+      },
+      "ServerKind": {
+        "description": "serverKind is what a media server is. In answers new words may come.",
+        "enum": [
+          "plex",
+          "jellyfin"
+        ],
+        "type": "string"
+      },
+      "ServerSetting": {
+        "description": "serverSetting is one server that shows the videos and is told when the subtitles\nbeside one changed.",
+        "properties": {
+          "id": {
+            "description": "A short name of your own, such as \"plex\".",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "For Plex the token of its owner, for Jellyfin an API key from its dashboard."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ServerKind"
+          },
+          "paths": {
+            "description": "Where its folders are here, if it has them under other names.",
+            "items": {
+              "$ref": "#/components/schemas/PathSetting"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "url": {
+            "description": "Its address, such as http://plex:32400 or http://jellyfin:8096.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "paths"
+        ],
+        "type": "object"
+      },
+      "ServerSettings": {
+        "description": "serverSettings are the servers that show the videos.",
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/ServerSetting"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "servers"
+        ],
+        "type": "object"
+      },
+      "ServerSettingsNow": {
+        "description": "Now is a section as it stands.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Empty while nobody has changed the default.",
+            "type": "string"
+          },
+          "fixed": {
+            "description": "Fields fixed from outside, by path. They cannot be changed here.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ServerSettings"
+          }
+        },
+        "required": [
+          "value",
+          "at",
+          "by",
+          "fixed"
         ],
         "type": "object"
       },
@@ -8092,6 +8185,187 @@
         ],
         "x-max-bytes": 65536,
         "x-permission": "settings.edit"
+      }
+    },
+    "/api/settings/servers": {
+      "get": {
+        "description": "Reads settings. Plex and Jellyfin, which are told of new subtitles.",
+        "operationId": "settings.get_servers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettingsNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "settings.read",
+        "x-shows": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Saves these settings whole. A secret sent back as it was read stays as it is.",
+        "operationId": "settings.save_servers",
+        "parameters": [
+          {
+            "description": "The ETag header of the answer to settings.get_servers, as it came.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettingsNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "tag_needed"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
+      }
+    },
+    "/api/settings/servers/try": {
+      "post": {
+        "description": "Checks these settings as a save does, connections too, and writes nothing.",
+        "operationId": "settings.try_servers",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "connections.edit"
       }
     },
     "/api/settings/sign-in": {

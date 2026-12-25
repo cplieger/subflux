@@ -49,6 +49,8 @@ type app struct {
 	last     map[string]searched // by path of the video
 	saved    chan struct{}       // somebody saved a setting
 	sources  []string
+	servers  map[string]*audience
+	informs  []string                     // the names of servers
 	paths    map[string][]library.Mapping // of each source; only apply uses it
 	stopped  []string                     // the sites that refuse their key
 	away     []string                     // the media folders that are not there
@@ -68,13 +70,15 @@ type searched struct {
 
 // The problems the app can have.
 const (
-	sourceAway  = "source_unreachable"
-	folderAway  = "folder_away"
-	siteStopped = "site_refuses"
-	settingBad  = "setting_unusable"
-	sourceEmpty = "source_empty"
-	misplaced   = "folder_unknown"
-	copyFailed  = "copy_failed"
+	sourceAway   = "source_unreachable"
+	folderAway   = "folder_away"
+	siteStopped  = "site_refuses"
+	settingBad   = "setting_unusable"
+	sourceEmpty  = "source_empty"
+	misplaced    = "folder_unknown"
+	serverAway   = "server_unreachable"
+	serverFolder = "server_folder_unknown"
+	copyFailed   = "copy_failed"
 )
 
 var problemKinds = []problem.ProblemKind{
@@ -83,6 +87,8 @@ var problemKinds = []problem.ProblemKind{
 	{Code: folderAway, About: "A media folder is not there, or empty like a disk that is not mounted. Nothing is concluded from it, and what is to be saved waits.", Grave: true, Where: "folders"},
 	{Code: misplaced, About: "A source names folders that are in none of your media folders, or that hold none of its videos, so nothing is known of those titles. sources.list says which. Give the source the name they have here, or add them to folders.", Grave: true, Where: "sources"},
 	{Code: siteStopped, About: "A site refuses the key. It is asked nothing more until the key changes or somebody lets it go on.", Where: "sites.restart"},
+	{Code: serverAway, About: "A Plex or a Jellyfin does not answer or refuses the key, so it does not show new subtitles. It is told as soon as it answers.", Where: "servers"},
+	{Code: serverFolder, About: "A Plex or a Jellyfin has no library with the folder of a new subtitle, so it does not show it. Give the server the name the folder has there.", Where: "servers"},
 	{Code: copyFailed, About: "The nightly copy of the data could not be made. Look for space and rights in the folder copies of the data folder.", Where: "copy.start"},
 	{Code: settingBad, About: "A part of the settings cannot be used. What it is about is switched off.", Grave: true},
 }
@@ -101,6 +107,8 @@ type plan struct {
 	sites    *sites.Set
 	sources  []library.Source
 	names    []string // of the sources
+	servers  map[string]*audience
+	informs  []string // the names of the servers
 	media    []string
 	bad      []string // sections that cannot be used
 	policy   language.Policy
@@ -118,9 +126,11 @@ func (a *app) plan(ctx context.Context) (*plan, error) {
 		sources, err2 := a.settings.sources.In(r)
 		languages, err3 := a.settings.languages.In(r)
 		searches, err4 := a.settings.search.In(r)
-		if err := errors.Join(err1, err2, err3, err4); err != nil {
+		servers, err5 := a.settings.servers.In(r)
+		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 			return err
 		}
+		p.readServers(a.log, &servers.Value)
 		p.media, p.searches = folders.Value.Media, searches.Value
 		p.readLanguages(&languages.Value)
 		for i := range sources.Value.Sources {
@@ -149,6 +159,19 @@ func (a *app) plan(ctx context.Context) (*plan, error) {
 	}
 	p.sites, err = sites.Open(ctx, entries, on, a.paces, &a.robots, a.proxy)
 	return p, err
+}
+
+func (p *plan) readServers(log *slog.Logger, all *serverSettings) {
+	p.servers = map[string]*audience{}
+	for i := range all.Servers {
+		s := &all.Servers[i]
+		c, err := s.server()
+		if err != nil { // what it has to be told waits until this is repaired
+			log.Error("a media server cannot be used", "server", s.ID, "error", err)
+			p.bad = append(p.bad, "servers")
+		}
+		p.servers[s.ID], p.informs = &audience{server: c, paths: s.Paths, fresh: time.Now()}, append(p.informs, s.ID)
+	}
 }
 
 func (p *plan) readLanguages(l *languageSettings) {
@@ -184,13 +207,14 @@ func (a *app) apply(ctx context.Context) error {
 	a.lib.Set(p.sources, library.Rules{Languages: p.policy, Ignored: p.ignored})
 	v := &p.searches
 	a.engine.Set(search.Settings{
-		Languages: p.policy, Sites: p.sites, Least: fits[v.Nearest], LookOnly: v.ByItself == choose,
+		Languages: p.policy, Sites: p.sites, Least: fits[v.Nearest], LookOnly: v.ByItself == choose, Inform: p.informs,
 		Timing: timing.Config{Sync: v.Timing, AudioFallback: v.Sound},
 		Clean:  timing.CleanOptions{StripHI: v.WithoutNotes, StripTags: true, CleanWhitespace: true, RemoveEmpty: true, NormalizeUTF8: true, NormalizeLineEndings: true},
 	})
 	a.mu.Lock()
 	old := a.sites
 	a.sites, a.sources, a.searches = p.sites, p.names, *v
+	a.servers, a.informs = p.servers, p.informs
 	a.mu.Unlock()
 	hourly := job.Cadence{}
 	if v.ByItself != doNothing {
@@ -206,6 +230,8 @@ func (a *app) apply(ctx context.Context) error {
 	a.problems.Keep(sourceAway, p.names...)
 	a.problems.Keep(sourceEmpty, p.names...)
 	a.problems.Keep(misplaced, p.names...)
+	a.problems.Keep(serverAway, p.informs...)
+	a.problems.Keep(serverFolder) // said again if it is still so
 	a.watchSites()
 	a.foldersAway()
 	// What still runs with the old ones ends in a while.

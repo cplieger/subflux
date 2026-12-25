@@ -1,11 +1,11 @@
-# subflux beside a real Radarr and a real Sonarr, on machines that are thrown away. No subtitle
+# subflux beside a real Radarr, Sonarr, Plex and Jellyfin, on machines that are thrown away. No subtitle
 # site is asked and no secret is used.
 name: Real servers
 
 on:
   pull_request:
     branches: [dev]
-    paths: ["tests/real/**", ".github/workflows/real-servers.yaml", "internal/library/**", "go.mod"]
+    paths: ["tests/real/**", ".github/workflows/real-servers.yaml", "internal/library/**", "internal/mediaserver/**", "go.mod"]
   workflow_dispatch:
 
 permissions: {}
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [radarr, sonarr]
+        server: [radarr, sonarr, players]
     permissions:
       contents: read
     steps:

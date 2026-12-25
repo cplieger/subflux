@@ -27,24 +27,6 @@
     },
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/subflux/internal/store#Store.News",
-      "path": "internal/store/rest.go",
-      "reason": "Step 2 of the new app, which follows this one, tells Plex and Jellyfin with it. The table is part of the first stored form, which TestTheFirstForm holds."
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/subflux/internal/store#Store.SetNews",
-      "path": "internal/store/rest.go",
-      "reason": "Step 2 of the new app, which follows this one, tells Plex and Jellyfin with it. The table is part of the first stored form, which TestTheFirstForm holds."
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/subflux/internal/store#Store.Told",
-      "path": "internal/store/rest.go",
-      "reason": "Step 2 of the new app, which follows this one, tells Plex and Jellyfin with it. The table is part of the first stored form, which TestTheFirstForm holds."
-    },
-    {
-      "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/invented#Radarr.Drop",
       "path": "internal/invented/radarr.go",
       "reason": "The invented Radarr is a stand-in for tests; cmd/invented, which serves it for trying the app, needs only a part of it."

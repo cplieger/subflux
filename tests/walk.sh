@@ -91,6 +91,8 @@ want "a language nobody speaks" "$(save languages '|.wanted=[{language:"??",kind
 save folders "|.media=[\"$D/films\"]" >/dev/null
 save languages '|.wanted=[{language:"fr",kinds:["plain"]}]' >/dev/null
 save site_invented '|.on=true' >/dev/null
+want "a wrong token of Plex is named" "$(save servers "|.servers=[{id:\"plex\",kind:\"plex\",url:\"$SUBFLUX_INVENTED\",key:{value:\"wrong\"},paths:[]}]" | jq -c '[.fields[]|.path,.code]')" '["servers[0].key","key_refused"]'
+want "Plex is taken" "$(save servers "|.servers=[{id:\"plex\",kind:\"plex\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[{there:\"/data/films\",here:\"$D/films\"}]}]" | jq -c '.value.servers[0].key')" '{"set":true}'
 save sources "|.sources=[{id:\"films\",kind:\"radarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[],leave_out:[]}]" >/dev/null
 sleep 1
 quiet
@@ -112,6 +114,16 @@ file=$(find "$D/films" -name 'Nine*.fr.srt')
 want "and moved to where people speak" "$(sed -n 2p "$file" | cut -c1-9)" "00:00:22,"
 want "with a line in the history" "$(r $P/api/titles/"$one"/history | jq -c '[.items[0]|.what,.by_hand]')" '["saved",false]'
 
+told() { # what Plex was told to read again, once there is something
+  local got=null
+  for _ in $(seq 30); do
+    got=$(curl -s $SUBFLUX_INVENTED/control/plex)
+    [ "$got" != null ] && break
+    sleep 1
+  done
+  echo "$got"
+}
+want "Plex is told of it" "$(told)" '["102"]'
 want "and in the history of everything" "$(r "$P/api/history?what=saved" | jq -c --arg id "$one" '[.items[]|.title==$id,(.of|startswith("Nine")),.what]')" '[true,true,"saved"]'
 
 # A person's own choice.
@@ -174,12 +186,27 @@ want "back again: nothing was forgotten" "$(r $P/api/titles/"$one" | jq -c '[.vi
 save search '|.by_itself="save"' >/dev/null
 sleep 1
 quiet
+told >/dev/null
+curl -s -X POST $SUBFLUX_INVENTED/control/plex/away
 curl -s -X POST $SUBFLUX_INVENTED/control/film/7
 for _ in $(seq 45); do
   [ -n "$(find "$D/films" -name 'Winter*.fr.srt')" ] && break
   sleep 1
 done
 want "a new film gets its subtitle by itself" "$(find "$D/films" -name 'Winter*.fr.srt' | wc -l)" 1
+for _ in $(seq 30); do
+  [ "$(r $P/api/problems | jq -c '[.items[].code]')" = '["server_unreachable"]' ] && break
+  sleep 1
+done
+want "Plex is away: said" "$(r $P/api/problems | jq -c '[.items[].code]')" '["server_unreachable"]'
+curl -s -X POST $SUBFLUX_INVENTED/control/plex/back
+# With all that changed meanwhile.
+for _ in $(seq 60); do
+  curl -s $SUBFLUX_INVENTED/control/plex >>"$D/plex.log"
+  grep -q '"107"' "$D/plex.log" && break
+  sleep 1
+done
+want "it is told when it is back" "$(grep -c '"107"' "$D/plex.log") $(r $P/api/problems | jq -c '[.items[].code]')" '1 []'
 
 # The films get another name in the container: another mount, both settings changed.
 mv "$D/films" "$D/moved"

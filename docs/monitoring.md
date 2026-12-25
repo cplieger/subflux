@@ -14,6 +14,8 @@ The container asks itself every 30 seconds, with `/subflux health`. It is health
 | `source_empty` | A source lists no film any more, although it did. Nothing was forgotten | If it is right: `read.start` with `emptied` |
 | `folder_away` | A media folder is not there, or empty like a disk that is not mounted | Mount it. What is to be saved waits |
 | `folder_unknown` | A source names folders that are in none of your media folders, or that hold none of its videos | `sources.list` says which: give the source the name they have here in `paths`, or add them to `folders` |
+| `server_unreachable` | A Plex or Jellyfin does not answer or refuses its key, so it does not show new subtitles yet | Its address and key in `servers`. It is told as soon as it answers |
+| `server_folder_unknown` | A Plex or Jellyfin has no library with the folder of a new subtitle | Give the folder its name there in `paths` of `servers` |
 | `site_refuses` | A site refuses your key and is asked no more | Another key, or `sites.restart` |
 | `setting_unusable` | A part of the settings cannot be used and is switched off | Save that section again |
 | `copy_failed` | The copy of last night could not be made | Space and rights in `/config/copies` |
