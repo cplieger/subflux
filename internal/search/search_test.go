@@ -47,6 +47,7 @@ type house struct {
 	langs  string
 	timing timing.Config
 	least  rank.Fit
+	inside []ffmpeg.Stream // beside a picture and English sound
 }
 
 const release = "The.Film.1999.1080p.BluRay.x264-GRP"
@@ -88,7 +89,7 @@ func (h *house) start() {
 	h.store = st
 	d := disk.New(st, func() []string { return []string{h.media} }, quiet)
 	h.lib = library.New(st, d, func(context.Context, *os.File) ([]ffmpeg.Stream, error) {
-		return []ffmpeg.Stream{{Type: "video", FrameRate: 24}, {Type: "audio", Language: "eng", Index: 1}}, nil
+		return append([]ffmpeg.Stream{{Type: "video", FrameRate: 24}, {Type: "audio", Language: "eng", Index: 1}}, h.inside...), nil
 	}, quiet)
 	h.e = New(st, h.lib, d, align.New(st, d, quiet), quiet)
 	h.set()

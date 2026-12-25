@@ -523,14 +523,18 @@ func (a *app) eachTitle(ctx context.Context, do func(*store.Title, []library.Vid
 	return nil
 }
 
-// inPart reports whether the video at path is in a part of t: "" is all of it, a
-// number one season, and anything else the video of that name.
+// ofSeason begins the part of a target that is one season.
+const ofSeason = "season-"
+
+// inPart reports whether the video at path is in a part of t: "" is all of it,
+// "season-1" one season, and anything else the video of that name.
 func inPart(t *store.Title, path, part string) bool {
-	season, err := strconv.Atoi(part)
-	if err != nil {
+	number, one := strings.CutPrefix(part, ofSeason)
+	if !one {
 		return part == "" || nameOf(path) == part
 	}
-	return slices.ContainsFunc(t.At(path), func(o store.Of) bool { return o.Season == season })
+	season, err := strconv.Atoi(number)
+	return err == nil && slices.ContainsFunc(t.At(path), func(o store.Of) bool { return o.Season == season })
 }
 
 // videosOf are the videos a search is for: those of a title, or of the part of it
@@ -764,13 +768,13 @@ func (a *app) changes(ctx context.Context, name string) {
 		return
 	}
 	in := map[string]bool{}
-	for _, f := range got.Folders {
-		in[f] = true
+	for _, v := range got.Videos {
+		in[v] = true
 	}
 	wanted := map[string]bool{}
 	if err := a.each(ctx, func(t *store.Title, v *library.Video) {
-		if in[folderOf(v.Path)] && t.ID != "" && !t.LeftOut {
-			wanted[string(t.ID)+"/"+nameOf(v.Path)] = true // of a series only what is new
+		if in[v.Path] && t.ID != "" && !t.LeftOut {
+			wanted[string(t.ID)+"/"+nameOf(v.Path)] = true
 		}
 	}); err != nil {
 		return

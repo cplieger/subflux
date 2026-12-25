@@ -4170,7 +4170,7 @@
         "type": "object"
       },
       "WhyWord": {
-        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; part_only, for some of the episodes of\nthe video; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; not_certain, it is an\narchive with nothing that is surely for this title or episode; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
+        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; part_only, for a part of the\nvideo, or for more episodes than it holds; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; not_certain, nothing\nsays for sure that it is for this title or episode; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
         "enum": [
           "",
           "unconfirmed",
@@ -11178,7 +11178,7 @@
             }
           },
           {
-            "description": "Of a series, only the videos of this season; 0 are the specials.",
+            "description": "Of a series, only the videos of this season; 0 are the specials. What is\ncounted is the whole series all the same.",
             "in": "query",
             "name": "season",
             "required": false,

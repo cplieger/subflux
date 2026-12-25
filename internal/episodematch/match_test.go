@@ -35,6 +35,7 @@ func TestReadOneName(t *testing.T) {
 		{"Firefly.720p.BluRay.x264-GRP", 2, Reading{}},
 		{"[Group] Firefly - 07 [1080p].ass", 7, Reading{Numbered: true}},
 		{"[Group] Firefly - 07 [1080p].ass", 8, Reading{Refuted: true}},
+		{"[Group] Firefly - 01 [1080p].ass", 12, Reading{}}, // the first of all, or of the second season
 	} {
 		if got := s.Read(c.episode, c.name); got != c.want {
 			t.Errorf("%s for episode %d: %+v, want %+v", c.name, c.episode, got, c.want)
@@ -73,6 +74,8 @@ func TestPickFromASeason(t *testing.T) {
 		{"a number of another order", pack(discs...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
 		{"which a person may take", pack(discs...), 4, language.Standard, true, Choice{Member: 3, ByNumber: true}},
 		{"more than were shown", pack(season(14)...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
+		{"others than were shown", pack(append(season(10), "Firefly.S01E12.srt")...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
+		{"a file for two is not for one", pack(append(season(11)[2:], "Firefly.S01E01E02.srt")...), 1, language.Standard, false, Choice{Member: -1, Refusal: NoMember}},
 		{"two of each count once", pack(append(season(11), "Firefly.S01E04.sdh.srt")...), 4, language.HI, false, Choice{Member: 11, ByNumber: true}},
 		{"none of that kind", pack(season(11)...), 4, language.HI, false, Choice{Member: -1, Refusal: NoMember}},
 		{"a special has no number to go by", pack("Firefly.S00E01.srt"), 0, language.Standard, true, Choice{Member: -1, Refusal: NoMember}},
@@ -92,6 +95,15 @@ func TestPickByBareNumbers(t *testing.T) {
 	}
 	slices.Reverse(names)
 	if got := firefly().Pick(4, pack(names...), language.Standard, false); got != (Choice{Member: 7, ByNumber: true}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The folder says the season where the name does not.
+func TestPickFromTwoSeasons(t *testing.T) {
+	s := append(firefly()[:12:12], Episode{Title: "Trash", Season: 2, Number: 1, Shown: true})
+	members := pack("Season 1/01.srt", "Season 1/02.srt", "Season 2/01.srt")
+	if got := s.Pick(12, members, language.Standard, false); got != (Choice{Member: 2, ByNumber: true}) {
 		t.Errorf("%+v", got)
 	}
 }

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,7 +28,7 @@ const (
 	// identityUnconfirmed: nothing contradicts it, but nothing places it
 	// either; it is offered for manual search only.
 	identityUnconfirmed
-	// identityPartial: it is for some of the episodes of the video only.
+	// identityPartial: it is for a part of the video only, or for more than that.
 	identityPartial
 )
 
@@ -76,7 +77,10 @@ func (s *subject) placed(name string) identity {
 			return identityContradicted
 		}
 	}
-	fits, held := 0, 0
+	fits, held, titled := 0, 0, false
+	if len(s.episodes) == 0 {
+		return identityContradicted
+	}
 	for _, i := range s.episodes {
 		got := s.series.Read(i, name)
 		if got.Refuted {
@@ -86,23 +90,45 @@ func (s *subject) placed(name string) identity {
 		if len(s.episodes) == 1 || got.Titled || got.Numbered {
 			held++
 		}
+		titled = titled || got.Titled
 	}
 	switch {
 	case fits == 0:
 		return identityContradicted
-	case held < len(s.episodes):
+	case held < len(s.episodes), !titled && s.claimsOthers(name):
 		return identityPartial
 	}
 	return identityOK
 }
 
+// claimsOthers reports whether name states an episode that the video does not hold.
+func (s *subject) claimsOthers(name string) bool {
+	return slices.ContainsFunc(epmarker.Claims(filepath.Base(name)), func(c epmarker.Marker) bool {
+		return !slices.ContainsFunc(s.episodes, func(i int) bool { return s.series[i].Season == c.Season && s.series[i].Number == c.Episode })
+	})
+}
+
 // certain reports whether name says of each episode of the video that it is that
 // one: by its title, or by numbers that are known to be counted as the series is,
-// since the release of the video itself has the same.
+// since the release of the video itself has the same. A title and a number that
+// contradict each other, the name of another series, and the number of a special,
+// which every list counts in its own way, are not certain.
 func (s *subject) certain(name, video string) bool {
+	if part := epmarker.FirstIndex(filepath.Base(name)); part > 0 {
+		if fit, _ := fitRelease(s.titles, filepath.Base(name)); fit == fitOther {
+			return false
+		}
+	}
+	states := len(epmarker.Claims(filepath.Base(name))) > 0
 	return !slices.ContainsFunc(s.episodes, func(i int) bool {
 		got := s.series.Read(i, name)
-		return !got.Titled && (!got.Numbered || !s.series.Read(i, video).Numbered)
+		switch {
+		case got.Titled:
+			return states && !got.Numbered && s.series[i].Season > 0
+		case s.series[i].Season == 0:
+			return true
+		}
+		return !got.Numbered || !s.series.Read(i, video).Numbered
 	})
 }
 

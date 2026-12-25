@@ -3,15 +3,22 @@ package search
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/cplieger/subflux/internal/invented"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sitetest"
 	"github.com/cplieger/subflux/internal/store"
+	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
+	"github.com/cplieger/subflux/internal/timing"
 )
 
 // newShow is a house with a series of four episodes: two files, and one with the
@@ -71,9 +78,14 @@ func TestTheRightEpisode(t *testing.T) {
 	}{
 		{"its number", "1", "The.Show.S01E01.720p.WEB-X", "saved The Show - S01E01.fr.srt"},
 		{"the number of another", "1", "The.Show.S01E02.720p.WEB-X", "nothing_found"},
-		{"its title with another number", "1", "The Show - 1x04 - The Well.srt", "saved The Show - S01E01.fr.srt"},
+		{"its title", "1", "The Show - 1x01 - The Well.srt", "saved The Show - S01E01.fr.srt"},
+		{"its title with another number", "1", "The Show - 1x04 - The Well.srt", "not_certain"},
 		{"the title of another", "1", "The Show - 1x01 - Two Moons.srt", "nothing_found"},
-		{"neither", "1", "The.Show.720p.WEB-X", "saved The Show - S01E01.fr.srt"},
+		{"neither", "1", "The.Show.720p.WEB-X", "not_certain"},
+		{"the name of another series", "1", "Another.Show.S01E01.720p.WEB-X", "not_certain"},
+		{"more than it", "1", "The.Show.S01E01E02.720p.WEB-X", "part_only"},
+		{"half of it", "1", "The.Show.S01E01.CD1.DVDRip-X", "part_only"},
+		{"more than both of two", "3", "The.Show.S01E02E03E04.720p.WEB-X", "part_only"},
 		{"another season", "1", "The.Show.S02.720p.WEB-X", "nothing_found"},
 		{"both of two", "3", "The.Show.S01E03E04.720p.WEB-X", "saved The Show - S01E03E04.fr.srt"},
 		{"one of two", "3", "The.Show.S01E03.720p.WEB-X", "part_only"},
@@ -114,6 +126,69 @@ func TestAnArchiveThatCountsOtherwise(t *testing.T) {
 	h.must(err)
 	if len(list) != 0 {
 		t.Errorf("%+v", list)
+	}
+}
+
+// otherLines is a subtitle that speaks at other times than invented.Lines.
+func otherLines() string {
+	var b strings.Builder
+	at := 7 * time.Second
+	stamp := func(d time.Duration) string {
+		return time.Time{}.Add(d).Format("15:04:05,000")
+	}
+	for i := range 260 {
+		at += time.Duration(1700+(i*i*i*53)%8300) * time.Millisecond
+		fmt.Fprintf(&b, "%d\n%s --> %s\nautre %d\n\n", i+1, stamp(at), stamp(at+1200*time.Millisecond), i)
+	}
+	return b.String()
+}
+
+// Where nothing but a number says which episode it is, the text track in the video
+// decides.
+func TestAnUncertainEpisodeIsHeldAgainstTheVideo(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg here")
+	}
+	h := newShow(t)
+	h.timing = timing.Config{Sync: true}
+	h.inside = []ffmpeg.Stream{{Type: "subtitle", Codec: "subrip", Language: "eng"}}
+	h.set()
+	english := filepath.Join(t.TempDir(), "en.srt")
+	h.must(os.WriteFile(english, []byte(invented.Lines("line", 300, 0)), 0o644))
+	for _, file := range []string{"1", "2"} {
+		h.episode(file)
+		h.must(os.Remove(h.video))
+		out, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-i", english, "-c:s", "srt", "-metadata:s:s:0", "language=eng", h.video).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	h.episode("1")
+	h.one.Has = []sitetest.Subtitle{episodeSub("The.Show.720p.WEB-X", invented.Lines("ligne", 300, 1300*time.Millisecond))}
+	h.want("saved The Show - S01E01.fr.srt")
+	h.episode("2")
+	h.one.Has, h.two.Has = nil, []sitetest.Subtitle{episodeSub("The.Show.720p.WEB-Y", otherLines())}
+	if got := h.search(); len(got) != 1 || got[0].Why != OtherCut {
+		t.Errorf("that of another episode: %+v", got)
+	}
+}
+
+func TestTwoWantOneArchiveAtTheSameTime(t *testing.T) {
+	h := newShow(t)
+	whole := h.zip([2]string{"The.Show.S01E01.srt", "un"}, [2]string{"The.Show.S01E02.srt", "deux"}, [2]string{"The.Show.S01E03.srt", "trois"}, [2]string{"The.Show.S01E04.srt", "quatre"})
+	h.one.Has = []sitetest.Subtitle{episodeSub("The.Show.S01.1080p.WEB.x264-GRP", whole)}
+	var both sync.WaitGroup
+	for _, file := range []string{"1", "2"} {
+		path := h.title.Files[file].Path
+		both.Go(func() {
+			if _, err := h.e.Search(t.Context(), &h.title, path, ""); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	both.Wait()
+	if len(h.one.Fetched) != 1 {
+		t.Errorf("fetched %d times", len(h.one.Fetched))
 	}
 }
 

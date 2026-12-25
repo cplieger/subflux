@@ -45,7 +45,7 @@ const (
 	PartOnly Why = "part_only" // for some of the episodes of the video only
 
 	Unreadable Why = "unreadable"  // what came is no subtitle
-	NotCertain Why = "not_certain" // nothing in what came is surely for this title or episode
+	NotCertain Why = "not_certain" // nobody can say that what came is for this title or episode
 	GoneThere  Why = "gone"        // the site has it no more
 	SiteFailed Why = "site_failed" // the site did not hand it out now
 	NotSaved   Why = "not_saved"   // it could not be put beside the video
@@ -242,15 +242,8 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 			return nil, err
 		}
 	}
-	switch {
-	case r.video.State != library.Ready:
-		return nil, fmt.Errorf("%w: %s", ErrNotReady, r.video.State)
-	case t.ID == "":
-		return nil, fmt.Errorf("%w: its title has no public number", ErrNotReady)
-	case len(r.video.Of) == 0:
-		return nil, fmt.Errorf("%w: it is not a video of this title", ErrNotReady)
-	case t.LeftOut && who == "":
-		return nil, fmt.Errorf("%w: its title is left out", ErrNotReady)
+	if err = r.ready(); err != nil {
+		return nil, err
 	}
 	tries, err := e.store.TriesOf(ctx, path, r.video.Version)
 	if err != nil {
@@ -263,7 +256,25 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 	r.set = e.set
 	e.mu.Unlock()
 	r.describe()
+	if r.subject.kind == media.Episode && len(r.subject.episodes) == 0 {
+		return nil, fmt.Errorf("%w: its source changed its episodes", ErrNotReady)
+	}
 	return r, nil
+}
+
+// ready is an error for a video nothing can be searched for.
+func (r *run) ready() error {
+	switch {
+	case r.video.State != library.Ready:
+		return fmt.Errorf("%w: %s", ErrNotReady, r.video.State)
+	case r.title.ID == "":
+		return fmt.Errorf("%w: its title has no public number", ErrNotReady)
+	case len(r.video.Of) == 0:
+		return fmt.Errorf("%w: it is not a video of this title", ErrNotReady)
+	case r.title.LeftOut && r.who == "":
+		return fmt.Errorf("%w: its title is left out", ErrNotReady)
+	}
+	return nil
 }
 
 // describe says which title it is and which release the video is of.
@@ -308,6 +319,9 @@ func (r *run) describeEpisode(name string, imdb uint64) {
 		if slices.ContainsFunc(r.video.Of, func(o store.Of) bool { return o.Episode == e.Episode }) {
 			r.subject.episodes = append(r.subject.episodes, i)
 		}
+	}
+	if len(r.subject.episodes) == 0 {
+		return
 	}
 	first := &t.Episodes[r.subject.episodes[0]]
 	r.query = provider.Query{
@@ -481,11 +495,16 @@ func (r *run) tried(o *offer) (store.Try, bool) {
 // whether its site counted the last time.
 const failedFor = 24 * time.Hour
 
+// uncertainFor is the same for one that nobody could place: more episodes of a
+// season were shown since, or their titles are known now.
+const uncertainFor = 30 * 24 * time.Hour
+
 // open reports whether o may be taken without a person: it was not tried, or a
 // kill fell between its fetch and its save.
 func (r *run) open(o *offer) bool {
 	t, was := r.tried(o)
-	return o.why == "" && (!was || t.Text != nil || t.Why == string(SiteFailed) && time.Since(t.At) > failedFor)
+	return o.why == "" && (!was || t.Text != nil || t.Why == string(SiteFailed) && time.Since(t.At) > failedFor ||
+		t.Why == string(NotCertain) && time.Since(t.At) > uncertainFor)
 }
 
 // remember stores which sites had something for which want. A site that failed,

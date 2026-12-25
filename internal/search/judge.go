@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -55,6 +56,9 @@ func keyOf(s *sites.Site, c *provider.Candidate) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// halved is the release of a video that was cut in two to fit on discs.
+var halved = regexp.MustCompile(`(?i)[ ._\-\[(]cd ?[1-9](?:[ ._\-\])]|$)`)
+
 // judge says what c is worth for w. False is a candidate for something else.
 func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (offer, bool) {
 	id := identify(&r.subject, c)
@@ -69,7 +73,7 @@ func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (o
 	switch {
 	case id == identityUnconfirmed:
 		o.why = Unconfirmed
-	case id == identityPartial:
+	case id == identityPartial, halved.MatchString(c.Release):
 		o.why = PartOnly
 	case !r.set.Languages.Automatic(grade):
 		o.why = OtherForm
@@ -144,9 +148,10 @@ func (w *want) episode(s *subject, c *provider.Candidate, names []string, video 
 	var members []episodematch.Member
 	var at []int // where each of them is in names
 	for i, n := range names {
-		n = rank.Bound(n[strings.LastIndexAny(n, `/\`)+1:])
-		if !otherLanguage(n, c.Lang) {
-			members, at = append(members, episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, s.titles, n)}), append(at, i)
+		folder := n[:strings.LastIndexAny(n, `/\`)+1]
+		n = rank.Bound(n[len(folder):])
+		if !otherLanguage(n, c.Lang) && !halved.MatchString(n) {
+			members, at = append(members, episodematch.Member{Name: folder + n, Flags: provider.Flags(c.Flags, s.titles, n)}), append(at, i)
 		}
 	}
 	if len(names) > 1 && len(s.episodes) == 1 {
@@ -154,7 +159,7 @@ func (w *want) episode(s *subject, c *provider.Candidate, names []string, video 
 		if got.Member < 0 {
 			return -1, false
 		}
-		return at[got.Member], got.ByNumber
+		return at[got.Member], got.ByNumber && !s.certain(members[got.Member].Name, video)
 	}
 	// One file, or a video of several episodes, which no file for one of them fits.
 	for i, m := range members {
@@ -176,7 +181,11 @@ func otherLanguage(name string, lang language.Tag) bool {
 		}
 		base, _, _ := strings.Cut(p, "-")
 		got, ok := language.ReadFilename(p)
-		return ok && base == strings.ToLower(base) && len(baseOf(got)) == 2 && baseOf(got) != baseOf(lang)
+		if !ok || base != strings.ToLower(base) || len(baseOf(got)) != 2 {
+			return false
+		}
+		// Portuguese says nothing against that of Brazil, but that of Portugal does.
+		return baseOf(got) != baseOf(lang) || got != lang && got.String() != baseOf(got) && lang.String() != baseOf(lang)
 	}
 	return false
 }

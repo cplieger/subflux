@@ -17,7 +17,15 @@ const (
 // packs are the last things the sites sent for episodes.
 type packs struct {
 	list []pack // the oldest first
+	busy [16]sync.Mutex
 	mu   sync.Mutex
+}
+
+// alone waits until nobody else fetches what key names, or by chance something else.
+func (p *packs) alone(key string) (done func()) {
+	m := &p.busy[key[len(key)-1]%16]
+	m.Lock()
+	return m.Unlock
 }
 
 type pack struct {

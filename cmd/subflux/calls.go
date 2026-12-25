@@ -174,11 +174,11 @@ func (haveWord) Values() []string {
 // Of an offer: unconfirmed, its site cannot say for certain that it is for this
 // title; other_form, a close form of the language, such as another country's;
 // other_cut, for another cut of the film; before_release, for a recording from
-// before the release, such as from a cinema; part_only, for some of the episodes of
-// the video; release_too_far, its release is
+// before the release, such as from a cinema; part_only, for a part of the
+// video, or for more episodes than it holds; release_too_far, its release is
 // further from that of the video than the settings allow.
-// Of one that was fetched: unreadable, it is no subtitle; not_certain, it is an
-// archive with nothing that is surely for this title or episode; gone, the site has it no
+// Of one that was fetched: unreadable, it is no subtitle; not_certain, nothing
+// says for sure that it is for this title or episode; gone, the site has it no
 // more; site_failed, the site did not hand it out now; not_saved, it could not be
 // put beside the video and is tried again; waits_disk, it is written down and saved
 // as soon as the disk allows.
@@ -414,7 +414,8 @@ type titleRef struct {
 
 type titleAsked struct {
 	titleRef
-	// Of a series, only the videos of this season; 0 are the specials.
+	// Of a series, only the videos of this season; 0 are the specials. What is
+	// counted is the whole series all the same.
 	Season *int `query:"season,optional" min:"0" max:"65535"`
 }
 
@@ -852,22 +853,13 @@ func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
 	if len(titles) == 0 {
 		return api.None{}, api.Refuse(noTitle, "")
 	}
-	var list []store.Lock
-	add := func(of store.Of) {
-		list = append(list, store.Lock{At: time.Now().UTC(), By: api.Caller(ctx).ID, Of: of, Lang: tag.String(), Kind: in.Body.Kind.stored()})
+	places, err := a.placesOf(ctx, titles, in.Title, in.Body.Video)
+	if err != nil {
+		return api.None{}, err
 	}
-	if in.Body.Video != "" {
-		t, path, ferr := a.find(ctx, in.Title, in.Body.Video)
-		if ferr != nil {
-			return api.None{}, ferr
-		}
-		for _, of := range t.At(path) {
-			add(of)
-		}
-	} else {
-		for _, e := range titles[0].Episodes {
-			add(store.Of{Title: titles[0].ID, Episode: e.Episode, TVDB: e.TVDB})
-		}
+	list := make([]store.Lock, len(places))
+	for i, of := range places {
+		list[i] = store.Lock{At: time.Now().UTC(), By: api.Caller(ctx).ID, Of: of, Lang: tag.String(), Kind: in.Body.Kind.stored()}
 	}
 	if in.Body.Locked {
 		err = a.store.SetLocks(ctx, list...)
@@ -876,6 +868,25 @@ func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
 	}
 	a.titles.Changed(in.Title)
 	return api.None{}, err
+}
+
+// placesOf are the episodes in one video, or without it all that titles list, which
+// are one title in several sources.
+func (a *app) placesOf(ctx context.Context, titles []store.Title, id, video string) ([]store.Of, error) {
+	if video != "" {
+		t, path, err := a.find(ctx, id, video)
+		if err != nil {
+			return nil, err
+		}
+		return t.At(path), nil
+	}
+	var out []store.Of
+	for i := range titles { // two sources can know different episodes
+		for _, e := range titles[i].Episodes {
+			out = append(out, store.Of{Title: titles[i].ID, Episode: e.Episode, TVDB: e.TVDB})
+		}
+	}
+	return out, nil
 }
 
 // happened is what a line of the history tells: saved; not_saved, it was good but
@@ -1108,7 +1119,7 @@ func (s *searchFor) target() string {
 	case s.Body.Video != "":
 		return s.Body.Title + "/" + s.Body.Video
 	case s.Body.Season != nil:
-		return s.Body.Title + "/" + strconv.Itoa(*s.Body.Season)
+		return s.Body.Title + "/" + ofSeason + strconv.Itoa(*s.Body.Season)
 	}
 	return s.Body.Title
 }

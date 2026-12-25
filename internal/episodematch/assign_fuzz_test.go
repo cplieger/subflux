@@ -52,7 +52,7 @@ func FuzzAssign_bounded(f *testing.F) {
 		}
 		doubled := append(append([]string(nil), ns...), ns...)
 		readTwice := ReadPack(doubled, 1)
-		once, twice := s.count(read, s.assign(read), 1), s.count(readTwice, s.assign(readTwice), 1)
+		once, twice := len(s.held(read, s.assign(read), 1)), len(s.held(readTwice, s.assign(readTwice), 1))
 		if once != twice || once > len(ns)*maxClaims(read) {
 			t.Fatalf("count %d once, %d doubled, over %d names", once, twice, len(ns))
 		}

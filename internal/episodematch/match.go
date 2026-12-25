@@ -7,6 +7,7 @@
 package episodematch
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/cplieger/subflux/internal/epmarker"
@@ -53,8 +54,8 @@ type Reading struct {
 // Read reads one name that is offered for episode i.
 func (s Series) Read(i int, name string) Reading {
 	n := ReadName(name)
-	fits, stated := s[i].numbered(&n, baseName(name))
-	out := Reading{Numbered: fits && stated}
+	fits, sure := s.numbered(i, &n, baseName(name))
+	out := Reading{Numbered: fits && sure}
 	switch s.assign([]Name{n})[0] {
 	case i:
 		out.Titled = true
@@ -66,14 +67,20 @@ func (s Series) Read(i int, name string) Reading {
 	return out
 }
 
-// numbered reports whether the numbers of a name are those of e, and whether it
-// states any.
-func (e *Episode) numbered(n *Name, base string) (fits, stated bool) {
+// numbered reports whether the numbers of a name can be those of episode i, and
+// whether they are for certain. A number without a season counts through all
+// seasons or begins anew in each: from the second season on nobody can tell.
+func (s Series) numbered(i int, n *Name, base string) (fits, sure bool) {
+	e := &s[i]
 	if len(n.Claims) > 0 {
 		return slices.ContainsFunc(n.Claims, func(c epmarker.Marker) bool { return placeOf(c) == e.place() }), true
 	}
 	a, ok := epmarker.Absolute(base)
-	return !ok || e.Absolute > 0 && a == e.Absolute || a == e.Number, ok
+	if !ok {
+		return true, false
+	}
+	through := e.Absolute > 0 && a == e.Absolute
+	return through || a == e.Number, e.Season == 1 && a == e.Number || through && !slices.ContainsFunc(s, func(o Episode) bool { return o.Season > 0 && o.Number == a && o.Absolute != a })
 }
 
 // Member is one file of an archive.
@@ -89,8 +96,8 @@ const (
 	_ Refusal = iota
 	// NoMember means that no file is this episode's, or none of the kind that is wanted.
 	NoMember
-	// OtherOrder means that the archive counts the episodes otherwise, by its titles or by
-	// how many there are of the season.
+	// OtherOrder means that the archive counts the episodes otherwise: its titles say
+	// so, or it does not hold just those that were shown of the season.
 	OtherOrder
 )
 
@@ -126,11 +133,11 @@ func (s Series) Pick(i int, members []Member, v language.Variant, person bool) C
 	if s[i].Season == 0 {
 		return Choice{Member: -1, Refusal: NoMember}
 	}
-	if !person && (s.contradicts(names, ident) || s.count(names, ident, s[i].Season) != s.shown(s[i].Season)) {
+	if !person && (s.contradicts(names, ident) || !maps.Equal(s.held(names, ident, s[i].Season), s.shown(s[i].Season))) {
 		return Choice{Member: -1, Refusal: OtherOrder}
 	}
 	k := take(func(k int) bool {
-		return ident[k] == unassigned && slices.ContainsFunc(names[k].Claims, func(c epmarker.Marker) bool { return placeOf(c) == s[i].place() })
+		return ident[k] == unassigned && len(names[k].Claims) == 1 && placeOf(names[k].Claims[0]) == s[i].place()
 	})
 	if k < 0 {
 		return Choice{Member: -1, Refusal: NoMember}
@@ -154,36 +161,35 @@ func (s Series) contradicts(names []Name, ident []int) bool {
 	return false
 }
 
-// count is how many regular episodes of a season the names hold. Several files of
-// one episode count once, and specials do not.
-func (s Series) count(names []Name, ident []int, season int) int {
-	held := map[place]bool{}
+// held are the regular episodes of a season that the names are for.
+func (s Series) held(names []Name, ident []int, season int) map[place]bool {
+	out := map[place]bool{}
+	note := func(p place) {
+		if p.season == season {
+			out[p] = true
+		}
+	}
 	for k, i := range ident {
 		switch {
 		case names[k].Special || i != unassigned && s[i].Season == 0:
 		case i != unassigned:
-			held[s[i].place()] = true
+			note(s[i].place())
 		default:
 			for _, c := range names[k].Claims {
-				held[placeOf(c)] = true
+				note(placeOf(c))
 			}
 		}
 	}
-	n := 0
-	for p := range held {
-		if p.season == season {
-			n++
-		}
-	}
-	return n
+	return out
 }
 
-// shown is how many episodes of a season were shown already.
-func (s Series) shown(season int) (n int) {
+// shown are the episodes of a season that were shown already.
+func (s Series) shown(season int) map[place]bool {
+	out := map[place]bool{}
 	for i := range s {
 		if s[i].Season == season && s[i].Shown {
-			n++
+			out[s[i].place()] = true
 		}
 	}
-	return n
+	return out
 }

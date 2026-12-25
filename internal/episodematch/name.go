@@ -22,7 +22,7 @@ type Name struct {
 
 // ReadPack reads every member name of one pack by its base name. season is
 // the pack's season, the one its search asked for: a name with no claim
-// states its bare leading number under it, but only when no
+// states its bare leading number under it, or under that of its folder, but only when no
 // member claims a marker (epmarker.BareEpisode's precondition)
 // and season is 0 or more.
 func ReadPack(names []string, season int) []Name {
@@ -37,8 +37,12 @@ func ReadPack(names []string, season int) []Name {
 	}
 	for i, n := range names {
 		if ep, ok := epmarker.BareEpisode(baseName(n)); ok {
-			out[i].Claims = []epmarker.Marker{{Season: season, Episode: ep}}
-			out[i].Special = out[i].Special || season == 0 || ep == 0
+			in := season
+			if folder, stated := epmarker.Season(n[:len(n)-len(baseName(n))]); stated {
+				in = folder
+			}
+			out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
+			out[i].Special = out[i].Special || in == 0 || ep == 0
 		}
 	}
 	return out

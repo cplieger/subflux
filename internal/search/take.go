@@ -40,6 +40,9 @@ func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Out
 	}
 	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
 	for i := range offers[:min(len(offers), most)] {
+		if !r.open(&offers[i]) {
+			continue // the site listed it twice
+		}
 		if r.set.LookOnly && r.who == "" {
 			o := &offers[i]
 			line := store.Event{At: time.Now().UTC(), Speech: w.Speech, What: chosen, Site: string(o.site.Entry.ID), Release: o.cand.Release, Of: r.video.Of}
@@ -78,17 +81,10 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		}
 	}
 	r.tries[t.Site+"\x00"+t.Key] = t
-	timed, tag, flags, err := e.fit(ctx, r, w, o, t.Text)
-	if ctx.Err() != nil {
-		return Outcome{}, ctx.Err()
-	}
-	var out Outcome
-	if err == nil {
-		out, err = e.save(ctx, r, w, &made{
-			Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release,
-		})
-	}
+	out, err := e.use(ctx, r, w, o, &t)
 	switch {
+	case err != nil && ctx.Err() != nil:
+		return Outcome{}, ctx.Err()
 	case errors.Is(err, subsync.ErrDifferentCut):
 		out = no(OtherCut)
 	case errors.Is(err, errNoMember):
@@ -110,9 +106,26 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 	return out, e.store.SetTry(context.WithoutCancel(ctx), &t)
 }
 
+// use times what came for o and saves it.
+func (e *Engine) use(ctx context.Context, r *run, w *want, o *offer, t *store.Try) (Outcome, error) {
+	timed, tag, flags, err := e.fit(ctx, r, w, o, t.Text)
+	switch {
+	case err != nil:
+		return Outcome{}, err
+	case o.facts.EpisodeByNumber && timed.Verdict != timing.Verified && !r.chose:
+		// Nothing but a number says that it is this episode, and there is nothing in
+		// the video to check that with.
+		return Outcome{}, errNoMember
+	}
+	return e.save(ctx, r, w, &made{Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release})
+}
+
 // fetch asks the site for o, unless it is the archive of a season that was fetched
 // a while ago for another episode.
 func (e *Engine) fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
+	if r.subject.kind == media.Episode {
+		defer e.packs.alone(o.key)() // two episodes can want it at the same time
+	}
 	if text := e.packs.get(o.key); text != nil {
 		return text, nil
 	}
@@ -151,7 +164,7 @@ func (e *Engine) notFetched(ctx context.Context, t *store.Try, err error) Why {
 	return why
 }
 
-var errNoMember = errors.New("the archive holds no subtitle that is surely the right one")
+var errNoMember = errors.New("nothing in it is surely the right subtitle")
 
 // fit takes the subtitle out of what the site sent and times it.
 func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte) (align.Timed, language.Tag, language.Flags, error) {
