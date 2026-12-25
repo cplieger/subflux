@@ -44,6 +44,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Quirk:     quirk,
+		Says:      says,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
 		},

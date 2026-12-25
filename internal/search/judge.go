@@ -1,0 +1,140 @@
+package search
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/sites"
+	"github.com/cplieger/subflux/internal/store"
+)
+
+// want is one subtitle that is searched for.
+type want struct {
+	store.Speech
+	tag     language.Tag
+	variant language.Variant
+}
+
+func wantOf(s store.Speech) want {
+	w := want{Speech: s, variant: language.Standard}
+	w.tag, _ = language.Parse(s.Lang)
+	switch s.Kind {
+	case library.Forced:
+		w.variant = language.Forced
+	case library.SDH:
+		w.variant = language.HI
+	}
+	return w
+}
+
+// offer is a candidate of a site, judged for one want.
+type offer struct {
+	site  *sites.Site
+	cand  *provider.Candidate
+	why   Why // empty: it may be taken without a person
+	key   string
+	grade language.Grade
+	facts rank.Facts
+	fit   rank.Fit
+	place int // in the site's answer
+}
+
+// keyOf names a candidate at its site without saying what the site calls it.
+func keyOf(s *sites.Site, c *provider.Candidate) string {
+	sum := sha256.Sum256([]byte(string(s.Entry.ID) + "\x00" + c.Ref.Token()))
+	return hex.EncodeToString(sum[:])
+}
+
+// judge says what c is worth for w. False is a candidate for something else.
+func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (offer, bool) {
+	id := identify(&r.subject, c)
+	grade := r.set.Languages.Grade(w.tag, c.Lang)
+	if id == identityContradicted || !c.Flags.Serves(w.variant) || grade.Class == language.ClassUnrelated {
+		return offer{}, false
+	}
+	o := offer{site: s, cand: c, grade: grade, place: place, key: keyOf(s, c)}
+	o.facts = rank.Compare(r.release, r.video.Tracks.FPS, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, id == identityOK)
+	o.fit = rank.FitOf(o.facts)
+	switch {
+	case id == identityUnconfirmed:
+		o.why = Unconfirmed
+	case !r.set.Languages.Automatic(grade):
+		o.why = OtherForm
+	case o.fit == rank.Conflict && o.facts.Cut == rank.Differs:
+		o.why = OtherCut
+	case o.fit == rank.Conflict:
+		o.why = BeforeRelease
+	case o.fit < r.set.least(w.tag):
+		o.why = TooFar
+	}
+	return o, true
+}
+
+// before orders offers: what may be taken without a person first, then the
+// nearest language, a person's work before a machine's, the kind that was asked
+// for and nothing more, the nearest release, and what is left to tell them apart.
+func (w *want) before(a, b *offer) int {
+	return cmp.Or(
+		first(a.why == "", b.why == ""),
+		cmp.Compare(a.grade.Class, b.grade.Class),
+		first(!a.cand.MachineTranslated, !b.cand.MachineTranslated),
+		cmp.Compare(a.grade.Closeness, b.grade.Closeness),
+		first(a.cand.Flags == w.variant.Flags(), b.cand.Flags == w.variant.Flags()),
+		cmp.Compare(b.fit, a.fit),
+		first(a.facts.Rate != rank.Differs, b.facts.Rate != rank.Differs),
+		first(a.facts.Service == rank.Same, b.facts.Service == rank.Same),
+		first(a.facts.Cut == rank.Same, b.facts.Cut == rank.Same),
+		cmp.Compare(a.site.Priority, b.site.Priority),
+		strings.Compare(string(a.site.Entry.ID), string(b.site.Entry.ID)),
+		cmp.Compare(a.place, b.place),
+	)
+}
+
+func first(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
+// member is the file of an archive that serves w, -1 for none: the first whose
+// name gives neither another language nor another kind.
+func (w *want) member(titles []string, c *provider.Candidate, names []string) int {
+	return slices.IndexFunc(names, func(n string) bool {
+		n = rank.Bound(n[strings.LastIndexAny(n, `/\`)+1:])
+		return !otherLanguage(n, c.Lang) && provider.Flags(c.Flags, titles, n).Serves(w.variant)
+	})
+}
+
+// otherLanguage reports whether name, such as "Film.fr.srt", gives it another
+// language than lang. Only what has a two-letter code counts, in small letters:
+// "dts" is the code of a language too, and "Dr.No.srt" is a title.
+func otherLanguage(name string, lang language.Tag) bool {
+	parts := strings.Split(strings.TrimSuffix(name, filepath.Ext(name)), ".")
+	for _, p := range slices.Backward(parts[1:]) {
+		if language.ReadFlags(p) != (language.Flags{}) {
+			continue
+		}
+		base, _, _ := strings.Cut(p, "-")
+		got, ok := language.ReadFilename(p)
+		return ok && base == strings.ToLower(base) && len(baseOf(got)) == 2 && baseOf(got) != baseOf(lang)
+	}
+	return false
+}
+
+// baseOf is the language without its country or script.
+func baseOf(t language.Tag) string {
+	base, _, _ := strings.Cut(t.String(), "-")
+	return base
+}

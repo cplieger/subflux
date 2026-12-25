@@ -90,24 +90,41 @@ func (l *Library) Locks(ctx context.Context) (Locks, error) {
 
 // Videos judges the videos of a title, by path.
 func (l *Library) Videos(ctx context.Context, t *store.Title, locks Locks) ([]Video, error) {
-	var out []Video
+	out := make([]Video, 0, len(t.Files))
 	for _, f := range slices.SortedFunc(maps.Values(t.Files), func(a, b store.File) int { return strings.Compare(a.Path, b.Path) }) {
-		v := Video{Path: f.Path, Of: t.At(f.Path)}
-		var err error
-		if v.State, err = l.see(ctx, &v); err != nil {
+		v, err := l.Video(ctx, t, f.Path, locks)
+		if err != nil {
 			return nil, err
-		}
-		l.mu.RLock()
-		rules := l.rules
-		l.mu.RUnlock()
-		v.Wants = rules.wants(t, &v)
-		for i := range v.Wants {
-			w := &v.Wants[i]
-			w.Locked = slices.ContainsFunc(v.Of, func(o store.Of) bool { return locks[lockKey{o.Place, w.Speech}] })
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// Video judges one video of a title.
+func (l *Library) Video(ctx context.Context, t *store.Title, path string, locks Locks) (Video, error) {
+	v := Video{Path: path, Of: t.At(path)}
+	var err error
+	if v.State, err = l.see(ctx, &v); err != nil {
+		return Video{}, err
+	}
+	l.mu.RLock()
+	rules := l.rules
+	l.mu.RUnlock()
+	v.Wants = rules.wants(t, &v)
+	for i := range v.Wants {
+		w := &v.Wants[i]
+		w.Locked = slices.ContainsFunc(v.Of, func(o store.Of) bool { return locks[lockKey{o.Place, w.Speech}] })
+	}
+	return v, nil
+}
+
+// Folder is what the last look at the folder of video found, nil if there is
+// none.
+func (l *Library) Folder(video string) *disk.Folder {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.folders[filepath.Dir(video)].found
 }
 
 // see fills in what lies beside and inside v.

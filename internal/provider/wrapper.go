@@ -21,14 +21,15 @@ const maxMsg = 256
 const redactMark = "[redacted]"
 
 // Build checks cfg against e, makes e's Client over robots, which every
-// Client built for e's provider must share, and proxy (nil dials direct),
+// Client built for e's provider must share, and proxy (nil dials direct), sends
+// each request through pace (nil for none),
 // calls e.New and wraps the adapter. Every error the wrapped Search, Fetch or
 // Test returns leaves it as a *Failure (any other error classed by
 // transportFailure) whose Msg is one line of at most 256 bytes with cfg's
 // Secret values redacted, but a *Skipped returned before any request, which
 // passes through; every Search answer is bounded as MaxAnswer's block says.
 // The wrapped adapter implements Tester exactly when e.New's does.
-func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
+func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error), pace func(http.RoundTripper) http.RoundTripper) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
 		return nil, errtext.Errorf("the settings of provider %s were given to provider %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
 	}
@@ -52,7 +53,7 @@ func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.
 	if len(cfg.Values) != len(e.Schema.Fields) {
 		return nil, errtext.Errorf("the settings of provider %s have %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
-	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy), cfg.Values)
+	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy, pace), cfg.Values)
 	if err != nil {
 		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
 		return nil, errtext.Errorf("provider %s could not start: %s", errtext.Own(string(e.ID)), msg)

@@ -100,7 +100,7 @@ func TestATitlesNumberChanges(t *testing.T) {
 		take(t, s, "radarr", film("1", 603, "/m/a"))
 		lock(t, s, "ann", at(MovieID(603), 0, 0, 0))
 		if err := errors.Join(
-			s.SetWait(t.Context(), &Wait{Of: at(MovieID(603), 0, 0, 0), Speech: french, Site: "one", Empty: 3}),
+			s.SetWaits(t.Context(), Wait{Of: at(MovieID(603), 0, 0, 0), Speech: french, Site: "one", Empty: 3}),
 			s.Tell(t.Context(), &Event{At: time.Now(), What: "saved", Of: []Of{at(MovieID(603), 0, 0, 0)}}),
 		); err != nil {
 			t.Fatal(err)

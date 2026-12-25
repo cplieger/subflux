@@ -94,6 +94,7 @@ func NewEntry() provider.Entry {
 		}},
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},
+		Says:      says,
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, key: v.Secret(keyAPIKey), titles: cache.New(func(h titleHit) bool { return h.MovieID > 0 })}, nil
 		},
@@ -318,6 +319,18 @@ var (
 	keyRefusals = []string{"api key", "api_key", "unauthorized", "not authorized"}
 	noResults   = []string{"not found", "no subtitles", "no results"}
 )
+
+// says is what a whole answer says of the key.
+func says(body []byte) error {
+	var r struct {
+		Success *bool  `json:"success"`
+		Error   string `json:"error"`
+	}
+	if json.Unmarshal(body, &r) != nil || r.Success == nil || *r.Success {
+		return nil
+	}
+	return refusal(r.Error)
+}
 
 // refusal is a 200 answer's success:false error: Auth for a refused key, nil
 // for no results, else Permanent; msg is matched, never quoted, since it is

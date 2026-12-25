@@ -33,7 +33,7 @@ func built(t *testing.T, proxy func(*http.Request) (*url.URL, error), hosts ...s
 			return nopAdapter{}, nil
 		},
 	}
-	if _, err := Build(e, Config{ID: e.ID, Enabled: true}, new(Robots), proxy); err != nil {
+	if _, err := Build(e, Config{ID: e.ID, Enabled: true}, new(Robots), proxy, nil); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -41,7 +41,7 @@ func built(t *testing.T, proxy func(*http.Request) (*url.URL, error), hosts ...s
 
 // trust makes c accept the certificate rig's tunnels present.
 func trust(c Client, rig *proxytest.Rig) {
-	c.rt.base.TLSClientConfig = &tls.Config{RootCAs: rig.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs, MinVersion: tls.VersionTLS12}
+	c.rt.base.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: rig.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs, MinVersion: tls.VersionTLS12}
 }
 
 // getBody GETs url through c's HTTPClient, which sends it once.

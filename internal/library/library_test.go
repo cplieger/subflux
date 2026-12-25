@@ -254,8 +254,7 @@ func TestNothingIsMissingFromWhatNobodySaw(t *testing.T) {
 func TestALockHoldsForTheTitle(t *testing.T) {
 	h := newHouse(t, made(1, "One"))
 	h.read()
-	l := store.Lock{At: time.Now(), Lang: "fr"}
-	l.Title = store.MovieID(601)
+	l := store.Lock{At: time.Now(), Lang: "fr", Title: store.MovieID(601)}
 	h.must(h.store.SetLocks(t.Context(), l))
 	h.want("One.mkv: fr missing locked, en missing")
 }

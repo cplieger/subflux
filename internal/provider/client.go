@@ -58,7 +58,7 @@ type Client struct {
 // Secrets and User-Agent, the transport, and for an Exception entry its
 // robots.txt reads, under credential from robots.
 type pinned struct {
-	base       *http.Transport
+	base       http.RoundTripper
 	robots     *Robots
 	id         ProviderID
 	ua         string
@@ -68,7 +68,7 @@ type pinned struct {
 	exception  bool
 }
 
-func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string, proxy func(*http.Request) (*url.URL, error)) Client {
+func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte, secrets []string, proxy func(*http.Request) (*url.URL, error), pace func(http.RoundTripper) http.RoundTripper) Client {
 	if proxy == nil {
 		proxy = direct
 	}
@@ -83,9 +83,13 @@ func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte,
 		}
 		return dialTLS(ctx, network, addr)
 	}
+	var base http.RoundTripper = t
+	if pace != nil {
+		base = pace(t)
+	}
 	return Client{
 		rt: &pinned{
-			base: t, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, userAgent()),
+			base: base, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, userAgent()),
 			exception: e.Exception, robots: robots, id: e.ID, credential: credential,
 		},
 		quirk:        e.Quirk,

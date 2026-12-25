@@ -315,9 +315,21 @@ func (s *Store) EndLocks(ctx context.Context, list ...Lock) error {
 // Locks reads every lock.
 func (s *Store) Locks(ctx context.Context) ([]Lock, error) { return all(ctx, s.db, locks) }
 
-// SetWait stores how a site answered.
-func (s *Store) SetWait(ctx context.Context, w *Wait) error {
-	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return waits.Put(tx, w.key(), w) })
+// SetWaits stores how sites answered.
+func (s *Store) SetWaits(ctx context.Context, list ...Wait) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return putAll(tx, waits, list, (*Wait).key) })
+}
+
+// WaitsOf reads how the sites last answered for one place.
+func (s *Store) WaitsOf(ctx context.Context, p Place) ([]Wait, error) {
+	var out []Wait
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		return waits.Scan(r, bolttable.Range{Prefix: p.key()}, func(_ []byte, w *Wait) (bool, error) {
+			out = append(out, *w)
+			return true, nil
+		})
+	})
+	return out, err
 }
 
 // Waits reads every wait.

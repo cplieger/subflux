@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/outbound/site"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -47,6 +48,9 @@ type Failure struct { //nolint:errname // the boundary's one error type, named f
 	Status     int           // 0: no HTTP answer
 	Cause      httpclient.Cause
 	Kind       FailureKind
+	// Paused is set when nothing was sent, because the site has to rest or
+	// refused the key.
+	Paused *site.Error
 	// Whole makes a RateLimited pause cover every op of the provider; only
 	// an Exception entry's back-off sets it.
 	Whole bool
@@ -159,6 +163,9 @@ func transportFailure(ctx context.Context, host string, err error) *Failure {
 			return &marked
 		}
 		return f
+	}
+	if e, ok := errors.AsType[*site.Error](err); ok {
+		return &Failure{Kind: RateLimited, Paused: e, Host: host, Msg: errtext.Say("%s", errtext.Own(e.Error()))}
 	}
 	kind := Transient
 	if e, ok := errors.AsType[*ssrf.Error](err); ok && urlRefusal(e.Kind) {

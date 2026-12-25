@@ -25,6 +25,25 @@ type Track struct {
 	Sound bool   `json:"sound,omitempty"` // else text
 }
 
+// Try is a subtitle of a site that was asked for, for one video, so that it is
+// not paid for twice. It is stored before the site is asked and ends after three
+// months.
+type Try struct {
+	At    time.Time `json:"at"`
+	Video string    `json:"video"`
+	Site  string    `json:"site"`
+	Key   string    `json:"key"` // names the subtitle at its site and says nothing about it
+	// Why is what became of it, a word of a fixed list, empty while that is open.
+	Why     string  `json:"why,omitempty"`
+	Version Version `json:"version"`
+	// Text is what the site sent, for as long as it is open.
+	Text []byte `json:"text,omitempty"`
+}
+
+func (t *Try) key() []byte {
+	return ordkey.AppendString(ordkey.AppendString(ordkey.AppendString(nil, t.Video), t.Site), t.Key)
+}
+
 // News is a video whose subtitles changed and somebody who was not told yet,
 // such as a Plex server.
 type News struct {
@@ -40,6 +59,11 @@ func (n *News) key() []byte { return ordkey.AppendString(ordkey.AppendString(nil
 var (
 	tracks = bolttable.Must(bolttable.DefineTable(seen, "tracks", bolttable.StringKey{}, bolttable.JSON[Tracks](),
 		bolttable.TableOptions{ID: "subflux.tracks"}))
+	tries = bolttable.Must(bolttable.DefineTable(kept, "tries", bolttable.BytesKey{}, bolttable.JSON[Try](),
+		bolttable.TableOptions{ID: "subflux.tries"}))
+	_ = bolttable.Must(0, bolttable.DefineEnd(tries, bolttable.EndOptions[[]byte, Try]{
+		At: func(_ []byte, t *Try) time.Time { return t.At.AddDate(0, 3, 0) },
+	}))
 	news = bolttable.Must(bolttable.DefineTable(kept, "news", bolttable.BytesKey{}, bolttable.JSON[News](),
 		bolttable.TableOptions{ID: "subflux.news"}))
 	paces = bolttable.Must(bolttable.DefineTable(kept, "paces", bolttable.StringKey{}, bolttable.JSON[site.State](),
@@ -60,6 +84,33 @@ func (s *Store) TracksOf(ctx context.Context, path string, v Version) (Tracks, b
 // is not stored.
 func (s *Store) SetTracks(ctx context.Context, path string, t *Tracks) error {
 	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tracks.Put(tx, path, t) })
+}
+
+// SetTry stores t.
+func (s *Store) SetTry(ctx context.Context, t *Try) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tries.Put(tx, t.key(), t) })
+}
+
+// DropTry forgets t, after a site that was never reached.
+func (s *Store) DropTry(ctx context.Context, t *Try) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		_, err := tries.Delete(tx, t.key())
+		return err
+	})
+}
+
+// TriesOf reads what was tried for the version v of a video, by site and key.
+func (s *Store) TriesOf(ctx context.Context, video string, v Version) ([]Try, error) {
+	var out []Try
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		return tries.Scan(r, bolttable.Range{Prefix: ordkey.AppendString(nil, video)}, func(_ []byte, t *Try) (bool, error) {
+			if t.Version.Same(v) {
+				out = append(out, *t)
+			}
+			return true, nil
+		})
+	})
+	return out, err
 }
 
 // News reads who has still to be told what.

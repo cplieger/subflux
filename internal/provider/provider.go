@@ -30,6 +30,10 @@ type Entry struct {
 	// body and returns a *Failure, or nil for the default classification.
 	Quirk func(*http.Response, []byte) error
 	New   func(Client, formschema.Values) (Adapter, error)
+	// Says, nil for none, is for a site that answers a refused key or a used up
+	// number with a 200: what such an answer, an object of JSON, says of them, a
+	// *Failure of the kind Auth or RateLimited, else anything.
+	Says func(body []byte) error
 	// Data, nil for none, takes the engine's report for data the entry
 	// downloads: the entry calls report with whether that data is failing and
 	// its last good refresh, zero when none, at once and when each refresh of
@@ -62,6 +66,8 @@ type Entry struct {
 	// back-off of every op on a 403, 429 or 503, and the engine to 10 s
 	// between Automatic calls.
 	Exception bool
+	// LocksAccounts marks a site that locks an account after few refusals.
+	LocksAccounts bool
 }
 
 // Credit is a provider's credit: Text one line of 1 to 120 bytes, URL an
