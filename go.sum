@@ -4,8 +4,8 @@ github.com/cplieger/animap/mapread v0.7.0-dev.1 h1:dG4mIszXTOzgsFPzZ7oP/wgWOGujI
 github.com/cplieger/animap/mapread v0.7.0-dev.1/go.mod h1:YUtISUrAfFMJtlWqHX8oRDtFl1hT8uxudb680qhpwgA=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76 h1:JUfcednxt407n0iHDenqfb7sPMTzISnR2q2xYdpnAIw=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.76/go.mod h1:hjkz+MFzQuAdDLQKRoQPzsVjDEJ5sKoDvAzsARZ94YM=
-github.com/cplieger/bolttable/v2 v2.0.0-dev.35 h1:e8TKSKam6nhlty/4E9fbkP56xXWmZuLbygBGoKvKXoU=
-github.com/cplieger/bolttable/v2 v2.0.0-dev.35/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.38 h1:lJ9M9UTHinvMZ4JLeHh12hgdyOlv8ow7mr9Rz6xvUpg=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.38/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
 github.com/cplieger/go/api v1.0.0-dev.10 h1:YO1EhSj62J/rcRzMxLX4H8gZ3c2i5Ps8awFcAjE+gyo=
 github.com/cplieger/go/api v1.0.0-dev.10/go.mod h1:AWgev0DjoT7dMoQKscuyDP1+EX+xhndFYvajNb6QyRE=
 github.com/cplieger/go/core v1.0.0-dev.3 h1:T/v6KVspbqcIezAA+UgUBRsHjcucidEHgVNhLri+7vg=
@@ -28,8 +28,8 @@ github.com/cplieger/go/keyenc v1.4.0-dev.3 h1:Ut/xPbQaCZNelbHTOEKiJhjjjqC+V2xjwa
 github.com/cplieger/go/keyenc v1.4.0-dev.3/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/outbound v1.0.0-dev.6 h1:j8VG23papIa9W8oiJdAP6/o+HAa5M0cJjUs5fqKUJJE=
 github.com/cplieger/go/outbound v1.0.0-dev.6/go.mod h1:Ex9MWPtAw/SSlDSgbPJxf1zj6c+DZnMlMoU2pqVRZ+M=
-github.com/cplieger/go/parts v1.0.0-dev.4 h1:f81tIxJBLRTtn7kbTigjLKSedyZ12FrwYjbRxjWyVOI=
-github.com/cplieger/go/parts v1.0.0-dev.4/go.mod h1:YL7VdLUnvt73G/pu5uRo54AQr+bTidnoVQceWuBo2Nc=
+github.com/cplieger/go/parts v1.0.0-dev.6 h1:96LVlEEayw6VLdPKCuN+rf22JV2UkDaeOzWQrK6YiPc=
+github.com/cplieger/go/parts v1.0.0-dev.6/go.mod h1:T4y5uKgZiq9SPBvcDwG0V/LKkDox05dDNBPbniJnONU=
 github.com/cplieger/go/process v1.0.0-dev.5 h1:QxgRNrgfKG8PnwR/GBGQlOFrc0GVLuAuHdTOm1o0mh8=
 github.com/cplieger/go/process v1.0.0-dev.5/go.mod h1:DDZUhwk+qyXJ/LeLkscaT2QFUizhCNFauy1JrZekt9Q=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=

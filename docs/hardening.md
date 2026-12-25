@@ -42,7 +42,7 @@ subflux.example.org {
 
 ## Your secrets
 
-The keys of Radarr, Sonarr, Plex, Jellyfin and the sites are stored in `subflux.db`. They are never shown again, in no answer, no log and no exported settings. When you change the address one of them belongs to, you type it in again: nobody can send your key elsewhere by changing an address. Accounts are sealed with the key in `/config/key`. Keep that folder with your backups: with data and without the key the app does not start.
+The keys of Radarr, Sonarr, Plex, Jellyfin and the sites are stored in `subflux.db`, readable, since the app has to send them: only the user it runs as may open that file. Keep it and its copies like a password. The keys are never shown again, in no answer, no log and no exported settings. When you change the address one of them belongs to, you type it in again: nobody can send your key elsewhere by changing an address. Accounts are sealed with the key in `/config/key`. Keep that folder with your backups: with data and without the key the app does not start.
 
 The log names no path, no key and no film.
 
