@@ -3,6 +3,7 @@
 # downloaded, renamed and deleted there, and each time subflux has to notice it.
 # No subtitle site is asked. Needs Docker, ffmpeg, jq, Go and the internet; run
 # it on a machine that is thrown away too.
+# shellcheck disable=SC2329 # some functions are called by the trap and by within
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 radarr=${RADARR_IMAGE:-ghcr.io/hotio/radarr:release-7.1.2.11103@sha256:c953b516b76f7966c649447e9528599e33febad1a361182775cdcee1c61c22c4}
@@ -13,9 +14,9 @@ want() { if [ "$2" = "$3" ]; then printf 'ok    %-52s %s\n' "$1" "$2"; else
   printf 'WRONG %-52s %s, want %s\n' "$1" "$2" "$3"
   failed=1
 fi; }
-# shellcheck disable=SC2329 # called by the trap
+
 ending() {
-  [ $? = 0 ] && [ $failed = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -iE "warn|error" | tail -20; }
+  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -iE "warn|error" | tail -20; }
   kill "$app" 2>/dev/null || true
   docker rm -f radarr >/dev/null 2>&1 || true
 }
