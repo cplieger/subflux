@@ -28,9 +28,19 @@ Every site that has the language is asked at the same time. An offer is refused 
 2. a person's work before a machine's
 3. the nearest release: made for this very file, by the same group, from the same kind of source, or nothing known
 
-Some offers are only shown to a person and never taken by the app itself. The word says why: `unconfirmed`, the site cannot say for certain that it is for this film; `other_form`, a close form of the language while you want exactly yours; `other_cut`, for another cut of the film; `before_release`, for a recording from a cinema; `release_too_far`, further away than your setting `search.nearest` allows.
+Some offers are only shown to a person and never taken by the app itself. The word says why: `unconfirmed`, the site cannot say for certain that it is for this film; `other_form`, a close form of the language while you want exactly yours; `other_cut`, for another cut of the film; `before_release`, for a recording from a cinema; `release_too_far`, further away than your setting `search.nearest` allows; `part_only`, for a part of the video or for more than it.
 
 At most three subtitles are fetched for one gap in one search. Each is written down before it is asked for, so none is paid for twice, not even when the app is stopped in the middle.
+
+## Episodes
+
+A site is asked for an episode by its number in the order in which the series was first shown. Others count differently, such as the discs, so a number alone is not always proof:
+
+- A name with the title of another episode is refused, whatever its number says, and one with the right title is taken.
+- A number is trusted when your video's own release has the same. Else, and when the name is that of another series or its title and number contradict each other, the subtitle is compared with a text track in the video. Without such a track it is not saved (`not_certain`).
+- **A whole season in one archive:** subflux takes the file with the title of the episode. Without titles it goes by the numbers, if the archive holds just the episodes that were shown of that season. A person who chose the archive needs only the number. It is fetched once for all episodes you search within the hour.
+- **Two episodes in one video:** a subtitle for one of them is only shown to a person (`part_only`), and so is one for more episodes than your video holds.
+- **Specials** in an archive are found by their title only, since every list numbers them in its own way.
 
 ## Timing
 
@@ -51,7 +61,6 @@ A subtitle you chose, uploaded or timed by hand is locked. The language is then 
 
 ## Limits
 
-- Episodes are listed with what they miss, and not searched for yet.
 - A series that Sonarr 5 numbers in another order, such as that of the DVDs, rests: its numbers would name other episodes. `sources.list` names it under `not_placed`.
 - `.sub` files count as subtitles, but are neither timed nor read: they are half of a pair.
 - Found subtitles are not replaced later by a better one.

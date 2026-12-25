@@ -57,6 +57,7 @@ type Title struct {
 	Name     string          `json:"name"`
 	Original string          `json:"original,omitempty"` // the language it was made in, a tag
 	IMDb     string          `json:"imdb,omitempty"`     // "tt" and digits; some sites search by it
+	TMDB     uint64          `json:"tmdb,omitempty"`     // of a series, for the same reason; a film has it in its ID
 	Names    []string        `json:"names,omitempty"`    // other names to search by
 	Episodes []Listed        `json:"episodes,omitempty"`
 	Year     int             `json:"year,omitempty"`

@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sites"
@@ -53,6 +56,9 @@ func keyOf(s *sites.Site, c *provider.Candidate) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// halved is the release of a video that was cut in two to fit on discs.
+var halved = regexp.MustCompile(`(?i)[ ._\-\[(]cd ?[1-9](?:[ ._\-\])]|$)`)
+
 // judge says what c is worth for w. False is a candidate for something else.
 func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (offer, bool) {
 	id := identify(&r.subject, c)
@@ -62,10 +68,13 @@ func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (o
 	}
 	o := offer{site: s, cand: c, grade: grade, place: place, key: keyOf(s, c)}
 	o.facts = rank.Compare(r.release, r.video.Tracks.FPS, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, id == identityOK)
+	o.facts.EpisodeByNumber = r.subject.kind == media.Episode && !r.subject.certain(c.Release, r.query.Video)
 	o.fit = rank.FitOf(o.facts)
 	switch {
 	case id == identityUnconfirmed:
 		o.why = Unconfirmed
+	case id == identityPartial, halved.MatchString(c.Release):
+		o.why = PartOnly
 	case !r.set.Languages.Automatic(grade):
 		o.why = OtherForm
 	case o.fit == rank.Conflict && o.facts.Cut == rank.Differs:
@@ -132,6 +141,35 @@ func (w *want) member(titles []string, c *provider.Candidate, names []string, pe
 	return -1
 }
 
+// episode is the file of an archive that serves w for the episodes of the video,
+// -1 for none, and whether nothing but a number says so. video is the release of
+// the video.
+func (w *want) episode(s *subject, c *provider.Candidate, names []string, video string, person bool) (file int, byNumber bool) {
+	var members []episodematch.Member
+	var at []int // where each of them is in names
+	for i, n := range names {
+		folder := n[:strings.LastIndexAny(n, `/\`)+1]
+		n = rank.Bound(n[len(folder):])
+		if !otherLanguage(n, c.Lang) && !halved.MatchString(n) {
+			members, at = append(members, episodematch.Member{Name: folder + n, Flags: provider.Flags(c.Flags, s.titles, n)}), append(at, i)
+		}
+	}
+	if len(names) > 1 && len(s.episodes) == 1 {
+		got := s.series.Pick(s.episodes[0], members, w.variant, person)
+		if got.Member < 0 {
+			return -1, false
+		}
+		return at[got.Member], got.ByNumber && !s.certain(members[got.Member].Name, video)
+	}
+	// One file, or a video of several episodes, which no file for one of them fits.
+	for i, m := range members {
+		if m.Flags.Serves(w.variant) && s.placed(m.Name) == identityOK {
+			return at[i], !s.certain(m.Name, video) && (len(names) > 1 || !s.certain(c.Release, video))
+		}
+	}
+	return -1, false
+}
+
 // otherLanguage reports whether name, such as "Film.fr.srt", gives it another
 // language than lang. Only what has a two-letter code counts, in small letters:
 // "dts" is the code of a language too, and "Dr.No.srt" is a title.
@@ -143,7 +181,11 @@ func otherLanguage(name string, lang language.Tag) bool {
 		}
 		base, _, _ := strings.Cut(p, "-")
 		got, ok := language.ReadFilename(p)
-		return ok && base == strings.ToLower(base) && len(baseOf(got)) == 2 && baseOf(got) != baseOf(lang)
+		if !ok || base != strings.ToLower(base) || len(baseOf(got)) != 2 {
+			return false
+		}
+		// Portuguese says nothing against that of Brazil, but that of Portugal does.
+		return baseOf(got) != baseOf(lang) || got != lang && got.String() != baseOf(got) && lang.String() != baseOf(lang)
 	}
 	return false
 }

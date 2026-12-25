@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/disk"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/store"
@@ -39,6 +40,9 @@ func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Out
 	}
 	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
 	for i := range offers[:min(len(offers), most)] {
+		if !r.open(&offers[i]) {
+			continue // the site listed it twice
+		}
 		if r.set.LookOnly && r.who == "" {
 			o := &offers[i]
 			line := store.Event{At: time.Now().UTC(), Speech: w.Speech, What: chosen, Site: string(o.site.Entry.ID), Release: o.cand.Release, Of: r.video.Of}
@@ -65,7 +69,7 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		if err := e.store.SetTry(ctx, &t); err != nil {
 			return Outcome{}, err
 		}
-		text, err := fetch(ctx, r, o)
+		text, err := e.fetch(ctx, r, o)
 		if err != nil {
 			why := e.notFetched(ctx, &t, err)
 			r.tries[t.Site+"\x00"+t.Key] = t
@@ -77,20 +81,15 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		}
 	}
 	r.tries[t.Site+"\x00"+t.Key] = t
-	timed, tag, flags, err := e.fit(ctx, r, w, o, t.Text)
-	if ctx.Err() != nil {
-		return Outcome{}, ctx.Err()
-	}
-	var out Outcome
-	if err == nil {
-		out, err = e.save(ctx, r, w, &made{
-			Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release,
-		})
-	}
+	out, err := e.use(ctx, r, w, o, &t)
 	switch {
+	case err != nil && ctx.Err() != nil:
+		return Outcome{}, ctx.Err()
 	case errors.Is(err, subsync.ErrDifferentCut):
 		out = no(OtherCut)
-	case errors.Is(err, timing.ErrFormatUnsupported), errors.Is(err, errNoMember):
+	case errors.Is(err, errNoMember):
+		out = no(NotCertain)
+	case errors.Is(err, timing.ErrFormatUnsupported):
 		out = no(Unreadable)
 	case err != nil:
 		e.log.Warn("a subtitle could not be saved", "site", t.Site, "error", err)
@@ -107,13 +106,39 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 	return out, e.store.SetTry(context.WithoutCancel(ctx), &t)
 }
 
-func fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
+// use times what came for o and saves it.
+func (e *Engine) use(ctx context.Context, r *run, w *want, o *offer, t *store.Try) (Outcome, error) {
+	timed, tag, flags, err := e.fit(ctx, r, w, o, t.Text)
+	switch {
+	case err != nil:
+		return Outcome{}, err
+	case o.facts.EpisodeByNumber && timed.Verdict != timing.Verified && !r.chose:
+		// Nothing but a number says that it is this episode, and there is nothing in
+		// the video to check that with.
+		return Outcome{}, errNoMember
+	}
+	return e.save(ctx, r, w, &made{Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release})
+}
+
+// fetch asks the site for o, unless it is the archive of a season that was fetched
+// a while ago for another episode.
+func (e *Engine) fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
+	if r.subject.kind == media.Episode {
+		defer e.packs.alone(o.key)() // two episodes can want it at the same time
+	}
+	if text := e.packs.get(o.key); text != nil {
+		return text, nil
+	}
 	if r.who != "" {
 		ctx = site.First(ctx)
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTime)
 	defer cancel()
-	return o.site.Fetch(ctx, o.cand.Ref)
+	text, err := o.site.Fetch(ctx, o.cand.Ref)
+	if err == nil && r.subject.kind == media.Episode {
+		e.packs.put(o.key, text)
+	}
+	return text, err
 }
 
 // notFetched notes what became of t. What was never sent is forgotten; what the
@@ -139,7 +164,7 @@ func (e *Engine) notFetched(ctx context.Context, t *store.Try, err error) Why {
 	return why
 }
 
-var errNoMember = errors.New("the archive holds no such subtitle")
+var errNoMember = errors.New("nothing in it is surely the right subtitle")
 
 // fit takes the subtitle out of what the site sent and times it.
 func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte) (align.Timed, language.Tag, language.Flags, error) {
@@ -149,7 +174,12 @@ func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte
 		return align.Timed{}, language.Tag{}, flags, timing.ErrFormatUnsupported
 	}
 	one, err := archive.Extract(text, func(names []string) (int, error) {
-		i := w.member(r.subject.titles, o.cand, names, r.chose)
+		var i int
+		if r.subject.kind == media.Episode {
+			i, o.facts.EpisodeByNumber = w.episode(&r.subject, o.cand, names, r.query.Video, r.chose)
+		} else {
+			i = w.member(r.subject.titles, o.cand, names, r.chose)
+		}
 		if i < 0 {
 			return 0, errNoMember
 		}

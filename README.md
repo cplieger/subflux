@@ -3,17 +3,17 @@
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/size.json)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/subflux/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/mutation.json)](https://github.com/cplieger/subflux/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/subflux/releases)
 
 <!-- hub-overview BEGIN -->
-subflux finds the subtitles that are missing beside your films, times them to the video and saves them next to it. It learns from Radarr which films you have, and it never touches a subtitle file that somebody else put there.
+subflux finds the subtitles that are missing beside your films and series, times them to the video and saves them next to it. It learns from Radarr and Sonarr what you have, and it never touches a subtitle file that somebody else put there.
 
 ## ⚠️ Being rebuilt
 
-This branch holds a new subflux, written again from the ground up. It handles films from Radarr. Series from Sonarr are listed with what they miss, and not searched for yet. That, the web page, and telling Plex and Jellyfin about new subtitles come next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
+This branch holds a new subflux, written again from the ground up. The web page and telling Plex and Jellyfin about new subtitles come next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
 
 ## What it does
 
-- Asks Radarr every 30 seconds what is new, and looks at what lies beside and inside each video.
+- Asks Radarr and Sonarr every 30 seconds what is new, and looks at what lies beside and inside each video.
 - Says which subtitles are missing, by languages you choose. A subtitle track inside the video counts.
-- Asks the subtitle sites you switched on, refuses what is for another film or another cut, and takes the release nearest to yours.
+- Asks the subtitle sites you switched on, refuses what is for another film, episode or cut, and takes the release nearest to yours.
 - Times each subtitle against a subtitle track in the video, so that it fits.
 - Saves nothing by itself until you say so. At first you can let it only choose, and look at its choices.
 
@@ -21,7 +21,7 @@ What it saved it knows again, also under another name or in another folder. A su
 
 ## Who it is for
 
-People who run Radarr on a Docker host and want subtitles without picking them by hand. You need Radarr with its API key, and your films mounted where subflux may write.
+People who run Radarr, Sonarr or both on a Docker host and want subtitles without picking them by hand. You need the API key of each, and your videos mounted where subflux may write.
 
 | Site | What it has | What it needs |
 | --- | --- | --- |
@@ -33,10 +33,12 @@ People who run Radarr on a Docker host and want subtitles without picking them b
 | Subs.ro | Romanian and a few others | An API key of your own |
 | SubX | Spanish, from Subdivx | An API key of your own |
 | Jimaku | Japanese | An API key of your own |
+| Gestdown | Episodes, from Addic7ed | Nothing |
+| BetaSeries | Episodes, English and French | An API key of your own |
 
 Every key is your own: subflux brings none, and a site without one stays off. Each site is read through its official interface, but three: YIFY Subtitles and MovieSubtitles.org have none, and SubX hands on what Subdivx has. Those get at most one request in 10 seconds, their `robots.txt` counts, and one that says no is left alone for an hour. A site that refuses your key is asked no more until you change it.
 
-Consider [Bazarr](https://github.com/morpheus65535/bazarr) if you want series today, a web page, more sites or an install without Docker.
+Consider [Bazarr](https://github.com/morpheus65535/bazarr) if you want a web page, more sites or an install without Docker.
 
 subflux is free software under the AGPL-3.0-or-later license.
 <!-- hub-overview END -->
@@ -87,7 +89,7 @@ Everything subflux can do is a call. The description is part of the app: `/api/r
 | `library.scan` | Read Radarr, Sonarr and the folders again |
 | `settings.edit`, `connections.edit` | Change the settings; change addresses and keys |
 
-A usual round: `titles.list` with `show=missing`, then `search.start` for one film, and `titles.get` to see what came of it. To choose yourself: `offers.list`, then `offers.take`. [How subflux works](docs/how-it-works.md) says what the words mean.
+A usual round: `titles.list` with `show=missing`, then `search.start` for one film, one season or one video, and `titles.get` to see what came of it. To choose yourself: `offers.list`, then `offers.take`. [How subflux works](docs/how-it-works.md) says what the words mean.
 
 By itself the app does nothing until the setting `search.by_itself` says `choose` or `save`. With `choose` it only writes down what it would have taken: read it with `history.list` and `what=chosen`. With `save`, a new film is searched for as soon as Radarr has it, and older ones follow, ten a day unless you allow more.
 

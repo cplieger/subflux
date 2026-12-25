@@ -432,3 +432,16 @@ func TestTheWholeHistory(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestWhichVideosAreNew(t *testing.T) {
+	s := newStore(t)
+	one := Title{Inner: "1", ID: SeriesID(5), Folder: "/tv/a", Files: map[string]File{"1": {Path: "/tv/a/1.mkv", Size: 1}, "2": {Path: "/tv/a/2.mkv", Size: 1}}, Episodes: []Listed{{Number: 1, Season: 1, File: "1"}, {Number: 2, Season: 1, File: "2"}}}
+	if got := take(t, s, "sonarr", one); !slices.Equal(got.Videos, []string{"/tv/a/1.mkv", "/tv/a/2.mkv"}) {
+		t.Errorf("at first %q", got.Videos)
+	}
+	one.Files = map[string]File{"1": {Path: "/tv/a/1.mkv", Size: 1}, "9": {Path: "/tv/a/2.mkv", Size: 2}, "3": {Path: "/tv/a/3.mkv", Size: 1}}
+	one.Episodes = []Listed{{Number: 1, Season: 1, File: "1"}, {Number: 2, Season: 1, File: "9"}, {Number: 3, Season: 1, File: "3"}}
+	if got := take(t, s, "sonarr", one); !slices.Equal(got.Videos, []string{"/tv/a/2.mkv", "/tv/a/3.mkv"}) || len(got.Folders) != 1 {
+		t.Errorf("then %q in %q", got.Videos, got.Folders)
+	}
+}

@@ -174,9 +174,11 @@ func (haveWord) Values() []string {
 // Of an offer: unconfirmed, its site cannot say for certain that it is for this
 // title; other_form, a close form of the language, such as another country's;
 // other_cut, for another cut of the film; before_release, for a recording from
-// before the release, such as from a cinema; release_too_far, its release is
+// before the release, such as from a cinema; part_only, for a part of the
+// video, or for more episodes than it holds; release_too_far, its release is
 // further from that of the video than the settings allow.
-// Of one that was fetched: unreadable, it is no subtitle; gone, the site has it no
+// Of one that was fetched: unreadable, it is no subtitle; not_certain, nothing
+// says for sure that it is for this title or episode; gone, the site has it no
 // more; site_failed, the site did not hand it out now; not_saved, it could not be
 // put beside the video and is tried again; waits_disk, it is written down and saved
 // as soon as the disk allows.
@@ -189,8 +191,8 @@ type whyWord string
 // Values lists the words.
 func (whyWord) Values() []string {
 	return []string{
-		"", string(search.Unconfirmed), string(search.OtherForm), string(search.OtherCut), string(search.BeforeRelease), string(search.TooFar),
-		string(search.Unreadable), string(search.GoneThere), string(search.SiteFailed), string(search.NotSaved), string(search.Nothing),
+		"", string(search.Unconfirmed), string(search.OtherForm), string(search.OtherCut), string(search.BeforeRelease), string(search.PartOnly), string(search.TooFar),
+		string(search.Unreadable), string(search.NotCertain), string(search.GoneThere), string(search.SiteFailed), string(search.NotSaved), string(search.Nothing),
 		string(search.Waiting), string(search.Tried), string(search.LookOnly), string(search.WaitsDisk), string(search.NoSites), string(search.Failed),
 	}
 }
@@ -412,7 +414,8 @@ type titleRef struct {
 
 type titleAsked struct {
 	titleRef
-	// Of a series, only the videos of this season; 0 are the specials.
+	// Of a series, only the videos of this season; 0 are the specials. What is
+	// counted is the whole series all the same.
 	Season *int `query:"season,optional" min:"0" max:"65535"`
 }
 
@@ -834,6 +837,8 @@ type lockEdit struct {
 	speech
 	// Locked or free.
 	Locked bool `json:"locked"`
+	// Only this video, by its id. Of a series without it: every episode there is.
+	Video string `json:"video,omitempty" max:"64"`
 }
 
 func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
@@ -848,14 +853,40 @@ func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
 	if len(titles) == 0 {
 		return api.None{}, api.Refuse(noTitle, "")
 	}
-	l := store.Lock{At: time.Now().UTC(), By: api.Caller(ctx).ID, Title: store.ID(in.Title), Lang: tag.String(), Kind: in.Body.Kind.stored()}
+	places, err := a.placesOf(ctx, titles, in.Title, in.Body.Video)
+	if err != nil {
+		return api.None{}, err
+	}
+	list := make([]store.Lock, len(places))
+	for i, of := range places {
+		list[i] = store.Lock{At: time.Now().UTC(), By: api.Caller(ctx).ID, Of: of, Lang: tag.String(), Kind: in.Body.Kind.stored()}
+	}
 	if in.Body.Locked {
-		err = a.store.SetLocks(ctx, l)
+		err = a.store.SetLocks(ctx, list...)
 	} else {
-		err = a.store.EndLocks(ctx, l)
+		err = a.store.EndLocks(ctx, list...)
 	}
 	a.titles.Changed(in.Title)
 	return api.None{}, err
+}
+
+// placesOf are the episodes in one video, or without it all that titles list, which
+// are one title in several sources.
+func (a *app) placesOf(ctx context.Context, titles []store.Title, id, video string) ([]store.Of, error) {
+	if video != "" {
+		t, path, err := a.find(ctx, id, video)
+		if err != nil {
+			return nil, err
+		}
+		return t.At(path), nil
+	}
+	var out []store.Of
+	for i := range titles { // two sources can know different episodes
+		for _, e := range titles[i].Episodes {
+			out = append(out, store.Of{Title: titles[i].ID, Episode: e.Episode, TVDB: e.TVDB})
+		}
+	}
+	return out, nil
 }
 
 // happened is what a line of the history tells: saved; not_saved, it was good but
@@ -1075,7 +1106,22 @@ type searchFor struct {
 	Body struct {
 		// The id of a title.
 		Title string `json:"title" min:"1" max:"100"`
+		// Of a series, only this season; 0 are the specials.
+		Season *int `json:"season,omitempty" min:"0" max:"65535"`
+		// Only this video, by its id.
+		Video string `json:"video,omitempty" max:"64"`
 	}
+}
+
+// target names the job.
+func (s *searchFor) target() string {
+	switch {
+	case s.Body.Video != "":
+		return s.Body.Title + "/" + s.Body.Video
+	case s.Body.Season != nil:
+		return s.Body.Title + "/" + ofSeason + strconv.Itoa(*s.Body.Season)
+	}
+	return s.Body.Title
 }
 
 type readSource struct {
@@ -1095,7 +1141,7 @@ func (a *app) calls() []api.Call {
 		{Name: "titles.get", Method: http.MethodGet, Path: "/api/titles/{title}", Needs: readLibrary, About: "One title: its videos, what lies beside and inside them, and what is missing.", Codes: []api.Code{noTitle}, Shows: []string{titlesKind}, Handle: api.Do(a.getTitle)},
 		{Name: "history.list", Method: http.MethodGet, Path: "/api/history", Needs: readLibrary, About: "What happened to the subtitles of every title, the newest first. With what=chosen: what the app would have saved while the settings say to save nothing.", Shows: []string{titlesKind}, Handle: api.Do(a.wholeHistory)},
 		{Name: "titles.history", Method: http.MethodGet, Path: "/api/titles/{title}/history", Needs: readLibrary, About: "What happened to the subtitles of a title.", Shows: []string{titlesKind}, Handle: api.Do(a.history)},
-		{Name: "titles.lock", Method: http.MethodPut, Path: "/api/titles/{title}/lock", Needs: editSubs, About: "Locks one language of a title, so that nothing is searched or replaced, or frees it.", Codes: []api.Code{noTitle, noLanguage}, Handle: api.Do(a.lock)},
+		{Name: "titles.lock", Method: http.MethodPut, Path: "/api/titles/{title}/lock", Needs: editSubs, About: "Locks one language of a title or of one of its videos, so that nothing is searched or replaced, or frees it.", Codes: []api.Code{noTitle, noVideo, noLanguage}, Handle: api.Do(a.lock)},
 		{
 			Name: "offers.list", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/offers", Needs: fetchSubs, Hold: 2 * time.Minute,
 			About: "Asks every site what it has for a video in one language and kind, and saves nothing. It mostly takes some seconds, and half a minute where a site is slow. Only you can take one of the offers, for half an hour.",
@@ -1130,14 +1176,17 @@ func (a *app) calls() []api.Call {
 		{Name: "sources.list", Method: http.MethodGet, Path: "/api/sources", Needs: readLibrary, About: "The sources, when they were read, and what of theirs could not be placed.", Shows: []string{titlesKind}, Handle: api.Do(a.listSources)},
 		{Name: "sites.list", Method: http.MethodGet, Path: "/api/sites", Needs: seeSettings, About: "Every site the app knows, and how those that are on are doing.", Shows: []string{sitesKind}, Handle: api.Do(a.listSites)},
 		{Name: "sites.restart", Method: http.MethodPost, Path: "/api/sites/{site}/restart", Needs: editConnections, About: "Lets a site that refused the key go on with the same key.", Codes: []api.Code{noSuchSite}, Handle: api.Do(a.restartSite)},
-		jobcalls.Start(a.runner, searchJob, "/api/searches", fetchSubs, "Searches everything that is missing of one title, also at sites that had nothing lately. The app chooses and locks nothing; to choose yourself use offers.list.",
+		jobcalls.Start(a.runner, searchJob, "/api/searches", fetchSubs, "Searches everything that is missing of one title, or of one season or video of it, also at sites that had nothing lately. The app chooses and locks nothing; to choose yourself use offers.list.",
 			func(ctx context.Context, in searchFor) (string, any, error) {
 				titles, err := a.store.TitlesByID(ctx, store.ID(in.Body.Title))
 				if err == nil && len(titles) == 0 {
 					err = api.Refuse(noTitle, "")
 				}
-				return in.Body.Title, api.Caller(ctx).ID, err
-			}, noTitle),
+				if err == nil && in.Body.Video != "" {
+					_, _, err = a.find(ctx, in.Body.Title, in.Body.Video)
+				}
+				return in.target(), api.Caller(ctx).ID, err
+			}, noTitle, noVideo),
 		jobcalls.Start(a.runner, readJob, "/api/sources/reads", scanLibrary, "Reads the whole list of a source again.",
 			func(_ context.Context, in readSource) (string, any, error) {
 				if _, names := a.now(); !slices.Contains(names, in.Body.Source) {

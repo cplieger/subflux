@@ -35,6 +35,8 @@ type Taken struct {
 	// the ones that no title of the reading has any more first: what was moved
 	// is missed there before it is found.
 	Folders []string
+	// Videos are the files that no title had before, or not like this.
+	Videos  []string
 	Written int // titles that are new or changed
 	Gone    int
 	Moved   int // locks, waits and lines of the history that followed a title or an episode
@@ -69,7 +71,7 @@ func (s *Store) Take(ctx context.Context, in Reading) (Taken, error) {
 			return Taken{}, err
 		}
 	}
-	return Taken{Folders: before.folders(c), Written: len(c.first) + len(c.later), Gone: len(c.gone), Moved: c.moves.count()}, nil
+	return Taken{Folders: before.folders(c), Videos: before.videos(c), Written: len(c.first) + len(c.later), Gone: len(c.gone), Moved: c.moves.count()}, nil
 }
 
 // change is what a reading does to the world.
@@ -110,6 +112,25 @@ func (w *world) folders(c *change) []string {
 	}
 	maps.DeleteFunc(was, func(f string, _ bool) bool { return is[f] })
 	return append(slices.Sorted(maps.Keys(was)), slices.Sorted(maps.Keys(is))...)
+}
+
+// videos lists the files that are new in c.
+func (w *world) videos(c *change) []string {
+	out := map[string]bool{}
+	for _, k := range slices.Concat(c.first, c.later) {
+		had := map[string]int64{}
+		if old := w.titles[k]; old != nil {
+			for _, f := range old.Files {
+				had[f.Path] = f.Size
+			}
+		}
+		for _, f := range c.now[k].Files {
+			if size, known := had[f.Path]; !known || size != f.Size {
+				out[f.Path] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(out))
 }
 
 func (w *world) home(source, folder string) *Home {

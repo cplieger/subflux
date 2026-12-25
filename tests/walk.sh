@@ -216,12 +216,21 @@ for _ in $(seq 100); do
 done
 want "a series with what it misses" "$(r $P/api/titles?text=salt%20road | jq -c '[.items[]|.id,.kind,.files,.missing]')" "[\"$show\",\"series\",3,3]"
 want "one file with two episodes" "$(r $P/api/titles/$show | jq -c '[.videos[]|[.episodes[].number]]|sort')" '[[1],[2],[3,4]]'
+first=$(r $P/api/titles/$show | jq -r '.videos[]|select(.episodes[0].number==1)|.id')
+want "robot searches one episode" "$(post /api/searches "{\"title\":\"$show\",\"video\":\"$first\"}" | jq -r .how)" started
+quiet
+want "it has the one for it, not its neighbour's" "$(find "$D/films/The Salt Road" -name '*.fr.srt' | wc -l) $(r $P/api/titles/$show/history | jq -c '[.items[]|.release|split(".")[3]]')" '1 ["S01E01"]'
+want "and then the season" "$(post /api/searches "{\"title\":\"$show\",\"season\":1}" | jq -r .how)" started
+quiet
+want "where a part is not enough" "$(r $P/api/titles/$show | jq -c '[.missing,(.videos[]|select(.episodes|length==2)|.wants[0].last.why)]')" '[1,"part_only"]'
+r -X PUT -H "$J" -d "{\"language\":\"fr\",\"kind\":\"plain\",\"locked\":true,\"video\":\"$first\"}" $P/api/titles/$show/lock >/dev/null
 curl -s -X POST $SUBFLUX_INVENTED/control/renumber
 for _ in $(seq 45); do
   [ "$(r "$P/api/titles/$show" | jq -c '[.videos[]|[.episodes[].number]]|sort')" = '[[3,4],[11],[12]]' ] && break
   sleep 1
 done
 want "Sonarr numbers it anew: noticed" "$(r $P/api/titles/$show | jq -c '[.videos[]|[.episodes[].number]]|sort')" '[[3,4],[11],[12]]'
+want "and the lock went along" "$(r $P/api/titles/$show | jq -c '[.videos[]|select(.wants[0].locked)|.episodes[0].number]')" '[11]'
 
 # A copy, a change, the copy back.
 JID=$(c call copy.start | jq -r .job.id)

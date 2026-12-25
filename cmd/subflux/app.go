@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -522,25 +523,51 @@ func (a *app) eachTitle(ctx context.Context, do func(*store.Title, []library.Vid
 	return nil
 }
 
-// search looks for what is missing of one title.
+// ofSeason begins the part of a target that is one season.
+const ofSeason = "season-"
+
+// inPart reports whether the video at path is in a part of t: "" is all of it,
+// "season-1" one season, and anything else the video of that name.
+func inPart(t *store.Title, path, part string) bool {
+	number, one := strings.CutPrefix(part, ofSeason)
+	if !one {
+		return part == "" || nameOf(path) == part
+	}
+	season, err := strconv.Atoi(number)
+	return err == nil && slices.ContainsFunc(t.At(path), func(o store.Of) bool { return o.Season == season })
+}
+
+// videosOf are the videos a search is for: those of a title, or of the part of it
+// that stands after a stroke.
+func (a *app) videosOf(ctx context.Context, target string) ([]gap, error) {
+	id, part, _ := strings.Cut(target, "/")
+	titles, err := a.store.TitlesByID(ctx, store.ID(id))
+	if err != nil {
+		return nil, err
+	}
+	if len(titles) == 0 {
+		return nil, job.Fail(codeNoTitle, errors.New("no source has this title now"))
+	}
+	var out []gap
+	for i := range titles {
+		for _, f := range titles[i].Files {
+			if inPart(&titles[i], f.Path, part) {
+				out = append(out, gap{title: titles[i], path: f.Path})
+			}
+		}
+	}
+	return out, nil
+}
+
+// search looks for what is missing of one title, or of a part of it.
 func (a *app) search(ctx context.Context, r *job.Run) error {
-	id := store.ID(r.Job().Target)
 	who, _ := r.Input().(string)
 	if s, _ := a.now(); who == "" && s.ByItself == doNothing {
 		return nil // it was switched off meanwhile
 	}
-	titles, err := a.store.TitlesByID(ctx, id)
+	all, err := a.videosOf(ctx, r.Job().Target)
 	if err != nil {
 		return err
-	}
-	if len(titles) == 0 {
-		return job.Fail(codeNoTitle, errors.New("no source has this title now"))
-	}
-	var all []gap
-	for i := range titles {
-		for _, f := range titles[i].Files {
-			all = append(all, gap{title: titles[i], path: f.Path})
-		}
 	}
 	var failed error
 	silent := false // a site did not answer
@@ -587,14 +614,26 @@ func (a *app) searchOne(ctx context.Context, t *store.Title, path, who string) (
 // gap is a video that misses something.
 type gap struct {
 	asked time.Time // when a site was last asked about it
+	shown string    // when it was first shown: a year, or a day
 	path  string
 	title store.Title
 }
 
-// compare puts first what waits longest, and of that the newest film, so that
+// shownOf is when the video at path was first shown, as far as its source says.
+func shownOf(t *store.Title, path string) string {
+	out := strconv.Itoa(t.Year)
+	for i := range t.Episodes {
+		if e := &t.Episodes[i]; e.File != "" && t.Files[e.File].Path == path {
+			out = max(out, e.Aired)
+		}
+	}
+	return out
+}
+
+// compare puts first what waits longest, and of that the newest, so that
 // everything has its turn.
 func (g gap) compare(o gap) int { //nolint:gocritic // as SortStableFunc has it
-	return cmp.Or(g.asked.Compare(o.asked), cmp.Compare(o.title.Year, g.title.Year))
+	return cmp.Or(g.asked.Compare(o.asked), strings.Compare(o.shown, g.shown))
 }
 
 // fill searches by itself for videos that were there before, so many in a day.
@@ -623,7 +662,7 @@ func (a *app) fill(ctx context.Context, r *job.Run) error {
 }
 
 // gaps are the videos to search for that no site was asked about in the last day,
-// those first that wait longest and of them the newest films, and for how many some
+// those first that wait longest and of them the newest, and for how many some
 // site was: also those a person
 // searched for, and before the app was started anew.
 func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
@@ -653,8 +692,8 @@ func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
 			return
 		}
 		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
-		if missing && v.State == library.Ready && !t.IsSeries() && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
-			out = append(out, gap{title: *t, path: v.Path, asked: at})
+		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
+			out = append(out, gap{title: *t, path: v.Path, asked: at, shown: shownOf(t, v.Path)})
 		}
 	})
 	slices.SortStableFunc(out, gap.compare)
@@ -729,18 +768,18 @@ func (a *app) changes(ctx context.Context, name string) {
 		return
 	}
 	in := map[string]bool{}
-	for _, f := range got.Folders {
-		in[f] = true
+	for _, v := range got.Videos {
+		in[v] = true
 	}
-	ids := map[store.ID]bool{}
+	wanted := map[string]bool{}
 	if err := a.each(ctx, func(t *store.Title, v *library.Video) {
-		if in[folderOf(v.Path)] && t.ID != "" && !t.LeftOut {
-			ids[t.ID] = true
+		if in[v.Path] && t.ID != "" && !t.LeftOut {
+			wanted[string(t.ID)+"/"+nameOf(v.Path)] = true
 		}
 	}); err != nil {
 		return
 	}
-	for id := range ids {
-		a.start(ctx, searchJob, string(id))
+	for target := range wanted {
+		a.start(ctx, searchJob, target)
 	}
 }
