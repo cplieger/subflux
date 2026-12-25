@@ -94,8 +94,8 @@ func (d *Disk) open(video string) (*place, error) {
 		return nil, away(err)
 	}
 	defer top.Close()
-	if err = lists(top); err != nil {
-		return nil, err
+	if empty := lists(top); empty != nil {
+		return nil, empty
 	}
 	folder := filepath.Dir(rel)
 	root, err := top.OpenRoot(folder)
