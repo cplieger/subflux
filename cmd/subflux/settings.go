@@ -31,155 +31,155 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// SourceKind is what a source is.
-type SourceKind string
+// sourceKind is what a source is.
+type sourceKind string
 
 // Values lists the kinds.
-func (SourceKind) Values() []string { return []string{"radarr"} }
+func (sourceKind) Values() []string { return []string{"radarr"} }
 
-// SourceSetting is one server that knows which titles there are.
-type SourceSetting struct {
+// sourceSetting is one server that knows which titles there are.
+type sourceSetting struct {
 	// A short name of your own, such as "radarr-4k". What is remembered hangs on it.
 	ID   string     `json:"id" min:"1" max:"40"`
-	Kind SourceKind `json:"kind"`
+	Kind sourceKind `json:"kind"`
 	// Its address, such as http://radarr:7878.
 	URL string `json:"url" min:"1" max:"300" form:"address"`
 	// Its API key, from Settings, General.
 	Key settings.Secret `json:"key,omitzero" for:"url"`
 	// Where its folders are here, if this container has them under other names.
-	Paths []PathSetting `json:"paths" max:"20"`
+	Paths []pathSetting `json:"paths" max:"20"`
 	// Titles with one of these tags are neither searched nor counted.
 	LeaveOut []string `json:"leave_out" max:"20"`
 }
 
-// PathSetting is one folder under two names.
-type PathSetting struct {
+// pathSetting is one folder under two names.
+type pathSetting struct {
 	// The folder as the source shows it.
 	There string `json:"there" min:"1" max:"1000"`
 	// The same folder in this container.
 	Here string `json:"here" min:"1" max:"1000"`
 }
 
-// SourceSettings are the servers that say which titles there are.
-type SourceSettings struct {
-	Sources []SourceSetting `json:"sources" max:"20"`
+// sourceSettings are the servers that say which titles there are.
+type sourceSettings struct {
+	Sources []sourceSetting `json:"sources" max:"20"`
 }
 
-// FolderSettings say where the videos are.
-type FolderSettings struct {
+// folderSettings say where the videos are.
+type folderSettings struct {
 	// The media folders in this container. Nothing outside of them is touched.
 	Media []string `json:"media" max:"50"`
 }
 
-// SubtitleKind is what a subtitle is for: plain is all that is said; sdh, for the
+// subtitleKind is what a subtitle is for: plain is all that is said; sdh, for the
 // deaf and hard of hearing, that and the sounds; forced only the few lines in
 // another language than the rest of the film.
-type SubtitleKind string
+type subtitleKind string
 
 // The kinds of a subtitle.
 const (
-	Plain      SubtitleKind = "plain"
-	ForDeaf    SubtitleKind = library.SDH
-	OnlyForced SubtitleKind = library.Forced
+	plain      subtitleKind = "plain"
+	forDeaf    subtitleKind = library.SDH
+	onlyForced subtitleKind = library.Forced
 )
 
 // Values lists the kinds: all that is said, that and the sounds, and only the
 // lines in another language.
-func (SubtitleKind) Values() []string {
-	return []string{string(Plain), string(ForDeaf), string(OnlyForced)}
+func (subtitleKind) Values() []string {
+	return []string{string(plain), string(forDeaf), string(onlyForced)}
 }
 
-func kindOf(stored string) SubtitleKind {
+func kindOf(stored string) subtitleKind {
 	if stored == "" {
-		return Plain
+		return plain
 	}
-	return SubtitleKind(stored)
+	return subtitleKind(stored)
 }
 
-func (k SubtitleKind) stored() string {
-	if k == Plain {
+func (k subtitleKind) stored() string {
+	if k == plain {
 		return ""
 	}
 	return string(k)
 }
 
-// WantedLanguage is a language every video should have subtitles in.
-type WantedLanguage struct {
+// wantedLanguage is a language every video should have subtitles in.
+type wantedLanguage struct {
 	// A language tag, such as "fr" or "pt-BR".
 	Language string         `json:"language" min:"2" max:"35"`
-	Kinds    []SubtitleKind `json:"kinds" min:"1" max:"3"`
+	Kinds    []subtitleKind `json:"kinds" min:"1" max:"3"`
 }
 
-// LanguageRule is for titles in one original language.
-type LanguageRule struct {
+// languageRule is for titles in one original language.
+type languageRule struct {
 	// The language that is spoken, such as "fr".
 	Spoken string `json:"spoken" min:"2" max:"35"`
 	// What such titles should have. Nothing means that they need no subtitles.
-	Wanted []WantedLanguage `json:"wanted" max:"16"`
+	Wanted []wantedLanguage `json:"wanted" max:"16"`
 }
 
-// TrackFormat is a format of the subtitles inside a video.
-type TrackFormat string
+// trackFormat is a format of the subtitles inside a video.
+type trackFormat string
 
 // Values lists the formats.
-func (TrackFormat) Values() []string {
+func (trackFormat) Values() []string {
 	return []string{"srt", "ass", "ssa", "webvtt", "mov_text", "pgs", "vobsub", "dvbsub", "teletext", "cea608", "ttml"}
 }
 
-// LanguageSettings say which subtitles a video should have.
-type LanguageSettings struct {
-	Wanted []WantedLanguage `json:"wanted" max:"16"`
+// languageSettings say which subtitles a video should have.
+type languageSettings struct {
+	Wanted []wantedLanguage `json:"wanted" max:"16"`
 	// For titles in these languages something else is wanted.
-	Rules []LanguageRule `json:"rules" max:"32"`
+	Rules []languageRule `json:"rules" max:"32"`
 	// Take a close form of a language where the exact one is missing, such as the
 	// Portuguese of Portugal for that of Brazil.
 	CloseForms bool `json:"close_forms"`
 	// Subtitles inside a video in these formats do not count. Those of discs are
 	// pictures, which many players show badly.
-	Ignored []TrackFormat `json:"ignored" max:"11"`
+	Ignored []trackFormat `json:"ignored" max:"11"`
 }
 
-// ByItself is what the app does without being asked.
-type ByItself string
+// byItself is what the app does without being asked.
+type byItself string
 
 // What it does.
 const (
-	DoNothing ByItself = "nothing"
-	Choose    ByItself = "choose" // say what would be taken, save nothing
-	DoSave    ByItself = "save"
+	doNothing byItself = "nothing"
+	choose    byItself = "choose" // say what would be taken, save nothing
+	doSave    byItself = "save"
 )
 
 // Values lists the choices.
-func (ByItself) Values() []string {
-	return []string{string(DoNothing), string(Choose), string(DoSave)}
+func (byItself) Values() []string {
+	return []string{string(doNothing), string(choose), string(doSave)}
 }
 
-// Nearness is how near the release of a subtitle must be to that of the video.
-type Nearness string
+// nearness is how near the release of a subtitle must be to that of the video.
+type nearness string
 
 const (
-	anyRelease  Nearness = "any"
-	sameSource  Nearness = "same_source"
-	sameRelease Nearness = "same_release"
-	sameFile    Nearness = "same_file"
+	anyRelease  nearness = "any"
+	sameSource  nearness = "same_source"
+	sameRelease nearness = "same_release"
+	sameFile    nearness = "same_file"
 )
 
-var nearness = map[Nearness]rank.Fit{anyRelease: rank.Other, sameSource: rank.SameSource, sameRelease: rank.SameRelease, sameFile: rank.Exact}
+var fits = map[nearness]rank.Fit{anyRelease: rank.Other, sameSource: rank.SameSource, sameRelease: rank.SameRelease, sameFile: rank.Exact}
 
 // Values lists the choices, the least first.
-func (Nearness) Values() []string {
+func (nearness) Values() []string {
 	return []string{string(anyRelease), string(sameSource), string(sameRelease), string(sameFile)}
 }
 
-// SearchSettings say how subtitles are searched and chosen.
-type SearchSettings struct {
+// searchSettings say how subtitles are searched and chosen.
+type searchSettings struct {
 	// What the app does without being asked: nothing, choose without saving, or save.
-	ByItself ByItself `json:"by_itself"`
+	ByItself byItself `json:"by_itself"`
 	// How many videos that were there before it searches for in a day. New ones
 	// come first and do not count.
 	PerDay int `json:"per_day" min:"1" max:"5000"`
 	// A subtitle whose release is further away is only offered, never taken.
-	Nearest Nearness `json:"nearest"`
+	Nearest nearness `json:"nearest"`
 	// Time each subtitle against a subtitle inside the video.
 	Timing bool `json:"timing"`
 	// Where that says nothing, time it against what is spoken. It takes minutes.
@@ -216,21 +216,21 @@ const (
 
 // sections are the settings. saved is told of each save.
 type sections struct {
-	sources   *settings.Section[SourceSettings]
-	folders   *settings.Section[FolderSettings]
-	languages *settings.Section[LanguageSettings]
-	search    *settings.Section[SearchSettings]
+	sources   *settings.Section[sourceSettings]
+	folders   *settings.Section[folderSettings]
+	languages *settings.Section[languageSettings]
+	search    *settings.Section[searchSettings]
 	sites     []siteSection
 	calls     []parts.Section
 }
 
 func define(saved func(context.Context)) *sections {
 	s := &sections{
-		sources: section("sources", "The servers that say which titles there are.", editConnections, SourceSettings{Sources: []SourceSetting{}}, checkSources, saved),
-		folders: section("folders", "Where the videos are.", editSettings, FolderSettings{Media: []string{"/media"}}, checkFolders, saved),
+		sources: section("sources", "The servers that say which titles there are.", editConnections, sourceSettings{Sources: []sourceSetting{}}, checkSources, saved),
+		folders: section("folders", "Where the videos are.", editSettings, folderSettings{Media: []string{"/media"}}, checkFolders, saved),
 		languages: section("languages", "Which subtitles a video should have.", editSettings,
-			LanguageSettings{Wanted: []WantedLanguage{}, Rules: []LanguageRule{}, Ignored: []TrackFormat{"pgs", "vobsub"}}, checkLanguages, saved),
-		search: section("search", "How subtitles are searched and chosen.", editSettings, SearchSettings{ByItself: DoNothing, PerDay: 10, Nearest: anyRelease, Timing: true}, nil, saved),
+			languageSettings{Wanted: []wantedLanguage{}, Rules: []languageRule{}, Ignored: []trackFormat{"pgs", "vobsub"}}, checkLanguages, saved),
+		search: section("search", "How subtitles are searched and chosen.", editSettings, searchSettings{ByItself: doNothing, PerDay: 10, Nearest: anyRelease, Timing: true}, nil, saved),
 	}
 	s.calls = []parts.Section{parts.Of(s.sources, ""), parts.Of(s.folders, ""), parts.Of(s.languages, ""), parts.Of(s.search, "")}
 	for _, e := range sites.Table() {
@@ -246,7 +246,7 @@ func section[T any](name, about, edit string, first T, check func(context.Contex
 	}))
 }
 
-func checkFolders(_ context.Context, _, next *FolderSettings) (out []settings.Fault) {
+func checkFolders(_ context.Context, _, next *folderSettings) (out []settings.Fault) {
 	for i, f := range next.Media {
 		if !filepath.IsAbs(f) || filepath.Clean(f) == "/" {
 			out = append(out, settings.Fault{Path: fmt.Sprintf("media[%d]", i), Code: notAFolder})
@@ -256,15 +256,15 @@ func checkFolders(_ context.Context, _, next *FolderSettings) (out []settings.Fa
 }
 
 // checkSources asks each source whose address or key is new.
-func checkSources(ctx context.Context, old, next *SourceSettings) (out []settings.Fault) {
+func checkSources(ctx context.Context, old, next *sourceSettings) (out []settings.Fault) {
 	for i := range next.Sources {
 		s := &next.Sources[i]
 		at := fmt.Sprintf("sources[%d].", i)
-		if slices.ContainsFunc(next.Sources[:i], func(o SourceSetting) bool { return o.ID == s.ID }) {
+		if slices.ContainsFunc(next.Sources[:i], func(o sourceSetting) bool { return o.ID == s.ID }) {
 			out = append(out, settings.Fault{Path: at + "id", Code: "repeated"})
 		}
 		out = append(out, s.badPaths(at)...)
-		if slices.ContainsFunc(old.Sources, func(o SourceSetting) bool { return o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
+		if slices.ContainsFunc(old.Sources, func(o sourceSetting) bool { return o.URL == s.URL && o.Key.Text() == s.Key.Text() }) {
 			continue
 		}
 		if field, code := tryRadarr(ctx, s); code != "" {
@@ -275,7 +275,7 @@ func checkSources(ctx context.Context, old, next *SourceSettings) (out []setting
 }
 
 // badPaths are the paths of s, which stands at at, that are no whole paths.
-func (s *SourceSetting) badPaths(at string) (out []settings.Fault) {
+func (s *sourceSetting) badPaths(at string) (out []settings.Fault) {
 	for i, p := range s.Paths {
 		if !filepath.IsAbs(p.There) {
 			out = append(out, settings.Fault{Path: fmt.Sprintf("%spaths[%d].there", at, i), Code: notAFolder})
@@ -287,7 +287,7 @@ func (s *SourceSetting) badPaths(at string) (out []settings.Fault) {
 	return out
 }
 
-func tryRadarr(ctx context.Context, s *SourceSetting) (field, code string) {
+func tryRadarr(ctx context.Context, s *sourceSetting) (field, code string) {
 	const address, key = "url", "key"
 	c, err := radarrOf(s)
 	switch {
@@ -312,11 +312,11 @@ func tryRadarr(ctx context.Context, s *SourceSetting) (field, code string) {
 	return address, noAnswer
 }
 
-func radarrOf(s *SourceSetting) (*radarr.Client, error) {
+func radarrOf(s *sourceSetting) (*radarr.Client, error) {
 	return radarr.New(s.URL, masked.NewSecret(s.Key.Text()), httpclient.New(time.Minute))
 }
 
-func (s *SourceSetting) reader() (library.Source, error) {
+func (s *sourceSetting) reader() (library.Source, error) {
 	c, err := radarrOf(s)
 	if err != nil {
 		return library.Source{}, fmt.Errorf("the source %s: %w", s.ID, err)
@@ -329,13 +329,13 @@ func (s *SourceSetting) reader() (library.Source, error) {
 	return out, nil
 }
 
-func checkLanguages(_ context.Context, _, next *LanguageSettings) []settings.Fault {
+func checkLanguages(_ context.Context, _, next *languageSettings) []settings.Fault {
 	_, faults := policyOf(next)
 	return faults
 }
 
 // policyOf is s as the rules of the package language, which reads them from YAML.
-func policyOf(s *LanguageSettings) (language.Policy, []settings.Fault) {
+func policyOf(s *languageSettings) (language.Policy, []settings.Fault) {
 	type target struct {
 		Tag      string   `json:"tag"`
 		Variants []string `json:"variants"`
@@ -347,12 +347,12 @@ func policyOf(s *LanguageSettings) (language.Policy, []settings.Fault) {
 	if len(s.Wanted) == 0 && len(s.Rules) == 0 { // before anybody chose
 		return language.Policy{}, nil
 	}
-	targets := func(list []WantedLanguage) []target {
+	targets := func(list []wantedLanguage) []target {
 		out := make([]target, 0, len(list))
 		for _, w := range list {
 			t := target{Tag: w.Language}
 			for _, k := range w.Kinds {
-				t.Variants = append(t.Variants, map[SubtitleKind]string{Plain: "standard", ForDeaf: "hi", OnlyForced: "forced"}[k])
+				t.Variants = append(t.Variants, map[subtitleKind]string{plain: "standard", forDeaf: "hi", onlyForced: "forced"}[k])
 			}
 			out = append(out, t)
 		}

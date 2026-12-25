@@ -13,34 +13,34 @@ import (
 	"github.com/cplieger/subflux/internal/sites"
 )
 
-// OpenSite is a site that needs no account.
-type OpenSite struct {
+// openSite is a site that needs no account.
+type openSite struct {
 	// Whether it is asked.
 	On bool `json:"on"`
 	// Between two subtitles that are equally good the site with the lower number counts.
 	Rank int `json:"rank" min:"0" max:"100"`
 }
 
-// KeySite is a site that wants a key of your own.
-type KeySite struct {
-	OpenSite
+// keySite is a site that wants a key of your own.
+type keySite struct {
+	openSite
 	// The key from your account at the site.
 	Key settings.Secret `json:"key,omitzero"`
 }
 
-// AccountSite is a site that wants your name and a key.
-type AccountSite struct {
-	OpenSite
+// accountSite is a site that wants your name and a key.
+type accountSite struct {
+	openSite
 	// The name of your account.
 	Name string `json:"name" max:"200"`
 	// The passkey from your account at the site.
 	Key settings.Secret `json:"key,omitzero"`
 }
 
-// OpenSubtitlesSite is OpenSubtitles.com. You need an account and a key of your
+// openSubtitlesSite is OpenSubtitles.com. You need an account and a key of your
 // own, from opensubtitles.com/consumers.
-type OpenSubtitlesSite struct {
-	OpenSite
+type openSubtitlesSite struct {
+	openSite
 	// The name of your account.
 	Name     string          `json:"name" max:"200"`
 	Password settings.Secret `json:"password,omitzero"`
@@ -60,28 +60,28 @@ func siteOf(e *provider.Entry, saved func(context.Context)) siteSection {
 	}
 	switch {
 	case has["use_hash"]:
-		return siteWith(e, OpenSubtitlesSite{ByFile: true}, saved, func(v *OpenSubtitlesSite) (OpenSite, map[string]any) {
-			return v.OpenSite, map[string]any{
+		return siteWith(e, openSubtitlesSite{ByFile: true}, saved, func(v *openSubtitlesSite) (openSite, map[string]any) {
+			return v.openSite, map[string]any{
 				"username": v.Name, "password": v.Password.Text(), "api_key": v.Key.Text(), "use_hash": v.ByFile,
 				"include_ai_translated": v.Translated, "include_machine_translated": v.Translated,
 			}
 		})
 	case has["passkey"]:
-		return siteWith(e, AccountSite{}, saved, func(v *AccountSite) (OpenSite, map[string]any) {
-			return v.OpenSite, map[string]any{"username": v.Name, "passkey": v.Key.Text()}
+		return siteWith(e, accountSite{}, saved, func(v *accountSite) (openSite, map[string]any) {
+			return v.openSite, map[string]any{"username": v.Name, "passkey": v.Key.Text()}
 		})
 	case len(has) == 1:
 		key := e.Schema.Fields[0].Key
-		return siteWith(e, KeySite{}, saved, func(v *KeySite) (OpenSite, map[string]any) {
-			return v.OpenSite, map[string]any{key: v.Key.Text()}
+		return siteWith(e, keySite{}, saved, func(v *keySite) (openSite, map[string]any) {
+			return v.openSite, map[string]any{key: v.Key.Text()}
 		})
 	case len(has) == 0:
-		return siteWith(e, OpenSite{}, saved, func(v *OpenSite) (OpenSite, map[string]any) { return *v, map[string]any{} })
+		return siteWith(e, openSite{}, saved, func(v *openSite) (openSite, map[string]any) { return *v, map[string]any{} })
 	}
 	panic("the settings of the site " + string(e.ID) + " have no shape")
 }
 
-func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), values func(*T) (OpenSite, map[string]any)) siteSection {
+func siteWith[T any](e *provider.Entry, first T, saved func(context.Context), values func(*T) (openSite, map[string]any)) siteSection {
 	name := "site_" + string(e.ID)
 	read := func(v *T) (sites.Setting, error) {
 		common, fields := values(v)

@@ -51,7 +51,7 @@ type app struct {
 	stopped  []string // the sites that refuse their key
 	away     []string // the media folders that are not there
 	sites    *sites.Set
-	searches SearchSettings
+	searches searchSettings
 	paces    *sites.Paces
 	robots   provider.Robots
 	mu       sync.Mutex
@@ -101,7 +101,7 @@ type plan struct {
 	bad      []string // sections that cannot be used
 	policy   language.Policy
 	ignored  []string
-	searches SearchSettings
+	searches searchSettings
 }
 
 // plan reads all settings in one moment.
@@ -147,7 +147,7 @@ func (a *app) plan(ctx context.Context) (*plan, error) {
 	return p, err
 }
 
-func (p *plan) readLanguages(l *LanguageSettings) {
+func (p *plan) readLanguages(l *languageSettings) {
 	policy, faults := policyOf(l)
 	if len(faults) > 0 {
 		p.bad = append(p.bad, "languages")
@@ -174,7 +174,7 @@ func (a *app) apply(ctx context.Context) error {
 	a.lib.Set(p.sources, library.Rules{Languages: p.policy, Ignored: p.ignored})
 	v := &p.searches
 	a.engine.Set(search.Settings{
-		Languages: p.policy, Sites: p.sites, Least: nearness[v.Nearest], LookOnly: v.ByItself == Choose,
+		Languages: p.policy, Sites: p.sites, Least: fits[v.Nearest], LookOnly: v.ByItself == choose,
 		Timing: timing.Config{Sync: v.Timing, AudioFallback: v.Sound},
 		Clean:  timing.CleanOptions{StripHI: v.WithoutNotes, StripTags: true, CleanWhitespace: true, RemoveEmpty: true, NormalizeUTF8: true, NormalizeLineEndings: true},
 	})
@@ -183,7 +183,7 @@ func (a *app) apply(ctx context.Context) error {
 	a.sites, a.sources, a.searches = p.sites, p.names, *v
 	a.mu.Unlock()
 	hourly := job.Cadence{}
-	if v.ByItself != DoNothing {
+	if v.ByItself != doNothing {
 		hourly = job.Every(time.Hour)
 	}
 	if err := a.runner.SetCadence(fillJob, hourly); err != nil {
@@ -272,7 +272,7 @@ func (a *app) watchSites() {
 	}
 }
 
-func (a *app) now() (searches SearchSettings, sources []string) {
+func (a *app) now() (searches searchSettings, sources []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.searches, slices.Clone(a.sources)
@@ -474,7 +474,7 @@ func (a *app) eachTitle(ctx context.Context, do func(*store.Title, []library.Vid
 func (a *app) search(ctx context.Context, r *job.Run) error {
 	id := store.ID(r.Job().Target)
 	who, _ := r.Input().(string)
-	if s, _ := a.now(); who == "" && s.ByItself == DoNothing {
+	if s, _ := a.now(); who == "" && s.ByItself == doNothing {
 		return nil // it was switched off meanwhile
 	}
 	titles, err := a.store.TitlesByID(ctx, id)
@@ -541,7 +541,7 @@ type gap struct {
 // fill searches by itself for videos that were there before, so many in a day.
 func (a *app) fill(ctx context.Context, r *job.Run) error {
 	s, _ := a.now()
-	if s.ByItself == DoNothing {
+	if s.ByItself == doNothing {
 		return nil
 	}
 	gaps, today, err := a.gaps(ctx)
@@ -659,7 +659,7 @@ func (a *app) changes(ctx context.Context, name string) {
 	if err := a.lookAt(ctx, &job.Run{}, got.Folders); err != nil && ctx.Err() == nil {
 		a.log.Warn("not everything new could be looked at", "error", err)
 	}
-	if s, _ := a.now(); s.ByItself == DoNothing {
+	if s, _ := a.now(); s.ByItself == doNothing {
 		return
 	}
 	in := map[string]bool{}

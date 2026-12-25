@@ -92,17 +92,17 @@ func translate(err error) *api.Error {
 	return nil
 }
 
-// Speech is a language and what a subtitle in it is for.
-type Speech struct {
+// speech is a language and what a subtitle in it is for.
+type speech struct {
 	// A language tag, such as "fr" or "pt-BR". Empty where nobody knows it.
 	Language string       `json:"language"`
-	Kind     SubtitleKind `json:"kind"`
+	Kind     subtitleKind `json:"kind"`
 }
 
-func speechOf(s store.Speech) Speech { return Speech{Language: s.Lang, Kind: kindOf(s.Kind)} }
+func speechOf(s store.Speech) speech { return speech{Language: s.Lang, Kind: kindOf(s.Kind)} }
 
-// Title is a film as a list shows it.
-type Title struct {
+// title is a film as a list shows it.
+type title struct {
 	// Its kind and number in the public list, such as "movie-tmdb-603".
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -121,35 +121,35 @@ type Title struct {
 	LeftOut bool `json:"left_out"`
 }
 
-// Want is a subtitle the settings ask for.
-type Want struct {
-	Speech
+// want is a subtitle the settings ask for.
+type want struct {
+	speech
 	// Whether it is there, there in a close form, missing, or not known.
-	Have HaveWord `json:"have"`
+	Have haveWord `json:"have"`
 	// Locked: it stays as it is, and nothing is searched.
 	Locked bool `json:"locked"`
 	// What the last search since the start of the app came to, left out if there
 	// was none.
-	Last *LastSearch `json:"last,omitempty"`
+	Last *lastSearch `json:"last,omitempty"`
 }
 
-// LastSearch is what a search came to.
-type LastSearch struct {
+// lastSearch is what a search came to.
+type lastSearch struct {
 	At time.Time `json:"at"`
 	// Empty when something was saved.
-	Why  WhyWord `json:"why"`
+	Why  whyWord `json:"why"`
 	Site string  `json:"site,omitempty"`
 }
 
-// HaveWord says what there is of a wanted subtitle.
-type HaveWord string
+// haveWord says what there is of a wanted subtitle.
+type haveWord string
 
 // Values lists the words.
-func (HaveWord) Values() []string {
+func (haveWord) Values() []string {
 	return []string{string(library.There), string(library.Close), string(library.Missing), string(library.Unknown)}
 }
 
-// WhyWord says why nothing was saved, or why the app would not take an offer by
+// whyWord says why nothing was saved, or why the app would not take an offer by
 // itself; empty if it was or would.
 //
 // Of an offer: unconfirmed, its site cannot say for certain that it is for this
@@ -167,10 +167,10 @@ func (HaveWord) Values() []string {
 // asked again so soon, unless a person starts the search; all_tried, what the
 // sites have was tried before; look_only, the settings say to choose and save
 // nothing; no_sites, no site that is on has such titles; sites_failed.
-type WhyWord string
+type whyWord string
 
 // Values lists the words.
-func (WhyWord) Values() []string {
+func (whyWord) Values() []string {
 	return []string{
 		"", string(search.Unconfirmed), string(search.OtherForm), string(search.OtherCut), string(search.BeforeRelease), string(search.TooFar),
 		string(search.Unreadable), string(search.GoneThere), string(search.SiteFailed), string(search.NotSaved), string(search.Nothing),
@@ -178,36 +178,36 @@ func (WhyWord) Values() []string {
 	}
 }
 
-// StateWord says why nothing can be said or done for a video. Empty is ready.
-type StateWord string
+// stateWord says why nothing can be said or done for a video. Empty is ready.
+type stateWord string
 
 // Values lists the words.
-func (StateWord) Values() []string {
+func (stateWord) Values() []string {
 	return []string{string(library.Ready), string(library.NotLooked), string(library.Away), string(library.Gone), string(library.Shared), string(library.NotRead)}
 }
 
-// Video is one file of a title.
-type Video struct {
+// video is one file of a title.
+type video struct {
 	// A checksum of its path.
 	ID     string    `json:"id"`
 	Source string    `json:"source"`
 	Path   string    `json:"path"`
-	State  StateWord `json:"state"`
-	Wants  []Want    `json:"wants"`
+	State  stateWord `json:"state"`
+	Wants  []want    `json:"wants"`
 	// The subtitle files beside it.
-	Subtitles []Subtitle `json:"subtitles"`
+	Subtitles []subtitle `json:"subtitles"`
 	// Files the app saved that are not where they were, while it is not certain
 	// where they are.
 	Lost []string `json:"lost"`
 	// The subtitles inside it.
-	Tracks []Track `json:"tracks"`
+	Tracks []track `json:"tracks"`
 }
 
-// Subtitle is a file beside a video.
-type Subtitle struct {
+// subtitle is a file beside a video.
+type subtitle struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Speech
+	speech
 	Bytes int64 `json:"bytes"`
 	// Saved by the app. Else it is somebody else's, and never changed by itself.
 	Ours bool `json:"ours"`
@@ -221,38 +221,38 @@ type Subtitle struct {
 	Doubtful bool `json:"doubtful,omitempty"`
 	// How its timing differs from that of its maker, which timings.reset brings
 	// back. Left out if it does not.
-	Timing *Timing `json:"timing,omitempty"`
+	Timing *shift `json:"timing,omitempty"`
 	// It may be a file of ours that was given another name.
 	Maybe bool `json:"maybe,omitempty"`
 	// A change of it waits for the disk.
 	Waits bool `json:"waits,omitempty"`
 }
 
-// Track is a subtitle inside a video.
-type Track struct {
-	Speech
+// track is a subtitle inside a video.
+type track struct {
+	speech
 	Format string `json:"format"`
 	Title  string `json:"title,omitempty"`
 }
 
-// TitleDetail is a film with its videos.
-type TitleDetail struct {
-	Title
-	Videos []Video `json:"videos"`
+// titleDetail is a film with its videos.
+type titleDetail struct {
+	title
+	Videos []video `json:"videos"`
 }
 
-// Showing filters the list of titles.
-type Showing string
+// showing filters the list of titles.
+type showing string
 
 // Values lists the filters.
-func (Showing) Values() []string {
+func (showing) Values() []string {
 	return []string{"all", string(library.Missing), string(library.Unknown)}
 }
 
 type titlesList struct {
 	api.Page
 	// Only titles with something missing, or with videos nothing is known of.
-	Show Showing `query:"show,optional"`
+	Show showing `query:"show,optional"`
 	// Only titles whose name holds this.
 	Text string `query:"text,optional" max:"200"`
 	// Only titles that miss this language.
@@ -265,7 +265,7 @@ func nameOf(path string) string {
 }
 
 // add counts the videos of t, as one source has it, into l.
-func (l *Title) add(t *store.Title, videos []library.Video, lang string) {
+func (l *title) add(t *store.Title, videos []library.Video, lang string) {
 	l.Sources = append(l.Sources, t.Source)
 	l.LeftOut = l.LeftOut && t.LeftOut
 	l.Files += len(videos)
@@ -284,7 +284,7 @@ func (l *Title) add(t *store.Title, videos []library.Video, lang string) {
 	}
 }
 
-func (l *Title) miss(lang string) {
+func (l *title) miss(lang string) {
 	l.Missing++
 	if !slices.Contains(l.MissingIn, lang) {
 		l.MissingIn = append(l.MissingIn, lang)
@@ -292,9 +292,9 @@ func (l *Title) miss(lang string) {
 }
 
 // overview is every title once, whatever number of sources has it.
-func (a *app) overview(ctx context.Context, lang string) ([]Title, error) {
+func (a *app) overview(ctx context.Context, lang string) ([]title, error) {
 	at := map[store.ID]int{}
-	var out []Title
+	var out []title
 	err := a.eachTitle(ctx, func(t *store.Title, videos []library.Video) {
 		if t.ID == "" {
 			return
@@ -303,27 +303,27 @@ func (a *app) overview(ctx context.Context, lang string) ([]Title, error) {
 		if !known {
 			i = len(out)
 			at[t.ID] = i
-			out = append(out, Title{ID: string(t.ID), Name: t.Name, Year: t.Year, Sources: []string{}, MissingIn: []string{}, LeftOut: true})
+			out = append(out, title{ID: string(t.ID), Name: t.Name, Year: t.Year, Sources: []string{}, MissingIn: []string{}, LeftOut: true})
 		}
 		out[i].add(t, videos, lang)
 	})
-	slices.SortFunc(out, func(a, b Title) int {
+	slices.SortFunc(out, func(a, b title) int {
 		return cmp.Or(cmp.Compare(b.Missing, a.Missing), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
 	})
 	return out, err
 }
 
 // shows reports whether a list asked for in this way holds t.
-func (in *titlesList) shows(t *Title) bool {
+func (in *titlesList) shows(t *title) bool {
 	switch {
-	case in.Show == Showing(library.Missing) && t.Missing == 0, in.Show == Showing(library.Unknown) && t.Unknown == 0, in.Language != "" && t.Missing == 0:
+	case in.Show == showing(library.Missing) && t.Missing == 0, in.Show == showing(library.Unknown) && t.Unknown == 0, in.Language != "" && t.Missing == 0:
 		return false
 	}
 	return strings.Contains(strings.ToLower(t.Name), strings.ToLower(in.Text))
 }
 
-func (a *app) listTitles(ctx context.Context, in titlesList) (api.List[Title], error) {
-	var none api.List[Title]
+func (a *app) listTitles(ctx context.Context, in titlesList) (api.List[title], error) {
+	var none api.List[title]
 	lang := ""
 	if in.Language != "" {
 		tag, ok := language.Parse(in.Language)
@@ -342,15 +342,15 @@ func (a *app) listTitles(ctx context.Context, in titlesList) (api.List[Title], e
 		counts[missing] += min(all[i].Missing, 1)
 		counts[unknown] += min(all[i].Unknown, 1)
 	}
-	all = slices.DeleteFunc(all, func(t Title) bool { return !in.shows(&t) })
+	all = slices.DeleteFunc(all, func(t title) bool { return !in.shows(&t) })
 	total, from := len(all), 0
 	if in.Position != "" { // the title after which the page begins
-		if from = slices.IndexFunc(all, func(t Title) bool { return t.ID == in.Position }) + 1; from == 0 {
+		if from = slices.IndexFunc(all, func(t title) bool { return t.ID == in.Position }) + 1; from == 0 {
 			return none, api.Refuse(api.InvalidNext, "")
 		}
 	}
 	to := min(from+in.Limit, total)
-	out := api.List[Title]{Items: append([]Title{}, all[from:to]...), Total: &total, Counts: map[string]map[string]int{"show": counts}}
+	out := api.List[title]{Items: append([]title{}, all[from:to]...), Total: &total, Counts: map[string]map[string]int{"show": counts}}
 	if to < total {
 		out.Next = &all[to-1].ID
 	}
@@ -372,23 +372,23 @@ type titleRef struct {
 	Title string `path:"title" max:"100"`
 }
 
-func (a *app) getTitle(ctx context.Context, in titleRef) (TitleDetail, error) {
+func (a *app) getTitle(ctx context.Context, in titleRef) (titleDetail, error) {
 	titles, err := a.store.TitlesByID(ctx, store.ID(in.Title))
 	if err != nil {
-		return TitleDetail{}, err
+		return titleDetail{}, err
 	}
 	if len(titles) == 0 {
-		return TitleDetail{}, api.Refuse(noTitle, "")
+		return titleDetail{}, api.Refuse(noTitle, "")
 	}
 	locks, err := a.lib.Locks(ctx)
 	if err != nil {
-		return TitleDetail{}, err
+		return titleDetail{}, err
 	}
-	out := TitleDetail{Videos: []Video{}, MissingIn: []string{}, ID: in.Title, Name: titles[0].Name, Year: titles[0].Year, Sources: []string{}, LeftOut: true}
+	out := titleDetail{Videos: []video{}, MissingIn: []string{}, ID: in.Title, Name: titles[0].Name, Year: titles[0].Year, Sources: []string{}, LeftOut: true}
 	for i := range titles {
 		videos, err := a.lib.Videos(ctx, &titles[i], locks)
 		if err != nil {
-			return TitleDetail{}, err
+			return titleDetail{}, err
 		}
 		out.add(&titles[i], videos, "")
 		for j := range videos {
@@ -398,16 +398,16 @@ func (a *app) getTitle(ctx context.Context, in titleRef) (TitleDetail, error) {
 	return out, nil
 }
 
-func (a *app) video(t *store.Title, v *library.Video) Video {
-	out := Video{ID: nameOf(v.Path), Source: t.Source, Path: v.Path, State: StateWord(v.State), Wants: []Want{}, Subtitles: []Subtitle{}, Lost: []string{}, Tracks: []Track{}}
+func (a *app) video(t *store.Title, v *library.Video) video {
+	out := video{ID: nameOf(v.Path), Source: t.Source, Path: v.Path, State: stateWord(v.State), Wants: []want{}, Subtitles: []subtitle{}, Lost: []string{}, Tracks: []track{}}
 	a.mu.Lock()
 	last := a.last[v.Path]
 	a.mu.Unlock()
 	for _, w := range v.Wants {
-		one := Want{Speech: speechOf(w.Speech), Have: HaveWord(w.Have), Locked: w.Locked}
+		one := want{speech: speechOf(w.Speech), Have: haveWord(w.Have), Locked: w.Locked}
 		for _, o := range last.outcomes {
 			if o.Speech == w.Speech {
-				one.Last = &LastSearch{At: last.at, Why: WhyWord(o.Why), Site: o.Site}
+				one.Last = &lastSearch{At: last.at, Why: whyWord(o.Why), Site: o.Site}
 			}
 		}
 		out.Wants = append(out.Wants, one)
@@ -421,21 +421,21 @@ func (a *app) video(t *store.Title, v *library.Video) Video {
 	}
 	for i := range v.Tracks.List {
 		if t := &v.Tracks.List[i]; !t.Sound {
-			out.Tracks = append(out.Tracks, Track{Speech: speechOf(t.Speech), Format: t.Codec, Title: t.Title})
+			out.Tracks = append(out.Tracks, track{speech: speechOf(t.Speech), Format: t.Codec, Title: t.Title})
 		}
 	}
 	return out
 }
 
-func subtitleOf(f *disk.Found) Subtitle {
-	s := Subtitle{ID: nameOf(f.Path), Name: filepath.Base(f.Path), Speech: speechOf(f.Speech), Bytes: f.Size, Maybe: f.Maybe, Waits: f.Waits}
+func subtitleOf(f *disk.Found) subtitle {
+	s := subtitle{ID: nameOf(f.Path), Name: filepath.Base(f.Path), speech: speechOf(f.Speech), Bytes: f.Size, Maybe: f.Maybe, Waits: f.Waits}
 	o := f.Ours
 	if o == nil {
 		return s
 	}
 	s.Ours, s.Checksum, s.Site, s.Release, s.Saved, s.Doubtful = !o.Theirs, o.SHA256, o.Site, o.Release, &o.Saved, o.Doubtful
 	if o.Shift != (store.Shift{}) {
-		s.Timing = &Timing{Offset: o.Shift.Offset.Milliseconds(), Rate: cmp.Or(o.Shift.Rate, 1)}
+		s.Timing = &shift{Offset: o.Shift.Offset.Milliseconds(), Rate: cmp.Or(o.Shift.Rate, 1)}
 	}
 	return s
 }
@@ -464,16 +464,16 @@ func (a *app) find(ctx context.Context, title, video string) (*store.Title, stri
 	return nil, "", api.Refuse(noVideo, "")
 }
 
-// Offer is a subtitle a site has.
-type Offer struct {
+// offer is a subtitle a site has.
+type offer struct {
 	ID      string `json:"id"`
 	Site    string `json:"site"`
 	Release string `json:"release"`
-	Speech
+	speech
 	// How near its release is to that of the video.
-	Fit FitWord `json:"fit"`
+	Fit fitWord `json:"fit"`
 	// Why the app would not take it by itself; empty if it would.
-	Why WhyWord `json:"why"`
+	Why whyWord `json:"why"`
 	// What became of it for this video before: saved, or a word of why. Left out if
 	// it was never fetched.
 	Before string `json:"before,omitempty"`
@@ -481,22 +481,22 @@ type Offer struct {
 	Machine bool `json:"machine"`
 }
 
-// FitWord says how near the release of a subtitle is to that of the video, the
+// fitWord says how near the release of a subtitle is to that of the video, the
 // nearest last: conflict, they are of different cuts, or one is from before the
 // release; other, nothing is known that they share; same_source, both from a disc
 // or both from the web; same_release, made by the same group; exact, for this very
 // file.
-type FitWord string
+type fitWord string
 
 // Values lists the words.
-func (FitWord) Values() []string {
+func (fitWord) Values() []string {
 	return []string{"conflict", "other", string(sameSource), string(sameRelease), "exact"}
 }
 
-// SiteAnswer is how one site answered.
-type SiteAnswer struct {
+// siteAnswer is how one site answered.
+type siteAnswer struct {
 	Site  string     `json:"site"`
-	State AnswerWord `json:"state"`
+	State answerWord `json:"state"`
 	// How many of its subtitles are among the offers.
 	Count int `json:"count"`
 	// How many more it had that are not listed: for another title, another kind or
@@ -508,43 +508,43 @@ type SiteAnswer struct {
 	Text string `json:"text,omitempty"`
 }
 
-// AnswerWord says how a site answered.
-type AnswerWord string
+// answerWord says how a site answered.
+type answerWord string
 
 // Values lists the words.
-func (AnswerWord) Values() []string {
+func (answerWord) Values() []string {
 	return []string{string(search.Answered), string(search.Resting), string(search.Refused), string(search.Broken), string(search.NotAsked)}
 }
 
-// Offers are what the sites have, the best first, and how each site answered.
-type Offers struct {
-	Items []Offer      `json:"items"`
-	Sites []SiteAnswer `json:"sites"`
+// offerList are what the sites have, the best first, and how each site answered.
+type offerList struct {
+	Items []offer      `json:"items"`
+	Sites []siteAnswer `json:"sites"`
 }
 
 type offersOf struct {
 	videoRef
-	Body Speech
+	Body speech
 }
 
-func (a *app) listOffers(ctx context.Context, in offersOf) (Offers, error) {
+func (a *app) listOffers(ctx context.Context, in offersOf) (offerList, error) {
 	t, path, err := a.find(ctx, in.Title, in.Video)
 	if err != nil {
-		return Offers{}, err
+		return offerList{}, err
 	}
 	offers, answers, err := a.engine.Offers(ctx, t, path, store.Speech{Lang: in.Body.Language, Kind: in.Body.Kind.stored()}, api.Caller(ctx).ID)
 	if err != nil {
-		return Offers{}, err
+		return offerList{}, err
 	}
-	out := Offers{Items: []Offer{}, Sites: []SiteAnswer{}}
+	out := offerList{Items: []offer{}, Sites: []siteAnswer{}}
 	for i := range offers {
 		o := &offers[i]
-		out.Items = append(out.Items, Offer{
-			ID: o.ID, Site: o.Site, Release: o.Release, Speech: speechOf(o.Speech), Fit: FitWord(o.Fit), Why: WhyWord(o.Why), Before: o.Before, Machine: o.Machine,
+		out.Items = append(out.Items, offer{
+			ID: o.ID, Site: o.Site, Release: o.Release, speech: speechOf(o.Speech), Fit: fitWord(o.Fit), Why: whyWord(o.Why), Before: o.Before, Machine: o.Machine,
 		})
 	}
 	for _, s := range answers {
-		one := SiteAnswer{Site: s.Site, State: AnswerWord(s.State), Count: s.Count, LeftOut: s.Out, Text: s.Text}
+		one := siteAnswer{Site: s.Site, State: answerWord(s.State), Count: s.Count, LeftOut: s.Out, Text: s.Text}
 		if !s.Until.IsZero() {
 			one.Until = &s.Until
 		}
@@ -554,18 +554,18 @@ func (a *app) listOffers(ctx context.Context, in offersOf) (Offers, error) {
 	return out, nil
 }
 
-// Saved is what became of one subtitle.
-type Saved struct {
+// saved is what became of one subtitle.
+type saved struct {
 	// The name of the file, empty if none was saved.
 	Name string `json:"name"`
 	// Why nothing was saved; empty if it was. waits_disk: it is written down and
 	// saved as soon as the disk allows.
-	Why WhyWord `json:"why"`
+	Why whyWord `json:"why"`
 }
 
-func (a *app) savedAs(t *store.Title, o *search.Outcome) Saved {
+func (a *app) savedAs(t *store.Title, o *search.Outcome) saved {
 	a.titles.Changed(string(t.ID))
-	out := Saved{Why: WhyWord(o.Why)}
+	out := saved{Why: whyWord(o.Why)}
 	if o.Path != "" {
 		out.Name = filepath.Base(o.Path)
 	}
@@ -577,14 +577,14 @@ type offerRef struct {
 	Offer string `path:"offer" max:"40"`
 }
 
-func (a *app) takeOffer(ctx context.Context, in offerRef) (Saved, error) {
+func (a *app) takeOffer(ctx context.Context, in offerRef) (saved, error) {
 	t, path, err := a.find(ctx, in.Title, in.Video)
 	if err != nil {
-		return Saved{}, err
+		return saved{}, err
 	}
 	got, err := a.engine.Take(ctx, t, path, in.Offer, api.Caller(ctx).ID)
 	if err != nil {
-		return Saved{}, err
+		return saved{}, err
 	}
 	return a.savedAs(t, &got), nil
 }
@@ -592,22 +592,22 @@ func (a *app) takeOffer(ctx context.Context, in offerRef) (Saved, error) {
 type upload struct {
 	videoRef
 	Language string       `query:"language" max:"35"`
-	Kind     SubtitleKind `query:"kind,optional"`
+	Kind     subtitleKind `query:"kind,optional"`
 	Body     api.Upload
 }
 
-func (a *app) upload(ctx context.Context, in upload) (Saved, error) {
+func (a *app) upload(ctx context.Context, in upload) (saved, error) {
 	t, path, err := a.find(ctx, in.Title, in.Video)
 	if err != nil {
-		return Saved{}, err
+		return saved{}, err
 	}
 	text, err := io.ReadAll(in.Body)
 	if err != nil {
-		return Saved{}, err
+		return saved{}, err
 	}
-	got, err := a.engine.Upload(ctx, t, path, store.Speech{Lang: in.Language, Kind: cmp.Or(in.Kind, Plain).stored()}, text, api.Caller(ctx).ID)
+	got, err := a.engine.Upload(ctx, t, path, store.Speech{Lang: in.Language, Kind: cmp.Or(in.Kind, plain).stored()}, text, api.Caller(ctx).ID)
 	if err != nil {
-		return Saved{}, err
+		return saved{}, err
 	}
 	return a.savedAs(t, &got), nil
 }
@@ -617,8 +617,8 @@ type subtitleRef struct {
 	Subtitle string `path:"subtitle" max:"16"`
 }
 
-// SubtitleText is the content of a subtitle.
-type SubtitleText struct {
+// subtitleText is the content of a subtitle.
+type subtitleText struct {
 	Text string `json:"text"`
 	// Changes with the content. Every change of the file names it.
 	Checksum string `json:"checksum"`
@@ -640,33 +640,33 @@ func (a *app) path(ctx context.Context, in *subtitleRef) (t *store.Title, video,
 	return t, video, v.Files[i].Path, nil
 }
 
-func (a *app) readSubtitle(ctx context.Context, in subtitleRef) (SubtitleText, error) {
+func (a *app) readSubtitle(ctx context.Context, in subtitleRef) (subtitleText, error) {
 	_, _, path, err := a.path(ctx, &in)
 	if err != nil {
-		return SubtitleText{}, err
+		return subtitleText{}, err
 	}
 	text, sum, err := a.disk.Read(path)
-	return SubtitleText{Text: strings.ToValidUTF8(string(text), "\ufffd"), Checksum: sum}, err
+	return subtitleText{Text: strings.ToValidUTF8(string(text), "\ufffd"), Checksum: sum}, err
 }
 
-// Seen says which content of a subtitle the caller means.
-type Seen struct {
+// seen says which content of a subtitle the caller means.
+type seen struct {
 	// The checksum it was shown with.
 	Checksum string `json:"checksum" min:"64" max:"64"`
 }
 
-// Timing moves a subtitle: a time t becomes t times rate plus offset.
-type Timing struct {
+// shift moves a subtitle: a time t becomes t times rate plus offset.
+type shift struct {
 	// In milliseconds; less than zero is earlier.
 	Offset int64 `json:"offset"`
 	// One is as it is; a film at 25 pictures a second against 23.976 is 1.0427.
 	Rate float64 `json:"rate"`
 }
 
-// Proposal is how a subtitle would fit its video better. Offset 0 and rate 1 mean
+// proposal is how a subtitle would fit its video better. Offset 0 and rate 1 mean
 // that it fits as it is. Send both on to timings.save to change it.
-type Proposal struct {
-	Timing
+type proposal struct {
+	shift
 	// Measured against the video and found right. Else look at it first.
 	Sure bool `json:"sure"`
 	// False: there is nothing in the video to go by.
@@ -675,64 +675,64 @@ type Proposal struct {
 
 type proposalOf struct {
 	subtitleRef
-	Body Seen
+	Body seen
 }
 
-func (a *app) proposeTiming(ctx context.Context, in proposalOf) (Proposal, error) {
+func (a *app) proposeTiming(ctx context.Context, in proposalOf) (proposal, error) {
 	t, video, path, err := a.path(ctx, &in.subtitleRef)
 	if err != nil {
-		return Proposal{}, err
+		return proposal{}, err
 	}
 	p, err := a.engine.Propose(ctx, t, video, path, in.Body.Checksum, api.Caller(ctx).ID)
-	return Proposal{Offset: p.Offset.Milliseconds(), Rate: p.Rate, Sure: p.Sure, Found: p.Found}, err
+	return proposal{Offset: p.Offset.Milliseconds(), Rate: p.Rate, Sure: p.Sure, Found: p.Found}, err
 }
 
-// TimingEdit is a change of the timing.
-type TimingEdit struct {
-	Seen
-	Timing
+// timingEdit is a change of the timing.
+type timingEdit struct {
+	seen
+	shift
 }
 
 type timingOf struct {
 	subtitleRef
-	Body TimingEdit
+	Body timingEdit
 }
 
-func (a *app) saveTiming(ctx context.Context, in timingOf) (Done, error) {
+func (a *app) saveTiming(ctx context.Context, in timingOf) (done, error) {
 	t, video, path, err := a.path(ctx, &in.subtitleRef)
 	if err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	b := &in.Body
 	if limit := (6 * time.Hour).Milliseconds(); b.Offset > limit || b.Offset < -limit {
-		return Done{}, api.Refuse(badTiming, "")
+		return done{}, api.Refuse(badTiming, "")
 	}
 	err = a.engine.Retime(ctx, t, video, path, b.Checksum, time.Duration(b.Offset)*time.Millisecond, b.Rate, api.Caller(ctx).ID)
 	return a.after(t, err)
 }
 
-func (a *app) resetTiming(ctx context.Context, in proposalOf) (Done, error) {
+func (a *app) resetTiming(ctx context.Context, in proposalOf) (done, error) {
 	t, video, path, err := a.path(ctx, &in.subtitleRef)
 	if err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	return a.after(t, a.engine.Original(ctx, t, video, path, in.Body.Checksum, api.Caller(ctx).ID))
 }
 
-// Done says that a change was taken.
-type Done struct {
+// done says that a change was taken.
+type done struct {
 	// The disk is away or takes nothing: it is written down and done as soon as
 	// it can be.
 	Waits bool `json:"waits"`
 }
 
 // after ends a change of a file of t.
-func (a *app) after(t *store.Title, err error) (Done, error) {
+func (a *app) after(t *store.Title, err error) (done, error) {
 	a.titles.Changed(string(t.ID))
 	if errors.Is(err, disk.ErrWaits) {
-		return Done{Waits: true}, nil
+		return done{Waits: true}, nil
 	}
-	return Done{}, err
+	return done{}, err
 }
 
 type deletion struct {
@@ -742,26 +742,26 @@ type deletion struct {
 	Checksum string `query:"checksum" min:"64" max:"64"`
 }
 
-func (a *app) deleteSubtitle(ctx context.Context, in deletion) (Done, error) {
+func (a *app) deleteSubtitle(ctx context.Context, in deletion) (done, error) {
 	t, video, path, err := a.path(ctx, &in.subtitleRef)
 	if err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	if _, err = a.lib.Look(ctx, folderOf(path)); err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	v, err := a.lib.Video(ctx, t, video, nil)
 	if err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	i := slices.IndexFunc(v.Files, func(f disk.Found) bool { return f.Path == path })
 	if i < 0 {
-		return Done{}, api.Refuse(noSubtitle, "")
+		return done{}, api.Refuse(noSubtitle, "")
 	}
 	f := &v.Files[i]
 	if f.Ours == nil || f.Ours.Theirs { // changing its timing did not make it ours to delete
 		if merr := api.May(ctx, deleteAny); merr != nil {
-			return Done{}, merr
+			return done{}, merr
 		}
 	}
 	now := time.Now().UTC()
@@ -778,12 +778,12 @@ func (a *app) lookAgain(ctx context.Context, path string) error {
 
 type lockOf struct {
 	titleRef
-	Body LockEdit
+	Body lockEdit
 }
 
-// LockEdit says what of a title stays as it is.
-type LockEdit struct {
-	Speech
+// lockEdit says what of a title stays as it is.
+type lockEdit struct {
+	speech
 	// Locked or free.
 	Locked bool `json:"locked"`
 }
@@ -810,10 +810,10 @@ func (a *app) lock(ctx context.Context, in lockOf) (api.None, error) {
 	return api.None{}, err
 }
 
-// Line is one line of the history of a title.
-type Line struct {
+// line is one line of the history of a title.
+type line struct {
 	At time.Time `json:"at"`
-	Speech
+	speech
 	// saved, not_saved, deleted, removed_by_other or changed_by_other.
 	What    string `json:"what"`
 	Name    string `json:"name,omitempty"`
@@ -823,20 +823,20 @@ type Line struct {
 	ByHand bool `json:"by_hand"`
 }
 
-// History is the last lines of a title, the newest first.
-type History struct {
-	Items []Line `json:"items"`
+// history is the last lines of a title, the newest first.
+type history struct {
+	Items []line `json:"items"`
 }
 
-func (a *app) history(ctx context.Context, in titleRef) (History, error) {
+func (a *app) history(ctx context.Context, in titleRef) (history, error) {
 	list, err := a.store.History(ctx, store.ID(in.Title), 200)
 	if err != nil {
-		return History{}, err
+		return history{}, err
 	}
-	out := History{Items: []Line{}}
+	out := history{Items: []line{}}
 	for i := range list {
 		e := &list[i]
-		one := Line{At: e.At, Speech: speechOf(e.Speech), What: e.What, Site: e.Site, Release: e.Release, ByHand: e.ByHand}
+		one := line{At: e.At, speech: speechOf(e.Speech), What: e.What, Site: e.Site, Release: e.Release, ByHand: e.ByHand}
 		if e.Path != "" {
 			one.Name = filepath.Base(e.Path)
 		}
@@ -845,8 +845,8 @@ func (a *app) history(ctx context.Context, in titleRef) (History, error) {
 	return out, nil
 }
 
-// Source is one server that says which titles there are.
-type Source struct {
+// source is one server that says which titles there are.
+type source struct {
 	Name string `json:"name"`
 	// It answered the last time.
 	Reached bool `json:"reached"`
@@ -857,27 +857,27 @@ type Source struct {
 	NotPlaced []string `json:"not_placed"`
 }
 
-// Sources are all of them.
-type Sources struct {
-	Items []Source `json:"items"`
+// sources are all of them.
+type sources struct {
+	Items []source `json:"items"`
 }
 
 type none struct{}
 
-func (a *app) listSources(ctx context.Context, _ none) (Sources, error) {
+func (a *app) listSources(ctx context.Context, _ none) (sources, error) {
 	_, names := a.now()
 	away := a.unreached()
-	out := Sources{Items: []Source{}}
+	out := sources{Items: []source{}}
 	for _, name := range names {
 		mark, err := a.store.SourceOf(ctx, name)
 		if err != nil {
-			return Sources{}, err
+			return sources{}, err
 		}
 		titles, err := a.store.Titles(ctx, name)
 		if err != nil {
-			return Sources{}, err
+			return sources{}, err
 		}
-		s := Source{Name: name, Reached: !slices.Contains(away, name), Titles: len(titles), NotPlaced: []string{}}
+		s := source{Name: name, Reached: !slices.Contains(away, name), Titles: len(titles), NotPlaced: []string{}}
 		if !mark.Whole.IsZero() {
 			s.Whole = &mark.Whole
 		}
@@ -891,8 +891,8 @@ func (a *app) listSources(ctx context.Context, _ none) (Sources, error) {
 	return out, nil
 }
 
-// SiteState is a site as it stands.
-type SiteState struct {
+// siteState is a site as it stands.
+type siteState struct {
 	Name  string `json:"name"`
 	About string `json:"about"`
 	On    bool   `json:"on"`
@@ -905,19 +905,19 @@ type SiteState struct {
 	CreditURL string `json:"credit_url,omitempty"`
 }
 
-// SiteStates are all sites the app knows.
-type SiteStates struct {
-	Items []SiteState `json:"items"`
+// siteStates are all sites the app knows.
+type siteStates struct {
+	Items []siteState `json:"items"`
 }
 
-func (a *app) listSites(context.Context, none) (SiteStates, error) {
-	out := SiteStates{Items: []SiteState{}}
+func (a *app) listSites(context.Context, none) (siteStates, error) {
+	out := siteStates{Items: []siteState{}}
 	a.mu.Lock()
 	set := a.sites
 	a.mu.Unlock()
 	for i := range a.settings.sites {
 		e := &a.settings.sites[i].entry
-		s := SiteState{Name: string(e.ID), About: e.Summary, Credit: e.Credit.Text, CreditURL: e.Credit.URL}
+		s := siteState{Name: string(e.ID), About: e.Summary, Credit: e.Credit.Text, CreditURL: e.Credit.URL}
 		if j := siteAt(set, s.Name); j >= 0 {
 			now := set.List[j].State()
 			s.On, s.Stopped = true, now.Stopped
