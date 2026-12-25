@@ -32,7 +32,7 @@ func (e *Episode) place() place { return place{e.Season, e.Number} }
 
 func placeOf(m epmarker.Marker) place { return place{m.Season, m.Episode} }
 
-func (s Series) assign(names []Name) []int {
+func (s Series) assign(names []named) []int {
 	titles := make([][]string, len(s))
 	for i := range s {
 		titles[i] = []string{s[i].Title}
@@ -53,10 +53,10 @@ type Reading struct {
 
 // Read reads one name that is offered for episode i.
 func (s Series) Read(i int, name string) Reading {
-	n := ReadName(name)
+	n := readName(name)
 	fits, sure := s.numbered(i, &n, baseName(name))
 	out := Reading{Numbered: fits && sure}
-	switch s.assign([]Name{n})[0] {
+	switch s.assign([]named{n})[0] {
 	case i:
 		out.Titled = true
 	case unassigned:
@@ -70,7 +70,7 @@ func (s Series) Read(i int, name string) Reading {
 // numbered reports whether the numbers of a name can be those of episode i, and
 // whether they are for certain. A number without a season counts through all
 // seasons or begins anew in each: from the second season on nobody can tell.
-func (s Series) numbered(i int, n *Name, base string) (fits, sure bool) {
+func (s Series) numbered(i int, n *named, base string) (fits, sure bool) {
 	e := &s[i]
 	if len(n.Claims) > 0 {
 		return slices.ContainsFunc(n.Claims, func(c epmarker.Marker) bool { return placeOf(c) == e.place() }), true
@@ -106,7 +106,7 @@ func (s Series) Pick(i int, members []Member, v language.Variant, person bool) C
 	for k := range members {
 		raw[k] = members[k].Name
 	}
-	names := ReadPack(raw, s[i].Season)
+	names := readPack(raw, s[i].Season)
 	ident := s.assign(names)
 	take := func(fits func(k int) bool) int {
 		for k := range members {
@@ -136,7 +136,7 @@ func (s Series) Pick(i int, members []Member, v language.Variant, person bool) C
 
 // contradicts reports whether a file with the title of one regular episode states
 // the number of another.
-func (s Series) contradicts(names []Name, ident []int) bool {
+func (s Series) contradicts(names []named, ident []int) bool {
 	for k, i := range ident {
 		if i == unassigned || s[i].Season == 0 {
 			continue
@@ -151,7 +151,7 @@ func (s Series) contradicts(names []Name, ident []int) bool {
 }
 
 // held are the regular episodes of a season that the names are for.
-func (s Series) held(names []Name, ident []int, season int) map[place]bool {
+func (s Series) held(names []named, ident []int, season int) map[place]bool {
 	out := map[place]bool{}
 	note := func(p place) {
 		if p.season == season {

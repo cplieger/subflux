@@ -8,8 +8,8 @@ import (
 	"github.com/cplieger/subflux/internal/epmarker"
 )
 
-// Name is what one member or release name says about its episode.
-type Name struct {
+// named is what one member or release name says about its episode.
+type named struct {
 	// Title is the episode title the name carries, "" when none.
 	Title string
 	// Claims are the episodes the name states, ranges expanded; nil when
@@ -20,16 +20,16 @@ type Name struct {
 	Special bool
 }
 
-// ReadPack reads every member name of one pack by its base name. season is
+// readPack reads every member name of one pack by its base name. season is
 // the pack's season, the one its search asked for: a name with no claim
 // states its bare leading number under it, or under that of its folder, but only when no
 // member claims a marker (epmarker.BareEpisode's precondition)
 // and season is 0 or more.
-func ReadPack(names []string, season int) []Name {
-	out := make([]Name, len(names))
+func readPack(names []string, season int) []named {
+	out := make([]named, len(names))
 	marked := false
 	for i, n := range names {
-		out[i] = ReadName(n)
+		out[i] = readName(n)
 		marked = marked || len(out[i].Claims) > 0
 	}
 	if marked || season < 0 {
@@ -48,10 +48,10 @@ func ReadPack(names []string, season int) []Name {
 	return out
 }
 
-// ReadName reads one name by its base name, with no bare-number reading.
-func ReadName(name string) Name {
+// readName reads one name by its base name, with no bare-number reading.
+func readName(name string) named {
 	base := baseName(name)
-	n := Name{Claims: epmarker.Claims(base), Title: extractTitle(base)}
+	n := named{Claims: epmarker.Claims(base), Title: extractTitle(base)}
 	for _, c := range n.Claims {
 		n.Special = n.Special || c.Season == 0 || c.Episode == 0
 	}

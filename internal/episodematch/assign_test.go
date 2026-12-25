@@ -84,7 +84,7 @@ func checkCorpus(t *testing.T, c *corpus, descending bool) {
 		for i, m := range p.Members {
 			names[i] = m.Name
 		}
-		read := ReadPack(names, -1)
+		read := readPack(names, -1)
 		assigned := assignTitles(read, titles)
 		key := p.Kind
 		if (key == "same" || key == "notitle") && p.Show%2 == 0 {
@@ -142,10 +142,10 @@ func TestDuplicateAssignmentRefused(t *testing.T) {
 		"X-Men The Animated Series (1992) - S05E07 - Old Soldiers [DSNP][WEBDL-480p][AAC 2.0][h264]-HONE.mkv",
 		"X-Men The Animated Series (1992) - S05E08 - Old Soldiers [DSNP][WEBDL-480p][AAC 2.0][h264]-HONE.mkv",
 	}
-	if got := xmen.assign(ReadPack(both, 5)); !slices.Equal(got, []int{unassigned, unassigned}) {
+	if got := xmen.assign(readPack(both, 5)); !slices.Equal(got, []int{unassigned, unassigned}) {
 		t.Errorf("both copies: assigned %v; want neither", got)
 	}
-	if got := xmen.assign(ReadPack(both[:1], 5)); !slices.Equal(got, []int{1}) {
+	if got := xmen.assign(readPack(both[:1], 5)); !slices.Equal(got, []int{1}) {
 		t.Errorf("one copy: assigned %v; want episode 1", got)
 	}
 }
