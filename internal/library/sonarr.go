@@ -99,6 +99,7 @@ func (r *sonarrReader) series(ctx context.Context, s *sonarr.Series, leftOut map
 		Names:    otherNames(s.Title, append([]string{s.OriginalTitle}, s.AlternateTitles...)),
 		Original: languageOf(s.OriginalLanguage),
 		IMDb:     s.IDs.IMDb,
+		TMDB:     uint64(max(s.IDs.TMDB, 0)),
 		Year:     max(s.Year, 0),
 		LeftOut:  arrapi.HasAnyTag(s.Tags, leftOut),
 		Episodes: make([]store.Listed, len(episodes)),

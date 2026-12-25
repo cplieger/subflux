@@ -29,6 +29,8 @@ type there struct {
 	Title   string `json:"title"`
 	Year    int    `json:"year"`
 	TMDB    int    `json:"tmdb"`
+	TVDB    int    `json:"tvdb"`
+	Episode int    `json:"episode"`
 	N       int    `json:"n"`
 	text    string
 }
@@ -135,7 +137,7 @@ func (h *house) add(ctx context.Context, i int, at time.Time) error {
 // show makes the one series: two episodes in files of their own and two in one
 // file. What Sonarr calls the first ones is moved on by so many numbers.
 func (h *house) show(ctx context.Context, moved int, at time.Time) error {
-	const name, there = "The Salt Road", "/movies/The Salt Road/Season 1/"
+	const name, season = "The Salt Road", "/movies/The Salt Road/Season 1/"
 	out := &invented.Show{ID: 1, TVDB: 990001, Title: name, Year: 2010, Language: "English", Folder: "/movies/" + name}
 	files := []string{"S01E01", "S01E02", "S01E03E04", "S01E03E04"}
 	for i, title := range []string{"The Well", "A Caravan Leaves", "Two Moons", "What the Wind Took"} {
@@ -144,7 +146,7 @@ func (h *house) show(ctx context.Context, moved int, at time.Time) error {
 			number += moved
 		}
 		out.Episodes = append(out.Episodes, invented.Episode{
-			Season: 1, Number: number, Title: title, TVDB: 70001 + i, Release: "The.Salt.Road." + files[i] + ".1080p.WEB.x264-GRP", File: there + name + " - " + files[i] + ".mkv",
+			Season: 1, Number: number, Title: title, TVDB: 70001 + i, Release: "The.Salt.Road." + files[i] + ".1080p.WEB.x264-GRP", File: season + name + " - " + files[i] + ".mkv",
 		})
 	}
 	folder := filepath.Join(h.media, name, "Season 1")
@@ -160,6 +162,20 @@ func (h *house) show(ctx context.Context, moved int, at time.Time) error {
 		}
 	}
 	h.sonarr.Put(out, at)
+	if moved != 0 {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	offer := func(episode int, release string, late time.Duration) {
+		h.site = append(h.site, there{
+			Lang: "fr", Title: name, Release: "The.Salt.Road." + release, TVDB: out.TVDB, Episode: episode, N: len(h.site), text: invented.Lines("sel", 300, late),
+		})
+	}
+	offer(1, "S01E02.1080p.WEB.x264-GRP", 0) // of another episode, although it lies here
+	offer(1, "S01E01.720p.HDTV-OTHER", 900*time.Millisecond)
+	offer(2, "S01E02.1080p.WEB.x264-GRP", 0)
+	offer(3, "S01E03.1080p.WEB.x264-GRP", 0) // of a file with two episodes only the first
 	return nil
 }
 
@@ -193,7 +209,10 @@ func (h *house) search(w http.ResponseWriter, r *http.Request) {
 	langs := strings.Split(r.URL.Query().Get("langs"), ",")
 	out := []there{}
 	for _, t := range h.site {
-		if strconv.Itoa(t.TMDB) == r.URL.Query().Get("tmdb") && slices.Contains(langs, t.Lang) {
+		q := r.URL.Query()
+		wanted := t.TVDB != 0 && strconv.Itoa(t.TVDB) == q.Get("tvdb") && strconv.Itoa(t.Episode) == q.Get("episode") ||
+			t.TMDB != 0 && strconv.Itoa(t.TMDB) == q.Get("tmdb")
+		if wanted && slices.Contains(langs, t.Lang) {
 			out = append(out, t)
 		}
 	}

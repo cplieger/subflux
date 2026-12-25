@@ -63,7 +63,7 @@ func (s inventedSite) Search(ctx context.Context, q provider.Query) ([]provider.
 	for i, l := range q.Langs {
 		langs[i] = l.String()
 	}
-	b, err := s.ask(ctx, fmt.Sprintf("/site/search?tmdb=%d&langs=%s", q.External.TMDB, url.QueryEscape(strings.Join(langs, ","))))
+	b, err := s.ask(ctx, fmt.Sprintf("/site/search?tmdb=%d&tvdb=%d&episode=%d&langs=%s", q.External.TMDB, q.External.TVDB, q.Numbering.Episode, url.QueryEscape(strings.Join(langs, ","))))
 	if err != nil {
 		return nil, err
 	}

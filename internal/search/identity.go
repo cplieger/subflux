@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -26,11 +27,15 @@ const (
 	// identityUnconfirmed: nothing contradicts it, but nothing places it
 	// either; it is offered for manual search only.
 	identityUnconfirmed
+	// identityPartial: it is for some of the episodes of the video only.
+	identityPartial
 )
 
 // subject is what a candidate is checked against: the titles, the year and which
 // public list the number of the title is from.
 type subject struct {
+	series      episodematch.Series // of an episode: all of them
+	episodes    []int               // the places in series that the video holds
 	titles      []string
 	year        int
 	kind        media.Kind
@@ -49,10 +54,56 @@ func identify(s *subject, c *provider.Candidate) identity {
 	if fit == fitGrouped && year != 0 && s.year != 0 {
 		fit = fitNamed
 	}
-	if unchecked(s, c, fit) || c.Unconfirmed || c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) {
+	placed := identityOK
+	if s.kind == media.Episode {
+		placed = s.placed(c.Release)
+	}
+	switch {
+	case placed == identityContradicted:
+		return placed
+	case unchecked(s, c, fit), c.Unconfirmed, s.kind == media.Movie && c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0):
 		return identityUnconfirmed
 	}
+	return placed
+}
+
+// placed says whether a release name is for the episodes of the video. One that
+// states neither a number nor a title is, since the site was asked for that very
+// episode; but not for a video that holds several.
+func (s *subject) placed(name string) identity {
+	if len(epmarker.Claims(name)) == 0 && !epmarker.StatesEpisode(name) {
+		if season, stated := epmarker.Season(name); stated && !slices.ContainsFunc(s.episodes, func(i int) bool { return s.series[i].Season == season }) {
+			return identityContradicted
+		}
+	}
+	fits, held := 0, 0
+	for _, i := range s.episodes {
+		got := s.series.Read(i, name)
+		if got.Refuted {
+			continue
+		}
+		fits++
+		if len(s.episodes) == 1 || got.Titled || got.Numbered {
+			held++
+		}
+	}
+	switch {
+	case fits == 0:
+		return identityContradicted
+	case held < len(s.episodes):
+		return identityPartial
+	}
 	return identityOK
+}
+
+// certain reports whether name says of each episode of the video that it is that
+// one: by its title, or by numbers that are known to be counted as the series is,
+// since the release of the video itself has the same.
+func (s *subject) certain(name, video string) bool {
+	return !slices.ContainsFunc(s.episodes, func(i int) bool {
+		got := s.series.Read(i, name)
+		return !got.Titled && (!got.Numbered || !s.series.Read(i, video).Numbered)
+	})
 }
 
 // yearOff reports whether year and s's, both known, are more than one apart.

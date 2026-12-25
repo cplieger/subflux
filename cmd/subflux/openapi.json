@@ -1251,6 +1251,11 @@
           "locked": {
             "description": "Locked or free.",
             "type": "boolean"
+          },
+          "video": {
+            "description": "Only this video, by its id. Of a series without it: every episode there is.",
+            "maxLength": 64,
+            "type": "string"
           }
         },
         "required": [
@@ -4165,15 +4170,17 @@
         "type": "object"
       },
       "WhyWord": {
-        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
+        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; part_only, for some of the episodes of\nthe video; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; not_certain, it is an\narchive with nothing that is surely for this title or episode; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
         "enum": [
           "",
           "unconfirmed",
           "other_form",
           "other_cut",
           "before_release",
+          "part_only",
           "release_too_far",
           "unreadable",
+          "not_certain",
           "gone",
           "site_failed",
           "not_saved",
@@ -7175,7 +7182,7 @@
     },
     "/api/searches": {
       "post": {
-        "description": "Searches everything that is missing of one title, also at sites that had nothing lately. The app chooses and locks nothing; to choose yourself use offers.list.",
+        "description": "Searches everything that is missing of one title, or of one season or video of it, also at sites that had nothing lately. The app chooses and locks nothing; to choose yourself use offers.list.",
         "operationId": "search.start",
         "parameters": [],
         "requestBody": {
@@ -7183,9 +7190,21 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "season": {
+                    "maximum": 65535,
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
                   "title": {
                     "maxLength": 100,
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "video": {
+                    "maxLength": 64,
                     "type": "string"
                   }
                 },
@@ -7233,6 +7252,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "no_such_title",
+          "no_such_video",
           "too_slow",
           "job_running",
           "other_caller",
@@ -11269,7 +11289,7 @@
     },
     "/api/titles/{title}/lock": {
       "put": {
-        "description": "Locks one language of a title, so that nothing is searched or replaced, or frees it.",
+        "description": "Locks one language of a title or of one of its videos, so that nothing is searched or replaced, or frees it.",
         "operationId": "titles.lock",
         "parameters": [
           {
@@ -11321,6 +11341,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "no_such_title",
+          "no_such_video",
           "too_slow",
           "other_caller",
           "too_large",

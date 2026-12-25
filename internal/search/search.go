@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/go/outbound/site"
 	"github.com/cplieger/subflux/internal/align"
 	"github.com/cplieger/subflux/internal/disk"
+	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
 	"github.com/cplieger/subflux/internal/media"
@@ -41,7 +42,10 @@ const (
 	BeforeRelease Why = "before_release"  // for a recording from before the release
 	TooFar        Why = "release_too_far" // its release is further away than the settings allow
 
+	PartOnly Why = "part_only" // for some of the episodes of the video only
+
 	Unreadable Why = "unreadable"  // what came is no subtitle
+	NotCertain Why = "not_certain" // nothing in what came is surely for this title or episode
 	GoneThere  Why = "gone"        // the site has it no more
 	SiteFailed Why = "site_failed" // the site did not hand it out now
 	NotSaved   Why = "not_saved"   // it could not be put beside the video
@@ -87,6 +91,7 @@ type Engine struct {
 	log    *slog.Logger
 	busy   map[string]*sync.Mutex
 	offers map[string]*held
+	packs  packs
 	set    Settings
 	mu     sync.Mutex
 }
@@ -242,8 +247,6 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 		return nil, fmt.Errorf("%w: %s", ErrNotReady, r.video.State)
 	case t.ID == "":
 		return nil, fmt.Errorf("%w: its title has no public number", ErrNotReady)
-	case t.IsSeries():
-		return nil, fmt.Errorf("%w: episodes are not searched for yet", ErrNotReady)
 	case len(r.video.Of) == 0:
 		return nil, fmt.Errorf("%w: it is not a video of this title", ErrNotReady)
 	case t.LeftOut && who == "":
@@ -263,7 +266,7 @@ func (e *Engine) begin(ctx context.Context, t *store.Title, path, who string) (*
 	return r, nil
 }
 
-// describe says which film it is and which release the video is of.
+// describe says which title it is and which release the video is of.
 func (r *run) describe() {
 	t := r.title
 	name := strings.TrimSuffix(filepath.Base(r.video.Path), filepath.Ext(r.video.Path))
@@ -272,13 +275,45 @@ func (r *run) describe() {
 			name = f.Release
 		}
 	}
-	number, _ := strconv.ParseUint(strings.TrimPrefix(string(t.ID), "movie-tmdb-"), 10, 64)
 	imdb, _ := strconv.ParseUint(strings.TrimPrefix(t.IMDb, "tt"), 10, 64)
+	if t.IsSeries() {
+		r.describeEpisode(name, imdb)
+		return
+	}
+	number, _ := strconv.ParseUint(strings.TrimPrefix(string(t.ID), "movie-tmdb-"), 10, 64)
 	r.release = rank.Read(name, media.Movie)
 	r.subject = subject{titles: append([]string{t.Name}, t.Names...), year: t.Year, kind: media.Movie, identifying: media.TMDB}
 	r.query = provider.Query{
 		Video: name, Titles: r.subject.titles, Year: t.Year, Kind: media.Movie, Identifying: media.TMDB,
 		External: media.ExternalIDs{TMDB: number, IMDb: imdb},
+	}
+}
+
+// describeEpisode is describe for a video of a series. A site is asked for the
+// first of its episodes.
+func (r *run) describeEpisode(name string, imdb uint64) {
+	t := r.title
+	number, _ := strconv.ParseUint(strings.TrimPrefix(string(t.ID), "series-tvdb-"), 10, 64)
+	r.release = rank.Read(name, media.Episode)
+	r.subject = subject{
+		titles: append([]string{t.Name}, t.Names...), year: t.Year, kind: media.Episode, identifying: media.TVDB,
+		series: make(episodematch.Series, len(t.Episodes)),
+	}
+	today := time.Now().Format(time.DateOnly)
+	for i := range t.Episodes {
+		e := &t.Episodes[i]
+		r.subject.series[i] = episodematch.Episode{
+			Title: e.Name, Season: e.Season, Number: e.Number, Absolute: e.Absolute, Shown: e.Aired != "" && e.Aired <= today,
+		}
+		if slices.ContainsFunc(r.video.Of, func(o store.Of) bool { return o.Episode == e.Episode }) {
+			r.subject.episodes = append(r.subject.episodes, i)
+		}
+	}
+	first := &t.Episodes[r.subject.episodes[0]]
+	r.query = provider.Query{
+		Video: name, Titles: r.subject.titles, Year: t.Year, Kind: media.Episode, Identifying: media.TVDB,
+		External:  media.ExternalIDs{TVDB: number, TMDB: t.TMDB, IMDb: imdb},
+		Numbering: media.Numbering{Season: first.Season, Episode: first.Number}, Absolute: first.Absolute,
 	}
 }
 

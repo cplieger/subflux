@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/sites"
@@ -62,10 +64,13 @@ func (r *run) judge(w *want, s *sites.Site, c *provider.Candidate, place int) (o
 	}
 	o := offer{site: s, cand: c, grade: grade, place: place, key: keyOf(s, c)}
 	o.facts = rank.Compare(r.release, r.video.Tracks.FPS, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, id == identityOK)
+	o.facts.EpisodeByNumber = r.subject.kind == media.Episode && !r.subject.certain(c.Release, r.query.Video)
 	o.fit = rank.FitOf(o.facts)
 	switch {
 	case id == identityUnconfirmed:
 		o.why = Unconfirmed
+	case id == identityPartial:
+		o.why = PartOnly
 	case !r.set.Languages.Automatic(grade):
 		o.why = OtherForm
 	case o.fit == rank.Conflict && o.facts.Cut == rank.Differs:
@@ -130,6 +135,34 @@ func (w *want) member(titles []string, c *provider.Candidate, names []string, pe
 		return serve[0]
 	}
 	return -1
+}
+
+// episode is the file of an archive that serves w for the episodes of the video,
+// -1 for none, and whether nothing but a number says so. video is the release of
+// the video.
+func (w *want) episode(s *subject, c *provider.Candidate, names []string, video string, person bool) (file int, byNumber bool) {
+	var members []episodematch.Member
+	var at []int // where each of them is in names
+	for i, n := range names {
+		n = rank.Bound(n[strings.LastIndexAny(n, `/\`)+1:])
+		if !otherLanguage(n, c.Lang) {
+			members, at = append(members, episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, s.titles, n)}), append(at, i)
+		}
+	}
+	if len(names) > 1 && len(s.episodes) == 1 {
+		got := s.series.Pick(s.episodes[0], members, w.variant, person)
+		if got.Member < 0 {
+			return -1, false
+		}
+		return at[got.Member], got.ByNumber
+	}
+	// One file, or a video of several episodes, which no file for one of them fits.
+	for i, m := range members {
+		if m.Flags.Serves(w.variant) && s.placed(m.Name) == identityOK {
+			return at[i], !s.certain(m.Name, video) && (len(names) > 1 || !s.certain(c.Release, video))
+		}
+	}
+	return -1, false
 }
 
 // otherLanguage reports whether name, such as "Film.fr.srt", gives it another

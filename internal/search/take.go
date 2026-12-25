@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/disk"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/library"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/store"
@@ -65,7 +66,7 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		if err := e.store.SetTry(ctx, &t); err != nil {
 			return Outcome{}, err
 		}
-		text, err := fetch(ctx, r, o)
+		text, err := e.fetch(ctx, r, o)
 		if err != nil {
 			why := e.notFetched(ctx, &t, err)
 			r.tries[t.Site+"\x00"+t.Key] = t
@@ -90,7 +91,9 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 	switch {
 	case errors.Is(err, subsync.ErrDifferentCut):
 		out = no(OtherCut)
-	case errors.Is(err, timing.ErrFormatUnsupported), errors.Is(err, errNoMember):
+	case errors.Is(err, errNoMember):
+		out = no(NotCertain)
+	case errors.Is(err, timing.ErrFormatUnsupported):
 		out = no(Unreadable)
 	case err != nil:
 		e.log.Warn("a subtitle could not be saved", "site", t.Site, "error", err)
@@ -107,13 +110,22 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 	return out, e.store.SetTry(context.WithoutCancel(ctx), &t)
 }
 
-func fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
+// fetch asks the site for o, unless it is the archive of a season that was fetched
+// a while ago for another episode.
+func (e *Engine) fetch(ctx context.Context, r *run, o *offer) ([]byte, error) {
+	if text := e.packs.get(o.key); text != nil {
+		return text, nil
+	}
 	if r.who != "" {
 		ctx = site.First(ctx)
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTime)
 	defer cancel()
-	return o.site.Fetch(ctx, o.cand.Ref)
+	text, err := o.site.Fetch(ctx, o.cand.Ref)
+	if err == nil && r.subject.kind == media.Episode {
+		e.packs.put(o.key, text)
+	}
+	return text, err
 }
 
 // notFetched notes what became of t. What was never sent is forgotten; what the
@@ -139,7 +151,7 @@ func (e *Engine) notFetched(ctx context.Context, t *store.Try, err error) Why {
 	return why
 }
 
-var errNoMember = errors.New("the archive holds no such subtitle")
+var errNoMember = errors.New("the archive holds no subtitle that is surely the right one")
 
 // fit takes the subtitle out of what the site sent and times it.
 func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte) (align.Timed, language.Tag, language.Flags, error) {
@@ -149,7 +161,12 @@ func (e *Engine) fit(ctx context.Context, r *run, w *want, o *offer, sent []byte
 		return align.Timed{}, language.Tag{}, flags, timing.ErrFormatUnsupported
 	}
 	one, err := archive.Extract(text, func(names []string) (int, error) {
-		i := w.member(r.subject.titles, o.cand, names, r.chose)
+		var i int
+		if r.subject.kind == media.Episode {
+			i, o.facts.EpisodeByNumber = w.episode(&r.subject, o.cand, names, r.query.Video, r.chose)
+		} else {
+			i = w.member(r.subject.titles, o.cand, names, r.chose)
+		}
 		if i < 0 {
 			return 0, errNoMember
 		}

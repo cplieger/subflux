@@ -319,20 +319,27 @@ func (h *house) version() store.Version {
 	return v
 }
 
-func TestTheFileInAnArchive(t *testing.T) {
-	h := newHouse(t)
-	h.langs = "default: [{tag: fr, variants: [standard, hi]}]"
-	h.set()
+// zip is an archive of subtitles, each a name and its words.
+func (h *house) zip(files ...[2]string) string {
+	h.Helper()
 	var b bytes.Buffer
 	w := zip.NewWriter(&b)
-	for _, f := range [][2]string{{"The.Film.en.srt", "english"}, {"The.Film.fr.srt", "simple"}, {"The.Film.fr.sdh.srt", "sourds"}, {"read.txt", "x"}} {
+	for _, f := range files {
 		at, err := w.Create(f[0])
 		h.must(err)
 		_, err = at.Write([]byte(srt(f[1])))
 		h.must(err)
 	}
 	h.must(w.Close())
-	h.one.Has = []sitetest.Subtitle{sub("fr", release, b.String())}
+	return b.String()
+}
+
+func TestTheFileInAnArchive(t *testing.T) {
+	h := newHouse(t)
+	h.langs = "default: [{tag: fr, variants: [standard, hi]}]"
+	h.set()
+	files := h.zip([2]string{"The.Film.en.srt", "english"}, [2]string{"The.Film.fr.srt", "simple"}, [2]string{"The.Film.fr.sdh.srt", "sourds"}, [2]string{"read.txt", "x"})
+	h.one.Has = []sitetest.Subtitle{sub("fr", release, files)}
 	h.want("saved The Film.fr.srt", "nothing_found")
 	h.wantFile("The Film.fr.srt", "simple")
 }
