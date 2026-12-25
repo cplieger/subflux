@@ -207,8 +207,8 @@ func TestMovieSubtitlesSearch(t *testing.T) {
 					t.Errorf("asked %q, want %q", s.asked(), c.asked)
 				}
 				for _, g := range got {
-					if g.Title != c.title || g.Year != c.year || g.MatchedBy != rank.Title {
-						t.Errorf("%s: Title %q, Year %d, MatchedBy %v; want %q, %d by title", g.Ref.Token(), g.Title, g.Year, g.MatchedBy, c.title, c.year)
+					if g.Title != c.title || g.Year != c.year || g.MatchedBy != rank.Title || g.Covers != nil {
+						t.Errorf("%s: Title %q, Year %d, MatchedBy %v, Covers %v; want %q, %d by title with no Covers", g.Ref.Token(), g.Title, g.Year, g.MatchedBy, g.Covers, c.title, c.year)
 					}
 				}
 			})

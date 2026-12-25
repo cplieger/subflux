@@ -59,15 +59,6 @@ type apiError struct {
 	Code int `json:"code"`
 }
 
-// says is what a whole answer says of the key.
-func says(body []byte) error {
-	var e apiError
-	if json.Unmarshal(body, &e) != nil || e.Code != codeUnauthorized {
-		return nil
-	}
-	return provider.Fail(provider.Auth, errtext.Say("Jimaku refused the key"))
-}
-
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	var kind string
 	switch q.Kind {

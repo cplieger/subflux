@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -35,6 +36,7 @@ func TestCandidateBounds(t *testing.T) {
 		cands := []provider.Candidate{
 			{Ref: provider.NewRef(strings.Repeat("t", 10<<20))},
 			{Ref: provider.NewRef("")},
+			{Ref: provider.NewRef("covers"), Covers: make([]media.Numbering, provider.MaxCovers+1)},
 			{Ref: provider.NewRef("long-name"), Release: long, Title: "Show"},
 		}
 		for i := range 10_000 {
@@ -64,7 +66,7 @@ func TestCandidateBounds(t *testing.T) {
 			}
 		}
 		line := logs.String()
-		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "names_cut=1", "provider=scripted"} {
+		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "dropped_covers=1", "names_cut=1", "provider=scripted"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("log %q lacks %s", line, want)
 			}
@@ -85,7 +87,7 @@ func TestCandidateBounds(t *testing.T) {
 	})
 }
 
-var keyField = formschema.Field{Key: "api_key", Kind: formschema.Secret, Required: true}
+var keyField = formschema.Field{Key: "api_key", Label: "API key", Kind: formschema.Secret, Required: true}
 
 const key = "sekrit-KEY-0123456789"
 
@@ -239,6 +241,19 @@ func TestSkippedPassesThrough(t *testing.T) {
 			t.Errorf("%+v, want Permanent", f)
 		}
 	})
+	t.Run("after a detached request", func(t *testing.T) {
+		ctx := providertest.Serve(t, t.Context(), text("{}"), host)
+		s := &scripted{search: func(ctx context.Context, c provider.Client, _ provider.Query) ([]provider.Candidate, error) {
+			if _, err := get(t, provider.Detached(ctx), c, "https://"+host+"/"); err != nil {
+				return nil, err
+			}
+			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
+		}}
+		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
+		if _, ok := errors.AsType[*provider.Skipped](err); !ok {
+			t.Errorf("err %v (%T), want the *Skipped: a detached request is not the call's", err, err)
+		}
+	})
 }
 
 type testerAdapter struct {
@@ -294,18 +309,18 @@ func TestBuild(t *testing.T) {
 	t.Run("refuses a config for another entry", func(t *testing.T) {
 		cfg := providertest.Config(t, e, "api_key: x")
 		cfg.ID = "other"
-		if _, err := provider.Build(e, cfg, new(provider.Robots), nil, nil); err == nil {
+		if _, err := provider.Build(e, cfg, new(provider.Robots), nil); err == nil {
 			t.Error("built")
 		}
 	})
 	t.Run("refuses values the schema does not hold", func(t *testing.T) {
 		cfg := providertest.Config(t, e, "api_key: x")
 		delete(cfg.Values, "api_key")
-		if _, err := provider.Build(e, cfg, new(provider.Robots), nil, nil); err == nil {
+		if _, err := provider.Build(e, cfg, new(provider.Robots), nil); err == nil {
 			t.Error("built with a missing value")
 		}
 		bare := entry(s, []string{host})
-		if _, err := provider.Build(bare, providertest.Config(t, e, "api_key: x"), new(provider.Robots), nil, nil); err == nil {
+		if _, err := provider.Build(bare, providertest.Config(t, e, "api_key: x"), new(provider.Robots), nil); err == nil {
 			t.Error("built with an extra value")
 		}
 	})
@@ -314,7 +329,7 @@ func TestBuild(t *testing.T) {
 		e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) {
 			return nil, errors.New("key " + key + " is malformed")
 		}
-		_, err := provider.Build(e, providertest.Config(t, e, "api_key: "+key), new(provider.Robots), nil, nil)
+		_, err := provider.Build(e, providertest.Config(t, e, "api_key: "+key), new(provider.Robots), nil)
 		if err == nil || strings.Contains(err.Error(), key) {
 			t.Errorf("err %v", err)
 		}

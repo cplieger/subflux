@@ -40,7 +40,7 @@ func adapter(t *testing.T) provider.Adapter {
 func episode(tmdb uint64) provider.Query {
 	return provider.Query{
 		Kind: media.Episode, External: media.ExternalIDs{TMDB: tmdb},
-		Numbering: media.Numbering{Season: 1, Episode: 3}, Langs: []language.Tag{ja},
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 3}, Langs: []language.Tag{ja},
 	}
 }
 

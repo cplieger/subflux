@@ -33,7 +33,7 @@ func built(t *testing.T, proxy func(*http.Request) (*url.URL, error), hosts ...s
 			return nopAdapter{}, nil
 		},
 	}
-	if _, err := Build(e, Config{ID: e.ID, Enabled: true}, new(Robots), proxy, nil); err != nil {
+	if _, err := Build(e, Config{ID: e.ID, Enabled: true}, new(Robots), proxy); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -41,17 +41,17 @@ func built(t *testing.T, proxy func(*http.Request) (*url.URL, error), hosts ...s
 
 // trust makes c accept the certificate rig's tunnels present.
 func trust(c Client, rig *proxytest.Rig) {
-	c.rt.base.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: rig.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs, MinVersion: tls.VersionTLS12}
+	c.rt.base.TLSClientConfig = &tls.Config{RootCAs: rig.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs, MinVersion: tls.VersionTLS12}
 }
 
-// getBody GETs url through c's http.Client, which sends it once.
+// getBody GETs url through c's HTTPClient, which sends it once.
 func getBody(t *testing.T, c Client, url string) (string, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := c.httpClient(req.URL.Hostname()).Do(req)
+	resp, err := c.HTTPClient().Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +87,7 @@ func TestClientSendsThroughTheProxyItIsGiven(t *testing.T) {
 		if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 			t.Errorf("err = %v, want the untrusted certificate refused", err)
 		}
-		if line, want := errtext.Say("%w", err).String(), "the TLS handshake failed"; line != want {
+		if line, want := errtext.Line(err), "the TLS handshake failed"; line != want {
 			t.Errorf("line %q, want %q", line, want)
 		}
 		rig.WantProxied(t, name+":443")

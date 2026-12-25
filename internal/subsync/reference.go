@@ -26,8 +26,8 @@ const (
 // MethodNone result.
 type Result struct {
 	Timing        timing.Timing // canonical form
-	Shape         shape
-	IdentityShape shape
+	Shape         Shape
+	IdentityShape Shape
 	Confidence    float64 // e2, held out for piecewise; peak × 0.9 for audio
 	Method        timing.Method
 	Measured      bool
@@ -70,8 +70,8 @@ func AlignReference(ctx context.Context, ref, inc []Span, upTo Model) (Result, e
 	return r, nil
 }
 
-// identityShape is inc's shape against x where it lies.
-func identityShape(inc []Span, x refIndex) shape {
+// identityShape is inc's Shape against x where it lies.
+func identityShape(inc []Span, x refIndex) Shape {
 	_, sh := measure(fit{kept: inc, displayMs: displayMs(inc)}, x)
 	return sh
 }

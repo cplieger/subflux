@@ -2,6 +2,7 @@ package formschema
 
 import (
 	"maps"
+	"slices"
 	"testing"
 )
 
@@ -24,26 +25,30 @@ func TestMarkPlainThenNodeDecodeFails(t *testing.T) {
 func TestDecodeReadsMarkedScalars(t *testing.T) {
 	s := Schema{Fields: []Field{
 		{Key: "on", Kind: Bool},
-		{Key: "k", Kind: String, Default: "7"},
+		{Key: "n", Kind: Int},
+		{Key: "d", Kind: DurationMs},
+		{Key: "l", Kind: StringList},
+		{Key: "e", Kind: Enum, Enum: []string{"a"}},
+		{Key: "k", Kind: Int, Default: "7"},
 		{Key: "s", Kind: String},
 	}}
-	m := section(t, "on: true\nk: ~\ns: !!str ~\n")
+	m := section(t, "on: true\nn: 5\nd: 2s\nl: [x]\ne: a\nk: ~\ns: !!str ~\n")
 	first, errs := s.Decode(m)
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", errs)
 	}
-	if first.String("k") != "7" || first.String("s") != "~" {
-		t.Fatalf("first decode: k %q, s %q; want the default 7 and the string ~", first.String("k"), first.String("s"))
+	if first.Int("k") != 7 || first.String("s") != "~" {
+		t.Fatalf("first decode: k %d, s %q; want the default 7 and the string ~", first.Int("k"), first.String("s"))
 	}
 	again, errs := s.Decode(m)
-	if len(errs) != 0 || !maps.Equal(first, again) {
+	if len(errs) != 0 || !maps.EqualFunc(first, again, valueEqual) {
 		t.Errorf("decoding the marked node: %v, %v; want %v", again, errs, first)
 	}
 }
 
 func TestDecodeMarksNonSecretOnly(t *testing.T) {
-	s := Schema{Fields: []Field{{Key: "key", Kind: Secret}, {Key: "url", Kind: String}, {Key: "n", Kind: Bool}, {Key: "bad", Kind: Bool}}}
-	m := section(t, "key: s3cret\nurl: http://x\nn: true\nbad: [1]\nother: leaked\n")
+	s := Schema{Fields: []Field{{Key: "key", Kind: Secret}, {Key: "url", Kind: String}, {Key: "n", Kind: Int}, {Key: "l", Kind: StringList}, {Key: "bad", Kind: Int}}}
+	m := section(t, "key: s3cret\nurl: http://x\nn: 3\nl: [a, b]\nbad: [1]\nother: leaked\n")
 	if _, errs := s.Decode(m); len(errs) != 2 {
 		t.Fatalf("errors = %v, want bad and other", errs)
 	}
@@ -55,10 +60,19 @@ func TestDecodeMarksNonSecretOnly(t *testing.T) {
 			t.Errorf("%s is unmarked although another field failed", k)
 		}
 	}
+	for _, e := range valueNode(m, "l").Content {
+		if e.Tag != PlainTag {
+			t.Errorf("list element %q is unmarked", e.Value)
+		}
+	}
 	if valueNode(m, "bad").Content[0].Tag == PlainTag {
 		t.Error("a value of the wrong shape was marked")
 	}
 	if valueNode(m, "other").Tag == PlainTag {
 		t.Error("an unknown key's value was marked")
 	}
+}
+
+func valueEqual(a, b Value) bool {
+	return a.kind == b.kind && a.text == b.text && a.b == b.b && a.i == b.i && a.d == b.d && slices.Equal(a.list, b.list)
 }

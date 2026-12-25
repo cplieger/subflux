@@ -4,13 +4,13 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 )
 
-// Languages is every language with a name and the tag of each of labels, each its
+// Languages is every pickable tag and the tag of each of labels, each its
 // own label: an anime adapter reads each track's language from the tag its
 // release carries, so every target is asked and no label is ever sent.
-// labels are the provider's recorded labels such a tag does not cover
+// labels are the provider's recorded labels a pickable tag does not cover
 // (a region, a script); one language.Parse refuses panics.
 func Languages(labels ...string) language.ProviderMap {
-	names := language.Named()
+	names := language.Names()
 	pairs := make([]language.WirePair, 0, len(names)+len(labels))
 	have := map[language.Tag]bool{}
 	add := func(t language.Tag) {
@@ -20,7 +20,7 @@ func Languages(labels ...string) language.ProviderMap {
 		}
 	}
 	for _, n := range names {
-		add(n)
+		add(n.Tag)
 	}
 	for _, l := range labels {
 		t, ok := language.Parse(l)

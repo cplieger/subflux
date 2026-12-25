@@ -10,6 +10,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -29,10 +30,11 @@ type Entry struct {
 	// body and returns a *Failure, or nil for the default classification.
 	Quirk func(*http.Response, []byte) error
 	New   func(Client, formschema.Values) (Adapter, error)
-	// Says, nil for none, is for a site that answers a refused key or a used up
-	// number with a 200: what such an answer, an object of JSON, says of them, a
-	// *Failure of the kind Auth or RateLimited, else anything.
-	Says func(body []byte) error
+	// Data, nil for none, takes the engine's report for data the entry
+	// downloads: the entry calls report with whether that data is failing and
+	// its last good refresh, zero when none, at once and when each refresh of
+	// it ends, and a later Data call replaces the earlier report.
+	Data func(report func(failing bool, refreshed time.Time))
 	ID   ProviderID
 	// Summary is one English line of 1 to 120 bytes on what the provider
 	// covers and whether it needs an account.
@@ -60,8 +62,6 @@ type Entry struct {
 	// back-off of every op on a 403, 429 or 503, and the engine to 10 s
 	// between Automatic calls.
 	Exception bool
-	// LocksAccounts marks a site that locks an account after few refusals.
-	LocksAccounts bool
 }
 
 // Credit is a provider's credit: Text one line of 1 to 120 bytes, URL an
@@ -105,10 +105,10 @@ type Closer interface {
 // alternative titles; Langs are this provider's tags from the query union;
 // OSHash is the video's OpenSubtitles hash, zero when unknown; Video is the
 // video's release name, else its file's base name less its extension, "" when
-// neither is known.
+// neither is known. EpisodeTitle is the first item's episode title as its
+// source lists it, "" when unknown or for a film.
 type Query struct {
-	Video string
-	// EpisodeTitle is that of the episode, "" when it is not known or there is none.
+	Video        string
 	EpisodeTitle string
 	Titles       []string
 	Langs        []language.Tag
@@ -141,12 +141,18 @@ func IDOrder(q *Query, schemes ...media.Scheme) []media.Scheme {
 
 // Candidate is one result. Title is the site's name for the media it filed
 // the file under and Year its year, whatever matched ("" and 0 when the site
-// gives none).
+// gives none); Covers is the numbering the provider claims, each place in the
+// scheme it names, nil for none; search counts a place only in the item's
+// own scheme. An adapter sets Covers with MatchedBy ID only when a published
+// mapping placed the file on those episodes, or with Placed only when the
+// site's own episode list, matched by the queried episode's title, placed
+// it, since search then reads them instead of the name.
 type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
 	Release string
 	Title   string
+	Covers  []media.Numbering
 	Year    int
 	FPS     float64
 	Flags   language.Flags
@@ -156,10 +162,7 @@ type Candidate struct {
 	// is ID. A match on another than Query.Identifying is accepted
 	// automatically only when Title matches the media.
 	MatchedID media.Scheme
-	// Placed: the site's own list says by the title of the episode, or a published
-	// map by its number, that the file is for the very episode of the query. Its name
-	// is not read then.
-	Placed bool
+	Placed    bool
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool
@@ -181,18 +184,19 @@ func (r Ref) Token() string { return r.token }
 const MaxBody = 10 << 20
 
 // The wrapper's answer bounds: candidates past MaxAnswer are dropped, a
-// candidate whose Ref token is empty or over MaxRefToken bytes is dropped whole,
-// and Release and Title are
+// candidate whose Ref token is empty or over MaxRefToken bytes or with more
+// than MaxCovers entries is dropped whole, and Release and Title are
 // sanitized to one line of at most MaxText bytes.
 const (
 	MaxAnswer   = 500
 	MaxRefToken = 1 << 10
 	MaxText     = 512
+	MaxCovers   = 64
 )
 
-// boundText is s as the answer bounds keep a Release or Title: one line of
+// BoundText is s as the answer bounds keep a Release or Title: one line of
 // at most MaxText bytes; cut reports that s changed.
-func boundText(s string) (text string, cut bool) {
+func BoundText(s string) (text string, cut bool) {
 	return textsafe.SanitizeSingleLineCapped(s, MaxText, "")
 }
 

@@ -1,0 +1,10 @@
+{
+ "request": "GET /library/sections/5/all?type=1&file=%2Fdata%2Fplexmedia%2Fmovies%2FProbe%20Movie%20%282020%29%2FProbe%20Movie%20%282020%29.mkv&X-Plex-Container-Start=0&X-Plex-Container-Size=100: a type=1 file search in the Probe Movies Again section (key 5) for the movie's file, in the second of two sections over one folder, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": "{\"MediaContainer\":{\"size\":1,\"totalSize\":1,\"offset\":0,\"allowSync\":true,\"art\":\"/:/resources/movie-fanart.jpg\",\"identifier\":\"com.plexapp.plugins.library\",\"librarySectionID\":5,\"librarySectionTitle\":\"Probe Movies Again\",\"librarySectionUUID\":\"00000000-0000-4000-8000-000000000005\",\"thumb\":\"/:/resources/movie.png\",\"title1\":\"Probe Movies Again\",\"title2\":\"All Probe Movies Again\",\"viewGroup\":\"movie\",\"viewMode\":65592,\"Metadata\":[{\"ratingKey\":\"18\",\"key\":\"/library/metadata/18\",\"guid\":\"local://18\",\"type\":\"movie\",\"title\":\"Probe Movie\",\"summary\":\"\",\"year\":2020,\"thumb\":\"/library/metadata/18/thumb/1796887284\",\"art\":\"/library/metadata/18/art/1796887284\",\"duration\":3023,\"addedAt\":1796887224,\"updatedAt\":1796887284,\"Media\":[{\"id\":14,\"duration\":3023,\"bitrate\":235,\"width\":320,\"height\":240,\"aspectRatio\":1.33,\"audioChannels\":1,\"audioCodec\":\"aac\",\"videoCodec\":\"h264\",\"videoResolution\":\"sd\",\"container\":\"mkv\",\"videoFrameRate\":\"24p\",\"audioProfile\":\"lc\",\"videoProfile\":\"high 4:4:4 predictive\",\"Part\":[{\"id\":16,\"key\":\"/library/parts/16/1796887224/file.mkv\",\"duration\":3023,\"file\":\"/data/plexmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv\",\"size\":88676,\"audioProfile\":\"lc\",\"container\":\"mkv\",\"videoProfile\":\"high 4:4:4 predictive\"}]}],\"Image\":[{\"alt\":\"Probe Movie\",\"type\":\"coverPoster\",\"url\":\"/library/metadata/18/thumb/1796887284\"},{\"alt\":\"Probe Movie\",\"type\":\"background\",\"url\":\"/library/metadata/18/art/1796887284\"}]}]}}"
+}

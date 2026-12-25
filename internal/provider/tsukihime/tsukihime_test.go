@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"
+	"github.com/cplieger/subflux/internal/provider/animetosho"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/provider/tsukihime"
 	"github.com/cplieger/subflux/internal/rank"
@@ -65,129 +66,6 @@ func torrentOf(id, base int, lang string, names ...string) map[string]any {
 	return map[string]any{"id": id, "filecount": len(names), "files": files}
 }
 
-// answering serves every TsukiHime request with status and header, and
-// counts them.
-type answering struct {
-	header http.Header
-	mu     sync.Mutex
-	paths  []string
-	status int
-}
-
-func (a *answering) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a.mu.Lock()
-	a.paths = append(a.paths, r.URL.RequestURI())
-	a.mu.Unlock()
-	maps.Copy(w.Header(), a.header)
-	w.WriteHeader(a.status)
-}
-
-func (a *answering) sent() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return slices.Clone(a.paths)
-}
-
-func TestTsukiHimeFetchPath(t *testing.T) {
-	t.Run("the recorded attachment", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			s := recorded(t)
-			r := newRig(t, recordedDoc(), s)
-			b, err := r.a.Fetch(r.ctx, provider.NewRef("335942"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.HasPrefix(bytes.TrimPrefix(b, []byte("\ufeff")), []byte("[Script Info]")) {
-				t.Errorf("payload starts %q, want the decompressed ASS", b[:min(len(b), 20)])
-			}
-			if p := s.requests(); !slices.Equal(p, []string{"/attach/00052046/335942.xz"}) {
-				t.Errorf("requests %q, want the storage path alone", p)
-			}
-		})
-	})
-	t.Run("the directory is the id in 8 upper-case hex digits", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			s := recorded(t)
-			xz := read(t, "335942.xz")
-			for _, id := range []string{"1", "171", "4294967295"} {
-				n, _ := strconv.ParseUint(id, 10, 32)
-				s.set(fmt.Sprintf("/attach/%08X/%s.xz", n, id), xz)
-			}
-			r := newRig(t, recordedDoc(), s)
-			for _, id := range []string{"1", "171", "4294967295"} {
-				if _, err := r.a.Fetch(r.ctx, provider.NewRef(id)); err != nil {
-					t.Errorf("fetch %s: %v", id, err)
-				}
-			}
-			want := []string{"/attach/00000001/1.xz", "/attach/000000AB/171.xz", "/attach/FFFFFFFF/4294967295.xz"}
-			if p := s.requests(); !slices.Equal(p, want) {
-				t.Errorf("requests %q, want %q", p, want)
-			}
-		})
-	})
-}
-
-// TestProviderMaps: every label and track language the recorded answers
-// hold reads through language.Parse, and every track's tag is one the map
-// lists, so a target can ask it.
-func TestProviderMaps(t *testing.T) {
-	offered := tsukihime.NewEntry(animemap.New()).Languages.Tags()
-	names, err := os.ReadDir("testdata")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range names {
-		if !strings.HasPrefix(n.Name(), "torrent") && !strings.HasPrefix(n.Name(), "e") && n.Name() != "one.json" {
-			continue
-		}
-		var a struct {
-			Results  []struct{ Sublangs []string } `json:"results"`
-			Sublangs []string                      `json:"sublangs"`
-			Files    []struct {
-				Attachments []struct {
-					Info *struct{ Lang string } `json:"info"`
-					Type int                    `json:"type"`
-				} `json:"attachments"`
-			} `json:"files"`
-		}
-		if err := json.Unmarshal([]byte(read(t, n.Name())), &a); err != nil {
-			t.Fatalf("%s: %v", n.Name(), err)
-		}
-		labels := slices.Clone(a.Sublangs)
-		for _, r := range a.Results {
-			labels = append(labels, r.Sublangs...)
-		}
-		for _, l := range labels {
-			if _, ok := language.Parse(l); !ok {
-				t.Errorf("%s: sublangs label %q does not parse", n.Name(), l)
-			}
-		}
-		for _, f := range a.Files {
-			for _, at := range f.Attachments {
-				if at.Type != 1 {
-					continue
-				}
-				if tg, ok := language.Parse(at.Info.Lang); !ok || !slices.Contains(offered, tg) {
-					t.Errorf("%s: track language %q is not a listed tag", n.Name(), at.Info.Lang)
-				}
-			}
-		}
-	}
-}
-
-// TestEntryDeclares: the anime map places an episode at a TVDB number.
-func TestEntryDeclares(t *testing.T) {
-	e := tsukihime.NewEntry(animemap.New())
-	if want := []media.Scheme{media.TVDB}; !slices.Equal(e.Schemes, want) {
-		t.Errorf("Schemes %v, want %v", e.Schemes, want)
-	}
-	if e.Kinds != nil {
-		t.Errorf("Kinds %v, want nil", e.Kinds)
-	}
-}
-
-// TestTsukiHimeLookups: which requests a search sends, and which tracks are the
-// episode.
 func TestTsukiHimeLookups(t *testing.T) {
 	t.Run("a torrent with no file is not read", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
@@ -211,7 +89,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 			}
 			c := got[0]
 			if c.Ref.Token() != "335942" || c.Lang != tag(t, "en") || c.Flags.Forced || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB ||
-				!c.Placed || c.Unconfirmed ||
+				!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 5}}) ||
 				c.Release != "[SubsPlease] Sasaki to Pii-chan S2 - 05 (720p) [7E340FBD].mkv" {
 				t.Errorf("candidate %+v", c)
 			}
@@ -259,8 +137,8 @@ func TestTsukiHimeLookups(t *testing.T) {
 				t.Fatal("no candidate for the recorded film")
 			}
 			for i := range got {
-				if got[i].MatchedBy != rank.ID || got[i].Placed || got[i].Lang != tag(t, "en") {
-					t.Errorf("film candidate %+v, want an English ID match not placed", got[i])
+				if got[i].MatchedBy != rank.ID || got[i].Covers != nil || got[i].Lang != tag(t, "en") {
+					t.Errorf("film candidate %+v, want an English ID match covering nothing", got[i])
 				}
 			}
 		})
@@ -354,11 +232,125 @@ func TestTsukiHimeLookups(t *testing.T) {
 			t.Errorf("files %q, want 2", n)
 		}
 	})
+	t.Run("a TMDB-numbered episode lands through TMDB TV", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			s.set("/v1/animes/9823/episodes/5", listOf(torrentRow(37747, "en")))
+			got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if len(got) != 1 {
+				t.Fatalf("candidates %v, want attachment 335942 alone", refs(got))
+			}
+			if c := got[0]; c.Ref.Token() != "335942" || c.MatchedBy != rank.ID || c.MatchedID != media.TMDB || c.Unconfirmed ||
+				!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}) {
+				t.Errorf("candidate %+v", c)
+			}
+			if p := apiPaths(s.requests()); !slices.Contains(p, "/animes/9823/episodes/5") {
+				t.Errorf("requests %q, want AniDB episode 5's list", p)
+			}
+		})
+	})
+	t.Run("a TMDB-numbered batch reads markers through TVDB, else offers them", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			ids     media.ExternalIDs
+			want    []string
+			offered []string
+		}{
+			{"both ids", media.ExternalIDs{TMDB: sasakiTMDB, TVDB: sasakiTVDB}, []string{"7000", "7002"}, nil},
+			{"no TVDB series id", media.ExternalIDs{TMDB: sasakiTMDB}, []string{"7000", "7001", "7002"}, []string{"7000", "7001"}},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					s := recorded(t)
+					s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 700, "filecount": 4, "sublangs": []string{"en"}}))
+					s.set("/v1/torrents/700", torrentOf(700, 7000, "en", "Pack/Sasaki S02E15.mkv", "Pack/Sasaki S01E07.mkv", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, c.ids, media.Numbering{Season: 1, Episode: 7}, "en"))
+					var offered []string
+					for i := range got {
+						if got[i].MatchedBy != rank.ID || got[i].MatchedID != media.TMDB {
+							t.Errorf("candidate %s matched by %v, %v; want the TMDB id", got[i].Ref.Token(), got[i].MatchedBy, got[i].MatchedID)
+						}
+						switch {
+						case got[i].Unconfirmed && got[i].Covers == nil:
+							offered = append(offered, got[i].Ref.Token())
+						case got[i].Unconfirmed:
+							t.Errorf("offered candidate %s covers %v", got[i].Ref.Token(), got[i].Covers)
+						case !slices.Equal(got[i].Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}):
+							t.Errorf("placed candidate %s covers %v, want TMDB S01E07", got[i].Ref.Token(), got[i].Covers)
+						}
+					}
+					if r := refs(got); !slices.Equal(r, c.want) || !slices.Equal(offered, c.offered) {
+						t.Errorf("candidates %v, offered %v; want %v and %v", r, offered, c.want, c.offered)
+					}
+				})
+			})
+		}
+	})
+	t.Run("a torrent offering every file logs no drop", func(t *testing.T) {
+		logs := capture.Default(t)
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 701, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/torrents/701", torrentOf(701, 7100, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S02E06.mkv"))
+			got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if r := refs(got); !slices.Equal(r, []string{"7100", "7101"}) {
+				t.Errorf("candidates %v, want both files offered", r)
+			}
+		})
+		if n := logs.CountLevel(slog.LevelDebug, "no file of the TsukiHime torrent is the landing's episode"); n != 0 {
+			t.Errorf("%d DEBUG lines, want none", n)
+		}
+	})
+	t.Run("a combined TMDB episode judges a shared torrent against each landing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			s.set("/v1/animes/9823/episodes/5", listOf(map[string]any{"id": 702, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/animes/9823/episodes/6", listOf(map[string]any{"id": 702, "filecount": 2, "sublangs": []string{"en"}}))
+			s.set("/v1/torrents/702", torrentOf(702, 7200, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+			got := newRig(t, combinedDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if r := refs(got); !slices.Equal(r, []string{"7200", "7201"}) {
+				t.Errorf("candidates %v, want each landing's file", r)
+			}
+			if n := countOf(apiPaths(s.requests()), "/torrents/702"); n != 1 {
+				t.Errorf("torrent 702 read %d times, want once", n)
+			}
+		})
+	})
+	t.Run("a track keeps its placed reading over an offered one", func(t *testing.T) {
+		for name, order := range map[string][]int{"offered first": {703, 704}, "placed first": {704, 703}} {
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					s := recorded(t)
+					var rows []map[string]any
+					for _, id := range order {
+						rows = append(rows, map[string]any{"id": id, "filecount": 2, "sublangs": []string{"en"}})
+					}
+					s.set("/v1/animes/9823/episodes/5", listOf(rows...))
+					s.set("/v1/torrents/703", torrentOf(703, 7300, "en", "Pack/Sasaki S02E05.mkv", "Pack/Sasaki S02E06.mkv"))
+					s.set("/v1/torrents/704", torrentOf(704, 7300, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+					got := newRig(t, tmdbDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+					var placed []string
+					for i := range got {
+						if !got[i].Unconfirmed {
+							placed = append(placed, got[i].Ref.Token())
+						}
+						if got[i].Ref.Token() == "7300" && !slices.Equal(got[i].Covers, []media.Numbering{{Scheme: media.TMDB, Season: 1, Episode: 7}}) {
+							t.Errorf("track 7300 covers %v, want TMDB S01E07", got[i].Covers)
+						}
+					}
+					if !slices.Contains(placed, "7300") || countOf(refs(got), "7300") != 1 {
+						t.Errorf("candidates %v, placed %v; want track 7300 once, placed", refs(got), placed)
+					}
+				})
+			})
+		}
+	})
 	t.Run("no landing sends no request", func(t *testing.T) {
 		for name, q := range map[string]provider.Query{
-			"an episode no anime lands on": episode(t, 777, 1, 1, "en"),
-			"a special landing":            episode(t, series, 0, 1, "en"),
-			"a movie with no TMDB id":      {Kind: media.Movie, Langs: []language.Tag{tag(t, "en")}},
+			"an episode no anime lands on":                  episode(t, 777, 1, 1, "en"),
+			"a special landing":                             episode(t, series, 0, 1, "en"),
+			"a movie with no TMDB id":                       {Kind: media.Movie, Langs: []language.Tag{tag(t, "en")}},
+			"a TMDB episode on a map with no TMDB TV place": {Kind: media.Episode, External: media.ExternalIDs{TMDB: 1}, Numbering: media.Numbering{Scheme: media.TMDB, Season: 1, Episode: 1}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
@@ -381,7 +373,76 @@ func TestTsukiHimeLookups(t *testing.T) {
 	})
 }
 
-// TestTsukiHimeLimits: the site allows few requests.
+// TestTsukiHimeSharesAnimeMap: AnimeTosho and TsukiHime read one map, so one
+// refresh serves both, and its condition reaches each entry's report.
+func TestTsukiHimeSharesAnimeMap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := animemap.New()
+		gh := newGitHub(t, recordedDoc())
+		at, th := animetosho.NewEntry(m), tsukihime.NewEntry(m)
+		ctx := providertest.Serve(t, t.Context(), both(gh, recorded(t)), slices.Concat(at.Hosts, th.Hosts[:2])...)
+		var mu sync.Mutex
+		reports := map[string]time.Time{}
+		for _, e := range []provider.Entry{at, th} {
+			e.Data(func(failing bool, refreshed time.Time) {
+				mu.Lock()
+				defer mu.Unlock()
+				if failing {
+					reports[string(e.ID)] = refreshed
+				} else {
+					delete(reports, string(e.ID))
+				}
+			})
+		}
+		atA, thA := providertest.Build(t, at, ""), providertest.Build(t, th, "")
+		q := episode(t, sasakiTVDB, 2, 5, "en")
+		search := func() {
+			_, _ = atA.Search(ctx, q)
+			_, _ = thA.Search(ctx, q)
+		}
+		search()
+		time.Sleep(7 * time.Hour)
+		before := gh.latest.Load()
+		search()
+		if n := gh.latest.Load() - before; n != 1 {
+			t.Errorf("a stale map searched by both asked releases/latest %d times, want 1", n)
+		}
+		gh.fail.Store(true)
+		time.Sleep(25 * time.Hour)
+		_, _ = thA.Search(ctx, q)
+		mu.Lock()
+		defer mu.Unlock()
+		for _, id := range []string{"animetosho", "tsukihime"} {
+			if at, ok := reports[id]; !ok || at.IsZero() {
+				t.Errorf("%s's report %v, %v; want it failing since a good refresh", id, at, ok)
+			}
+		}
+	})
+}
+
+// answering serves every TsukiHime request with status and header, and
+// counts them.
+type answering struct {
+	header http.Header
+	mu     sync.Mutex
+	paths  []string
+	status int
+}
+
+func (a *answering) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	a.paths = append(a.paths, r.URL.RequestURI())
+	a.mu.Unlock()
+	maps.Copy(w.Header(), a.header)
+	w.WriteHeader(a.status)
+}
+
+func (a *answering) sent() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.paths)
+}
+
 func TestTsukiHimeLimits(t *testing.T) {
 	t.Run("a Search sends at most 8 requests", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
@@ -401,6 +462,28 @@ func TestTsukiHimeLimits(t *testing.T) {
 			}
 			if len(got) != 6 {
 				t.Errorf("%d candidates, want the 6 torrents' tracks", len(got))
+			}
+		})
+	})
+	t.Run("past the cap a torrent read before is judged against the next landing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			var five []map[string]any
+			for id := 801; id <= 804; id++ {
+				five = append(five, map[string]any{"id": id, "filecount": 1, "sublangs": []string{"en"}})
+				s.set("/v1/torrents/"+strconv.Itoa(id), torrentOf(id, id*10, "en", "Pack/Sasaki - 05.mkv"))
+			}
+			batch := map[string]any{"id": 805, "filecount": 2, "sublangs": []string{"en"}}
+			s.set("/v1/torrents/805", torrentOf(805, 8050, "en", "Pack/Sasaki - 05.mkv", "Pack/Sasaki - 06.mkv"))
+			s.set("/v1/torrents/806", torrentOf(806, 8060, "en", "Pack/Sasaki - 06.mkv"))
+			s.set("/v1/animes/9823/episodes/5", listOf(append(five, batch)...))
+			s.set("/v1/animes/9823/episodes/6", listOf(map[string]any{"id": 806, "filecount": 1, "sublangs": []string{"en"}}, batch))
+			got := newRig(t, combinedDoc(), s).search(t, tmdbEpisode(t, media.ExternalIDs{TMDB: sasakiTMDB}, media.Numbering{Season: 1, Episode: 7}, "en"))
+			if p := apiPaths(s.requests()); len(p) != 8 || slices.Contains(p, "/torrents/806") {
+				t.Errorf("requests %q, want 8, never torrent 806", p)
+			}
+			if r := refs(got); !slices.Equal(r, []string{"8010", "8020", "8030", "8040", "8050", "8051"}) {
+				t.Errorf("candidates %v, want episode 5's tracks, then the batch's episode 6 file", r)
 			}
 		})
 	})
@@ -442,4 +525,115 @@ func TestTsukiHimeLimits(t *testing.T) {
 			}
 		})
 	})
+}
+
+func TestTsukiHimeFetchPath(t *testing.T) {
+	t.Run("the recorded attachment", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			r := newRig(t, recordedDoc(), s)
+			b, err := r.a.Fetch(r.ctx, provider.NewRef("335942"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.HasPrefix(bytes.TrimPrefix(b, []byte("\ufeff")), []byte("[Script Info]")) {
+				t.Errorf("payload starts %q, want the decompressed ASS", b[:min(len(b), 20)])
+			}
+			if p := s.requests(); !slices.Equal(p, []string{"/attach/00052046/335942.xz"}) {
+				t.Errorf("requests %q, want the storage path alone", p)
+			}
+		})
+	})
+	t.Run("the directory is the id in 8 upper-case hex digits", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := recorded(t)
+			xz := read(t, "335942.xz")
+			for _, id := range []string{"1", "171", "4294967295"} {
+				n, _ := strconv.ParseUint(id, 10, 32)
+				s.set(fmt.Sprintf("/attach/%08X/%s.xz", n, id), xz)
+			}
+			r := newRig(t, recordedDoc(), s)
+			for _, id := range []string{"1", "171", "4294967295"} {
+				if _, err := r.a.Fetch(r.ctx, provider.NewRef(id)); err != nil {
+					t.Errorf("fetch %s: %v", id, err)
+				}
+			}
+			want := []string{"/attach/00000001/1.xz", "/attach/000000AB/171.xz", "/attach/FFFFFFFF/4294967295.xz"}
+			if p := s.requests(); !slices.Equal(p, want) {
+				t.Errorf("requests %q, want %q", p, want)
+			}
+		})
+	})
+	t.Run("a redirect is refused, not followed", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			api := &answering{status: http.StatusFound, header: http.Header{"Location": {"https://storage.tsukihime.org/attach/00052046/335942.xz"}}}
+			r := newRig(t, recordedDoc(), api)
+			_, err := r.a.Fetch(r.ctx, provider.NewRef("335941"))
+			if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Permanent {
+				t.Errorf("fetch: %v, want Permanent", err)
+			}
+			if p := api.sent(); !slices.Equal(p, []string{"/attach/00052045/335941.xz"}) {
+				t.Errorf("requests %q, want the one storage request", p)
+			}
+		})
+	})
+}
+
+// TestProviderMaps: every label and track language the recorded answers
+// hold reads through language.Parse, and every track's tag is one the map
+// lists, so a target can ask it.
+func TestProviderMaps(t *testing.T) {
+	offered := tsukihime.NewEntry(animemap.New()).Languages.Tags()
+	names, err := os.ReadDir("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if !strings.HasPrefix(n.Name(), "torrent") && !strings.HasPrefix(n.Name(), "e") && n.Name() != "one.json" {
+			continue
+		}
+		var a struct {
+			Results  []struct{ Sublangs []string } `json:"results"`
+			Sublangs []string                      `json:"sublangs"`
+			Files    []struct {
+				Attachments []struct {
+					Info *struct{ Lang string } `json:"info"`
+					Type int                    `json:"type"`
+				} `json:"attachments"`
+			} `json:"files"`
+		}
+		if err := json.Unmarshal([]byte(read(t, n.Name())), &a); err != nil {
+			t.Fatalf("%s: %v", n.Name(), err)
+		}
+		labels := slices.Clone(a.Sublangs)
+		for _, r := range a.Results {
+			labels = append(labels, r.Sublangs...)
+		}
+		for _, l := range labels {
+			if _, ok := language.Parse(l); !ok {
+				t.Errorf("%s: sublangs label %q does not parse", n.Name(), l)
+			}
+		}
+		for _, f := range a.Files {
+			for _, at := range f.Attachments {
+				if at.Type != 1 {
+					continue
+				}
+				if tg, ok := language.Parse(at.Info.Lang); !ok || !slices.Contains(offered, tg) {
+					t.Errorf("%s: track language %q is not a listed tag", n.Name(), at.Info.Lang)
+				}
+			}
+		}
+	}
+}
+
+// TestEntryDeclares: the anime map places an episode at a TVDB number.
+func TestEntryDeclares(t *testing.T) {
+	e := tsukihime.NewEntry(animemap.New())
+	if want := []media.Scheme{media.TVDB, media.TMDB}; !slices.Equal(e.Schemes, want) {
+		t.Errorf("Schemes %v, want %v", e.Schemes, want)
+	}
+	if e.Kinds != nil {
+		t.Errorf("Kinds %v, want nil", e.Kinds)
+	}
 }

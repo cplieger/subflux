@@ -13,13 +13,7 @@ import (
 	"testing"
 )
 
-// formatVersion changes with any tag's canonical text: a langtag or x/text
-// bump that respells one, a fold rule, a language entering or leaving
-// MultiScript. Tags are stored as text, so a respelled one no longer means
-// what was stored; testdata/format-v<N>.golden pins version N.
-const formatVersion uint16 = 3
-
-// formatRecord is what formatVersion pins over corpus: the sorted language
+// formatRecord is what FormatVersion pins over corpus: the sorted language
 // subtags of corpus's tags for which multi holds, then each corpus entry with
 // parse's text ("!" when refused, the entry alone when the text is itself).
 func formatRecord(corpus []string, parse func(string) (Tag, bool), multi func(Tag) bool) []byte {
@@ -116,8 +110,8 @@ func formatCorpus() []string {
 	for k := range readExceptions {
 		out = append(out, k)
 	}
-	for _, n := range namedTags() {
-		out = append(out, n.String())
+	for _, n := range Names() {
+		out = append(out, n.Tag.String())
 	}
 	return slices.Concat(out, formatFoldExamples, formatAliasExamples)
 }
@@ -207,7 +201,7 @@ func TestFormatComparatorCatchesRespelling(t *testing.T) {
 // formatAliasExamples holds, from the current golden, so a golden
 // regenerated from a corpus that drops one of them fails here.
 func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
-	golden, err := os.ReadFile(formatGoldenPath(formatVersion))
+	golden, err := os.ReadFile(formatGoldenPath(FormatVersion))
 	if err != nil {
 		t.Fatalf("%v: %s", err, formatRegenerate)
 	}
@@ -233,7 +227,7 @@ func TestFormatGoldenCoversLangtagRespellings(t *testing.T) {
 	} {
 		got, ok := read[in]
 		if !ok {
-			t.Errorf("%s is not in %s's corpus", in, formatGoldenPath(formatVersion))
+			t.Errorf("%s is not in %s's corpus", in, formatGoldenPath(FormatVersion))
 		} else if got != want {
 			t.Errorf("%s reads %q in the golden; want %q", in, got, want)
 		}
@@ -244,7 +238,7 @@ func formatGoldenPath(v uint16) string {
 	return filepath.Join("testdata", fmt.Sprintf("format-v%d.golden", v))
 }
 
-const formatRegenerate = "bump formatVersion, then run UPDATE_GOLDEN=1 go test -run TestFormatGolden ./internal/language/"
+const formatRegenerate = "bump FormatVersion, then run UPDATE_GOLDEN=1 go test -run TestFormatGolden ./internal/language/"
 
 // formatModules lists the langtag and x/text versions this test binary links,
 // written into a golden's header as information and never compared.
@@ -280,8 +274,8 @@ func TestFormatGoldenImmutable(t *testing.T) {
 		t.Fatalf("first write: %v", err)
 	}
 	err := writeFormatGolden(path, []byte("second\n"))
-	if err == nil || !strings.Contains(err.Error(), "bump formatVersion") {
-		t.Errorf("rewriting an existing golden = %v; want a refusal telling the editor to bump formatVersion", err)
+	if err == nil || !strings.Contains(err.Error(), "bump FormatVersion") {
+		t.Errorf("rewriting an existing golden = %v; want a refusal telling the editor to bump FormatVersion", err)
 	}
 	if got, _ := os.ReadFile(path); !bytes.HasSuffix(got, []byte("first\n")) {
 		t.Errorf("the refused write changed the golden to %q", got)
@@ -299,7 +293,7 @@ func stripHeader(golden []byte) (header string, record []byte) {
 
 func TestFormatGolden(t *testing.T) {
 	record := formatRecord(formatCorpus(), Parse, multiScript)
-	path := formatGoldenPath(formatVersion)
+	path := formatGoldenPath(FormatVersion)
 	if os.Getenv("UPDATE_GOLDEN") == "1" {
 		if err := writeFormatGolden(path, record); err != nil {
 			t.Fatal(err)

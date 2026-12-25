@@ -20,6 +20,9 @@ const (
 	// holdOff is the wait after a refresh that loaded nothing new and did not
 	// confirm the held tag.
 	holdOff = 30 * time.Minute
+	// staleAfter is the age of the last good refresh at which a failed
+	// refresh raises the provider_data condition.
+	staleAfter = 24 * time.Hour
 	// refreshTimeout bounds one refresh, mapread's retries included: the file
 	// is about 13 MB.
 	refreshTimeout = 2 * time.Minute
@@ -35,7 +38,7 @@ var build = func(f *mapread.Fetched) (*mapread.Index, error) { return mapread.Ne
 
 // causeLine is err in subflux's words: the status a *StatusError holds and
 // never its URL, which for a release asset carries a signed query; the
-// refusal mapread's sentinel names; else what errtext says of it.
+// refusal mapread's sentinel names; else err's errtext line.
 func causeLine(err error) string {
 	if ve, ok := errors.AsType[*mapread.VersionError](err); ok {
 		return "the map is document version " + strconv.Itoa(ve.Found) + ", which this reader does not read"
@@ -69,7 +72,7 @@ func causeLine(err error) string {
 	case errors.Is(err, mapread.ErrRelease):
 		return "the release answer is not one subflux reads"
 	}
-	return errtext.Say("%w", err).String()
+	return errtext.Line(err)
 }
 
 // result is one Refresh's answer.
@@ -101,13 +104,21 @@ func (m *Map) refresh(ctx context.Context, c provider.Client) {
 	m.finish(&r)
 }
 
-// finish records a refresh's result and logs it.
+// finish records a refresh's result, logs it and reports the condition to
+// every registered entry; a refresh ending after Close records nothing. It
+// is the refresh's last act and closes the flight it clears before unlocking:
+// a Close finding no flight returns at once, so it must never see the flight
+// cleared while its goroutine still runs.
 func (m *Map) finish(r *result) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	done := m.flight
 	defer close(done)
 	m.flight = nil
+	m.cancel()
+	if m.closed {
+		return
+	}
 	now := time.Now()
 	m.held = r.held
 	switch r.out {
@@ -117,9 +128,14 @@ func (m *Map) finish(r *result) {
 		fallthrough
 	case mapread.Unchanged:
 		m.good, m.streak = now, false
+		m.cond = condition{}
 	default:
 		m.holdUntil = now.Add(holdOff)
 		m.logFailure(r)
+		m.cond = condition{since: m.good, active: m.index == nil || now.Sub(m.good) >= staleAfter}
+	}
+	for _, report := range m.reports {
+		report(m.cond.active, m.cond.since)
 	}
 }
 

@@ -33,7 +33,7 @@ func FuzzParsePolicy_paths(f *testing.F) {
 				t.Fatalf("error path %q is not under %s", e.Path, sectionKey)
 			}
 		}
-		if len(errs) > 0 && p != (Policy{}) {
+		if len(errs) > 0 && p.Digest() != zeroDigest {
 			t.Fatalf("a refused section answered a non-zero Policy")
 		}
 		walkScalars(n, func(s *yaml.Node) {

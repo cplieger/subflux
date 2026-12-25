@@ -52,32 +52,18 @@ func (p *placer) candidates(an answer, fq *feedQuery) []provider.Candidate {
 			if !ok {
 				continue
 			}
-			p.match(&c, &pl, an.files[i].Filename)
+			c.MatchedBy, c.MatchedID, c.Unconfirmed, c.Covers = rank.ID, animemap.KeyedBy(p.q), pl.offered, p.covers(pl.refs)
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
-// match says how c, a subtitle of a file at pl, was found, and how sure it is that
-// it is for the episode. Of several landings the surest counts.
-func (p *placer) match(c *provider.Candidate, pl *place, file string) {
-	c.MatchedBy, c.MatchedID, c.Unconfirmed = rank.ID, animemap.KeyedBy(p.q), pl.offered
-	for k, ref := range pl.refs {
-		one := *c
-		animemap.Mark(&one, p.x, ref, file, p.q)
-		if k == 0 {
-			*c = one
-			continue
-		}
-		c.Placed, c.Unconfirmed = c.Placed || one.Placed, c.Unconfirmed && one.Unconfirmed
-	}
-}
-
 // place reads claim c of a file of anime's answer: placed on each searched
 // landing of anime it Lands on, since AnimeTosho files later seasons under
 // the first season's anime ("S02E05" lands through TVDB) and names the rest
-// in AniDB's numbering ("2nd Season - 05"). On a one-episode anime a missing or one-number claim is episode 1
+// in AniDB's numbering ("2nd Season - 05"); else offered if Unverified on
+// one. On a one-episode anime a missing or one-number claim is episode 1
 // when that is searched ("Show Movie 02" is a title). Else credits and
 // promotions are offered on a searched landing of their kind, and a claim of
 // nothing on a parody or other one, kinds AniDB numbers in one sequence.
@@ -88,13 +74,13 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 	}
 	switch c.Kind {
 	case mapread.Regular, mapread.Special:
-		refs := p.landed(anime, &c)
-		return place{refs: refs, ok: len(refs) > 0}
+		refs, unverified := p.landed(anime, &c)
+		return place{refs: refs, offered: len(refs) == 0 && unverified, ok: len(refs) > 0 || unverified}
 	case mapread.Credit, mapread.Promotion:
 		return place{offered: true, ok: p.has(anime, c.Kind)}
 	default:
 		if single {
-			if refs := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
+			if refs, _ := p.landed(anime, &animemap.Claim{Kind: mapread.Regular, Episodes: []int{1}}); len(refs) > 0 {
 				return place{refs: refs, ok: true}
 			}
 		}
@@ -102,17 +88,35 @@ func (p *placer) place(anime int, c animemap.Claim) place {
 	}
 }
 
-func (p *placer) landed(anime int, c *animemap.Claim) (refs []mapread.Ref) {
+func (p *placer) landed(anime int, c *animemap.Claim) (refs []mapread.Ref, unverified bool) {
 	for i := range p.landings {
-		if l := &p.landings[i]; l.AniDB == anime && c.Lands(p.x, p.q, l) {
+		switch l := &p.landings[i]; {
+		case l.AniDB != anime:
+		case c.Lands(p.x, p.q, l):
 			refs = append(refs, l.Ref)
+		case c.Unverified(p.x, p.q, l):
+			unverified = true
 		}
 	}
-	return refs
+	return refs, unverified
 }
 
 func (p *placer) has(anime int, kind mapread.Kind) bool {
 	return slices.ContainsFunc(p.landings, func(l mapread.Landing) bool { return l.AniDB == anime && l.Kind == kind })
+}
+
+// covers are the episodes refs are on in the query's numbering, which
+// search reads instead of the file's name.
+func (p *placer) covers(refs []mapread.Ref) []media.Numbering {
+	var out []media.Numbering
+	for _, r := range refs {
+		for _, n := range animemap.Covers(p.x, r, p.q) {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // titleCandidates are a title answer's subtitles in an asked language, on
@@ -139,7 +143,7 @@ func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 }
 
 // titleFiles reports which files of a title answer's entry are the query's.
-// A single file is kept unless it states another episode. Of more, a movie keeps each claiming no episode, a
+// A single file is kept. Of more, a movie keeps each claiming no episode, a
 // one-number form counting as none. An episode keeps those whose one-number
 // form is its Absolute when Absolute is above 0 and any file has it, since
 // a batch names its files in one numbering; else those whose marker names its
@@ -148,11 +152,11 @@ func titleCandidates(an answer, q *provider.Query) []provider.Candidate {
 // read.
 func titleFiles(names []string, q *provider.Query) []bool {
 	keep := make([]bool, len(names))
-	claims := animemap.ReadEntry(names, false)
-	if len(names) == 1 && (q.Kind == media.Movie || claims[0].Step == animemap.NoClaim) {
+	if len(names) == 1 {
 		keep[0] = true
 		return keep
 	}
+	claims := animemap.ReadEntry(names, false)
 	if q.Kind == media.Movie {
 		for i, c := range claims {
 			keep[i] = c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute

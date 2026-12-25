@@ -1,6 +1,6 @@
 // Package providertest serves provider fakes on their real host names, in
 // memory and over TLS, for tests of code that sends requests through a
-// provider Client. Only _test.go files import it (TestEverySiteUsesTheClientItIsGiven).
+// provider Client. Only _test.go files import it (TestImportConfinement).
 package providertest
 
 import (

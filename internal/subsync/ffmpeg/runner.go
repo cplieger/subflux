@@ -14,16 +14,18 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/timing"
 )
 
 var (
 	// ErrUnavailable means the ffmpeg or ffprobe binary is not there.
 	ErrUnavailable = errtext.New("ffmpeg is not available")
-	// errOutputCap means the child wrote past its call's cap and was stopped there.
-	errOutputCap = errtext.New("ffmpeg's output went over its cap")
+	// ErrOutputCap means the child wrote past its call's cap and was stopped there.
+	ErrOutputCap = errtext.New("ffmpeg's output went over its cap")
 )
 
 // Each call's deadline and stdout cap, and the PCM sample rate.
@@ -31,12 +33,14 @@ const (
 	probeTimeout   = 2 * time.Minute
 	extractTimeout = 10 * time.Minute
 	pcmTimeout     = 15 * time.Minute
+	previewTimeout = 15 * time.Minute
 	// waitDelay bounds how long a call waits for a killed child's pipes.
 	waitDelay     = 5 * time.Second
 	maxProbeBytes = 10 << 20
 	// maxExtractBytes is timing.ParseCues' document limit: anything larger
 	// would be refused after the read anyway.
 	maxExtractBytes = 16 << 20
+	maxPreviewBytes = 128 << 20
 	sampleRate      = 8000
 )
 
@@ -75,7 +79,7 @@ func (r Runner) ffprobe() string {
 
 // ExtractSubtitle returns stream index of video as an ASS document when
 // keepASS is set (the stream is copied, so it must be ASS or SSA), else
-// converted to SRT; over maxExtractBytes is errOutputCap.
+// converted to SRT; over maxExtractBytes is ErrOutputCap.
 func (r Runner) ExtractSubtitle(ctx context.Context, video *os.File, index int, keepASS bool) ([]byte, error) {
 	if index < 0 {
 		return nil, errtext.Errorf("the subtitle stream index %d is below 0", index)
@@ -126,6 +130,72 @@ func (r Runner) PCM(ctx context.Context, video *os.File, maxFrames int, frame fu
 	}
 	c.halt()
 	return c.wait()
+}
+
+// Preview streams a fragmented MP4 of video from from: 360p H.264 ultrafast
+// with AAC stereo, at most timing.PreviewSpan long, its timestamps starting
+// at 0. The stream ends at maxPreviewBytes or previewTimeout; a read returns
+// the child's failure, if any, in place of io.EOF. Close kills the child and
+// is safe while a Read is blocked.
+func (r Runner) Preview(ctx context.Context, video *os.File, from time.Duration) (io.ReadCloser, error) {
+	if from < 0 {
+		return nil, errtext.Errorf("the preview start %dms is below 0", from.Milliseconds())
+	}
+	c, err := start(ctx, "preview", r.ffmpeg(), previewTimeout, video,
+		"-nostdin", "-v", "error", "-ss", seconds(from), "-i", videoArg, "-t", seconds(timing.PreviewSpan),
+		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
+		"-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-vf", "scale=-2:360",
+		"-pix_fmt", "yuv420p", "-profile:v", "baseline", "-level", "3.0",
+		"-c:a", "aac", "-ac", "2", "-b:a", "64k",
+		"-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1")
+	if err != nil {
+		return nil, err
+	}
+	return &preview{c: c, r: io.LimitedReader{R: c.stdout, N: maxPreviewBytes}}, nil
+}
+
+func seconds(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'f', 3, 64) }
+
+type preview struct {
+	c       *child
+	err     error // sticky, owned by Read
+	waitErr error
+	r       io.LimitedReader
+	reaped  sync.Once
+}
+
+func (p *preview) Read(b []byte) (int, error) {
+	if p.err != nil {
+		return 0, p.err
+	}
+	n, err := p.r.Read(b)
+	if err == nil {
+		return n, nil
+	}
+	if p.r.N == 0 {
+		p.c.halt()
+	}
+	switch werr := p.reap(); {
+	case werr != nil && !errors.Is(werr, errTimedOut):
+		p.err = werr
+	case errors.Is(err, io.EOF):
+		p.err = io.EOF
+	default:
+		p.err = errtext.Errorf("could not read the preview: %w", err)
+	}
+	return n, p.err
+}
+
+func (p *preview) Close() error {
+	p.c.halt()
+	_ = p.reap()
+	return nil
+}
+
+// reap waits for the child once, whichever of Read and Close gets there first.
+func (p *preview) reap() error {
+	p.reaped.Do(func() { p.waitErr = p.c.wait() })
+	return p.waitErr
 }
 
 // child is one running call: its process and the stdout it reads.
@@ -221,7 +291,7 @@ func (c *child) readAll(limit int) ([]byte, error) {
 	if len(out) > limit {
 		c.halt()
 		_ = c.wait()
-		return nil, c.fail(errOutputCap)
+		return nil, c.fail(ErrOutputCap)
 	}
 	if werr := c.wait(); werr != nil {
 		return nil, werr

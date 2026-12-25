@@ -133,19 +133,21 @@ func checkCorpus(t *testing.T, c *corpus, descending bool) {
 	}
 }
 
-// TestDuplicateAssignmentRefused: two production X-Men files both Name "Old
+// TestDuplicateAssignmentRefused: two production X-Men files both named "Old
 // Soldiers" under different numbers leave both unassigned, while one alone
 // is assigned.
 func TestDuplicateAssignmentRefused(t *testing.T) {
-	xmen := Series{{Title: "The Phalanx Covenant (1)", Season: 5, Number: 1}, {Title: "Old Soldiers", Season: 5, Number: 7}, {Title: "Jubilee's Fairytale Theatre", Season: 5, Number: 6}}
+	xmen := recorded(t, 76115, "official")
+	ser := newSeries(&xmen, 0)
+	soldiers := slices.IndexFunc(ser.episodes, func(e episode) bool { return slices.Contains(e.titles, "Old Soldiers") })
 	both := []string{
 		"X-Men The Animated Series (1992) - S05E07 - Old Soldiers [DSNP][WEBDL-480p][AAC 2.0][h264]-HONE.mkv",
 		"X-Men The Animated Series (1992) - S05E08 - Old Soldiers [DSNP][WEBDL-480p][AAC 2.0][h264]-HONE.mkv",
 	}
-	if got := xmen.assign(ReadPack(both, 5)); !slices.Equal(got, []int{unassigned, unassigned}) {
+	if got := ser.assign(ReadPack(both, 5)); !slices.Equal(got, []int{unassigned, unassigned}) {
 		t.Errorf("both copies: assigned %v; want neither", got)
 	}
-	if got := xmen.assign(ReadPack(both[:1], 5)); !slices.Equal(got, []int{1}) {
-		t.Errorf("one copy: assigned %v; want episode 1", got)
+	if got := ser.assign(ReadPack(both[:1], 5)); !slices.Equal(got, []int{soldiers}) {
+		t.Errorf("one copy: assigned %v; want episode %d", got, soldiers)
 	}
 }

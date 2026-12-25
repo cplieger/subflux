@@ -2,6 +2,7 @@ package animetosho
 
 import (
 	"sync"
+	"time"
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
@@ -12,7 +13,10 @@ import (
 // ID is AnimeTosho's provider id.
 const ID provider.ProviderID = "animetosho"
 
-// languages lists every language with a name: an attachment's ISO 639-2 language
+// name keys this provider's report in the shared map.
+const name = "AnimeTosho"
+
+// languages lists every pickable tag: an attachment's ISO 639-2 language
 // names no region or script.
 var languages = sync.OnceValue(func() language.ProviderMap { return animemap.Languages() })
 
@@ -25,6 +29,7 @@ func NewEntry(m *animemap.Map) provider.Entry {
 		Hosts:     append([]string{feedHost, storageHost}, animemap.Hosts()...),
 		Schema:    formschema.Schema{},
 		Languages: languages(),
+		Data:      func(report func(bool, time.Time)) { m.Report(name, report) },
 		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
 			return &adapter{c: c, m: m}, nil
 		},

@@ -2,6 +2,7 @@ package language
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -108,13 +109,87 @@ func TestTargetsFor(t *testing.T) {
 	})
 }
 
+func TestTargetsUnion(t *testing.T) {
+	p := mustPolicy(t, `
+languages:
+  default:
+    - tag: pt-BR
+      variants: [forced]
+    - tag: en
+  rules:
+    - audio: ja
+      targets:
+        - tag: en
+          variants: [hi, standard]
+        - tag: ja
+    - audio: ko
+      targets:
+        - tag: pt-BR
+          variants: [standard]
+`)
+	got := p.Targets()
+	if want := []string{"pt-BR", "en", "ja"}; !slices.Equal(tagsOf(got), want) {
+		t.Fatalf("Targets() = %v; want %v", tagsOf(got), want)
+	}
+	for i, want := range [][]Variant{{Standard, Forced}, {Standard, HI}, {Standard}} {
+		if !slices.Equal(got[i].Variants, want) {
+			t.Errorf("%s variants = %v; want %v", got[i].Tag, got[i].Variants, want)
+		}
+	}
+	if len((Policy{}).Targets()) != 0 {
+		t.Error("the zero Policy has targets")
+	}
+}
+
 func TestTargetsForReturnsCopy(t *testing.T) {
 	p := mustPolicy(t, validSection)
-	first := p.TargetsFor(Tag{}, nil)
-	first[0].Tag = mustParse(t, "de")
-	first[0].Variants[0] = HI
-	again := p.TargetsFor(Tag{}, nil)
-	if again[0].Tag.String() != "pt-BR" || again[0].Variants[0] != Standard {
-		t.Errorf("a mutated answer changed a later one: %v", again[0])
+	for name, get := range map[string]func() []Target{
+		"TargetsFor": func() []Target { return p.TargetsFor(Tag{}, nil) },
+		"Targets":    p.Targets,
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := get()
+			first[0].Tag = mustParse(t, "de")
+			first[0].Variants[0] = HI
+			again := get()
+			if again[0].Tag.String() != "pt-BR" || again[0].Variants[0] != Standard {
+				t.Errorf("a mutated answer changed a later one: %v", again[0])
+			}
+		})
 	}
+}
+
+func TestDigest(t *testing.T) {
+	base := mustPolicy(t, validSection).Digest()
+	t.Run("equal sections", func(t *testing.T) {
+		reformatted := strings.ReplaceAll(validSection, "[standard, forced]", "\n        - standard\n        - forced")
+		if got := mustPolicy(t, reformatted).Digest(); got != base {
+			t.Errorf("an equal section reformatted moved the digest")
+		}
+	})
+	for name, change := range map[string][2]string{
+		"switch":         {"close_varieties: true", "close_varieties: false"},
+		"tag":            {"tag: pt-BR", "tag: pt-PT"},
+		"variant":        {"[standard, forced]", "[standard, hi]"},
+		"variant order":  {"[standard, forced]", "[forced, standard]"},
+		"audio":          {"audio: ja", "audio: ko"},
+		"rule targets":   {"targets: []", "targets: [{tag: es}]"},
+		"default order":  {"    - tag: pt-BR\n      variants: [standard, forced]\n    - tag: en\n", "    - tag: en\n    - tag: pt-BR\n      variants: [standard, forced]\n"},
+		"a target moved": {"      variants: [standard, forced]\n    - tag: en\n", "      variants: [standard, forced]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := strings.Replace(validSection, change[0], change[1], 1)
+			if doc == validSection {
+				t.Fatalf("change %q not applied", change[0])
+			}
+			if mustPolicy(t, doc).Digest() == base {
+				t.Errorf("changing %q left the digest", change[0])
+			}
+		})
+	}
+	t.Run("zero Policy", func(t *testing.T) {
+		if (Policy{}).Digest() != zeroDigest || zeroDigest == ([32]byte{}) || zeroDigest == base {
+			t.Errorf("zero Policy digest %x", (Policy{}).Digest())
+		}
+	})
 }

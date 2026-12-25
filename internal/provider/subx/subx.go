@@ -35,7 +35,7 @@ func NewEntry() provider.Entry {
 		Summary: "Spanish subtitles from Subdivx's catalogue through SubX by IMDb id or title; needs an API key.",
 		Hosts:   []string{host},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Help: "The key is in your SubX profile, under API keys.", Kind: formschema.Secret, Required: true},
+			{Key: keyAPIKey, Label: "API key", Help: "From your SubX profile's API keys", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},

@@ -73,7 +73,8 @@ type mappedCue struct {
 	keep           bool
 }
 
-// mapEvents maps every cue of c under t.
+// mapEvents maps every cue of c under t: Render and RenderVTT read the same
+// answer, so the preview never differs from the file.
 func mapEvents(c Cues, t Timing) ([]mappedCue, error) {
 	if c.format == 0 {
 		return nil, errtext.Errorf("%w: no document", ErrFormatUnsupported)

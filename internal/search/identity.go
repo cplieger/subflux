@@ -9,136 +9,67 @@ import (
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/store"
 	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
-// identity is what one candidate's names say about the title it is
+// identity is what one candidate's names say about the instance it is
 // offered for.
 type identity uint8
 
 const (
-	// identityOK: nothing contradicts the title's media.
+	// identityOK: nothing contradicts the instance's media.
 	identityOK identity = iota
 	// identityContradicted: a title, year or episode the candidate claims
-	// is not the title's; the candidate is dropped.
+	// is not the instance's; the candidate is dropped.
 	identityContradicted
 	// identityUnconfirmed: nothing contradicts it, but nothing places it
 	// either; it is offered for manual search only.
 	identityUnconfirmed
-	// identityPartial: it is for a part of the video only, or for more than that.
+	// identityPartial: it is the instance's media but covers only some of
+	// its items; manual search only.
 	identityPartial
 )
 
-// subject is what a candidate is checked against: the titles, the year and which
-// public list the number of the title is from.
+// subject is what identity checks a candidate against: the instance's
+// media, its titles, its year and its items' numberings in key order; for
+// an episode, its series as 8.11 reads it, with each item's place in
+// series.Items.
 type subject struct {
-	series      episodematch.Series // of an episode: all of them
-	episodes    []int               // the places in series that the video holds
-	doubted     []store.Episode     // numbers that mean another episode in another order
-	unordered   bool                // nobody knows which do
-	titles      []string
-	year        int
-	kind        media.Kind
+	titles  []string
+	numbers []media.Numbering
+	index   []int
+	series  episodematch.Series
+	year    int
+	kind    media.Kind
+	// identifying is the scheme of the root's identifying id.
 	identifying media.Scheme
 }
 
-// identify checks c against s: its title and year when it names them. One found
-// by its title alone needs both years. One its adapter marks Unconfirmed, one
-// found by another number than the title's own with no title naming it, and one
-// whose title carries an addition the title lacks are unconfirmed.
-func identify(s *subject, c *provider.Candidate) identity {
+// identify checks c against s: its title and year when it names them, a
+// title-matched movie needing both years, then for an episode the episodes
+// it claims (places). A candidate its adapter marks Unconfirmed, matched by
+// an id other than the root's identifying one with no title naming the root
+// (a secondary id is the source's unchecked claim), or title-matched by a
+// title carrying a disambiguator the root lacks, is unconfirmed whatever its
+// name. byNumber reports a name only its numbers place on the item, on a
+// series whose numbers may follow another order.
+func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	fit, year := nameFit(s, c)
 	if fit == fitOther || s.yearOff(year) || s.yearOff(c.Year) {
-		return identityContradicted
+		return identityContradicted, false
 	}
 	if fit == fitGrouped && year != 0 && s.year != 0 {
 		fit = fitNamed
 	}
-	placed := identityOK
-	if s.kind == media.Episode {
-		switch {
-		case !c.Placed:
-			placed = s.placed(c.Release)
-		case len(s.episodes) > 1:
-			placed = identityPartial // it is for the one that was asked for
-		}
+	id, byNumber = s.places(c)
+	if id != identityContradicted && unchecked(s, c, fit) {
+		return identityUnconfirmed, false
 	}
-	switch {
-	case placed == identityContradicted:
-		return placed
-	case unchecked(s, c, fit), c.Unconfirmed, s.kind == media.Movie && c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0):
-		return identityUnconfirmed
-	}
-	return placed
-}
-
-// placed says whether a release name is for the episodes of the video. One that
-// states neither a number nor a title is, since the site was asked for that very
-// episode; but not for a video that holds several.
-func (s *subject) placed(name string) identity {
-	if len(epmarker.Claims(name)) == 0 && !epmarker.StatesEpisode(name) {
-		if season, stated := epmarker.Season(name); stated && !slices.ContainsFunc(s.episodes, func(i int) bool { return s.series[i].Season == season }) {
-			return identityContradicted
-		}
-	}
-	fits, held, titled := 0, 0, false
-	if len(s.episodes) == 0 {
-		return identityContradicted
-	}
-	for _, i := range s.episodes {
-		got := s.series.Read(i, name)
-		if got.Refuted {
-			continue
-		}
-		fits++
-		if len(s.episodes) == 1 || got.Titled || got.Numbered {
-			held++
-		}
-		titled = titled || got.Titled
-	}
-	switch {
-	case fits == 0:
-		return identityContradicted
-	case held < len(s.episodes), !titled && s.claimsOthers(name):
-		return identityPartial
-	}
-	return identityOK
-}
-
-// claimsOthers reports whether name states an episode that the video does not hold.
-func (s *subject) claimsOthers(name string) bool {
-	return slices.ContainsFunc(epmarker.Claims(filepath.Base(name)), func(c epmarker.Marker) bool {
-		return !slices.ContainsFunc(s.episodes, func(i int) bool { return s.series[i].Season == c.Season && s.series[i].Number == c.Episode })
-	})
-}
-
-// certain reports whether name says of each episode of the video that it is that
-// one: by its title, or by numbers that are known to be counted as the series is,
-// since the release of the video itself has the same. A title and a number that
-// contradict each other, the name of another series, the number of a special, which
-// every list counts in its own way, and one that means another episode in another
-// order are not certain.
-func (s *subject) certain(name, video string) bool {
-	if part := epmarker.FirstIndex(filepath.Base(name)); part > 0 {
-		if fit, _ := fitRelease(s.titles, filepath.Base(name)); fit == fitOther {
-			return false
-		}
-	}
-	states := len(epmarker.Claims(filepath.Base(name))) > 0
-	return !slices.ContainsFunc(s.episodes, func(i int) bool {
-		got := s.series.Read(i, name)
-		switch {
-		case got.Titled:
-			return states && !got.Numbered && s.series[i].Season > 0
-		case s.series[i].Season == 0, s.unordered, slices.Contains(s.doubted, store.Episode{Season: s.series[i].Season, Number: s.series[i].Number}):
-			return true
-		}
-		return !got.Numbered || !s.series.Read(i, video).Numbered
-	})
+	return id, byNumber
 }
 
 // yearOff reports whether year and s's, both known, are more than one apart.
@@ -160,6 +91,88 @@ func unchecked(s *subject, c *provider.Candidate, fit titleFit) bool {
 	}
 }
 
+// places is identify's verdict on c's media and episodes once nothing it
+// names contradicts s: its Covers when they place it (readsCovers), whatever
+// its name says, else its release name read by 8.11's steps over both
+// numberings and the titles. Covers in none of the items' schemes leave c
+// unconfirmed: no mapping between schemes is known. So does an id match its
+// adapter could not place on items in known schemes other than TVDB's
+// (offTVDB), whose numbers no release name, numbered as TVDB does, refutes.
+func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
+	if s.kind == media.Movie {
+		if c.MatchedBy == rank.Title && (c.Year == 0 || s.year == 0) || c.Unconfirmed {
+			return identityUnconfirmed, false
+		}
+		return identityOK, false
+	}
+	var fits, covered int
+	switch {
+	case readsCovers(c):
+		if !s.sharesScheme(c.Covers) {
+			return identityUnconfirmed, false
+		}
+		covered = coveredBy(s, c.Covers)
+		fits = covered
+	case c.Unconfirmed && c.MatchedBy == rank.ID && s.offTVDB():
+		return identityUnconfirmed, false
+	case !otherSeason(s, c.Release):
+		fits, covered, byNumber = s.readName(c)
+	}
+	switch {
+	case fits == 0:
+		return identityContradicted, false
+	case c.Unconfirmed:
+		return identityUnconfirmed, false
+	case covered < len(s.numbers):
+		return identityPartial, false
+	}
+	return identityOK, byNumber
+}
+
+// readsCovers reports whether c's Covers place the file, so they are read
+// instead of its name: an id lookup set them, or the site's own episode
+// list matched by the queried episode's title (Placed).
+func readsCovers(c *provider.Candidate) bool {
+	return len(c.Covers) > 0 && (c.MatchedBy == rank.ID || c.Placed)
+}
+
+// readName reads c's release name in c's language and English: how many of
+// s's items it does not refute, how many it covers, and whether only its
+// numbers place one. On an instance of several items a name covers an item
+// only when it is titled for it or states a number.
+func (s *subject) readName(c *provider.Candidate) (fits, covered int, byNumber bool) {
+	ser := s.seriesIn(c.Lang)
+	n := episodematch.ReadName(c.Release)
+	_, absolute := epmarker.Absolute(filepath.Base(c.Release))
+	states := len(n.Claims) > 0 || absolute
+	for _, i := range s.index {
+		id := episodematch.Identify(&ser, i, c.Release)
+		if id.Refuted {
+			continue
+		}
+		fits++
+		if len(s.index) == 1 || id.Titled || states {
+			covered++
+			byNumber = byNumber || id.ByNumber
+		}
+	}
+	return fits, covered, byNumber
+}
+
+// english is the title language every name is also read in.
+const english = "eng"
+
+// seriesIn is s's series with the title sets a name in lang is read
+// against: lang's and English.
+func (s *subject) seriesIn(lang language.Tag) episodematch.Series {
+	ser := s.series
+	ser.Languages = []string{english}
+	if code, ok := language.ISO3(lang); ok && code != english {
+		ser.Languages = []string{code, english}
+	}
+	return ser
+}
+
 // nameFit is what c says of s's titles: its title when it has one, else a
 // title match's release name; and the year it states after the title, 0
 // when none.
@@ -171,6 +184,54 @@ func nameFit(s *subject, c *provider.Candidate) (fit titleFit, year int) {
 		return fitRelease(s.titles, c.Release)
 	}
 	return fitUnknown, 0
+}
+
+// otherSeason reports whether name, claiming no episode, states a season
+// none of s's items is in.
+func otherSeason(s *subject, name string) bool {
+	if len(epmarker.Claims(name)) > 0 || epmarker.StatesEpisode(name) {
+		return false
+	}
+	season, ok := epmarker.Season(name)
+	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+}
+
+// offTVDB reports whether s's items are numbered in known schemes, none in
+// TVDB's, the one release names number in.
+func (s *subject) offTVDB() bool {
+	known := false
+	for _, n := range s.numbers {
+		if n.Scheme == media.TVDB {
+			return false
+		}
+		known = known || n.Scheme != media.None
+	}
+	return known
+}
+
+// sharesScheme reports whether a claim is in the scheme of one of s's items.
+func (s *subject) sharesScheme(claims []media.Numbering) bool {
+	return slices.ContainsFunc(claims, func(m media.Numbering) bool {
+		return slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Scheme == m.Scheme })
+	})
+}
+
+// coveredBy is how many of s's items claims hold, place by place.
+func coveredBy(s *subject, claims []media.Numbering) int {
+	n := 0
+	for _, it := range s.numbers {
+		if holds(claims, it) {
+			n++
+		}
+	}
+	return n
+}
+
+// holds reports whether claims hold item's place: its scheme, season and
+// episode. A claim in another scheme holds nothing, since the same season and
+// episode name another episode there.
+func holds(claims []media.Numbering, item media.Numbering) bool {
+	return slices.Contains(claims, item)
 }
 
 // titleFit is what a site's title or a release name says of the root's

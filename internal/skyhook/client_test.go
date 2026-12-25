@@ -330,6 +330,7 @@ func TestShowOutOfRangeRefused(t *testing.T) {
 		"a null episode number":         withEpisode(`{"tvdbId":7,"seasonNumber":1,"episodeNumber":null}`),
 		"a null episode":                withEpisode(`null`),
 		"a season number past int64":    withEpisode(`{"tvdbId":7,"seasonNumber":1e30,"episodeNumber":1}`),
+		"a string title":                withEpisode(`{"tvdbId":7,"seasonNumber":1,"episodeNumber":1,"title":5}`),
 		"a fractional episode number":   withEpisode(`{"tvdbId":7,"seasonNumber":1,"episodeNumber":1.5}`),
 		"seasonTypes of the wrong kind": `{"tvdbId":78874,"seasonTypes":{"type":"dvd"},"episodes":[]}`,
 		"null":                          `null`,
@@ -361,6 +362,21 @@ func TestShowOrderWithoutEpisodes(t *testing.T) {
 	s, found, err := fakeClient(f).Show(t.Context(), 78874, "eng", "regional")
 	if !found || err != nil || len(s.Episodes) != 0 || len(s.Orders) != 2 {
 		t.Errorf("Show = %+v, %v, %v; want two orders and no episode", s, found, err)
+	}
+}
+
+func TestShowNullTitleEmpty(t *testing.T) {
+	f := &fakeSkyHook{answers: []answer{ok([]byte(envelope + `"episodes":[
+		{"tvdbId":11,"seasonNumber":2,"episodeNumber":3,"absoluteEpisodeNumber":null,"airDate":null,"title":null},
+		{"tvdbId":12,"seasonNumber":0,"episodeNumber":0}
+	]}`))}}
+	s, found, err := fakeClient(f).Show(t.Context(), 78874, "fra", "official")
+	if !found || err != nil {
+		t.Fatalf("Show = %v, %v", found, err)
+	}
+	want := []Episode{{ID: 11, Season: 2, Number: 3}, {ID: 12}}
+	if !slices.Equal(s.Episodes, want) {
+		t.Errorf("Episodes = %+v, want %+v", s.Episodes, want)
 	}
 }
 

@@ -278,7 +278,7 @@ func TestCleanRefusals(t *testing.T) {
 	}
 }
 
-// cleanFailures is every Clean refusal.
+// cleanFailures is every Clean refusal; codes_test.go drives each too.
 func cleanFailures(t testing.TB) []struct {
 	name string
 	c    timing.Cues

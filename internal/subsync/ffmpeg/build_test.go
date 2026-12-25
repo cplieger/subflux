@@ -47,14 +47,12 @@ var features = []feature{
 	{filter, "aresample"},
 	{encoder, "pcm_s16le"},
 	{muxer, "pcm_s16le"},
-	// These four served a preview the app no longer has; the image still
-	// builds them.
 	{encoder, "libx264"},
 	{encoder, "aac"},
 	{muxer, "mp4"},
 	{filter, "scale"},
-	// ffmpeg inserts aformat to convert sample formats and anull where the
-	// arguments name no -af.
+	// ffmpeg inserts aformat to convert sample formats and anull as the
+	// preview's audio graph, which names no -af.
 	{filter, "aformat"},
 	{filter, "anull"},
 }

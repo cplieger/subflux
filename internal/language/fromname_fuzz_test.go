@@ -3,8 +3,8 @@ package language
 import "testing"
 
 func FuzzFromName(f *testing.F) {
-	for name := range composedNames() {
-		f.Add(name)
+	for _, n := range Names() {
+		f.Add(n.English)
 	}
 	for _, s := range seedInputs {
 		f.Add(s)

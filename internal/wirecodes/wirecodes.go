@@ -1,0 +1,82 @@
+// Package wirecodes holds subflux's one error catalog: every code any of its
+// listeners answers, httpwire's and httpserver's included. It imports no
+// subflux package, so the settings host policy and the app's listeners reach
+// it without importing internal/wirespec, which imports them.
+package wirecodes
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+)
+
+// AllowedHostsSetting names the setting both listeners' host policies parse,
+// which host_not_allowed's remediation names.
+const AllowedHostsSetting = "server.allowed_hosts"
+
+// Catalog is the catalog every listener and the API answer through.
+var Catalog = mustCatalog()
+
+func refused(status int, remediation string) httpwire.Spec {
+	return httpwire.Spec{Status: status, Remediation: remediation, NoEffect: true}
+}
+
+// jobUnrecordedDelay is job_unrecorded's Retry-After: a short pause before
+// retrying a job record the store failed to write.
+const jobUnrecordedDelay = 5 * time.Second
+
+// codes are subflux's own codes; httpwire.NewCatalog holds the rest.
+var codes = map[errcode.Code]httpwire.Spec{
+	"not_configured": refused(http.StatusServiceUnavailable, "Finish setup in Settings, then retry."),
+	// Jobs.
+	"job_unrecorded": {
+		Status: http.StatusServiceUnavailable, NoEffect: true, RetryAfter: jobUnrecordedDelay,
+		Remediation: "Retry after the Retry-After delay; the job record could not be stored, so nothing started.",
+	},
+	"job_capacity":        refused(http.StatusTooManyRequests, "Wait for running jobs to finish: every stored job record in your bound is unfinished."),
+	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends."),
+	"job_not_cancellable": refused(http.StatusConflict, "The job has ended or cannot stop; read its outcome instead."),
+	"job_not_owned":       refused(http.StatusForbidden, "Only the job's starter or an admin can cancel it."),
+	// Library and files.
+	"root_unknown":           refused(http.StatusNotFound, "List roots at /api/library/roots."),
+	"item_unknown":           refused(http.StatusNotFound, "List a root's items at /api/library/roots/{root}/items."),
+	"instance_unknown":       refused(http.StatusNotFound, "Read the item document for its current instance id."),
+	"write_pending":          refused(http.StatusConflict, "Retry in a few seconds; a write to this file is finishing."),
+	"media_root_unavailable": refused(http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root condition names it."),
+	"outside_root":           refused(http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."),
+	"not_lockable":           refused(http.StatusConflict, "Lock a configured target and variant that a file of this item serves."),
+	"timing_invalid":         refused(http.StatusBadRequest, "Keep offsets within six hours, scale within 0.9 to 1.1, and segments contiguous from 0."),
+	"format_unsupported":     refused(http.StatusUnprocessableEntity, "subflux reads SRT, ASS, SSA and WebVTT only."),
+	"proposal_unknown":       refused(http.StatusNotFound, "Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter."),
+	"sync_capacity":          refused(http.StatusTooManyRequests, "Wait for queued sync jobs to finish, then retry."),
+	"preview_capacity":       refused(http.StatusTooManyRequests, "Close another preview, then retry."),
+	"preview_range":          refused(http.StatusBadRequest, "Seek within 0 to 24 hours."),
+	"preview_replaced":       refused(http.StatusConflict, "Nothing to do: a newer preview from the same user replaced this one."),
+	// Search.
+	"target_unconfigured": refused(http.StatusUnprocessableEntity, "Pick a target listed at /api/languages."),
+	"variant_unserved":    refused(http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."),
+	"candidate_unknown":   refused(http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."),
+	"search_capacity":     refused(http.StatusTooManyRequests, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."),
+	"order_unavailable":   refused(http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),
+	// Sources and settings.
+	"source_unknown":     refused(http.StatusNotFound, "List sources at /api/sources."),
+	"source_ambiguous":   refused(http.StatusConflict, "Name one of the sources fields lists in the source query parameter."),
+	"source_failed":      refused(http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."),
+	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
+	"scan_capacity":      refused(http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."),
+	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."),
+	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
+}
+
+// mustCatalog panics on a refusal: its input is constant, so a refusal is a
+// build bug every test run reports.
+func mustCatalog() *httpwire.Catalog {
+	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)))
+	if err != nil {
+		panic(err)
+	}
+	return c
+}

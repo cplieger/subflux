@@ -77,7 +77,7 @@ func episode(t *testing.T, langs ...string) provider.Query {
 	q := provider.Query{
 		Kind:      media.Episode,
 		External:  media.ExternalIDs{TVDB: 81189},
-		Numbering: media.Numbering{Season: 1, Episode: 1},
+		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
 	for _, l := range langs {
 		q.Langs = append(q.Langs, tag(t, l))
@@ -96,7 +96,7 @@ func TestSearchRecorded(t *testing.T) {
 	var refs []string
 	for _, c := range got {
 		refs = append(refs, c.Ref.Token())
-		if c.Lang != tag(t, "en") || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB || c.Title != "" {
+		if c.Lang != tag(t, "en") || c.MatchedBy != rank.ID || c.MatchedID != media.TVDB || c.Title != "" || c.Covers != nil {
 			t.Errorf("candidate %+v", c)
 		}
 	}

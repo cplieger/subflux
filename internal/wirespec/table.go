@@ -1,0 +1,330 @@
+package wirespec
+
+import (
+	"net/http"
+	"reflect"
+	"slices"
+	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/syncsched"
+	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/wirecodes"
+)
+
+// The codes several rows answer themselves.
+const (
+	notConfigured errcode.Code = "not_configured"
+	rootUnknown   errcode.Code = "root_unknown"
+)
+
+// Body caps beyond the table's 64 KiB default.
+const (
+	timingBody = 256 << 10
+	// 500 resync files with 255-byte names reach about 817 KB under
+	// encoding/json's HTML escaping, so 512 KiB would refuse a valid batch.
+	documentBody = 1 << 20
+	// uploadBody holds uploadMax in base64 plus the default for the other
+	// fields.
+	uploadBody = uploadBase64Max + 64<<10
+)
+
+// The owner chains a row lists, each owner before the owners whose
+// sentinels it passes on, in the order the answer mapping tries them.
+func storeOwners() []*httpwire.Owner  { return []*httpwire.Owner{statedb.Owner} }
+func statusOwners() []*httpwire.Owner { return []*httpwire.Owner{status.Owner} }
+func writeOwners() []*httpwire.Owner  { return []*httpwire.Owner{mediawrite.Owner, timing.Owner} }
+func searchOwners() []*httpwire.Owner { return []*httpwire.Owner{search.Owner, status.Owner} }
+func scanOwners() []*httpwire.Owner   { return []*httpwire.Owner{scan.Owner, status.Owner} }
+
+// timingOwners is writeOwners plus ToTiming's refusal, an
+// errcode.FieldErrors, answered as invalid_body with its fields. files.render
+// is a Raw row, whose producer's error always answers internal_error, so it
+// lists only writeOwners.
+func timingOwners() []*httpwire.Owner { return append(writeOwners(), timingFieldsOwner) }
+
+var timingFieldsOwner = &httpwire.Owner{
+	Name:  "wirespec",
+	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: httpwire.CodeInvalidBody}},
+}
+
+func syncOwners() []*httpwire.Owner {
+	return []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner}
+}
+
+// A *mediasource.SourceError is typed, not a sentinel: the handler answers
+// it as its own *httpwire.Error, so a row reaching a source lists its codes.
+var (
+	sourceCodes     = []errcode.Code{"source_failed", "source_unknown", "source_unsupported"}
+	scanSourceCodes = []errcode.Code{"source_unknown", "source_unsupported"}
+)
+
+var public = httpwire.Access{Class: httpwire.Public}
+
+// The table's schemes: the browser's session cookie and an API key sent as a
+// bearer token.
+const (
+	schemeSession = "session"
+	schemeAPIKey  = "api_key"
+)
+
+var schemes = []httpwire.Scheme{
+	{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
+	{Name: schemeAPIKey, Kind: httpwire.SchemeBearer},
+}
+
+func scoped(s Scope) httpwire.Access {
+	return httpwire.Access{Class: httpwire.Scoped, Scope: scopeNames[s], Schemes: []string{schemeSession, schemeAPIKey}}
+}
+
+// jobStart is a Keyed POST answering the started job. It takes an API key
+// alone, since a Keyed row names one scheme, so every resend under a key
+// carries the same kind of credential.
+func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
+	ep.Method, ep.Keyed, ep.Status = http.MethodPost, true, http.StatusAccepted
+	ep.Access.Schemes = []string{schemeAPIKey}
+	ep.Response = reflect.TypeFor[JobDoc]()
+	return *ep
+}
+
+// Table answers a fresh copy of subflux's API table. Derive fills each row's
+// error union.
+func Table() *httpwire.Table {
+	return &httpwire.Table{
+		Catalog:   wirecodes.Catalog,
+		Prefix:    "/api",
+		Schemes:   schemes,
+		Window:    24 * time.Hour,
+		Areas:     areas,
+		Endpoints: slices.Concat(sessionRows(), libraryRows(), fileRows(), jobRows(), configRows()),
+	}
+}
+
+var areas = []httpwire.Area{
+	{Name: "session", Description: "Who the caller is and what mode subflux is in."},
+	{Name: "meta", Description: "This API's own description."},
+	{Name: "library", Description: "The series and movies the sources report, their items and coverage."},
+	{Name: "instances", Description: "One video file: its searches, candidates, preview and manual locks."},
+	{Name: "history", Description: "The record of subtitle deliveries and refusals."},
+	{Name: "candidates", Description: "Subtitles a manual search found, downloaded by handle."},
+	{Name: "files", Description: "Subtitle files beside a video: upload, timing, sync and deletion."},
+	{Name: "status", Description: "The published state: jobs, conditions and provider health."},
+	{Name: "jobs", Description: "Background jobs: their progress, results and cancellation."},
+	{Name: "languages", Description: "The configured target languages and their variants."},
+	{Name: "sources", Description: "The media sources subflux reads its library from."},
+	{Name: "media_servers", Description: "The media servers subflux asks to refresh after a write."},
+	{Name: "settings", Description: "The settings document: reading, testing and saving it."},
+}
+
+func sessionRows() []httpwire.Endpoint {
+	return []httpwire.Endpoint{
+		{
+			Name: "session.get", Method: http.MethodGet, Path: "/session", Access: public, Response: reflect.TypeFor[SessionDoc](),
+			Summary: "Mode and caller", Description: "Answers every caller, anonymous included: the setup mode, the signed-in principal with its effective scope, the sign-in button label, the version and the boot id. Admins also get the failed settings fields and the exposure warning. An account store failure answers 503 rather than reporting the caller signed out.",
+		},
+		httpwire.DocumentEndpoint("meta.openapi.get"),
+	}
+}
+
+func libraryRows() []httpwire.Endpoint {
+	return []httpwire.Endpoint{
+		{
+			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: scoped(Read), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[RootDoc]](), Owners: storeOwners(),
+			Summary: "List library roots", Description: "Series and movies, one page per call.",
+		},
+		{
+			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: scoped(Read),
+			Params: reflect.TypeFor[RootParams](), Response: reflect.TypeFor[RootDoc](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
+			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
+		},
+		{
+			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: scoped(Read), List: true,
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
+			Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
+			Summary: "List a root's items", Description: "The episodes or the movie of one root with coverage per configured target, one page per call.",
+		},
+		{
+			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: scoped(Read),
+			Params: reflect.TypeFor[ItemParams](), Response: reflect.TypeFor[ItemDoc](), Codes: []errcode.Code{"item_unknown"},
+			Owners:  slices.Concat(storeOwners(), writeOwners()),
+			Summary: "One item with its files", Description: "The item page's one read: the root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, the embedded tracks and the media server labels. Outside active mode the inventory and labels are null.",
+		},
+		{
+			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: scoped(Read), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[UnidentifiedDoc]](), Owners: storeOwners(),
+			Summary: "List unidentified items", Description: "Items a source reports without an external id, which no search can serve, one page per call.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "library.rescan", Path: "/library/roots/{root}/rescan", Access: scoped(Operate),
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[RescanQuery](),
+			Codes:   slices.Concat([]errcode.Code{rootUnknown, "source_ambiguous", notConfigured}, scanSourceCodes),
+			Owners:  slices.Concat(storeOwners(), scanOwners()),
+			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.",
+		}),
+		{
+			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: scoped(Operate),
+			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{"instance_unknown"}, Owners: storeOwners(),
+			Summary: "Lock or unlock a target", Description: "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
+		},
+		{
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: scoped(Read), List: true,
+			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
+			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item (root and item together are bad_query), one page per call.",
+		},
+	}
+}
+
+func fileRows() []httpwire.Endpoint {
+	return []httpwire.Endpoint{
+		jobStart(&httpwire.Endpoint{
+			Name: "instances.search", Path: "/instances/{instance}/search", Access: scoped(Operate),
+			Params: reflect.TypeFor[InstanceParams](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
+			Summary: "Search this video's missing subtitles now", Description: "Starts a search job for every configured target this video lacks.",
+		}),
+		{
+			Name: "instances.candidates", Method: http.MethodPost, Path: "/instances/{instance}/candidates", Access: scoped(Operate),
+			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[CandidatesRequest](), Response: reflect.TypeFor[CandidateList](),
+			Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
+			Summary: "Manual search for one target", Description: "Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.",
+		},
+		{
+			Name: "instances.preview", Method: http.MethodGet, Path: "/instances/{instance}/preview", Access: scoped(Read), Kind: httpwire.Raw, ContentTypes: []string{"video/mp4"},
+			Params: reflect.TypeFor[InstanceParams](), Query: reflect.TypeFor[PreviewQuery](),
+			Codes: []errcode.Code{"instance_unknown", "preview_replaced", notConfigured}, Owners: syncOwners(),
+			Summary: "Video preview", Description: "The video as fragmented MP4 from from_ms, its timestamps starting at 0, for the timing editor; send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "candidates.download", Path: "/candidates/download", Access: scoped(Operate),
+			Request: reflect.TypeFor[DownloadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
+			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.",
+		}),
+		jobStart(&httpwire.Endpoint{
+			Name: "files.upload", Path: "/instances/{instance}/files/upload", Access: scoped(Operate), MaxBody: uploadBody,
+			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[UploadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
+			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
+		}),
+		{
+			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
+			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
+			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: timingOwners(),
+			Summary: "Save a file's timing", Description: "Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
+		},
+		{
+			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), Kind: httpwire.Raw, ContentTypes: []string{"text/vtt"}, MaxBody: timingBody,
+			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Codes: []errcode.Code{notConfigured}, Owners: writeOwners(),
+			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: scoped(Operate),
+			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
+			Summary: "Propose a sync", Description: "Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; jobs.proposal reads the result it retains.",
+		}),
+		{
+			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
+			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{notConfigured}, Owners: writeOwners(),
+			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "files.resync", Path: "/files/resync", Access: scoped(Operate), MaxBody: documentBody,
+			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
+			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+		}),
+	}
+}
+
+func jobRows() []httpwire.Endpoint {
+	return []httpwire.Endpoint{
+		{
+			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(Read), Response: reflect.TypeFor[StatusDoc](),
+			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.all and media_servers.all.",
+		},
+		{
+			Name: "status.codes.get", Method: http.MethodGet, Path: "/status/codes", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
+			Summary: "Condition codes", Description: "Every condition code status.get may name, with its subject, level, urgency, facts and meaning, so a client meeting a code it does not know still learns how to rank and show it.",
+		},
+		{
+			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(Read), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[JobPage](),
+			Summary: "List unfinished jobs", Description: "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest.",
+		},
+		{
+			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(Read),
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: statusOwners(),
+			Summary: "One job", Description: "A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.",
+		},
+		{
+			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: scoped(Operate),
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[ProposalDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: statusOwners(),
+			Summary: "A sync job's proposal", Description: "The timing and outcome a finished files.sync job proposes, for its starter, kept 15 minutes.",
+		},
+		{
+			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: scoped(Operate),
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: []*httpwire.Owner{status.Owner, status.CancelOwner},
+			Summary: "Cancel a job", Description: "Asks a running job to stop; its starter or an admin may. Answers 200 with the job; status.get reports when it is Done.",
+		},
+	}
+}
+
+func configRows() []httpwire.Endpoint {
+	return []httpwire.Endpoint{
+		{
+			Name: "languages.get", Method: http.MethodGet, Path: "/languages", Access: scoped(Read), Response: reflect.TypeFor[LanguagesDoc](),
+			Summary: "Configured languages", Description: "The targets with their variants and English names, and the close-variety switch; empty outside active mode.",
+		},
+		{
+			Name: "sources.all", Method: http.MethodGet, Path: "/sources/all", Access: scoped(Read), Response: reflect.TypeFor[[]SourceDoc](),
+			Summary: "Media sources", Description: "Each configured source with its type, capabilities and source condition; empty outside active mode.",
+		},
+		{
+			Name: "sources.health", Method: http.MethodGet, Path: "/sources/{source}/health", Access: scoped(Admin),
+			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[SourceHealthDoc](), Codes: slices.Concat([]errcode.Code{notConfigured}, sourceCodes),
+			Summary: "Ping a source", Description: "Whether the source answers with its stored credentials, and the cause when it does not.",
+		},
+		{
+			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: scoped(Admin),
+			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: slices.Concat([]errcode.Code{notConfigured}, sourceCodes),
+			Summary: "A source's root folders", Description: "The source's root folder paths, for path mapping.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "sources.scan", Path: "/sources/{source}/scan", Access: scoped(Admin),
+			Params: reflect.TypeFor[SourceParams](), Codes: slices.Concat([]errcode.Code{notConfigured}, scanSourceCodes), Owners: scanOwners(),
+			Summary: "Scan a source", Description: "Starts a full scan job of one source.",
+		}),
+		{
+			Name: "media_servers.all", Method: http.MethodGet, Path: "/media-servers/all", Access: scoped(Read), Response: reflect.TypeFor[[]MediaServerDoc](),
+			Summary: "Media servers", Description: "Each configured media server with its type and media_server condition; empty outside active mode.",
+		},
+		{
+			Name: "settings.get", Method: http.MethodGet, Path: "/settings", Access: scoped(Admin), Response: reflect.TypeFor[SettingsDoc](),
+			Summary: "Current settings", Description: "The settings document as JSON; every stored secret is null and its path listed in unchanged.",
+		},
+		{
+			Name: "settings.save", Method: http.MethodPut, Path: "/settings", Access: scoped(Admin), IfMatch: true, MaxBody: documentBody,
+			PersonActions: []string{"secret_retarget"},
+			Request:       reflect.TypeFor[SettingsSaveRequest](), Response: reflect.TypeFor[SettingsSaved](),
+			Owners:  []*httpwire.Owner{settings.Owner, formschema.Owner},
+			Summary: "Save settings", Description: "Validates, stores and activates the document, sending the revision settings.get answered as If-Match; a document saved since answers 412 stale_version. Send a stored secret back as null with its path in unchanged to keep it. Sending a kept secret to a changed address needs a signed-in session. An API key cannot change the auth section. The body is at most 1 MiB.",
+		},
+		{
+			Name: "settings.schemas", Method: http.MethodGet, Path: "/settings/schemas", Access: scoped(Admin), Response: reflect.TypeFor[SchemasDoc](),
+			Summary: "Settings form schemas", Description: "The field schema of each source kind, media server kind and provider.",
+		},
+		{
+			Name: "settings.test", Method: http.MethodPost, Path: "/settings/test", Access: scoped(Admin), MaxBody: documentBody,
+			PersonActions: []string{"secret_retarget"},
+			Request:       reflect.TypeFor[SettingsTestRequest](), Response: reflect.TypeFor[TestResult](), Owners: []*httpwire.Owner{formschema.Owner},
+			Summary: "Test a connection", Description: "Asks the service of one unsaved source, media server or provider entry, or of the metadata section's TMDB token, whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.",
+		},
+	}
+}

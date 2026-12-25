@@ -1,0 +1,10 @@
+{
+ "request": "GET /library/sections/1/all?type=1&file=%2Fdata%2Fplexmedia%2Fmovies%2FNo%20Such%20Movie%20%281999%29%2FNo%20Such%20Movie%20%281999%29.mkv&X-Plex-Container-Start=0&X-Plex-Container-Size=100: a type=1 file search in the Probe Movies section (key 1) for a file no item holds, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": "{\"MediaContainer\":{\"size\":0,\"totalSize\":0,\"offset\":0,\"allowSync\":true,\"art\":\"/:/resources/movie-fanart.jpg\",\"identifier\":\"com.plexapp.plugins.library\",\"librarySectionID\":1,\"librarySectionTitle\":\"Probe Movies\",\"librarySectionUUID\":\"00000000-0000-4000-8000-000000000001\",\"thumb\":\"/:/resources/movie.png\",\"title1\":\"Probe Movies\",\"title2\":\"All Probe Movies\",\"viewGroup\":\"movie\",\"viewMode\":65592}}"
+}

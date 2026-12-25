@@ -96,13 +96,11 @@ func NewEntry() provider.Entry {
 		Summary: "Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey.",
 		Hosts:   []string{host},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyUsername, Kind: formschema.String, Required: true},
-			{Key: keyPasskey, Help: "The passkey is in your settings at hdbits.org.", Kind: formschema.Secret, Required: true},
+			{Key: keyUsername, Label: "Username", Help: "Your hdbits.org account", Kind: formschema.String, Required: true},
+			{Key: keyPasskey, Label: "Passkey", Help: "From your hdbits.org user settings", Kind: formschema.Secret, Required: true},
 		}},
-		Languages:     languages,
-		Schemes:       []media.Scheme{media.TVDB},
-		Says:          downloadVerdict,
-		LocksAccounts: true,
+		Languages: languages,
+		Schemes:   []media.Scheme{media.TVDB},
 		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
 			return &adapter{
 				c: c, user: v.String(keyUsername), passkey: v.Secret(keyPasskey),

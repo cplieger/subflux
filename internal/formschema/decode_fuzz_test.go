@@ -22,6 +22,8 @@ func FuzzDecode_secretNeverMarked(f *testing.F) {
 	s := Schema{Fields: []Field{
 		{Key: "key", Kind: Secret},
 		{Key: "name", Kind: String},
+		{Key: "n", Kind: Int},
+		{Key: "list", Kind: StringList},
 		{Key: "on", Kind: Bool, Default: "true"},
 	}}
 	f.Fuzz(func(t *testing.T, src []byte) {

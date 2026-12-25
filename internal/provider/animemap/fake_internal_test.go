@@ -168,7 +168,7 @@ func serve(t *testing.T, h http.Handler) (context.Context, provider.Client) {
 		c = got
 		return nil, nil
 	}}
-	if _, err := provider.Build(e, provider.Config{ID: e.ID, Enabled: true}, new(provider.Robots), nil, nil); err != nil {
+	if _, err := provider.Build(e, provider.Config{ID: e.ID, Enabled: true}, new(provider.Robots), nil); err != nil {
 		t.Fatal(err)
 	}
 	return ctx, c

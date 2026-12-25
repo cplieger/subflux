@@ -13,7 +13,6 @@ import (
 
 	"github.com/cplieger/animap/mapread"
 	"github.com/cplieger/go/slogx/capture"
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"
@@ -36,6 +35,100 @@ func TestContract(t *testing.T) {
 		Entry:    animetosho.NewEntry(animemap.New()),
 		Query:    q,
 		Recorded: recorded(t),
+	})
+}
+
+// TestAnimeToshoFixtureNet runs the three modes against the recorded .net
+// answers (testdata: the lists keep the entries whose detail was recorded).
+func TestAnimeToshoFixtureNet(t *testing.T) {
+	t.Run("eid", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d := doc(mapread.Anime{
+				AniDBID: frieren, Type: "TV", TVDBID: frierenSeries, Last: mapread.Last{Special: 23}, EpisodesListed: true,
+				Episodes: []mapread.Run{{Kind: mapread.Special, Start: 23, End: 23, AniDBEpisodeIDs: []int{276544}, TVDB: targets(at(0, 23))}},
+			})
+			r := newRig(t, newGitHub(t, "v2026.11.01", d), recorded(t))
+			got := r.search(t, episodeQuery(t, frierenSeries, 0, 23))
+			if q := r.at.queries(); !slices.Equal(q, []string{"eid=276544"}) {
+				t.Errorf("queries %q; want eid=276544", q)
+			}
+			if len(got) != 1 || got[0].MatchedBy != rank.ID || got[0].MatchedID != media.TVDB || got[0].Unconfirmed ||
+				!slices.Equal(got[0].Covers, []media.Numbering{{Scheme: media.TVDB, Season: 0, Episode: 23}}) ||
+				!strings.HasPrefix(got[0].Release, "[Piyoko] Sousou no Frieren - Marumaru no Mahou (Mini Anime) - 23") {
+				t.Errorf("candidates %+v; want entry 598481's one subtitle on S00E23", got)
+			}
+		})
+	})
+	t.Run("aid", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			// No AniDB episode list: regular 5 is ListingUnknown, so ?aid=.
+			d := doc(mapread.Anime{
+				AniDBID: frieren, Type: "TV", TVDBID: frierenSeries, Last: mapread.Last{Regular: 28},
+				Episodes: []mapread.Run{{Kind: mapread.Regular, Start: 1, End: 28, TVDB: targets(at(1, 1))}},
+			})
+			r := newRig(t, newGitHub(t, "v2026.11.01", d), recorded(t))
+			got := r.search(t, episodeQuery(t, frierenSeries, 1, 5))
+			if q := r.at.queries(); !slices.Equal(q, []string{"aid=17617"}) {
+				t.Errorf("queries %q; want aid=17617", q)
+			}
+			// The answer files season 2's releases (619131, 603482) under this
+			// anime: their S02E05 files are not S01E05.
+			want := []string{
+				"[BlackRabbit] Frieren - Beyond Journey's End (2023) - S01 [Bluray-1080p][Opus 2.0][Dual Audio][AV1]",
+				"[BlackRabbit] Frieren - Beyond Journey's End (2023) - S01 v2 [Bluray-1080p][Opus 2.0][Dual Audio][AV1]",
+			}
+			if len(got) != 4 {
+				t.Fatalf("candidates %v; want the two S01E05 files' two subtitles each", placed(got))
+			}
+			for i := range got {
+				c := &got[i]
+				if !strings.Contains(fileOf(c), "S01E05") || !slices.Contains(want, c.Release) ||
+					!slices.Equal(c.Covers, []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: 5}}) || c.MatchedBy != rank.ID {
+					t.Errorf("candidate %s %q covers %v", fileOf(c), c.Release, c.Covers)
+				}
+			}
+		})
+	})
+	t.Run("title", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, newGitHub(t, "v2026.11.01", doc()), recorded(t))
+			q := episodeQuery(t, 0, 1, 5)
+			q.Titles = []string{"Sousou no Frieren"}
+			got := r.search(t, q)
+			if q := r.at.queries(); !slices.Equal(q, []string{"q=Sousou+no+Frieren+S01"}) {
+				t.Errorf("queries %q; want the title", q)
+			}
+			if len(got) != 4 {
+				t.Fatalf("candidates %v; want 687355's and 619034's S01E05 subtitles", placed(got))
+			}
+			for i := range got {
+				if c := &got[i]; !strings.Contains(fileOf(c), "S01E05") || c.MatchedBy != rank.Title || c.Covers != nil {
+					t.Errorf("candidate %s matched %v covers %v", fileOf(c), c.MatchedBy, c.Covers)
+				}
+			}
+			if n := len(r.gh.requests()); n != 0 {
+				t.Errorf("a query with no TVDB series asked GitHub %d times", n)
+			}
+		})
+	})
+	t.Run("storage link on another host", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			f := newTosho()
+			f.entry("q=Show S01", 7, "[Grp] Show - 05", "[Grp] Show - 05.mkv")
+			f.details[7] = strings.Replace(f.details[7], storageHost, "storage.animetosho.example", 1)
+			r := newRig(t, newGitHub(t, "v2026.11.01", doc()), f)
+			q := episodeQuery(t, 0, 1, 5)
+			if got := r.search(t, q); len(got) != 0 {
+				t.Errorf("candidates %v; want none", placed(got))
+			}
+			before := len(f.reqs)
+			if _, err := r.a.Fetch(r.ctx, provider.NewRef("https://storage.animetosho.example/attachments/1/a.xz")); err == nil {
+				t.Error("a link on another host fetched")
+			}
+			if len(f.reqs) != before {
+				t.Error("a link on another host reached the fake")
+			}
+		})
 	})
 }
 
@@ -203,6 +296,40 @@ func TestNameKindLabels(t *testing.T) {
 	}
 }
 
+func TestAttachmentLanguage(t *testing.T) {
+	tests := []struct {
+		code, name string
+		want       string // "" dropped
+	}{
+		{"eng", "English", "en"},
+		{"", "Signs", "en"},
+		{"jpn", "Japanese", "ja"},
+		{"por", "Portuguese (Brazil)", "pt-BR"},
+		{"spa", "Spanish (Latin America)", "es-419"},
+		{"und", "Unknown", ""},
+		{"xx-bogus", "?", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.code+" "+tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newTosho()
+				f.entry("q=Show S01", 1, "[Grp] Show - 05", "[Grp] Show - 05.mkv")
+				f.details[1] = strings.Replace(strings.Replace(f.details[1], `"eng"`, `"`+tt.code+`"`, 1), `"English"`, `"`+tt.name+`"`, 1)
+				r := newRig(t, newGitHub(t, "v2026.11.01", doc()), f)
+				q := episodeQuery(t, 0, 1, 5)
+				q.Langs = allTags()
+				got := r.search(t, q)
+				switch {
+				case tt.want == "" && len(got) != 0:
+					t.Errorf("candidates in %v; want none", got[0].Lang)
+				case tt.want != "" && (len(got) != 1 || got[0].Lang != tag(t, tt.want)):
+					t.Errorf("candidates %+v; want one in %s", got, tt.want)
+				}
+			})
+		})
+	}
+}
+
 // TestEntriesRead: every entry AnimeTosho did not skip is read, an entry
 // whose processing status is unknown included, since such entries carry
 // attachments (the recorded 494892); an attachment two entries share is
@@ -226,129 +353,4 @@ func TestEntriesRead(t *testing.T) {
 			t.Errorf("releases %q; want %q", got, want)
 		}
 	})
-}
-
-func TestAnimeToshoFixtureNet(t *testing.T) {
-	t.Run("eid", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			d := doc(mapread.Anime{
-				AniDBID: frieren, Type: "TV", TVDBID: frierenSeries, Last: mapread.Last{Special: 23}, EpisodesListed: true,
-				Episodes: []mapread.Run{{Kind: mapread.Special, Start: 23, End: 23, AniDBEpisodeIDs: []int{276544}, TVDB: targets(at(0, 23))}},
-			})
-			r := newRig(t, newGitHub(t, "v2026.11.01", d), recorded(t))
-			got := r.search(t, episodeQuery(t, frierenSeries, 0, 23))
-			if q := r.at.queries(); !slices.Equal(q, []string{"eid=276544"}) {
-				t.Errorf("queries %q; want eid=276544", q)
-			}
-			if len(got) != 1 || got[0].MatchedBy != rank.ID || got[0].MatchedID != media.TVDB || got[0].Unconfirmed || !got[0].Placed ||
-				!strings.HasPrefix(got[0].Release, "[Piyoko] Sousou no Frieren - Marumaru no Mahou (Mini Anime) - 23") {
-				t.Errorf("candidates %+v; want entry 598481's one subtitle on S00E23", got)
-			}
-		})
-	})
-	t.Run("aid", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			// No AniDB episode list: regular 5 is ListingUnknown, so ?aid=.
-			d := doc(mapread.Anime{
-				AniDBID: frieren, Type: "TV", TVDBID: frierenSeries, Last: mapread.Last{Regular: 28},
-				Episodes: []mapread.Run{{Kind: mapread.Regular, Start: 1, End: 28, TVDB: targets(at(1, 1))}},
-			})
-			r := newRig(t, newGitHub(t, "v2026.11.01", d), recorded(t))
-			got := r.search(t, episodeQuery(t, frierenSeries, 1, 5))
-			if q := r.at.queries(); !slices.Equal(q, []string{"aid=17617"}) {
-				t.Errorf("queries %q; want aid=17617", q)
-			}
-			// The answer files season 2's releases (619131, 603482) under this
-			// anime: their S02E05 files are not S01E05.
-			want := []string{
-				"[BlackRabbit] Frieren - Beyond Journey's End (2023) - S01 [Bluray-1080p][Opus 2.0][Dual Audio][AV1]",
-				"[BlackRabbit] Frieren - Beyond Journey's End (2023) - S01 v2 [Bluray-1080p][Opus 2.0][Dual Audio][AV1]",
-			}
-			if len(got) != 4 {
-				t.Fatalf("candidates %v; want the two S01E05 files' two subtitles each", placed(got))
-			}
-			for i := range got {
-				c := &got[i]
-				if !strings.Contains(fileOf(c), "S01E05") || !slices.Contains(want, c.Release) ||
-					!c.Placed || c.MatchedBy != rank.ID {
-					t.Errorf("candidate %s %q placed %t", fileOf(c), c.Release, c.Placed)
-				}
-			}
-		})
-	})
-	t.Run("title", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, newGitHub(t, "v2026.11.01", doc()), recorded(t))
-			q := episodeQuery(t, 0, 1, 5)
-			q.Titles = []string{"Sousou no Frieren"}
-			got := r.search(t, q)
-			if q := r.at.queries(); !slices.Equal(q, []string{"q=Sousou+no+Frieren+S01"}) {
-				t.Errorf("queries %q; want the title", q)
-			}
-			if len(got) != 4 {
-				t.Fatalf("candidates %v; want 687355's and 619034's S01E05 subtitles", placed(got))
-			}
-			for i := range got {
-				if c := &got[i]; !strings.Contains(fileOf(c), "S01E05") || c.MatchedBy != rank.Title || c.Placed {
-					t.Errorf("candidate %s matched %v placed %t", fileOf(c), c.MatchedBy, c.Placed)
-				}
-			}
-			if n := len(r.gh.requests()); n != 0 {
-				t.Errorf("a query with no TVDB series asked GitHub %d times", n)
-			}
-		})
-	})
-	t.Run("storage link on another host", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			f := newTosho()
-			f.entry("q=Show S01", 7, "[Grp] Show - 05", "[Grp] Show - 05.mkv")
-			f.details[7] = strings.Replace(f.details[7], storageHost, "storage.animetosho.example", 1)
-			r := newRig(t, newGitHub(t, "v2026.11.01", doc()), f)
-			q := episodeQuery(t, 0, 1, 5)
-			if got := r.search(t, q); len(got) != 0 {
-				t.Errorf("candidates %v; want none", placed(got))
-			}
-			before := len(f.reqs)
-			if _, err := r.a.Fetch(r.ctx, provider.NewRef("https://storage.animetosho.example/attachments/1/a.xz")); err == nil {
-				t.Error("a link on another host fetched")
-			}
-			if len(f.reqs) != before {
-				t.Error("a link on another host reached the fake")
-			}
-		})
-	})
-}
-
-func TestAttachmentLanguage(t *testing.T) {
-	tests := []struct {
-		code, name string
-		want       string // "" dropped
-	}{
-		{"eng", "English", "en"},
-		{"", "Signs", "en"},
-		{"jpn", "Japanese", "ja"},
-		{"por", "Portuguese (Brazil)", "pt-BR"},
-		{"spa", "Spanish (Latin America)", "es-419"},
-		{"und", "Unknown", ""},
-		{"xx-bogus", "?", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.code+" "+tt.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newTosho()
-				f.entry("q=Show S01", 1, "[Grp] Show - 05", "[Grp] Show - 05.mkv")
-				f.details[1] = strings.Replace(strings.Replace(f.details[1], `"eng"`, `"`+tt.code+`"`, 1), `"English"`, `"`+tt.name+`"`, 1)
-				r := newRig(t, newGitHub(t, "v2026.11.01", doc()), f)
-				q := episodeQuery(t, 0, 1, 5)
-				q.Langs = language.Named()
-				got := r.search(t, q)
-				switch {
-				case tt.want == "" && len(got) != 0:
-					t.Errorf("candidates in %v; want none", got[0].Lang)
-				case tt.want != "" && (len(got) != 1 || got[0].Lang != tag(t, tt.want)):
-					t.Errorf("candidates %+v; want one in %s", got, tt.want)
-				}
-			})
-		})
-	}
 }

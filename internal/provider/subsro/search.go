@@ -49,7 +49,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 }
 
 // candidates are the items in an asked language, each matched by id with
-// not placed, so the engine reads its episode from its name, and with its
+// no Covers, so the engine reads its episode from its name, and with its
 // year, so the engine drops an item Subs.ro filed under another title's id
 // (testdata/README.md).
 func candidates(items []item, langs []language.Tag, titles []string) []provider.Candidate {

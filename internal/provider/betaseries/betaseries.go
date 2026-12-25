@@ -54,7 +54,7 @@ func NewEntry() provider.Entry {
 		Summary: "English and French TV subtitles from BetaSeries; needs an API key.",
 		Hosts:   []string{apiHost, siteHost, subtitleHost},
 		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyToken, Help: "The key comes from betaseries.com/en/account/api.", Kind: formschema.Secret, Required: true},
+			{Key: keyToken, Label: "Token", Help: "From betaseries.com/en/account/api", Kind: formschema.Secret, Required: true},
 		}},
 		Languages: languages,
 		Quirk:     quirk,

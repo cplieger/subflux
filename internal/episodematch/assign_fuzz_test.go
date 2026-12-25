@@ -46,13 +46,14 @@ func FuzzAssign_bounded(f *testing.F) {
 				epUnit[e] = unitOf[i]
 			}
 		}
-		s := make(Series, min(len(ts), 20))
-		for j := range s {
-			s[j] = Episode{Title: ts[j], Season: 1, Number: j + 1}
+		s := greek(min(len(ts), 20))
+		for j := range s.Items {
+			s.Items[j].Title = ts[j]
 		}
+		ser := newSeries(&s, 0)
 		doubled := append(append([]string(nil), ns...), ns...)
 		readTwice := ReadPack(doubled, 1)
-		once, twice := len(s.held(read, s.assign(read), 1)), len(s.held(readTwice, s.assign(readTwice), 1))
+		once, twice := ser.count(0, read, ser.assign(read), 1), ser.count(0, readTwice, ser.assign(readTwice), 1)
 		if once != twice || once > len(ns)*maxClaims(read) {
 			t.Fatalf("count %d once, %d doubled, over %d names", once, twice, len(ns))
 		}

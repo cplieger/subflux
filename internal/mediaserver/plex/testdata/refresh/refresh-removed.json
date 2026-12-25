@@ -1,0 +1,10 @@
+{
+ "request": "PUT /library/metadata/3/refresh: a refresh of the movie's removed item 3, unclaimed server reached from an allowed network, so no token",
+ "pms": "1.43.7.11114-4b588ea35",
+ "status": 404,
+ "headers": {
+  "Content-Type": "text/html",
+  "X-Plex-Protocol": "1.0"
+ },
+ "body": "<html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>"
+}

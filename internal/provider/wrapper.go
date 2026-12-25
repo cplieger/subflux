@@ -21,15 +21,14 @@ const maxMsg = 256
 const redactMark = "[redacted]"
 
 // Build checks cfg against e, makes e's Client over robots, which every
-// Client built for e's provider must share, and proxy (nil dials direct), sends
-// each request through pace (nil for none),
+// Client built for e's provider must share, and proxy (nil dials direct),
 // calls e.New and wraps the adapter. Every error the wrapped Search, Fetch or
 // Test returns leaves it as a *Failure (any other error classed by
 // transportFailure) whose Msg is one line of at most 256 bytes with cfg's
 // Secret values redacted, but a *Skipped returned before any request, which
 // passes through; every Search answer is bounded as MaxAnswer's block says.
 // The wrapped adapter implements Tester exactly when e.New's does.
-func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error), pace func(http.RoundTripper) http.RoundTripper) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
+func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
 	if cfg.ID != e.ID {
 		return nil, errtext.Errorf("the settings of provider %s were given to provider %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
 	}
@@ -53,7 +52,7 @@ func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.
 	if len(cfg.Values) != len(e.Schema.Fields) {
 		return nil, errtext.Errorf("the settings of provider %s have %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
 	}
-	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy, pace), cfg.Values)
+	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy), cfg.Values)
 	if err != nil {
 		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
 		return nil, errtext.Errorf("provider %s could not start: %s", errtext.Own(string(e.ID)), msg)
@@ -165,12 +164,16 @@ func (w *wrapped) redact(s errtext.Said) errtext.Said {
 // bound drops the malformed candidates, then keeps the first MaxAnswer, and
 // logs one line counting what it dropped or cut.
 func (w *wrapped) bound(cands []Candidate) []Candidate {
-	var overMax, badToken, cut int
+	var overMax, badToken, overCovers, cut int
 	out := make([]Candidate, 0, min(len(cands), MaxAnswer))
 	for i := range cands {
 		c := cands[i]
-		if tok := c.Ref.Token(); tok == "" || len(tok) > MaxRefToken {
+		switch tok := c.Ref.Token(); {
+		case tok == "" || len(tok) > MaxRefToken:
 			badToken++
+			continue
+		case len(c.Covers) > MaxCovers:
+			overCovers++
 			continue
 		}
 		if len(out) == MaxAnswer {
@@ -178,16 +181,16 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 			continue
 		}
 		var cr, ct bool
-		c.Release, cr = boundText(c.Release)
-		c.Title, ct = boundText(c.Title)
+		c.Release, cr = BoundText(c.Release)
+		c.Title, ct = BoundText(c.Title)
 		if cr || ct {
 			cut++
 		}
 		out = append(out, c)
 	}
-	if overMax+badToken+cut > 0 {
+	if overMax+badToken+overCovers+cut > 0 {
 		slog.Warn("provider answer bounded", "provider", w.id,
-			"dropped_over_max", overMax, "dropped_ref", badToken, "names_cut", cut)
+			"dropped_over_max", overMax, "dropped_ref", badToken, "dropped_covers", overCovers, "names_cut", cut)
 	}
 	return out
 }

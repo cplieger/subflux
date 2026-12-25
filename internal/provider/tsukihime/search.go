@@ -81,7 +81,7 @@ type search struct {
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
 	if !animemap.Keyed(&q) {
-		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB number of a film, and no TVDB number of a series")}
+		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB movie id, and no TVDB or TMDB series id in the episode's numbering")}
 	}
 	x := a.m.Index(ctx, a.c)
 	if x == nil {
@@ -185,16 +185,25 @@ func (s *search) anime(ctx context.Context, aid int) (int, error) {
 	return a.ID, nil
 }
 
+// fit is how a torrent's file stands to a landing.
+type fit uint8
+
+const (
+	dropped fit = iota
+	placed
+	offered // for manual search only
+)
+
 // offer adds the subtitles of fs's files that fit landing l, each track
 // once: animemap.Merge folds in its later readings.
 func (s *search) offer(l *mapread.Landing, fs []file) {
-	for i, fits := range s.files(l, fs) {
-		if !fits {
+	for i, f := range s.files(l, fs) {
+		if f == dropped {
 			continue
 		}
 		for j := range fs[i].Attachments {
 			at := &fs[i].Attachments[j]
-			c, ok := s.subtitle(l, &fs[i], at)
+			c, ok := s.subtitle(l, &fs[i], at, f)
 			switch k, had := s.seen[at.ID]; {
 			case !ok:
 			case !had:
@@ -207,15 +216,16 @@ func (s *search) offer(l *mapread.Landing, fs []file) {
 	}
 }
 
-// files reports which of a torrent's files are landing l. A single file is. Of
-// several, an episode has each whose claim Lands on l, and a film each claiming
-// nothing, a one-number form counting as none, since a film's name carries its
-// title's numbers.
-func (s *search) files(l *mapread.Landing, fs []file) []bool {
+// files reads how each of a torrent's files stands to landing l. A single
+// file is l's. Of several, an episode places each whose claim Lands on l and
+// offers each whose claim is Unverified on it, and a film places each
+// claiming nothing, a one-number form counting as none, since a film's name
+// carries its title's numbers.
+func (s *search) files(l *mapread.Landing, fs []file) []fit {
 	if len(fs) < 2 {
-		return slices.Repeat([]bool{true}, len(fs))
+		return slices.Repeat([]fit{placed}, len(fs))
 	}
-	fits := make([]bool, len(fs))
+	fits := make([]fit, len(fs))
 	names := make([]string, len(fs))
 	for i := range fs {
 		names[i] = fs[i].Filename
@@ -224,21 +234,23 @@ func (s *search) files(l *mapread.Landing, fs []file) []bool {
 		switch {
 		case s.q.Kind == media.Movie:
 			if c.Step == animemap.NoClaim || c.Step == animemap.ByAbsolute {
-				fits[i] = true
+				fits[i] = placed
 			}
 		case c.Lands(s.x, s.q, l):
-			fits[i] = true
+			fits[i] = placed
+		case c.Unverified(s.x, s.q, l):
+			fits[i] = offered
 		}
 	}
-	if !slices.Contains(fits, true) {
+	if !slices.ContainsFunc(fits, func(f fit) bool { return f != dropped }) {
 		slog.Debug("no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
 	}
 	return fits
 }
 
-// subtitle is at as a candidate of file f, when it is a subtitle track in an
-// asked language.
-func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider.Candidate, bool) {
+// subtitle is at as a candidate of file f, which fits landing l as how
+// says, when it is a subtitle track in an asked language.
+func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment, how fit) (provider.Candidate, bool) {
 	if at.Type != subtitleTrack || at.Info == nil || at.ID <= 0 || at.ID > math.MaxUint32 {
 		return provider.Candidate{}, false
 	}
@@ -247,14 +259,17 @@ func (s *search) subtitle(l *mapread.Landing, f *file, at *attachment) (provider
 		return provider.Candidate{}, false
 	}
 	c := provider.Candidate{
-		Ref:       provider.NewRef(strconv.FormatInt(at.ID, 10)),
-		Lang:      tag,
-		Flags:     provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
-		Release:   f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
-		MatchedBy: rank.ID,
-		MatchedID: animemap.KeyedBy(s.q),
+		Ref:         provider.NewRef(strconv.FormatInt(at.ID, 10)),
+		Lang:        tag,
+		Flags:       provider.Flags(language.Flags{Forced: at.Info.Forced == 1}, s.q.Titles, at.Info.Name),
+		Release:     f.Filename[strings.LastIndexAny(f.Filename, `/\`)+1:],
+		MatchedBy:   rank.ID,
+		MatchedID:   animemap.KeyedBy(s.q),
+		Unconfirmed: how == offered,
 	}
-	animemap.Mark(&c, s.x, l.Ref, f.Filename, s.q)
+	if how == placed {
+		c.Covers = animemap.Covers(s.x, l.Ref, s.q)
+	}
 	return c, true
 }
 
@@ -268,7 +283,7 @@ func (s *search) get(ctx context.Context, path string, v any) error {
 	if err != nil {
 		return err
 	}
-	resp, err := s.a.c.Do(req)
+	resp, err := s.a.c.DoNoRedirect(req)
 	if err != nil {
 		return err
 	}

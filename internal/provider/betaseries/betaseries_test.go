@@ -35,7 +35,7 @@ func tag(t *testing.T, s string) language.Tag {
 }
 
 func episode(t *testing.T, langs ...string) provider.Query {
-	q := provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Season: 1, Episode: 1}}
+	q := provider.Query{Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189}, Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}}
 	for _, l := range langs {
 		q.Langs = append(q.Langs, tag(t, l))
 	}

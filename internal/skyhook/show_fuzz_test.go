@@ -31,8 +31,8 @@ func FuzzShow_bounded(f *testing.F) {
 			t.Fatal("a 200 answered absent")
 		}
 		for _, e := range s.Episodes {
-			if !media.ValidExternalID(e.ID) || !validNumber(e.Season) ||
-				!validNumber(e.Number) || !validNumber(e.Absolute) {
+			if !media.ValidExternalID(e.ID) || !media.ValidEpisodeNumber(e.Season) ||
+				!media.ValidEpisodeNumber(e.Number) || !media.ValidEpisodeNumber(e.Absolute) {
 				t.Fatalf("episode %+v is outside media's bounds", e)
 			}
 		}
