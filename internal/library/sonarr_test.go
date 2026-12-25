@@ -99,6 +99,9 @@ func TestALockFollowsAnEpisodeToAnotherNumber(t *testing.T) {
 type elsewhere struct{}
 
 func (elsewhere) Of(_ context.Context, tvdb uint64, _ []uint64) (store.Orders, bool, error) {
+	if tvdb == 6 { // it has only the first of two in one file
+		return store.Orders{TVDB: tvdb, Aired: []store.Numbered{{Season: 1, Number: 9, TVDB: 11}, {Season: 2, Number: 1, TVDB: 13}}}, true, nil
+	}
 	if tvdb != 81189 {
 		return store.Orders{}, false, errors.New("nobody answers")
 	}
@@ -118,6 +121,18 @@ func TestASeriesOfTheDiscsGetsItsFirstNumbers(t *testing.T) {
 	}
 	if got, want := places(got, filepath.Join(h.media, "Show/S01/Show - 1x01-02.mkv")), []string{"series-tvdb-81189 1x09 11", "series-tvdb-81189 1x10 12"}; !slices.Equal(got, want) {
 		t.Errorf("one file holds %q, want %q", got, want)
+	}
+}
+
+func TestAFileOfWhichOneEpisodeHasNoPlace(t *testing.T) {
+	dvd := show()
+	dvd.Order, dvd.TVDB = "dvd", 6
+	h, _ := newShows(t, dvd)
+	h.read()
+	titles, err := h.store.Titles(t.Context(), "films")
+	h.must(err)
+	if got := titles[0]; len(got.Episodes) != 1 || got.Episodes[0].File != "" {
+		t.Errorf("%+v; want only the one without a file", got.Episodes)
 	}
 }
 

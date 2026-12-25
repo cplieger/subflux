@@ -360,11 +360,19 @@ func (e *Engine) readOrders(ctx context.Context, r *run) error {
 		return ctx.Err()
 	case err != nil && r.who == "":
 		return fmt.Errorf("%w: how the series is numbered elsewhere could not be read: %w", ErrNotReady, err)
-	case err != nil, !known:
+	case err != nil, !known, got.Partial, !r.agrees(&got):
 		r.subject.unordered = true
 	}
 	r.subject.doubted = got.Doubted
 	return nil
+}
+
+// agrees reports whether o has the episodes of the video where the title has them:
+// one of the two can be older.
+func (r *run) agrees(o *store.Orders) bool {
+	return !slices.ContainsFunc(r.video.Of, func(of store.Of) bool {
+		return !slices.ContainsFunc(o.Aired, func(n store.Numbered) bool { return n.TVDB == of.TVDB && n.Episode == of.Episode })
+	})
 }
 
 // hash is the video's number at OpenSubtitles, which names the very file: its

@@ -179,7 +179,11 @@ func TestAnUncertainEpisodeIsHeldAgainstTheVideo(t *testing.T) {
 type discs struct{ err error }
 
 func (d discs) Of(context.Context, uint64, []uint64) (store.Orders, bool, error) {
-	return store.Orders{Doubted: []store.Episode{{Season: 1, Number: 1}}}, d.err == nil, d.err
+	out := store.Orders{Doubted: []store.Episode{{Season: 1, Number: 1}}}
+	for n := 1; n < 4; n++ { // the fourth is too new for it
+		out.Aired = append(out.Aired, store.Numbered{Season: 1, Number: n, TVDB: uint64(n)})
+	}
+	return out, d.err == nil, d.err
 }
 
 func TestANumberThatMeansTwoEpisodes(t *testing.T) {
@@ -190,8 +194,10 @@ func TestANumberThatMeansTwoEpisodes(t *testing.T) {
 	h.one.Has, h.two.Has = nil, []sitetest.Subtitle{episodeSub("The.Show.S01E02.720p.WEB-X", srt("deux"))}
 	h.episode("2")
 	h.want("saved The Show - S01E02.fr.srt")
-	h.e.orders = discs{errors.New("nobody answers")}
+	h.two.Has = []sitetest.Subtitle{episodeSub("The.Show.S01E03E04.720p.WEB-X", srt("deux"))}
 	h.episode("3")
+	h.want("not_certain")
+	h.e.orders = discs{errors.New("nobody answers")}
 	if _, err := h.e.Search(t.Context(), &h.title, h.video, ""); !errors.Is(err, ErrNotReady) {
 		t.Errorf("without the orders: %v", err)
 	}

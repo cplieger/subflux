@@ -11,6 +11,9 @@ import (
 // it was first shown, and which of them mean another episode in another order, such
 // as that of the discs.
 type Orders struct {
+	// Partial: an order that is said to exist could not be read, so any number may
+	// mean another episode in it.
+	Partial bool       `json:"partial,omitempty"`
 	At      time.Time  `json:"at"`
 	Aired   []Numbered `json:"aired"`
 	Doubted []Episode  `json:"doubted,omitempty"`

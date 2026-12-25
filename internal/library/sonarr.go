@@ -136,7 +136,8 @@ func (r *sonarrReader) series(ctx context.Context, s *sonarr.Series, leftOut map
 }
 
 // renumber gives the episodes of t their places in the order in which it was first
-// shown, and reports whether those are known. One that has none there is left out.
+// shown, and reports whether those are known. One that has none there is left
+// out, with all others in its file.
 func (r *sonarrReader) renumber(ctx context.Context, t *store.Title, tvdb uint64) bool {
 	if tvdb == 0 || r.orders == nil {
 		return false
@@ -153,9 +154,15 @@ func (r *sonarrReader) renumber(ctx context.Context, t *store.Title, tvdb uint64
 	for i := range got.Aired {
 		at[got.Aired[i].TVDB] = &got.Aired[i]
 	}
+	unknown := map[string]bool{} // files with an episode that has no place
+	for i := range t.Episodes {
+		if e := &t.Episodes[i]; e.File != "" && at[e.TVDB] == nil {
+			unknown[e.File] = true
+		}
+	}
 	kept := t.Episodes[:0]
 	for _, e := range t.Episodes {
-		if n := at[e.TVDB]; n != nil {
+		if n := at[e.TVDB]; n != nil && !unknown[e.File] {
 			e.Episode, e.Absolute = n.Episode, n.Absolute
 			kept = append(kept, e)
 		}

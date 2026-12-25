@@ -109,8 +109,23 @@ func TestWhenItIsAskedAgain(t *testing.T) {
 		time.Sleep(2 * kept)
 		r.err = errors.New("nobody answers")
 		ask(1)
+		ask(0) // it is left alone for a while
 		if _, known, err := b.Of(t.Context(), 1, nil); err == nil || known {
 			t.Errorf("without any answer: known %t, %v", known, err)
 		}
+		time.Sleep(2 * rest)
+		r.err = nil
+		ask(2)
 	})
+}
+
+// Futurama has four orders, of which two were recorded.
+func TestAnOrderThatIsNotThere(t *testing.T) {
+	b, _ := newBook(t)
+	if got, known, err := b.Of(t.Context(), 73871, nil); err != nil || !known || !got.Partial {
+		t.Errorf("known %t, partial %t, %v", known, got.Partial, err)
+	}
+	if got, _, err := b.Of(t.Context(), firefly, nil); err != nil || got.Partial {
+		t.Errorf("partial %t, %v; want all of it", got.Partial, err)
+	}
 }
