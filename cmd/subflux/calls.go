@@ -963,7 +963,8 @@ type source struct {
 	// When its whole list was last read; left out if it never was.
 	Whole  *time.Time `json:"whole,omitempty"`
 	Titles int        `json:"titles"`
-	// Titles without a number in the public list. Nothing is searched for them.
+	// Titles without a number in the public list, and series in another order than
+	// the one in which they were first shown. Nothing is searched for them.
 	NotPlaced []string `json:"not_placed"`
 	// Folders it names that are in none of the media folders, or that hold none of
 	// its videos. Nothing is known of the titles in them.

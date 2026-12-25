@@ -7,7 +7,7 @@ subflux finds the subtitles that are missing beside your films, times them to th
 
 ## ⚠️ Being rebuilt
 
-This branch holds a new subflux, written again from the ground up. It handles films from Radarr. Series and Sonarr, the web page, and telling Plex and Jellyfin about new subtitles come next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
+This branch holds a new subflux, written again from the ground up. It handles films from Radarr. Series from Sonarr are listed with what they miss, and not searched for yet. That, the web page, and telling Plex and Jellyfin about new subtitles come next. Until then everything is done through its [interface for programs](#using-it), by a script, an assistant or the command line. Nothing is taken over from an earlier version. For a subflux with series and a page, run a released `main` tag.
 
 ## What it does
 
@@ -72,7 +72,7 @@ docker exec subflux /subflux call settings.save_languages \
   '{"If-Match":"\"default\"","wanted":[{"language":"fr","kinds":["plain"]}],"rules":[],"close_forms":false,"ignored":["pgs","vobsub"]}'
 ```
 
-The settings to make first are `folders` (your media folders), `sources` (Radarr's address and key), `languages`, and `site_...` for each site you want. A save checks them: a wrong key or an address where nothing answers is refused, with the field it is about.
+The settings to make first are `folders` (your media folders), `sources` (the address and key of Radarr and Sonarr), `languages`, and `site_...` for each site you want. A save checks them: a wrong key or an address where nothing answers is refused, with the field it is about.
 
 ## Using it
 
@@ -84,7 +84,7 @@ Everything subflux can do is a call. The description is part of the app: `/api/r
 | `subtitles.fetch` | Search, choose and download; this uses up the daily numbers of the sites |
 | `subtitles.edit` | Upload, lock and time subtitles, and delete those subflux saved |
 | `subtitles.delete` | Delete files subflux did not save |
-| `library.scan` | Read Radarr and the folders again |
+| `library.scan` | Read Radarr, Sonarr and the folders again |
 | `settings.edit`, `connections.edit` | Change the settings; change addresses and keys |
 
 A usual round: `titles.list` with `show=missing`, then `search.start` for one film, and `titles.get` to see what came of it. To choose yourself: `offers.list`, then `offers.take`. [How subflux works](docs/how-it-works.md) says what the words mean.

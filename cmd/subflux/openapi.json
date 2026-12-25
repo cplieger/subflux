@@ -3230,7 +3230,7 @@
             "type": "string"
           },
           "not_placed": {
-            "description": "Titles without a number in the public list. Nothing is searched for them.",
+            "description": "Titles without a number in the public list, and series in another order than\nthe one in which they were first shown. Nothing is searched for them.",
             "items": {
               "type": "string"
             },
