@@ -336,7 +336,7 @@ func stoppedCommands(o *options) []command.Stopped {
 			}
 			return door.RestoreFile(ctx, o.file(accountsFile), from, k.Sealer(), slog.Default())
 		}}),
-		stopped.GoBack("go-back", "Goes back to the data from before the last update.", o.file(ownFile)),
+		stopped.GoBack("go-back", "Goes back to the data from before the last update.", o.file(ownFile), o.file(accountsFile)),
 		stopped.NewKey("new-key", "Gives the app a new key for its stored secrets.", key, stopped.Sealed{Path: o.file(accountsFile), Change: func(ctx context.Context, both, fresh *sealed.Sealer) error {
 			return door.ChangeKey(ctx, o.file(accountsFile), both, fresh, slog.Default())
 		}}),
