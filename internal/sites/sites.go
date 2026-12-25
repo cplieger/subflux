@@ -32,13 +32,16 @@ import (
 	"github.com/cplieger/subflux/internal/provider/yifysubtitles"
 )
 
+// More are sites that only a build for trying the app has.
+var More []provider.Entry
+
 // Table is every site, by name.
 func Table() []provider.Entry {
-	return []provider.Entry{
+	return append([]provider.Entry{
 		assrt.NewEntry(), betaseries.NewEntry(), gestdown.NewEntry(), hdbits.NewEntry(), jimaku.NewEntry(),
 		moviesubtitles.NewEntry(), opensubtitles.NewEntry(), subdl.NewEntry(), subsource.NewEntry(),
 		subsro.NewEntry(), subx.NewEntry(), yifysubtitles.NewEntry(),
-	}
+	}, More...)
 }
 
 const (

@@ -3,7 +3,6 @@ package align
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -14,27 +13,15 @@ import (
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/subflux/internal/disk"
+	"github.com/cplieger/subflux/internal/invented"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/store"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// speech is a film's worth of lines, at times that repeat nowhere, moved by d.
-func speech(word string, d time.Duration) string {
-	var b strings.Builder
-	at := 20 * time.Second
-	for i := range 400 {
-		at += time.Duration(2500+(i*i*37)%6100) * time.Millisecond
-		end := at + time.Duration(900+(i*53)%1900)*time.Millisecond
-		fmt.Fprintf(&b, "%d\n%s --> %s\n%s number %d\n\n", i+1, stamp(at+d), stamp(end+d), word, i)
-	}
-	return b.String()
-}
-
-func stamp(d time.Duration) string {
-	return fmt.Sprintf("%02d:%02d:%02d,%03d", int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60, d.Milliseconds()%1000)
-}
+// speech is a film's worth of lines, moved by d.
+func speech(word string, d time.Duration) string { return invented.Lines(word, 400, d) }
 
 type bench struct {
 	*testing.T

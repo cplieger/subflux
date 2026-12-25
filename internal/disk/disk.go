@@ -191,6 +191,22 @@ func (p *place) version(video string) (store.Version, fs.FileMode, error) {
 	return store.Version{Size: info.Size(), Modified: info.ModTime()}, info.Mode().Perm(), nil
 }
 
+// Away are the media folders that are not there now, or are empty.
+func (d *Disk) Away() []string {
+	var out []string
+	for _, f := range d.folders() {
+		root, err := os.OpenRoot(f)
+		if err == nil {
+			err = lists(root)
+			_ = root.Close()
+		}
+		if err != nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // VersionOf reads which version of video lies on the disk.
 func (d *Disk) VersionOf(video string) (store.Version, error) {
 	p, err := d.open(video)

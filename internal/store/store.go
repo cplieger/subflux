@@ -8,6 +8,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -266,6 +267,35 @@ func Open(ctx context.Context, file string, opts bolttable.Options) (*Store, err
 	return &Store{db: db}, nil
 }
 
+// Restore replaces the memory in file by the copy from, while nobody has it open.
+// Saves that had not ended are dropped: what they were for may be there already,
+// or is asked for again.
+func Restore(ctx context.Context, file, from string) error {
+	if _, err := bolttable.Restore(ctx, file, from, schema, bolttable.Options{Name: "subflux"}); err != nil {
+		return err
+	}
+	s, err := Open(ctx, file, bolttable.Options{})
+	if err != nil {
+		return err
+	}
+	err = s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		var open []string
+		if err := plans.Scan(tx.Read(), bolttable.Range{}, func(k string, _ *Plan) (bool, error) {
+			open = append(open, k)
+			return true, nil
+		}); err != nil {
+			return err
+		}
+		for _, k := range open {
+			if _, err := plans.Delete(tx, k); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return errors.Join(err, s.Close(ctx))
+}
+
 // DB is for the parts of the libraries that stand in the same file.
 func (s *Store) DB() *bolttable.DB { return s.db }
 
@@ -279,6 +309,22 @@ func (s *Store) Titles(ctx context.Context, source string) ([]Title, error) {
 		var err error
 		out, err = titlesOf(r, source)
 		return err
+	})
+	return out, err
+}
+
+// TitlesByID reads the titles with a public number, one from each source that
+// has it.
+func (s *Store) TitlesByID(ctx context.Context, id ID) ([]Title, error) {
+	var out []Title
+	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
+		return titlesByID.Scan(r, bolttable.Exact([]byte(id)), func(h bolttable.IndexHit[string]) (bool, error) {
+			t, found, err := titlesByID.Row(r, h)
+			if err == nil && found {
+				out = append(out, t)
+			}
+			return err == nil, err
+		})
 	})
 	return out, err
 }
