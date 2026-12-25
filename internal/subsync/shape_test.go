@@ -6,7 +6,7 @@ import (
 )
 
 // shapeOf measures kept cues, already in video time, against ref.
-func shapeOf(ref, kept []Span) (float64, Shape) {
+func shapeOf(ref, kept []Span) (float64, shape) {
 	return measure(fit{kept: kept, displayMs: displayMs(kept)}, newRefIndex(ref))
 }
 

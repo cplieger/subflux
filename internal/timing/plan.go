@@ -5,28 +5,25 @@ import (
 	"github.com/cplieger/subflux/internal/rank"
 )
 
+// Config is what of the timing the settings ask for. Its zero value turns sync
+// off.
+type Config struct{ Sync, AudioFallback bool }
+
 // Plan decides one subtitle's timing pass from its release facts, the
-// variant it serves and the timing section, in order: sync off is
-// Skip/Disabled, a validated hash Skip/Hash, a forced variant Skip/Forced,
-// the same release Skip/SameRelease; a flagged different cut is
+// variant it serves and cfg, in order: sync off, a validated hash, a forced
+// variant and the same release are each Skip; a flagged different cut is
 // RigidReference, whatever AudioFallback holds; otherwise ReferenceThenAudio
 // with AudioFallback on, else ActionReference.
-func Plan(f rank.Facts, v language.Variant, cfg Config) Decision {
+func Plan(f rank.Facts, v language.Variant, cfg Config) Action {
 	switch {
-	case !cfg.Sync:
-		return Decision{Action: Skip, Skip: Disabled}
-	case f.Hash:
-		return Decision{Action: Skip, Skip: Hash}
-	case v == language.Forced:
-		return Decision{Action: Skip, Skip: Forced}
-	case sameRelease(f):
-		return Decision{Action: Skip, Skip: SameRelease}
+	case !cfg.Sync, f.Hash, v == language.Forced, sameRelease(f):
+		return Skip
 	case f.Cut == rank.Differs:
-		return Decision{Action: RigidReference}
+		return RigidReference
 	case cfg.AudioFallback:
-		return Decision{Action: ReferenceThenAudio}
+		return ReferenceThenAudio
 	}
-	return Decision{Action: ActionReference}
+	return ActionReference
 }
 
 // sameRelease is the one skip a release match earns. A different group never

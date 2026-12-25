@@ -151,7 +151,7 @@ func TestWhatOthersRemovedOrChangedIsForgotten(t *testing.T) {
 	h.must(os.Remove(h.ours))
 	h.wantBeside("a.mkv")
 	h.wantRecord("")
-	if got := h.told(); !slices.Equal(got, []string{Removed, "saved", Changed, "saved"}) {
+	if got := h.told(); !slices.Equal(got, []string{lookRemoved, "saved", lookChanged, "saved"}) {
 		t.Errorf("history %q", got)
 	}
 }
@@ -180,7 +180,7 @@ func TestNothingIsConcludedFromADiskThatIsAway(t *testing.T) {
 
 // saving2 is a plan for a second French subtitle, for a video that cannot be read.
 func (h *home) saving2(text string, v store.Version) *store.Plan {
-	p := &store.Plan{Job: store.Save, Video: h.video, For: h.first(), Text: []byte(text), At: time.Now()}
+	p := &store.Plan{Job: store.Save, Video: h.video, For: first(), Text: []byte(text), At: time.Now()}
 	p.Path, p.SHA256 = filepath.Join(h.folder, "a.fr.2.srt"), Sum(p.Text)
 	p.After = &store.Subtitle{Path: p.Path, Video: h.video, SHA256: p.SHA256, Size: int64(len(text)), Version: v}
 	p.After.Lang = "fr"

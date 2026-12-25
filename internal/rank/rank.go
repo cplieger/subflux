@@ -36,9 +36,6 @@ type Facts struct {
 	// PreRelease is true when exactly one side is a cam, telesync,
 	// telecine, screener, regional or workprint release.
 	PreRelease bool
-	// SeasonPack is true when an episode's subtitle name states a season
-	// and no episode; a tie-break only.
-	SeasonPack bool
 	// EpisodeByNumber marks a pack member chosen by its number alone: its
 	// episode is unconfirmed, so its timing is never skipped. The engine
 	// sets it, never Compare, and FitOf never reads it.
@@ -72,7 +69,6 @@ func Compare(video Release, videoFPS float64, sub Release, subFPS float64, m Mat
 		Cut:        cutFact(video.facts.Cut, sub.facts.Cut),
 		Rate:       rateFact(rateFamilyOf(videoFPS), rateFamilyOf(subFPS)),
 		PreRelease: (vf == preRelease) != (sf == preRelease),
-		SeasonPack: sub.seasonPack,
 	}
 	if vf == web && sf == web {
 		f.Service = textFact(video.facts.Service, sub.facts.Service)
@@ -131,46 +127,13 @@ func FitOf(f Facts) Fit {
 	return Other
 }
 
-var (
-	triNames   = []string{Unknown: "unknown", Same: "same", Differs: "differs"}
-	matchNames = []string{Title: "title", ID: "id", Hash: "hash"}
-	fitNames   = []string{Conflict: "conflict", Other: "other", SameSource: "same_source", SameRelease: "same_release", Exact: "exact"}
-)
-
-// marshalName is names[v], refusing a value without a name.
-func marshalName[T ~uint8](kind string, names []string, v T) ([]byte, error) {
-	if int(v) < len(names) && names[v] != "" {
-		return []byte(names[v]), nil
-	}
-	return nil, errtext.Errorf("the %s %d has no name", errtext.Own(kind), uint8(v))
-}
-
-// unmarshalName reads one of names exactly.
-func unmarshalName[T ~uint8](kind string, names []string, text []byte, v *T) error {
-	for i, n := range names {
-		if n != "" && n == string(text) {
-			*v = T(i)
-			return nil
-		}
-	}
-	return errtext.Errorf("a %d-byte text is not a %s", len(text), errtext.Own(kind))
-}
-
-// MarshalText is unknown, same or differs.
-func (t Tri) MarshalText() ([]byte, error) { return marshalName("tri", triNames, t) }
-
-// UnmarshalText reads unknown, same or differs and refuses every other spelling.
-func (t *Tri) UnmarshalText(b []byte) error { return unmarshalName("tri", triNames, b, t) }
-
-// MarshalText is title, id or hash; the zero value has no name.
-func (m MatchedBy) MarshalText() ([]byte, error) { return marshalName("match", matchNames, m) }
-
-// UnmarshalText reads title, id or hash and refuses every other spelling.
-func (m *MatchedBy) UnmarshalText(b []byte) error { return unmarshalName("match", matchNames, b, m) }
+var fitNames = []string{Conflict: "conflict", Other: "other", SameSource: "same_source", SameRelease: "same_release", Exact: "exact"}
 
 // MarshalText is conflict, other, same_source, same_release or exact; the
 // zero value has no name.
-func (f Fit) MarshalText() ([]byte, error) { return marshalName("fit", fitNames, f) }
-
-// UnmarshalText reads a grade's name and refuses every other spelling.
-func (f *Fit) UnmarshalText(b []byte) error { return unmarshalName("fit", fitNames, b, f) }
+func (f Fit) MarshalText() ([]byte, error) {
+	if int(f) < len(fitNames) && fitNames[f] != "" {
+		return []byte(fitNames[f]), nil
+	}
+	return nil, errtext.Errorf("the fit %d has no name", uint8(f))
+}

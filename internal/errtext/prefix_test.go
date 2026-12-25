@@ -25,15 +25,15 @@ func TestLineRefusesPackagePrefix(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
 				if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "package prefix") {
-					t.Errorf("Line did not refuse the prefixed line: recovered %v", r)
+					t.Errorf("the line did not refuse the prefixed line: recovered %v", r)
 				}
 			}()
-			t.Errorf("Line = %q, want a refusal", errtext.Line(build()))
+			t.Errorf("line = %q, want a refusal", line(build()))
 		})
 	}
 	for _, words := range []string{"the account store failed; the store is closed", "root r1: canceled", "invalid JSON at byte 2"} {
-		if got := errtext.Line(errtext.New(words)); got != words {
-			t.Errorf("Line = %q, want %q", got, words)
+		if got := line(errtext.New(words)); got != words {
+			t.Errorf("line = %q, want %q", got, words)
 		}
 	}
 }

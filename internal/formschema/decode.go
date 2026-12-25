@@ -1,11 +1,7 @@
 package formschema
 
 import (
-	"fmt"
 	"slices"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/cplieger/go/errcode"
 	"go.yaml.in/yaml/v4"
@@ -26,7 +22,7 @@ func (s Schema) Decode(n *yaml.Node) (Values, []FieldError) {
 	vals := Values{}
 	for i := range s.Fields {
 		f := &s.Fields[i]
-		vals[f.Key] = Value{kind: f.Kind}
+		vals[f.Key] = value{kind: f.Kind}
 		v, ok := present[f.Key]
 		if !ok || IsNull(v) {
 			errs = append(errs, s.absent(f, vals)...)
@@ -38,7 +34,7 @@ func (s Schema) Decode(n *yaml.Node) (Values, []FieldError) {
 		}
 		val, ferrs := decodeField(f, v)
 		if f.Kind != Secret {
-			markScalars(f.Kind, v)
+			markScalar(v)
 		}
 		if len(ferrs) > 0 {
 			errs = append(errs, ferrs...)
@@ -83,9 +79,6 @@ func (Schema) absent(f *Field, vals Values) []FieldError {
 		}
 		return nil
 	}
-	if f.Kind == StringList {
-		return defaultList(f, vals)
-	}
 	val, _, msg := parseText(f, f.Default)
 	if msg != "" {
 		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: " + msg}}
@@ -94,59 +87,15 @@ func (Schema) absent(f *Field, vals Values) []FieldError {
 	return nil
 }
 
-// defaultList applies a StringList's default, a YAML sequence read by the
-// rules a written value meets.
-func defaultList(f *Field, vals Values) []FieldError {
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(f.Default), &doc); err != nil || len(doc.Content) != 1 {
-		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: must be a YAML sequence"}}
-	}
-	val, errs := decodeList(f, doc.Content[0])
-	if len(errs) > 0 {
-		return []FieldError{{f.Key, errcode.FieldMalformed, "invalid default: " + errs[0].Message}}
-	}
-	vals[f.Key] = val
-	return nil
-}
-
-func decodeField(f *Field, v *yaml.Node) (Value, []FieldError) {
-	if f.Kind == StringList {
-		return decodeList(f, v)
-	}
+func decodeField(f *Field, v *yaml.Node) (value, []FieldError) {
 	if v.Kind != yaml.ScalarNode {
-		return Value{}, []FieldError{{f.Key, errcode.FieldMalformed, "must be a single value"}}
+		return value{}, []FieldError{{f.Key, errcode.FieldMalformed, "must be a single value"}}
 	}
 	val, code, msg := parseText(f, scalarText(v))
 	if msg != "" {
-		return Value{}, []FieldError{{f.Key, code, msg}}
+		return value{}, []FieldError{{f.Key, code, msg}}
 	}
 	return val, nil
-}
-
-func decodeList(f *Field, v *yaml.Node) (Value, []FieldError) {
-	if v.Kind != yaml.SequenceNode {
-		return Value{}, []FieldError{{f.Key, errcode.FieldMalformed, "must be a list"}}
-	}
-	var errs []FieldError
-	list := make([]string, 0, len(v.Content))
-	for i, e := range v.Content {
-		if e.Kind != yaml.ScalarNode || IsNull(e) {
-			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), errcode.FieldMalformed, "must be a single value"})
-			continue
-		}
-		if len(f.Enum) > 0 && !slices.Contains(f.Enum, scalarText(e)) {
-			errs = append(errs, FieldError{fmt.Sprintf("%s[%d]", f.Key, i), errcode.FieldEnum, "must be one of " + strings.Join(f.Enum, ", ")})
-			continue
-		}
-		list = append(list, scalarText(e))
-	}
-	if f.Required && len(list) == 0 && len(errs) == 0 {
-		errs = append(errs, FieldError{f.Key, errcode.FieldRequired, msgRequired})
-	}
-	if len(errs) > 0 {
-		return Value{}, errs
-	}
-	return Value{kind: StringList, list: list}, nil
 }
 
 // scalarText is a scalar's text as written: a tag never reinterprets it, so
@@ -155,75 +104,28 @@ func scalarText(n *yaml.Node) string { return n.Value }
 
 // parseText reads text by f's kind; a non-empty message refuses it with
 // code.
-func parseText(f *Field, text string) (val Value, code errcode.Code, msg string) {
+func parseText(f *Field, text string) (val value, code errcode.Code, msg string) {
 	switch f.Kind {
 	case String, Secret:
 		if f.Required && text == "" {
-			return Value{}, errcode.FieldRequired, msgRequired
+			return value{}, errcode.FieldRequired, msgRequired
 		}
-		return Value{kind: f.Kind, text: text}, "", ""
-	case Enum:
-		if !slices.Contains(f.Enum, text) {
-			return Value{}, errcode.FieldEnum, "must be one of " + strings.Join(f.Enum, ", ")
-		}
-		return Value{kind: Enum, text: text}, "", ""
+		return value{kind: f.Kind, text: text}, "", ""
 	case Bool:
 		if b, ok := ParseBool(text); ok {
-			return Value{kind: Bool, b: b}, "", ""
+			return value{kind: Bool, b: b}, "", ""
 		}
-		return Value{}, errcode.FieldMalformed, "must be true or false"
-	case Int:
-		i, err := strconv.ParseInt(text, 10, 64)
-		if err != nil {
-			return Value{}, errcode.FieldMalformed, "must be a whole number"
-		}
-		if msg := f.bounds(i); msg != "" {
-			return Value{}, errcode.FieldRange, msg
-		}
-		return Value{kind: Int, i: i}, "", ""
-	case DurationMs:
-		return parseDuration(f, text)
+		return value{}, errcode.FieldMalformed, "must be true or false"
 	default:
-		return Value{}, errcode.FieldMalformed, "unknown field kind"
+		return value{}, errcode.FieldMalformed, "unknown field kind"
 	}
 }
 
-func parseDuration(f *Field, text string) (val Value, code errcode.Code, msg string) {
-	d, err := time.ParseDuration(text)
-	if err != nil {
-		return Value{}, errcode.FieldMalformed, "must be a duration such as 500ms, 30s or 2h"
-	}
-	if d%time.Millisecond != 0 {
-		return Value{}, errcode.FieldMalformed, "must be whole milliseconds"
-	}
-	if msg := f.bounds(d.Milliseconds()); msg != "" {
-		return Value{}, errcode.FieldRange, msg
-	}
-	return Value{kind: DurationMs, d: d}, "", ""
-}
-
-func (f *Field) bounds(v int64) string {
-	if (f.Min != 0 || f.Max != 0) && (v < f.Min || v > f.Max) {
-		if f.Kind == DurationMs {
-			return fmt.Sprintf("must be between %s and %s", time.Duration(f.Min)*time.Millisecond, time.Duration(f.Max)*time.Millisecond)
-		}
-		return fmt.Sprintf("must be between %d and %d", f.Min, f.Max)
-	}
-	return ""
-}
-
-// markScalars marks the scalars a decode of v by kind reads: v itself, or a
-// list's scalar elements; a value of the wrong shape stays unmarked.
-func markScalars(kind Kind, v *yaml.Node) {
-	switch {
-	case kind != StringList && v.Kind == yaml.ScalarNode:
+// markScalar marks v when it is a scalar; a value of the wrong shape stays
+// unmarked.
+func markScalar(v *yaml.Node) {
+	if v.Kind == yaml.ScalarNode {
 		v.Tag = PlainTag
-	case kind == StringList && v.Kind == yaml.SequenceNode:
-		for _, e := range v.Content {
-			if e.Kind == yaml.ScalarNode && !IsNull(e) {
-				e.Tag = PlainTag
-			}
-		}
 	}
 }
 

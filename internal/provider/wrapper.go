@@ -182,8 +182,8 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 			continue
 		}
 		var cr, ct bool
-		c.Release, cr = BoundText(c.Release)
-		c.Title, ct = BoundText(c.Title)
+		c.Release, cr = boundText(c.Release)
+		c.Title, ct = boundText(c.Title)
 		if cr || ct {
 			cut++
 		}

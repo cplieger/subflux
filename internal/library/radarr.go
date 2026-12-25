@@ -64,14 +64,14 @@ func (r *radarrReader) One(ctx context.Context, inner string) (store.Title, bool
 	return film(&m, out), true, nil
 }
 
-func (r *radarrReader) Since(ctx context.Context, then time.Time) ([]Change, error) {
+func (r *radarrReader) Since(ctx context.Context, then time.Time) ([]change, error) {
 	list, err := r.HistorySince(ctx, then, radarr.EventDownloadImported, radarr.EventFolderImported, radarr.EventFileRenamed, radarr.EventFileDeleted)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Change, len(list))
+	out := make([]change, len(list))
 	for i := range list {
-		out[i] = Change{At: list[i].Date, Inner: strconv.Itoa(list[i].MovieID), ID: list[i].ID}
+		out[i] = change{At: list[i].Date, Inner: strconv.Itoa(list[i].MovieID), ID: list[i].ID}
 	}
 	return out, nil
 }

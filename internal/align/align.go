@@ -77,23 +77,23 @@ type task struct {
 // [subsync.ErrDifferentCut], a text no parser reads
 // [timing.ErrFormatUnsupported]. Where nothing could verify the timing, also
 // after a failure of ffmpeg, the subtitle comes back as it was, Unverified.
-func (a *Aligner) Align(ctx context.Context, video string, text []byte, tag language.Tag, how timing.Decision) (Timed, error) {
-	return a.time(ctx, video, text, how, &task{video: video, tag: tag, how: how.Action, below: subsync.AtIdentity})
+func (a *Aligner) Align(ctx context.Context, video string, text []byte, tag language.Tag, how timing.Action) (Timed, error) {
+	return a.time(ctx, video, text, &task{video: video, tag: tag, how: how, below: subsync.AtIdentity})
 }
 
 // Measure is Align for a person who decides: what it found comes back also where
 // it is not certain.
 func (a *Aligner) Measure(ctx context.Context, video string, text []byte, tag language.Tag, how timing.Action) (Timed, error) {
-	return a.time(ctx, video, text, timing.Decision{Action: how}, &task{video: video, tag: tag, how: how, below: subsync.AtFit})
+	return a.time(ctx, video, text, &task{video: video, tag: tag, how: how, below: subsync.AtFit})
 }
 
-func (a *Aligner) time(ctx context.Context, video string, text []byte, how timing.Decision, t *task) (Timed, error) {
+func (a *Aligner) time(ctx context.Context, video string, text []byte, t *task) (Timed, error) {
 	cues, err := timing.ParseCues(text)
 	if err != nil {
 		return Timed{}, err
 	}
-	out := Timed{Cues: cues, Timing: timing.Identity{}, Decision: how, Verdict: timing.Trusted}
-	if how.Action == timing.Skip {
+	out := Timed{Cues: cues, Timing: timing.Identity{}, Verdict: timing.Trusted}
+	if t.how == timing.Skip {
 		return out, nil
 	}
 	select {
@@ -116,8 +116,7 @@ func (a *Aligner) time(ctx context.Context, video string, text []byte, how timin
 	case err != nil:
 		a.log.Warn("the timing of a subtitle could not be checked", "error", err)
 	}
-	out.Timing, out.Verdict, out.OffsetMs = got.timing, got.verdict, timing.OffsetMs(got.timing)
-	out.Confidence, out.Method = got.fit.Confidence, got.fit.Method
+	out.Timing, out.Verdict, out.Method = got.timing, got.verdict, got.fit.Method
 	return out, nil
 }
 

@@ -50,8 +50,8 @@ type Found struct {
 
 // Words of the history for a subtitle of ours that Look forgot.
 const (
-	Removed = "removed_by_other"
-	Changed = "changed_by_other"
+	lookRemoved = "removed_by_other"
+	lookChanged = "changed_by_other"
 )
 
 // Look reads which subtitles lie beside the videos in folder and brings our
@@ -368,9 +368,9 @@ func (l *look) seek(ctx context.Context, missing []*store.Subtitle) error {
 		case f != nil:
 			l.follow(sub, f)
 		case len(found[i]) == 0 && !l.unsure && l.videos[sub.Video] != nil:
-			what := Removed
+			what := lookRemoved
 			if l.files[filepath.Base(sub.Path)] != nil {
-				what = Changed
+				what = lookChanged
 			}
 			err = unlessMoved(l.store.Forget(ctx, mustOf(sub), what))
 		default:

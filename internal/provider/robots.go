@@ -210,28 +210,13 @@ func unreserved(c byte) bool {
 // provider and host, so a fresh adapter keeps a host's hold and its
 // credential's fresh verdict. The zero value is ready.
 type Robots struct {
-	hosts  map[robotsSite]*robotsHost
-	listed []ProviderID
-	mu     sync.Mutex
+	hosts map[robotsSite]*robotsHost
+	mu    sync.Mutex
 }
 
 type robotsSite struct {
 	id   ProviderID
 	host string
-}
-
-// Retain drops the state of every provider the last Retain listed and ids
-// does not, so a provider only tested, never listed, keeps its hold
-// through an unrelated save.
-func (r *Robots) Retain(ids []ProviderID) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for s := range r.hosts {
-		if slices.Contains(r.listed, s.id) && !slices.Contains(ids, s.id) {
-			delete(r.hosts, s)
-		}
-	}
-	r.listed = slices.Clone(ids)
 }
 
 func (r *Robots) host(id ProviderID, host string) *robotsHost {

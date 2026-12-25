@@ -245,7 +245,7 @@ func TestRefinementNeverPassesMaxRise(t *testing.T) {
 	if r.Shape.InsertedMs > maxRiseMs {
 		t.Errorf("InsertedMs %d after refinement, want at most %d (%#v)", r.Shape.InsertedMs, maxRiseMs, r.Timing)
 	}
-	if uncovered(Shape{InsertedMs: r.Shape.InsertedMs, EdgeFit: 1}, true) {
+	if uncovered(shape{InsertedMs: r.Shape.InsertedMs, EdgeFit: 1}, true) {
 		t.Errorf("Settle refuses InsertedMs %d", r.Shape.InsertedMs)
 	}
 }

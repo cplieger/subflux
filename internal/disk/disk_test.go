@@ -79,7 +79,7 @@ func (h *home) version() store.Version {
 	return v
 }
 
-func (h *home) first() []store.Of {
+func first() []store.Of {
 	o := store.Of{TVDB: 1}
 	o.Title, o.Season, o.Number = store.SeriesID(5), 1, 1
 	return []store.Of{o}
@@ -88,7 +88,7 @@ func (h *home) first() []store.Of {
 // saving is a plan to save text as the French subtitle of a.mkv.
 func (h *home) saving(text string) *store.Plan {
 	h.t.Helper()
-	p := &store.Plan{Job: store.Save, Video: h.video, For: h.first(), Text: []byte(text), At: time.Now()}
+	p := &store.Plan{Job: store.Save, Video: h.video, For: first(), Text: []byte(text), At: time.Now()}
 	p.Path, p.SHA256 = h.ours, Sum(p.Text)
 	p.After = &store.Subtitle{Path: p.Path, Video: h.video, SHA256: p.SHA256, Size: int64(len(text)), Version: h.version(), Lang: "fr"}
 	p.Tell = []store.Event{{At: time.Now(), What: "saved", Of: p.For}}

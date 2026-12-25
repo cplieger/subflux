@@ -66,11 +66,11 @@ func (b *bench) must(err error) {
 
 func TestASubtitleIsMovedToTheVideo(t *testing.T) {
 	b := newBench(t)
-	how := timing.Decision{Action: timing.ActionReference}
+	how := timing.ActionReference
 	for _, off := range []time.Duration{0, 1700 * time.Millisecond, -2300 * time.Millisecond} {
 		got, err := b.a.Align(t.Context(), b.video, []byte(speech("ligne", off)), b.fr, how)
 		b.must(err)
-		if d := time.Duration(got.OffsetMs)*time.Millisecond + off; got.Verdict != timing.Verified || d.Abs() > 60*time.Millisecond {
+		if d := time.Duration(timing.OffsetMs(got.Timing))*time.Millisecond + off; got.Verdict != timing.Verified || d.Abs() > 60*time.Millisecond {
 			t.Errorf("moved by %v: %+v", off, got.Outcome)
 		}
 	}
@@ -84,7 +84,7 @@ func TestTheSecondTrackHelpsWhenTheFirstIsBroken(t *testing.T) {
 	v, err := b.a.disk.VersionOf(b.video)
 	b.must(err)
 	b.must(b.a.store.SetTracks(t.Context(), b.video, &store.Tracks{Version: v, List: []store.Track{{Lang: "de", Codec: "srt", Index: 7}, {Lang: "en", Codec: "srt", Kind: "sdh"}}}))
-	got, err := b.a.Align(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.Decision{Action: timing.ActionReference})
+	got, err := b.a.Align(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.ActionReference)
 	if err != nil || got.Verdict != timing.Verified {
 		t.Errorf("%+v, %v", got.Outcome, err)
 	}
@@ -92,7 +92,7 @@ func TestTheSecondTrackHelpsWhenTheFirstIsBroken(t *testing.T) {
 
 func TestWhatCannotBeChecked(t *testing.T) {
 	b := newBench(t)
-	how := timing.Decision{Action: timing.ActionReference}
+	how := timing.ActionReference
 	en, _ := language.Parse("en")
 	text := []byte(speech("line", time.Second))
 	got, err := b.a.Align(t.Context(), b.video, text, en, how)
@@ -104,7 +104,7 @@ func TestWhatCannotBeChecked(t *testing.T) {
 	if err != nil || got.Verdict != timing.Unverified {
 		t.Errorf("without ffmpeg: %+v, %v", got.Outcome, err)
 	}
-	if got, err = b.a.Align(t.Context(), b.video, text, b.fr, timing.Decision{Action: timing.Skip}); err != nil || got.Verdict != timing.Trusted {
+	if got, err = b.a.Align(t.Context(), b.video, text, b.fr, timing.Skip); err != nil || got.Verdict != timing.Trusted {
 		t.Errorf("not to be timed: %+v, %v", got.Outcome, err)
 	}
 	if _, err := b.a.Align(t.Context(), b.video, []byte("no subtitle"), b.fr, how); !errors.Is(err, timing.ErrFormatUnsupported) {
@@ -117,7 +117,7 @@ func TestAnotherCutIsRefused(t *testing.T) {
 	whole := strings.SplitAfter(speech("ligne", 0), "\n\n")
 	// 200 lines later the video goes on 60 seconds earlier than the subtitle.
 	cut := strings.Join(whole[:200], "") + strings.Join(strings.SplitAfter(speech("ligne", time.Minute), "\n\n")[200:], "")
-	if got, err := b.a.Align(t.Context(), b.video, []byte(cut), b.fr, timing.Decision{Action: timing.ActionReference}); !errors.Is(err, subsync.ErrDifferentCut) {
+	if got, err := b.a.Align(t.Context(), b.video, []byte(cut), b.fr, timing.ActionReference); !errors.Is(err, subsync.ErrDifferentCut) {
 		t.Errorf("%+v, %v; want ErrDifferentCut", got.Outcome, err)
 	}
 }
@@ -125,7 +125,7 @@ func TestAnotherCutIsRefused(t *testing.T) {
 func TestWhatAPersonIsShown(t *testing.T) {
 	b := newBench(t)
 	got, err := b.a.Measure(t.Context(), b.video, []byte(speech("ligne", time.Second)), b.fr, timing.ActionReference)
-	if err != nil || got.OffsetMs > -940 || got.OffsetMs < -1060 {
+	if at := timing.OffsetMs(got.Timing); err != nil || at > -940 || at < -1060 {
 		t.Errorf("%+v, %v; want a second earlier", got.Outcome, err)
 	}
 }

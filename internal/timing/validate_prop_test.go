@@ -43,23 +43,6 @@ func boundedTiming() *rapid.Generator[timing.Timing] {
 	})
 }
 
-func TestTimingCodecRoundTrip(t *testing.T) {
-	t.Parallel()
-	rapid.Check(t, func(t *rapid.T) {
-		in := timing.Canonical(boundedTiming().Draw(t, "timing"))
-		if err := timing.Validate(in); err != nil {
-			t.Fatalf("Validate(Canonical(%#v)) = %v", in, err)
-		}
-		got, err := timing.DecodeTiming(timing.AppendTiming(nil, in))
-		if err != nil {
-			t.Fatalf("DecodeTiming(AppendTiming(%#v)) = %v", in, err)
-		}
-		if !reflect.DeepEqual(got, in) {
-			t.Fatalf("DecodeTiming(AppendTiming(%#v)) = %#v", in, got)
-		}
-	})
-}
-
 // Canonical is idempotent and Validate refuses exactly the bounded values
 // Canonical would change.
 func TestCanonicalProperty(t *testing.T) {
@@ -67,6 +50,9 @@ func TestCanonicalProperty(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		in := boundedTiming().Draw(t, "timing")
 		c := timing.Canonical(in)
+		if err := timing.Validate(c); err != nil {
+			t.Fatalf("Validate(Canonical(%#v)) = %v", in, err)
+		}
 		if again := timing.Canonical(c); !reflect.DeepEqual(again, c) {
 			t.Fatalf("Canonical(Canonical(%#v)) = %#v, want %#v", in, again, c)
 		}
