@@ -65,17 +65,15 @@ listed() { c titles.list '{}' | jq -c '[.total,.counts.show.missing]'; }
 want "a film without a file is listed, nothing is missing" "$(within 30 '[1,0]' listed)" '[1,0]'
 want "no problem" "$(c problems.list | jq -c '[.items[].code]')" '[]'
 
-# A download: 25 minutes long, since Radarr takes a short one for a sample.
+# A download: 25 minutes long and with sound, or Radarr refuses it.
 name=Night.of.the.Living.Dead.1968.1080p.BluRay.x264-GRP
 mkdir "$D/in"
 printf '1\n00:00:05,000 --> 00:00:07,000\nThey are coming.\n' >"$D/in/en.srt"
-ffmpeg -v error -f lavfi -i color=black:s=1920x1080:r=1 -i "$D/in/en.srt" -t 1500 -map 0:v -map 1:s -c:v libx264 -preset ultrafast -c:s srt -metadata:s:s:0 language=eng "$D/in/$name.mkv"
+ffmpeg -v error -f lavfi -i color=black:s=1920x1080:r=1 -f lavfi -i anullsrc=r=8000:cl=mono -i "$D/in/en.srt" -t 1500 -map 0:v -map 1:a -map 2:s -c:v libx264 -preset ultrafast -c:a aac -b:a 8k -c:s srt -metadata:s:s:0 language=eng "$D/in/$name.mkv"
 sudo install -d -o 1000 -g 1000 "$D/downloads/$name"
 sudo install -o 1000 -g 1000 -m 644 "$D/in/$name.mkv" "$D/downloads/$name/"
 radarr POST /command "{\"name\":\"DownloadedMoviesScan\",\"path\":\"/downloads/$name\"}" | jq -c '[.commandName,.status]'
 has() { radarr GET "/movie/$id" | jq .hasFile; }
-sleep 5
-radarr GET "/manualimport?folder=/downloads/$name&filterExistingFiles=false" | jq -c '.[]|[.movie.title,.quality.quality.name,[.rejections[].reason]]'
 want "Radarr took the download" "$(within 60 true has)" true
 begun=$SECONDS
 want "subflux notices it, and that French is missing" "$(within 60 '[1,1]' listed)" '[1,1]'
