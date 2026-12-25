@@ -206,6 +206,23 @@ save sources "|.sources=[$(jq -c '.[0]|.key={value:"invented"}' "$D/sources")]" 
 known
 want "with it the films are back, and the lock" "$(r $P/api/titles | jq .total) $(r $P/api/titles/"$one" | jq -c '.videos[0].wants[0].locked')" "7 true"
 
+# A series beside the films.
+save sources "|.sources+=[{id:\"series\",kind:\"sonarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[{there:\"/movies\",here:\"$D/films\"}],leave_out:[]}]" >/dev/null
+known
+show=series-tvdb-990001
+for _ in $(seq 100); do
+  [ "$(r "$P/api/titles?text=salt%20road" | jq '.items[0]|.files==3 and .unknown==0')" = true ] && break
+  sleep 0.1
+done
+want "a series with what it misses" "$(r $P/api/titles?text=salt%20road | jq -c '[.items[]|.id,.kind,.files,.missing]')" "[\"$show\",\"series\",3,3]"
+want "one file with two episodes" "$(r $P/api/titles/$show | jq -c '[.videos[]|[.episodes[].number]]|sort')" '[[1],[2],[3,4]]'
+curl -s -X POST $SUBFLUX_INVENTED/control/renumber
+for _ in $(seq 45); do
+  [ "$(r "$P/api/titles/$show" | jq -c '[.videos[]|[.episodes[].number]]|sort')" = '[[3,4],[11],[12]]' ] && break
+  sleep 1
+done
+want "Sonarr numbers it anew: noticed" "$(r $P/api/titles/$show | jq -c '[.videos[]|[.episodes[].number]]|sort')" '[[3,4],[11],[12]]'
+
 # A copy, a change, the copy back.
 JID=$(c call copy.start | jq -r .job.id)
 quiet
