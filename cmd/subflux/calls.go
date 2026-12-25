@@ -184,8 +184,8 @@ func (haveWord) Values() []string {
 // as soon as the disk allows.
 // Of a search: nothing_found; waiting, the sites had nothing lately and are not
 // asked again so soon, unless a person starts the search; all_tried, what the
-// sites have was tried before; look_only, the settings say to choose and save
-// nothing; no_sites, no site that is on has such titles; sites_failed.
+// sites have was tried before; look_only, the settings say to save nothing,
+// and choices.list has it; no_sites, no site that is on has such titles; sites_failed.
 type whyWord string
 
 // Values lists the words.
@@ -700,6 +700,125 @@ func (a *app) readSubtitle(ctx context.Context, in subtitleRef) (subtitleText, e
 	return subtitleText{Text: strings.ToValidUTF8(string(text), "\ufffd"), Checksum: sum}, err
 }
 
+// choice is a subtitle the app would have saved while search.by_itself says choose.
+type choice struct {
+	Title string `json:"title"`
+	// The title's name; empty while no source lists it.
+	Of    string `json:"of"`
+	Video string `json:"video"`
+	speech
+	At      time.Time `json:"at"`
+	Site    string    `json:"site"`
+	Release string    `json:"release"`
+	// Its timing was measured against the video and is right. Else there was nothing
+	// to measure it with, or its release is that of the video.
+	Checked bool `json:"checked"`
+	// How it was moved to fit the video. Left out if it was not.
+	Timing *shift `json:"timing,omitempty"`
+}
+
+type choiceList struct{ api.Page }
+
+func (a *app) listChoices(ctx context.Context, in choiceList) (api.List[choice], error) {
+	out := api.List[choice]{Items: []choice{}}
+	list, err := a.store.Choices(ctx)
+	if err != nil {
+		return out, err
+	}
+	var failed error
+	list = slices.DeleteFunc(list, func(c store.Choice) bool {
+		fits, ferr := a.stillFits(ctx, &c)
+		failed = errors.Join(failed, ferr)
+		return !fits
+	})
+	if failed != nil {
+		return out, failed
+	}
+	slices.SortStableFunc(list, func(x, y store.Choice) int { return y.At.Compare(x.At) })
+	from := 0
+	if in.Position != "" {
+		from = slices.IndexFunc(list, func(c store.Choice) bool { return choiceID(&c) == in.Position }) + 1
+		if from == 0 {
+			return out, api.Refuse(api.InvalidNext, "")
+		}
+	}
+	to, total := min(from+in.Limit, len(list)), len(list)
+	for i := range list[from:to] {
+		one, err := a.choice(ctx, &list[from+i])
+		if err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, one)
+	}
+	if out.Total = &total; to < total {
+		next := choiceID(&list[to-1])
+		out.Next = &next
+	}
+	return out, nil
+}
+
+// stillFits reports whether the video is there as it was when c was made for it.
+func (a *app) stillFits(ctx context.Context, c *store.Choice) (bool, error) {
+	if len(c.Of) == 0 {
+		return false, nil
+	}
+	titles, err := a.store.TitlesByID(ctx, c.Of[0].Title)
+	if err != nil {
+		return false, err
+	}
+	for i := range titles {
+		if len(titles[i].At(c.Video)) == 0 {
+			continue
+		}
+		v, err := a.lib.Video(ctx, &titles[i], c.Video, nil)
+		return err == nil && v.Version.Same(c.Version), err
+	}
+	return false, nil
+}
+
+func choiceID(c *store.Choice) string { return nameOf(c.Video + "\x00" + c.Lang + "\x00" + c.Kind) }
+
+func (a *app) choice(ctx context.Context, c *store.Choice) (choice, error) {
+	out := choice{Video: nameOf(c.Video), speech: speechOf(c.Speech), At: c.At, Site: c.Site, Release: c.Release, Checked: c.Checked}
+	if c.Shift != (store.Shift{}) {
+		out.Timing = &shift{Offset: c.Shift.Offset.Milliseconds(), Rate: cmp.Or(c.Shift.Rate, 1)}
+	}
+	if len(c.Of) == 0 {
+		return out, nil
+	}
+	out.Title = string(c.Of[0].Title)
+	titles, err := a.store.TitlesByID(ctx, c.Of[0].Title)
+	if len(titles) > 0 {
+		out.Of = titles[0].Name
+	}
+	return out, err
+}
+
+type choiceRef struct {
+	videoRef
+	Language string       `query:"language" max:"35"`
+	Kind     subtitleKind `query:"kind,optional"`
+}
+
+func (a *app) readChoice(ctx context.Context, in choiceRef) (subtitleText, error) {
+	_, path, err := a.find(ctx, in.Title, in.Video)
+	if err != nil {
+		return subtitleText{}, err
+	}
+	tag, ok := language.Parse(in.Language)
+	if !ok {
+		return subtitleText{}, api.Refuse(noLanguage, "")
+	}
+	c, known, err := a.store.ChoiceOf(ctx, path, store.Speech{Lang: tag.String(), Kind: in.Kind.stored()})
+	if err == nil && known {
+		known, err = a.stillFits(ctx, &c)
+	}
+	if err == nil && !known {
+		err = api.Refuse(noSubtitle, "")
+	}
+	return subtitleText{Text: strings.ToValidUTF8(string(c.Text), "\ufffd"), Checksum: disk.Sum(c.Text)}, err
+}
+
 // seen says which content of a subtitle the caller means.
 type seen struct {
 	// The checksum it was shown with.
@@ -1167,6 +1286,8 @@ func (a *app) calls() []api.Call {
 			Name: "subtitles.delete", Method: http.MethodDelete, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}", Needs: editSubs, MayNeed: []string{deleteAny},
 			About: "Deletes a subtitle file. One the app did not save needs subtitles.delete.", Codes: append(slices.Clone(video), noSubtitle, busy, api.Changed), Handle: api.Do(a.deleteSubtitle),
 		},
+		{Name: "choices.list", Method: http.MethodGet, Path: "/api/choices", Needs: readLibrary, About: "What the app would have saved while search.by_itself says choose, the newest first: fetched and timed, but not put beside the video.", Shows: []string{titlesKind}, Handle: api.Do(a.listChoices)},
+		{Name: "choices.text", Method: http.MethodGet, Path: "/api/titles/{title}/videos/{video}/choice", Needs: readLibrary, About: "The content of a choice, as it would have been saved.", Codes: append(slices.Clone(video), noSubtitle, noLanguage), Handle: api.Do(a.readChoice)},
 		{Name: "subtitles.text", Method: http.MethodGet, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}", Needs: readLibrary, About: "The content of a subtitle.", Codes: append(slices.Clone(video), noSubtitle, api.Changed), Handle: api.Do(a.readSubtitle)},
 		{
 			Name: "timings.propose", Method: http.MethodPost, Path: "/api/titles/{title}/videos/{video}/subtitles/{subtitle}/proposal", Needs: editSubs, Hold: 15 * time.Minute,

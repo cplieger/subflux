@@ -39,17 +39,15 @@ func (e *Engine) take(ctx context.Context, r *run, w *want, offers []offer) (Out
 		out.Why = cmp.Or(offers[0].why, Tried)
 	}
 	offers = slices.DeleteFunc(offers, func(o offer) bool { return !r.open(&o) })
+	// One that was fetched before comes first: it is paid for, and somebody may have
+	// looked at it.
+	slices.SortStableFunc(offers, func(a, b offer) int { return first(r.fetched(&a), r.fetched(&b)) })
 	for i := range offers[:min(len(offers), most)] {
 		if !r.open(&offers[i]) {
 			continue // the site listed it twice
 		}
-		if r.set.LookOnly && r.who == "" {
-			o := &offers[i]
-			line := store.Event{At: time.Now().UTC(), Speech: w.Speech, What: chosen, Site: string(o.site.Entry.ID), Release: o.cand.Release, Of: r.video.Of}
-			return Outcome{Speech: w.Speech, Site: line.Site, Why: LookOnly}, e.store.Tell(ctx, &line)
-		}
 		var err error
-		if out, err = e.try(ctx, r, w, &offers[i]); err != nil || out.Why == "" || out.Waits || out.Why == NotSaved {
+		if out, err = e.try(ctx, r, w, &offers[i]); err != nil || out.Why == "" || out.unused() {
 			return out, err
 		}
 	}
@@ -95,7 +93,7 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 		e.log.Warn("a subtitle could not be saved", "site", t.Site, "error", err)
 		out = no(NotSaved)
 	}
-	if out.Why == NotSaved || out.Waits { // it was paid for and is good: if it is not saved in the end, the next search does it
+	if out.unused() { // it was paid for and is good: if it is not saved in the end, the next search does it
 		return out, nil
 	}
 	t.Text, t.Why = nil, string(out.Why)
@@ -105,6 +103,9 @@ func (e *Engine) try(ctx context.Context, r *run, w *want, o *offer) (Outcome, e
 	r.tries[t.Site+"\x00"+t.Key] = t
 	return out, e.store.SetTry(context.WithoutCancel(ctx), &t)
 }
+
+// unused reports whether what was fetched is good and not saved, or not yet.
+func (o *Outcome) unused() bool { return o.Why == NotSaved || o.Waits || o.Why == LookOnly }
 
 // use times what came for o and saves it.
 func (e *Engine) use(ctx context.Context, r *run, w *want, o *offer, t *store.Try) (Outcome, error) {
@@ -117,7 +118,44 @@ func (e *Engine) use(ctx context.Context, r *run, w *want, o *offer, t *store.Tr
 		// the video to check that with.
 		return Outcome{}, errNoMember
 	}
-	return e.save(ctx, r, w, &made{Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release})
+	m := &made{Timed: timed, tag: tag, flags: flags, site: t.Site, release: o.cand.Release}
+	if r.who == "" && e.looksOnly() { // now, not when the search began
+		return e.show(ctx, r, w, m)
+	}
+	return e.save(ctx, r, w, m)
+}
+
+func (e *Engine) looksOnly() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.set.LookOnly
+}
+
+// show keeps m for somebody to look at, and saves nothing beside the video.
+func (e *Engine) show(ctx context.Context, r *run, w *want, m *made) (Outcome, error) {
+	_, text, err := r.render(m)
+	if err != nil {
+		return Outcome{}, err
+	}
+	now := time.Now().UTC()
+	err = e.store.SetChoice(ctx, &store.Choice{
+		At: now, Video: r.video.Path, Version: r.video.Version, Speech: w.Speech, Of: r.video.Of, Site: m.site, Release: m.release, Text: text,
+		Shift: align.ShiftOf(m.Timing), Checked: m.Verdict == timing.Verified,
+	}, &store.Event{At: now, Speech: w.Speech, What: chosen, Site: m.site, Release: m.release, Of: r.video.Of})
+	return Outcome{Speech: w.Speech, Site: m.site, Why: LookOnly}, err
+}
+
+// render is the text of m as it is saved.
+func (r *run) render(m *made) (timing.Cues, []byte, error) {
+	cues := m.Cues
+	if !m.asIs {
+		var err error
+		if cues, err = timing.Clean(m.Cues, r.set.Clean, m.tag); err != nil {
+			return cues, nil, err
+		}
+	}
+	text, err := timing.Render(cues, m.Timing)
+	return cues, text, err
 }
 
 // fetch asks the site for o, unless it is the archive of a season that was fetched
@@ -227,14 +265,7 @@ func (r *run) locked(w *want) bool {
 // save puts m beside the video under a free name, with its record and a line in
 // the history. One that a person chose is locked.
 func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, error) {
-	cues := m.Cues
-	if !m.asIs {
-		var err error
-		if cues, err = timing.Clean(m.Cues, r.set.Clean, m.tag); err != nil {
-			return Outcome{}, err
-		}
-	}
-	text, err := timing.Render(cues, m.Timing)
+	cues, text, err := r.render(m)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -258,6 +289,9 @@ func (e *Engine) save(ctx context.Context, r *run, w *want, m *made) (Outcome, e
 		}
 		switch {
 		case err == nil:
+			if derr := e.store.DropChoice(context.WithoutCancel(ctx), p.Video, w.Speech); derr != nil {
+				e.log.Warn("a choice that was looked at could not be forgotten", "error", derr)
+			}
 			return Outcome{Speech: w.Speech, Path: p.Path, Site: m.site}, nil
 		case errors.Is(err, disk.ErrWaits):
 			return Outcome{Speech: w.Speech, Path: p.Path, Site: m.site, Why: WaitsDisk, Waits: true}, nil

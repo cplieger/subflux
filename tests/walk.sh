@@ -216,6 +216,18 @@ for _ in $(seq 60); do
 done
 want "it is told when it is back" "$(grep -c '"107"' "$D/plex.log") $(r $P/api/problems | jq -c '[.items[].code]')" '1 []'
 
+# To look first: a new film's subtitle is fetched and timed, and not saved.
+save search '|.by_itself="choose"' >/dev/null
+curl -s -X POST $SUBFLUX_INVENTED/control/film/8
+for _ in $(seq 45); do
+  [ "$(r $P/api/choices | jq .total)" = 1 ] && break
+  sleep 1
+done
+want "what it would have saved" "$(r $P/api/choices | jq -c '[.items[]|.of,.language,.checked,(.release|split("-")[-1])]')" '["The Glass Ferry","fr",true,"SAME"]'
+U=$P/api/titles/$(r $P/api/choices | jq -r '.items[0]|.title+"/videos/"+.video')
+want "its text, timed" "$(r "$U/choice?language=fr" | jq -r .text | sed -n 2p | cut -c1-9) $(find "$D/films" -name 'The Glass*.srt' | wc -l)" "00:00:22, 0"
+save search '|.by_itself="save"' >/dev/null
+
 # The films get another name in the container: another mount, both settings changed.
 mv "$D/films" "$D/moved"
 save folders "|.media=[\"$D/moved\"]" >/dev/null
@@ -239,7 +251,7 @@ done
 want "without Radarr there is no film" "$(r $P/api/titles | jq .total) $(r $P/api/titles/"$one" | code)" "0 no_such_title"
 save sources "|.sources=[$(jq -c '.[0]|.key={value:"invented"}' "$D/sources")]" >/dev/null
 known
-want "with it the films are back, and the lock" "$(r $P/api/titles | jq .total) $(r $P/api/titles/"$one" | jq -c '.videos[0].wants[0].locked')" "7 true"
+want "with it the films are back, and the lock" "$(r $P/api/titles | jq .total) $(r $P/api/titles/"$one" | jq -c '.videos[0].wants[0].locked')" "8 true"
 
 # A series beside the films.
 save sources "|.sources+=[{id:\"series\",kind:\"sonarr\",url:\"$SUBFLUX_INVENTED\",key:{value:\"invented\"},paths:[{there:\"/movies\",here:\"$D/films\"}],leave_out:[]}]" >/dev/null

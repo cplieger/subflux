@@ -231,6 +231,9 @@ var (
 		bolttable.TableOptions{ID: "subflux.locks"}))
 	waits = bolttable.Must(bolttable.DefineTable(kept, "waits", bolttable.BytesKey{}, bolttable.JSON[Wait](),
 		bolttable.TableOptions{ID: "subflux.waits"}))
+	_ = bolttable.Must(0, bolttable.DefineEnd(waits, bolttable.EndOptions[[]byte, Wait]{
+		At: func(_ []byte, w *Wait) time.Time { return w.Asked.AddDate(1, 0, 0) }, // far longer than any site is left alone
+	}))
 	events = bolttable.Must(bolttable.DefineTable(kept, "events", bolttable.Uint64Key{}, bolttable.JSON[Event](),
 		bolttable.TableOptions{ID: "subflux.events"}))
 	eventsByTitle = bolttable.Must(bolttable.DefineIndex(events, "title", bolttable.IndexOptions{},
@@ -433,11 +436,6 @@ func all[K, V any](ctx context.Context, db *bolttable.DB, t *bolttable.Table[K, 
 		})
 	})
 	return out, err
-}
-
-// Tell adds a line to the history.
-func (s *Store) Tell(ctx context.Context, e *Event) error {
-	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tell(tx, e) })
 }
 
 func tell(tx *bolttable.Tx, e *Event) error {

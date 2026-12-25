@@ -361,6 +361,124 @@
         ],
         "type": "string"
       },
+      "Choice": {
+        "description": "choice is a subtitle the app would have saved while search.by_itself says choose.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Its timing was measured against the video and is right. Else there was nothing\nto measure it with, or its release is that of the video.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubtitleKind"
+          },
+          "language": {
+            "description": "A language tag, such as \"fr\" or \"pt-BR\". Empty where nobody knows it.",
+            "type": "string"
+          },
+          "of": {
+            "description": "The title's name; empty while no source lists it.",
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Shift"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it was moved to fit the video. Left out if it was not."
+          },
+          "title": {
+            "type": "string"
+          },
+          "video": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "of",
+          "video",
+          "language",
+          "kind",
+          "at",
+          "site",
+          "release",
+          "checked"
+        ],
+        "type": "object"
+      },
+      "ChoiceList": {
+        "description": "List is the answer of a list call.",
+        "properties": {
+          "as_of": {
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "description": "How many match per value of a filter, by filter and value, counted in\nthe same moment as the list.",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Send it to get the next page; null on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "All items that match, left out when they were not counted.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
       "CodeMade": {
         "description": "CodeMade is a one-time code. It is shown this once.",
         "properties": {
@@ -2426,7 +2544,7 @@
         "properties": {
           "by_itself": {
             "$ref": "#/components/schemas/ByItself",
-            "description": "What the app does without being asked: nothing, choose without saving, or save."
+            "description": "What the app does without being asked: nothing; choose, which fetches and times\nbut puts nothing beside a video, see choices.list; or save."
           },
           "nearest": {
             "$ref": "#/components/schemas/Nearness",
@@ -4263,7 +4381,7 @@
         "type": "object"
       },
       "WhyWord": {
-        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; part_only, for a part of the\nvideo, or for more episodes than it holds; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; not_certain, nothing\nsays for sure that it is for this title or episode; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to choose and save\nnothing; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
+        "description": "whyWord says why nothing was saved, or why the app would not take an offer by\nitself; empty if it was or would.\nOf an offer: unconfirmed, its site cannot say for certain that it is for this\ntitle; other_form, a close form of the language, such as another country's;\nother_cut, for another cut of the film; before_release, for a recording from\nbefore the release, such as from a cinema; part_only, for a part of the\nvideo, or for more episodes than it holds; release_too_far, its release is\nfurther from that of the video than the settings allow.\nOf one that was fetched: unreadable, it is no subtitle; not_certain, nothing\nsays for sure that it is for this title or episode; gone, the site has it no\nmore; site_failed, the site did not hand it out now; not_saved, it could not be\nput beside the video and is tried again; waits_disk, it is written down and saved\nas soon as the disk allows.\nOf a search: nothing_found; waiting, the sites had nothing lately and are not\nasked again so soon, unless a person starts the search; all_tried, what the\nsites have was tried before; look_only, the settings say to save nothing,\nand choices.list has it; no_sites, no site that is on has such titles; sites_failed. In answers new words may come.",
         "enum": [
           "",
           "unconfirmed",
@@ -4385,6 +4503,75 @@
           "problems.read"
         ],
         "x-permission": "signed_in"
+      }
+    },
+    "/api/choices": {
+      "get": {
+        "description": "What the app would have saved while search.by_itself says choose, the newest first: fetched and timed, but not put beside the video.",
+        "operationId": "choices.list",
+        "parameters": [
+          {
+            "description": "At most so many items; 50 when left out.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next of the page before; left out for the first page.",
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "maxLength": 2048,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "choices"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "invalid_next",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "library.read",
+        "x-shows": [
+          "titles"
+        ]
       }
     },
     "/api/copies": {
@@ -11804,6 +11991,91 @@
         ],
         "x-max-bytes": 65536,
         "x-permission": "subtitles.edit"
+      }
+    },
+    "/api/titles/{title}/videos/{video}/choice": {
+      "get": {
+        "description": "The content of a choice, as it would have been saved.",
+        "operationId": "choices.text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "video",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SubtitleKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleText"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "choices"
+        ],
+        "x-codes": [
+          "no_language",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "no_such_title",
+          "no_such_video",
+          "no_such_subtitle",
+          "video_not_ready",
+          "media_away",
+          "other_caller"
+        ],
+        "x-permission": "library.read"
       }
     },
     "/api/titles/{title}/videos/{video}/offers": {

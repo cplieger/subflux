@@ -93,7 +93,7 @@ Everything subflux can do is a call. The description is part of the app: `/api/r
 
 A usual round: `titles.list` with `show=missing`, then `search.start` for one film, one season or one video, and `titles.get` to see what came of it. To choose yourself: `offers.list`, then `offers.take`. [How subflux works](docs/how-it-works.md) says what the words mean.
 
-By itself the app does nothing until the setting `search.by_itself` says `choose` or `save`. With `choose` it only writes down what it would have taken: read it with `history.list` and `what=chosen`. With `save`, a new film is searched for as soon as Radarr has it, and older ones follow, ten a day unless you allow more.
+By itself the app does nothing until the setting `search.by_itself` says `choose` or `save`. With `choose` it fetches and times what it would take, and puts nothing beside your videos: look at it with `choices.list` and `choices.text`. That uses the daily numbers of the sites, and nothing is fetched again when you change to `save`. With `save`, a new film is searched for as soon as Radarr has it, and older ones follow, ten a day unless you allow more.
 
 ## Environment
 

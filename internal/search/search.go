@@ -72,7 +72,7 @@ type Settings struct {
 	Timing    timing.Config
 	Least     rank.Fit
 	Clean     timing.CleanOptions
-	LookOnly  bool // without a person, choose and save nothing
+	LookOnly  bool // without a person, fetch and time but save nothing beside a video
 }
 
 func (s *Settings) least(t language.Tag) rank.Fit {
@@ -533,6 +533,12 @@ func (r *run) offers(w *want, asks []*ask) []offer {
 func (r *run) tried(o *offer) (store.Try, bool) {
 	t, was := r.tries[string(o.site.Entry.ID)+"\x00"+o.key]
 	return t, was
+}
+
+// fetched reports whether o was fetched for this video and is still to be saved.
+func (r *run) fetched(o *offer) bool {
+	t, _ := r.tried(o)
+	return t.Text != nil
 }
 
 // failedFor is how long a subtitle is not asked for again when nobody knows

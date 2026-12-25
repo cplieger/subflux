@@ -13,6 +13,7 @@ func TestEverythingHasItsTurn(t *testing.T) {
 		{path: "old", shown: "1950"},
 		{path: "asked last week", asked: day.AddDate(0, 0, -7), shown: "1990-05-01"},
 		{path: "new", shown: "2025-03-01"},
+		{path: "its other cut", asked: day.AddDate(0, 0, -7), last: day.AddDate(0, 0, -7), shown: "1990-05-01"},
 		{path: "newer", shown: "2025-04-01"},
 	}
 	slices.SortStableFunc(gaps, gap.compare)
@@ -20,7 +21,7 @@ func TestEverythingHasItsTurn(t *testing.T) {
 	for i := range gaps {
 		got = append(got, gaps[i].path)
 	}
-	if want := []string{"newer", "new", "old", "asked last week", "asked today"}; !slices.Equal(got, want) {
+	if want := []string{"newer", "new", "old", "asked last week", "its other cut", "asked today"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
