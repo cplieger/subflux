@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -56,7 +57,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	o := parse()
 	code := 0
-	if flag.NArg() > 0 { // a command: it asks the running app, or works on the files of the stopped one
+	if flag.Arg(0) == "health" { // what the container asks every half minute
+		code = healthy(ctx, o.ops)
+	} else if flag.NArg() > 0 { // a command: it asks the running app, or works on the files of the stopped one
 		code = command.Run(ctx, command.Env{
 			In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Socket: o.file("app.sock"), Describe: description, Stopped: stoppedCommands(&o),
 		}, flag.Args())
@@ -68,10 +71,33 @@ func main() {
 	os.Exit(code)
 }
 
+// healthy asks the running app whether it is well: 0 if so.
+func healthy(ctx context.Context, ops string) int {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	_, port, err := net.SplitHostPort(ops)
+	if err != nil {
+		return 1
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/healthz", http.NoBody)
+	if err != nil {
+		return 1
+	}
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
 // options are what the app is started with. Everything else is a setting.
 type options struct {
-	data, page, describe, code, listen, url, proxies, secret string
-	shift                                                    int
+	data, page, describe, code, listen, ops, url, proxies, secret string
+	shift                                                         int
 }
 
 func parse() options {
@@ -85,6 +111,7 @@ func parse() options {
 	flag.StringVar(&o.data, "data", env("SUBFLUX_DATA", "/config"), "the data folder, a whole path")
 	flag.StringVar(&o.page, "page", env("SUBFLUX_PAGE", ""), "folder with the page's files")
 	flag.StringVar(&o.listen, "listen", env("SUBFLUX_LISTEN", "127.0.0.1"), "IP address the ports for people and programs listen on")
+	flag.StringVar(&o.ops, "ops", env("SUBFLUX_OPS", "127.0.0.1:8375"), "address for /healthz and /metrics; whoever reaches it reads the numbers")
 	flag.StringVar(&o.url, "url", env("SUBFLUX_URL", ""), "https address people open the app under, such as https://subflux.example.org")
 	flag.StringVar(&o.proxies, "proxy", env("SUBFLUX_PROXY", ""), "addresses of the proxies in front, with commas between")
 	flag.StringVar(&o.secret, "proxy-secret-file", env("SUBFLUX_PROXY_SECRET_FILE", ""), "file with the secret the proxy sends as X-Proxy-Secret")
@@ -230,8 +257,12 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 	numbers := measure.New(name, buildinfo.Version(), a.log)
 	a.problems.Numbers(numbers)
 	at := func(ip string, port int) string { return net.JoinHostPort(ip, strconv.Itoa(port+o.shift)) }
+	ops, err := shifted(o.ops, o.shift)
+	if err != nil {
+		return err
+	}
 	c := serve.Config{
-		Name: name, Data: o.data, HTTPS: at(o.listen, 8374), Plain: at(o.listen, 8373), Ops: at("127.0.0.1", 8375),
+		Name: name, Data: o.data, HTTPS: at(o.listen, 8374), Plain: at(o.listen, 8373), Ops: ops,
 		Cookies: people.Cookies(), Count: numbers.Requests(), Metrics: numbers,
 		Help: map[string]string{
 			api.HostNotAllowed.Name: "Set SUBFLUX_URL to this address.",
@@ -243,8 +274,8 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 		c.PublicURLs = []string{o.url}
 	}
 	if o.secret != "" {
-		b, err := os.ReadFile(o.secret)
-		if err != nil {
+		b, rerr := os.ReadFile(o.secret)
+		if rerr != nil {
 			return errors.New("the file SUBFLUX_PROXY_SECRET_FILE names cannot be read")
 		}
 		c.ProxySecret = strings.TrimSpace(string(b))
@@ -273,6 +304,19 @@ func (a *app) serve(ctx context.Context, stop func(), o *options, h *api.API, pe
 	stop()
 	side.Wait()
 	return err
+}
+
+// shifted is address with its port moved by n.
+func shifted(address string, n int) (string, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return "", errors.New("SUBFLUX_OPS is no address with a port, such as 127.0.0.1:8375")
+	}
+	p, err := strconv.Atoi(port)
+	if err != nil {
+		return "", errors.New("the port in SUBFLUX_OPS is no number")
+	}
+	return net.JoinHostPort(host, strconv.Itoa(p+n)), nil
 }
 
 func closeStore(st *store.Store) {
