@@ -107,6 +107,8 @@ type Plan struct {
 	Failed []Event `json:"failed,omitempty"`
 	// LockBy sets a lock in this name on every episode of For when it is done.
 	LockBy string `json:"lock_by,omitempty"`
+	// Inform are the names of those who have to be told when it is done.
+	Inform []string `json:"inform,omitempty"`
 }
 
 var (
@@ -245,16 +247,11 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 
 // PlanFor reads one plan whole.
 func (s *Store) PlanFor(ctx context.Context, path string) (Plan, error) {
-	var out Plan
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
-		p, found, err := plans.Get(r, path)
-		if err == nil && !found {
-			err = ErrPlanGone
-		}
-		out = p
-		return err
-	})
-	return out, err
+	p, found, err := one(ctx, s.db, plans, path)
+	if err == nil && !found {
+		err = ErrPlanGone
+	}
+	return p, err
 }
 
 // End ends the plan for path, done or not. All of it is one save: the record,
@@ -276,6 +273,12 @@ func (s *Store) End(ctx context.Context, path string, done bool) error {
 		}
 		if err := p.settle(tx); err != nil {
 			return err
+		}
+		for _, who := range p.Inform {
+			n := News{Who: who, Video: p.Video, Since: time.Now().UTC()}
+			if err := news.Put(tx, n.key(), &n); err != nil {
+				return err
+			}
 		}
 		return tellAll(tx, p.Tell)
 	})
@@ -389,10 +392,14 @@ func (f *Followed) record(r *bolttable.ReadTx) (Subtitle, error) {
 }
 
 // Remap moves everything named by a path below from to the same place below
-// to, after a person changed how a source's paths are read.
+// to, after a person changed how a source's paths are read. It is refused with
+// [ErrBusy] until every change has ended.
 func (s *Store) Remap(ctx context.Context, source, from, to string) error {
 	from, to = strings.TrimSuffix(from, "/")+"/", strings.TrimSuffix(to, "/")+"/"
 	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		if err := plans.Scan(tx.Read(), bolttable.Range{}, func(string, *Plan) (bool, error) { return false, ErrBusy }); err != nil {
+			return err
+		}
 		err := rekey(tx, subtitles, func(v *Subtitle) (string, bool) {
 			var moved bool
 			v.Path, moved = below(v.Path, from, to)

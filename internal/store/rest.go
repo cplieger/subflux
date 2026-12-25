@@ -1,0 +1,103 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/ordkey"
+	"github.com/cplieger/go/outbound/site"
+)
+
+// Tracks is what one version of a video holds inside.
+type Tracks struct {
+	Version Version `json:"version"`
+	List    []Track `json:"list"`
+}
+
+// Track is one track of sound or text in a video.
+type Track struct {
+	Speech
+	Codec string `json:"codec,omitempty"`
+	Title string `json:"title,omitempty"`
+	Index int    `json:"index"`
+	Sound bool   `json:"sound,omitempty"` // else text
+}
+
+// News is a video whose subtitles changed and somebody who was not told yet,
+// such as a Plex server.
+type News struct {
+	Since time.Time `json:"since"`
+	Next  time.Time `json:"next,omitzero"` // not before
+	Who   string    `json:"who"`           // a name in the settings
+	Video string    `json:"video"`
+	Tries int       `json:"tries,omitempty"`
+}
+
+func (n *News) key() []byte { return ordkey.AppendString(ordkey.AppendString(nil, n.Who), n.Video) }
+
+var (
+	tracks = bolttable.Must(bolttable.DefineTable(seen, "tracks", bolttable.StringKey{}, bolttable.JSON[Tracks](),
+		bolttable.TableOptions{ID: "subflux.tracks"}))
+	news = bolttable.Must(bolttable.DefineTable(kept, "news", bolttable.BytesKey{}, bolttable.JSON[News](),
+		bolttable.TableOptions{ID: "subflux.news"}))
+	paces = bolttable.Must(bolttable.DefineTable(kept, "paces", bolttable.StringKey{}, bolttable.JSON[site.State](),
+		bolttable.TableOptions{ID: "subflux.paces"}))
+)
+
+// TracksOf reads what the video at path holds. It answers false where nobody
+// looked into this version yet, which is not the same as no tracks.
+func (s *Store) TracksOf(ctx context.Context, path string, v Version) ([]Track, bool, error) {
+	t, found, err := one(ctx, s.db, tracks, path)
+	if err != nil || !found || !t.Version.Same(v) {
+		return nil, false, err
+	}
+	return t.List, true, nil
+}
+
+// SetTracks stores what a look into the video at path found. A look that failed
+// is not stored.
+func (s *Store) SetTracks(ctx context.Context, path string, t *Tracks) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return tracks.Put(tx, path, t) })
+}
+
+// News reads who has still to be told what.
+func (s *Store) News(ctx context.Context) ([]News, error) { return all(ctx, s.db, news) }
+
+// SetNews stores n again, after a try that failed.
+func (s *Store) SetNews(ctx context.Context, n *News) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return news.Put(tx, n.key(), n) })
+}
+
+// Told ends n, unless the video changed again since it was read.
+func (s *Store) Told(ctx context.Context, n *News) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
+		now, found, err := news.Get(tx.Read(), n.key())
+		if err != nil || !found || !now.Since.Equal(n.Since) {
+			return err
+		}
+		_, err = news.Delete(tx, n.key())
+		return err
+	})
+}
+
+// Pace reads what is known about a site: whether it refused the key, and how
+// many requests of today are used.
+func (s *Store) Pace(ctx context.Context, name string) (site.State, error) {
+	p, _, err := one(ctx, s.db, paces, name)
+	return p, err
+}
+
+// SetPace stores it, so that a restart forgets nothing.
+func (s *Store) SetPace(ctx context.Context, name string, p *site.State) error {
+	return s.db.Update(ctx, func(tx *bolttable.Tx) error { return paces.Put(tx, name, p) })
+}
+
+func one[K, V any](ctx context.Context, db *bolttable.DB, t *bolttable.Table[K, V], k K) (v V, found bool, err error) {
+	err = db.View(ctx, func(r *bolttable.ReadTx) error {
+		var err error
+		v, found, err = t.Get(r, k)
+		return err
+	})
+	return v, found, err
+}

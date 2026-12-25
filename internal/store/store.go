@@ -317,11 +317,6 @@ func (s *Store) History(ctx context.Context, title ID, n int) ([]Event, error) {
 
 // SourceOf reads how far a source was read, zero if never.
 func (s *Store) SourceOf(ctx context.Context, name string) (Source, error) {
-	var out Source
-	err := s.db.View(ctx, func(r *bolttable.ReadTx) error {
-		var err error
-		out, _, err = sources.Get(r, name)
-		return err
-	})
+	out, _, err := one(ctx, s.db, sources, name)
 	return out, err
 }
