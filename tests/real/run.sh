@@ -16,7 +16,7 @@ want() { if [ "$2" = "$3" ]; then printf 'ok    %-52s %s\n' "$1" "$2"; else
 fi; }
 
 ending() {
-  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -E "^\[(Info|Warn|Error|Fatal|Debug)\]" | grep -v Migrat | tail -30; }
+  [ $? = 0 ] && [ "$failed" = 0 ] || { tail -20 "$D/app.log"; docker logs radarr 2>&1 | grep -iE "import|reject|sample|DownloadedMovies|Fatal" | grep -viE "migrat|sqlite|ExistingExtra" | tail -40; }
   kill "$app" 2>/dev/null || true
   docker rm -f radarr >/dev/null 2>&1 || true
 }
@@ -34,7 +34,7 @@ within() {
 }
 
 key=$(openssl rand -hex 16)
-echo "<Config><ApiKey>$key</ApiKey></Config>" >"$D/config/config.xml"
+echo "<Config><ApiKey>$key</ApiKey><LogLevel>debug</LogLevel></Config>" >"$D/config/config.xml"
 echo "a folder without a film" >"$D/movies/readme" # an empty one looks like a disk that is not mounted
 sudo chown -R 1000:1000 "$D/config" "$D/movies" "$D/downloads"
 sudo chmod -R a+rX "$D"
@@ -72,7 +72,7 @@ printf '1\n00:00:05,000 --> 00:00:07,000\nThey are coming.\n' >"$D/in/en.srt"
 ffmpeg -v error -f lavfi -i color=black:s=1920x1080:r=1 -i "$D/in/en.srt" -t 1500 -map 0:v -map 1:s -c:v libx264 -preset ultrafast -c:s srt -metadata:s:s:0 language=eng "$D/in/$name.mkv"
 sudo install -d -o 1000 -g 1000 "$D/downloads/$name"
 sudo install -o 1000 -g 1000 -m 644 "$D/in/$name.mkv" "$D/downloads/$name/"
-radarr POST /command "{\"name\":\"DownloadedMoviesScan\",\"path\":\"/downloads/$name\"}" >/dev/null
+radarr POST /command "{\"name\":\"DownloadedMoviesScan\",\"path\":\"/downloads/$name\"}" | jq -c '[.commandName,.status]'
 has() { radarr GET "/movie/$id" | jq .hasFile; }
 want "Radarr took the download" "$(within 60 true has)" true
 begun=$SECONDS
