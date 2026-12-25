@@ -49,8 +49,8 @@ type app struct {
 	saved    chan struct{}       // somebody saved a setting
 	sources  []string
 	paths    map[string][]library.Mapping // of each source; only apply uses it
-	stopped  []string // the sites that refuse their key
-	away     []string // the media folders that are not there
+	stopped  []string                     // the sites that refuse their key
+	away     []string                     // the media folders that are not there
 	sites    *sites.Set
 	searches searchSettings
 	paces    *sites.Paces
