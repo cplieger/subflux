@@ -540,3 +540,28 @@ func TestTimingByHand(t *testing.T) {
 		})
 	}
 }
+
+func TestWhenATriedOneIsOpenAgain(t *testing.T) {
+	const hour = time.Hour
+	for _, c := range []struct {
+		why  string
+		text []byte
+		age  time.Duration
+		want bool
+	}{
+		{"", []byte("x"), 0, true}, // it came, and was not saved
+		{"", nil, hour, false},     // a kill in the middle of the fetch
+		{"", nil, 25 * hour, true},
+		{"site_failed", nil, hour, false},
+		{"site_failed", nil, 25 * hour, true},
+		{"not_certain", nil, 25 * hour, false},
+		{"not_certain", nil, 31 * 24 * hour, true},
+		{"unreadable", nil, 1000 * hour, false},
+	} {
+		o := &offer{site: &sites.Site{Entry: provider.Entry{ID: "one"}}, key: "k"}
+		r := &run{tries: map[string]store.Try{"one\x00k": {At: time.Now().Add(-c.age), Why: c.why, Text: c.text}}}
+		if got := r.open(o); got != c.want {
+			t.Errorf("%q with %q after %v: open %t, want %t", c.why, c.text, c.age, got, c.want)
+		}
+	}
+}
