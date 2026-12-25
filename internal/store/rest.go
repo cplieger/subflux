@@ -95,9 +95,9 @@ func (s *Store) SetPace(ctx context.Context, name string, p *site.State) error {
 
 func one[K, V any](ctx context.Context, db *bolttable.DB, t *bolttable.Table[K, V], k K) (v V, found bool, err error) {
 	err = db.View(ctx, func(r *bolttable.ReadTx) error {
-		var err error
-		v, found, err = t.Get(r, k)
-		return err
+		var failed error
+		v, found, failed = t.Get(r, k)
+		return failed
 	})
 	return v, found, err
 }
