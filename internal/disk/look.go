@@ -3,6 +3,8 @@ package disk
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -112,6 +114,11 @@ type look struct {
 	videos map[string]*Beside
 	names  map[string]bool
 	waits  map[string]bool // paths a change that has not ended is for
+	// unsure says that a file went while the folder was read, or that a change
+	// waits for one: then none is gone for certain.
+	unsure bool
+	left   bool // a temporary file is there
+	moves  []store.Followed
 	folder string
 	stems  []string // of the videos, by plainStem, each once
 	lost   []store.Subtitle
@@ -129,14 +136,12 @@ type file struct {
 }
 
 func (l *look) all(ctx context.Context, records []store.Subtitle) (*Folder, error) {
-	if err := l.list(ctx); err != nil {
+	if err := errors.Join(l.reserve(ctx), l.list()); err != nil {
 		return nil, err
 	}
-	missing, err := l.recognise(ctx, records)
-	if err != nil {
-		return nil, err
-	}
-	if err := errors.Join(l.seek(ctx, missing), l.adopt(ctx)); err != nil {
+	l.sweep()
+	missing := l.recognise(records)
+	if err := errors.Join(l.seek(ctx, missing), l.adopt(ctx), l.move(ctx)); err != nil {
 		return nil, err
 	}
 	return l.result(), nil
@@ -148,7 +153,8 @@ func plainName(name string) string { return norm.NFC.String(name) }
 
 func plainStem(video string) string { return plainName(subtitlefile.Stem(filepath.Base(video))) }
 
-func (l *look) list(ctx context.Context) error {
+// reserve notes the paths that changes wait for.
+func (l *look) reserve(ctx context.Context) error {
 	plans, err := l.store.Plans(ctx)
 	if err != nil {
 		return err
@@ -159,6 +165,10 @@ func (l *look) list(ctx context.Context) error {
 			l.waits[m.Path] = true
 		}
 	}
+	return nil
+}
+
+func (l *look) list() error {
 	dir, err := l.at.root.Open(".")
 	if err != nil {
 		return away(err)
@@ -168,19 +178,12 @@ func (l *look) list(ctx context.Context) error {
 	if err != nil {
 		return away(err)
 	}
+	if len(entries) == 0 {
+		return fmt.Errorf("%w: its folder is empty now", ErrAway)
+	}
 	stems := map[string]*Beside{}
 	for _, e := range entries {
-		name := e.Name()
-		l.names[strings.ToLower(plainName(name))] = true
-		var err error
-		switch {
-		case e.IsDir():
-		case subtitlefile.IsVideo(name):
-			err = l.video(name, stems)
-		case subtitleext.OnDisk(name):
-			err = l.subtitle(name)
-		}
-		if err != nil {
+		if err := l.entry(e, stems); err != nil {
 			return err
 		}
 	}
@@ -191,6 +194,31 @@ func (l *look) list(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (l *look) entry(e fs.DirEntry, stems map[string]*Beside) error {
+	name := e.Name()
+	l.names[strings.ToLower(plainName(name))] = true
+	switch {
+	case e.IsDir():
+	case subtitlefile.IsVideo(name):
+		return l.video(name, stems)
+	case subtitleext.OnDisk(name):
+		return l.subtitle(name)
+	case strings.HasSuffix(name, ".tmp"):
+		l.left = true
+	}
+	return nil
+}
+
+// sweep removes what a kill in the middle of a write left.
+func (l *look) sweep() {
+	if !l.left {
+		return
+	}
+	if err := l.at.Sweep(time.Hour); err != nil {
+		l.log.Warn("a file that a kill left could not be removed", "error", plain(err))
+	}
 }
 
 func (l *look) video(name string, stems map[string]*Beside) error {
@@ -213,6 +241,7 @@ func (l *look) video(name string, stems map[string]*Beside) error {
 func (l *look) subtitle(name string) error {
 	info, err := l.at.root.Lstat(name)
 	if missing(err) {
+		l.unsure = true
 		return nil
 	}
 	if err != nil {
@@ -222,6 +251,7 @@ func (l *look) subtitle(name string) error {
 	f := &file{name: name, regular: info.Mode().IsRegular()}
 	f.Path, f.Size, f.Modified, f.Waits = path, info.Size(), info.ModTime(), l.waits[path]
 	l.files[name] = f
+	l.unsure = l.unsure || f.Waits
 	return nil
 }
 
@@ -266,15 +296,13 @@ func (l *look) stands(f *file, sub *store.Subtitle) answer {
 }
 
 // recognise gives each file its record and returns the records without a file.
-func (l *look) recognise(ctx context.Context, records []store.Subtitle) (missing []*store.Subtitle, err error) {
+func (l *look) recognise(records []store.Subtitle) (missing []*store.Subtitle) {
 	for i := range records {
 		sub := &records[i]
 		f := l.files[filepath.Base(sub.Path)]
 		switch l.stands(f, sub) {
 		case yes:
-			if err := l.follow(ctx, sub, f); err != nil {
-				return nil, err
-			}
+			l.follow(sub, f)
 		case maybe:
 			f.Ours = sub
 		case no:
@@ -283,23 +311,37 @@ func (l *look) recognise(ctx context.Context, records []store.Subtitle) (missing
 			}
 		}
 	}
-	return missing, nil
+	return missing
 }
 
-// follow brings sub to f, which holds its content.
-func (l *look) follow(ctx context.Context, sub *store.Subtitle, f *file) error {
+// follow brings sub to f, which holds its content. It is stored by move.
+func (l *look) follow(sub *store.Subtitle, f *file) {
 	video := l.videoOf(f, sub.Video)
 	if f.Path == sub.Path && video == sub.Video && !sub.Lost && f.Modified.Equal(sub.Modified) {
 		f.Ours = sub
-		return nil
+		return
 	}
-	err := l.store.Follow(ctx, store.Followed{From: mustOf(sub), To: f.Path, Video: video, Modified: f.Modified})
-	if err != nil {
-		return unlessMoved(err)
-	}
+	l.moves = append(l.moves, store.Followed{From: mustOf(sub), To: f.Path, Video: video, Modified: f.Modified, Lost: sub.Lost})
 	now := *sub
 	now.Path, now.Video, now.Modified, now.Lost = f.Path, video, f.Modified, false
 	f.Ours = &now
+}
+
+// move stores what follow found, all at once, since two files can have changed
+// names. If one of them cannot move, each that can does.
+func (l *look) move(ctx context.Context) error {
+	if len(l.moves) == 0 {
+		return nil
+	}
+	err := l.store.Follow(ctx, l.moves...)
+	if err == nil || unlessMoved(err) != nil {
+		return err
+	}
+	for _, m := range l.moves {
+		if err := unlessMoved(l.store.Follow(ctx, m)); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -324,8 +366,8 @@ func (l *look) seek(ctx context.Context, missing []*store.Subtitle) error {
 		var err error
 		switch f := found[i].certain(); {
 		case f != nil:
-			err = l.follow(ctx, sub, f)
-		case len(found[i]) == 0 && l.videos[sub.Video] != nil:
+			l.follow(sub, f)
+		case len(found[i]) == 0 && !l.unsure && l.videos[sub.Video] != nil:
 			what := Removed
 			if l.files[filepath.Base(sub.Path)] != nil {
 				what = Changed
@@ -365,7 +407,7 @@ func (l *look) candidates(subs []*store.Subtitle) []candidates {
 	found := make([]candidates, len(subs))
 	for _, f := range l.files {
 		f.claims = 0
-		if f.Ours != nil || f.Waits {
+		if f.Ours != nil || f.Waits || f.Maybe {
 			continue
 		}
 		for i, sub := range subs {
@@ -399,9 +441,7 @@ func (l *look) adopt(ctx context.Context) error {
 			found.mark()
 			continue
 		}
-		if err := l.follow(ctx, from[i], f); err != nil {
-			return err
-		}
+		l.follow(from[i], f)
 	}
 	return nil
 }
@@ -418,16 +458,17 @@ func (l *look) gone(sub *store.Subtitle) bool {
 }
 
 func (l *look) result() *Folder {
+	of := map[string][]*file{}
+	for _, name := range slices.Sorted(maps.Keys(l.files)) {
+		f := l.files[name]
+		of[f.stem] = append(of[f.stem], f)
+	}
 	for path, b := range l.videos {
 		stem := plainStem(path)
-		for _, name := range slices.Sorted(maps.Keys(l.files)) {
-			f := l.files[name]
-			if f.stem != stem {
-				continue
-			}
+		for _, f := range of[stem] {
 			if f.Ours != nil {
 				f.Speech = f.Ours.Speech
-			} else if n, ok := subtitlefile.Parse(stem, plainName(name)); ok {
+			} else if n, ok := subtitlefile.Parse(stem, plainName(f.name)); ok {
 				f.Speech = speechOf(n)
 			}
 			b.Files = append(b.Files, f.Found)

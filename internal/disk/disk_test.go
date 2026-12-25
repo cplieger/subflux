@@ -203,7 +203,11 @@ func TestARetimeAndADelete(t *testing.T) {
 func TestWhatIsNotOursStays(t *testing.T) {
 	t.Run("a name that is taken", func(t *testing.T) {
 		h := newHome(t)
-		h.write("a.fr.srt", "theirs")
+		h.disk.step = func(at string) {
+			if at == "staged" { // at the last moment
+				h.write("a.fr.srt", "theirs")
+			}
+		}
 		if err := h.do(h.saving("ours")); !errors.Is(err, ErrTaken) {
 			t.Errorf("%v, want ErrTaken", err)
 		}
@@ -480,4 +484,35 @@ func TestReadGivesWhatALaterChangeNames(t *testing.T) {
 	if _, _, err := h.disk.Read(filepath.Join(h.folder, "none.srt")); !errors.Is(err, ErrChanged) {
 		t.Errorf("%v, want ErrChanged", err)
 	}
+}
+
+func TestASaveTakesNoNameThatIsTaken(t *testing.T) {
+	h := newHome(t)
+	h.write("a.fr.srt", "un") // the same words, from somebody else
+	if err := h.do(h.saving("un")); !errors.Is(err, ErrTaken) {
+		t.Errorf("%v, want ErrTaken", err)
+	}
+	h.wantRecord("")
+	h.wantNoPlans()
+	if got := h.told(); len(got) != 0 {
+		t.Errorf("history %q for a save that did not begin", got)
+	}
+}
+
+func TestAPlanThatCannotBeRepeatedIsRefused(t *testing.T) {
+	h := newHome(t)
+	for name, spoil := range map[string]func(*store.Plan){
+		"no record":    func(p *store.Plan) { p.After = nil },
+		"another text": func(p *store.Plan) { p.Text = []byte("other") },
+		"too large":    func(p *store.Plan) { p.Text = make([]byte, MaxText+1) },
+		"no job":       func(p *store.Plan) { p.Job = "" },
+	} {
+		p := h.saving("un")
+		spoil(p)
+		if err := h.do(p); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	h.wantFiles()
+	h.wantNoPlans()
 }

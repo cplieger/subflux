@@ -393,35 +393,55 @@ type Followed struct {
 	From     Must
 	To       string
 	Video    string
+	Lost     bool // the record was marked, and must still be
 }
 
-// Follow brings the record to its file's new name, or to the same one with what
-// changed around it. It refuses with ErrNotOurs
-// when the record changed since the look or the new name has one, and with
-// ErrBusy while a plan is open for either name.
-func (s *Store) Follow(ctx context.Context, f Followed) error {
+// Follow brings records to the new names of their files, or to the same ones
+// with what changed around them, all or none, so two files can have changed
+// names. It refuses with ErrNotOurs when a record changed since the look or a
+// new name has one that stays, and with ErrBusy while a plan is open for a name.
+func (s *Store) Follow(ctx context.Context, list ...Followed) error {
 	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
-		sub, err := f.record(tx.Read())
+		subs, err := followed(tx.Read(), list)
 		if err != nil {
 			return err
 		}
+		for i := range list { // all leave before one arrives
+			if _, err := subtitles.Delete(tx, list[i].From.Path); err != nil {
+				return err
+			}
+		}
+		return putAll(tx, subtitles, subs, func(sub *Subtitle) string { return sub.Path })
+	})
+}
+
+// followed are the records of list as they will be.
+func followed(r *bolttable.ReadTx, list []Followed) ([]Subtitle, error) {
+	leaves := map[string]bool{}
+	for i := range list {
+		leaves[list[i].From.Path] = list[i].To != ""
+	}
+	subs := make([]Subtitle, len(list))
+	for i, f := range list {
+		sub, err := f.record(r, leaves)
+		if err != nil {
+			return nil, err
+		}
 		if f.To == "" {
 			sub.Lost = true
-			return subtitles.Put(tx, sub.Path, &sub)
+		} else {
+			sub.Path, sub.Video, sub.Modified, sub.Lost = f.To, f.Video, f.Modified, false
 		}
-		if _, err := subtitles.Delete(tx, sub.Path); err != nil {
-			return err
-		}
-		sub.Path, sub.Video, sub.Modified, sub.Lost = f.To, f.Video, f.Modified, false
-		return subtitles.Put(tx, sub.Path, &sub)
-	})
+		subs[i] = sub
+	}
+	return subs, nil
 }
 
 // Forget drops the record of a file that is gone or that somebody changed, with
 // the line what in the history. It refuses like Follow.
 func (s *Store) Forget(ctx context.Context, m Must, what string) error {
 	return s.db.Update(ctx, func(tx *bolttable.Tx) error {
-		sub, err := (&Followed{From: m}).record(tx.Read())
+		sub, err := (&Followed{From: m}).record(tx.Read(), nil)
 		if err != nil {
 			return err
 		}
@@ -439,13 +459,14 @@ func (s *Store) Forget(ctx context.Context, m Must, what string) error {
 	})
 }
 
-// record is the record that may move.
-func (f *Followed) record(r *bolttable.ReadTx) (Subtitle, error) {
+// record is the record that may move, to a name whose own record leaves too or
+// that has none.
+func (f *Followed) record(r *bolttable.ReadTx, leaves map[string]bool) (Subtitle, error) {
 	sub, found, err := subtitles.Get(r, f.From.Path)
 	if err != nil {
 		return sub, err
 	}
-	if !found || sub.SHA256 != f.From.SHA256 {
+	if !found || sub.SHA256 != f.From.SHA256 || f.Lost && !sub.Lost {
 		return sub, ErrNotOurs
 	}
 	move := Plan{Must: f.From}
@@ -453,7 +474,7 @@ func (f *Followed) record(r *bolttable.ReadTx) (Subtitle, error) {
 		move.Removes = []Must{{Path: f.To}}
 		if _, taken, err := subtitles.Get(r, f.To); err != nil {
 			return sub, err
-		} else if taken {
+		} else if taken && !leaves[f.To] {
 			return sub, ErrNotOurs
 		}
 	}

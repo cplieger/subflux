@@ -98,6 +98,15 @@ func TestARecordFollowsItsFile(t *testing.T) {
 			h.rename("a.en.srt", "a.fr.srt")
 			h.rename("x", "a.en.srt")
 		}, "a.mkv", []string{"a.en.srt fr ours", "a.fr.srt fr"}},
+		{"two of ours changed places", func(h *home) {
+			p := h.saving("two")
+			p.Path = filepath.Join(h.folder, "a.en.srt")
+			p.After.Path, p.After.Lang = p.Path, "en"
+			h.must(h.do(p))
+			h.rename("a.fr.srt", "x")
+			h.rename("a.en.srt", "a.fr.srt")
+			h.rename("x", "a.en.srt")
+		}, "a.mkv", []string{"a.en.srt fr ours", "a.fr.srt en ours"}},
 		{"touched only", func(h *home) { h.must(os.Chtimes(h.ours, time.Now(), time.Now().Add(-time.Hour))) }, "a.mkv", []string{"a.fr.srt fr ours"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -247,4 +256,16 @@ func TestAFreeName(t *testing.T) {
 		}
 		h.write(strings.Replace(want, "fr", "FR", 1), "theirs") // the same name on some network disks
 	}
+}
+
+func TestTheLeftoverOfAKilledWriteGoes(t *testing.T) {
+	h := newHome(t)
+	h.write(".atomicfile-123.tmp", "half")
+	h.write("a.tmp", "theirs")
+	h.look()
+	h.wantFiles(".atomicfile-123.tmp=half", "a.tmp=theirs") // it may be in use
+	old := time.Now().Add(-2 * time.Hour)
+	h.must(os.Chtimes(filepath.Join(h.folder, ".atomicfile-123.tmp"), old, old))
+	h.look()
+	h.wantFiles("a.tmp=theirs")
 }

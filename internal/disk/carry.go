@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/cplieger/subflux/internal/store"
@@ -25,13 +26,51 @@ func (d *Disk) Do(ctx context.Context, p *store.Plan) error {
 			return fmt.Errorf("%w: a file to remove is not beside the video", ErrChanged)
 		}
 	}
+	if err := sound(p); err != nil {
+		return err
+	}
 	defer d.alone(filepath.Dir(p.Video))()
+	if err := d.free(p); err != nil {
+		return err
+	}
 	if err := d.store.Begin(ctx, p); err != nil {
 		return err
 	}
 	d.step("begun")
 	// From here on it runs to its end; a caller that gives up changes nothing.
 	return d.carry(context.WithoutCancel(ctx), p)
+}
+
+// sound refuses a plan that could not be carried out again after a kill.
+func sound(p *store.Plan) error {
+	switch {
+	case p.Job == store.Delete:
+		return nil
+	case p.Job != store.Save && p.Job != store.Retime:
+		return errors.New("a plan needs a job")
+	case len(p.Text) > MaxText:
+		return fmt.Errorf("%w: a subtitle is larger than %d bytes", ErrChanged, MaxText)
+	case p.After == nil || p.After.SHA256 != Sum(p.Text) || p.After.Path != p.Path || p.After.Size != int64(len(p.Text)):
+		return errors.New("the record of a plan does not fit its text")
+	}
+	return nil
+}
+
+// free refuses a save under a name that is taken by a file it does not replace,
+// also by one with the same content: that is somebody else's.
+func (d *Disk) free(p *store.Plan) error {
+	if p.Job != store.Save || slices.ContainsFunc(p.Removes, func(m store.Must) bool { return m.Path == p.Path }) {
+		return nil
+	}
+	at, err := d.open(p.Video)
+	if err != nil {
+		return nil //nolint:nilerr // the plan waits for the disk
+	}
+	defer at.close()
+	if now, err := at.holds(filepath.Base(p.Path), p.After.SHA256); err == nil && now != nothing {
+		return ErrTaken
+	}
+	return nil
 }
 
 // Settle carries out every plan that has not ended, after a start and from time to
@@ -58,9 +97,11 @@ func (d *Disk) settle(ctx context.Context, path string) (waits bool) {
 	if errors.Is(err, store.ErrPlanGone) {
 		return false
 	}
-	if err == nil {
-		err = d.carry(context.WithoutCancel(ctx), &p)
+	if err != nil {
+		d.log.Warn("a change that waits could not be read", "error", err)
+		return true
 	}
+	err = d.carry(context.WithoutCancel(ctx), &p)
 	switch {
 	case errors.Is(err, ErrWaits):
 		return true
@@ -178,11 +219,18 @@ func (d *Disk) publish(at *place, p *store.Plan, name string, mode fs.FileMode) 
 	}
 	d.step("staged")
 	for _, m := range p.Removes {
-		if m.Path == p.Path {
-			if err := at.removeOnly(m); err != nil {
-				return nil, err
+		if m.Path != p.Path {
+			continue
+		}
+		now, err := at.holds(name, m.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if now == this { // in one step, so that there is always one of the two
+			if err := at.root.Rename(stage, name); err != nil {
+				return nil, plain(err)
 			}
-			d.step("cleared")
+			return nil, plain(at.Sync())
 		}
 	}
 	err := at.moveInto(stage, name)
@@ -268,8 +316,10 @@ func (p *place) moveInto(from, to string) error {
 	if !lacks(err, syscall.EPERM, syscall.EOPNOTSUPP, syscall.EXDEV, syscall.ENOSYS) {
 		return err
 	}
-	if _, err := p.root.Lstat(to); !missing(err) {
-		return errors.Join(err, os.ErrExist)
+	if _, err := p.root.Lstat(to); err == nil {
+		return os.ErrExist
+	} else if !missing(err) {
+		return err
 	}
 	return p.root.Rename(from, to)
 }
