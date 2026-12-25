@@ -4,9 +4,9 @@ For who wants to know why subflux took a subtitle, or did not.
 
 ## Where it looks
 
-Radarr says which films there are. subflux reads the whole list every six hours, and every 30 seconds what the history says is new. It then looks at the folder of each video itself, since Radarr does not know about subtitles, and into the video, for the tracks it holds. What it learned from inside a video is kept until the video changes.
+Radarr says which films there are, Sonarr which series. subflux reads the whole list every six hours, and every 30 seconds what the history says is new. It then looks at the folder of each video itself, since Radarr does not know about subtitles, and into the video, for the tracks it holds. What it learned from inside a video is kept until the video changes.
 
-A film is known by its TMDB number. The history and the locks belong to that number, so they stay when the film gets another folder, leaves Radarr for a while, or comes from a second Radarr. Each video file has its own subtitles: two versions of one film are searched for and timed apart.
+A film is known by its TMDB number, a series by its TVDB number and its episodes by the order in which they were first shown. The history and the locks belong to that number, so they stay when the film gets another folder, leaves Radarr for a while, or comes from a second Radarr. Each video file has its own subtitles: two versions of one film are searched for and timed apart.
 
 ## What is missing
 
@@ -51,7 +51,8 @@ A subtitle you chose, uploaded or timed by hand is locked. The language is then 
 
 ## Limits
 
-- Films from Radarr only, for now.
+- Episodes are listed with what they miss, and not searched for yet.
+- A series that Sonarr 5 numbers in another order, such as that of the DVDs, rests: its numbers would name other episodes. `sources.list` names it under `not_placed`.
 - `.sub` files count as subtitles, but are neither timed nor read: they are half of a pair.
 - Found subtitles are not replaced later by a better one.
 - A video that is a link to a place outside of the media folders cannot be read.

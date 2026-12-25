@@ -102,12 +102,31 @@ type speech struct {
 
 func speechOf(s store.Speech) speech { return speech{Language: s.Lang, Kind: kindOf(s.Kind)} }
 
-// title is a film as a list shows it.
+// titleKind is what a title is.
+type titleKind string
+
+const (
+	aFilm   titleKind = "film"
+	aSeries titleKind = "series"
+)
+
+// Values lists the kinds.
+func (titleKind) Values() []string { return []string{string(aFilm), string(aSeries)} }
+
+func titleKindOf(t *store.Title) titleKind {
+	if t.IsSeries() {
+		return aSeries
+	}
+	return aFilm
+}
+
+// title is a film or a series as a list shows it.
 type title struct {
 	// Its kind and number in the public list, such as "movie-tmdb-603".
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Year int    `json:"year,omitempty"`
+	ID   string    `json:"id"`
+	Kind titleKind `json:"kind"`
+	Name string    `json:"name"`
+	Year int       `json:"year,omitempty"`
 	// The names of the sources that have it.
 	Sources []string `json:"sources"`
 	// How many video files it has.
@@ -157,12 +176,10 @@ func (haveWord) Values() []string {
 // other_cut, for another cut of the film; before_release, for a recording from
 // before the release, such as from a cinema; release_too_far, its release is
 // further from that of the video than the settings allow.
-//
 // Of one that was fetched: unreadable, it is no subtitle; gone, the site has it no
 // more; site_failed, the site did not hand it out now; not_saved, it could not be
 // put beside the video and is tried again; waits_disk, it is written down and saved
 // as soon as the disk allows.
-//
 // Of a search: nothing_found; waiting, the sites had nothing lately and are not
 // asked again so soon, unless a person starts the search; all_tried, what the
 // sites have was tried before; look_only, the settings say to choose and save
@@ -189,11 +206,13 @@ func (stateWord) Values() []string {
 // video is one file of a title.
 type video struct {
 	// A checksum of its path.
-	ID     string    `json:"id"`
-	Source string    `json:"source"`
-	Path   string    `json:"path"`
-	State  stateWord `json:"state"`
-	Wants  []want    `json:"wants"`
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	// The episodes it holds, none for a film.
+	Episodes []episode `json:"episodes"`
+	State    stateWord `json:"state"`
+	Wants    []want    `json:"wants"`
 	// The subtitle files beside it.
 	Subtitles []subtitle `json:"subtitles"`
 	// Files the app saved that are not where they were, while it is not certain
@@ -201,6 +220,25 @@ type video struct {
 	Lost []string `json:"lost"`
 	// The subtitles inside it.
 	Tracks []track `json:"tracks"`
+}
+
+// episode is one of a series, in the order in which it was first shown. Season 0
+// holds the specials.
+type episode struct {
+	Season int    `json:"season"`
+	Number int    `json:"number"`
+	Name   string `json:"name,omitempty"`
+}
+
+// episodesOf are the episodes of t in the video at path.
+func episodesOf(t *store.Title, path string) []episode {
+	out := []episode{}
+	for i := range t.Episodes {
+		if e := &t.Episodes[i]; t.IsSeries() && e.File != "" && t.Files[e.File].Path == path {
+			out = append(out, episode{e.Season, e.Number, e.Name})
+		}
+	}
+	return out
 }
 
 // subtitle is a file beside a video.
@@ -235,7 +273,7 @@ type track struct {
 	Title  string `json:"title,omitempty"`
 }
 
-// titleDetail is a film with its videos.
+// titleDetail is a title with its videos.
 type titleDetail struct {
 	title
 	Videos []video `json:"videos"`
@@ -303,7 +341,7 @@ func (a *app) overview(ctx context.Context, lang string) ([]title, error) {
 		if !known {
 			i = len(out)
 			at[t.ID] = i
-			out = append(out, title{ID: string(t.ID), Name: t.Name, Year: t.Year, Sources: []string{}, MissingIn: []string{}, LeftOut: true})
+			out = append(out, title{ID: string(t.ID), Kind: titleKindOf(t), Name: t.Name, Year: t.Year, Sources: []string{}, MissingIn: []string{}, LeftOut: true})
 		}
 		out[i].add(t, videos, lang)
 	})
@@ -372,7 +410,13 @@ type titleRef struct {
 	Title string `path:"title" max:"100"`
 }
 
-func (a *app) getTitle(ctx context.Context, in titleRef) (titleDetail, error) {
+type titleAsked struct {
+	titleRef
+	// Of a series, only the videos of this season; 0 are the specials.
+	Season *int `query:"season,optional" min:"0" max:"65535"`
+}
+
+func (a *app) getTitle(ctx context.Context, in titleAsked) (titleDetail, error) {
 	titles, err := a.store.TitlesByID(ctx, store.ID(in.Title))
 	if err != nil {
 		return titleDetail{}, err
@@ -384,7 +428,7 @@ func (a *app) getTitle(ctx context.Context, in titleRef) (titleDetail, error) {
 	if err != nil {
 		return titleDetail{}, err
 	}
-	out := titleDetail{Videos: []video{}, MissingIn: []string{}, ID: in.Title, Name: titles[0].Name, Year: titles[0].Year, Sources: []string{}, LeftOut: true}
+	out := titleDetail{Videos: []video{}, MissingIn: []string{}, ID: in.Title, Kind: titleKindOf(&titles[0]), Name: titles[0].Name, Year: titles[0].Year, Sources: []string{}, LeftOut: true}
 	for i := range titles {
 		videos, err := a.lib.Videos(ctx, &titles[i], locks)
 		if err != nil {
@@ -392,14 +436,18 @@ func (a *app) getTitle(ctx context.Context, in titleRef) (titleDetail, error) {
 		}
 		out.add(&titles[i], videos, "")
 		for j := range videos {
-			out.Videos = append(out.Videos, a.video(&titles[i], &videos[j]))
+			one := a.video(&titles[i], &videos[j])
+			if in.Season != nil && !slices.ContainsFunc(one.Episodes, func(e episode) bool { return e.Season == *in.Season }) {
+				continue
+			}
+			out.Videos = append(out.Videos, one)
 		}
 	}
 	return out, nil
 }
 
 func (a *app) video(t *store.Title, v *library.Video) video {
-	out := video{ID: nameOf(v.Path), Source: t.Source, Path: v.Path, State: stateWord(v.State), Wants: []want{}, Subtitles: []subtitle{}, Lost: []string{}, Tracks: []track{}}
+	out := video{ID: nameOf(v.Path), Source: t.Source, Path: v.Path, Episodes: episodesOf(t, v.Path), State: stateWord(v.State), Wants: []want{}, Subtitles: []subtitle{}, Lost: []string{}, Tracks: []track{}}
 	a.mu.Lock()
 	last := a.last[v.Path]
 	a.mu.Unlock()
@@ -915,7 +963,8 @@ type source struct {
 	// When its whole list was last read; left out if it never was.
 	Whole  *time.Time `json:"whole,omitempty"`
 	Titles int        `json:"titles"`
-	// Titles without a number in the public list. Nothing is searched for them.
+	// Titles without a number in the public list, and series in another order than
+	// the one in which they were first shown. Nothing is searched for them.
 	NotPlaced []string `json:"not_placed"`
 	// Folders it names that are in none of the media folders, or that hold none of
 	// its videos. Nothing is known of the titles in them.

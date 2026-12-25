@@ -1,5 +1,5 @@
-// invented is a Radarr and a subtitle site that do not exist, with films of a few
-// kilobytes, to try subflux without anybody's library.
+// invented is a Radarr, a Sonarr and a subtitle site that do not exist, with films
+// and episodes of a few kilobytes, to try subflux without anybody's library.
 package main
 
 import (
@@ -35,6 +35,7 @@ type there struct {
 
 type house struct {
 	radarr *invented.Radarr
+	sonarr *invented.Sonarr
 	media  string
 	site   []there
 	log    []string
@@ -49,14 +50,23 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:7979", "where Radarr (/api), the site (/site) and the control (/control) answer")
 	n := flag.Int("films", 6, "how many films there are")
 	flag.Parse()
-	h := &house{radarr: invented.NewRadarr(), media: *media}
+	h := &house{radarr: invented.NewRadarr(), sonarr: invented.NewSonarr(), media: *media}
 	for i := range *n {
 		if err := h.add(context.Background(), i+1, time.Now().Add(-48*time.Hour)); err != nil {
 			log.Fatal(err)
 		}
 	}
+	if err := h.show(context.Background(), 0, time.Now().Add(-48*time.Hour)); err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/", h.radarr)
+	mux.Handle("/api/v5/", h.sonarr)
+	mux.HandleFunc("POST /control/renumber", func(w http.ResponseWriter, r *http.Request) {
+		if err := h.show(r.Context(), 10, time.Now()); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
 	mux.HandleFunc("GET /site/search", h.search)
 	mux.HandleFunc("GET /site/get/{n}", h.get)
 	mux.HandleFunc("GET /site/log", func(w http.ResponseWriter, _ *http.Request) {
@@ -119,6 +129,37 @@ func (h *house) add(ctx context.Context, i int, at time.Time) error {
 	if i%2 == 0 {
 		offer("de", release, name, invented.Lines("Zeile", 300, 0))
 	}
+	return nil
+}
+
+// show makes the one series: two episodes in files of their own and two in one
+// file. What Sonarr calls the first ones is moved on by so many numbers.
+func (h *house) show(ctx context.Context, moved int, at time.Time) error {
+	const name, there = "The Salt Road", "/movies/The Salt Road/Season 1/"
+	out := &invented.Show{ID: 1, TVDB: 990001, Title: name, Year: 2010, Language: "English", Folder: "/movies/" + name}
+	files := []string{"S01E01", "S01E02", "S01E03E04", "S01E03E04"}
+	for i, title := range []string{"The Well", "A Caravan Leaves", "Two Moons", "What the Wind Took"} {
+		number := i + 1
+		if i < 2 {
+			number += moved
+		}
+		out.Episodes = append(out.Episodes, invented.Episode{
+			Season: 1, Number: number, Title: title, TVDB: 70001 + i, Release: "The.Salt.Road." + files[i] + ".1080p.WEB.x264-GRP", File: there + name + " - " + files[i] + ".mkv",
+		})
+	}
+	folder := filepath.Join(h.media, name, "Season 1")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	for _, f := range slices.Compact(files) {
+		video := filepath.Join(folder, name+" - "+f+".mkv")
+		if _, err := os.Stat(video); errors.Is(err, os.ErrNotExist) {
+			if err := film(ctx, video); err != nil {
+				return err
+			}
+		}
+	}
+	h.sonarr.Put(out, at)
 	return nil
 }
 

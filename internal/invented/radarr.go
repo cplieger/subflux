@@ -151,9 +151,7 @@ func (r *Radarr) film(w http.ResponseWriter, path string) {
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusNotFound)
-	_, _ = w.Write([]byte(`{"message": "NotFound"}`))
+	missing(w)
 }
 
 func (f *Film) row() map[string]any {
@@ -169,6 +167,12 @@ func (f *Film) row() map[string]any {
 		out["movieFile"] = map[string]any{"id": 1000 + f.ID, "movieId": f.ID, "path": f.File, "relativePath": f.File, "size": f.Size, "sceneName": f.Release}
 	}
 	return out
+}
+
+func missing(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"message": "NotFound"}`))
 }
 
 func answer(w http.ResponseWriter, body any) {

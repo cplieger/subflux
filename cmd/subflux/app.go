@@ -653,7 +653,7 @@ func (a *app) gaps(ctx context.Context) (out []gap, today int, err error) {
 			return
 		}
 		missing := slices.ContainsFunc(v.Wants, func(w library.Want) bool { return w.Have == library.Missing && !w.Locked })
-		if missing && v.State == library.Ready && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
+		if missing && v.State == library.Ready && !t.IsSeries() && t.ID != "" && !t.LeftOut && last[v.Path].at.Before(day) {
 			out = append(out, gap{title: *t, path: v.Path, asked: at})
 		}
 	})
