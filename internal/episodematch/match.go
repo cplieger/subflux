@@ -89,29 +89,18 @@ type Member struct {
 	Flags language.Flags
 }
 
-// Refusal is why an archive gives an episode no file.
-type Refusal uint8
-
-const (
-	_ Refusal = iota
-	// NoMember means that no file is this episode's, or none of the kind that is wanted.
-	NoMember
-	// OtherOrder means that the archive counts the episodes otherwise: its titles say
-	// so, or it does not hold just those that were shown of the season.
-	OtherOrder
-)
-
 // Choice is the file of an archive that is taken.
 type Choice struct {
-	Member   int // -1 for none
-	Refusal  Refusal
+	Member   int  // -1 for none
 	ByNumber bool // nothing but its number says that it is this episode
 }
 
 // Pick finds the file for episode i among members, all of them of one archive: by
 // its title, and else by its number, if the archive counts the way the series does.
 // For a person, who chose the archive, the number is enough. A special is only
-// found by its title, since every list numbers those in its own way.
+// found by its title, since every list numbers those in its own way. An archive that
+// counts otherwise, by its titles or because it does not hold just the episodes that
+// were shown, has none.
 func (s Series) Pick(i int, members []Member, v language.Variant, person bool) Choice {
 	raw := make([]string, len(members))
 	for k := range members {
@@ -131,16 +120,16 @@ func (s Series) Pick(i int, members []Member, v language.Variant, person bool) C
 		return Choice{Member: k}
 	}
 	if s[i].Season == 0 {
-		return Choice{Member: -1, Refusal: NoMember}
+		return Choice{Member: -1}
 	}
 	if !person && (s.contradicts(names, ident) || !maps.Equal(s.held(names, ident, s[i].Season), s.shown(s[i].Season))) {
-		return Choice{Member: -1, Refusal: OtherOrder}
+		return Choice{Member: -1}
 	}
 	k := take(func(k int) bool {
 		return ident[k] == unassigned && len(names[k].Claims) == 1 && placeOf(names[k].Claims[0]) == s[i].place()
 	})
 	if k < 0 {
-		return Choice{Member: -1, Refusal: NoMember}
+		return Choice{Member: -1}
 	}
 	return Choice{Member: k, ByNumber: true}
 }

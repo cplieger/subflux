@@ -71,14 +71,14 @@ func TestPickFromASeason(t *testing.T) {
 	}{
 		{"by its number", pack(season(11)...), 4, language.Standard, false, Choice{Member: 3, ByNumber: true}},
 		{"by its title, whatever its number", pack(discs...), 2, language.Standard, false, Choice{Member: 2}},
-		{"a number of another order", pack(discs...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
+		{"a number of another order", pack(discs...), 4, language.Standard, false, Choice{Member: -1}},
 		{"which a person may take", pack(discs...), 4, language.Standard, true, Choice{Member: 3, ByNumber: true}},
-		{"more than were shown", pack(season(14)...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
-		{"others than were shown", pack(append(season(10), "Firefly.S01E12.srt")...), 4, language.Standard, false, Choice{Member: -1, Refusal: OtherOrder}},
-		{"a file for two is not for one", pack(append(season(11)[2:], "Firefly.S01E01E02.srt")...), 1, language.Standard, false, Choice{Member: -1, Refusal: NoMember}},
+		{"more than were shown", pack(season(14)...), 4, language.Standard, false, Choice{Member: -1}},
+		{"others than were shown", pack(append(season(10), "Firefly.S01E12.srt")...), 4, language.Standard, false, Choice{Member: -1}},
+		{"a file for two is not for one", pack(append(season(11)[2:], "Firefly.S01E01E02.srt")...), 1, language.Standard, false, Choice{Member: -1}},
 		{"two of each count once", pack(append(season(11), "Firefly.S01E04.sdh.srt")...), 4, language.HI, false, Choice{Member: 11, ByNumber: true}},
-		{"none of that kind", pack(season(11)...), 4, language.HI, false, Choice{Member: -1, Refusal: NoMember}},
-		{"a special has no number to go by", pack("Firefly.S00E01.srt"), 0, language.Standard, true, Choice{Member: -1, Refusal: NoMember}},
+		{"none of that kind", pack(season(11)...), 4, language.HI, false, Choice{Member: -1}},
+		{"a special has no number to go by", pack("Firefly.S00E01.srt"), 0, language.Standard, true, Choice{Member: -1}},
 		{"but a title", pack("Firefly.S00E07.Behind.the.Scenes.srt", "x.srt"), 0, language.Standard, false, Choice{Member: 0}},
 	} {
 		if got := s.Pick(c.episode, c.members, c.v, c.person); got != c.want {
