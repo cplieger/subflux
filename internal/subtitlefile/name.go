@@ -116,7 +116,7 @@ func Build(stem string, n Name) (string, error) {
 // with no leading zero, then an extension subtitleext.OnDisk accepts.
 // "<stem>.srt" is the zero Tag. False: name is not this grammar.
 func Parse(stem, name string) (Name, bool) {
-	tail, ok := strings.CutPrefix(name, stem)
+	tail, ok := strings.CutPrefix(Plain(name), Plain(stem))
 	if !ok || !strings.HasPrefix(tail, ".") || !subtitleext.OnDisk(tail) {
 		return Name{}, false
 	}

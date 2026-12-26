@@ -505,11 +505,12 @@ func claim(stems []string, stem, name string) (mine, shared bool) {
 	if owner, ok := subtitlefile.Owner(stems, name); ok {
 		return owner == stem, false
 	}
+	stem, name = subtitlefile.Plain(stem), subtitlefile.Plain(name)
 	if !strings.HasPrefix(name, stem+".") {
 		return false, false
 	}
 	for _, s := range stems {
-		if len(s) > len(stem) && strings.HasPrefix(name, s+".") {
+		if s = subtitlefile.Plain(s); len(s) > len(stem) && strings.HasPrefix(name, s+".") {
 			return false, false
 		}
 	}
