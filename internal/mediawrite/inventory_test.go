@@ -171,6 +171,72 @@ func TestListSeasonFolder(t *testing.T) {
 	}
 }
 
+// TestListAccentApart: a subtitle belongs to its video however the two names
+// spell an accent, as one sign with its letter or, as macOS does, as two.
+func TestListAccentApart(t *testing.T) {
+	t.Parallel()
+	const one, two = "Am\u00e9lie", "Ame\u0301lie"
+	b := filepath.Join(t.TempDir(), "b")
+	files := []string{one + ".mkv", two + ".fr.srt", one + ".en.srt", two + " 2.mkv", one + " 2.fr.srt"}
+	for _, f := range files {
+		writeFile(t, filepath.Join(b, "Films", f), srtOf(f))
+	}
+	store := openStore(t)
+	insts := seed(t, store, filepath.Join(b, "Films", one+".mkv"), filepath.Join(b, "Films", two+" 2.mkv"))
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+	run(t, w)
+	for i, want := range [][]string{{two + ".fr.srt", one + ".en.srt"}, {one + " 2.fr.srt"}} {
+		inv, err := w.List(t.Context(), insts[i], mediawrite.ListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := names(inv)
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) || len(inv.Unparsed) != 0 {
+			t.Errorf("video %d lists %+q, unparsed %+q; want %+q", i, got, inv.Unparsed, want)
+		}
+	}
+	t.Run("two videos whose names only spell it apart", func(t *testing.T) {
+		b := filepath.Join(t.TempDir(), "b")
+		for _, f := range []string{one + ".mkv", two + ".mkv", one + ".en.srt", two + ".en.srt"} {
+			writeFile(t, filepath.Join(b, "Films", f), srtOf(f))
+		}
+		store := openStore(t)
+		insts := seed(t, store, filepath.Join(b, "Films", one+".mkv"), filepath.Join(b, "Films", two+".mkv"))
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+		run(t, w)
+		for i, want := range []string{one + ".en.srt", two + ".en.srt"} {
+			inv, err := w.List(t.Context(), insts[i], mediawrite.ListOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := names(inv); !slices.Equal(got, []string{want}) || len(inv.Unparsed) != 0 {
+				t.Errorf("video %d lists %+q, unparsed %+q; want %+q", i, got, inv.Unparsed, want)
+			}
+		}
+	})
+	t.Run("two videos of one name share a subtitle that spells it apart", func(t *testing.T) {
+		b := filepath.Join(t.TempDir(), "b")
+		for _, f := range []string{one + ".mkv", one + ".mp4", two + ".en.srt"} {
+			writeFile(t, filepath.Join(b, "Films", f), srtOf(f))
+		}
+		store := openStore(t)
+		insts := seed(t, store, filepath.Join(b, "Films", one+".mkv"), filepath.Join(b, "Films", one+".mp4"))
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+		run(t, w)
+		for i := range insts {
+			inv, err := w.List(t.Context(), insts[i], mediawrite.ListOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(inv.Files) != 0 || !slices.Equal(inv.Unparsed, []string{two + ".en.srt"}) {
+				t.Errorf("video %d lists %+q, unparsed %+q; want only %+q unparsed", i, names(inv), inv.Unparsed, two+".en.srt")
+			}
+		}
+	})
+}
+
 func TestReconcileChangedFile(t *testing.T) {
 	t.Parallel()
 	b := filepath.Join(t.TempDir(), "b")

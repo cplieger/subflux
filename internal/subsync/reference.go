@@ -129,6 +129,10 @@ func globalFit(ctx context.Context, ref, inc []Span, upTo Model) (timing.Timing,
 
 func guard(n int) bool { return n >= minSpans && n <= maxSpans }
 
+// Placeable reports whether inc holds as many spans as AlignReference needs,
+// so that another reference may place it where one did not.
+func Placeable(inc []Span) bool { return guard(len(inc)) }
+
 func sortSpans(spans []Span) []Span {
 	out := slices.Clone(spans)
 	slices.SortStableFunc(out, func(a, b Span) int { return byStart(a, b.StartMs) })

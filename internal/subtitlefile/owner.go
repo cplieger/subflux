@@ -3,12 +3,18 @@ package subtitlefile
 import (
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Stem is a video file name without its extension.
 func Stem(videoName string) string {
 	return strings.TrimSuffix(videoName, filepath.Ext(videoName))
 }
+
+// Plain is name for a comparison: a letter and its accent are one sign in
+// some systems' file names and two in macOS's. A name is written as it is.
+func Plain(name string) string { return norm.NFC.String(name) }
 
 // videoExts and IsVideo's excluded prefixes are subflux's definition of a
 // video file, so an AppleDouble ._Movie.mkv beside Movie.mkv is not one;
@@ -36,20 +42,24 @@ func IsVideo(name string) bool {
 }
 
 // Owner is the video stem among stems that owns name: the longest one that,
-// followed by ".", prefixes it, so Movie.Extended.en.srt belongs to
-// Movie.Extended beside Movie. stems holds the Stem of each IsVideo name in
-// the folder, so two videos sharing a stem (Movie.mkv, Movie.mp4) appear
-// twice and own none of its names. False: no video owns name.
+// followed by ".", prefixes it, both read as Plain, so Movie.Extended.en.srt
+// belongs to Movie.Extended beside Movie. Of two stems that only spell an
+// accent apart, name is the one's it is spelled as. stems holds the Stem of
+// each IsVideo name in the folder, so two videos sharing a stem (Movie.mkv,
+// Movie.mp4) appear twice and own none of its names. False: no video owns name.
 func Owner(stems []string, name string) (string, bool) {
-	best, shared, found := "", false, false
+	best, shared, found, plain := "", false, false, Plain(name)
 	for _, s := range stems {
-		if !strings.HasPrefix(name, s+".") {
+		if !strings.HasPrefix(plain, Plain(s)+".") {
 			continue
 		}
-		switch {
-		case !found || len(s) > len(best):
+		switch longer := len(Plain(s)) - len(Plain(best)); {
+		case !found || longer > 0:
 			best, shared, found = s, false, true
-		case s == best:
+		case longer < 0:
+		case s != best && strings.HasPrefix(name, s+"."):
+			best, shared = s, false
+		case s == best || !strings.HasPrefix(name, best+"."):
 			shared = true
 		}
 	}
