@@ -88,6 +88,14 @@ func TestSecondReference(t *testing.T) {
 			t.Errorf("%d extractions, want 2", n)
 		}
 	})
+	t.Run("an empty one after a few signs is no fault of the subtitle", func(t *testing.T) {
+		r := newRig(t)
+		withReference(t, map[int][]byte{2: srt(video[:3]), 3: {}}, japanese, french)
+		got, err := r.align(t, payload, byReference)
+		if !errors.Is(err, syncsched.ErrSyncFailed) || errors.Is(err, timing.ErrFormatUnsupported) || got.Outcome.Verdict != timing.Unverified {
+			t.Errorf("Align = %+v, %v; want Unverified beside ErrSyncFailed, not ErrFormatUnsupported", got.Outcome, err)
+		}
+	})
 	for name, files := range map[string]map[int][]byte{
 		"one is read for a subtitle of a few lines":                       {2: good, 3: good},
 		"one is read for a subtitle of a few lines when it is unreadable": {3: good},
@@ -143,7 +151,7 @@ func TestExtractionOfUnreadableTrackFails(t *testing.T) {
 	ffmpegtest.UseFor(t, ffmpegtest.Probe, probeAnswer(japanese))
 	ffmpegtest.UseFor(t, ffmpegtest.Extract, "stream-file:"+dir)
 	_, err := r.align(t, srt(episode(9, 50)), byReference)
-	if !errors.Is(err, syncsched.ErrSyncFailed) || !errors.Is(err, timing.ErrFormatUnsupported) {
-		t.Errorf("Align over an unreadable reference track: %v, want ErrSyncFailed with timing.ErrFormatUnsupported", err)
+	if !errors.Is(err, syncsched.ErrSyncFailed) || errors.Is(err, timing.ErrFormatUnsupported) {
+		t.Errorf("Align over an unreadable reference track: %v, want ErrSyncFailed without the payload's timing.ErrFormatUnsupported", err)
 	}
 }

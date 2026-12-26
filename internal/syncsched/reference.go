@@ -66,7 +66,9 @@ func (a *Aligner) referenceSpans(ctx context.Context, inst statedb.InstanceID, s
 	}
 	cues, err := timing.ParseCues(doc)
 	if err != nil {
-		return nil, errtext.Errorf("could not read reference subtitle stream %d: %w", track.Index, err)
+		// Said, not wrapped: Align's ErrFormatUnsupported is the payload's
+		// alone, and search refuses a download for it.
+		return nil, errtext.Errorf("could not read reference subtitle stream %d: %s", track.Index, errtext.Say("%v", err))
 	}
 	spans := subsync.DialogueSpans(cues)
 	a.spans.put(key, spans)
