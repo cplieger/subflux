@@ -127,7 +127,7 @@ func (a *adapter) Close(ctx context.Context) error {
 	return errors.Join(a.torrents.Close(ctx), a.lists.Close(ctx))
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	lookup, key, err := a.lookup(&q)
 	if err != nil {
 		return nil, err

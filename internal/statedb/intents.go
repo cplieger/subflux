@@ -86,7 +86,7 @@ var ErrVideoMoved = errtext.New("the instance's video moved since its directory 
 // preserved root (ErrRootPreserved), a Timing Validate refuses, the zero baseline, no attempt, an attempt for another
 // instance, and a delivered attempt naming an item the instance does not
 // hold or one no read serves (current).
-func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver) error { //nolint:gocritic // hugeParam: the staged rows are the caller's values
+func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver) error {
 	if d.Baseline.Format() == 0 {
 		return errNoBaseline
 	}
@@ -146,7 +146,7 @@ func (s *Store) checkCurrent(r *bolttable.ReadTx, keys []media.Key) error {
 // key keeps (ErrKeyHeld), one under a preserved root (ErrRootPreserved), a
 // Timing Validate refuses, a retime of a name with no record, and an
 // adoption of one that has a record or of the zero baseline.
-func (s *Store) BeginRetime(ctx context.Context, video string, rec FileRecord, adopt *timing.Cues) error { //nolint:gocritic // hugeParam: the record is the caller's value
+func (s *Store) BeginRetime(ctx context.Context, video string, rec FileRecord, adopt *timing.Cues) error {
 	if adopt != nil && adopt.Format() == 0 {
 		return errNoBaseline
 	}

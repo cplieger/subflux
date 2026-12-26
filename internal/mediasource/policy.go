@@ -192,7 +192,7 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 
 // root bounds a checked root's text: one line each, counts cut, a Link that
 // is not an absolute http or https URL dropped.
-func (a *answer) root(r Root) Root { //nolint:gocritic // hugeParam: the bounded copy is the result
+func (a *answer) root(r Root) Root {
 	r.Title = line(r.Title, maxTitleBytes)
 	alt := r.AltTitles
 	if len(alt) > maxAltTitles {

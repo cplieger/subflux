@@ -9,7 +9,7 @@ import (
 
 // Config decodes values, a YAML mapping of e's settings ("" for none), by
 // e's schema into an enabled Config, failing t on a parse or field error.
-func Config(t testing.TB, e provider.Entry, values string) provider.Config { //nolint:gocritic // hugeParam: tests pass NewEntry() inline
+func Config(t testing.TB, e provider.Entry, values string) provider.Config {
 	t.Helper()
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(values), &doc); err != nil {
@@ -27,7 +27,7 @@ func Config(t testing.TB, e provider.Entry, values string) provider.Config { //n
 }
 
 // Build is provider.Build over Config(t, e, values), failing t on its error.
-func Build(t testing.TB, e provider.Entry, values string) provider.Adapter { //nolint:gocritic // hugeParam: tests pass NewEntry() inline
+func Build(t testing.TB, e provider.Entry, values string) provider.Adapter {
 	t.Helper()
 	a, err := provider.Build(e, Config(t, e, values), new(provider.Robots), nil)
 	if err != nil {

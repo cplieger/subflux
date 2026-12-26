@@ -42,7 +42,7 @@ type item struct {
 // movie is one request. An episode asks its season, whose answer holds the
 // episode's items and the season's packs; when that answer may be cut at
 // maxItems, a second request asks the episode alone.
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	v, ok := params(&q)
 	if !ok {
 		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id or title")}

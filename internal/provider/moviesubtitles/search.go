@@ -45,7 +45,7 @@ var (
 // without it is no answer to the search.
 const resultsMarker = `<p class="description">Search results</p>`
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if len(q.Titles) == 0 || strings.TrimSpace(q.Titles[0]) == "" {
 		return nil, &provider.Skipped{Cause: errtext.Say("no title")}
 	}

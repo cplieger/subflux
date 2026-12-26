@@ -114,7 +114,7 @@ type liveJob struct {
 // SystemOwner job with a Key is ErrJobUnrecorded, writing nothing.
 // ErrKeyReused and ErrJobCapacity pass through; any other failure is
 // ErrJobUnrecorded.
-func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replayed bool, _ error) { //nolint:gocritic // hugeParam: job is the caller's template, filled in and returned
+func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replayed bool, _ error) {
 	if !validKind(job.Kind) {
 		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
 		return Job{}, false, ErrJobUnrecorded
@@ -287,7 +287,7 @@ func (s *Store) liveJobs(keep func(*Job) bool) []Job {
 	return jobs
 }
 
-func cloneJob(j Job) Job { //nolint:gocritic // hugeParam: the copy is the result
+func cloneJob(j Job) Job {
 	if j.Key != nil {
 		k := *j.Key
 		j.Key = &k

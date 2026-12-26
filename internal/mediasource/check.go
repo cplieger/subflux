@@ -84,7 +84,7 @@ func pingMessage(err error) string {
 // probeBudget, guarded and its answer checked and mapped as a Set's probe
 // is; it builds no Set, so the save check needs nothing else a Set holds.
 // An unknown type or a failing New is a plain error.
-func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
+func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config) (Probe, error) {
 	k := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == cfg.Type })
 	if k < 0 {
 		return Probe{}, errtext.Errorf("source %s is of no known source type", errtext.Own(string(cfg.ID)))

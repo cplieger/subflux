@@ -46,7 +46,7 @@ func (a *Aligner) keyed(ctx context.Context, owner int64, key *status.JobKey) (s
 // begin admits j under the bounds, with a proposal reservation when pk is
 // set, and records it with status. replayed is an earlier job answering
 // the same request: an unexpired proposal under pk, or a keyed resend.
-func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ status.Job, _ stopper, replayed bool, _ error) { //nolint:gocritic // hugeParam: j is Begin's template
+func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ status.Job, _ stopper, replayed bool, _ error) {
 	a.mu.Lock()
 	now := time.Now()
 	if pk != nil {
@@ -82,7 +82,7 @@ func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ s
 // start hands work to Run as job's goroutine, waiting for Run to take it
 // whatever the request's context does, so a closed tab never cancels a
 // job; a job Run will never take ends Interrupted at once.
-func (a *Aligner) start(job status.Job, st stopper, work func(context.Context, func()) ending) { //nolint:gocritic // hugeParam: the job is Begin's copy
+func (a *Aligner) start(job status.Job, st stopper, work func(context.Context, func()) ending) {
 	run := func(base context.Context) { a.runJob(base, job, st, work) }
 	select {
 	case a.spawn <- run:
@@ -93,7 +93,7 @@ func (a *Aligner) start(job status.Job, st stopper, work func(context.Context, f
 	a.finish(&job, ending{outcome: status.Interrupted})
 }
 
-func (a *Aligner) runJob(base context.Context, job status.Job, st stopper, work func(context.Context, func()) ending) { //nolint:gocritic // hugeParam: the job is Begin's copy
+func (a *Aligner) runJob(base context.Context, job status.Job, st stopper, work func(context.Context, func()) ending) {
 	ctx, cancel := context.WithCancelCause(base)
 	unhook := context.AfterFunc(st.ctx, func() { cancel(errStopped) })
 	e := work(ctx, sync.OnceFunc(func() {

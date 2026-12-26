@@ -63,7 +63,7 @@ func (c Config) timeouts() access.SessionTimeouts {
 // address, which makes a remote visitor look like a direct local peer. Every
 // client is asked for the token while the server section failed, since its
 // proxy list may be incomplete.
-func (s *Service) setupTokenRequired(ctx context.Context, c account.Client) bool { //nolint:gocritic // hugeParam: Rules.SetupTokenRequired's signature
+func (s *Service) setupTokenRequired(ctx context.Context, c account.Client) bool {
 	if !s.deps.ServerParsed() {
 		return true
 	}

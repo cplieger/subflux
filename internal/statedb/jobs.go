@@ -12,7 +12,7 @@ import (
 
 // InsertJob implements status.Persister in one write. A refusal or a
 // replay writes nothing.
-func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
+func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) {
 	if lim.PerOwner < 1 || lim.Total < 1 {
 		return status.Job{}, false, errtext.Errorf("job limits of %d per owner and %d in total admit no job", lim.PerOwner, lim.Total)
 	}
@@ -111,7 +111,7 @@ func (s *Store) evictOldest(tx *bolttable.Tx, ix *bolttable.Index[status.JobID, 
 }
 
 // PutJob implements status.Persister.
-func (s *Store) PutJob(ctx context.Context, j status.Job) error { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
+func (s *Store) PutJob(ctx context.Context, j status.Job) error {
 	row := jobRowOf(&j)
 	err := s.write(ctx, "put job", s.db.update, func(tx *bolttable.Tx) error {
 		prev, found, err := s.t.jobs.Get(tx.Read(), j.ID)

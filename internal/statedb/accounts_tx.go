@@ -53,7 +53,7 @@ func (w authTable[K, V]) get(r *bolttable.ReadTx, k K) (v V, found bool, err err
 	return v, found, storeError(err)
 }
 
-func (w authTable[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(K, *V) (bool, error)) error { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+func (w authTable[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(K, *V) (bool, error)) error {
 	return storeError(w.t.Scan(r, rg, fn))
 }
 
@@ -78,7 +78,7 @@ func (w authIndex[K, V]) lookup(r *bolttable.ReadTx, key []byte) (k K, found boo
 	return k, found, storeError(err)
 }
 
-func (w authIndex[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(ikey []byte, k K, proj []byte) (bool, error)) error { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+func (w authIndex[K, V]) scan(r *bolttable.ReadTx, rg bolttable.Range, fn func(ikey []byte, k K, proj []byte) (bool, error)) error {
 	return storeError(w.ix.Scan(r, rg, fn))
 }
 

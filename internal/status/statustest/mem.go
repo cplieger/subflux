@@ -33,7 +33,7 @@ func NewMemPersister() *MemPersister {
 }
 
 // InsertJob implements status.Persister.
-func (m *MemPersister) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
+func (m *MemPersister) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return status.Job{}, false, err
 	}
@@ -95,7 +95,7 @@ func (m *MemPersister) room(owner int64, lim status.JobLimits) ([]status.JobID, 
 }
 
 // PutJob implements status.Persister.
-func (m *MemPersister) PutJob(ctx context.Context, j status.Job) error { //nolint:gocritic // hugeParam: status.Persister passes a Job by value
+func (m *MemPersister) PutJob(ctx context.Context, j status.Job) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

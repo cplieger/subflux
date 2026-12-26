@@ -34,7 +34,7 @@ type Harness struct {
 // a refused credential, a 429 with Retry-After, a 503 and an oversized body,
 // each classified as the failure table says. Every case runs inside a
 // synctest bubble, so retries cost no time.
-func Contract(t *testing.T, h Harness) { //nolint:gocritic // hugeParam: each adapter's test passes its Harness inline
+func Contract(t *testing.T, h Harness) {
 	t.Run("recorded", func(t *testing.T) { synctest.Test(t, func(t *testing.T) { h.recorded(t) }) })
 	t.Run("refused", func(t *testing.T) { synctest.Test(t, func(t *testing.T) { h.refused(t) }) })
 	t.Run("rate limited", func(t *testing.T) {

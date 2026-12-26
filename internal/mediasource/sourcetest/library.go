@@ -41,7 +41,7 @@ type Event struct {
 
 // Put adds r, or replaces the root with r's Native, and records an Event.
 // A source reports no evidence, so r's Root.Evidence is dropped.
-func (l *Library) Put(r LibRoot) { //nolint:gocritic // hugeParam: the root is stored as a copy
+func (l *Library) Put(r LibRoot) {
 	r = cloneLibRoot(r)
 	r.Root.Evidence = nil
 	l.mu.Lock()
@@ -113,7 +113,7 @@ func (l *Library) watch() (events []Event, next <-chan struct{}) {
 	return slices.Clone(l.events), l.notify
 }
 
-func cloneLibRoot(r LibRoot) LibRoot { //nolint:gocritic // hugeParam: the copy is the result
+func cloneLibRoot(r LibRoot) LibRoot {
 	r.Root.AltTitles = slices.Clone(r.Root.AltTitles)
 	items := make([]mediasource.Item, len(r.Items))
 	for i := range r.Items {

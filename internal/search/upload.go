@@ -32,7 +32,7 @@ type UploadFile struct {
 // it, ErrTargetUnconfigured and ErrVariantUnserved for a pair the Item's
 // coverage does not list. The job ends as a Download job does, never
 // provider_failed, and a refused file leaves the subtitle files untouched.
-func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceID, f UploadFile, idem *status.JobKey) (status.Job, error) { //nolint:gocritic // hugeParam: the file is the caller's value
+func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceID, f UploadFile, idem *status.JobKey) (status.Job, error) {
 	unlock, err := e.deps.Starts.lock(ctx, owner, idem)
 	if err != nil {
 		return status.Job{}, err

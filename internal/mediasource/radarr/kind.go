@@ -38,7 +38,7 @@ var errClient = &formschema.FieldError{Code: errcode.FieldMalformed, Message: "t
 // newAdapter is Kind.New: it validates the entry and builds the client,
 // making no request. With no Deps.HTTP, arrapi's own client sends through
 // Deps.Proxy; a nil Deps field otherwise leaves arrapi's default.
-func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adapter, error) { //nolint:gocritic // hugeParam: Config is the section value AdapterKind.New takes
+func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adapter, error) {
 	v, err := arr.ReadValues(cfg.Values)
 	if err != nil {
 		return nil, err

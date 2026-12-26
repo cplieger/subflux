@@ -79,7 +79,7 @@ type search struct {
 	left     int
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if !animemap.Keyed(&q) {
 		return nil, &provider.Skipped{Cause: errtext.Say("no TMDB movie id, and no TVDB or TMDB series id in the episode's numbering")}
 	}

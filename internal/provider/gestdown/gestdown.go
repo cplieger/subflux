@@ -102,7 +102,7 @@ func (a *adapter) Close(ctx context.Context) error {
 
 // Search asks each of q's languages in turn for the episode's season; a
 // failed language returns what the earlier ones found with its failure.
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if q.External.TVDB == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no TVDB id")}
 	}

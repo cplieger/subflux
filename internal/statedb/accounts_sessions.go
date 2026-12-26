@@ -130,7 +130,7 @@ func (x *accountTx) raiseActivity(ref access.SessionRef, next activityRow, keep 
 // RotateSession writes rot.Next over the session (rot.UserID, rot.ID) when
 // ExpectHash, if set, is the stored hash; the stored activity stays only
 // when it is later than Next's (rule 21).
-func (x *accountTx) RotateSession(_ context.Context, rot account.Rotation) error { //nolint:gocritic // hugeParam: account.SessionStore's signature
+func (x *accountTx) RotateSession(_ context.Context, rot account.Rotation) error {
 	ref := access.SessionRef{UserID: rot.UserID, ID: rot.ID}
 	row, ok, err := x.s.a.sessions.get(x.tx.Read(), ref)
 	switch {
@@ -226,7 +226,7 @@ func (a *AccountStore) UpdateSessionActivity(ctx context.Context, tokenHash acce
 }
 
 // RotateSession writes rot.Next over the session it names (rule 7).
-func (a *AccountStore) RotateSession(ctx context.Context, rot account.Rotation) error { //nolint:gocritic // hugeParam: account.SessionStore's signature
+func (a *AccountStore) RotateSession(ctx context.Context, rot account.Rotation) error {
 	return a.single(ctx, "rotate session", func(x *accountTx) error { return x.RotateSession(ctx, rot) })
 }
 

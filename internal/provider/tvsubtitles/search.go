@@ -43,7 +43,7 @@ var (
 	placeholder = regexp.MustCompile(`(?i)^(?:episode|part)\s*#?\d{1,4}(?:\.\d{1,4})?$`)
 )
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if q.Numbering.Season < 1 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no season number")}
 	}

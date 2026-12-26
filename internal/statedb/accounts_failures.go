@@ -39,7 +39,7 @@ func (x *accountTx) AuthFailure(_ context.Context, ref account.FailureRef) (acco
 }
 
 // PutAuthFailure upserts f's record.
-func (x *accountTx) PutAuthFailure(_ context.Context, f account.FailureCount) error { //nolint:gocritic // hugeParam: account.FailureStore's signature
+func (x *accountTx) PutAuthFailure(_ context.Context, f account.FailureCount) error {
 	row := failureRow{LockedAt: f.LockedAt, Count: f.Count, Locked: f.Locked, Unreported: f.Unreported}
 	return x.s.a.failures.put(x.tx, f.FailureRef, &row)
 }
@@ -97,7 +97,7 @@ func (a *AccountStore) AuthFailure(ctx context.Context, ref account.FailureRef) 
 }
 
 // PutAuthFailure upserts f's record.
-func (a *AccountStore) PutAuthFailure(ctx context.Context, f account.FailureCount) error { //nolint:gocritic // hugeParam: account.FailureStore's signature
+func (a *AccountStore) PutAuthFailure(ctx context.Context, f account.FailureCount) error {
 	return a.single(ctx, "put failure", func(x *accountTx) error { return x.PutAuthFailure(ctx, f) })
 }
 

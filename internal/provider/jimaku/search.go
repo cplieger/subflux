@@ -59,7 +59,7 @@ type apiError struct {
 	Code int `json:"code"`
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	var kind string
 	switch q.Kind {
 	case media.Episode:

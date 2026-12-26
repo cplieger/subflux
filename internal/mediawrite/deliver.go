@@ -61,7 +61,7 @@ var errInvalidDelivery = errtext.New("the delivery is invalid")
 // fails before staging its intent and d's Run and Attempt are valid, else
 // when the intent settles, here or in recovery. ErrNameContended is a name
 // an outside writer took or eight numbered names all taken.
-func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, error) { //nolint:gocritic // hugeParam: the delivery is the caller's value
+func (w *Writer) Deliver(ctx context.Context, d Delivery) (statedb.FileRecord, error) {
 	in, err := w.checkDelivery(ctx, &d)
 	if err != nil {
 		return statedb.FileRecord{}, w.unbegun(ctx, &d, &in, err)

@@ -78,7 +78,7 @@ func (c *contract) job(owner int64, key string, ended bool) status.Job {
 	return j
 }
 
-func (c *contract) insert(t *testing.T, j status.Job) status.Job { //nolint:gocritic // hugeParam: InsertJob takes the Job by value
+func (c *contract) insert(t *testing.T, j status.Job) status.Job {
 	t.Helper()
 	got, replayed, err := c.p.InsertJob(t.Context(), j, c.lim)
 	if err != nil || replayed {
@@ -109,7 +109,7 @@ func (c *contract) present(t *testing.T, id status.JobID) bool {
 	return ok
 }
 
-func (c *contract) refused(t *testing.T, j status.Job, want error) { //nolint:gocritic // hugeParam: InsertJob takes the Job by value
+func (c *contract) refused(t *testing.T, j status.Job, want error) {
 	t.Helper()
 	if _, _, err := c.p.InsertJob(t.Context(), j, c.lim); !errors.Is(err, want) {
 		t.Fatalf("InsertJob(owner %d) = %v, want %v", j.Owner, err, want)

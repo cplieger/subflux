@@ -39,7 +39,7 @@ type adapter struct {
 	c provider.Client
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if q.Kind != media.Episode && q.Kind != media.Movie {
 		return nil, &provider.Skipped{Cause: errtext.Say("not an episode or a movie")}
 	}

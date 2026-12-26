@@ -28,7 +28,7 @@ type item struct {
 	Year        int    `json:"year"`
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if q.External.IMDb == 0 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 	}
