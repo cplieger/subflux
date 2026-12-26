@@ -45,7 +45,7 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.17 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.41 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.42 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
