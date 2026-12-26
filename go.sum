@@ -6,8 +6,8 @@ github.com/cplieger/access v1.0.0-dev.32 h1:159cD952mPlFyBZjyJODLxqB/jw2Ju6OO6SB
 github.com/cplieger/access v1.0.0-dev.32/go.mod h1:aC/8PfJasyDIvkG/jgtK4d4MRxmxvvsJ16ZZfyFqSuw=
 github.com/cplieger/animap/mapread v0.7.0-dev.1 h1:dG4mIszXTOzgsFPzZ7oP/wgWOGujIws03N0fKkyrrpw=
 github.com/cplieger/animap/mapread v0.7.0-dev.1/go.mod h1:YUtISUrAfFMJtlWqHX8oRDtFl1hT8uxudb680qhpwgA=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.78 h1:mAfd/wjcP9tfPt9Sy8z84hoFkUNMyjLRNEQJq39PoeU=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.78/go.mod h1:4np+yTQA8rvR9WxMYrn7EOqU4BVF4SksUI7dQ24EWd4=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.79 h1:XPvbv5m3t7LjvCI7469j6qB1ZB9iC2O6F9by5LdDj7Q=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.79/go.mod h1:WmSf9otH5DVN48KiqozsnJ8mqAkl3NldgCelBC4T4N0=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/go/apptest v1.0.0-dev.25 h1:0Swv8RanHgqg/4R7PBgperNe1aerHAcB/LpnNrrDa4A=
@@ -66,8 +66,8 @@ github.com/cplieger/langtag/v3 v3.3.0-dev.12 h1:wBGcDoqk9psdDlHJ6+4EPQHLIZRFGnlC
 github.com/cplieger/langtag/v3 v3.3.0-dev.12/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.50 h1:iaiH4bgTV/A4eyc5VvGAk6upygYy0nJiZqyXjJ77QQY=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.50/go.mod h1:8XrqEe/o0kV/dcU9Ns8LCkr050AAYsaHs4YOHU52M6k=
-github.com/dlclark/regexp2/v2 v2.16.2 h1:P1XnX0qIUaqkMW/qq+FQG38AYC6jrqsYmHmRrlZq36A=
-github.com/dlclark/regexp2/v2 v2.16.2/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
+github.com/dlclark/regexp2/v2 v2.17.0 h1:/2veLSmDBdRUlU8SM1jYYYpAjzPHVxPEVnpYL+dYLuk=
+github.com/dlclark/regexp2/v2 v2.17.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=
 github.com/nwaples/rardecode/v2 v2.4.6/go.mod h1:7uz379lSxPe6j9nvzxUZ+n7mnJNgjsRNb6IbvGVHRmw=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
