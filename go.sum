@@ -60,8 +60,8 @@ github.com/cplieger/go/xmlx v1.2.0-dev.1 h1:ddWy9w6O/HytTidbMhJ/48lm6bsq43E/G7lL
 github.com/cplieger/go/xmlx v1.2.0-dev.1/go.mod h1:9XU9JYJxrsyCGp1sY2yGIqswAX6k2nXPgBkNfvknNEU=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3 h1:vldPj67uiD6Ov7UvV8Q36OksIuLZtob6dw1TTHJAE+M=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
-github.com/cplieger/jellyapi v1.0.0-dev.37 h1:lb+COaKQE4EWgW63UKMvCibCiucUoIBnN53L0OywJMI=
-github.com/cplieger/jellyapi v1.0.0-dev.37/go.mod h1:lRVmHVco4OmFBNqyNXzZucYi8Rso9PTPfaGL/6IHd0s=
+github.com/cplieger/jellyapi v1.0.0-dev.40 h1:++glaUrnrvH80DyLiAotx1acq6+7lS9MtI8Z9im9THc=
+github.com/cplieger/jellyapi v1.0.0-dev.40/go.mod h1:oY9CI56ZuyDOpYgZ9aiEjptHP1MlTJF3gCIstjVaAxU=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12 h1:wBGcDoqk9psdDlHJ6+4EPQHLIZRFGnlCQ63ZPL3E3oU=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.50 h1:iaiH4bgTV/A4eyc5VvGAk6upygYy0nJiZqyXjJ77QQY=
