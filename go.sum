@@ -32,8 +32,8 @@ github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 h1:ZvhEXUx5Krf5ban0/vYnMhex5dJKiNK8
 github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2/go.mod h1:n1s8YSEI8PI4imucD6C67iizXrGt7F0cVOffUtVTG/Q=
 github.com/cplieger/go/keyenc v1.4.0-dev.3 h1:Ut/xPbQaCZNelbHTOEKiJhjjjqC+V2xjwaCqC5HPAGE=
 github.com/cplieger/go/keyenc v1.4.0-dev.3/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
-github.com/cplieger/go/keylock v1.2.0-dev.2 h1:CSyqDVWBD3LHe6FlDHsGTB1o4/m5UhqVKD6B3CQKEZU=
-github.com/cplieger/go/keylock v1.2.0-dev.2/go.mod h1:m5AzX5QNeWBAct4zFDXTNwNp6GM8MySDH0eBT1Uayok=
+github.com/cplieger/go/keylock v1.2.0-dev.3 h1:kFQfem6YwD6nKmX58+cWWTJEyPxn1inNHcxzgpaiTiA=
+github.com/cplieger/go/keylock v1.2.0-dev.3/go.mod h1:m5AzX5QNeWBAct4zFDXTNwNp6GM8MySDH0eBT1Uayok=
 github.com/cplieger/go/masked v1.1.0-dev.3 h1:nEwyyv7ZxVqFXgimG9qCwxwHGM3mRWK41TWwDehDd9U=
 github.com/cplieger/go/masked v1.1.0-dev.3/go.mod h1:N0eIef0pWyTxOuLGCA1z0aWB1XDMk7SFRePPF39R/eQ=
 github.com/cplieger/go/measure/v3 v3.0.0-dev.6 h1:BgB9VExWSsJ8+r8DqqmJMbLXei4KsfI19O5MNaVPXTs=
