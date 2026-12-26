@@ -8,9 +8,8 @@ subflux ports three upstream projects into its own source, and carries Sonarr's 
 
 `internal/subsync` ports the subtitle alignment algorithms of alass, by [@kaegi](https://github.com/kaegi), from Rust to Go. Every upstream function named below lives in `alass-core/src/alass.rs`:
 
-- `internal/subsync/align.go:56` (`alignConstantOffset`) and `internal/subsync/align_merge.go:21` (`alignMergeSort`) port `align_constant_delta` and its two variants, `align_constant_delta_bucket_sort` and `align_constant_delta_merge_sort`.
-- `internal/subsync/splits.go:47` (`alignWithSplits`) and `internal/subsync/splits_dp.go:12` (`detectSplits`) port `align_with_splits`, the split-aware alignment for advertisement breaks and different cuts.
-- `internal/subsync/srt.go:2` records the port on the file that reads and writes the timings those two correct.
+- `internal/subsync/align.go` (`sweeper`) ports `align_constant_delta`, the one offset at which the most dialogue overlaps.
+- `internal/subsync/piecewise.go` (`ratings`) ports the overlap rating of `align_with_splits`, the alignment whose offset changes within a film, for advertisement breaks and different cuts.
 
 alass declares `GPL-3.0` in `alass-core/Cargo.toml`, and its source headers grant version 3 of the license or, at the recipient's option, any later version. Those headers carry `Copyright (C) 2017 kaegi`. The license text at the repository root follows.
 
@@ -697,10 +696,10 @@ Public License instead of this License.  But first, please read
 
 `internal/subsync/vad` is a pure Go port of the GMM voice-activity detector in the WebRTC project's `common_audio/vad/`, retuned for film audio:
 
-- `internal/subsync/vad/vad_filterbank.go:100` (`extractFeatures`) ports `WebRtcVad_CalculateFeatures` from `vad_filterbank.c`.
-- `internal/subsync/vad/vad_classifier.go:10` (`vadGaussProb`) ports `WebRtcVad_GaussianProbability` from `vad_gmm.c`, and `internal/subsync/vad/vad_classifier.go:58` (`gmmProbabilityLLR`) ports `GmmProbability` with its per-channel model update from `vad_core.c`.
-- `internal/subsync/vad/vad_mintracker.go:130` (`findMinimum`) ports `WebRtcVad_FindMinimum` from `vad_sp.c`, including its unrolled binary search.
-- `internal/subsync/vad/vad.go:61` and `internal/subsync/vad/vad.go:94` carry the initial GMM parameters and the per-mode thresholds of `vad_core.c` verbatim.
+- `internal/subsync/vad/vad_filterbank.go` (`extractFeatures`) ports `WebRtcVad_CalculateFeatures` from `vad_filterbank.c`.
+- `internal/subsync/vad/vad_classifier.go` (`vadGaussProb`) ports `WebRtcVad_GaussianProbability` from `vad_gmm.c`, and `internal/subsync/vad/vad_classifier.go` (`gmmProbabilityLLR`) ports `GmmProbability` with its per-channel model update from `vad_core.c`.
+- `internal/subsync/vad/vad_mintracker.go` (`findMinimum`) ports `WebRtcVad_FindMinimum` from `vad_sp.c`, including its unrolled binary search.
+- `internal/subsync/vad/vad.go` carries the initial GMM parameters and the per-mode thresholds of `vad_core.c` verbatim.
 
 The ported sources carry `Copyright (c) 2012 The WebRTC project authors. All Rights Reserved.`, except `vad_gmm.c`, which reads 2011. All of them are governed by the BSD-3-Clause license at the root of the WebRTC source tree, reproduced below; the same tree carries an additional patent grant in its [PATENTS](https://webrtc.googlesource.com/src/+/refs/heads/main/PATENTS) file.
 
