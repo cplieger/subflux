@@ -241,22 +241,32 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 				}
 			})
 		})
+		failed := noReference
+		failed.Err = syncsched.ErrSyncFailed
+		unreadable := searchtest.Result{Err: timing.ErrFormatUnsupported}
 		for name, tt := range map[string]struct {
-			first searchtest.Result
-			want  string
+			first, second searchtest.Result
+			want          string // "" delivers
 		}{
-			"after an unreadable member": {searchtest.Result{Err: timing.ErrFormatUnsupported}, search.RefusalOrderUndetermined},
-			"after a refused member":     {refusedCut, search.RefusalDifferentEpisode},
+			"unreadable, then unmeasured":        {unreadable, noReference, search.RefusalOrderUndetermined},
+			"unreadable, then a failed read":     {unreadable, failed, search.RefusalOrderUndetermined},
+			"unreadable, then unreadable":        {unreadable, unreadable, search.RefusalFormatUnsupported},
+			"unreadable, then fitting":           {unreadable, confident(t, 0.70), ""},
+			"refused, then unmeasured":           {refusedCut, noReference, search.RefusalDifferentEpisode},
+			"refused, then a failed read":        {refusedCut, failed, search.RefusalDifferentEpisode},
+			"unmeasured, then fitting":           {noReference, confident(t, 0.70), ""},
+			"fitting, then unmeasured":           {confident(t, 0.70), noReference, ""},
+			"fitting, then a failed read of one": {confident(t, 0.70), failed, ""},
 		} {
-			t.Run(c.name+", none taken unmeasured "+name, func(t *testing.T) {
+			t.Run(c.name+", "+name, func(t *testing.T) {
 				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 					r.provider("p", "en").answer(nil, packCand(c.release)).serve(c.release, nil, zipOf(t, c.pack...))
 					inst := r.seedSeries(&c.series, c.aired)
-					r.script().Member("\n"+c.dvd+"\n", tt.first).Member("\n"+airedMember+"\n", noReference)
+					r.script().Member("\n"+c.dvd+"\n", tt.first).Member("\n"+airedMember+"\n", tt.second)
 					r.mustRun(inst, statedb.Scan)
 					key := keyOf(t, c.series.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: c.aired}})
-					if got := rowOf(t, r.history(key), "p", c.release); got.Delivered || got.Refusal != tt.want {
-						t.Errorf("pack row %+v, want it refused %s", got, tt.want)
+					if got := rowOf(t, r.history(key), "p", c.release); got.Delivered != (tt.want == "") || got.Refusal != tt.want {
+						t.Errorf("pack row %+v, want refusal %q", got, tt.want)
 					}
 				})
 			})
@@ -267,7 +277,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 				p.serve(c.release, nil, zipOf(t, c.pack...)).serve(single, nil, srtBytes)
 				inst := r.seedSeries(&c.series, c.aired)
 				rec := r.script(alignedAs(t, timing.Verified))
-				rec.Member("\n"+c.dvd+"\n", noReference)
+				rec.Member("\n"+c.dvd+"\n", noReference).Member("\n"+airedMember+"\n", noReference)
 				r.mustRun(inst, statedb.Scan)
 				key := keyOf(t, c.series.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: c.aired}})
 				hist := r.history(key)
