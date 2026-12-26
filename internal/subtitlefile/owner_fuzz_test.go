@@ -4,6 +4,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/subtitlefile"
 	"golang.org/x/text/unicode/norm"
 )
@@ -13,6 +14,10 @@ import (
 func FuzzOwner_spelling(f *testing.F) {
 	for _, s := range []string{"Am\u00e9lie", "Ame\u0301lie", "Movie", "\u00c9te\u0301.2003", "\u1ec7", "\ud55c\uad6d", "\u212b", "a\xff\u0301"} {
 		f.Add(s)
+	}
+	english, ok := language.Parse("en")
+	if !ok {
+		f.Fatal("en does not parse")
 	}
 	f.Fuzz(func(t *testing.T, stem string) {
 		pairs := [][2]string{{stem, stem}}
@@ -25,8 +30,9 @@ func FuzzOwner_spelling(f *testing.F) {
 			if owner, ok := subtitlefile.Owner([]string{video}, name); !ok || owner != video {
 				t.Fatalf("Owner([%+q], %+q) = %+q, %v; want the video", video, name, owner, ok)
 			}
-			if _, ok := subtitlefile.Parse(video, name); !ok {
-				t.Fatalf("Parse(%+q, %+q) reads no tag", video, name)
+			want := subtitlefile.Name{Tag: english, Ext: subtitlefile.ExtSRT}
+			if got, ok := subtitlefile.Parse(video, name); !ok || got != want {
+				t.Fatalf("Parse(%+q, %+q) = %+v, %v; want %+v", video, name, got, ok, want)
 			}
 		}
 	})
