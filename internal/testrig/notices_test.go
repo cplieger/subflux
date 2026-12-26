@@ -12,8 +12,8 @@ import (
 )
 
 // noticed is a source file THIRD_PARTY_NOTICES.md names, with what stands in
-// parentheses after it when that opens with a symbol.
-var noticed = regexp.MustCompile("`(internal/[^`]+)`(?: \\((`[^)]*)\\))?")
+// parentheses right after it.
+var noticed = regexp.MustCompile("`(internal/[^`]+)`(?: \\(([^)]*)\\))?")
 
 // symbol is each name of code in noticed's parentheses, a method's with its
 // type before a dot.

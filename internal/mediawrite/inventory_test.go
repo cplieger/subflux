@@ -216,6 +216,25 @@ func TestListAccentApart(t *testing.T) {
 			}
 		}
 	})
+	t.Run("two videos of one name share a subtitle that spells it apart", func(t *testing.T) {
+		b := filepath.Join(t.TempDir(), "b")
+		for _, f := range []string{one + ".mkv", one + ".mp4", two + ".en.srt"} {
+			writeFile(t, filepath.Join(b, "Films", f), srtOf(f))
+		}
+		store := openStore(t)
+		insts := seed(t, store, filepath.Join(b, "Films", one+".mkv"), filepath.Join(b, "Films", one+".mp4"))
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+		run(t, w)
+		for i := range insts {
+			inv, err := w.List(t.Context(), insts[i], mediawrite.ListOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(inv.Files) != 0 || !slices.Equal(inv.Unparsed, []string{two + ".en.srt"}) {
+				t.Errorf("video %d lists %+q, unparsed %+q; want only %+q unparsed", i, names(inv), inv.Unparsed, two+".en.srt")
+			}
+		}
+	})
 }
 
 func TestReconcileChangedFile(t *testing.T) {

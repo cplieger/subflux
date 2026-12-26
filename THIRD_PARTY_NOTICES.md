@@ -699,7 +699,7 @@ Public License instead of this License.  But first, please read
 - `internal/subsync/vad/vad_filterbank.go` (`extractFeatures`) ports `WebRtcVad_CalculateFeatures` from `vad_filterbank.c`.
 - `internal/subsync/vad/vad_classifier.go` (`vadGaussProb`) ports `WebRtcVad_GaussianProbability` from `vad_gmm.c`, and `internal/subsync/vad/vad_classifier.go` (`gmmProbabilityLLR`) ports `GmmProbability` with its per-channel model update from `vad_core.c`.
 - `internal/subsync/vad/vad_mintracker.go` (`findMinimum`) ports `WebRtcVad_FindMinimum` from `vad_sp.c`, including its unrolled binary search.
-- `internal/subsync/vad/vad.go` carries the initial GMM parameters and the per-mode thresholds of `vad_core.c` verbatim.
+- `internal/subsync/vad/vad.go` carries the initial GMM parameters and the mode 3 thresholds for 10 ms frames of `vad_core.c` verbatim.
 
 The ported sources carry `Copyright (c) 2012 The WebRTC project authors. All Rights Reserved.`, except `vad_gmm.c`, which reads 2011. All of them are governed by the BSD-3-Clause license at the root of the WebRTC source tree, reproduced below; the same tree carries an additional patent grant in its [PATENTS](https://webrtc.googlesource.com/src/+/refs/heads/main/PATENTS) file.
 
