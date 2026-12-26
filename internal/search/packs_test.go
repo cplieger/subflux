@@ -241,6 +241,26 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 				}
 			})
 		})
+		for name, tt := range map[string]struct {
+			first searchtest.Result
+			want  string
+		}{
+			"after an unreadable member": {searchtest.Result{Err: timing.ErrFormatUnsupported}, search.RefusalOrderUndetermined},
+			"after a refused member":     {refusedCut, search.RefusalDifferentEpisode},
+		} {
+			t.Run(c.name+", none taken unmeasured "+name, func(t *testing.T) {
+				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+					r.provider("p", "en").answer(nil, packCand(c.release)).serve(c.release, nil, zipOf(t, c.pack...))
+					inst := r.seedSeries(&c.series, c.aired)
+					r.script().Member("\n"+c.dvd+"\n", tt.first).Member("\n"+airedMember+"\n", noReference)
+					r.mustRun(inst, statedb.Scan)
+					key := keyOf(t, c.series.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: c.aired}})
+					if got := rowOf(t, r.history(key), "p", c.release); got.Delivered || got.Refusal != tt.want {
+						t.Errorf("pack row %+v, want it refused %s", got, tt.want)
+					}
+				})
+			})
+		}
 		t.Run(c.name+", no reference", func(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, packCand(c.release), packCand(single))
