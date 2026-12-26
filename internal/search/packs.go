@@ -55,7 +55,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	switch {
 	case errors.Is(err, archive.ErrNotArchive):
 		return e.alignOne(ctx, t, j, b, out, RefusalDifferentCut)
-	case err != nil:
+	case err != nil && len(ch.Compare) == 0:
 		out.refusal, out.cause = packRefusal(chosen, ch.Refusal), err
 		return nil
 	}
@@ -111,14 +111,13 @@ func packRefusal(chosen bool, r episodematch.Refusal) string {
 	return RefusalFormatUnsupported
 }
 
-// compare is 8.11 step 6: every member of members, first already read,
-// aligned against the reference into out, the most confident one taken;
-// one trial whatever their number. An answer with no reference makes the
-// pack an undetermined order, unless the reference measured a member before
-// it: then that member alone is out. No member taken makes it
-// different_episode.
+// compare aligns every member of members, first already read, against the
+// reference into out and takes the most confident one; one trial whatever
+// their number. With none measured and fitting, the pack is refused as its
+// members were: different_episode when the reference refused one, an
+// undetermined order when it measured none, else unreadable.
 func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []byte, members []int, out *aligned) error {
-	best, measured := -1, false
+	best, refused := -1, RefusalFormatUnsupported
 	for k, m := range members {
 		data := first
 		if k > 0 {
@@ -127,30 +126,41 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []by
 				continue
 			}
 		}
-		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
-		switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
-		case refusal != "":
-			measured = measured || refusal == RefusalDifferentEpisode
-			continue
-		case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+		a, refusal, err := e.measure(ctx, t, j, data)
+		switch {
+		case err != nil:
 			return err
-		case a.Outcome.Method == timing.MethodNone && measured:
-			continue
-		case a.Outcome.Method == timing.MethodNone:
-			out.refusal = packRefusal(true, t.selectMembers(j.cand, t.names, true).Refusal)
-			out.cause = errtext.New("no reference track to compare the pack's members against")
-			return nil
-		case best < 0 || a.Outcome.Confidence > out.Outcome.Confidence:
+		case refusal == "" && (best < 0 || a.Outcome.Confidence > out.Outcome.Confidence):
 			best, out.Aligned = m, a
+		case refusal == RefusalDifferentEpisode, refusal == RefusalOrderUndetermined && refused != RefusalDifferentEpisode:
+			refused = refusal
 		}
-		measured = true
 	}
-	if best < 0 {
-		out.refusal, out.cause = RefusalDifferentEpisode, errtext.Errorf("the reference refused all %d compared members", len(members))
+	switch {
+	case best >= 0:
+		out.flags = t.memberFlags(j.cand, best)
 		return nil
+	case refused == RefusalOrderUndetermined:
+		refused = packRefusal(true, t.selectMembers(j.cand, t.names, true).Refusal)
 	}
-	out.flags = t.memberFlags(j.cand, best)
+	out.refusal, out.cause = refused, errtext.Errorf("the timing of %d compared members chose none", len(members))
 	return nil
+}
+
+// measure aligns one member of a compared pack: a fit, or why it is none,
+// order_undetermined for a member the reference did not measure. Its error
+// is as alignPayload's.
+func (e *Engine) measure(ctx context.Context, t *trial, j *judged, data []byte) (syncsched.Aligned, string, error) {
+	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
+	switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
+	case refusal != "":
+		return a, refusal, nil
+	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+		return a, "", err
+	case a.Outcome.Method == timing.MethodNone:
+		return a, RefusalOrderUndetermined, nil
+	}
+	return a, "", nil
 }
 
 // choose is 8.11's member for the trial's item among an archive's gated
