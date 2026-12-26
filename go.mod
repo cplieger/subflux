@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/httpwire v1.0.0-dev.71
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2
 	github.com/cplieger/go/keyenc v1.4.0-dev.3
-	github.com/cplieger/go/keylock v1.2.0-dev.2
+	github.com/cplieger/go/keylock v1.2.0-dev.3
 	github.com/cplieger/go/masked v1.1.0-dev.3
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.6
 	github.com/cplieger/go/ownersock v1.1.0-dev.17
