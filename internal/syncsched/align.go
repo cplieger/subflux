@@ -143,18 +143,14 @@ func (a *Aligner) align(ctx context.Context, p *pass) (result, error) {
 	}
 	defer video.Close()
 	inc := subsync.DialogueSpans(p.cues)
-	ref, err := a.reference(ctx, p, video)
+	fit, guarded, failure := a.reference(ctx, p, video, inc)
 	if ctx.Err() != nil {
 		return result{}, ctx.Err()
 	}
-	r := unverified(err)
-	audio := p.audio && !errors.Is(err, ffmpeg.ErrUnavailable)
-	fit, guarded, err := fitReference(ctx, p, ref, inc)
-	if err != nil {
-		return result{}, err
-	}
+	r := unverified(failure)
+	audio := p.audio && !errors.Is(failure, ffmpeg.ErrUnavailable)
 	if fit != nil && p.reference {
-		if r, err = settle(fit, p, nil); err != nil || r.verdict == timing.Verified {
+		if r, err = settle(fit, p, failure); err != nil || r.verdict == timing.Verified {
 			return r, err
 		}
 	}
@@ -182,12 +178,9 @@ func (a *Aligner) align(ctx context.Context, p *pass) (result, error) {
 	return settle(&heard, p, r.failure)
 }
 
-// fitReference fits inc to ref, nil when there is no ref. guarded is ref
-// when it passed the reference guard, so an audio fit is measured against it.
+// fitReference fits inc to ref. guarded is ref when it passed the reference
+// guard, so an audio fit is measured against it.
 func fitReference(ctx context.Context, p *pass, ref, inc []subsync.Span) (_ *subsync.Result, guarded []subsync.Span, _ error) {
-	if ref == nil {
-		return nil, nil, nil
-	}
 	upTo := subsync.MaxModel
 	if p.rigid {
 		upTo = min(upTo, subsync.ModelLinear)
@@ -229,24 +222,38 @@ func (a *Aligner) failed(ctx context.Context, s stage, err error) (result, error
 	return unverified(err), nil
 }
 
-// reference is the dialogue of the video's reference track, nil when it
-// has none. A probe or extraction failure is counted and returned.
-func (a *Aligner) reference(ctx context.Context, p *pass, video *os.File) ([]subsync.Span, error) {
+// reference is inc's fit to the first of the video's references that places
+// it, nil when there is none; guarded is as fitReference says. A track that
+// cannot be read, or places nothing, as one of a few signs does, leaves inc
+// to the next. A probe or extraction failure is counted and returned.
+func (a *Aligner) reference(ctx context.Context, p *pass, video *os.File, inc []subsync.Span) (fit *subsync.Result, guarded []subsync.Span, failure error) {
 	probe, err := a.prober.Probe(ctx, p.inst, video)
 	if err != nil {
 		a.countFailure(ctx, stageProbe)
-		return nil, err
+		return nil, nil, err
 	}
-	track, ok := chooseReference(probe.Tracks, p.tag, a.policy())
-	if !ok {
-		return nil, nil
+	tracks := references(probe.Tracks, p.tag, a.policy())
+	if !subsync.Placeable(inc) {
+		tracks = tracks[:min(len(tracks), 1)] // no other places it either
 	}
-	spans, err := a.referenceSpans(ctx, p.inst, probe.Stamp, &track, video)
-	if err != nil {
-		a.countFailure(ctx, stageExtract)
-		return nil, err
+	for _, track := range tracks {
+		spans, err := a.referenceSpans(ctx, p.inst, probe.Stamp, &track, video)
+		if err != nil {
+			a.countFailure(ctx, stageExtract)
+			if failure = err; errors.Is(err, ffmpeg.ErrUnavailable) || ctx.Err() != nil {
+				return fit, guarded, failure
+			}
+			continue
+		}
+		f, g, err := fitReference(ctx, p, spans, inc)
+		if err != nil {
+			return nil, nil, err
+		}
+		if fit, guarded = f, g; f.Method != timing.MethodNone {
+			break
+		}
 	}
-	return spans, nil
+	return fit, guarded, failure
 }
 
 func (a *Aligner) countFailure(ctx context.Context, s stage) {

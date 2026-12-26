@@ -55,6 +55,56 @@ func TestReferenceChoice(t *testing.T) {
 	}
 }
 
+// TestSecondReference: a track that cannot be read, or holds too few lines to
+// place anything, leaves the subtitle to the next best one.
+func TestSecondReference(t *testing.T) {
+	video := episode(8, 60)
+	good := srt(video)
+	payload := srt(shifted(video, -1_500))
+	french := track{codec: "subrip", lang: "fre", index: 3}
+	for _, tt := range []struct {
+		name  string
+		files map[int][]byte
+	}{
+		{"after one that cannot be read", map[int][]byte{3: good}},
+		{"after one of a few signs", map[int][]byte{2: srt(video[:3]), 3: good}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			withReference(t, tt.files, japanese, french)
+			got, err := r.align(t, payload, byReference)
+			if err != nil || got.Timing != (timing.Shift{Ms: 1_500}) || got.Outcome.Verdict != timing.Verified {
+				t.Errorf("Align = %#v %+v, %v; want Shift{1500} verified by the second track", got.Timing, got.Outcome, err)
+			}
+		})
+	}
+	t.Run("at most two are read", func(t *testing.T) {
+		r := newRig(t)
+		withReference(t, map[int][]byte{4: good}, japanese, french, track{codec: "subrip", lang: "ger", index: 4})
+		if got, err := r.align(t, payload, byReference); !errors.Is(err, syncsched.ErrSyncFailed) || got.Outcome.Verdict != timing.Unverified {
+			t.Errorf("Align = %+v, %v; want Unverified beside ErrSyncFailed", got.Outcome, err)
+		}
+		if n := r.calls(ffmpegtest.Extract); n != 2 {
+			t.Errorf("%d extractions, want 2", n)
+		}
+	})
+	for name, files := range map[string]map[int][]byte{
+		"one is read for a subtitle of a few lines":                       {2: good, 3: good},
+		"one is read for a subtitle of a few lines when it is unreadable": {3: good},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			withReference(t, files, japanese, french)
+			if got, err := r.align(t, srt(video[:3]), byReference); files[2] != nil && err != nil || got.Outcome.Verdict != timing.Unverified {
+				t.Errorf("Align = %+v, %v; want Unverified", got.Outcome, err)
+			}
+			if n := r.calls(ffmpegtest.Extract); n != 1 {
+				t.Errorf("%d extractions, want 1", n)
+			}
+		})
+	}
+}
+
 func TestSpanCacheSkipsRead(t *testing.T) {
 	video := episode(9, 150)
 	r := newRig(t)

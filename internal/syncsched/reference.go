@@ -15,23 +15,20 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// chooseReference picks the stored text track to align against: one whose
-// tag is zero or grades farther than SameLanguage from tag, since a track in
-// the subtitle's own language may be the same text, preferring non-forced,
-// then SRT, then not HI, then the lowest index.
-func chooseReference(tracks []statedb.EmbeddedTrack, tag language.Tag, p language.Policy) (statedb.EmbeddedTrack, bool) {
-	var best statedb.EmbeddedTrack
-	found := false
-	for i := range tracks {
-		t := &tracks[i]
-		if !slices.Contains(embedded.TextCodecs, t.Codec) || p.Grade(tag, t.Tag).Closeness <= language.SameLanguage {
-			continue
-		}
-		if !found || preference(t, &best) < 0 {
-			best, found = *t, true
-		}
-	}
-	return best, found
+// maxReferences bounds the tracks one pass reads: each extraction reads the
+// whole video.
+const maxReferences = 2
+
+// references are the stored text tracks to align against, the best first:
+// those whose tag is zero or grades farther than SameLanguage from tag, since
+// a track in the subtitle's own language may be the same text, preferring
+// non-forced, then SRT, then not HI, then the lowest index.
+func references(tracks []statedb.EmbeddedTrack, tag language.Tag, p language.Policy) []statedb.EmbeddedTrack {
+	out := slices.DeleteFunc(slices.Clone(tracks), func(t statedb.EmbeddedTrack) bool {
+		return !slices.Contains(embedded.TextCodecs, t.Codec) || p.Grade(tag, t.Tag).Closeness <= language.SameLanguage
+	})
+	slices.SortFunc(out, func(a, b statedb.EmbeddedTrack) int { return preference(&a, &b) })
+	return out[:min(len(out), maxReferences)]
 }
 
 func preference(a, b *statedb.EmbeddedTrack) int {
