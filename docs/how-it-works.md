@@ -77,7 +77,7 @@ A download you pick by hand, or a subtitle file you upload, is saved as a number
 
 Downloaded subtitles rarely match your exact file, so subflux re-times each download before it reaches the disk. The alignment builds on [alass](https://github.com/kaegi/alass):
 
-- It compares the download's dialogue with a text subtitle track inside the video, which may be in another language, and finds the offset and any frame-rate difference between them. When that track cannot be read or holds too few lines, it tries one more.
+- It compares the download's dialogue with a text subtitle track inside the video, which may be in another language, and finds the offset and any frame-rate difference between them. When that track cannot be read or holds too few lines, it tries the next one, if the video has another.
 - Audio timing compares a voice-activity detector's output with the subtitle's dialogue. The detector is ported from WebRTC and re-tuned for film audio. It runs only when `timing.audio_fallback` is on and the subtitle tracks cannot verify the timing.
 
 A timing subflux is confident of is applied and marked verified. A download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and manual offsets are always available from the timing dialog on the web page.
