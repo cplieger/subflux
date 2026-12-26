@@ -608,7 +608,7 @@ func TVDBPlaces() []mediasource.OrderCatalogue {
 func (o OwnPlaces) Scheme() media.Scheme { return o.Of }
 
 // Join answers q's episodes at their own places.
-func (OwnPlaces) Join(_ context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
+func (OwnPlaces) Join(_ context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 	out := make([]mediasource.Joined, len(q.Episodes))
 	for i, e := range q.Episodes {
 		out[i] = mediasource.Joined{Season: e.Season, Episode: e.Episode, Absolute: e.Absolute, OK: true}

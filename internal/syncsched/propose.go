@@ -40,7 +40,7 @@ type Proposal struct {
 // forced flag; a Rigid file aligns up to Linear, and an audio request on it
 // ends with cause different_cut before it runs. A job that settles a fit
 // holds its Proposal; one ending on any other cause holds none.
-func (a *Aligner) Propose(ctx context.Context, req ProposeRequest) (status.Job, error) { //nolint:gocritic // hugeParam: the request is the caller's value
+func (a *Aligner) Propose(ctx context.Context, req ProposeRequest) (status.Job, error) {
 	if err := validMethod(req.Method); err != nil {
 		return status.Job{}, err
 	}

@@ -78,7 +78,7 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 // the engine's context and never ctx's cancellation, and returns it queued:
 // once a slot and inst's gate are free it is Running in phase and settled
 // with what run answers. On a drained engine j ends Interrupted at once.
-func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceID, phase string, run func(context.Context) (status.Outcome, string)) (status.Job, error) { //nolint:gocritic // hugeParam: a Job is returned by value
+func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceID, phase string, run func(context.Context) (status.Outcome, string)) (status.Job, error) {
 	jctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	e.mu.Lock()
 	if e.draining {
@@ -100,7 +100,7 @@ func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceI
 }
 
 // job is j as the status store now holds it, j itself when it cannot say.
-func (e *Engine) job(ctx context.Context, j status.Job) (status.Job, error) { //nolint:gocritic // hugeParam: a Job is returned by value
+func (e *Engine) job(ctx context.Context, j status.Job) (status.Job, error) {
 	if got, ok, err := e.deps.Status.Get(ctx, j.ID); err == nil && ok {
 		return got, nil
 	}

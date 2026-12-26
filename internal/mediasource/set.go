@@ -325,7 +325,7 @@ type walk struct {
 	total    int
 }
 
-func (w *walk) root(ctx context.Context, r Root, items []Item) error { //nolint:gocritic // hugeParam: an adapter yields each Root by value
+func (w *walk) root(ctx context.Context, r Root, items []Item) error {
 	if w.end != nil {
 		return w.end
 	}

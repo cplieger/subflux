@@ -114,7 +114,7 @@ func guardAndWrite(ctx context.Context, x *accountTx, next *AuthMethodState, gua
 // set, and writes no source, coverage or digest row and installs no
 // activation, so the first Activate after Open still recomputes coverage. An
 // auth equal to table 2B's row commits nothing.
-func (s *Store) ActivateAuth(ctx context.Context, auth AuthMethodState, guard MethodGuard) error { //nolint:gocritic // hugeParam: records travel as values, as MethodGuard's do
+func (s *Store) ActivateAuth(ctx context.Context, auth AuthMethodState, guard MethodGuard) error {
 	if guard == nil {
 		return errNoGuard
 	}

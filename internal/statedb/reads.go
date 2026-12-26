@@ -150,7 +150,7 @@ func (s *Store) Root(ctx context.Context, root media.RootKey) (RootRow, bool, er
 
 // firstListed is the first item record in rg that is owned or has no
 // instance.
-func (s *Store) firstListed(r *bolttable.ReadTx, rg bolttable.Range) (media.Key, itemRow, bool, error) { //nolint:gocritic // hugeParam: callers build a Range inline
+func (s *Store) firstListed(r *bolttable.ReadTx, rg bolttable.Range) (media.Key, itemRow, bool, error) {
 	var key media.Key
 	var rec itemRow
 	var found bool

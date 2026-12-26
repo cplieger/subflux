@@ -145,7 +145,7 @@ var (
 // overrun; nil when ctx's end began the drain. The store stays open after an
 // overrun, for a request or job still on it. cmd/subflux exits 1 on any
 // error.
-func Run(ctx context.Context, cfg Config) error { //nolint:gocritic // hugeParam: callers build Config inline and Run reads it once
+func Run(ctx context.Context, cfg Config) error {
 	table := providers.New()
 	reg := registries(table, cfg.Paths.Store)
 	snap := settings.Load(cfg.Paths.Config, reg)
@@ -514,7 +514,7 @@ type boundPorts struct {
 
 // bindListeners binds the HTTPS port, the HTTP port, then the ops listener
 // of oc; on an error none is open.
-func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc httpserver.OpsConfig) (boundPorts, error) { //nolint:gocritic // hugeParam: oc is built inline and read once
+func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc httpserver.OpsConfig) (boundPorts, error) {
 	https, err := listenHTTPS(ctx, cfg.HTTPS, certs)
 	if err != nil {
 		return boundPorts{}, err

@@ -28,7 +28,7 @@ const redactMark = "[redacted]"
 // Secret values redacted, but a *Skipped returned before any request, which
 // passes through; every Search answer is bounded as MaxAnswer's block says.
 // The wrapped adapter implements Tester exactly when e.New's does.
-func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) { //nolint:gocritic // hugeParam: the Client keeps its own copy of the row
+func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) {
 	if cfg.ID != e.ID {
 		return nil, errtext.Errorf("the settings of provider %s were given to provider %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
 	}
@@ -112,7 +112,7 @@ func counting(ctx context.Context) (context.Context, *atomic.Int64) {
 	return context.WithValue(ctx, sentKey{}, n), n
 }
 
-func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) { //nolint:gocritic // hugeParam: Adapter takes the Query by value, so concurrent adapters never share one
+func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) {
 	ctx, sent := counting(ctx)
 	var cands []Candidate
 	err := w.guard(func() (err error) { cands, err = w.inner.Search(ctx, q); return err })

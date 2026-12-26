@@ -145,7 +145,7 @@ type adapter struct {
 	includeMT bool
 }
 
-func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) { //nolint:gocritic // hugeParam: provider.Adapter takes the Query by value, so concurrent adapters never share one
+func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	wires := make([]string, 0, len(q.Langs))
 	for _, t := range q.Langs {
 		wires = append(wires, languages.Wires(t)...)

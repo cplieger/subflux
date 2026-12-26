@@ -115,7 +115,7 @@ func (c *Catalogue) moved(order int) int {
 // Reordered is the order index of a catalogue Validate accepts: some order
 // moves a regular episode. Whether an order is listed says nothing; most DVD
 // orders move none.
-func (c Catalogue) Reordered() bool { //nolint:gocritic // hugeParam: Catalogue is a value type, read where it is stored
+func (c Catalogue) Reordered() bool {
 	for i := range c.Orders {
 		if c.moved(i) > 0 {
 			return true
@@ -127,7 +127,7 @@ func (c Catalogue) Reordered() bool { //nolint:gocritic // hugeParam: Catalogue 
 // Validate refuses an invalid reading, title sets repeated or out of order by
 // Language, a title for an id its catalogue lacks, and a Held for another
 // series or fetched no later than Bound.
-func (r RootEvidence) Validate() error { //nolint:gocritic // hugeParam: RootEvidence is a value type, checked where it is decoded
+func (r RootEvidence) Validate() error {
 	if err := r.Bound.validate(); err != nil {
 		return refusal(errtext.Errorf("the bound reading is invalid: %w", err))
 	}

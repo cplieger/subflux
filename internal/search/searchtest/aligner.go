@@ -50,7 +50,7 @@ func NewAligner(results ...Result) *Aligner { return &Aligner{results: results} 
 
 // Member answers r to every payload holding text, whatever the order: the
 // first such rule set wins.
-func (a *Aligner) Member(text string, r Result) *Aligner { //nolint:gocritic // hugeParam: a script is written inline, by value
+func (a *Aligner) Member(text string, r Result) *Aligner {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.members = append(a.members, member{text: []byte(text), result: r})

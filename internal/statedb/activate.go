@@ -236,7 +236,7 @@ func deleteRange[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], prefix []
 // deleteWhere deletes every row of t in rg that drop selects. Keys are
 // collected first, since a bbolt cursor must not see its bucket change
 // under it.
-func deleteWhere[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg bolttable.Range, drop func(*V) bool) error { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+func deleteWhere[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg bolttable.Range, drop func(*V) bool) error {
 	var keys []K
 	if err := t.Scan(tx.Read(), rg, func(k K, v *V) (bool, error) {
 		if drop(v) {

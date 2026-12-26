@@ -26,7 +26,7 @@ const expireAfter = 30 * 24 * time.Hour
 // plain error: a root ref of no kind or id, evidence failing Validate or
 // reading another series than the root's scheme and id, an empty item id,
 // one file listed twice, a video path neither empty nor absolute and clean.
-func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassID, root mediasource.Root, items []mediasource.Item) error { //nolint:gocritic // hugeParam: the source facts are the caller's values
+func (s *Store) ObserveItems(ctx context.Context, src media.SourceID, pass PassID, root mediasource.Root, items []mediasource.Item) error {
 	if err := checkReport(&root, items); err != nil {
 		return err
 	}

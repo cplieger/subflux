@@ -41,7 +41,7 @@ func (r authReader) liveTokens(purposes []access.TokenPurpose, now time.Time) ([
 // invites and a key's issued links are listed beside users and keys.
 
 // CreateOneTimeToken stores tok, refusing a stored token of the same hash.
-func (x *accountTx) CreateOneTimeToken(_ context.Context, tok access.OneTimeToken) error { //nolint:gocritic // hugeParam: account.TokenStore's signature
+func (x *accountTx) CreateOneTimeToken(_ context.Context, tok access.OneTimeToken) error {
 	if tok.Hash.IsZero() {
 		return errNoHash
 	}
@@ -110,7 +110,7 @@ func (x *accountTx) DeleteOneTimeTokensIssuedBy(_ context.Context, keyIDs []int6
 
 // deleteTokensIn deletes every token holding an entry of ix in rg and
 // returns how many it deleted.
-func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.Range) (int, error) { //nolint:gocritic // hugeParam: bolttable's Scan takes a Range by value
+func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.Range) (int, error) {
 	var hashes []string
 	if err := ix.scan(x.tx.Read(), rg, func(_ []byte, hash string, _ []byte) (bool, error) {
 		hashes = append(hashes, hash)
@@ -130,7 +130,7 @@ func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.
 }
 
 // CreateOneTimeToken stores tok, refusing a stored token of its hash.
-func (a *AccountStore) CreateOneTimeToken(ctx context.Context, tok access.OneTimeToken) error { //nolint:gocritic // hugeParam: account.TokenStore's signature
+func (a *AccountStore) CreateOneTimeToken(ctx context.Context, tok access.OneTimeToken) error {
 	return a.single(ctx, "create token", func(x *accountTx) error { return x.CreateOneTimeToken(ctx, tok) })
 }
 

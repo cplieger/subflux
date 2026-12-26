@@ -102,7 +102,7 @@ var (
 // New builds the hash budget, authenticator, limiter and account service,
 // and logs how to create the first account when no user exists. Their
 // goroutines run on context.WithoutCancel(ctx), so only Run's shutdown stops them.
-func New(ctx context.Context, d Deps) (*Service, error) { //nolint:gocritic // hugeParam: built once at boot
+func New(ctx context.Context, d Deps) (*Service, error) {
 	if err := d.check(); err != nil {
 		return nil, err
 	}

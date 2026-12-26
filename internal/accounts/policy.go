@@ -54,7 +54,7 @@ type policy struct {
 }
 
 // Authorize applies the rules above, then RolePolicy's.
-func (p policy) Authorize(ctx context.Context, d account.Decision) error { //nolint:gocritic // hugeParam: account.Policy's signature
+func (p policy) Authorize(ctx context.Context, d account.Decision) error {
 	if reason := p.refusal(ctx, &d); reason != "" {
 		return &account.PolicyError{Op: d.Op, Reason: reason}
 	}
@@ -97,4 +97,4 @@ func (p policy) createRefusal(d *account.Decision) string {
 }
 
 // isOwner is access's owner rule: the flag on an enabled admin.
-func isOwner(u access.User) bool { return u.Owner && u.Enabled && u.Role == access.RoleAdmin } //nolint:gocritic // hugeParam: slices.ContainsFunc's element
+func isOwner(u access.User) bool { return u.Owner && u.Enabled && u.Role == access.RoleAdmin }

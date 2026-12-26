@@ -14,7 +14,7 @@ import (
 // Test checks cfg's credential for e's provider through f.Probe, never
 // touching a live engine: ok with a message for the user, err only for
 // subflux's own failure, such as a credential record or Verify error.
-func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // hugeParam: an Entry is the registry's value
+func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) {
 	a, err := provider.Build(e, cfg, f.Robots(), f.Proxy())
 	if err != nil {
 		return false, "", errtext.Errorf("could not build the %s provider: %w", errtext.Own(string(e.ID)), err)

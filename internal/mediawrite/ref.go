@@ -23,7 +23,7 @@ func (r FileRef) Inst() statedb.InstanceID { return r.inst }
 func (r FileRef) Name() string { return r.name }
 
 // RefOf is the reference of a stored record.
-func RefOf(rec statedb.FileRecord) FileRef { //nolint:gocritic // hugeParam: a record is read, never kept
+func RefOf(rec statedb.FileRecord) FileRef {
 	return FileRef{inst: rec.Inst, name: rec.Name}
 }
 

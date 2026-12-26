@@ -102,8 +102,7 @@ var errRegistry = errtext.New("the provider registry has a fault")
 // of that provider, and drops the funnel's
 // robots.txt state of a provider cfgs no longer lists (provider.Robots.Retain).
 // A refusal binds, registers and drops nothing.
-func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) { //nolint:gocritic // hugeParam: New keeps its own copy of deps
-
+func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) {
 	if err := checkDeps(&deps); err != nil {
 		return nil, err
 	}

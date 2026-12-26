@@ -35,7 +35,7 @@ func newAuditSink(m droppedCounter, l *slog.Logger) *auditSink {
 }
 
 // enqueue queues e, or counts it dropped when the queue is full.
-func (a *auditSink) enqueue(_ *http.Request, e access.AuditEvent) { //nolint:gocritic // hugeParam: access's Audit hook signature
+func (a *auditSink) enqueue(_ *http.Request, e access.AuditEvent) {
 	select {
 	case a.events <- e:
 		return

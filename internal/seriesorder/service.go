@@ -80,7 +80,7 @@ func (s *Service) Scheme() media.Scheme { return s.rd.Scheme() }
 // agreeing with no reading, a refused credential, or ctx's deadline passing in
 // the root's read wraps ErrOrderUnavailable, with no evidence. A store failure
 // or cancelled ctx is its own error; a deadline while asking is a failed fetch.
-func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) { //nolint:gocritic // hugeParam: mediasource.OrderCatalogue passes the query by value
+func (s *Service) Join(ctx context.Context, q mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 	l := newListing(&q)
 	kept, err := s.kept(ctx, &q)
 	switch {
