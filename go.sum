@@ -24,8 +24,8 @@ github.com/cplieger/go/httpclient/v2 v2.0.0-dev.32 h1:MNB1QcP71KpqpTRY/w9X7DDJ6k
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.32/go.mod h1:QoMK52LLAzuhoB0I0bleToGF0Phx4AlqDbBKPtlpYdY=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.66 h1:1yCT/K4A6XAdM0bGAmcAeJVJEQXpQ48VXmLlodS4A9I=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.66/go.mod h1:a2AFc+STDSK72TnicnIR1hqtynCru3m5G4XHnT2l8D8=
-github.com/cplieger/go/httpwire v1.0.0-dev.71 h1:T7jIR6QzMJ8OfqhGB0bd4CQCqmO8bEKKi1aiLtwH9xs=
-github.com/cplieger/go/httpwire v1.0.0-dev.71/go.mod h1:wNSr7ffKc0yIKB8cT5iGFpkJ0GXwiBzJqxFyaa7wUno=
+github.com/cplieger/go/httpwire v1.0.0-dev.98 h1:2hOLaCLMG8yhhHnBniYf6feuBvC1kQOkjWdC6Uqywc0=
+github.com/cplieger/go/httpwire v1.0.0-dev.98/go.mod h1:Hp0z5Ed7H3yGIF534pX6/U18sldlQUsBi0Zto7KIoCE=
 github.com/cplieger/go/jsonx v1.2.0-dev.10 h1:3mLJ1h7/MGUew6jfXtIIy0oohsqmNljXmKdDLeL8Ghs=
 github.com/cplieger/go/jsonx v1.2.0-dev.10/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
 github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 h1:ZvhEXUx5Krf5ban0/vYnMhex5dJKiNK8EfVx9hhYM7o=
