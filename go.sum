@@ -2,8 +2,8 @@ github.com/VictoriaMetrics/metrics v1.45.1 h1:zlvJwNG4P1IEHM0FafUzyVMC+lw/cl0lbf
 github.com/VictoriaMetrics/metrics v1.45.1/go.mod h1:xDM82ULLYCYdFRgQ2JBxi8Uf1+8En1So9YUwlGTOqTc=
 github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/vjTldKxjpW8=
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
-github.com/cplieger/access v1.0.0-dev.32 h1:159cD952mPlFyBZjyJODLxqB/jw2Ju6OO6SB/wkFeD4=
-github.com/cplieger/access v1.0.0-dev.32/go.mod h1:aC/8PfJasyDIvkG/jgtK4d4MRxmxvvsJ16ZZfyFqSuw=
+github.com/cplieger/access v1.0.0-dev.48 h1:/H57HGS7r/QaIUjd/Tjfeihi2kPXa2D/kFjMz+x+eAc=
+github.com/cplieger/access v1.0.0-dev.48/go.mod h1:8YSoBtWYKN+y+BRPMvTbA8skac9QoB7civlux0Mxhrs=
 github.com/cplieger/animap/mapread v0.7.0-dev.1 h1:dG4mIszXTOzgsFPzZ7oP/wgWOGujIws03N0fKkyrrpw=
 github.com/cplieger/animap/mapread v0.7.0-dev.1/go.mod h1:YUtISUrAfFMJtlWqHX8oRDtFl1hT8uxudb680qhpwgA=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.78 h1:mAfd/wjcP9tfPt9Sy8z84hoFkUNMyjLRNEQJq39PoeU=
