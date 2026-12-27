@@ -335,7 +335,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 	})
 	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
-		url, client := srv.StartDropping(t, "/api/v5/system/status")
+		url, client := srv.URL(), srv.DropAfter("/api/v5/system/status")
 		a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", url, ""), mediasource.Deps{HTTP: client})
 		if err != nil {
 			t.Fatal(err)
@@ -394,7 +394,7 @@ func TestPosterAnswers(t *testing.T) {
 	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster.jpg", ref(firefly))
 }
 
-func TestHeaderlessAnswerCostsOneDetection(t *testing.T) {
+func TestHeaderlessAnswerIsAskedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
 		var answered atomic.Bool
@@ -416,7 +416,7 @@ func TestHeaderlessAnswerCostsOneDetection(t *testing.T) {
 		want := []string{
 			"/api", "/api/v5/system/status", "/api/v5/series",
 			episodes(shoah),
-			episodes(firefly), "/api", "/api/v5/system/status", episodes(firefly),
+			episodes(firefly), episodes(firefly),
 			episodes(monogatari),
 		}
 		var got []string

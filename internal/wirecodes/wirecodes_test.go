@@ -43,7 +43,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"candidate_unknown":      {http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."},
 	"search_capacity":        {http.StatusTooManyRequests, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."},
 	"order_unavailable":      {http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."},
-	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources."},
+	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources/all."},
 	"source_ambiguous":       {http.StatusConflict, "Name one of the sources fields lists in the source query parameter."},
 	"source_failed":          {http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."},
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},

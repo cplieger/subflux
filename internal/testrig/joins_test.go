@@ -56,7 +56,7 @@ func TestRunJoinsEveryGoroutine(t *testing.T) {
 		}
 		<-r.Context().Done()
 	})
-	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.Start(t) + "', api_key: " + arrtest.Key + "}\n"
+	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.URL() + "', api_key: " + arrtest.Key + "}\n"
 	r := Start(t, Options{Config: []byte(mediaLanguages + unmapped)})
 	select {
 	case <-reached:
@@ -99,7 +99,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"), Socket: filepath.Join(sock, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
-	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.Start(t) + "', api_key: " + arrtest.Key + "}\n"
+	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.URL() + "', api_key: " + arrtest.Key + "}\n"
 	if err := os.WriteFile(paths.Config, []byte(mediaLanguages+unmapped), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -303,10 +303,10 @@ func TestOwnerCodesAnswer(t *testing.T) {
 				t.Errorf("the owner maps %d sentinels, want %d", sentinels, len(oc.codes))
 			}
 			for sentinel, want := range oc.codes {
-				ep := httpwire.Endpoint{Name: "probe.owner", Method: http.MethodGet, Path: "/probe", Owners: []*httpwire.Owner{oc.owner}, Summary: "Probe", Description: "Answers the owner sentinel it is given."}
-				rec, e := serveOne(t, ep, httpwire.Bind("probe.owner", func(context.Context, httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
+				ep := httpwire.Endpoint{Name: "probe.run", Method: http.MethodGet, Path: "/probe/run", Owners: []*httpwire.Owner{oc.owner}, Summary: "Probe", Description: "Answers the owner sentinel it is given."}
+				rec, e := serveOne(t, ep, httpwire.Bind("probe.run", func(context.Context, httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
 					return httpwire.None{}, fmt.Errorf("a call failed: %w", sentinel)
-				}), httptest.NewRequest(http.MethodGet, "/api/probe", nil))
+				}), httptest.NewRequest(http.MethodGet, "/api/probe/run", nil))
 				if e.Code != want {
 					t.Errorf("%v answered %d %s, want %s", sentinel, rec.Code, e.Code, want)
 				}

@@ -4,7 +4,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 ## What you get
 
-subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers the host names in `server.allowed_hosts` and a request from inside the container to `localhost` or a loopback address, so add the name your scraper uses, such as `subflux`, to `server.allowed_hosts`; with that list empty, a scrape from another container is refused with 403 `host_not_allowed`. Edit `config.yaml` and restart subflux to apply a change to the list; a name listed there is also answered on ports 8373 and 8374, which keep answering IP addresses and `localhost`. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
+subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers every IP address, `localhost` and the host names in `server.allowed_hosts`. When your scraper uses a name, such as `subflux`, add it to `server.allowed_hosts`, else the scrape is refused with 403 `host_not_allowed`. Edit `config.yaml` and restart subflux to apply a change to the list; a name listed there is also answered on ports 8373 and 8374. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
 
 The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
 
@@ -60,14 +60,14 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
-| `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so no proxy is trusted | warning |
-| `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no proxy is trusted | warning |
+| `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so that proxy is not trusted | warning |
+| `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no listed network is trusted | warning |
 | `SubfluxTLSRootExpiring` | the local TLS root has been inside its last 90 days for 15m | warning |
 | `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
 
 `SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
 
-`SubfluxConfigFailed` needs a scrape that is answered. When `config.yaml` is so broken that its `server` section cannot be read, subflux knows none of your host names and refuses a scrape from another container, so `SubfluxTargetDown` fires instead. The subflux log names the fault in both cases.
+`SubfluxConfigFailed` needs a scrape that is answered. When `config.yaml` is so broken that its `server` section cannot be read, subflux knows none of your host names and refuses a scrape by name, so `SubfluxTargetDown` fires instead. The subflux log names the fault in both cases.
 
 The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher and fire for each instance on its own, with its `job` and `instance` labels.
 
@@ -90,8 +90,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings or cannot place a root's episode order, the condition's `catalogue` fact names it, `tvdb` or `tmdb`, so you know which token to fix, and its `series` fact names the series as the source titles it | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
-| `trusted_proxies_refused` | a `server.trusted_proxies` entry is not one IP address, is a range or is the host's default gateway, so no proxy is trusted. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
-| `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no proxy is trusted | `SubfluxTrustedProxiesUnverifiable` |
+| `trusted_proxies_refused` | a `server.trusted_proxies` entry is neither an address nor a network, or covers every address, so it is left out. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
+| `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `server.trusted_proxies` lists a proxy, so no listed network is trusted | `SubfluxTrustedProxiesUnverifiable` |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](hardening.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
 | `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/config/tls/leaf.pem` failed, as [The local root and the serving certificate](hardening.md#the-local-root-and-the-serving-certificate) explains | none |

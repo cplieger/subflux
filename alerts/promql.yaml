@@ -244,10 +244,10 @@ groups:
         annotations:
           summary: "subflux refuses the trusted_proxies entry at position {{ $labels.id }}"
           description: >
-            A server.trusted_proxies entry is not one IP address, is a range,
-            or is the host's default gateway, so subflux trusts no proxy and
-            reads every client as the proxy's own address. Replace the entry in
-            config.yaml with the proxy's own address and restart subflux.
+            A server.trusted_proxies entry is neither an IP address nor a
+            network, or covers every address, so it is left out and that
+            proxy's clients are read as the proxy. Replace the entry in
+            config.yaml with the proxy's address and restart subflux.
       - alert: SubfluxTrustedProxiesUnverifiable
         expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
         for: 15m
@@ -257,8 +257,8 @@ groups:
           summary: "subflux cannot check its trusted proxies"
           description: >
             subflux cannot read or watch the host's default gateway addresses,
-            so it cannot tell whether a trusted_proxies entry is the gateway,
-            and it trusts no proxy. The subflux log names the error.
+            so it cannot leave them out of a listed network, and it trusts no
+            network in trusted_proxies. The subflux log names the error.
       # The root lasts ten years and nothing replaces it automatically, so this
       # pages once, 90 days ahead, with time to rotate it and re-trust it.
       - alert: SubfluxTLSRootExpiring

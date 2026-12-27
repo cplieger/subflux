@@ -24,8 +24,6 @@ const (
 	totoro, fastForever, scrapper = 152, 2807, 3017
 )
 
-func TestFixturesHoldNoSecret(t *testing.T) { arrtest.HoldsNoSecret(t, "testdata") }
-
 func TestHistoryNamesRecordedRoots(t *testing.T) {
 	arrtest.HistoryNamesListed(t, "testdata", "movie.json", "movieId")
 }

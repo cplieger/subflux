@@ -269,20 +269,25 @@ func TestProxiedClientOneAddress(t *testing.T) {
 	}
 }
 
-// TestRangePeerForwardingNotBelieved stores a range holding the peer: the
-// peer's X-Forwarded-For is not believed, so a handler reads the peer.
-func TestRangePeerForwardingNotBelieved(t *testing.T) {
-	var inner string
-	h := chainRig(t, loaded(t, "server:\n  trusted_proxies: [192.0.2.0/24]\n  allowed_hosts: [nas.lan]\n"+validLanguages), func(r *http.Request) {
-		if a, ok := clientaddr.From(r.Context()); ok {
-			inner = a.IP().String()
-		}
-	})
-	req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
-	req.Header.Set("X-Forwarded-For", "203.0.113.9")
-	h.ServeHTTP(httptest.NewRecorder(), req)
-	if inner != "192.0.2.7" {
-		t.Errorf("the handler read %q, want the peer 192.0.2.7", inner)
+// TestForwardedClientByNetwork: the peer's X-Forwarded-For is believed when a listed
+// network holds it, and only then.
+func TestForwardedClientByNetwork(t *testing.T) {
+	for entry, want := range map[string]string{"192.0.2.0/24": "203.0.113.9", "198.51.100.0/24": "192.0.2.7", "0.0.0.0/0": "192.0.2.7"} {
+		t.Run(entry, func(t *testing.T) {
+			var inner string
+			h := chainRig(t, loaded(t, "server:\n  trusted_proxies: ["+entry+"]\n  allowed_hosts: [nas.lan]\n"+validLanguages), func(r *http.Request) {
+				if a, ok := clientaddr.From(r.Context()); ok {
+					inner = a.IP().String()
+				}
+			})
+			req := tlsRequest(remotePeer, "nas.lan", "/api/ok")
+			req.Header.Set("X-Forwarded-For", "203.0.113.9")
+			req.Header.Set("X-Forwarded-Proto", "https")
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			if inner != want {
+				t.Errorf("the handler read %q, want %s", inner, want)
+			}
+		})
 	}
 }
 

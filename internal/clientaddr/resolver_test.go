@@ -191,8 +191,8 @@ func TestNewCopiesTrusted(t *testing.T) {
 	}
 }
 
-// TestSecureFollowsTheMap pins access's map: a trusted peer's request is
-// secure when the peer forwarded https, any other peer's only over TLS. The
+// TestSecureFollowsTheMap: a request a trusted peer forwards is secure when the peer
+// says https, any other only over TLS, a trusted peer's own included. The
 // trusted set is the resolver's input, whatever its prefixes.
 func TestSecureFollowsTheMap(t *testing.T) {
 	overTLS := func(req *http.Request) *http.Request {
@@ -211,7 +211,9 @@ func TestSecureFollowsTheMap(t *testing.T) {
 	}{
 		{"trusted peer forwarding https", request(peer+":80", "X-Forwarded-Proto", "https"), true},
 		{"trusted peer forwarding http", request(peer+":80", "X-Forwarded-Proto", "http"), false},
-		{"trusted peer over TLS forwarding nothing", overTLS(request(peer + ":443")), false},
+		{"trusted peer over TLS calling for itself", overTLS(request(peer + ":443")), true},
+		{"trusted plain peer calling for itself", request(peer + ":80"), false},
+		{"trusted peer over TLS forwarding a client it names no scheme for", overTLS(request(peer+":443", "X-Forwarded-For", "203.0.113.9")), false},
 		{"untrusted peer over TLS", overTLS(request("203.0.113.7:5000")), true},
 		{"untrusted peer forwarding https", request("203.0.113.7:80", "X-Forwarded-Proto", "https"), false},
 		{"untrusted plain peer", request("203.0.113.7:5000"), false},

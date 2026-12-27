@@ -380,9 +380,8 @@ func TestServerAuthorities(t *testing.T) {
 	})
 }
 
-// TestAllowedHostAliasRefused pins that an entry CanonicalHost accepts and
-// the authority list refuses is a field error at its index naming the
-// certificate as the reason.
+// TestAllowedHostAliasRefused: a name no certificate can hold is a field error at its
+// index, with the rule and its reason.
 func TestAllowedHostAliasRefused(t *testing.T) {
 	for _, entry := range []string{"nas_lan", "nas.123", "nas-.lan", "-nas.lan", "nas.0x1f"} {
 		t.Run(entry, func(t *testing.T) {

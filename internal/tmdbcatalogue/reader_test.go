@@ -324,17 +324,16 @@ func TestPrivateAddressRefused(t *testing.T) {
 }
 
 // TestDecodeFailureNamesTheField: a series answer whose value its field
-// refuses names the field by its declared path, and the season answer's two
-// decodes of one body name none, since either may have failed.
+// refuses names the field by its declared path, never the value.
 func TestDecodeFailureNamesTheField(t *testing.T) {
 	_, err := decodeOutline([]byte(`{"id":"leak-me"}`), series, false)
-	const want = "the answer does not decode: a JSON string where a number belongs in id at byte 15"
+	const want = "the answer does not decode: a JSON string where a number belongs in id at byte 6"
 	if err == nil || err.Error() != want {
 		t.Errorf("decodeOutline error %v, want %q", err, want)
 	}
 	_, err = decodeSeasons([]byte(`{"id":"leak-me"}`), series, []int{1})
-	const joined = "the answer does not decode: a JSON string where a number belongs at byte 15"
-	if err == nil || err.Error() != joined {
-		t.Errorf("decodeSeasons error %v, want %q", err, joined)
+	const season = "id: the answer does not decode: a JSON string where a number belongs"
+	if err == nil || err.Error() != season {
+		t.Errorf("decodeSeasons error %v, want %q", err, season)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,8 +23,8 @@ const proxyRecheck = 10 * time.Second
 // proxySet is the live trusted-proxy set over the server section in force
 // and the conditions its refusals raise: trusted_proxies_refused for each
 // refused position, and trusted_proxies_unverifiable while the gateway
-// addresses cannot be read and an entry is stored. A refusal trusts no
-// proxy and never fails start.
+// addresses cannot be read and a network is listed, which then counts for
+// nothing. A refused entry is left out and never fails start.
 type proxySet struct {
 	set     *httpserver.TrustedProxies
 	alerts  *status.Store
@@ -67,7 +68,7 @@ func (p *proxySet) apply(entries []string) {
 
 func warnRefused(positions []int) {
 	if len(positions) > 0 {
-		slog.Warn("a trusted_proxies entry is refused, so no proxy is trusted", "positions", positions)
+		slog.Warn("a trusted_proxies entry is refused and left out; the others still count", "positions_from_0", positions)
 	}
 }
 
@@ -83,7 +84,13 @@ func (p *proxySet) reportLocked() {
 	for i, id := range ids {
 		p.alerts.Report(status.CodeTrustedProxiesRefused, id, slices.Contains(r.Positions, i), nil)
 	}
-	p.alerts.Report(status.CodeTrustedProxiesUnverifiable, "", r.RoutesUnreadable && len(ids) > 0, nil)
+	p.alerts.Report(status.CodeTrustedProxiesUnverifiable, "", r.RoutesUnreadable && slices.ContainsFunc(p.entries, isNetwork), nil)
+}
+
+// isNetwork reports whether a trusted_proxies entry names more than one address.
+func isNetwork(entry string) bool {
+	p, err := netip.ParsePrefix(strings.TrimSpace(entry))
+	return err == nil && !p.IsSingleIP()
 }
 
 // run re-derives the conditions every proxyRecheck until ctx ends, then
