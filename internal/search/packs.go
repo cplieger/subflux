@@ -55,22 +55,71 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	})
 	switch {
 	case errors.Is(err, archive.ErrNotArchive):
-		return e.alignOne(ctx, t, j, b, out, RefusalDifferentCut)
+		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
-		return e.compare(ctx, t, j, b, ch.Compare, out)
+		err = e.compare(ctx, t, j, b, ch.Compare, out)
+		if err == nil && ch.Doubtful {
+			t.verify(out, RefusalOrderUndetermined)
+		}
+		return err
 	case err != nil:
 		out.refusal, out.cause, out.unread = packRefusal(chosen, ch.Refusal), err, ch.Member >= 0
 		return nil
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
 	out.flags = t.members[ch.Member].flags
-	cut := RefusalDifferentCut
-	if ch.ByNumber && len(t.members) > 1 {
-		cut = RefusalDifferentEpisode
+	switch {
+	case len(t.members) == 1:
+		return e.alignSingle(ctx, t, j, member, t.members[0].path, out)
+	case ch.Doubtful:
+		return e.alignDoubted(ctx, t, j, member, out, RefusalDifferentEpisode, RefusalOrderUndetermined)
+	case ch.ByNumber:
+		return e.alignOne(ctx, t, j, member, out, RefusalDifferentEpisode)
 	}
-	return e.alignOne(ctx, t, j, member, out, cut)
+	return e.alignOne(ctx, t, j, member, out, RefusalDifferentCut)
 }
+
+// alignSingle is alignOne for a file that stands alone, named name. For an
+// automatic run one that holds more episodes than the video, or a whole
+// season, is another video's, and one in doubt has to be verified.
+func (e *Engine) alignSingle(ctx context.Context, t *trial, j *judged, data []byte, name string, out *aligned) error {
+	s := &t.r.subject
+	if t.manual || s.kind != media.Episode {
+		return e.alignOne(ctx, t, j, data, out, RefusalDifferentCut)
+	}
+	if _, _, seasons := episodematch.Seasons(boundedBase(name)); seasons || episodematch.Count(name) > s.holds() {
+		out.refusal, out.cause = RefusalDifferentEpisode, errMore
+		return nil
+	}
+	return e.alignDoubted(ctx, t, j, data, out, RefusalDifferentCut, s.doubt(j.cand, out.facts, t.item, name))
+}
+
+// alignDoubted is alignOne for a file whose name leaves doubt, "" for none:
+// its timing is never skipped, and it is refused for doubt unless verified.
+func (e *Engine) alignDoubted(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut, doubt string) error {
+	if doubt != "" && !t.manual {
+		out.facts.EpisodeByNumber = true
+	}
+	err := e.alignOne(ctx, t, j, data, out, cut)
+	if err == nil && doubt != "" {
+		t.verify(out, doubt)
+	}
+	return err
+}
+
+// verify refuses out for doubt unless its timing was verified or a person
+// picked it.
+func (t *trial) verify(out *aligned, doubt string) {
+	if !t.manual && out.refusal == refusalNone && out.Outcome.Verdict != timing.Verified {
+		out.refusal, out.cause = doubt, errUnverified
+	}
+}
+
+var (
+	errMore       = errtext.New("the subtitle's name states more episodes than the video holds")
+	errUnverified = errtext.New("the timing did not verify a subtitle whose name leaves doubt")
+)
 
 // alignOne aligns data into out with the plan out's facts and the pair's
 // variant give; cut spells an ErrDifferentCut.
@@ -389,9 +438,10 @@ func (t *trial) selectMembers(c *provider.Candidate) episodematch.Choice {
 			index = append(index, i)
 		}
 	}
+	_, _, span := episodematch.Seasons(boundedBase(c.Release))
 	ch := episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
-		Variant: t.want.variant, Manual: t.manual,
+		Variant: t.want.variant, Manual: t.manual, Holds: t.r.subject.holds(), Span: span,
 	})
 	if ch.Member >= 0 {
 		ch.Member = index[ch.Member]

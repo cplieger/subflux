@@ -34,6 +34,9 @@ const (
 	// RefusalFileUndetermined: an automatic run refused a film's archive
 	// whose files neither a name nor the reference tells apart (8.12).
 	RefusalFileUndetermined = "file_undetermined"
+	// RefusalIdentityUnconfirmed: a name that is another series', and no
+	// reference to check it by.
+	RefusalIdentityUnconfirmed = "identity_unconfirmed"
 	// RefusalFetchGone: a NotFound or Permanent fetch failure.
 	RefusalFetchGone = "fetch_gone"
 	// RefusalFetchFailed: a Transient, RateLimited or Auth fetch failure,
@@ -353,7 +356,7 @@ func (t *trial) lastRow() string {
 func (t *trial) refusal() string {
 	for i := range t.rows {
 		switch t.rows[i].Refusal {
-		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined:
+		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined, RefusalIdentityUnconfirmed:
 		default:
 			return ""
 		}
