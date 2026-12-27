@@ -565,7 +565,10 @@ func decodeFacts(err error) (string, bool) {
 // element as [*], since its key is document text; encoding/json's own path can hold
 // one. It answers false for any other error.
 func Decode(err error) (Said, bool) {
-	line, at := "", int64(0)
+	var (
+		line string
+		at   int64
+	)
 	if e, ok := errors.AsType[*jsonx.Error](err); ok {
 		line, at = kindWords(e), e.Offset
 		if p := e.Path(nil); p != "" {
