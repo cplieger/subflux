@@ -4,25 +4,38 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/syncsched"
 )
 
 // Deps is what the calls read. Active answers what the settings in force
 // give, false outside active mode.
 type Deps struct {
 	Store  *statedb.Store
+	Status *status.Store
 	Writer *mediawrite.Writer
+	Sync   *syncsched.Aligner
 	Active func() (Active, bool)
+	// Caller names who sent the request ctx belongs to.
+	Caller func(ctx context.Context) status.Caller
 }
 
 // Active is what the settings in force give.
 type Active struct {
-	Servers *mediaserver.Set
+	Languages language.Policy
+	Sources   *mediasource.Set
+	// Configured are the sources as the settings list them.
+	Configured []mediasource.Config
+	Servers    *mediaserver.Set
 	// IgnoredCodecs are the embedded tracks' codecs that satisfy no target.
 	IgnoredCodecs []string
 }
@@ -32,7 +45,7 @@ type server struct{ Deps }
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{d}
-	return s.library()
+	return slices.Concat(s.library(), s.jobs(), s.config())
 }
 
 // refused is the answer of a call that names what is not there.

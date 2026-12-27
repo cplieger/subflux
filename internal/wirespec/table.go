@@ -256,7 +256,7 @@ func jobRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(Read), Response: reflect.TypeFor[StatusDoc](),
-			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.all and media_servers.all.",
+			Summary: "Jobs, conditions and providers", Description: "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.",
 		},
 		{
 			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
@@ -293,7 +293,7 @@ func configRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "sources.all", Method: http.MethodGet, Path: "/sources/all", Access: scoped(Read), Response: reflect.TypeFor[[]SourceDoc](),
-			Summary: "Media sources", Description: "Each configured source with its type, capabilities and source condition; empty outside active mode.",
+			Summary: "Media sources", Description: "Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.",
 		},
 		{
 			Name: "sources.health", Method: http.MethodGet, Path: "/sources/{source}/health", Access: scoped(Admin),

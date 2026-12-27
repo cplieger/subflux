@@ -43,31 +43,12 @@ func (s *Store) Snapshot() (snap Snapshot, seq uint64) {
 	return Snapshot{Jobs: jobs[:min(len(jobs), windowJobs)], Conditions: s.conditionsLocked(), Providers: providers, Unfinished: unfinished, Boot: s.boot}, s.seq
 }
 
-// UnfinishedCursor is the position after one listed job: its start time,
-// then its ID. The zero value is the position before the newest.
-type UnfinishedCursor struct {
-	Started time.Time
-	ID      JobID
-}
-
-// Unfinished returns up to limit Queued or Running jobs after c, newest
-// started first, ties by ID, from one view under the store's lock, and the
-// cursor after the last, the zero cursor once none is left after it. A job
-// ending between calls drops out without shifting the rest. A limit below 1
-// lists none and answers the zero cursor.
-func (s *Store) Unfinished(c UnfinishedCursor, limit int) ([]Job, UnfinishedCursor) {
-	if limit < 1 {
-		return nil, UnfinishedCursor{}
-	}
+// Unfinished answers every Queued or Running job, newest started first, ties by
+// ID.
+func (s *Store) Unfinished() []Job {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	start := c.Started.IsZero() && c.ID == ""
-	jobs := s.liveJobs(func(j *Job) bool { return j.State != Done && (start || jobOrder(j, c.Started, c.ID) > 0) })
-	if len(jobs) <= limit {
-		return jobs, UnfinishedCursor{}
-	}
-	last := jobs[limit-1]
-	return jobs[:limit], UnfinishedCursor{Started: last.Started, ID: last.ID}
+	return s.liveJobs(func(j *Job) bool { return j.State != Done })
 }
 
 // jobOrder places j against the position (started, id): negative before it,

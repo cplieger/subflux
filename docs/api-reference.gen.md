@@ -72,7 +72,6 @@ Version\: `1.0`
   - [Shape `CandidateDoc`](#shape-candidatedoc)
   - [Shape `CandidateList`](#shape-candidatelist)
   - [Shape `CandidatesRequest`](#shape-candidatesrequest)
-  - [Shape `CapabilitiesDoc`](#shape-capabilitiesdoc)
   - [Shape `CloseNameDoc`](#shape-closenamedoc)
   - [Shape `Code`](#shape-code)
   - [Shape `Condition`](#shape-condition)
@@ -156,6 +155,7 @@ Version\: `1.0`
   - [Shape `SettingsTestRequest`](#shape-settingstestrequest)
   - [Shape `SourceDoc`](#shape-sourcedoc)
   - [Shape `SourceHealthDoc`](#shape-sourcehealthdoc)
+  - [Shape `SourceKindDoc`](#shape-sourcekinddoc)
   - [Shape `StatusDoc`](#shape-statusdoc)
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
   - [Shape `SyncRequest`](#shape-syncrequest)
@@ -1630,7 +1630,7 @@ The media sources subflux reads its library from.
 
 Media sources
 
-Each configured source with its type, capabilities and source condition; empty outside active mode.
+Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.
 
 Access\: an API key with scope `read`
 
@@ -1804,7 +1804,7 @@ Errors of status.codes.all
 
 Jobs, conditions and providers
 
-The last published status\: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings\_rev, at its boot id and seq. A changed settings\_rev means settings changed and are in force\: re-read session.get, languages.get, sources.all and media\_servers.all.
+The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.
 
 Access\: an API key with scope `read`
 
@@ -1953,20 +1953,6 @@ Members of CandidatesRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `target` | string | yes | |
-
-### Shape `CapabilitiesDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of CapabilitiesDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `changes` | boolean | yes | |
-| `kinds` | array of [`MediaKind`](#shape-mediakind) or null | yes | |
-| `posters` | boolean | yes | |
-| `rescan` | boolean | yes | |
-| `tags` | boolean | yes | |
 
 ### Shape `CloseNameDoc`
 
@@ -2892,9 +2878,12 @@ Members of SourceDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `capabilities` | [`CapabilitiesDoc`](#shape-capabilitiesdoc) | yes | |
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
+| `events` | boolean | yes | |
 | `id` | string | yes | |
+| `kinds` | array of [`SourceKindDoc`](#shape-sourcekinddoc) or null | yes | |
+| `probed` | boolean | yes | |
+| `tags` | boolean | yes | |
 | `type` | string | yes | |
 
 ### Shape `SourceHealthDoc`
@@ -2905,9 +2894,21 @@ Members of SourceHealthDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `cause` | string | no | |
 | `message` | string | no | |
 | `ok` | boolean | yes | |
+
+### Shape `SourceKindDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SourceKindDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `changes` | boolean | yes | |
+| `kind` | [`MediaKind`](#shape-mediakind) | yes | |
+| `posters` | boolean | yes | |
+| `rescan` | boolean | yes | |
 
 ### Shape `StatusDoc`
 
@@ -2922,7 +2923,6 @@ Members of StatusDoc
 | `jobs` | array of [`JobDoc`](#shape-jobdoc) or null | yes | |
 | `providers` | array of [`ProviderDoc`](#shape-providerdoc) or null | yes | |
 | `seq` | integer | yes | `0` to `9007199254740991` |
-| `settings_rev` | integer | yes | `0` to `9007199254740991` |
 | `unfinished` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `SubtitleVariant`

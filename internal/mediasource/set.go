@@ -607,6 +607,13 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 	return body, line(ctype, maxTitleBytes), true, nil
 }
 
+// Folders answers the folders id's files live under, as the source names them;
+// Unsupported when it lists none.
+func (s *Set) Folders(ctx context.Context, id media.SourceID) ([]string, error) {
+	out, _, err := s.folders(ctx, id, false)
+	return out, err
+}
+
 // folders answers the folders the source's files live under, dropping
 // with one WARN any that breaks the path rule or is or holds the state
 // directory; Unsupported unless the probe declares Folders, Protocol past

@@ -19,16 +19,19 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
+	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/wirespec"
 	"go.yaml.in/yaml/v4"
 )
@@ -51,13 +54,17 @@ func (unhurried) Take(string) (time.Duration, bool) { return 0, true }
 
 // rig serves the bound calls over a real store.
 type rig struct {
-	t      *testing.T
-	db     *statedb.Store
-	writer *mediawrite.Writer
-	api    *httpwire.API
-	active *server.Active // nil outside active mode
-	media  string         // the folder the videos lie in
-	roots  []string       // the folders the settings name
+	t       *testing.T
+	db      *statedb.Store
+	status  *status.Store
+	writer  *mediawrite.Writer
+	source  *sourcetest.Fake    // behind the source sonarr
+	library *sourcetest.Library // what it lists
+	caller  status.Caller
+	api     *httpwire.API
+	active  *server.Active // nil outside active mode
+	media   string         // the folder the videos lie in
+	roots   []string       // the folders the settings name
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -75,17 +82,23 @@ func newRig(t *testing.T, roots ...string) *rig {
 	}
 	r.media = r.roots[0]
 	r.file("a file", "") // an empty folder counts as one that is not mounted
-	alerts, err := status.New(t.Context(), statustest.NewMemPersister())
+	var err error
+	r.status, err = status.New(t.Context(), statustest.NewMemPersister())
 	r.must(err)
-	r.writer = mediawrite.New(mediawrite.Deps{Store: r.db, Roots: r, Alerts: alerts, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
+	r.caller = status.Caller{Owner: 7}
+	r.writer = mediawrite.New(mediawrite.Deps{Store: r.db, Roots: r, Alerts: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	r.background(r.writer.Run)
 	for ready := time.Now().Add(10 * time.Second); r.writer.FolderState(t.Context(), r.media) != mediawrite.FolderFound || len(r.writer.Outstanding()) > 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(ready) {
 			t.Fatal("the writer did not open its media folder within 10 s")
 		}
 	}
-	r.active = &server.Active{Servers: r.servers(alerts), IgnoredCodecs: []string{"pgs"}}
-	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Writer: r.writer, Active: func() (server.Active, bool) {
+	r.active = &server.Active{
+		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
+		Configured: []mediasource.Config{{ID: sonarr, Type: "fake"}}, Sources: r.sources(),
+	}
+	aligner := syncsched.New(syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
+	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: aligner, Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}
@@ -101,7 +114,10 @@ func newRig(t *testing.T, roots ...string) *rig {
 }
 
 // bound are the rows that have a call, until the server serves the whole table.
-var bound = []string{"library.roots", "library.root.get", "library.items", "library.item.get", "library.unidentified", "history.list", "instances.labels", "instances.set_lock"}
+var bound = []string{
+	"library.roots", "library.root.get", "library.items", "library.item.get", "library.unidentified", "history.list", "instances.labels", "instances.set_lock",
+	"status.get", "status.codes.all", "jobs.list", "jobs.get", "jobs.proposal", "jobs.cancel", "languages.get", "sources.all", "sources.health", "sources.root_folders",
+}
 
 // served is the table with the bound rows alone.
 func served() *httpwire.Table {
@@ -133,6 +149,22 @@ func (r *rig) file(name, data string) string {
 	path := filepath.Join(r.media, name)
 	r.must(os.WriteFile(path, []byte(data), 0o600))
 	return path
+}
+
+// sources is a set of one source, r.source, which lists folders and can do all
+// for series.
+func (r *rig) sources() *mediasource.Set {
+	r.t.Helper()
+	can := map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Rescan: true, Posters: true}}
+	r.library = &sourcetest.Library{}
+	r.source = sourcetest.NewFake(r.library, mediasource.Capabilities{Kinds: can, Tags: true, Folders: true})
+	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.source, nil }}
+	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{{ID: sonarr, Type: "fake"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
+	r.must(err)
+	r.t.Cleanup(set.Close)
+	_, err = set.Probe(r.t.Context(), sonarr)
+	r.must(err)
+	return set
 }
 
 // servers are two media servers: one holds each video, one holds none.

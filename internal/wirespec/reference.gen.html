@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="533454695687069b">
+<meta name="document-digest" content="8f7b0e76cca74fa9">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -179,7 +179,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCandidateDoc">Shape <code>CandidateDoc</code></a></li>
 <li><a href="#shapeCandidateList">Shape <code>CandidateList</code></a></li>
 <li><a href="#shapeCandidatesRequest">Shape <code>CandidatesRequest</code></a></li>
-<li><a href="#shapeCapabilitiesDoc">Shape <code>CapabilitiesDoc</code></a></li>
 <li><a href="#shapeCloseNameDoc">Shape <code>CloseNameDoc</code></a></li>
 <li><a href="#shapeCode">Shape <code>Code</code></a></li>
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
@@ -263,6 +262,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSettingsTestRequest">Shape <code>SettingsTestRequest</code></a></li>
 <li><a href="#shapeSourceDoc">Shape <code>SourceDoc</code></a></li>
 <li><a href="#shapeSourceHealthDoc">Shape <code>SourceHealthDoc</code></a></li>
+<li><a href="#shapeSourceKindDoc">Shape <code>SourceKindDoc</code></a></li>
 <li><a href="#shapeStatusDoc">Shape <code>StatusDoc</code></a></li>
 <li><a href="#shapeSubtitleVariant">Shape <code>SubtitleVariant</code></a></li>
 <li><a href="#shapeSyncRequest">Shape <code>SyncRequest</code></a></li>
@@ -1922,7 +1922,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The media sources subflux reads its library from.</p>
 <h3 id="opSourcesAll"><code>GET /api/sources/all</code> sources.all</h3>
 <p>Media sources</p>
-<p>Each configured source with its type, capabilities and source condition; empty outside active mode.</p>
+<p>Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>read</code></dd>
@@ -2130,7 +2130,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
 <p>Jobs, conditions and providers</p>
-<p>The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.all and media_servers.all.</p>
+<p>The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider&#39;s health, at the boot id and seq they were read at.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>read</code></dd>
@@ -2291,21 +2291,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
-</tbody>
-</table>
-<h3 id="shapeCapabilitiesDoc">Shape <code>CapabilitiesDoc</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of CapabilitiesDoc</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>changes</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>kinds</code></td><td>array of <a href="#shapeMediaKind"><code>MediaKind</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>posters</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>rescan</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>tags</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeCloseNameDoc">Shape <code>CloseNameDoc</code></h3>
@@ -3250,9 +3235,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>capabilities</code></td><td><a href="#shapeCapabilitiesDoc"><code>CapabilitiesDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>condition</code></td><td><a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>events</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>kinds</code></td><td>array of <a href="#shapeSourceKindDoc"><code>SourceKindDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>probed</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>tags</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>type</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -3264,9 +3252,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>cause</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>ok</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSourceKindDoc">Shape <code>SourceKindDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SourceKindDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>changes</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>posters</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>rescan</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeStatusDoc">Shape <code>StatusDoc</code></h3>
@@ -3282,7 +3283,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>jobs</code></td><td>array of <a href="#shapeJobDoc"><code>JobDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>providers</code></td><td>array of <a href="#shapeProviderDoc"><code>ProviderDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>seq</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>settings_rev</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>unfinished</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>

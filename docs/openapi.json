@@ -127,40 +127,6 @@
         ],
         "type": "object"
       },
-      "CapabilitiesDoc": {
-        "additionalProperties": true,
-        "properties": {
-          "changes": {
-            "type": "boolean"
-          },
-          "kinds": {
-            "items": {
-              "$ref": "#/components/schemas/MediaKind"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "posters": {
-            "type": "boolean"
-          },
-          "rescan": {
-            "type": "boolean"
-          },
-          "tags": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "kinds",
-          "changes",
-          "rescan",
-          "tags",
-          "posters"
-        ],
-        "type": "object"
-      },
       "CloseNameDoc": {
         "additionalProperties": true,
         "properties": {
@@ -2290,9 +2256,6 @@
       "SourceDoc": {
         "additionalProperties": true,
         "properties": {
-          "capabilities": {
-            "$ref": "#/components/schemas/CapabilitiesDoc"
-          },
           "condition": {
             "anyOf": [
               {
@@ -2303,8 +2266,26 @@
               }
             ]
           },
+          "events": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/SourceKindDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "probed": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "boolean"
           },
           "type": {
             "type": "string"
@@ -2314,16 +2295,16 @@
           "condition",
           "id",
           "type",
-          "capabilities"
+          "kinds",
+          "events",
+          "tags",
+          "probed"
         ],
         "type": "object"
       },
       "SourceHealthDoc": {
         "additionalProperties": true,
         "properties": {
-          "cause": {
-            "type": "string"
-          },
           "message": {
             "type": "string"
           },
@@ -2333,6 +2314,30 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "SourceKindDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "changes": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "posters": {
+            "type": "boolean"
+          },
+          "rescan": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "changes",
+          "rescan",
+          "posters"
         ],
         "type": "object"
       },
@@ -2374,11 +2379,6 @@
             "minimum": 0,
             "type": "integer"
           },
-          "settings_rev": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
           "unfinished": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -2390,7 +2390,6 @@
           "conditions",
           "providers",
           "seq",
-          "settings_rev",
           "unfinished",
           "boot"
         ],
@@ -13196,7 +13195,7 @@
     },
     "/api/sources/all": {
       "get": {
-        "description": "Each configured source with its type, capabilities and source condition; empty outside active mode.",
+        "description": "Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.",
         "operationId": "sources.all",
         "responses": {
           "200": {
@@ -14360,7 +14359,7 @@
     },
     "/api/status": {
       "get": {
-        "description": "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.all and media_servers.all.",
+        "description": "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.",
         "operationId": "status.get",
         "responses": {
           "200": {

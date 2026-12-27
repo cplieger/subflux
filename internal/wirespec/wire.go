@@ -507,17 +507,14 @@ type ProviderDoc struct {
 }
 
 // StatusDoc is the published status. Seq counts snapshots published since
-// Boot; SettingsRev moves with each applied settings commit, so a client
-// seeing it move re-reads session.get. Jobs is a window of 50, unfinished
-// first (newest started first), then the latest ended.
+// Boot. Jobs is a window of the newest 50, newest started first.
 type StatusDoc struct {
-	Jobs        []JobDoc           `json:"jobs"`
-	Conditions  []health.Condition `json:"conditions"`
-	Providers   []ProviderDoc      `json:"providers"`
-	Seq         Serial             `json:"seq"`
-	SettingsRev Serial             `json:"settings_rev"`
-	Unfinished  Count              `json:"unfinished"` // every unfinished job, every owner
-	Boot        Hex16              `json:"boot"`
+	Jobs       []JobDoc           `json:"jobs"`
+	Conditions []health.Condition `json:"conditions"`
+	Providers  []ProviderDoc      `json:"providers"`
+	Seq        Serial             `json:"seq"`
+	Unfinished Count              `json:"unfinished"` // every unfinished job, every owner
+	Boot       Hex16              `json:"boot"`
 }
 
 // HistoryDoc is one download attempt.
@@ -638,27 +635,28 @@ type LanguagesDoc struct {
 	CloseVarieties bool        `json:"close_varieties"`
 }
 
-// CapabilitiesDoc is what a media source can do.
-type CapabilitiesDoc struct {
-	Kinds   []media.Kind `json:"kinds"`
-	Changes bool         `json:"changes"`
-	Rescan  bool         `json:"rescan"`
-	Tags    bool         `json:"tags"`
-	Posters bool         `json:"posters"`
+// SourceKindDoc is what a source can do for one kind of title it serves.
+type SourceKindDoc struct {
+	Kind    media.Kind `json:"kind"`
+	Changes bool       `json:"changes"` // subflux can ask what changed
+	Rescan  bool       `json:"rescan"`
+	Posters bool       `json:"posters"`
 }
 
 // SourceDoc is one configured media source and its source condition, null
 // when none is active.
 type SourceDoc struct {
-	Condition    *health.Condition `json:"condition"`
-	ID           media.SourceID    `json:"id"`
-	Type         string            `json:"type"`
-	Capabilities CapabilitiesDoc   `json:"capabilities"`
+	Condition *health.Condition `json:"condition"`
+	ID        media.SourceID    `json:"id"`
+	Type      string            `json:"type"`
+	Kinds     []SourceKindDoc   `json:"kinds"`
+	Events    bool              `json:"events"` // it pushes its changes
+	Tags      bool              `json:"tags"`
+	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
 }
 
 // SourceHealthDoc is one connection check of a media source.
 type SourceHealthDoc struct {
-	Cause   string `json:"cause,omitempty"`
 	Message string `json:"message,omitempty"`
 	OK      bool   `json:"ok"`
 }
