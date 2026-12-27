@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Film&IncludeItemTypes=Movie&Fields=Path&IsMissing=false: a Movie search for \"Mixed Film\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Film (2021)/Mixed Film (2021).mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Film&IncludeItemTypes=Movie&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Movie search for \"Mixed Film\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Film (2021)/Mixed Film (2021).mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[{\"Name\":\"Mixed Film (2021)\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"0000000000000000000000000000011d\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/media/mixed/Mixed Film (2021)/Mixed Film (2021).mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"ProductionYear\":2021,\"IsFolder\":false,\"Type\":\"Movie\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=0000000000000000000000000000011d&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=0000000000000000000000000000011d&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {

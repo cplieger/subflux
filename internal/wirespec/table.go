@@ -100,6 +100,7 @@ func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 // Table answers a fresh copy of subflux's API table. Derive fills each row's
 // error union.
 func Table() *httpwire.Table {
+	description := httpwire.DescriptionAdapter()
 	return &httpwire.Table{
 		Catalog:   wirecodes.Catalog,
 		Prefix:    "/api",
@@ -107,12 +108,14 @@ func Table() *httpwire.Table {
 		Window:    24 * time.Hour,
 		Areas:     areas,
 		Endpoints: slices.Concat(sessionRows(), libraryRows(), fileRows(), jobRows(), configRows()),
+		Adapters: []httpwire.AdapterUse{{
+			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow}, Skip: []string{httpwire.ReferenceRow, httpwire.APICatalogRow},
+		}},
 	}
 }
 
 var areas = []httpwire.Area{
 	{Name: "session", Description: "Who the caller is and what mode subflux is in."},
-	{Name: "meta", Description: "This API's own description."},
 	{Name: "library", Description: "The series and movies the sources report, their items and coverage."},
 	{Name: "instances", Description: "One video file: its searches, candidates, preview and manual locks."},
 	{Name: "history", Description: "The record of subtitle deliveries and refusals."},
@@ -132,7 +135,6 @@ func sessionRows() []httpwire.Endpoint {
 			Name: "session.get", Method: http.MethodGet, Path: "/session", Access: public, Response: reflect.TypeFor[SessionDoc](),
 			Summary: "Mode and caller", Description: "Answers every caller, anonymous included: the setup mode, the signed-in principal with its effective scope, the sign-in button label, the version and the boot id. Admins also get the failed settings fields and the exposure warning. An account store failure answers 503 rather than reporting the caller signed out.",
 		},
-		httpwire.DocumentEndpoint("meta.openapi.get"),
 	}
 }
 
@@ -250,7 +252,7 @@ func jobRows() []httpwire.Endpoint {
 			Summary: "Jobs, conditions and providers", Description: "The last published status: up to 50 jobs (unfinished first, newest started first, then the latest ended), the active conditions, provider health and the settings counter settings_rev, at its boot id and seq. A changed settings_rev means settings changed and are in force: re-read session.get, languages.get, sources.all and media_servers.all.",
 		},
 		{
-			Name: "status.codes.get", Method: http.MethodGet, Path: "/status/codes", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
+			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: scoped(Read), Response: reflect.TypeFor[health.Codes](),
 			Summary: "Condition codes", Description: "Every condition code status.get may name, with its subject, level, urgency, facts and meaning, so a client meeting a code it does not know still learns how to rank and show it.",
 		},
 		{

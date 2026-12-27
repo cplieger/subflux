@@ -67,7 +67,7 @@ func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Confi
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write([]byte("\xff\xd8\xff\xe0"))
 	})
-	h.url = h.srv.Start(t)
+	h.url = h.srv.URL()
 	return arrtest.Config(t, "Sonarr", h.url, "")
 }
 
@@ -83,7 +83,7 @@ func (h *harness) Orders(k media.Kind) bool { return k == media.Episode && h.dir
 func (h *harness) Refuse(t testing.TB) mediasource.Config {
 	srv := arrtest.Load(t, h.dir)
 	srv.Handle("/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
-	return arrtest.Config(t, "Sonarr", srv.Start(t), "")
+	return arrtest.Config(t, "Sonarr", srv.URL(), "")
 }
 
 // recorded is a deep copy of the first element of file's array keep picks.

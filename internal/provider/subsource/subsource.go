@@ -400,7 +400,7 @@ var yearPolicy = jsonx.Policy{
 }
 
 func (f *flexInt) UnmarshalJSON(data []byte) error {
-	n, err := jsonx.ParseInt64(data, yearPolicy)
+	n, err := jsonx.ParseInt[int64](data, yearPolicy)
 	if err != nil {
 		n = 0
 	}

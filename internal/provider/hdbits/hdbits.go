@@ -347,7 +347,7 @@ var idPolicy = func() jsonx.Policy {
 
 func (id *subtitleID) UnmarshalJSON(data []byte) error {
 	*id = 0
-	n, err := jsonx.ParseInt64(data, idPolicy)
+	n, err := jsonx.ParseInt[int64](data, idPolicy)
 	if err != nil {
 		return err
 	}

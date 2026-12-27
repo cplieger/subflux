@@ -59,7 +59,7 @@ func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Confi
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write([]byte("\xff\xd8\xff\xe0"))
 	})
-	h.url = h.srv.Start(t)
+	h.url = h.srv.URL()
 	return arrtest.Config(t, "Radarr", h.url, "")
 }
 
@@ -74,7 +74,7 @@ func (*harness) Orders(media.Kind) bool { return false }
 func (*harness) Refuse(t testing.TB) mediasource.Config {
 	srv := arrtest.Load(t, dir)
 	srv.Handle("/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
-	return arrtest.Config(t, "Radarr", srv.Start(t), "")
+	return arrtest.Config(t, "Radarr", srv.URL(), "")
 }
 
 // recorded is the first element of file's array keep picks.

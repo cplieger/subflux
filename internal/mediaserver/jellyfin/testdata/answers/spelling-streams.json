@@ -1,5 +1,5 @@
 {
- "request": "GET /Items?Ids=00000000000000000000000000000117&Fields=MediaStreams,MediaSources,Path&IsMissing=false: Spelling Film (2020) after the refresh, with its media sources and streams, with an administrator API key",
+ "request": "GET /Items?Ids=00000000000000000000000000000117&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: Spelling Film (2020) after the refresh, with its media sources and streams, with an administrator API key",
  "jellyfin": "12.4.0",
  "status": 200,
  "headers": {

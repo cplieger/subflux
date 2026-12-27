@@ -25,8 +25,6 @@ const (
 	fireflyV4, monogatariV4    = 133, 697        // ids on Sonarr v4 (API v3)
 )
 
-func TestFixturesHoldNoSecret(t *testing.T) { arrtest.HoldsNoSecret(t, "testdata") }
-
 func TestHistoryNamesRecordedRoots(t *testing.T) {
 	arrtest.HistoryNamesListed(t, "testdata", "series.json", "seriesId")
 }

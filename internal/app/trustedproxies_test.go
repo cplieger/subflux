@@ -32,13 +32,13 @@ func saveErrors(t *testing.T, b *booted, text string) []formschema.FieldError {
 }
 
 // refusesAt reports whether errs hold exactly one error per index, each at
-// server.trusted_proxies[i] and naming one address.
+// server.trusted_proxies[i] and saying what an entry is.
 func refusesAt(errs []formschema.FieldError, indexes ...string) bool {
 	if len(errs) != len(indexes) {
 		return false
 	}
 	for i, e := range errs {
-		if e.Path != "server.trusted_proxies["+indexes[i]+"]" || !strings.Contains(e.Message, "one IP address") {
+		if e.Path != "server.trusted_proxies["+indexes[i]+"]" || !strings.Contains(e.Message, "IP address or its network") {
 			return false
 		}
 	}
@@ -111,49 +111,50 @@ func bootLogged(t *testing.T, text string) (*booted, *syncBuffer) {
 	return boot(t, text, func(c *Config) { c.LogOutput = logs }), logs
 }
 
-func TestSaveRefusesProxyRange(t *testing.T) {
+func TestSaveRefusesEverybodyAsProxy(t *testing.T) {
 	b := boot(t, validLanguages, nil)
-	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [192.0.2.7, 192.0.2.0/24, '2001:db8::/32', '::ffff:198.51.100.0/120', 203.0.113.0/31]\n")
-	if !refusesAt(errs, "1", "2", "3", "4") {
-		t.Errorf("Save of ranges = %v, want one-address refusals at indexes 1 to 4", errs)
+	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [192.0.2.7, 0.0.0.0/0, '::/64', proxy]\n")
+	if !refusesAt(errs, "1", "2", "3") {
+		t.Errorf("Save = %v, want refusals at indexes 1 to 3", errs)
 	}
 	if srv, _ := b.svc.Snapshot().Server(); len(srv.TrustedProxies()) != 0 {
 		t.Errorf("a refused Save left %v trusted", srv.TrustedProxies())
 	}
 }
 
-func TestSaveRefusesGatewayProxy(t *testing.T) {
+// TestSaveTakesNetworksAndTheGateway: a network is a proxy entry, and so is the
+// host's default gateway when it is listed by itself.
+func TestSaveTakesNetworksAndTheGateway(t *testing.T) {
 	gw := defaultGateway(t)
 	b := boot(t, validLanguages, nil)
-	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [192.0.2.7, '"+gw+"']\n")
-	if !refusesAt(errs, "1") {
-		t.Errorf("Save of the default gateway = %v, want a one-address refusal at index 1", errs)
+	if errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [192.0.2.0/24, '2001:db8::/32', '"+gw+"']\n"); len(errs) != 0 {
+		t.Errorf("Save = %v, want it committed", errs)
 	}
 }
 
-// TestStoredRangeTrustsNoProxy seeds a range as an existing file holds it:
-// start succeeds, the condition names its position, and the peer the range
-// held is not believed.
-func TestStoredRangeTrustsNoProxy(t *testing.T) {
-	b, logs := bootLogged(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n")
+// TestStoredRefusedEntryIsLeftOut seeds an entry that covers everybody beside a good
+// one, as an existing file can hold it: start succeeds, the condition names its
+// position, and the good one still counts.
+func TestStoredRefusedEntryIsLeftOut(t *testing.T) {
+	b, logs := bootLogged(t, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0, 127.0.0.1]\n")
 	if !b.healthy() {
-		t.Error("start with a stored range is not healthy")
+		t.Error("start with a stored refused entry is not healthy")
 	}
-	if !hasCondition(b.status, proxiesRefused, "0") {
-		t.Error("a stored range raised no trusted_proxies_refused for position 0")
+	if !hasCondition(b.status, proxiesRefused, "0") || hasCondition(b.status, proxiesRefused, "1") {
+		t.Error("trusted_proxies_refused does not name position 0 alone")
 	}
-	if forwardedClient(t, b, logs) {
-		t.Error("X-Forwarded-For from a peer inside the stored range was believed")
+	if !forwardedClient(t, b, logs) {
+		t.Error("X-Forwarded-For from the good entry was not believed")
 	}
 }
 
-// TestProxySaveTakesEffectWithoutRestart replaces a refused stored range by
+// TestProxySaveTakesEffectWithoutRestart replaces a refused stored entry by
 // the proxy's own address through a Save: the condition clears and the peer
 // is believed, with no restart.
 func TestProxySaveTakesEffectWithoutRestart(t *testing.T) {
-	b, logs := bootLogged(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n")
+	b, logs := bootLogged(t, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0]\n")
 	if !hasCondition(b.status, proxiesRefused, "0") {
-		t.Fatal("a stored range raised no trusted_proxies_refused for position 0")
+		t.Fatal("a stored refused entry raised no trusted_proxies_refused for position 0")
 	}
 	saveText(t, b.svc, validLanguages+"server:\n  trusted_proxies: [127.0.0.1]\n")
 	if !eventually(func() bool { return !hasCondition(b.status, proxiesRefused, "0") }) {
@@ -164,30 +165,39 @@ func TestProxySaveTakesEffectWithoutRestart(t *testing.T) {
 	}
 }
 
-// TestStoredRangeLetsAnUnrelatedSaveThrough: a Save that leaves a stored
+// TestStoredRefusedEntryLetsAnUnrelatedSaveThrough: a Save that leaves a stored
 // refused entry as it was commits, and the condition still names it.
-func TestStoredRangeLetsAnUnrelatedSaveThrough(t *testing.T) {
-	b := boot(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n", nil)
+func TestStoredRefusedEntryLetsAnUnrelatedSaveThrough(t *testing.T) {
+	b := boot(t, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0]\n", nil)
 	if !hasCondition(b.status, proxiesRefused, "0") {
-		t.Fatal("a stored range raised no trusted_proxies_refused for position 0")
+		t.Fatal("a stored refused entry raised no trusted_proxies_refused for position 0")
 	}
-	if errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n  log_level: debug\n"); len(errs) != 0 {
-		t.Fatalf("a Save that keeps the stored range = %v, want it committed", errs)
+	if errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0]\n  log_level: debug\n"); len(errs) != 0 {
+		t.Fatalf("a Save that keeps the stored entry = %v, want it committed", errs)
 	}
 	if srv, _ := b.svc.Snapshot().Server(); srv.LogLevel() != slog.LevelDebug {
 		t.Errorf("log_level %v after the Save, want debug", srv.LogLevel())
 	}
 	if !hasCondition(b.status, proxiesRefused, "0") {
-		t.Error("trusted_proxies_refused cleared while the range is still stored")
+		t.Error("trusted_proxies_refused cleared while the entry is still stored")
 	}
 }
 
-// TestSaveAddingARangeToAStoredOneIsRefused: a Save that changes the list is
-// checked whole, so the stored range and the added one are both refused.
-func TestSaveAddingARangeToAStoredOneIsRefused(t *testing.T) {
-	b := boot(t, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8]\n", nil)
-	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [127.0.0.0/8, 192.0.2.0/24]\n")
+// TestSaveAddingToAStoredRefusedEntryIsRefused: a Save that changes the list is
+// checked whole, so the stored entry and the added one are both refused.
+func TestSaveAddingToAStoredRefusedEntryIsRefused(t *testing.T) {
+	b := boot(t, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0]\n", nil)
+	errs := saveErrors(t, b, validLanguages+"server:\n  trusted_proxies: [0.0.0.0/0, '::/64']\n")
 	if !refusesAt(errs, "0", "1") {
-		t.Errorf("Save that changes the list = %v, want one-address refusals at indexes 0 and 1", errs)
+		t.Errorf("Save that changes the list = %v, want refusals at indexes 0 and 1", errs)
+	}
+}
+
+// TestIsNetwork: only a network is in doubt while the gateway addresses cannot be read.
+func TestIsNetwork(t *testing.T) {
+	for entry, want := range map[string]bool{"192.0.2.7": false, "192.0.2.7/32": false, "2001:db8::1": false, "proxy": false, " 172.18.0.0/16 ": true, "2001:db8::/32": true} {
+		if got := isNetwork(entry); got != want {
+			t.Errorf("isNetwork(%q) = %v, want %v", entry, got, want)
+		}
 	}
 }
