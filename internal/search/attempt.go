@@ -193,9 +193,11 @@ func (t *trial) skipped(reason string) string {
 // try is one candidate's attempt. A call the funnel refuses uses no trial
 // and writes no row; an admitted one adds its row to t, or records t's rows
 // itself when ctx ended or Align failed outright, and Deliver records them
-// when it is called. Its error is ctx's, a store's or Deliver's.
+// when it is called. A kept archive that gave nothing for a file that cannot
+// be read is fetched anew before it is judged. Its error is ctx's, a store's
+// or Deliver's.
 func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) {
-	payload, admitted, err := j.from.fetch(ctx, t.class, j.cand.Ref)
+	payload, kept, admitted, err := e.fetch(ctx, t, j)
 	if !admitted {
 		t.refusedBy = err
 		return notAdmitted, ctx.Err()
@@ -214,6 +216,9 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 	var a aligned
 	err = e.alignPayload(ctx, t, j, payload, &a)
 	switch {
+	case kept && a.unread && ctx.Err() == nil:
+		e.kept.drop(j.key)
+		return e.try(ctx, t, j)
 	case ctx.Err() != nil:
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	case err != nil:

@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -25,6 +27,7 @@ const (
 	MaxHandlesPerOwner   = maxHandlesPerOwner
 	CauseSettingsChanged = causeSettingsChanged
 	CloseTimeout         = closeTimeout
+	KeptBytes            = keptBytes
 )
 
 // Picked is one wanted pair as a run ranks it.
@@ -63,6 +66,13 @@ func PickFor(ctx context.Context, e *Engine, w statedb.Work) ([]Picked, error) {
 		out = append(out, got)
 	}
 	return out, nil
+}
+
+// FetchFor fetches ref of e's first provider as an episode's attempt does.
+func FetchFor(ctx context.Context, e *Engine, ref string) {
+	from, c := &e.providers[0], &provider.Candidate{Ref: provider.NewRef(ref)}
+	t := &trial{r: &run{subject: subject{kind: media.Episode}}, class: providercalls.Interactive}
+	_, _, _, _ = e.fetch(ctx, t, &judged{offer: &offer{from: from, cand: c, key: attemptKey(from.entry.ID, c.Ref)}})
 }
 
 // RunFor runs w through its attempts and deliveries.

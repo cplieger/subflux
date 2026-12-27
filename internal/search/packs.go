@@ -27,6 +27,8 @@ type aligned struct {
 	syncsched.Aligned
 	facts rank.Facts
 	flags language.Flags
+	// unread: refused, and a file tried did not unpack or parse.
+	unread bool
 }
 
 // errNoMember is choose's answer when 8.11 gives the item no member.
@@ -58,7 +60,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		out.facts.EpisodeByNumber = ch.ByNumber
 		return e.compare(ctx, t, j, b, ch.Compare, out)
 	case err != nil:
-		out.refusal, out.cause = packRefusal(chosen, ch.Refusal), err
+		out.refusal, out.cause, out.unread = packRefusal(chosen, ch.Refusal), err, ch.Member >= 0
 		return nil
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
@@ -77,7 +79,7 @@ func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte,
 	out.Aligned = a
 	switch refusal := alignRefusal(err, cut); {
 	case refusal != "":
-		out.refusal, out.cause = refusal, err
+		out.refusal, out.cause, out.unread = refusal, err, refusal == RefusalFormatUnsupported
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return err
 	}
@@ -150,6 +152,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 	default:
 		out.refusal, out.cause = RefusalFormatUnsupported, r.damaged
 	}
+	out.unread = out.refusal != refusalNone && r.damaged != nil
 	return nil
 }
 
@@ -157,7 +160,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, b []byte, m int, out *aligned) error {
 	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
 	if err != nil {
-		out.refusal, out.cause = RefusalFormatUnsupported, err
+		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
 		return nil
 	}
 	out.flags = t.members[m].flags
