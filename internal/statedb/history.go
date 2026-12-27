@@ -261,7 +261,7 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 		}
 		var f tryFacts
 		if err := json.Unmarshal([]byte(facts), &f); err != nil {
-			return d, errtext.Errorf("a try does not decode: %w", err)
+			return d, corrupt("a try", err)
 		}
 		copy(d.Candidate[:], candidate)
 		d.At, d.Target, d.Delivered = instant(when), tagOf(target), state == stateDelivered

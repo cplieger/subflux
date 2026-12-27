@@ -1,7 +1,7 @@
 // Package mediarefresh tells the sources that can rescan that a root's
-// subtitle files changed: one sink per configured source reads statedb's
-// change feed from its own cursor and rescans the roots it owns, so a write
-// never waits on a source and an outage delays a rescan without losing it.
+// subtitle files changed: one sink per configured source hears of
+// every write from statedb and rescans the roots it owns, so a write never
+// waits on a source and an outage delays a rescan without losing it.
 package mediarefresh
 
 import (
@@ -17,8 +17,7 @@ import (
 
 // feed is mediarefresh's subset of *statedb.Store.
 type feed interface {
-	Changed() <-chan struct{}
-	Since(ctx context.Context, epoch [16]byte, after uint64) (statedb.Delta, error)
+	OnWritten(do func([]media.RootKey)) (stop func())
 	RootTargets(ctx context.Context, root media.RootKey) ([]statedb.RootTarget, error)
 }
 
@@ -35,14 +34,6 @@ type sources interface {
 
 var _ sources = (*mediasource.Set)(nil)
 
-// Position is a place in statedb's change feed, a Since answer's Epoch and
-// Rev. A sink started there handles every root written after it; the zero
-// Position starts it at the head its first read finds.
-type Position struct {
-	Epoch [16]byte
-	Rev   uint64
-}
-
 // Deps are what a Refresher reads; a nil Logger is slog.Default().
 type Deps struct {
 	Store  feed
@@ -58,22 +49,35 @@ type Refresher struct {
 	// wake is signalled by each ReloadSources; wakes coalesce, since Run
 	// starts every sink not yet started.
 	wake  chan struct{}
+	stop  func() // ends the store's calls
 	sinks map[media.SourceID]*sink
 	mu    sync.Mutex
 }
 
-// New is a Refresher over d with no sources.
+// New is a Refresher over d with no sources. It hears of every write from now
+// until Run returns.
 func New(d Deps) *Refresher {
 	log := d.Logger
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Refresher{store: d.Store, log: log, wake: make(chan struct{}, 1), sinks: map[media.SourceID]*sink{}}
+	r := &Refresher{store: d.Store, log: log, wake: make(chan struct{}, 1), sinks: map[media.SourceID]*sink{}}
+	r.stop = d.Store.OnWritten(r.written)
+	return r
+}
+
+func (r *Refresher) written(roots []media.RootKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range r.sinks {
+		s.add(roots)
+	}
 }
 
 // Run owns the sinks until ctx ends, then waits for each to return; it
 // returns nil.
 func (r *Refresher) Run(ctx context.Context) error {
+	defer r.stop()
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
@@ -86,14 +90,13 @@ func (r *Refresher) Run(ctx context.Context) error {
 	}
 }
 
-// ReloadSources hands the sinks src, the latest call winning; at is the
-// feed position captured before src's sources could write. The sink of a
+// ReloadSources hands the sinks src, the latest call winning. The sink of a
 // source src no longer lists, or that restart names because its scope
 // changed, is cancelled and has returned before ReloadSources does, its
-// pending roots dropped. Each source left without a sink gets one starting
-// at at once Run sees the call. Every other sink calls src from its next
-// call, keeping its cursor, pending roots and retry state.
-func (r *Refresher) ReloadSources(src sources, at Position, restart []media.SourceID) {
+// roots dropped. Each source left without a sink gets one, which hears of the
+// writes from here on. Every other sink calls src from its next call, keeping
+// its roots and retry state.
+func (r *Refresher) ReloadSources(src sources, restart []media.SourceID) {
 	ids := src.Sources()
 	var stopped []*sink
 	r.mu.Lock()
@@ -110,7 +113,7 @@ func (r *Refresher) ReloadSources(src sources, at Position, restart []media.Sour
 	}
 	for _, id := range ids {
 		if _, ok := r.sinks[id]; !ok {
-			r.sinks[id] = newSink(r.store, r.log.With("source", id), id, src, at)
+			r.sinks[id] = newSink(r.store, r.log.With("source", id), id, src)
 		}
 	}
 	r.mu.Unlock()

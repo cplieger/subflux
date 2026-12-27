@@ -231,7 +231,7 @@ func (r *reporting) load(ctx context.Context, t *titleRow) error {
 	}
 	r.name, r.since, r.last = name.V, since.V, last.V
 	if err := json.Unmarshal([]byte(facts), &r.facts); err != nil {
-		return errtext.Errorf("a title's facts do not decode: %w", err)
+		return corrupt("a title's facts", err)
 	}
 	old, eerr := sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (listed, error) {
 		var l listed

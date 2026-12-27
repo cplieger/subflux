@@ -13,7 +13,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
@@ -132,62 +131,7 @@ func TestOneItemFailingWhilePingAnswers(t *testing.T) {
 	})
 }
 
-func TestSinceFailureKeepsCursor(t *testing.T) {
-	shows := []show{{native: "1", tvdb: 101, episodes: []int{1}}, {native: "2", tvdb: 102, episodes: []int{1}}, {native: "3", tvdb: 103, episodes: []int{1}}}
-	t.Run("one failure", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, srcA)
-			r.list(srcA, shows...)
-			after(settle)
-			r.feed.failSince(1)
-			recs := map[int]statedb.FileRecord{}
-			for _, sh := range shows {
-				recs[sh.tvdb] = r.deliver(r.ep(srcA, sh.tvdb, 1))
-			}
-			after(settle)
-			if got := r.src(srcA).refs(); len(got) != 0 || len(r.logs.warns()) != 1 {
-				t.Fatalf("after the failed read: rescans %v, WARNs %q; want none and one", got, r.logs.warns())
-			}
-			after(retryFirst)
-			for _, sh := range shows {
-				if got := len(r.src(srcA).sent(sh.ref())); got != 1 {
-					t.Errorf("root %s after the retry: %d rescans, want 1", sh.native, got)
-				}
-			}
-			r.retime(recs[101])
-			after(settle)
-			if got := len(r.src(srcA).sent(shows[0].ref())); got != 2 {
-				t.Errorf("root 1 after a later write: %d rescans, want 2", got)
-			}
-		})
-	})
-	t.Run("retries double to 10 minutes", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, srcA)
-			r.list(srcA, shows[0])
-			after(settle)
-			r.feed.failSince(8)
-			first := len(r.feed.sinceTimes())
-			r.deliver(r.ep(srcA, 101, 1))
-			after(time.Hour)
-			at := r.feed.sinceTimes()[first:]
-			want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute, 10 * time.Minute, 10 * time.Minute}
-			if len(at) < len(want)+1 {
-				t.Fatalf("%d reads after the delivery, want at least %d", len(at), len(want)+1)
-			}
-			for i, w := range want {
-				if got := at[i+1].Sub(at[i]); got != w {
-					t.Errorf("retry %d came %v after the failure, want %v", i+1, got, w)
-				}
-			}
-			if got := len(r.src(srcA).sent(shows[0].ref())); got != 1 {
-				t.Errorf("%d rescans after the feed recovered, want 1", got)
-			}
-		})
-	})
-}
-
-func TestRootTargetsFailureKeepsCursor(t *testing.T) {
+func TestRootTargetsFailureKeepsRoots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, srcA)
 		shows := []show{{native: "21", tvdb: 201, episodes: []int{1}}, {native: "22", tvdb: 202, episodes: []int{1}}, {native: "23", tvdb: 203, episodes: []int{1}}}
@@ -262,7 +206,7 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.r.ReloadSources(set, mediarefresh.Position{}, nil)
+		r.r.ReloadSources(set, nil)
 		// Firefly, Shoah and Monogatari, as the recording numbers them.
 		shows := []show{{native: "2188", tvdb: 78874, episodes: []int{1}}, {native: "254", tvdb: 254, episodes: []int{1}}, {native: "2189", tvdb: 2189, episodes: []int{1}}}
 		r.list(srcA, shows...)
@@ -326,7 +270,7 @@ func TestRescanReplyPastDeadlineIsNotResent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.r.ReloadSources(set, mediarefresh.Position{}, nil)
+		r.r.ReloadSources(set, nil)
 		sh := show{native: "2188", tvdb: 78874, episodes: []int{1}}
 		r.list(srcA, sh)
 		after(settle)
@@ -476,21 +420,6 @@ func TestSharedRootEachOwnSource(t *testing.T) {
 		}
 		if got := r.src(srcC).refs(); len(got) != 0 {
 			t.Errorf("sonarr-c, owning nothing under the root, rescanned %v", got)
-		}
-	})
-}
-
-func TestMovedVideoRefreshedAtNewPath(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, srcA)
-		r.list(srcA, firstShow)
-		after(settle)
-		r.deliver(r.ep(srcA, 100, 1))
-		after(settle)
-		r.listAt(srcA, func(show, int) string { return "/tv/moved/Show/E01.mkv" }, firstShow)
-		after(settle)
-		if got := len(r.src(srcA).sent(firstShow.ref())); got != 2 {
-			t.Errorf("%d rescans, want one for the delivery and one for the move", got)
 		}
 	})
 }

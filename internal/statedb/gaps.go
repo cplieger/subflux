@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 )
 
@@ -106,6 +105,14 @@ func (s *Store) Rules(ctx context.Context, policy language.Policy, ignored []str
 
 // countStep is how many entries one save of Recount covers at least.
 const countStep = 2000
+
+// Policy answers the languages in force, none before the first [Store.Rules].
+func (s *Store) Policy() language.Policy {
+	if r := s.rules.Load(); r != nil {
+		return r.policy
+	}
+	return language.Policy{}
+}
 
 // Recount counts every title under the rules in force, a few to a save so that
 // others get their turn. It ends early when other rules come into force.
@@ -207,7 +214,7 @@ func embeddedIn(fs []seat, codecs []string) (map[InstanceID][]held, error) {
 		}
 		var tracks []EmbeddedTrack
 		if err := json.Unmarshal([]byte(f.tracks), &tracks); err != nil {
-			return nil, errtext.Errorf("a video's tracks do not decode: %w", err)
+			return nil, corrupt("a video's tracks", err)
 		}
 		out[f.video] = nil
 		for _, t := range tracks {

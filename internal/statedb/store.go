@@ -1,4 +1,4 @@
-// Package store keeps what subflux knows and what people made, in one SQLite
+// Package statedb keeps what subflux knows and what people made, in one SQLite
 // file. No other package holds SQL.
 package statedb
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,7 +34,7 @@ func part() sqlitestore.Part {
 // Store is subflux's data.
 type Store struct {
 	set *sqlitestore.Set
-	db  *sqlitestore.DB
+	db  storeDB
 	now func() time.Time
 	// version is subflux's.
 	version string
@@ -55,25 +56,20 @@ func (c Config) set() sqlitestore.Config {
 	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part()}}}}
 }
 
-// Create makes the store at an app's first start.
-func Create(ctx context.Context, c Config) (*Store, error) {
-	return c.opened(sqlitestore.Create(ctx, c.set()))
-}
-
-// Open opens a store that is there.
+// Open opens the store, and makes it where nothing of one is there.
 func Open(ctx context.Context, c Config) (*Store, error) {
-	return c.opened(sqlitestore.Open(ctx, c.set()))
-}
-
-func (c Config) opened(set *sqlitestore.Set, err error) (*Store, error) {
+	set, err := sqlitestore.Open(ctx, c.set())
+	if errors.Is(err, sqlitestore.ErrMissing) {
+		set, err = sqlitestore.Create(ctx, c.set())
+	}
 	if err != nil {
-		return nil, err
+		return nil, errtext.Errorf("could not open the state store: %w", said(err))
 	}
 	db, err := set.DB(file)
 	if err != nil {
-		return nil, err
+		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, db: db, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -82,17 +78,19 @@ func (c Config) opened(set *sqlitestore.Set, err error) (*Store, error) {
 // Without the file of today, which nobody can read then, what it alone holds is
 // lost: only a person may choose that.
 func Restore(ctx context.Context, c Config, path string, withoutToday bool) error {
-	return sqlitestore.Restore(ctx, c.set(), sqlitestore.Restoring{File: file, Backup: path, WithoutToday: withoutToday})
+	return said(sqlitestore.Restore(ctx, c.set(), sqlitestore.Restoring{File: file, Backup: path, WithoutToday: withoutToday}))
 }
 
 // Close ends every save and closes the file.
-func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
+func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx)) }
 
 // save runs do as one save; what names it for the log.
 func (s *Store) save(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
 	err := s.db.Save(ctx, do)
-	s.noteSave(what, err)
-	if err != nil {
+	switch {
+	case s.noteSave(what, err):
+		return errtext.Errorf("could not %s: %w: %w", errtext.Own(what), ErrCommit, err)
+	case err != nil:
 		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)
 	}
 	return nil

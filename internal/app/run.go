@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -43,8 +44,11 @@ import (
 // Paths are the files the process reads and writes.
 type Paths struct {
 	Config string
-	// Store is the state file; statedb locks Store + ".lock" beside it.
+	// Store is the folder of the library's database, which holds nothing else.
 	Store string
+	// Accounts is the file of the people who sign in, with Accounts + ".lock"
+	// beside it.
+	Accounts string
 	// Socket is the admin socket the local commands call, in a directory
 	// of its own.
 	Socket string
@@ -55,7 +59,7 @@ type Paths struct {
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
-	Config: "/config/config.yaml", Store: "/config/subflux.bolt",
+	Config: "/config/config.yaml", Store: "/config/sqlite-live", Accounts: "/config/accounts.bolt",
 	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
 }
 
@@ -164,22 +168,49 @@ func Run(ctx context.Context, cfg Config) error {
 	verdict := health.NewStatus()
 	hand(cfg.Health, verdict)
 
-	store, err := statedb.Open(cfg.Paths.Store)
+	store, accts, err := openStores(ctx, &cfg.Paths)
 	if err != nil {
-		slog.Error("could not open the state store", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
-	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, health: verdict, level: level, format: format, proxy: proxy})
+	sv, err := serve(ctx, &cfg, &process{snap: snap, registries: reg, providers: table, store: store, accounts: accts, health: verdict, level: level, format: format, proxy: proxy})
 	if err != nil {
-		return errors.Join(err, store.Close())
+		return errors.Join(err, closeStores(store, accts))
 	}
 	verdict.Set(true)
 	sv.beginDrain = verdict.BeginDrain
 	return supervise(ctx, sv)
 }
 
+// openStores opens the library's database and the accounts', or neither.
+func openStores(ctx context.Context, paths *Paths) (*statedb.Store, *accountdb.Store, error) {
+	store, err := statedb.Open(ctx, statedb.Config{Dir: paths.Store, Version: buildinfo.Version()})
+	if err != nil {
+		slog.Error("could not open the state store", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, nil, err
+	}
+	accts, err := accountdb.Open(paths.Accounts)
+	if err != nil {
+		slog.Error("could not open the accounts", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return nil, nil, errors.Join(err, closeStores(store, nil))
+	}
+	return store, accts, nil
+}
+
+// closeTimeout bounds the end of a database whose reads do not.
+const closeTimeout = 5 * time.Second
+
+func closeStores(store *statedb.Store, accts *accountdb.Store) error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	err := store.Close(ctx)
+	if accts != nil {
+		err = errors.Join(err, accts.Close())
+	}
+	return err
+}
+
 // process is what Run sets up before serve: the loaded snapshot, the
-// registries and provider table it was parsed with, the open store, the
+// registries and provider table it was parsed with, the open databases, the
 // health verdict, the log handler's level and format, and the outbound proxy
 // every outbound client takes.
 type process struct {
@@ -187,6 +218,7 @@ type process struct {
 	proxy      proxyFunc
 	providers  *providers.Table
 	store      *statedb.Store
+	accounts   *accountdb.Store
 	level      *slog.LevelVar
 	snap       settings.Snapshot
 	registries settings.Registries
@@ -252,11 +284,11 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return accts.PreCheckMethods(ctx, c)
 	}
 	retired := &retirements{}
-	activate := wrapActivate(newActivate(store, st, writer, guard, retired, proxies, hosts))
+	activate := wrapActivate(newActivate(store, p.accounts, st, writer, guard, retired, proxies, hosts))
 	deps := sourceDeps(slog.Default(), cfg.Paths.Store, p.proxy)
-	svc := settings.NewService(cfg.Paths.Config, p.registries, p.snap, activate, newActivateAuth(store, guard), saveCheck(deps, methods))
+	svc := settings.NewService(cfg.Paths.Config, p.registries, p.snap, activate, newActivateAuth(p.accounts, guard), saveCheck(deps, methods))
 	hand(cfg.Settings, svc)
-	if accts, err = newAccounts(ctx, store, svc, m, p.proxy, proxies.live); err != nil {
+	if accts, err = newAccounts(ctx, p.accounts, svc, m, p.proxy, proxies.live); err != nil {
 		slog.Error("could not build the account service", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, err
 	}
@@ -271,7 +303,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		orders = catalogues(deps, store)
 	}
 	sources := newSourcesLoop(&sourcesWiring{
-		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, status: st, metrics: m,
+		snapshot: svc.Snapshot, deps: deps, orders: orders, store: store, key: p.accounts.FingerprintKey, status: st, metrics: m,
 		live: live, built: cfg.Scanner, beforeApply: cfg.SourcesApply, retired: retired,
 	})
 	// A failure from here on returns before the drain could stop accts or
@@ -309,7 +341,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "media sources", run: sources.run},
 		{name: "media refresh", run: refresher.Run},
 		{name: "backups", run: backups.Run},
-		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
+		{name: "state store", run: func(ctx context.Context) error { return untilStopped(ctx, store) }},
+		{name: "store health", run: func(ctx context.Context) error {
+			return storeHealth(ctx, func() statedb.WriteHealth { return bothHealth(store, p.accounts) }, st)
+		}},
 		{name: "trusted proxies", run: proxies.run},
 		{name: "tls certificates", run: tlsConds.run},
 	}
@@ -327,7 +362,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		shutdownSettings: svc.Shutdown,
 		secrets:          func() []string { return configuredSecrets(svc.Snapshot(), p.registries) },
 		closeProviders:   p.providers.Close,
-		closeStore:       store.Close,
+		closeStore:       func() error { return closeStores(store, p.accounts) },
 		drainBudget:      drainBudget,
 		httpGrace:        httpGrace,
 	}, nil
@@ -606,7 +641,7 @@ func stopOnError(err error, stop func() error) error {
 // newAccounts builds the account service over store, its getters reading
 // svc's snapshot in force, disable_auth svc's booted one and the client
 // address the trusted set in force resolves.
-func newAccounts(ctx context.Context, store *statedb.Store, svc *settings.Service, m *obs.Metrics, proxy proxyFunc, trusted func() []netip.Prefix) (*accounts.Service, error) {
+func newAccounts(ctx context.Context, store *accountdb.Store, svc *settings.Service, m *obs.Metrics, proxy proxyFunc, trusted func() []netip.Prefix) (*accounts.Service, error) {
 	secrets, err := store.AuthSecrets(ctx)
 	if err != nil {
 		return nil, err

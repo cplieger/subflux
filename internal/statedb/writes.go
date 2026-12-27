@@ -119,7 +119,7 @@ func planOf(rec *FileRecord) (*planned, error) {
 func (p *planned) record(inst InstanceID, name string, generation uint64) (FileRecord, error) {
 	t, err := timing.DecodeTiming(p.Timing)
 	if err != nil {
-		return FileRecord{}, errtext.Errorf("the timing of a subtitle of instance %d does not decode: %w", inst, err)
+		return FileRecord{}, corrupt("the timing of a subtitle", err)
 	}
 	r := FileRecord{
 		Timing: t, Name: name, Tag: tagOf(p.Tag), Identity: p.Identity, Ordinal: p.Facts.Ordinal, Inst: inst,
@@ -463,7 +463,7 @@ func planFor(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, name stri
 	if record.Valid {
 		p.record = &planned{}
 		if e := json.Unmarshal([]byte(record.V), p.record); e != nil {
-			return p, false, errtext.Errorf("an unfinished write does not decode: %w", e)
+			return p, false, corrupt("an unfinished write", e)
 		}
 	}
 	var held []plannedTry
@@ -472,7 +472,7 @@ func planFor(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, name stri
 		to   any
 	}{{tries, &held}, {removes, &p.removes}} {
 		if e := json.Unmarshal([]byte(j.from), j.to); e != nil {
-			return p, false, errtext.Errorf("an unfinished write does not decode: %w", e)
+			return p, false, corrupt("an unfinished write", e)
 		}
 	}
 	if len(p.removes) == 0 {
@@ -677,7 +677,7 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 			return e
 		}
 		if d.Baseline, e = timing.DecodeCues(p.original); e != nil {
-			return errtext.Errorf("the text of an unfinished write does not decode: %w", e)
+			return corrupt("the text of an unfinished write", e)
 		}
 		d.Attempts, d.Removes, found = p.tries, p.removes, true
 		return nil
@@ -716,7 +716,7 @@ func (s *Store) Files(ctx context.Context, inst InstanceID) (out []FileRecord, e
 			}
 			copy(p.Identity.SHA256[:], sum)
 			if e := json.Unmarshal([]byte(choice), &p.Facts); e != nil {
-				return FileRecord{}, errtext.Errorf("a record does not decode: %w", e)
+				return FileRecord{}, corrupt("a record", e)
 			}
 			return p.record(inst, name, turn)
 		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)

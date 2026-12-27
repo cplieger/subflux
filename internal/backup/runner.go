@@ -16,7 +16,7 @@ import (
 // NameLayout is the one backup file name, a time.Format layout in UTC; its
 // time is the last success. A name after now is excluded from the retention
 // count and never pruned.
-const NameLayout = "subflux-20060102T150405Z.bolt"
+const NameLayout = "subflux-20060102T150405Z.db"
 
 // retryAfter is how long a failed run waits before the next attempt;
 // ParseConfig's 1 h minimum frequency keeps every schedule longer.

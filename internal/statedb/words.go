@@ -1,0 +1,82 @@
+package statedb
+
+import (
+	"context"
+	"errors"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/errtext"
+)
+
+var (
+	// ErrLocked says that another process has the store open.
+	ErrLocked = sqlitestore.ErrLocked
+	// ErrCommit is matched by every save the store or the disk failed, such as on a
+	// full one. Nothing of it is stored, or nobody knows ([Store.Stopped]).
+	ErrCommit = errtext.New("the state store did not save")
+	// ErrCorrupt is matched by every error of a row that does not decode.
+	ErrCorrupt = errtext.New("a stored row does not decode")
+)
+
+func corrupt(what string, err error) error {
+	return errtext.Errorf("%w: %s: %w", ErrCorrupt, errtext.Own(what), err)
+}
+
+// words are what a person reads for the library's errors.
+var words = []struct {
+	err  error
+	said errtext.Said
+}{
+	{sqlitestore.ErrLocked, errtext.Say("another program has the database open")},
+	{sqlitestore.ErrNetworkFolder, errtext.Say("the database lies on a network share, where it cannot work: move its folder to a local disk")},
+	{sqlitestore.ErrExists, errtext.Say("the database's file is missing, and others of it are there")},
+	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran: use a backup")},
+	{sqlitestore.ErrLogMissing, errtext.Say("the newest saves are missing beside the database")},
+	{sqlitestore.ErrDamaged, errtext.Say("the database is damaged")},
+	{sqlitestore.ErrNewer, errtext.Say("a newer version of subflux wrote the database")},
+	{sqlitestore.ErrOlder, errtext.Say("an older version of subflux wrote the earlier database")},
+	{sqlitestore.ErrEdited, errtext.Say("another build of subflux wrote the database")},
+	{sqlitestore.ErrRule, errtext.Say("what the database holds breaks a rule of this version")},
+	{sqlitestore.ErrNoRoom, errtext.Say("the disk has no room for a copy of the database")},
+	{sqlitestore.ErrNothingBefore, errtext.Say("there is no earlier database")},
+	{sqlitestore.ErrToday, errtext.Say("the database of today cannot be read")},
+	{sqlitestore.ErrOther, errtext.Say("this is a backup of another file")},
+	{sqlitestore.ErrClosed, errtext.Say("the database is closed")},
+	{sqlitestore.ErrBusy, errtext.Say("the database is busy")},
+	{sqlitestore.ErrFull, errtext.Say("the disk is full")},
+	{sqlitestore.ErrUnknown, errtext.Say("nobody knows whether the database stored this")},
+}
+
+func said(err error) error {
+	return errtext.Wrap(err, func(err error) (errtext.Said, bool) {
+		for _, w := range words {
+			if errors.Is(err, w.err) {
+				return w.said, true
+			}
+		}
+		return errtext.Said{}, false
+	})
+}
+
+// storeDB is the library's database with subflux's words for its errors.
+type storeDB struct{ *sqlitestore.DB }
+
+func (d storeDB) Read(ctx context.Context, do func(context.Context, *sqlitestore.Tx) error) error {
+	return said(d.DB.Read(ctx, do))
+}
+
+func (d storeDB) Save(ctx context.Context, do func(context.Context, *sqlitestore.Tx) error) error {
+	return said(d.DB.Save(ctx, do))
+}
+
+func (d storeDB) Backup(ctx context.Context, path string) error { return said(d.DB.Backup(ctx, path)) }
+
+func (d storeDB) Check(ctx context.Context) ([]string, error) {
+	found, err := d.DB.Check(ctx)
+	return found, said(err)
+}
+
+func (d storeDB) State(ctx context.Context) (sqlitestore.State, error) {
+	st, err := d.DB.State(ctx)
+	return st, said(err)
+}

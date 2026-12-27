@@ -464,8 +464,8 @@ func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 				t.Errorf("%s, unread, was retired: %v", kept, listed)
 			}
 		}
-		if n := r.scanWork(t); n != 18 {
-			t.Errorf("the pass queued %d Scan work, want one per instance of the 18 read roots", n)
+		if n := r.scanWork(t); n != 20 {
+			t.Errorf("the pass queued %d Scan work, want one for each of the 20 films", n)
 		}
 		a, ok := r.alert(sourceAlert)
 		if !ok {
@@ -647,6 +647,37 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 		case <-walking:
 		default:
 			t.Error("no second walk started after the gated one")
+		}
+	})
+}
+
+// TestShrunkListIsBelievedTheSecondTime: a source that lists a fraction of what
+// it did keeps its titles until its next whole pass says the same.
+func TestShrunkListIsBelievedTheSecondTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, moviesOnly, daily)
+		r.put(1, 21)
+		r.start(t)
+		advance(30 * time.Second)
+		for n := 1; n <= 15; n++ {
+			r.lib.Remove(movieRef(n))
+		}
+		advance(daily.Whole)
+		if got := r.listed(t); len(got) != 21 {
+			t.Fatalf("after one short list %d films are listed, want all 21", len(got))
+		}
+		advance(time.Minute + daily.Change)
+		if got := r.listed(t); len(got) != 6 {
+			t.Errorf("after two short lists %d films are listed, want the 6 left", len(got))
+		}
+		r.put(1, 40)
+		advance(daily.Whole)
+		for n := 1; n <= 30; n++ {
+			r.lib.Remove(movieRef(n))
+		}
+		advance(daily.Whole)
+		if got := r.listed(t); len(got) != 40 {
+			t.Errorf("a later short list is believed at once: %d films, want 40", len(got))
 		}
 	})
 }

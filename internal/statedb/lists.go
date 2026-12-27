@@ -105,7 +105,7 @@ func (r *rootScan) to() []any {
 func (r *rootScan) root() (mediasource.Root, error) {
 	var f titleFacts
 	if err := json.Unmarshal([]byte(r.facts), &f); err != nil {
-		return mediasource.Root{}, errtext.Errorf("a title's facts do not decode: %w", err)
+		return mediasource.Root{}, corrupt("a title's facts", err)
 	}
 	root := mediasource.Root{
 		Native: mediasource.NativeRef{ID: mediasource.NativeID(r.native), Kind: media.Kind(r.kind)}, Title: r.title, Year: r.year, //nolint:gosec // G115: written from a Kind
@@ -148,7 +148,7 @@ func (i *itemScan) to() []any {
 func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 	var f entryFacts
 	if err := json.Unmarshal([]byte(i.facts), &f); err != nil {
-		return mediasource.Item{}, errtext.Errorf("an entry's facts do not decode: %w", err)
+		return mediasource.Item{}, corrupt("an entry's facts", err)
 	}
 	it := mediasource.Item{
 		Native: mediasource.NativeID(i.native), Variant: mediasource.NativeID(i.file), Title: i.name, AirDate: i.aired, VideoPath: i.path, ReleaseName: f.Release,

@@ -47,7 +47,7 @@ func scanJob(rs *sql.Rows) (status.Job, error) {
 	}
 	var f jobFacts
 	if err := json.Unmarshal([]byte(text), &f); err != nil {
-		return status.Job{}, errtext.Errorf("a job does not decode: %w", err)
+		return status.Job{}, corrupt("a job", err)
 	}
 	j := status.Job{
 		ID: status.JobID(id), Started: f.Started, Ended: f.Ended, Scope: f.Scope, Source: media.SourceID(f.Source), Phase: f.Phase, Cause: f.Cause,

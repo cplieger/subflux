@@ -29,7 +29,6 @@ const (
 	CodeProvider       ConditionCode = "provider"
 	CodeProviderData   ConditionCode = "provider_data"
 	CodeSource         ConditionCode = "source"
-	CodeSourceOverlap  ConditionCode = "source_overlap"
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
@@ -72,8 +71,6 @@ const (
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
 	FactSeries           = "series"
-	FactOwner            = "owner"
-	FactOwnerCount       = "owner_count"
 	FactState            = "state"
 
 	AuthDisabled = "disabled"
@@ -186,14 +183,6 @@ var Codes = slices.Concat(health.Codes{
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
-	},
-	{
-		Name: string(CodeSourceOverlap), Subject: string(SubjectSource), Level: health.LevelWarning,
-		Facts: []health.FactSpec{
-			{Name: FactOwner, Kind: health.FactText, Meaning: "The id of the first other source that already owns the videos or episodes."},
-			{Name: FactOwnerCount, Kind: health.FactNumber, Reading: true, Meaning: "The other sources that already own them."},
-		},
-		Meaning: "A media source reports videos or episodes another source already owns, so nothing is attached for them.",
 	},
 	{
 		Name: string(CodeMediaServer), Subject: string(SubjectMediaServer), Level: health.LevelProblem,

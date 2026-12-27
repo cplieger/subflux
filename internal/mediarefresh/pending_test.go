@@ -51,7 +51,7 @@ func TestWrittenBeforeFirstGoodProbe(t *testing.T) {
 		r := newRig(t)
 		r.list(srcA, firstShow)
 		p := newProbing(r, srcA)
-		set := r.reloadAt(r.head(), nil, srcA)
+		set := r.restart(nil, srcA)
 		after(settle)
 		r.deliver(r.ep(srcA, 100, 1))
 		after(10 * time.Minute)
@@ -71,21 +71,20 @@ func TestWrittenBeforeFirstGoodProbe(t *testing.T) {
 	})
 }
 
-func TestCapturedStartPosition(t *testing.T) {
+func TestWrittenBeforeTheSinkRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.list(srcA, firstShow)
-		at := r.head()
+		r.restart(nil, srcA)
 		rec := r.deliver(r.ep(srcA, 100, 1))
-		r.reloadAt(at, nil, srcA)
 		after(settle)
 		if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 {
-			t.Errorf("a write between the capture and the first read: %d rescans, want 1", got)
+			t.Errorf("a write right after the sources came: %d rescans, want 1", got)
 		}
 		r.retime(rec)
 		after(settle)
 		if got := len(r.src(srcA).sent(firstShow.ref())); got != 2 {
-			t.Errorf("a write after the first read: %d rescans in all, want 2", got)
+			t.Errorf("a later write: %d rescans in all, want 2", got)
 		}
 	})
 }
@@ -97,7 +96,7 @@ func TestPendingDropped(t *testing.T) {
 		t.Helper()
 		r.list(srcA, firstShow, otherShow)
 		p := newProbing(r, srcA)
-		set := r.reloadAt(r.head(), nil, srcA)
+		set := r.restart(nil, srcA)
 		after(settle)
 		r.deliver(r.ep(srcA, 100, 1))
 		after(settle)
@@ -130,37 +129,23 @@ func TestPendingDropped(t *testing.T) {
 			_, _ = held(t, r)
 			now := newProbing(r, srcA)
 			now.set(false, true)
-			r.reloadAt(r.head(), []media.SourceID{srcA}, srcA)
+			r.restart([]media.SourceID{srcA}, srcA)
 			after(time.Hour)
 			if got := now.refs(); len(got) != 0 {
 				t.Errorf("a root held under the older scope was rescanned: %v", got)
 			}
 		})
 	})
-	t.Run("by a Full answer", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t)
-			set, p := held(t, r)
-			r.activate("en", "fr")
-			after(settle)
-			p.set(false, true)
-			probe(t, set, srcA)
-			after(time.Hour)
-			if got := p.refs(); len(got) != 0 {
-				t.Errorf("a root held across a Full answer was rescanned: %v", got)
-			}
-		})
-	})
 }
 
 // A held root written again while the source's first good probe lands is
-// rescanned once: the delta's dispatch consumes the held entry.
+// rescanned once: its rescan consumes the held entry.
 func TestHeldRootWrittenAgainRescannedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.list(srcA, firstShow)
 		p := newProbing(r, srcA)
-		set := r.reloadAt(r.head(), nil, srcA)
+		set := r.restart(nil, srcA)
 		after(settle)
 		rec := r.deliver(r.ep(srcA, 100, 1))
 		after(settle)

@@ -252,7 +252,7 @@ func TestBackupAndCheck(t *testing.T) {
 	if in, err := l.Inspect(ctx, true); err != nil || in.Miscounted != 1 {
 		t.Errorf("%d wrong, %v; want 1", in.Miscounted, err)
 	}
-	undo := storetest.RefuseSaves(t, l.db, fmt.Errorf("%w", failed[0]))
+	undo := storetest.RefuseSaves(t, l.db.DB, fmt.Errorf("%w", failed[0]))
 	if err := l.DropCursor(ctx, "sonarr"); err == nil || !l.WriteHealth().Failing() || l.WriteHealth().Failures != 1 {
 		t.Errorf("a full disk: %v, %+v", err, l.WriteHealth())
 	}

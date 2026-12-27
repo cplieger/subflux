@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 )
 
 // WriteHealth is how the saves have gone since the store was opened: how many the
@@ -30,21 +32,23 @@ func (s *Store) WriteHealth() WriteHealth {
 // failed are the ends of a save that are the store's fault or the disk's.
 var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
 
-func (s *Store) noteSave(what string, err error) {
+// noteSave counts a save's end and answers whether the store or the disk failed it.
+func (s *Store) noteSave(what string, err error) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
 		s.health.LastOK = s.now()
-		return
+		return false
 	}
 	for _, f := range failed {
 		if errors.Is(err, f) {
 			s.health.LastFailed = s.now()
 			s.health.Failures++
 			slog.Error("a state store write did not commit", "op", what, "error", errtext.Line(err), "error_type", errtext.Type(err))
-			return
+			return true
 		}
 	}
+	return false
 }
 
 // Stopped is closed when nobody can know any more what is stored: the program has
@@ -153,4 +157,26 @@ func (s *Store) countAgain(ctx context.Context, tx *sqlitestore.Tx, name string)
 	}
 	after, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
 	return before == after, err
+}
+
+// OnWritten calls do with the public names under which subtitles were written,
+// retimed or deleted, once that is on the disk. do holds up no save, and does
+// not call stop, which returns when the last call of do has.
+func (s *Store) OnWritten(do func([]media.RootKey)) (stop func()) {
+	return s.db.OnSaved(func(changes []sqlitestore.Change) {
+		var roots []media.RootKey
+		for _, c := range changes {
+			if c.Kind != "written" {
+				continue
+			}
+			for _, name := range c.Keys {
+				if r, err := media.ParseRootKey(name); err == nil && !slices.Contains(roots, r) {
+					roots = append(roots, r)
+				}
+			}
+		}
+		if len(roots) > 0 {
+			do(roots)
+		}
+	})
 }

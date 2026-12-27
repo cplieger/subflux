@@ -17,7 +17,7 @@ func TestRestore(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	cfg := Config{Dir: filepath.Join(dir, "live"), Version: "test"}
-	s, err := Create(ctx, cfg)
+	s, err := Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

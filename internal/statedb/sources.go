@@ -272,7 +272,7 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 			return e
 		}
 		if e2 := json.Unmarshal(b, &ev); e2 != nil {
-			return errtext.Errorf("a series' orders do not decode: %w", e2)
+			return corrupt("a series' orders", e2)
 		}
 		found = true
 		return nil

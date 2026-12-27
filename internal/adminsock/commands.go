@@ -86,7 +86,6 @@ type Request struct {
 	Scopes      []string `json:"scopes,omitempty"`      // CreateKey; none is full access
 	Command     Command  `json:"command"`
 	Verify      bool     `json:"verify,omitempty"` // Store
-	Repair      bool     `json:"repair,omitempty"` // Store, with Verify
 }
 
 // Reply is a command's answer.

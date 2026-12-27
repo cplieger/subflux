@@ -19,7 +19,7 @@ import (
 
 // The tick.
 const (
-	// debounce follows a feed wake, so a season pack arrives as one batch.
+	// debounce follows a write, so a season pack arrives as one batch.
 	debounce      = 5 * time.Second
 	rescanTimeout = 30 * time.Second
 	pingTimeout   = 10 * time.Second
@@ -28,7 +28,7 @@ const (
 	maxAttempts = 6
 )
 
-// sink rescans one source's roots as the feed reports them written.
+// sink rescans one source's roots as they are written.
 type sink struct {
 	store  feed
 	log    *slog.Logger
@@ -46,8 +46,10 @@ type sink struct {
 	// each with the Set and RescanEpoch it was seen under.
 	pending map[mediasource.NativeRef]held
 	id      media.SourceID
-	// cur is the feed position through which every written root is handled.
-	cur      Position
+	// written are the roots heard of and not taken yet; changed is signalled
+	// with them.
+	written  []media.RootKey
+	changed  chan struct{}
 	retry    backoff
 	attempts int
 	mu       sync.Mutex
@@ -59,10 +61,10 @@ type held struct {
 	epoch uint64
 }
 
-// batch is one Since answer's written roots not yet handled: keys still to
-// resolve through RootTargets, then refs, the sink's own roots resolved and
-// not rescanned yet, refs[0] in progress. Since lists each key once and a
-// source root's items all key under one root, so each ref comes once.
+// batch is the written roots taken and not yet handled: keys still to resolve
+// through RootTargets, then refs, the sink's own roots resolved and not
+// rescanned yet, refs[0] in progress. A key comes once and a source root's
+// items all key under one root, so each ref comes once.
 type batch struct {
 	keys []media.RootKey
 	refs []mediasource.NativeRef
@@ -80,19 +82,42 @@ func (b *batch) resolve(id media.SourceID, targets []statedb.RootTarget) {
 	}
 }
 
-// newSink is a sink of id handling every root written after at.
-func newSink(store feed, log *slog.Logger, id media.SourceID, src sources, at Position) *sink {
-	return &sink{store: store, log: log, id: id, src: src, cur: at, pending: map[mediasource.NativeRef]held{}, swapped: make(chan struct{}, 1)}
+func newSink(store feed, log *slog.Logger, id media.SourceID, src sources) *sink {
+	return &sink{store: store, log: log, id: id, src: src, pending: map[mediasource.NativeRef]held{}, swapped: make(chan struct{}, 1), changed: make(chan struct{}, 1)}
+}
+
+func signal(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
 }
 
 func (s *sink) use(src sources) {
 	s.mu.Lock()
 	s.src = src
 	s.mu.Unlock()
-	select {
-	case s.swapped <- struct{}{}:
-	default:
+	signal(s.swapped)
+}
+
+// add hands the sink written roots; it never blocks.
+func (s *sink) add(roots []media.RootKey) {
+	s.mu.Lock()
+	for _, r := range roots {
+		if !slices.Contains(s.written, r) {
+			s.written = append(s.written, r)
+		}
 	}
+	s.mu.Unlock()
+	signal(s.changed)
+}
+
+func (s *sink) take() []media.RootKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roots := s.written
+	s.written = nil
+	return roots
 }
 
 func (s *sink) source() sources {
@@ -101,10 +126,8 @@ func (s *sink) source() sources {
 	return s.src
 }
 
-// run refreshes until ctx ends. A first Since from the zero Position is
-// Full, so the sink starts at the head. Changed is read before each Since
-// and the Set subscribed before any snapshot is read, so a commit or probe
-// landing between the two still wakes it.
+// run refreshes until ctx ends. The Set is subscribed before any snapshot is
+// read, so a probe landing between the two still wakes it.
 func (s *sink) run(ctx context.Context) {
 	defer func() {
 		if s.unwatch != nil {
@@ -113,9 +136,7 @@ func (s *sink) run(ctx context.Context) {
 	}()
 	for {
 		s.watch()
-		changed := s.store.Changed()
-		d, ok := s.since(ctx)
-		if !ok || !s.refresh(ctx, &d) || !s.flush(ctx) || !s.wait(ctx, changed) {
+		if !s.refresh(ctx, &batch{keys: s.take()}) || !s.flush(ctx) || !s.wait(ctx) {
 			return
 		}
 	}
@@ -136,10 +157,10 @@ func (s *sink) watch() bool {
 	return true
 }
 
-// wait returns once the feed has changed and the debounce has passed,
+// wait returns once a root was written and the debounce has passed,
 // flushing the pending roots on each change of the source's snapshot
 // meanwhile; false once ctx ends.
-func (s *sink) wait(ctx context.Context, changed <-chan struct{}) bool {
+func (s *sink) wait(ctx context.Context) bool {
 	for {
 		if s.watch() && !s.flush(ctx) {
 			return false
@@ -147,7 +168,7 @@ func (s *sink) wait(ctx context.Context, changed <-chan struct{}) bool {
 		select {
 		case <-ctx.Done():
 			return false
-		case <-changed:
+		case <-s.changed:
 			return httpclient.SleepCtx(ctx, debounce) == nil
 		case <-s.swapped:
 		case id, open := <-s.probed:
@@ -185,49 +206,20 @@ func (s *sink) flush(ctx context.Context) bool {
 			b.refs = append(b.refs, ref)
 		}
 	}
-	for !b.done() {
-		if !s.step(ctx, &b) {
-			return false
-		}
-	}
-	return true
+	return s.refresh(ctx, &b)
 }
 
 func compareRefs(a, b mediasource.NativeRef) int {
 	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ID, b.ID))
 }
 
-// since reads the feed after the cursor, retrying a failed read on the
-// backoff and counting nothing; false once ctx ends.
-func (s *sink) since(ctx context.Context) (statedb.Delta, bool) {
-	for {
-		d, err := s.store.Since(ctx, s.cur.Epoch, s.cur.Rev)
-		if err == nil {
-			s.retry.reset()
-			return d, true
-		}
-		if !s.backOff(ctx, "reading the change feed failed", err) {
-			return statedb.Delta{}, false
+// refresh handles all of b; false once ctx ends.
+func (s *sink) refresh(ctx context.Context, b *batch) bool {
+	for !b.done() {
+		if !s.step(ctx, b) {
+			return false
 		}
 	}
-}
-
-// refresh handles d's written roots, then moves the cursor to d's revision;
-// a Full d moves it to the head, refreshes nothing and drops the pending
-// roots, the source's own scan covering the gap. False once ctx ends, the
-// cursor kept.
-func (s *sink) refresh(ctx context.Context, d *statedb.Delta) bool {
-	if d.Full {
-		clear(s.pending)
-	} else {
-		b := batch{keys: d.Written}
-		for !b.done() {
-			if !s.step(ctx, &b) {
-				return false
-			}
-		}
-	}
-	s.cur = Position{Epoch: d.Epoch, Rev: d.Rev}
 	return true
 }
 

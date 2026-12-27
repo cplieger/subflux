@@ -81,15 +81,15 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxSubtitleWritesWaiting":      "",
 			"SubfluxProviderDataStale":          "",
 			"SubfluxSourceDegraded":             "",
-			"SubfluxSourceOverlapping":          "",
+			"SubfluxSourceOverlapping":          "removed: two sources may list the same videos",
 			"SubfluxMediaServerUnusable":        "",
 			"SubfluxTrustedProxyRefused":        "",
 			"SubfluxTrustedProxiesUnverifiable": "",
 			"SubfluxTLSRootExpiring":            "",
 			"SubfluxTLSReissueFailing":          "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +
-				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded, " +
-				"SubfluxSourceOverlapping and SubfluxMediaServerUnusable",
+				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded " +
+				"and SubfluxMediaServerUnusable",
 			"SubfluxProviderCredentialsRejected": "SubfluxProviderUnusable",
 			"SubfluxMediaUnwritable":             "removed: each video's write problem is reported on its own; the root level is SubfluxMediaUnavailable",
 		},

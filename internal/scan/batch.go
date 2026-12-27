@@ -61,9 +61,9 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 		delete(pushed, ref)
 	}
 	l.s.status.Update(b.job, func(j *status.Job) { j.State, j.Total = status.Running, len(roots) })
-	cu := statedb.KeepCursor()
+	var cu *statedb.Cursor
 	if poll && !l.provisional {
-		cu = statedb.ReplaceCursor(c, l.curInstance, l.curKinds)
+		cu = &statedb.Cursor{Position: c, Proof: l.curInstance, Kinds: l.curKinds}
 	}
 	o, verdict := b.outcome(ctx, bctx, b.run(bctx, set, roots, cu))
 	for _, ref := range roots[:b.done] {
@@ -141,7 +141,7 @@ type batchRun struct {
 // unread. A root preserved for its order joins it with no probe and ends
 // the row, since the source answered. A failed probe, a storage error or
 // cancellation fails the batch, which replays from c.
-func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c statedb.CursorUpdate) status.Outcome {
+func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c *statedb.Cursor) status.Outcome {
 	l, fails := b.l, 0
 	for i, ref := range roots {
 		err := l.rootPass(ctx, set, ref, b.cursor(ref, c))
@@ -181,9 +181,9 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 
 // cursor is the update ref's pass stores: c, or none for a root only a
 // hint named, read first or retried.
-func (b *batchRun) cursor(ref mediasource.NativeRef, c statedb.CursorUpdate) statedb.CursorUpdate {
+func (b *batchRun) cursor(ref mediasource.NativeRef, c *statedb.Cursor) *statedb.Cursor {
 	if b.pushed[ref] || b.l.retry[ref].pushed {
-		return statedb.KeepCursor()
+		return nil
 	}
 	return c
 }
@@ -257,30 +257,25 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 // rootPass reads ref fresh as a pass scoped to it: observed when found,
 // retired by the completion when not. A completed pass over a preserved
 // root answers its cause.
-func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c statedb.CursorUpdate) error {
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Roots: []mediasource.NativeRef{ref}})
-	if err != nil {
-		return err
-	}
+func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c *statedb.Cursor) error {
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Titles: []mediasource.NativeRef{ref}, Kinds: []media.Kind{ref.Kind}})
 	rctx, cancel := context.WithTimeout(ctx, rootTimeout)
 	root, items, found, err := set.Root(rctx, l.src, ref)
 	cancel()
 	if err == nil && found {
-		err = l.s.store.ObserveItems(ctx, l.src, pass, root, items)
+		err = report(ctx, read, &root, items)
 		l.storedStale = l.storedStale || err == nil
 	}
 	if err == nil {
-		var owners []media.SourceID
-		if owners, err = l.s.store.FinishPass(ctx, l.src, pass, true, statedb.PassEnd{Cursor: c}); err == nil {
+		if err = read.End(ctx, statedb.End{Whole: true, Cursor: c}); err == nil {
 			l.storedStale = true
-			l.reconcileOverlap(owners)
 			if root.Outcome.Preserved {
 				return root.Outcome.Cause
 			}
 			return nil
 		}
 	}
-	l.abandon(ctx, pass, statedb.KeepCursor())
+	l.abandon(ctx, read, nil)
 	return err
 }
 

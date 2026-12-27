@@ -20,8 +20,7 @@ import (
 )
 
 const (
-	sourceAlert  = status.CodeSource
-	overlapAlert = status.CodeSourceOverlap
+	sourceAlert = status.CodeSource
 )
 
 func TestHungSourceRaisesAlert(t *testing.T) {
@@ -243,65 +242,6 @@ func TestConditionCause(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestFinishPassFaultKeepsOverlapAlert(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, movieCaps, daily)
-		r.observeOther(t, movieRoot(1))
-		r.put(1, 1)
-		r.start(t)
-		advance(30 * time.Second)
-		a, ok := r.alert(overlapAlert)
-		if want := (condView{Owner: "other", Owners: 1}); !ok || a != want {
-			t.Fatalf("overlap alert %+v, %v; want %+v", a, ok, want)
-		}
-		r.db.failFinish(errors.New("bolt: commit failed"))
-		r.put(1, 1)
-		advance(daily.Change)
-		if _, ok := r.alert(overlapAlert); !ok {
-			t.Error("a FinishPass fault cleared the overlap alert")
-		}
-	})
-}
-
-func TestOverlapAlertSurvivesCleanBatchElsewhere(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, movieCaps, daily)
-		r.observeOther(t, movieRoot(1))
-		r.put(1, 2)
-		r.start(t)
-		advance(30 * time.Second)
-		if _, ok := r.alert(overlapAlert); !ok {
-			t.Fatal("no overlap alert after the boot pass")
-		}
-		r.put(2, 2)
-		advance(daily.Change)
-		if _, ok := r.alert(overlapAlert); !ok {
-			t.Error("a clean batch on movie 2 cleared the overlap on movie 1")
-		}
-	})
-}
-
-func TestOverlapClearsOnOwnerRemoval(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, movieCaps, daily)
-		r.observeOther(t, movieRoot(1))
-		r.put(1, 1)
-		r.start(t)
-		advance(30 * time.Second)
-		if _, ok := r.alert(overlapAlert); !ok {
-			t.Fatal("no overlap alert after the boot pass")
-		}
-		if err := r.db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{src}, Languages: r.policy}); err != nil {
-			t.Fatal(err)
-		}
-		r.put(1, 1)
-		advance(daily.Change)
-		if a, ok := r.alert(overlapAlert); ok {
-			t.Errorf("with the owner removed the overlap alert is %+v", a)
-		}
-	})
 }
 
 func TestRemovedSourceRaisesNothing(t *testing.T) {

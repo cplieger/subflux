@@ -12,7 +12,7 @@ import (
 
 func newStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Create(t.Context(), Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
+	s, err := Open(t.Context(), Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func newStore(t *testing.T) *Store {
 func TestTables(t *testing.T) {
 	storetest.Rules(t, part())
 	s := newStore(t)
-	storetest.Queries(t, s.db, ".")
+	storetest.Queries(t, s.db.DB, ".")
 }
 
 // TestWhatABackupHolds fills every column of every table with a value that each
@@ -54,5 +54,5 @@ func TestWhatABackupHolds(t *testing.T) {
 		}
 		l.exec("insert into " + table + " (" + strings.Join(cols, ", ") + ") values (" + strings.Join(values, ", ") + ")")
 	}
-	storetest.Backup(t, l.db, "testdata/backup.golden")
+	storetest.Backup(t, l.db.DB, "testdata/backup.golden")
 }

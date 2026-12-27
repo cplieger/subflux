@@ -21,12 +21,12 @@ import (
 // (hostList.apply). Once store.Activate succeeds, every later failure is
 // handled here and never returned: an error would make the Save attempt to
 // restore config.yaml after the store committed.
-func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() accountdb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
+func newActivate(store *statedb.Store, accts *accountdb.Store, st *status.Store, writer *mediawrite.Writer, guard func() accountdb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		return hosts.apply(a.Server, func() error {
 			act := activationOf(&a)
-			act.Guard = guard()
-			if err := store.Activate(ctx, act); err != nil {
+			err := accts.Activate(ctx, accounts.MethodRecord(a.Auth), guard(), func(ctx context.Context) error { return store.Activate(ctx, act) })
+			if err != nil {
 				return err
 			}
 			retired.activated(act.Sources)
@@ -107,17 +107,15 @@ func (h *hostList) report(refused httpserver.AuthorityRefusals) {
 
 // newActivateAuth is the auth half of a boot that is not Active: the auth
 // section in force recorded alone, judged by guard's method guard.
-func newActivateAuth(store *statedb.Store, guard func() accountdb.MethodGuard) func(context.Context, accounts.Config) error {
+func newActivateAuth(accts *accountdb.Store, guard func() accountdb.MethodGuard) func(context.Context, accounts.Config) error {
 	return func(ctx context.Context, c accounts.Config) error {
-		return store.ActivateAuth(ctx, accounts.MethodRecord(c), guard())
+		return accts.Activate(ctx, accounts.MethodRecord(c), guard(), func(context.Context) error { return nil })
 	}
 }
 
-// activationOf is the part of a the store keys coverage on, and its auth
-// record.
+// activationOf is the part of a the store counts gaps by.
 func activationOf(a *settings.Active) statedb.Activation {
-	auth := accounts.MethodRecord(a.Auth)
-	return statedb.Activation{Auth: &auth, Languages: a.Languages, Sources: sourceIDs(a), IgnoredCodecs: a.Embedded.Ignored()}
+	return statedb.Activation{Languages: a.Languages, Sources: sourceIDs(a), IgnoredCodecs: a.Embedded.Ignored()}
 }
 
 // retainProviders configures the enabled providers in cfgs as the

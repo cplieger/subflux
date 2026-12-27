@@ -111,6 +111,9 @@ type loop struct {
 	// published snapshot starts a tick at once.
 	unprobed    bool
 	storedStale bool
+	// shrunk is set by a whole pass that ended on a list which has lost most
+	// of its titles; the next one to say so is believed.
+	shrunk bool
 	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
 	// may resume, so run keeps the queued requests.
 	held bool
@@ -467,8 +470,8 @@ func (l *loop) readCursor(ctx context.Context) error {
 		return err
 	}
 	l.cursorRead = true
-	if found && !c.Cursor.IsZero() {
-		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Cursor, c.Instance, c.Kinds, true
+	if found && !c.Position.IsZero() {
+		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Position, c.Proof, c.Kinds, true
 	}
 	return nil
 }
