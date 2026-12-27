@@ -264,7 +264,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			"weak, then unmeasured":              {weak, noReference, search.RefusalOrderUndetermined},
 			"unmeasured, then weak":              {noReference, weak, search.RefusalOrderUndetermined},
 			"unreadable, then weak":              {unreadable, weak, ""},
-			"a failed read, then fitting":        {failed, confident(t, 0.70), search.RefusalOrderUndetermined},
+			"a failed read, then fitting":        {failed, confident(t, 0.70), ""},
 		} {
 			t.Run(c.name+", "+name, func(t *testing.T) {
 				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
@@ -372,10 +372,11 @@ func TestComparedMemberFailingToUnpack(t *testing.T) {
 func TestFilmFilesCompared(t *testing.T) {
 	releases := []string{"Dune.2021.BluRay.srt", "Dune.2021.WEB.srt"}
 	untold := []string{"a.srt", "b.srt"}
-	nine := make([]string, 9)
-	for i := range nine {
-		nine[i] = fmt.Sprintf("Dune.G%02d.srt", i+1)
+	many := make([]string, 33)
+	for i := range many {
+		many[i] = fmt.Sprintf("Dune.G%02d.srt", i+1)
 	}
+	three := []string{"Dune.2021.A.srt", "Dune.2021.B.srt", "Dune.2021.C.srt"}
 	weak := alignedAs(t, timing.Unverified)
 	weak.Aligned.Outcome.Confidence = 0.55
 	noReference := alignedAs(t, timing.Unverified)
@@ -387,20 +388,22 @@ func TestFilmFilesCompared(t *testing.T) {
 		pack    []string
 		answers []searchtest.Result // by pack's order
 		aligned []string
-		want    string // "" delivers
+		saved   float64 // the confidence of the file saved
+		want    string  // "" delivers
 	}{
-		{name: "the better release", pack: releases, answers: []searchtest.Result{confident(t, 0.5), confident(t, 0.7)}, aligned: releases},
-		{name: "a weak one of the film beside one unmeasured", pack: releases, answers: []searchtest.Result{noReference, weak}, aligned: releases},
+		{name: "the better release", pack: releases, answers: []searchtest.Result{confident(t, 0.7), confident(t, 0.5)}, aligned: releases, saved: 0.7},
+		{name: "a weak one of the film beside one unmeasured", pack: releases, answers: []searchtest.Result{noReference, weak}, aligned: releases, saved: 0.55},
 		{name: "releases of the film with no reference", pack: releases, answers: []searchtest.Result{noReference, noReference}, aligned: append(slices.Clone(releases), releases[0])},
-		{name: "releases of the film, the video unreadable", pack: releases, answers: []searchtest.Result{failed, confident(t, 0.7)}, aligned: []string{releases[0], releases[0]}},
+		{name: "the first read failed", pack: releases, answers: []searchtest.Result{failed, confident(t, 0.7)}, aligned: releases, saved: 0.7},
+		{name: "two reads failed", pack: three, answers: []searchtest.Result{failed, failed, confident(t, 0.7)}, aligned: []string{three[0], three[1], three[0]}},
 		{name: "every release for another cut", pack: releases, answers: []searchtest.Result{refusedCut, refusedCut}, aligned: releases, want: search.RefusalDifferentCut},
-		{name: "names that say nothing, one fitting", pack: untold, answers: []searchtest.Result{noReference, confident(t, 0.7)}, aligned: untold},
+		{name: "names that say nothing, one fitting", pack: untold, answers: []searchtest.Result{noReference, confident(t, 0.7)}, aligned: untold, saved: 0.7},
 		{name: "names that say nothing, one weak", pack: untold, answers: []searchtest.Result{noReference, weak}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing, one refused", pack: untold, answers: []searchtest.Result{refusedCut, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing with no reference", pack: untold, answers: []searchtest.Result{noReference, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{
-			name: "more than one comparison measures, the last fitting", pack: nine, aligned: nine[:8], want: search.RefusalFileUndetermined,
-			answers: append(slices.Repeat([]searchtest.Result{refusedCut}, 8), confident(t, 0.7)),
+			name: "more than one comparison measures, the last fitting", pack: many, aligned: many[:32], want: search.RefusalFileUndetermined,
+			answers: append(slices.Repeat([]searchtest.Result{refusedCut}, 32), confident(t, 0.7)),
 		},
 	} {
 		for _, backwards := range []bool{false, true} {
@@ -421,8 +424,8 @@ func TestFilmFilesCompared(t *testing.T) {
 					if got := alignedMembers(rec, c.pack); !slices.Equal(got, c.aligned) {
 						t.Errorf("aligned %q, want %q", got, c.aligned)
 					}
-					if got := rowOf(t, r.history(keyOf(t, film, movie())), "p", cand.Ref.Token()); got.Delivered != (c.want == "") || got.Refusal != c.want {
-						t.Errorf("row %+v, want refusal %q", got, c.want)
+					if got := rowOf(t, r.history(keyOf(t, film, movie())), "p", cand.Ref.Token()); got.Delivered != (c.want == "") || got.Refusal != c.want || got.Provenance.Timing.Confidence != c.saved {
+						t.Errorf("row %+v, want refusal %q, confidence %v", got, c.want, c.saved)
 					}
 				})
 			})

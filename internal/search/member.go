@@ -36,14 +36,21 @@ const (
 const maxFolders = 512
 
 func readMember(titles []string, c *provider.Candidate, path string) member {
-	cut := strings.LastIndexAny(path, `/\`) + 1
 	m := member{name: boundedBase(path)}
-	dir := strings.ToValidUTF8(path[max(0, cut-maxFolders):cut], "")
+	dir := path[:strings.LastIndexAny(path, `/\`)+1]
+	if len(dir) > maxFolders {
+		dir = dir[len(dir)-maxFolders:]
+		dir = dir[strings.IndexAny(dir, `/\`):] // less the folder the bound cut
+	}
 	m.path = dir + m.name
 	m.folders = strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
 	slices.Reverse(m.folders)
 	texts := m.texts()
-	m.flags = provider.Flags(c.Flags, titles, texts...)
+	for _, text := range texts {
+		if m.flags = provider.Flags(c.Flags, titles, text); m.flags != c.Flags {
+			break
+		}
+	}
 	m.speaks = readSpeech(titles, texts, c.Lang)
 	return m
 }
@@ -62,6 +69,9 @@ func readSpeech(titles, texts []string, lang language.Tag) speech {
 			seg = languageSegment(text)
 		}
 		got, sure, ok := readLanguage(titles, seg, lang)
+		if seg != text && seg == strings.ToUpper(seg) {
+			sure = false // "Film.2023.FRENCH" is a release in French
+		}
 		switch {
 		case !ok:
 		case baseLanguage(got) != baseLanguage(lang):
@@ -191,11 +201,26 @@ func (m *member) disc() string {
 	return ""
 }
 
-// numbered reports whether m's name ends in a lone digit, as the parts of a
-// text cut in several do ("Dune.2021.1", "Dune.2021.2").
+var partRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])[1-9]$`)
+
+// numbered reports whether m's name ends in a lone digit before any language
+// or flag, as the parts of a text cut in several do ("Dune.2021.1.en").
 func (m *member) numbered() bool {
-	w := words(m.texts()[0])
-	return len(w) > 0 && len(w[len(w)-1]) == 1 && w[len(w)-1] >= "0" && w[len(w)-1] <= "9"
+	name := m.texts()[0]
+	for {
+		if partRe.MatchString(name) {
+			return true
+		}
+		i := strings.LastIndexByte(name, '.')
+		if i < 0 {
+			return false
+		}
+		_, ok := language.ReadFilename(name[i+1:])
+		if !ok && languageWords(name[i+1:]) != "" {
+			return false
+		}
+		name = name[:i]
+	}
 }
 
 // filmClass is how surely a member says that it is the subject's film.
