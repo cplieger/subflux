@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -256,11 +257,11 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			want          string // "" delivers
 		}{
 			"unreadable, then unmeasured":        {unreadable, noReference, search.RefusalOrderUndetermined},
-			"unreadable, then a failed read":     {unreadable, failed, search.RefusalOrderUndetermined},
+			"unreadable, then a failed read":     {unreadable, failed, search.RefusalReferenceUnread},
 			"unreadable, then unreadable":        {unreadable, unreadable, search.RefusalFormatUnsupported},
 			"unreadable, then fitting":           {unreadable, confident(t, 0.70), ""},
 			"refused, then unmeasured":           {refusedCut, noReference, search.RefusalDifferentEpisode},
-			"refused, then a failed read":        {refusedCut, failed, search.RefusalDifferentEpisode},
+			"refused, then a failed read":        {refusedCut, failed, search.RefusalReferenceUnread},
 			"unmeasured, then fitting":           {noReference, confident(t, 0.70), ""},
 			"fitting, then unmeasured":           {confident(t, 0.70), noReference, ""},
 			"fitting, then a failed read of one": {confident(t, 0.70), failed, ""},
@@ -386,6 +387,8 @@ func TestFilmFilesCompared(t *testing.T) {
 	noReference.Aligned.Outcome.Method = timing.MethodNone
 	failed := noReference
 	failed.Err = syncsched.ErrSyncFailed
+	weakFailed := weak
+	weakFailed.Err = syncsched.ErrSyncFailed
 	for _, c := range []struct {
 		name    string
 		pack    []string
@@ -403,6 +406,9 @@ func TestFilmFilesCompared(t *testing.T) {
 		{name: "names that say nothing, one fitting", pack: untold, answers: []searchtest.Result{noReference, confident(t, 0.7)}, aligned: untold, saved: 0.7},
 		{name: "names that say nothing, one weak", pack: untold, answers: []searchtest.Result{noReference, weak}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing, one refused", pack: untold, answers: []searchtest.Result{refusedCut, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
+		{name: "names that say nothing, one read failed", pack: untold, answers: []searchtest.Result{failed, noReference}, aligned: untold, want: search.RefusalReferenceUnread},
+		{name: "names that say nothing, one refused and a weak one after a failed read", pack: untold, answers: []searchtest.Result{refusedCut, weakFailed}, aligned: untold, want: search.RefusalReferenceUnread},
+		{name: "names that say nothing, one read failed and one refused", pack: untold, answers: []searchtest.Result{failed, refusedCut}, aligned: untold, want: search.RefusalReferenceUnread},
 		{name: "names that say nothing with no reference", pack: untold, answers: []searchtest.Result{noReference, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{
 			name: "more than one comparison measures, the last fitting", pack: many, aligned: many[:32], want: search.RefusalFileUndetermined,
@@ -1197,6 +1203,62 @@ func TestSingleFileInDoubt(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// TestFailedReadingTriedAgain: a file only the video can tell, when reading
+// the video failed, is tried again after three days, and three times in all
+// while it goes on failing; its site is not put off for it meanwhile.
+func TestFailedReadingTriedAgain(t *testing.T) {
+	failed := alignedAs(t, timing.Unverified)
+	failed.Aligned.Outcome.Method, failed.Err = timing.MethodNone, syncsched.ErrSyncFailed
+	for _, c := range []struct {
+		name    string
+		works   int // the day the video can be read again, 0 for never
+		days    []int
+		refusal string
+	}{
+		{"read again on the second day", 2, []int{0, 3}, ""},
+		{"never read", 0, []int{0, 3, 6}, search.RefusalReferenceUnread},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				cand := packCand("Firefly.S01E11.720p.HDTV.x264-OTHER")
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
+				s := firefly14(true)
+				inst := r.seedSeries(&s, fireflySerenity)
+				in, _, err := r.db.Instance(t.Context(), inst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key := in.Items[0]
+				var days []int
+				for day := range 22 {
+					answer := failed
+					if c.works > 0 && day >= c.works {
+						answer = alignedAs(t, timing.Verified)
+					}
+					r.script(answer)
+					before := len(r.history(key))
+					r.mustRun(inst, statedb.Scan)
+					if len(r.history(key)) > before {
+						days = append(days, day)
+					}
+					if day == 0 {
+						if got := r.lastRefusal(key, "en", language.Standard); got != search.RefusalReferenceUnread {
+							t.Errorf("the pair's reason is %q, want %q", got, search.RefusalReferenceUnread)
+						}
+					}
+					time.Sleep(24 * time.Hour)
+				}
+				if !slices.Equal(days, c.days) {
+					t.Errorf("fetched on days %v, want %v", days, c.days)
+				}
+				if last := r.history(key)[0]; last.Refusal != c.refusal || last.Delivered != (c.refusal == "") {
+					t.Errorf("last row %+v, want refusal %q", last, c.refusal)
+				}
+			})
+		})
 	}
 }
 
