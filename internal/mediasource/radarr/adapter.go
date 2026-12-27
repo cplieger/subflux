@@ -35,7 +35,7 @@ func (a *Adapter) Probe(ctx context.Context) (mediasource.Probe, error) {
 // Items reads the movie list once and yields one root per movie. One read
 // covers every movie, so the adapter itself never calls unread; the Set
 // does, for a movie breaking a per-root rule. A completed walk logs how many
-// movies have no TMDB id when that count changes.
+// movies have no id subflux knows when that count changes.
 func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasource.Root, []mediasource.Item) error, _ mediasource.Unread) error {
 	movies, err := a.c.Movies(ctx)
 	if err != nil {
@@ -54,9 +54,9 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 	switch prev := a.noID.Swap(noID); {
 	case prev == noID:
 	case noID > 0:
-		a.log.Warn("movies with no TMDB id are left unidentified", "count", noID)
+		a.log.Warn("movies with no TMDB or IMDb id are left unidentified", "count", noID)
 	default:
-		a.log.Info("movies with no TMDB id are left unidentified", "count", noID)
+		a.log.Info("movies with no TMDB or IMDb id are left unidentified", "count", noID)
 	}
 	return nil
 }
@@ -151,9 +151,8 @@ func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body i
 	return arr.Poster(a.c.MediaCover(ctx, id, "poster.jpg", arr.MaxPosterBytes))
 }
 
-// movie maps a movie to its root and its one item. Radarr identifies a
-// movie by its TMDB id, so a movie without one has no id subflux keys by,
-// even when it carries an IMDb id.
+// movie maps a movie to its root and its one item. Radarr identifies a movie by
+// its TMDB id; one it has none for is keyed by its IMDb id until it gets one.
 func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item) {
 	native := arr.Native(m.ID)
 	ids := media.ExternalIDs{TMDB: arr.External(m.IDs.TMDB), IMDb: arr.IMDb(m.IDs.IMDb)}
@@ -165,9 +164,12 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 		External:  ids,
 		Year:      max(m.Year, 0),
 	}
-	if ids.TMDB != 0 {
+	switch {
+	case ids.TMDB != 0:
 		r.Scheme = media.TMDB
-	} else {
+	case ids.IMDb != 0:
+		r.Scheme = media.IMDb
+	default:
 		r.Unidentified = mediasource.ReasonNoID
 	}
 	it := mediasource.Item{Native: native, Title: m.Title, External: ids, OriginalLang: arr.OriginalLang(m.OriginalLanguage)}

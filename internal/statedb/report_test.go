@@ -209,6 +209,19 @@ func TestReport(t *testing.T) {
 		l.report("sonarr", series("x", 2), ep("1", 1, c), ep("2", 2, b))
 		l.want(together(moved(first, "tvdb-2 1x1"), moved(second, "tvdb-2 1x2"), map[string]string{"ours " + first: "/tv/X/c.en.srt of " + c}))
 	})
+	t.Run("a film known by its IMDb number gets its TMDB number", func(t *testing.T) {
+		l := newLibrary(t, "radarr")
+		f := film("f", 0)
+		f.External, f.Scheme = media.ExternalIDs{IMDb: 111161}, media.IMDb
+		file := mediasource.Item{Native: "f", VideoPath: "/films/F.mkv", Variant: "1"}
+		l.report("radarr", f, file)
+		l.exec("insert into locks values('tt0111161', -1, -1, 'en', 0, 0, '')")
+		f.External, f.Scheme = media.ExternalIDs{IMDb: 111161, TMDB: 278}, media.TMDB
+		l.report("radarr", f, file)
+		if got := l.locks(); !slices.Equal(got, []string{"tmdb-278 -1x-1 en"}) {
+			t.Errorf("locks %q, want it under the new number", got)
+		}
+	})
 	t.Run("the order unknown, and another one later", func(t *testing.T) {
 		l := start(t)
 		l.recount(policyOf(t, "en"))
