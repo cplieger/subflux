@@ -49,6 +49,7 @@ const (
 // Intent is one unfinished write: what it does, the file it names and the hash
 // its outcome is judged by.
 type Intent struct {
+	Folder string // where the file is written, though the video may have moved since
 	Name   string
 	Inst   InstanceID
 	SHA256 [32]byte
@@ -553,7 +554,7 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 			target = case when ?17 then excluded.target else target end, variant = case when ?17 then excluded.variant else variant end,
 			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size, video_modified = excluded.video_modified, video_file = excluded.video_file,
 			site = case when ?17 then excluded.site else site end, candidate = case when ?17 then excluded.candidate else candidate end, release = case when ?17 then excluded.release else release end,
-			choice = excluded.choice, timing = excluded.timing, saved_at = excluded.saved_at, lost_at = null, turn = turn + 1
+			choice = excluded.choice, timing = excluded.timing, saved_at = excluded.saved_at, turn = turn + 1
 		returning id`,
 		p.folder, p.name, p.video, p.record.Tag, p.record.Flags, target, variant, id.SHA256[:], id.Size, id.MtimeNs, site, candidate, release, string(choice), p.record.Timing, s.now().UnixMilli(), len(p.tries) > 0)
 	if err != nil || p.original == nil {
@@ -564,9 +565,10 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 }
 
 // letGo forgets the file name of p's folder: our record of it, or that somebody
-// else's lies beside the video.
+// else's lies beside the video. The text a person's own file had before we timed it
+// stays, since nobody else has it; such a record has no target.
 func letGo(ctx context.Context, tx *sqlitestore.Tx, p *plan, name string) error {
-	if err := exec(ctx, tx, "delete from originals where subtitle = (select id from subtitles where folder = ? and name = ?)", p.folder, name); err != nil {
+	if err := exec(ctx, tx, "delete from originals where subtitle = (select id from subtitles where folder = ? and name = ? and target <> '')", p.folder, name); err != nil {
 		return err
 	}
 	if err := exec(ctx, tx, "delete from subtitles where folder = ? and name = ?", p.folder, name); err != nil {
@@ -640,7 +642,7 @@ func (s *Store) MoveRecord(ctx context.Context, video string, inst InstanceID, f
 		if taken {
 			return errtext.Errorf("the record move names instance %d, which already records the new name", inst)
 		}
-		res, err := tx.ExecContext(ctx, "update subtitles set name = ?, folder = ?, modified = ?, lost_at = null where video = ? and name = ? and size = ? and sum = ?", to, folder, at.MtimeNs, video, from, at.Size, at.SHA256[:])
+		res, err := tx.ExecContext(ctx, "update subtitles set name = ?, folder = ?, modified = ? where video = ? and name = ? and size = ? and sum = ?", to, folder, at.MtimeNs, video, from, at.Size, at.SHA256[:])
 		if err != nil {
 			return err
 		}
@@ -657,10 +659,10 @@ func (s *Store) PendingWrites(ctx context.Context) (out []Intent, err error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (Intent, error) {
 			var i Intent
 			var sum []byte
-			e := rs.Scan(&i.Inst, &i.Name, &i.Op, &sum)
+			e := rs.Scan(&i.Inst, &i.Folder, &i.Name, &i.Op, &sum)
 			copy(i.SHA256[:], sum)
 			return i, e
-		}, "select coalesce(v.id, p.instance), p.name, p.act, p.sum from plans p left join videos v on v.path = p.video order by p.id")
+		}, "select coalesce(v.id, p.instance), p.folder, p.name, p.act, p.sum from plans p left join videos v on v.path = p.video order by p.id")
 		return rerr
 	})
 	return out, err

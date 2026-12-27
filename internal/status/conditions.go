@@ -62,7 +62,6 @@ const (
 	FactAuth             = "auth"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
-	FactUnreadableCount  = "unreadable_count"
 	FactNotAfterAt       = "not_after_at"
 	FactRootFingerprint  = "root_fingerprint"
 	FactReason           = "reason"
@@ -142,7 +141,6 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{Name: FactWaitingCount, Kind: health.FactNumber, Reading: true, Meaning: "Subtitle writes that wait for their media folders."},
 			{Name: FactRemovedRootCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes under a removed media root."},
-			{Name: FactUnreadableCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes whose video cannot be looked up."},
 		},
 		Meaning: "Subtitle writes wait for media folders that cannot be written now.",
 	},

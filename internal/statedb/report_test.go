@@ -245,6 +245,28 @@ func TestReport(t *testing.T) {
 		l.report("sonarr", series("x", 2), ep("1", 1, a))
 		l.want(moved(first, "tvdb-1 1x1"))
 	})
+	t.Run("a title without its number keeps its place against a later one", func(t *testing.T) {
+		l := start(t)
+		l.report("sonarr", series("y", 1), ep("8", 1, "/tv/Y/1.mkv"))
+		l.report("sonarr", series("x", 0), ep("1", 1, a), ep("2", 2, b))
+		l.report("sonarr", series("y", 7), ep("8", 1, "/tv/Y/1.mkv"))
+		l.want(moved(first, "tvdb-1 1x1"))
+		l.report("sonarr", x, ep("1", 4, a), ep("2", 2, b))
+		l.want(moved(first, "tvdb-1 1x4"))
+	})
+	t.Run("another install that gives an old number to another file", func(t *testing.T) {
+		l := start(t)
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", ""); err != nil || other {
+			t.Fatalf("no install was known: %v, %v", other, err)
+		}
+		l.exec("update sources set cursor = x'01', proof = 'i'")
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", "j"); err != nil || !other {
+			t.Fatalf("another install: %v, %v", other, err)
+		}
+		n := ep("1", 2, c)
+		l.report("sonarr", x, n)
+		l.want(together(moved(first, "tvdb-1 1x1"), map[string]string{"ours " + first: "/tv/X/a.en.srt of " + a}))
+	})
 	t.Run("another file at another path", func(t *testing.T) {
 		l := start(t)
 		n := ep("1", 1, c)

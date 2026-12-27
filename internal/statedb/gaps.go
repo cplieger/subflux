@@ -71,6 +71,7 @@ func (w wish) judge(policy language.Policy, have []held) (c Coverage, serves boo
 type rules struct {
 	policy     language.Policy
 	codecs     []string // ignored, sorted
+	digest     [32]byte // of both, and of subflux's version
 	generation int64
 }
 
@@ -84,29 +85,27 @@ func (r *rules) wishes(original language.Tag, spoken []language.Tag) []wish {
 	return out
 }
 
-// Rules puts the language rules and the ignored codecs in force. Under other
-// ones than before, and under another version of subflux, which may judge
-// otherwise, every title has to be counted anew: see Recount.
-func (s *Store) Rules(ctx context.Context, policy language.Policy, ignored []string) error {
-	next := &rules{policy: policy, codecs: slices.Compact(slices.Sorted(slices.Values(ignored)))}
+func (s *Store) newRules(policy language.Policy, ignored []string) *rules {
+	r := &rules{policy: policy, codecs: slices.Compact(slices.Sorted(slices.Values(ignored)))}
 	d := policy.Digest()
-	digest := sha256.Sum256([]byte(s.version + "\x00" + string(d[:]) + strings.Join(next.codecs, "\x00")))
-	err := s.save(ctx, "put the language rules in force", func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		next.generation, _, err = sqlitestore.One(ctx, tx, scanInt, `insert into rules (only, digest, generation) values (1, ?, 1)
-			on conflict (only) do update set digest = excluded.digest, generation = generation + (digest <> excluded.digest),
-			counted = counted and digest = excluded.digest returning generation`, digest[:])
-		return err
-	})
-	if err == nil {
-		s.rules.Store(next)
-	}
+	r.digest = sha256.Sum256([]byte(s.version + "\x00" + string(d[:]) + strings.Join(r.codecs, "\x00")))
+	return r
+}
+
+// put stores r as the rules in force. Under other ones than before, and under
+// another version of subflux, which may judge otherwise, every title has to be
+// counted anew: see Recount.
+func (r *rules) put(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+	r.generation, _, err = sqlitestore.One(ctx, tx, scanInt, `insert into rules (only, digest, generation) values (1, ?, 1)
+		on conflict (only) do update set digest = excluded.digest, generation = generation + (digest <> excluded.digest),
+		counted = counted and digest = excluded.digest returning generation`, r.digest[:])
 	return err
 }
 
 // countStep is how many entries one save of Recount covers at least.
 const countStep = 2000
 
-// Policy answers the languages in force, none before the first [Store.Rules].
+// Policy answers the languages in force, none before the first Activate.
 func (s *Store) Policy() language.Policy {
 	if r := s.rules.Load(); r != nil {
 		return r.policy
@@ -184,7 +183,7 @@ func holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, co
 	for _, q := range []string{
 		`select distinct e.video, b.language, b.flags, b.name from titles t join entries e on e.title = t.id join beside b on b.video = e.video where t.name = ?`,
 		`select distinct e.video, s.language, s.flags, s.folder || '/' || s.name from titles t join entries e on e.title = t.id join videos v on v.id = e.video
-		 join subtitles s on s.video = v.path where t.name = ? and s.lost_at is null`,
+		 join subtitles s on s.video = v.path where t.name = ?`,
 	} {
 		err = sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
 			var video InstanceID

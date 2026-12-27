@@ -952,3 +952,30 @@ func TestDeliverRefusesUnheldPlannedKeys(t *testing.T) {
 		t.Errorf("pending writes %v (%v), want none", pending, err)
 	}
 }
+
+// TestDeliverForAnotherVersion: a subtitle chosen for one version of the video is
+// not written beside another that took its place.
+func TestDeliverForAnotherVersion(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, enOnly, mediawrite.Deps{}, nil)
+	info, err := os.Stat(l.path("S01E01.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := delivery(t, l.inst, "hello")
+	d.Video = statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	writeFile(t, l.path("S01E01.mkv"), "another cut of it")
+	if _, err := l.w.Deliver(t.Context(), d); !errors.Is(err, mediawrite.ErrExpectation) {
+		t.Errorf("Deliver beside another version = %v, want ErrExpectation", err)
+	}
+	if names := dirNames(t, l.dir); !slices.Equal(names, []string{"S01E01.mkv"}) {
+		t.Errorf("the folder holds %q, want the video alone", names)
+	}
+	if info, err = os.Stat(l.path("S01E01.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	d.Video = statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	if _, err := l.w.Deliver(t.Context(), d); err != nil {
+		t.Errorf("Deliver beside the version it is for = %v", err)
+	}
+}

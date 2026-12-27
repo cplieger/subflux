@@ -30,9 +30,8 @@ func TestSize(t *testing.T) {
 		return r, items
 	}
 	policy := policyOf(t, "en", "fr")
-	if err := l.Rules(t.Context(), policy, nil); err != nil {
-		t.Fatal(err)
-	}
+	l.rulesOf(policy)
+
 	pass := func() {
 		read := l.BeginRead("sonarr", Scope{})
 		for n := range 5570 {

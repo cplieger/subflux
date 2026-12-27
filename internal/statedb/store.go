@@ -26,7 +26,7 @@ const file = "subflux"
 func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
-		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "to_tell"},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue"},
 		Restored: earlier, WentBack: earlier,
 	}
 }

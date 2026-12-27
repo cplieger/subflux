@@ -14,8 +14,9 @@ import (
 //   - Unfinished writes of the older day are long over, one way or the other.
 //   - What is known of a site is today's, so that one which has switched a key off
 //     is not asked with it again, and what was used up of a day stays used.
-//   - The text a person's file had before we timed it exists here alone, so it is
-//     kept, though the file counts as theirs now.
+//   - The text a person's file had before we timed it exists here alone, also
+//     while the timing is under way, so it is kept, though the file counts as
+//     theirs now.
 //   - Each source is read whole.
 func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	for _, q := range []string{
@@ -34,7 +35,8 @@ func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if err := sitesOf(ctx, today, tx); err != nil {
 		return err
 	}
-	kept, err := sqlitestore.All(ctx, today, scanOriginal, "select folder, name, saved_at, body from originals order by id")
+	kept, err := sqlitestore.All(ctx, today, scanOriginal, `select folder, name, saved_at, body from originals
+		union all select folder, name, made_at, original from plans where act = 2 and original is not null`)
 	if err != nil {
 		return err
 	}

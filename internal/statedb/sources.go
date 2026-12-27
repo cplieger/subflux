@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"slices"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -21,9 +22,9 @@ type Activation struct {
 	IgnoredCodecs []string
 }
 
-// Activate puts a in force: a source that is no longer there goes with its
-// titles, what people made stays, and under other rules every title is counted
-// anew before it returns.
+// Activate puts all of a in force or none of it: a source that is no longer there
+// goes with its titles, and what people made stays. Under other rules every title
+// is counted anew before it returns.
 func (s *Store) Activate(ctx context.Context, a Activation) error {
 	seen := map[media.SourceID]bool{}
 	for _, src := range a.Sources {
@@ -32,16 +33,21 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 		}
 		seen[src] = true
 	}
-	if err := s.Rules(ctx, a.Languages, a.IgnoredCodecs); err != nil {
-		return err
-	}
-	err := s.save(ctx, "put the sources in force", func(ctx context.Context, tx *sqlitestore.Tx) error {
+	next := s.newRules(a.Languages, a.IgnoredCodecs)
+	err := s.save(ctx, "put the settings in force", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := next.put(ctx, tx); err != nil {
+			return err
+		}
 		return s.putSources(ctx, tx, a.Sources)
 	})
 	if err != nil {
 		return err
 	}
-	return s.Recount(ctx)
+	s.rules.Store(next)
+	if err := s.Recount(ctx); err != nil {
+		slog.Warn("the missing subtitles are not all counted under the new settings; the next start counts them", "error", errtext.Line(err), "error_type", errtext.Type(err))
+	}
+	return nil
 }
 
 func (s *Store) putSources(ctx context.Context, tx *sqlitestore.Tx, sources []media.SourceID) error {
@@ -118,7 +124,14 @@ func readSource(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) (so
 	return st, err
 }
 
-const bump = "update sources set cursor = null, cursor_kinds = 0, proof = null, pending = 0, read_whole = null where id = ?"
+// bump forgets where src was read and which install it was; the numbers its titles
+// were stored with may be another install's.
+func bump(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) error {
+	if err := exec(ctx, tx, "update sources set cursor = null, cursor_kinds = 0, proof = null, pending = 0, read_whole = null where id = ?", string(src)); err != nil {
+		return err
+	}
+	return exec(ctx, tx, "update titles set other_install = 1 where source = ?", string(src))
+}
 
 // ReconcileScope compares fp, src's settings now, with those of last time, and
 // stores fp. It runs before anything reads src under them, also at the start, so
@@ -133,7 +146,7 @@ func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp media
 		case len(st.entry) == 0:
 		case !bytes.Equal(st.entry, fp.Entry[:]), !bytes.Equal(st.connection, fp.Connection[:]) && (!st.cursor || st.proof == ""):
 			change = ScopeBumped
-			if e2 := exec(ctx, tx, bump, string(src)); e2 != nil {
+			if e2 := bump(ctx, tx, src); e2 != nil {
 				return e2
 			}
 		case st.pending, !bytes.Equal(st.connection, fp.Connection[:]):
@@ -154,7 +167,7 @@ func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance s
 		}
 		other := st.cursor && st.proof != instance
 		if bumped = other || st.pending && (!st.cursor || instance == ""); bumped {
-			return exec(ctx, tx, bump, string(src))
+			return bump(ctx, tx, src)
 		}
 		return exec(ctx, tx, "update sources set pending = 0 where id = ? and pending = 1", string(src))
 	})

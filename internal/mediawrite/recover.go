@@ -107,7 +107,7 @@ func (w *Writer) finishRecovery(rs *rootState, h *rootHandle, kept []statedb.Int
 }
 
 // recoverIntents settles each intent of a snapshot of the pending writes
-// whose video lies under rs, through h; with h nil it only counts them. It
+// that writes under rs, through h; with h nil it only counts them. It
 // returns the intents that stay pending.
 func (w *Writer) recoverIntents(ctx context.Context, rs *rootState, h *rootHandle) ([]statedb.Intent, error) {
 	intents, err := w.store.PendingWrites(ctx)
@@ -118,10 +118,10 @@ func (w *Writer) recoverIntents(ctx context.Context, rs *rootState, h *rootHandl
 	var kept []statedb.Intent
 	for i := range intents {
 		it := &intents[i]
-		owner, rel, err := w.rootOf(ctx, it.Inst)
+		owner, rel := w.rootOf(it)
 		switch {
-		case err != nil, owner != rs:
-			continue // settleOrphans keeps an intent whose instance cannot be read
+		case owner != rs:
+			continue
 		case h == nil:
 			kept = append(kept, *it)
 			continue
@@ -133,17 +133,13 @@ func (w *Writer) recoverIntents(ctx context.Context, rs *rootState, h *rootHandl
 	return kept, nil
 }
 
-// rootOf is the configured root holding inst's video and the video's path
+// rootOf is the configured root holding the file it writes and the file's path
 // inside it; nil when no configured root holds it.
-func (w *Writer) rootOf(ctx context.Context, inst statedb.InstanceID) (*rootState, string, error) {
-	in, err := w.instance(ctx, inst)
-	if err != nil {
-		return nil, "", err
-	}
+func (w *Writer) rootOf(it *statedb.Intent) (*rootState, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	rs, rel, _ := w.stateOfLocked(filepath.Clean(in.VideoPath))
-	return rs, rel, nil
+	rs, rel, _ := w.stateOfLocked(filepath.Join(it.Folder, it.Name))
+	return rs, rel
 }
 
 // recoverIntent settles it under its leases by recovery's table, acting
@@ -388,9 +384,8 @@ func (w *Writer) startOrphansLocked(ctx context.Context) {
 }
 
 // settleOrphans settles not landed, touching no file, every pending intent
-// whose video lies under no configured root. It returns those that stay
-// pending and those whose instance cannot be read, which no root's
-// recovery can claim; false when the pending writes cannot be read.
+// that writes under no configured root. It returns those that stay pending;
+// false when the pending writes cannot be read.
 func (w *Writer) settleOrphans(ctx context.Context) (kept []statedb.Intent, ok bool) {
 	intents, err := w.store.PendingWrites(ctx)
 	if err != nil {
@@ -401,12 +396,7 @@ func (w *Writer) settleOrphans(ctx context.Context) (kept []statedb.Intent, ok b
 	}
 	for i := range intents {
 		it := &intents[i]
-		owner, _, err := w.rootOf(ctx, it.Inst)
-		switch {
-		case err != nil:
-			w.log.Warn("a pending write's instance cannot be read; it stays pending", "instance", it.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
-			kept = append(kept, *it)
-		case owner == nil && !w.settleOrphan(ctx, it):
+		if owner, _ := w.rootOf(it); owner == nil && !w.settleOrphan(ctx, it) {
 			kept = append(kept, *it)
 		}
 	}
@@ -440,12 +430,10 @@ func (w *Writer) outliveLocked(kept []statedb.Intent) {
 }
 
 // countPending raises pending_writes while any intent a pass left pending
-// is still stored, naming where each waits by a fresh read of its
-// instance. Every pass that records kept intents counts after it.
+// is still stored, naming where each waits. Every pass that records kept intents counts after it.
 // An intent leaves the count only once a count's own read of the pending
-// writes lacks it: a pass that cannot claim an intent another pass kept
-// (an orphan pass for one under a configured root, a root's recovery for
-// one whose instance turned unreadable) must not end its count, or the
+// writes lacks it: a pass that cannot claim an intent another pass kept, such as
+// an orphan pass for one under a configured root, must not end its count, or the
 // condition clears while the write still waits.
 func (w *Writer) countPending(ctx context.Context) {
 	w.countMu.Lock()
@@ -472,12 +460,9 @@ func (w *Writer) countPending(ctx context.Context) {
 		if !stored[it] {
 			continue
 		}
-		switch owner, _, err := w.rootOf(ctx, it.Inst); {
-		case err != nil:
-			c.unread++
-		case owner == nil:
+		if owner, _ := w.rootOf(&it); owner == nil {
 			c.removed++
-		default:
+		} else {
 			c.under[owner]++
 		}
 	}
@@ -491,16 +476,15 @@ func (w *Writer) countPending(ctx context.Context) {
 	w.alerts.Report(status.CodePendingWrites, "", c.total() > 0, c.facts())
 }
 
-// pendingCount is where the intents of one count wait: under a removed
-// media root, with an instance that cannot be read, or under each
-// configured root.
+// pendingCount is where the intents of one count wait: under a removed media
+// root, or under each configured one.
 type pendingCount struct {
-	under           map[*rootState]int
-	removed, unread int
+	under   map[*rootState]int
+	removed int
 }
 
 func (c *pendingCount) total() int {
-	n := c.removed + c.unread
+	n := c.removed
 	for _, k := range c.under {
 		n += k
 	}
@@ -512,7 +496,6 @@ func (c *pendingCount) facts() health.Facts {
 	var f health.Facts
 	f.SetNumber(status.FactWaitingCount, float64(c.total()))
 	f.SetNumber(status.FactRemovedRootCount, float64(c.removed))
-	f.SetNumber(status.FactUnreadableCount, float64(c.unread))
 	return f
 }
 

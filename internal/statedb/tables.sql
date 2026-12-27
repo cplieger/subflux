@@ -16,8 +16,8 @@ create table titles(
   kind       integer not null check(kind in (1, 2)),  -- media.Kind: 1 a series, 2 a film
   native     text not null,
   name       text,                          -- the public name; null: not placed
-  name_since integer,
-  name_last  text,                          -- the last one it had
+  name_last  text,                          -- it, or while it has none the last one it had
+  name_since integer,                       -- since when it has name_last
   reason     integer not null default 0,    -- why it is not placed
   title      text not null,
   sorted     text not null,
@@ -31,9 +31,11 @@ create table titles(
   facts      text not null check(json_valid(facts)),  -- order, link, other titles, outcome
   digest     blob not null,                 -- of the whole report
   read_at    integer not null,
+  other_install integer not null default 0, -- read from an install the source no longer is, so its numbers for files say nothing
   unique(source, kind, native)
 ) strict;
 create index titles_name on titles(name) where name is not null;
+create index titles_last on titles(name_last) where name_last is not null;
 
 create table videos(
   id      integer primary key autoincrement,
@@ -134,13 +136,6 @@ create table queue(
 create index queue_next on queue(cause desc, place);
 create index queue_due on queue(not_before);
 
-create table to_tell(
-  server text not null,
-  path   text not null,
-  since  integer not null,
-  primary key(server, path)
-) strict, without rowid;
-
 -- What people made, and what cannot be found again.
 create table locks(
   name    text not null,
@@ -175,7 +170,6 @@ create table subtitles(
   choice    text not null check(json_valid(choice)),
   timing    blob not null,                  -- timing.AppendTiming
   saved_at  integer not null,
-  lost_at   integer,                        -- since when nobody knows where it is
   unique(folder, name)
 ) strict;
 create index subtitles_video on subtitles(video);

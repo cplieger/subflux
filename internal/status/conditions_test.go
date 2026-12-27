@@ -49,7 +49,7 @@ func TestReadingFacts(t *testing.T) {
 	}
 	want := []string{
 		"store/failed_count", "store/last_ok_at",
-		"pending_writes/waiting_count", "pending_writes/removed_root_count", "pending_writes/unreadable_count",
+		"pending_writes/waiting_count", "pending_writes/removed_root_count",
 		"provider_data/refreshed_at", "source/other_count",
 	}
 	if !slices.Equal(got, want) {

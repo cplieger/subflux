@@ -25,7 +25,9 @@ const maxNameTries = 8
 // item of the instance. Candidate keys the delivered attempt in the attempt
 // memory; Rejected are the run's other attempts, all undelivered. Items
 // are the keys the attempt was planned for, nil for the instance's items
-// now; staging refuses keys the instance no longer serves.
+// now; staging refuses keys the instance no longer serves. Video is the version
+// of the video the subtitle was chosen for, zero for whatever is there; with
+// another one in its place nothing is written.
 type Delivery struct {
 	Timing     timing.Timing
 	Target     language.Tag
@@ -35,6 +37,7 @@ type Delivery struct {
 	Items      []media.Key
 	Cues       timing.Cues
 	Provenance statedb.Provenance
+	Video      statedb.VideoStamp
 	Attempt    int
 	Inst       statedb.InstanceID
 	Candidate  [32]byte
@@ -238,6 +241,10 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 	if err != nil {
 		return nil, err
 	}
+	if err := w.sameVideo(l, filepath.Base(b.rel), d.Video); err != nil {
+		_ = l.dir.Close()
+		return nil, err
+	}
 	p := &prepared{
 		l: l, bytes: rendered, sum: sha256.Sum256(rendered), mtimeNs: time.Now().Truncate(time.Second).UnixNano(), op: statedb.Deliver,
 		d: d, baseline: baseline, items: in.Items,
@@ -343,6 +350,21 @@ func (w *Writer) numbered(l *listing, d *Delivery, ext subtitlefile.Ext) (string
 		}
 	}
 	return "", errtext.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
+}
+
+// sameVideo refuses a delivery chosen for another version of the video.
+func (w *Writer) sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
+	if chosen == (statedb.VideoStamp{}) {
+		return nil
+	}
+	info, err := l.dir.Stat(name)
+	if err != nil {
+		return errtext.Errorf("could not look at the video of instance %d: %w", l.inst, err)
+	}
+	if now := (statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}); now != chosen {
+		return errtext.Errorf("%w: another file is in the place of instance %d's video since the subtitle was chosen", ErrExpectation, l.inst)
+	}
+	return nil
 }
 
 // free reports whether Lstat finds nothing at name, so on a

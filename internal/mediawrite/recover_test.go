@@ -59,14 +59,13 @@ func statFault(path string, down *atomic.Bool) func(*mediawrite.Faults) {
 }
 
 // pending is the pending_writes condition's counts.
-type pending struct{ waiting, removed, unread float64 }
+type pending struct{ waiting, removed float64 }
 
 func (l *lib) pendingAlert() (pending, bool) {
 	f, ok := l.alerts.facts(status.CodePendingWrites, "")
 	var p pending
 	p.waiting, _ = f.Number(status.FactWaitingCount)
 	p.removed, _ = f.Number(status.FactRemovedRootCount)
-	p.unread, _ = f.Number(status.FactUnreadableCount)
 	return p, ok
 }
 
@@ -465,141 +464,6 @@ func TestPendingWritesAlert(t *testing.T) {
 	l.consistent()
 }
 
-func TestUnreadInstanceCountedOnce(t *testing.T) {
-	t.Parallel()
-	l := newLib(t, "E01.mkv")
-	other := filepath.Join(t.TempDir(), "other")
-	writeFile(t, filepath.Join(other, "keep"), "x")
-	l.roots.set(l.root, other)
-	rec := landRecord(t, l.store, l.insts[0], l.keys[0], l.path(ep1), srtOf("held"))
-	beginDelete(t, l, &rec)
-	var down atomic.Bool
-	down.Store(true)
-	l.start(func(f *mediawrite.Faults) {
-		instance := f.Instance
-		f.Instance = func(ctx context.Context, inst statedb.InstanceID) (statedb.Instance, bool, error) {
-			if down.Load() {
-				return statedb.Instance{}, false, errCommit
-			}
-			return instance(ctx, inst)
-		}
-	})
-
-	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-	if p, _ := l.pendingAlert(); p != (pending{waiting: 1, unread: 1}) {
-		t.Errorf("pending_writes = %+v, want the one write counted once, as unreadable", p)
-	}
-	if n := len(l.logs.messages(slog.LevelWarn)); n == 0 {
-		t.Error("no WARN for the instance that cannot be read")
-	}
-
-	down.Store(false)
-	l.w.RootsChanged()
-	eventually(t, "the alert to clear", func() bool { _, on := l.pendingAlert(); return !on })
-	if n := pendingCount(t, l.store); n != 0 {
-		t.Errorf("%d intents once the instance reads again", n)
-	}
-	l.consistent()
-}
-
-// An intent kept while its instance could not be read stays counted once
-// the instance reads again, until its root's recovery settles it: the
-// orphan pass that now finds it under the root does not end its count.
-func TestAlertHoldsUntilTheOwningRootRecovers(t *testing.T) {
-	t.Parallel()
-	l := newLib(t, "E01.mkv")
-	rec := landRecord(t, l.store, l.insts[0], l.keys[0], l.path(ep1), srtOf("held"))
-	beginDelete(t, l, &rec)
-	var down, hold atomic.Bool
-	down.Store(true)
-	held, release := make(chan struct{}), make(chan struct{})
-	orphansSettled := make(chan struct{}, 16)
-	l.start(func(f *mediawrite.Faults) {
-		instance, step := f.Instance, f.Step
-		f.Instance = func(ctx context.Context, inst statedb.InstanceID) (statedb.Instance, bool, error) {
-			if down.Load() {
-				return statedb.Instance{}, false, errCommit
-			}
-			return instance(ctx, inst)
-		}
-		f.Step = func(s string) {
-			step(s)
-			if s == "recover-snapshot" && hold.CompareAndSwap(true, false) {
-				close(held)
-				<-release
-			}
-		}
-		f.Pause = func(p string) {
-			if p == "orphans-settled" && !down.Load() {
-				orphansSettled <- struct{}{}
-			}
-		}
-	})
-	eventually(t, "the pending_writes alert", func() bool { _, on := l.pendingAlert(); return on })
-
-	hold.Store(true)
-	down.Store(false)
-	l.w.RootsChanged()
-	for _, wait := range []struct {
-		ch   <-chan struct{}
-		what string
-	}{{held, "the root's recovery at its snapshot"}, {orphansSettled, "an orphan pass that reads the instance"}} {
-		select {
-		case <-wait.ch:
-		case <-time.After(10 * time.Second):
-			close(release)
-			t.Fatalf("timed out waiting for %s", wait.what)
-		}
-	}
-	p, on := l.pendingAlert()
-	close(release)
-	if !on || p != (pending{waiting: 1}) {
-		t.Errorf("pending_writes = %+v (on %v) while the root's recovery has not run, want the write counted under its root", p, on)
-	}
-	eventually(t, "the alert to clear", func() bool { _, on := l.pendingAlert(); return !on })
-	if n := pendingCount(t, l.store); n != 0 {
-		t.Errorf("%d intents once the alert cleared", n)
-	}
-	l.consistent()
-}
-
-// An intent kept under an unavailable root stays counted when its instance
-// turns unreadable: the root's next recovery skips it, and only a count
-// that no longer finds it stored ends its count.
-func TestAlertHoldsWhenTheInstanceTurnsUnreadable(t *testing.T) {
-	t.Parallel()
-	l := newLib(t, "E01.mkv")
-	rec := landRecord(t, l.store, l.insts[0], l.keys[0], l.path(ep1), srtOf("held"))
-	beginDelete(t, l, &rec)
-	var rootDown, instDown atomic.Bool
-	rootDown.Store(true)
-	l.start(func(f *mediawrite.Faults) {
-		statFault(l.root, &rootDown)(f)
-		instance := f.Instance
-		f.Instance = func(ctx context.Context, inst statedb.InstanceID) (statedb.Instance, bool, error) {
-			if instDown.Load() {
-				return statedb.Instance{}, false, errCommit
-			}
-			return instance(ctx, inst)
-		}
-	})
-	eventually(t, "the write counted under its root", func() bool {
-		p, on := l.pendingAlert()
-		return on && p == (pending{waiting: 1})
-	})
-
-	instDown.Store(true)
-	if !mediawrite.RecoverNow(t.Context(), l.w, l.root) {
-		t.Fatal("a recovery attempt was already running")
-	}
-	if p, on := l.pendingAlert(); !on || p != (pending{waiting: 1, unread: 1}) {
-		t.Errorf("pending_writes = %+v (on %v) after a recovery that cannot read the instance, want the write still counted once", p, on)
-	}
-	if n := pendingCount(t, l.store); n != 1 {
-		t.Errorf("%d intents, want the delete still pending", n)
-	}
-}
-
 // A count that read the pending writes before an intent existed leaves the
 // intent another pass kept meanwhile to that pass's own count.
 func TestCountKeepsAnIntentKeptAfterItsRead(t *testing.T) {
@@ -821,4 +685,35 @@ func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	if text := logText(rec); strings.Contains(text, "MARKER") {
 		t.Errorf("logs %q, want no root path", text)
 	}
+}
+
+// TestRecoveryLooksWhereItWasWritten: a delivery whose end was lost is found in the
+// folder it was written in, though the video has moved since.
+func TestRecoveryLooksWhereItWasWritten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLib(t, "E01.mkv")
+		l.start(nil)
+		crashDeliver(t, l, "published")
+		moved := filepath.Join(l.root, "Moved", "E01.mkv")
+		l.restart(func() {
+			writeFile(t, moved, "video")
+			if err := os.Remove(l.path("E01.mkv")); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Hour) // a report waits for a write that has just begun
+			s := openStoreAt(t, l.storePath, enPolicy)
+			defer func() { _ = s.Close(context.Background()) }()
+			item := episodes([]string{moved})
+			if _, err := s.BeginRead("sonarr", statedb.Scope{}).Report(t.Context(), &showRoot, item); err != nil {
+				t.Fatal(err)
+			}
+		}, nil)
+		if n := pendingCount(t, l.store); n != 0 {
+			t.Errorf("%d writes are still unfinished", n)
+		}
+		if rows := history(t, l.store, episodeKey(t, 1)); len(rows) != 1 || !rows[0].Delivered {
+			t.Errorf("history %+v, want the delivery that is on the disk", rows)
+		}
+		l.stop()
+	})
 }

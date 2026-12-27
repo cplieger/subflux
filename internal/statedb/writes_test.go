@@ -207,7 +207,7 @@ func TestRetimeAndDelete(t *testing.T) {
 		t.Error("a removal is ended as a retime")
 	}
 	l.must(l.EndDelete(ctx, id, rec.Name, true))
-	if left := l.texts("select name from subtitles union all select name from originals union all select target from locks"); len(left) > 0 {
+	if left := l.texts("select name from subtitles union all select target from locks"); len(left) > 0 {
 		t.Errorf("left: %q", left)
 	}
 }
@@ -314,5 +314,40 @@ func TestListLimits(t *testing.T) {
 		if _, _, err := l.Unidentified(t.Context(), "", limit); err == nil {
 			t.Errorf("a list of %d without a place is answered", limit)
 		}
+	}
+}
+
+// TestTheirTextStays: the text a person's own file had before we timed it is kept
+// when our record of the file goes; that of a download goes with it.
+func TestTheirTextStays(t *testing.T) {
+	l := writing(t)
+	ctx := t.Context()
+	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
+	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
+	mine := cues(t, "mine")
+	rec := FileRecord{Inst: l.video(b), Name: "b.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
+	l.must(l.BeginRetime(ctx, b, rec, &mine))
+	l.must(l.EndRetime(ctx, rec.Inst, rec.Name, true))
+	l.must(l.BeginDelete(ctx, a, l.video(a), "a.en.srt", [32]byte{1}))
+	l.must(l.EndDelete(ctx, l.video(a), "a.en.srt", true))
+	l.must(l.BeginDelete(ctx, b, rec.Inst, rec.Name, rec.Identity.SHA256))
+	l.must(l.EndDelete(ctx, rec.Inst, rec.Name, true))
+	if got := l.texts("select name || ' ' || (subtitle is null) from originals"); !slices.Equal(got, []string{"b.en.srt 1"}) {
+		t.Errorf("texts %q, want the person's alone", got)
+	}
+}
+
+// TestSharedFileIsCountedForBoth: a rename that ends at a file another title lists
+// brings our subtitle there, and both numbers say so.
+func TestSharedFileIsCountedForBoth(t *testing.T) {
+	l := writing(t)
+	ctx := t.Context()
+	l.report("sonarr", series("y", 9), ep("7", 1, c))
+	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
+	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
+	l.now = func() time.Time { return time.Now().Add(time.Hour) }
+	l.report("sonarr", series("x", 1), ep("1", 1, c), ep("2", 2, b))
+	if wrong, err := l.recheck(ctx); wrong > 0 || err != nil {
+		t.Errorf("%d numbers are wrong, %v; now %q", wrong, err, l.gaps())
 	}
 }

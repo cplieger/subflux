@@ -54,11 +54,19 @@ func (l library) gaps() []string {
 	return l.texts("select name || ' ' || target || ' ' || counted || ': ' || exact || ' exact, ' || close || ' close, ' || lacking || ' lacking, ' || unknown || ' unknown, ' || locked || ' locked' from missing order by name, target, variant")
 }
 
-func (l library) recount(policy language.Policy, ignored ...string) {
+// rulesOf puts rules in force and leaves the sources as they are.
+func (l library) rulesOf(policy language.Policy, ignored ...string) {
 	l.t.Helper()
-	if err := l.Rules(l.t.Context(), policy, ignored); err != nil {
+	r := l.newRules(policy, ignored)
+	if err := l.save(l.t.Context(), "rules", r.put); err != nil {
 		l.t.Fatal(err)
 	}
+	l.rules.Store(r)
+}
+
+func (l library) recount(policy language.Policy, ignored ...string) {
+	l.t.Helper()
+	l.rulesOf(policy, ignored...)
 	if err := l.Recount(l.t.Context()); err != nil {
 		l.t.Fatal(err)
 	}

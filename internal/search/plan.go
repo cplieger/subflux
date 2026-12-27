@@ -49,6 +49,8 @@ type run struct {
 	held    heldEvidence
 	query   provider.Query
 	fps     float64
+	// version is that of the video the run opened; a delivery is for it alone.
+	version statedb.VideoStamp
 	cause   statedb.WorkCause
 	// mixed: the items name two roots, as a source correcting a series id
 	// between two reads leaves them.
@@ -171,7 +173,10 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, e.unopened(&inst, err)
 	}
 	defer func() { _ = video.Close() }()
-	r.arrived = modified(video)
+	r.version = versionOf(video)
+	if r.version != (statedb.VideoStamp{}) {
+		r.arrived = time.Unix(0, r.version.MtimeNs)
+	}
 	probe, err := e.probe(ctx, inst.ID, video)
 	if err != nil {
 		return nil, err
@@ -199,13 +204,13 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	return r, nil
 }
 
-// modified is f's modification time, zero when it cannot be read.
-func modified(f *os.File) time.Time {
+// versionOf is which version of the video f is, zero when it cannot be read.
+func versionOf(f *os.File) statedb.VideoStamp {
 	info, err := f.Stat()
 	if err != nil {
-		return time.Time{}
+		return statedb.VideoStamp{}
 	}
-	return info.ModTime()
+	return statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
 }
 
 // readSeries reads, for an episode, what 8.11's steps check names against:

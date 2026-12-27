@@ -152,12 +152,16 @@ type reporting struct {
 	now int64
 	// id is the title's row, 0 while it has none.
 	id int64
+	// other says that old was read from another install of the source.
+	other bool
+	// beside are the public names of other titles whose files this report renames.
+	beside []string
 	// old is the title as stored, its places under the last name it had.
 	old    []listed
 	digest []byte
 	facts  titleFacts
 	name   string // the public name now, "" for none
-	since  int64  // when it got it
+	since  int64  // when it got last
 	last   string // the last one it had
 }
 
@@ -181,7 +185,7 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 			serr = r.putOrders(ctx, root)
 		}
 		if serr == nil && changed {
-			serr = s.countAll(ctx, tx, r.name, next.Name)
+			serr = s.countAll(ctx, tx, append(r.beside, r.name, next.Name)...)
 		}
 		if serr != nil {
 			return serr
@@ -229,8 +233,8 @@ func (r *reporting) load(ctx context.Context, t *titleRow) error {
 	var since sql.Null[int64]
 	var facts string
 	_, found, terr := sqlitestore.One(ctx, r.tx, func(rs *sql.Rows) (struct{}, error) {
-		return struct{}{}, rs.Scan(&r.id, &name, &since, &last, &r.digest, &facts)
-	}, "select id, name, name_since, name_last, digest, facts from titles where source = ? and kind = ? and native = ?", r.src, t.Kind, t.Native)
+		return struct{}{}, rs.Scan(&r.id, &name, &since, &last, &r.other, &r.digest, &facts)
+	}, "select id, name, name_since, name_last, other_install, digest, facts from titles where source = ? and kind = ? and native = ?", r.src, t.Kind, t.Native)
 	if terr != nil || !found {
 		return terr
 	}
@@ -259,14 +263,14 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if derr != nil {
 		return false, derr
 	}
-	if err := r.load(ctx, t); err != nil || bytes.Equal(r.digest, digest) {
+	if err := r.load(ctx, t); err != nil || !r.other && bytes.Equal(r.digest, digest) {
 		return false, err
 	}
 	if err := r.idle(ctx); err != nil {
 		return false, err
 	}
 	now := t.listed()
-	of := paired(r.old, now, t.Name == r.last || t.Name == "" && r.name == "")
+	of := paired(r.old, now, !r.other && (t.Name == r.last || t.Name == "" && r.name == ""))
 	if err := r.carry(ctx, movesOf(r.old, now, of)); err != nil {
 		return false, err
 	}
@@ -323,7 +327,7 @@ func (t *titleRow) listed() []listed {
 func (r *reporting) carry(ctx context.Context, moves []move) error {
 	var mine []move
 	for _, m := range moves {
-		others, err := exists(ctx, r.tx, `select 1 from titles t join entries e on e.title = t.id where t.name = ? and e.last_season = ? and e.last_episode = ?
+		others, err := exists(ctx, r.tx, `select 1 from titles t join entries e on e.title = t.id where t.name_last = ? and e.last_season = ? and e.last_episode = ?
 			 and t.id <> ? and (t.source <> ? or t.name_since <= ?)`, m.from.name, m.from.season, m.from.episode, r.id, r.src, r.since)
 		if err != nil {
 			return err
@@ -422,6 +426,13 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	if err := r.readdress(ctx, mine); err != nil {
 		return err
 	}
+	for _, n := range mine {
+		names, err := sqlitestore.All(ctx, r.tx, scanText, "select distinct t.name from videos v join entries e on e.video = v.id join titles t on t.id = e.title where v.path = ? and t.id <> ? and t.name is not null", n.to, r.id)
+		if err != nil {
+			return err
+		}
+		r.beside = append(r.beside, names...)
+	}
 	err := inTurn(mine, func(_ int, n rename) error { return r.revideo(ctx, n.from, aside+n.to) },
 		func(_ int, n rename) error { return r.revideo(ctx, aside+n.to, n.to) })
 	if err != nil {
@@ -479,17 +490,17 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 	if err != nil {
 		return errtext.Errorf("a title's facts do not encode: %w", err)
 	}
-	if t.Name != r.name {
+	last := cmp.Or(t.Name, r.last)
+	if last != r.last {
 		r.since = r.now
 	}
-	last := cmp.Or(t.Name, r.last)
 	id, _, err := sqlitestore.One(ctx, r.tx, scanInt, `insert into titles
 		(source, kind, native, name, name_since, name_last, reason, title, sorted, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at)
 		values (?, ?, ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict (source, kind, native) do update set name = excluded.name, name_since = excluded.name_since, name_last = excluded.name_last,
 		reason = excluded.reason, title = excluded.title, sorted = excluded.sorted, year = excluded.year, scheme = excluded.scheme,
 		tvdb = excluded.tvdb, tmdb = excluded.tmdb, imdb = excluded.imdb, spoken = excluded.spoken, excluded = excluded.excluded,
-		facts = excluded.facts, digest = excluded.digest, read_at = excluded.read_at returning id`,
+		facts = excluded.facts, digest = excluded.digest, read_at = excluded.read_at, other_install = 0 returning id`,
 		r.src, t.Kind, t.Native, t.Name, r.since, last, t.Reason, t.Title, titlenorm.Normalize(t.Title), t.Year, t.Scheme, t.TVDB, t.TMDB, t.IMDb,
 		t.Spoken, t.Excluded, string(facts), digest, r.now)
 	if err != nil {

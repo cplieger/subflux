@@ -15,8 +15,7 @@ refusals: no rows
 rules: only, digest, generation, counted
 sites: site, off_since, off_reason, off_key, used, used_day, paused_until
 sources: id, proof, pending, entry, connection, cursor, cursor_kinds, read_whole
-subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, video_modified, video_file, site, candidate, release, choice, timing, saved_at, lost_at
-titles: id, source, kind, native, name, name_since, name_last, reason, title, sorted, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at
-to_tell: no rows
+subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, video_modified, video_file, site, candidate, release, choice, timing, saved_at
+titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
 videos: id, path, handle, release
 waits: name, season, episode, site, target, times, not_before

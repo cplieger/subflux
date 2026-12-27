@@ -35,6 +35,8 @@ func TestRestore(t *testing.T) {
 	rec := FileRecord{Inst: l.video(b), Name: "b.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
 	l.must(l.BeginRetime(ctx, b, rec, &mine))
 	l.must(l.EndRetime(ctx, rec.Inst, rec.Name, true))
+	under := FileRecord{Inst: l.video(b), Name: "b.fr.srt", Tag: tag("fr"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{8}}}
+	l.must(l.BeginRetime(ctx, b, under, &mine))
 	l.must(s.Close(ctx))
 
 	l.must(Restore(ctx, cfg, backup, false))
@@ -49,7 +51,7 @@ func TestRestore(t *testing.T) {
 	if _, found, err := l.CredentialDisable(ctx, "hdbits"); !found || err != nil {
 		t.Errorf("the site is asked with the refused key again: %v, %v", found, err)
 	}
-	if got := l.texts("select name from originals"); !slices.Equal(got, []string{"a.en.srt", "b.en.srt"}) {
+	if got := l.texts("select name from originals"); !slices.Equal(got, []string{"a.en.srt", "b.en.srt", "b.fr.srt"}) {
 		t.Errorf("texts kept %q", got)
 	}
 	if got := l.texts("select name from subtitles"); len(got) > 0 {

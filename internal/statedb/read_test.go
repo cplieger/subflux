@@ -77,9 +77,19 @@ func TestReadSeesWhatAnotherOneHeard(t *testing.T) {
 	}
 }
 
-// TestShrunkList: a source that suddenly lists little loses nothing until a
-// person has agreed.
+// TestShrunkList: a source that suddenly lists little loses nothing until it is
+// believed.
 func TestShrunkList(t *testing.T) {
+	t.Run("nothing, of a few", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		if err := l.read(Scope{}, End{Whole: true}, series("x", 1), series("y", 2)); err != nil {
+			t.Fatal(err)
+		}
+		err := l.read(Scope{}, End{Whole: true})
+		if e := (*ShrunkError)(nil); !errors.As(err, &e) || len(l.titles()) != 2 {
+			t.Errorf("%v and %d titles, want a ShrunkError and both", err, len(l.titles()))
+		}
+	})
 	l := newLibrary(t, "sonarr")
 	var all []mediasource.Root
 	for i := range 30 {
