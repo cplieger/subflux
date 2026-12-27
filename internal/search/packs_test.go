@@ -264,7 +264,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			"weak, then unmeasured":              {weak, noReference, search.RefusalOrderUndetermined},
 			"unmeasured, then weak":              {noReference, weak, search.RefusalOrderUndetermined},
 			"unreadable, then weak":              {unreadable, weak, ""},
-			"a failed read, then fitting":        {failed, confident(t, 0.70), search.RefusalOrderUndetermined},
+			"a failed read, then fitting":        {failed, confident(t, 0.70), ""},
 		} {
 			t.Run(c.name+", "+name, func(t *testing.T) {
 				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
@@ -364,6 +364,92 @@ func TestComparedMemberFailingToUnpack(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestFilmFilesCompared: files a film's archive tells apart by no name are
+// measured in the order of their paths, whatever the archive's, and one is
+// taken unmeasured only when each is the film.
+func TestFilmFilesCompared(t *testing.T) {
+	releases := []string{"Dune.2021.BluRay.srt", "Dune.2021.WEB.srt"}
+	untold := []string{"a.srt", "b.srt"}
+	many := make([]string, 33)
+	for i := range many {
+		many[i] = fmt.Sprintf("Dune.G%02d.srt", i+1)
+	}
+	three := []string{"Dune.2021.A.srt", "Dune.2021.B.srt", "Dune.2021.C.srt"}
+	weak := alignedAs(t, timing.Unverified)
+	weak.Aligned.Outcome.Confidence = 0.55
+	noReference := alignedAs(t, timing.Unverified)
+	noReference.Aligned.Outcome.Method = timing.MethodNone
+	failed := noReference
+	failed.Err = syncsched.ErrSyncFailed
+	for _, c := range []struct {
+		name    string
+		pack    []string
+		answers []searchtest.Result // by pack's order
+		aligned []string
+		saved   float64 // the confidence of the file saved
+		want    string  // "" delivers
+	}{
+		{name: "the better release", pack: releases, answers: []searchtest.Result{confident(t, 0.7), confident(t, 0.5)}, aligned: releases, saved: 0.7},
+		{name: "a weak one of the film beside one unmeasured", pack: releases, answers: []searchtest.Result{noReference, weak}, aligned: releases, saved: 0.55},
+		{name: "releases of the film with no reference", pack: releases, answers: []searchtest.Result{noReference, noReference}, aligned: append(slices.Clone(releases), releases[0])},
+		{name: "the first read failed", pack: releases, answers: []searchtest.Result{failed, confident(t, 0.7)}, aligned: releases, saved: 0.7},
+		{name: "two reads failed", pack: three, answers: []searchtest.Result{failed, failed, confident(t, 0.7)}, aligned: []string{three[0], three[1], three[0]}},
+		{name: "every release for another cut", pack: releases, answers: []searchtest.Result{refusedCut, refusedCut}, aligned: releases, want: search.RefusalDifferentCut},
+		{name: "names that say nothing, one fitting", pack: untold, answers: []searchtest.Result{noReference, confident(t, 0.7)}, aligned: untold, saved: 0.7},
+		{name: "names that say nothing, one weak", pack: untold, answers: []searchtest.Result{noReference, weak}, aligned: untold, want: search.RefusalFileUndetermined},
+		{name: "names that say nothing, one refused", pack: untold, answers: []searchtest.Result{refusedCut, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
+		{name: "names that say nothing with no reference", pack: untold, answers: []searchtest.Result{noReference, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
+		{
+			name: "more than one comparison measures, the last fitting", pack: many, aligned: many[:32], want: search.RefusalFileUndetermined,
+			answers: append(slices.Repeat([]searchtest.Result{refusedCut}, 32), confident(t, 0.7)),
+		},
+	} {
+		for _, backwards := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, backwards %t", c.name, backwards), func(t *testing.T) {
+				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+					pack := slices.Clone(c.pack)
+					if backwards {
+						slices.Reverse(pack)
+					}
+					cand := movieCand("en")
+					r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, pack...))
+					inst := r.seed(film, nil, movie())[0]
+					rec := r.script()
+					for i, n := range c.pack {
+						rec.Member("\n"+n+"\n", c.answers[i])
+					}
+					r.mustRun(inst, statedb.Scan)
+					if got := alignedMembers(rec, c.pack); !slices.Equal(got, c.aligned) {
+						t.Errorf("aligned %q, want %q", got, c.aligned)
+					}
+					if got := rowOf(t, r.history(keyOf(t, film, movie())), "p", cand.Ref.Token()); got.Delivered != (c.want == "") || got.Refusal != c.want || got.Provenance.Timing.Confidence != c.saved {
+						t.Errorf("row %+v, want refusal %q, confidence %v", got, c.want, c.saved)
+					}
+				})
+			})
+		}
+	}
+}
+
+// TestForcedFilesNotCompared: a forced track holds too few lines for the
+// reference to refuse it, so one of the film's is taken as a single one is.
+func TestForcedFilesNotCompared(t *testing.T) {
+	inRig(t, "default: [{tag: en, variants: [forced]}]", func(t *testing.T, r *rig) {
+		cand := movieCand("en", func(c *provider.Candidate) { c.Flags.Forced = true })
+		pack := []string{"Dune.2021.BluRay.forced.srt", "Dune.2021.WEB.forced.srt"}
+		r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, pack...))
+		inst := r.seed(film, nil, movie())[0]
+		rec := r.script(alignedAs(t, timing.Trusted))
+		r.mustRun(inst, statedb.Scan)
+		if got := alignedMembers(rec, pack); !slices.Equal(got, pack[:1]) || rec.Decisions()[0].Action != timing.Skip {
+			t.Errorf("aligned %q with %+v, want the first alone, its timing skipped", got, rec.Decisions())
+		}
+		if subs := r.subtitles(inst); len(subs) != 1 {
+			t.Errorf("subtitles %q, want one", subs)
+		}
+	})
 }
 
 // futurama is Futurama's root, its second season (TVDB 73871) aired:

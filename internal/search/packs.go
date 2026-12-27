@@ -4,12 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/rank"
@@ -45,31 +46,28 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	var chosen bool
 	member, err := archive.Extract(b, func(names []string) (int, error) {
 		ch, chosen = t.choose(j.cand, names), true
-		switch {
-		case ch.Member >= 0:
+		if ch.Member >= 0 {
 			return ch.Member, nil
-		case len(ch.Compare) > 0:
-			return ch.Compare[0], nil
 		}
 		return 0, errNoMember
 	})
 	switch {
 	case errors.Is(err, archive.ErrNotArchive):
 		return e.alignOne(ctx, t, j, b, out, RefusalDifferentCut)
-	case err != nil && len(ch.Compare) == 0:
+	case len(ch.Compare) > 0:
+		out.facts.EpisodeByNumber = ch.ByNumber
+		return e.compare(ctx, t, j, b, ch.Compare, out)
+	case err != nil:
 		out.refusal, out.cause = packRefusal(chosen, ch.Refusal), err
 		return nil
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
-	if len(ch.Compare) == 0 {
-		out.flags = t.memberFlags(j.cand, ch.Member)
-		cut := RefusalDifferentCut
-		if ch.ByNumber && len(t.names) > 1 {
-			cut = RefusalDifferentEpisode
-		}
-		return e.alignOne(ctx, t, j, member, out, cut)
+	out.flags = t.members[ch.Member].flags
+	cut := RefusalDifferentCut
+	if ch.ByNumber && len(t.members) > 1 {
+		cut = RefusalDifferentEpisode
 	}
-	return e.compare(ctx, t, j, b, ch.Compare, out)
+	return e.alignOne(ctx, t, j, member, out, cut)
 }
 
 // alignOne aligns data into out with the plan out's facts and the pair's
@@ -112,92 +110,211 @@ func packRefusal(chosen bool, r episodematch.Refusal) string {
 	return RefusalFormatUnsupported
 }
 
-// compare aligns every member of members against the reference and takes the
-// most confident one into out; one trial whatever their number. A fit that is
-// not verified never wins beside a member left unmeasured, which may be the
-// episode, and a failed read of the reference is the video's, so it ends the
-// comparison. With none taken, the refusal is different_episode when the
-// reference refused a member, order_undetermined when one was unmeasured,
-// else format_unsupported.
+// maxCompared bounds the members one comparison aligns.
+const maxCompared = 32
+
+// comparison is what measuring members said: the most confident fit, the
+// first member left unmeasured, -1 for none of either, and why a member was
+// left so, was refused by the reference or could not be read.
+type comparison struct {
+	fit                      syncsched.Aligned
+	unmeasured, off, damaged error
+	best, open               int
+}
+
+// compare measures members against the reference, in the order of their
+// paths, so that no outcome rests on the archive's, and takes the most
+// confident fit into out; one trial whatever their number. A fit that is not verified
+// never wins beside an unmeasured member, which may be the right one, unless
+// t is sure of them all: then it does, and with no fit the first unmeasured
+// member is aligned as a single one would be.
 func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, members []int, out *aligned) error {
-	best, unmeasured := -1, false
-	var fit syncsched.Aligned
-	for _, m := range members {
-		a, refusal, err := e.measure(ctx, t, j, b, m)
-		switch {
-		case refusal == "" && err != nil:
-			return err
-		case refusal == "":
-			if best < 0 || a.Outcome.Confidence > fit.Outcome.Confidence {
-				best, fit = m, a
-			}
-			continue
-		case out.refusal == "", refusal == RefusalDifferentEpisode, refusal == RefusalOrderUndetermined && out.refusal == RefusalFormatUnsupported:
-			out.refusal, out.cause = refusal, err
-		}
-		unmeasured = unmeasured || refusal == RefusalOrderUndetermined
-		if errors.Is(err, syncsched.ErrSyncFailed) {
-			break
-		}
+	different, undetermined := RefusalDifferentEpisode, RefusalOrderUndetermined
+	film := t.r.subject.kind == media.Movie
+	if film {
+		different, undetermined = RefusalDifferentCut, RefusalFileUndetermined
 	}
+	members = slices.SortedStableFunc(slices.Values(members), func(i, j int) int { return strings.Compare(t.members[i].path, t.members[j].path) })
+	r, err := e.measureAll(ctx, t, j, b, members)
 	switch {
-	case best < 0:
-	case unmeasured && fit.Outcome.Verdict != timing.Verified:
-		out.refusal, out.cause = RefusalOrderUndetermined, errNoReference
+	case err != nil:
+		return err
+	case r.best >= 0 && (r.open < 0 || t.sure || r.fit.Outcome.Verdict == timing.Verified):
+		out.Aligned, out.flags = r.fit, t.members[r.best].flags
+	case r.open >= 0 && t.sure:
+		return e.alignMember(ctx, t, j, b, r.open, out)
+	case r.open >= 0 && (film || r.best >= 0 || r.off == nil):
+		out.refusal, out.cause = undetermined, r.unmeasured
+	case r.off != nil:
+		out.refusal, out.cause = different, r.off
 	default:
-		out.Aligned, out.flags = fit, t.memberFlags(j.cand, best)
-		out.refusal, out.cause = refusalNone, nil
+		out.refusal, out.cause = RefusalFormatUnsupported, r.damaged
 	}
 	return nil
 }
 
-// errNoReference is measure's cause for a member nothing was measured for.
-var errNoReference = errtext.New("no reference track measured the pack's member")
-
-// measure aligns member m of the pack b. A member that is no fit has a
-// refusal, order_undetermined when the reference did not measure it, with its
-// cause; with no refusal, the error is as alignPayload's.
-func (e *Engine) measure(ctx context.Context, t *trial, j *judged, b []byte, m int) (syncsched.Aligned, string, error) {
+// alignMember aligns member m of a film's archive b as a single one.
+func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, b []byte, m int, out *aligned) error {
 	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
 	if err != nil {
-		return syncsched.Aligned{}, RefusalFormatUnsupported, err
+		out.refusal, out.cause = RefusalFormatUnsupported, err
+		return nil
 	}
-	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
-	switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
-	case refusal != "":
-		return a, refusal, err
-	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
-		return a, "", err
-	case a.Outcome.Method == timing.MethodNone:
-		return a, RefusalOrderUndetermined, cmp.Or(err, errNoReference)
-	}
-	return a, "", nil
+	out.flags = t.members[m].flags
+	return e.alignOne(ctx, t, j, data, out, RefusalDifferentCut)
 }
 
-// choose is 8.11's member for the trial's item among an archive's gated
-// names, which it keeps for compare: the first member serving the pair for
-// a movie, a single name for an episode's one-member archive, else Select's
-// choice; a member whose name gives another language is never chosen.
+// errNoReference and errTooMany are why a member was left unmeasured.
+var (
+	errNoReference = errtext.New("no reference track measured the archive's file")
+	errForced      = errtext.New("a forced subtitle has too few lines to compare")
+	errTooMany     = errtext.New("the archive holds more equal files than one comparison measures")
+)
+
+// measureAll measures at most maxCompared of members. A failed read of the
+// reference is the video's, not the member's, and can last minutes, so the
+// second one ends the measuring; the first may be of a track that another
+// member need not rest on.
+func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, members []int) (comparison, error) {
+	r := comparison{best: -1, open: -1}
+	failures := 0
+	for k, m := range members {
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
+		if k == maxCompared || failures == 2 {
+			r.leave(m, errTooMany)
+			break
+		}
+		if t.members[m].flags.Forced {
+			r.leave(m, errForced)
+			continue
+		}
+		data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
+		if err != nil {
+			r.damaged = err
+			continue
+		}
+		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
+		if errors.Is(err, syncsched.ErrSyncFailed) && a.Outcome.Method == timing.MethodNone {
+			failures++
+		}
+		if ended := r.note(m, a, err); ended != nil {
+			return r, ended
+		}
+	}
+	return r, nil
+}
+
+// note records what aligning member m answered. Its error is Align's when it
+// says nothing of the member.
+func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
+	switch {
+	case errors.Is(err, syncsched.ErrDifferentCut):
+		r.off = err
+	case errors.Is(err, timing.ErrFormatUnsupported):
+		r.damaged = err
+	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+		return err
+	case a.Outcome.Method == timing.MethodNone:
+		r.leave(m, cmp.Or(err, errNoReference))
+	case r.best < 0 || a.Outcome.Confidence > r.fit.Outcome.Confidence:
+		r.best, r.fit = m, a
+	}
+	return nil
+}
+
+// leave records member m as unmeasured for why, the first one alone.
+func (r *comparison) leave(m int, why error) {
+	if r.open < 0 {
+		r.open, r.unmeasured = m, why
+	}
+}
+
+// choose is the trial's member among an archive's gated names (8.12), which
+// it reads into t.members: film's for a movie, a single name for an episode's
+// one-member archive, else Select's choice. A barred member is never chosen.
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
-	t.names = make([]string, len(names))
+	t.members, t.sure = make([]member, len(names)), false
 	for i, n := range names {
-		t.names[i] = boundedBase(n)
+		t.members[i] = readMember(t.r.subject.titles, c, n)
 	}
 	switch {
-	case len(t.r.subject.index) == 0:
-		for i := range t.names {
-			if !namesOtherLanguage(t.names[i], c.Lang) && t.memberFlags(c, i).Serves(t.want.variant) {
-				return episodematch.Choice{Member: i}
-			}
-		}
-		return noMember
-	case len(t.names) == 1:
+	case t.r.subject.kind == media.Movie:
+		return t.film()
+	case len(t.members) == 1:
 		return t.single(c)
 	}
-	return t.selectMembers(c, t.names)
+	return t.selectMembers(c)
+}
+
+// barred reports whether m is never taken: a side track, or one whose name
+// gives it another language than the candidate's.
+func (t *trial) barred(m *member) bool {
+	return m.speaks == speaksOther || m.sideTrack(t.r.subject.titles)
 }
 
 var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
+
+// film is a movie's member: the one that says most surely that it is the
+// film, or every one that says so equally, to compare. t.sure is set when
+// each of those is the whole film, so that one of them is taken even when
+// nothing is measured.
+func (t *trial) film() episodematch.Choice {
+	var top []int
+	var best filmKey
+	for i := range t.members {
+		key, ok := t.filmKey(&t.members[i])
+		if !ok {
+			continue
+		}
+		switch slices.Compare(key[:], best[:]) {
+		case 1:
+			top, best = append(top[:0], i), key
+		case 0:
+			top = append(top, i)
+		}
+	}
+	parts := t.parts(top)
+	switch {
+	case len(top) == 0:
+		return noMember
+	case len(top) == 1 && (t.manual || !parts):
+		return episodematch.Choice{Member: top[0]}
+	}
+	t.sure = t.manual || best[0] >= int(filmNearYear) && !parts
+	return episodematch.Choice{Member: -1, Compare: top}
+}
+
+// filmKey orders a film's members: the class, whether the name itself holds
+// the title, then what it says of the language.
+type filmKey [3]int
+
+// filmKey is m's, ok false when m is never taken. A person's pick keeps a
+// file for another disc or year.
+func (t *trial) filmKey(m *member) (key filmKey, ok bool) {
+	s := &t.r.subject
+	class, own := s.film(m)
+	if t.barred(m) || !m.flags.Serves(t.want.variant) || !t.manual && (class == filmOther || m.disc() != s.disc) {
+		return filmKey{}, false
+	}
+	key = filmKey{int(class), 0, int(m.speaks)}
+	if own {
+		key[1] = 1
+	}
+	return key, true
+}
+
+// parts reports whether one of top may be a part of a text cut in several:
+// it ends in a digit, and another of the archive's in another one.
+func (t *trial) parts(top []int) bool {
+	numbers := map[string]bool{}
+	for i := range t.members {
+		numbers[t.members[i].part(t.r.subject.titles)] = true
+	}
+	delete(numbers, "")
+	return len(numbers) > 1 && slices.ContainsFunc(top, func(i int) bool { return t.members[i].part(t.r.subject.titles) != "" })
+}
 
 // single decides an episode's one-member archive as a single name (8.3):
 // c named as its member passes identify as a bare file would (OK on an
@@ -209,11 +326,12 @@ var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
 // one-episode ZIP would fail it.
 func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	s := &t.r.subject
-	if namesOtherLanguage(t.names[0], c.Lang) || !t.memberFlags(c, 0).Serves(t.want.variant) {
+	m := &t.members[0]
+	if t.barred(m) || !m.flags.Serves(t.want.variant) {
 		return noMember
 	}
 	named := *c
-	named.Release = t.names[0]
+	named.Release = m.name
 	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
 		return noMember
 	}
@@ -224,21 +342,21 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		return episodematch.Choice{Member: 0}
 	}
 	ser := s.seriesIn(c.Lang)
-	id := episodematch.Identify(&ser, s.index[t.item], t.names[0])
+	id := episodematch.Identify(&ser, s.index[t.item], m.name)
 	if id.Refuted {
 		return noMember
 	}
 	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
 }
 
-// selectMembers runs Select over names for the trial's item, less every
-// name giving another language than c's, its choice in names' indices.
-func (t *trial) selectMembers(c *provider.Candidate, names []string) episodematch.Choice {
+// selectMembers runs Select over the members for the trial's item, less
+// every barred one, its choice in the archive's indices.
+func (t *trial) selectMembers(c *provider.Candidate) episodematch.Choice {
 	var members []episodematch.Member
 	var index []int
-	for i, n := range names {
-		if !namesOtherLanguage(n, c.Lang) {
-			members = append(members, episodematch.Member{Name: n, Flags: provider.Flags(c.Flags, t.r.subject.titles, n)})
+	for i := range t.members {
+		if m := &t.members[i]; !t.barred(m) {
+			members = append(members, episodematch.Member{Name: m.name, Flags: m.flags})
 			index = append(index, i)
 		}
 	}
@@ -253,40 +371,6 @@ func (t *trial) selectMembers(c *provider.Candidate, names []string) episodematc
 		ch.Compare[k] = index[m]
 	}
 	return ch
-}
-
-// namesOtherLanguage reports whether a member's name gives it a language
-// other than lang: its last dot segment before the extension past any flag
-// word, its language subtag in lower case as a written tag's is, read by
-// language.ReadFilename as a language with a two-letter code ("Film.fr.srt",
-// "Film.fre.sdh.srt"). Only those count, because every three-letter ISO
-// 639-3 code also reads ("Film.dts.srt" would be Dats), and a capitalised
-// word ("Dr.No.srt") is a title's.
-func namesOtherLanguage(name string, lang language.Tag) bool {
-	segs := strings.Split(strings.TrimSuffix(name, filepath.Ext(name)), ".")
-	for i := len(segs) - 1; i > 0; i-- {
-		if language.ReadFlags(segs[i]) != (language.Flags{}) {
-			continue
-		}
-		sub, _, _ := strings.Cut(segs[i], "-")
-		if sub != strings.ToLower(sub) {
-			return false
-		}
-		got, ok := language.ReadFilename(segs[i])
-		return ok && len(baseLanguage(got)) == 2 && baseLanguage(got) != baseLanguage(lang)
-	}
-	return false
-}
-
-// baseLanguage is t's language subtag, so pt-BR and pt agree.
-func baseLanguage(t language.Tag) string {
-	base, _, _ := strings.Cut(t.String(), "-")
-	return base
-}
-
-// memberFlags are member i's flags: the candidate's, and what its name says.
-func (t *trial) memberFlags(c *provider.Candidate, i int) language.Flags {
-	return provider.Flags(c.Flags, t.r.subject.titles, t.names[i])
 }
 
 // boundedBase is name's last path element under rank's name bound.

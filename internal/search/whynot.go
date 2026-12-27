@@ -27,6 +27,9 @@ const (
 	DifferentEpisode
 	EpisodeCount
 	OrderUndetermined
+	// FileUndetermined: an automatic run within attemptMemory could not tell
+	// which file of the candidate's archive is the film's (8.12).
+	FileUndetermined
 )
 
 var whyNotText = [...]string{
@@ -34,6 +37,7 @@ var whyNotText = [...]string{
 	PreRelease: "pre_release", LanguageManualOnly: "language_manual_only", PartialCoverage: "partial_coverage",
 	FormatUnsupported: RefusalFormatUnsupported, IdentityUnconfirmed: "identity_unconfirmed",
 	DifferentEpisode: RefusalDifferentEpisode, EpisodeCount: RefusalEpisodeCount, OrderUndetermined: RefusalOrderUndetermined,
+	FileUndetermined: RefusalFileUndetermined,
 }
 
 // MarshalText is the reason's wire spelling, refusing any other value.
