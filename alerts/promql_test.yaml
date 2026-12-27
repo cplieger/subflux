@@ -549,8 +549,9 @@ tests:
               summary: subflux is not being scraped successfully
               description: >
                 No successful scrape of subflux for 15m, so every rule in this group
-                is blind. The container may be down, or the port or network may be
-                wrong. Set the job matcher to your scrape job name.
+                is blind. The container may be down, the network wrong, or config.yaml
+                unreadable, which closes the port to other hosts. Set the job matcher to
+                your scrape job name.
       - eval_time: 30m
         alertname: SubfluxTargetAbsent
         exp_alerts: []
@@ -618,12 +619,12 @@ tests:
       - eval_time: 25m
         alertname: SubfluxHTTP5xx
         exp_alerts:
-          - exp_labels: {severity: warning}
+          - exp_labels: {severity: warning, job: subflux, instance: a}
             exp_annotations:
               summary: subflux is returning HTTP 5xx
               description: >
-                subflux returned more than 5 server errors in 10m. The subflux log
-                names each failed request.
+                a returned more than 5 server errors in 10m. Its
+                log names each failed request.
   # A trickle of server errors stays under the threshold, and client errors
   # still do not count.
   - interval: 1m
@@ -637,15 +638,17 @@ tests:
         alertname: SubfluxHTTP5xx
         exp_alerts: []
 
-  # Just over 5 server errors in exactly 10m pages, summed over every job
-  # and every 5xx status, since the rule carries no job matcher; exactly 5
-  # never does.
+  # Just over 5 server errors in exactly 10m page, summed over every 5xx
+  # status of one instance, which the alert names; exactly 5 never do, nor do
+  # two instances' errors together.
   - interval: 1m
     input_series:
       - series: 'subflux_http_requests_total{job="subflux",instance="a",status="500"}'
         values: '0+0.2505x40'
-      - series: 'subflux_http_requests_total{job="other",instance="a",status="520"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="520"}'
         values: '0+0.2505x40'
+      - series: 'subflux_http_requests_total{job="subflux",instance="b",status="500"}'
+        values: '0+0.3x40'
       - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
         values: '0+50x40'
     alert_rule_test:
@@ -655,12 +658,12 @@ tests:
       - eval_time: 20m
         alertname: SubfluxHTTP5xx
         exp_alerts:
-          - exp_labels: {severity: warning}
+          - exp_labels: {severity: warning, job: subflux, instance: a}
             exp_annotations:
               summary: subflux is returning HTTP 5xx
               description: >
-                subflux returned more than 5 server errors in 10m. The subflux log
-                names each failed request.
+                a returned more than 5 server errors in 10m. Its
+                log names each failed request.
   - interval: 1m
     input_series:
       - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
@@ -669,3 +672,30 @@ tests:
       - eval_time: 40m
         alertname: SubfluxHTTP5xx
         exp_alerts: []
+
+  # Settings that do not load page after 15m; a first start waiting for its
+  # settings never does.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_config_mode{job="subflux",instance="a",mode="failed"}'
+        values: '1x30'
+      - series: 'subflux_config_mode{job="subflux",instance="a",mode="active"}'
+        values: '0x30'
+      - series: 'subflux_config_mode{job="subflux",instance="b",mode="failed"}'
+        values: '0x30'
+      - series: 'subflux_config_mode{job="subflux",instance="b",mode="unconfigured"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxConfigFailed
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxConfigFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, mode: failed}
+            exp_annotations:
+              summary: subflux could not load its config.yaml
+              description: >
+                config.yaml did not load or its sign-in settings were refused, so nothing is
+                scanned or searched. The subflux log names the error; see Recovering settings in
+                subflux's docs/configuration.md.

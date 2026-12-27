@@ -4,7 +4,7 @@
 #
 # The two target rules read the synthetic `up` series, so they pin
 # job="subflux": set it to your scrape job name. The other rules carry no
-# job matcher, so add one if you run more than one instance.
+# job matcher and fire for each instance on its own.
 #
 # subflux_condition holds one series per condition code and subject, 1 while
 # active; docs/monitoring.md lists each code and the rule that pages for it.
@@ -23,8 +23,9 @@ groups:
           summary: "subflux is not being scraped successfully"
           description: >
             No successful scrape of subflux for 15m, so every rule in this group
-            is blind. The container may be down, or the port or network may be
-            wrong. Set the job matcher to your scrape job name.
+            is blind. The container may be down, the network wrong, or config.yaml
+            unreadable, which closes the port to other hosts. Set the job matcher to
+            your scrape job name.
       - alert: SubfluxTargetAbsent
         expr: absent(up{job="subflux"})
         for: 15m
@@ -38,15 +39,15 @@ groups:
             config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
             in this group is blind.
       - alert: SubfluxHTTP5xx
-        expr: sum(increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
+        expr: sum by (job, instance) (increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: "subflux is returning HTTP 5xx"
           description: >
-            subflux returned more than 5 server errors in 10m. The subflux log
-            names each failed request.
+            {{ $labels.instance }} returned more than 5 server errors in 10m. Its
+            log names each failed request.
       # A provider alert stands while a site's credentials are disabled, or
       # while its 1-hour cooldown follows a DNS, connection or TLS failure; the
       # next success clears it. 65m outlasts one cooldown, so an outage the
@@ -147,6 +148,20 @@ groups:
             restored, so the file may differ from the running settings. A settings
             save that succeeds clears this; see Recovering settings in subflux's
             docs/configuration.md.
+      # The mode the file was read in. A first start that waits for its settings
+      # is mode="unconfigured", which pages nobody. A file whose server section
+      # cannot be read refuses the scrape too, so SubfluxTargetDown fires then.
+      - alert: SubfluxConfigFailed
+        expr: subflux_config_mode{mode="failed"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux could not load its config.yaml"
+          description: >
+            config.yaml did not load or its sign-in settings were refused, so nothing is
+            scanned or searched. The subflux log names the error; see Recovering settings in
+            subflux's docs/configuration.md.
       - alert: SubfluxAdminSocketFailed
         expr: subflux_condition{code="admin_socket"} == 1
         for: 15m

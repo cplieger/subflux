@@ -33,6 +33,8 @@ func rulesOf(c Config, setup func(context.Context, account.Client) bool, rpID fu
 	var admission account.OIDCAdmission
 	if cfg.autoProvision {
 		prov = account.Provisioning{Enabled: true}
+	}
+	if len(cfg.groups) > 0 {
 		admission = account.OIDCAdmission{Claim: groupsClaim, AllowedValues: cfg.groups}
 	}
 	return account.Rules{

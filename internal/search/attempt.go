@@ -37,6 +37,9 @@ const (
 	// RefusalIdentityUnconfirmed: a name that is another series', and no
 	// reference to check it by.
 	RefusalIdentityUnconfirmed = "identity_unconfirmed"
+	// RefusalReferenceUnread: an automatic run needed the video to tell, and
+	// reading it failed, which can pass.
+	RefusalReferenceUnread = "reference_unread"
 	// RefusalFetchGone: a NotFound or Permanent fetch failure.
 	RefusalFetchGone = "fetch_gone"
 	// RefusalFetchFailed: a Transient, RateLimited or Auth fetch failure,
@@ -62,9 +65,10 @@ func storedRefusal(s string) string {
 }
 
 // remembered reports whether an attempt row of refusal keeps its candidate
-// from being fetched again within attemptMemory.
+// from being fetched again within attemptMemory; one of RefusalReferenceUnread
+// does within unreadMemory, or as one of maxUnread (itemHistory.unread).
 func remembered(refusal string) bool {
-	return refusal != RefusalFetchFailed && refusal != RefusalWriteFailed
+	return refusal != RefusalFetchFailed && refusal != RefusalWriteFailed && refusal != RefusalReferenceUnread
 }
 
 const (
@@ -255,6 +259,9 @@ func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, 
 	}
 	row.Provenance.Timing = a.Outcome
 	if !t.want.deliverable(j.standing, a.Outcome.Verdict) {
+		if a.failed {
+			row.Refusal = RefusalReferenceUnread
+		}
 		t.rows = append(t.rows, row)
 		return staged, nil
 	}
@@ -356,7 +363,8 @@ func (t *trial) lastRow() string {
 func (t *trial) refusal() string {
 	for i := range t.rows {
 		switch t.rows[i].Refusal {
-		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined, RefusalIdentityUnconfirmed:
+		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined, RefusalIdentityUnconfirmed,
+			RefusalReferenceUnread:
 		default:
 			return ""
 		}

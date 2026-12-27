@@ -75,6 +75,7 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxStoreWriteFailing":          "",
 			"SubfluxBackupStale":                "",
 			"SubfluxConfigNotLive":              "",
+			"SubfluxConfigFailed":               "",
 			"SubfluxAdminSocketFailed":          "",
 			"SubfluxJobRecordsUnsaved":          "",
 			"SubfluxSubtitleWritesWaiting":      "",

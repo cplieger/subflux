@@ -581,6 +581,29 @@ func TestEvidenceForAnotherSeriesCountsAsNone(t *testing.T) {
 	}
 }
 
+// TestRemovedSeriesForgotten: what is remembered of a series its source no
+// longer lists goes after a week, once another series is asked for.
+func TestRemovedSeriesForgotten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig()
+		r.sky.record(t, firefly)
+		q := dvdQuery(t, r.sky, "sonarr", firefly)
+		q.Episodes = swapPlaces(q.Episodes, 3, 4)
+		r.unread(t, q)
+		other := dvdQuery(t, r.sky, "anime", firefly)
+		for _, c := range []struct {
+			after time.Duration
+			want  int
+		}{{6 * 24 * time.Hour, 1}, {2 * 24 * time.Hour, 0}} {
+			time.Sleep(c.after)
+			r.mustJoin(t, other)
+			if n := len(r.svc.roots); n != c.want {
+				t.Errorf("%d states after another %v, want %d", n, c.after, c.want)
+			}
+		}
+	})
+}
+
 // TestStateDroppedOnceIdle: the service holds memory only for roots with a
 // list fact, a title memo or a WARN streak, so it does not grow with every
 // root ever joined.

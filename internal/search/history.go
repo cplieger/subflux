@@ -17,6 +17,11 @@ const (
 	// attemptMemory is how long an attempt keeps its candidate from being
 	// fetched again automatically, unless remembered says it keeps nothing.
 	attemptMemory = 30 * 24 * time.Hour
+	// unreadMemory is attemptMemory after a failed reading of the video, which
+	// can pass: three days, less what keeps the third daily scan inside them.
+	// maxUnread is how many of them within attemptMemory end that.
+	unreadMemory = 60 * time.Hour
+	maxUnread    = 3
 	// historyPage is how many download rows each History read takes.
 	historyPage = 100
 )
@@ -31,6 +36,7 @@ func attemptKey(id provider.ProviderID, ref provider.Ref) [32]byte {
 var packWhyNot = map[string]WhyNot{
 	RefusalDifferentEpisode: DifferentEpisode, RefusalEpisodeCount: EpisodeCount, RefusalOrderUndetermined: OrderUndetermined,
 	RefusalFileUndetermined: FileUndetermined, RefusalIdentityUnconfirmed: IdentityUnconfirmed,
+	RefusalReferenceUnread: ReferenceUnread,
 }
 
 // itemHistory is what one item's download log says to a run.
@@ -41,15 +47,21 @@ type itemHistory struct {
 	// delivered is when each pair was last delivered, within the horizon
 	// the log was read to.
 	delivered map[pair]time.Time
-	// packRefused is, by attempt key, the newest of the last
-	// attemptMemory's automatic rows refusing a pack (8.11), as a WhyNot.
+	// unread counts, by attempt key, the last attemptMemory's rows whose
+	// reading of the video failed.
+	unread map[[32]byte]int
+	// waiting holds each candidate that waits only for the video to be read,
+	// with its provider and target.
+	waiting map[[32]byte]noResultKey
+	// packRefused is, by attempt key, the newest of the remembered
+	// automatic rows refusing a pack (8.11), as a WhyNot.
 	packRefused map[[32]byte]WhyNot
 }
 
 // readHistory reads k's log newest first, a page at a time, until a row is
 // older than horizon before now.
 func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, horizon time.Duration) (itemHistory, error) {
-	h := itemHistory{tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}}
+	h := itemHistory{tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
 	var cursor statedb.ListCursor
 	for {
 		rows, next, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), cursor, historyPage)
@@ -74,10 +86,11 @@ func (h *itemHistory) add(d *statedb.Download, age, horizon time.Duration) bool 
 	if age > horizon {
 		return false
 	}
-	if age <= attemptMemory && remembered(d.Refusal) {
+	held := age <= attemptMemory && (remembered(d.Refusal) || d.Refusal == RefusalReferenceUnread && h.unreadHolds(d, age))
+	if held {
 		h.tried[d.Candidate] = true
 	}
-	if why, ok := packWhyNot[d.Refusal]; ok && age <= attemptMemory && !d.Provenance.Manual {
+	if why, ok := packWhyNot[d.Refusal]; ok && held && !d.Provenance.Manual {
 		if _, newer := h.packRefused[d.Candidate]; !newer {
 			h.packRefused[d.Candidate] = why
 		}
@@ -86,4 +99,33 @@ func (h *itemHistory) add(d *statedb.Download, age, horizon time.Duration) bool 
 		h.delivered[p] = d.At
 	}
 	return true
+}
+
+// unreadHolds reports whether d, a row of the given age whose reading of the
+// video failed, keeps its candidate from being fetched again; rows come newest
+// first.
+func (h *itemHistory) unreadHolds(d *statedb.Download, age time.Duration) bool {
+	h.unread[d.Candidate]++
+	switch n := h.unread[d.Candidate]; {
+	case h.tried[d.Candidate] && n == 1:
+		return false // a newer attempt was judged
+	case n == 1 && age <= unreadMemory:
+		h.waiting[d.Candidate] = noResultKey{provider: d.Provenance.Provider, tag: d.Target}
+		return true
+	case n == maxUnread:
+		delete(h.waiting, d.Candidate)
+		return true
+	}
+	return false
+}
+
+// awaits reports whether a candidate of k's provider, wanted for its target,
+// waits only for the video to be read.
+func (h *itemHistory) awaits(k noResultKey) bool {
+	for _, w := range h.waiting {
+		if w == k {
+			return true
+		}
+	}
+	return false
 }

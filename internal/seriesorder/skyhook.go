@@ -3,6 +3,8 @@ package seriesorder
 import (
 	"context"
 	"math"
+	"slices"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -33,8 +35,8 @@ func (skyReader) Scheme() media.Scheme { return media.TVDB }
 func (skyReader) Name() string         { return "TVDB" }
 func (skyReader) Credentialed() bool   { return false }
 
-// Read asks the aired order, then every other order SkyHook lists, each in
-// English; an order answering 404 is left out, so the join answers it
+// Read asks the aired order, then order, then every other one SkyHook lists,
+// each in English, so a slow one nobody asked for costs order no time; an order answering 404 is left out, so the join answers it
 // unknown.
 func (r skyReader) Read(ctx context.Context, id uint64, order string) (Reading, error) {
 	tvdb := showID(id)
@@ -47,8 +49,16 @@ func (r skyReader) Read(ctx context.Context, id uint64, order string) (Reading, 
 	}
 	out := Reading{Episodes: titledEpisodes(official.Episodes)}
 	aired := airedEpisodes(official.Episodes)
-	for _, o := range orderTypes(official.Orders) {
-		show, found, err := r.sky.Show(ctx, tvdb, english, o.Type)
+	orders := orderTypes(official.Orders)
+	slices.SortStableFunc(orders, func(a, b skyhook.Order) int { return Wanted(a.Type, b.Type, order) })
+	others, cancel := context.WithTimeout(ctx, OtherOrders)
+	defer cancel()
+	for _, o := range orders {
+		within := others
+		if o.Type == order {
+			within = ctx
+		}
+		show, found, err := r.sky.Show(within, tvdb, english, o.Type)
 		switch {
 		case err != nil && o.Type == order:
 			return Reading{}, err
@@ -67,6 +77,23 @@ func (r skyReader) Titles(ctx context.Context, id uint64, lang string) ([]Titled
 		return nil, false, err
 	}
 	return titledEpisodes(show.Episodes), true, nil
+}
+
+// OtherOrders bounds reading the orders a series does not follow, which are
+// asked in one go, so that their catalogue being slow leaves a Join its time.
+const OtherOrders = 10 * time.Second
+
+// Wanted sorts order before every other of a and b.
+func Wanted(a, b, order string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == order:
+		return -1
+	case b == order:
+		return 1
+	}
+	return 0
 }
 
 // showID is id as skyhook.Show's tvdbID: 0, which Show refuses with nothing

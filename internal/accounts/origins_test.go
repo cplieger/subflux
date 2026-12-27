@@ -27,6 +27,7 @@ func TestCheckOrigins(t *testing.T) {
 		{"siblings under an unlisted parent", []string{"https://app.nas.example", "https://tv.nas.example"}, "auth.passkey_origins"},
 		{"an IPv4 host", []string{"https://192.168.1.5"}, "auth.passkey_origins[0]"},
 		{"an IPv6 host", []string{"https://nas.example", "https://[fd00::5]:8443"}, "auth.passkey_origins[1]"},
+		{"an underscore in a listed subdomain", []string{"https://nas.example", "https://my_tv.nas.example"}, "auth.passkey_origins[1]"},
 		{"a path", []string{"https://nas.example/subflux"}, "auth.passkey_origins[0]"},
 		{"a query", []string{"https://nas.example?x=1"}, "auth.passkey_origins[0]"},
 		{"plain http off localhost", []string{"http://nas.example"}, "auth.passkey_origins[0]"},

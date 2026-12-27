@@ -89,7 +89,7 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 	{Key: keyAutoProvision, Label: "Create accounts on first sign-in", Kind: formschema.Bool, Default: no},
 	{
 		Key: keyAllowedGroups, Label: "Allowed groups", Kind: formschema.StringList,
-		Help: "The groups claim values that may sign in by single sign-on while accounts are created on first sign-in.",
+		Help: "The groups claim values that may sign in by single sign-on, spelled exactly as the provider sends them. Empty admits every linked account.",
 	},
 }}
 
@@ -247,7 +247,7 @@ func providerName(raw string) (name string, code errcode.Code, msg string) {
 
 // redirectURL is the redirect's rule: settingURL's, then https, since a
 // single sign-on callback never completes over plain http, loopback
-// included, a host httpserver.CanonicalHost accepts, since it joins the
+// included, a host httpserver.NewAuthorities accepts, since it joins the
 // allowed hosts, and the callback path.
 func redirectURL(raw string) string {
 	if msg := settingURL(raw, false); msg != "" {
@@ -257,12 +257,23 @@ func redirectURL(raw string) string {
 	switch {
 	case u.Scheme != "https":
 		return "must use https: single sign-on never completes over plain http, loopback included"
-	case httpserver.CanonicalHost(u.Host) == "":
-		return "must name its host as ASCII letters, digits, hyphens, underscores and dots, or as an IP address, with a port from 1 to 65535 if any, such as subflux.example"
+	case !authorityHost(u.Host):
+		return "must name its host as ASCII letters, digits, hyphens and dots, or as an IP address, with a port from 1 to 65535 if any, such as subflux.example"
 	case u.Path != callbackPath:
 		return "must end in " + callbackPath
 	}
 	return ""
+}
+
+// authorityHost reports whether httpserver.NewAuthorities admits host, which
+// it does not for each name CanonicalHost does: none with an underscore.
+func authorityHost(host string) bool {
+	name := httpserver.CanonicalHost(host)
+	if name == "" || strings.Contains(name, ":") {
+		return name != ""
+	}
+	_, refused := httpserver.NewAuthorities(nil, []string{"https://" + name})
+	return len(refused.Aliases) == 0
 }
 
 func (c *config) loggedValue(key string) string {
