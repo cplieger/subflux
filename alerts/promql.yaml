@@ -38,15 +38,15 @@ groups:
             config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
             in this group is blind.
       - alert: SubfluxHTTP5xx
-        expr: sum(increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
+        expr: sum by (job, instance) (increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: "subflux is returning HTTP 5xx"
           description: >
-            subflux returned more than 5 server errors in 10m. The subflux log
-            names each failed request.
+            {{ $labels.instance }} returned more than 5 server errors in 10m. Its
+            log names each failed request.
       # A provider alert stands while a site's credentials are disabled, or
       # while its 1-hour cooldown follows a DNS, connection or TLS failure; the
       # next success clears it. 65m outlasts one cooldown, so an outage the

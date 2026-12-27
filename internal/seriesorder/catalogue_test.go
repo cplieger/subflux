@@ -206,6 +206,20 @@ func TestAskedOrderOutageIsUnavailable(t *testing.T) {
 	r.unread(t, q)
 }
 
+// TestAskedOrderReadFirst: the order a series follows is read before the
+// others, so a slow one nobody follows takes none of its time.
+func TestAskedOrderReadFirst(t *testing.T) {
+	for asked, want := range map[string][]string{
+		"dvd": {"dvd", "alternate", "regional"}, "regional": {"regional", "alternate", "dvd"}, "": {"alternate", "dvd", "regional"},
+	} {
+		got := []string{"alternate", "dvd", "regional"}
+		slices.SortStableFunc(got, func(a, b string) int { return Wanted(a, b, asked) })
+		if !slices.Equal(got, want) {
+			t.Errorf("asked for %q the orders are read as %q, want %q", asked, got, want)
+		}
+	}
+}
+
 // A reading a failed other order was left out of joins, and the next join
 // asks again until that order answers.
 func TestPartialReadingAsksAgain(t *testing.T) {
