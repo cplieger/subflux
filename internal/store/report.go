@@ -33,6 +33,8 @@ type titleFacts struct {
 	// Preserved is the mediasource.Cause for which the last report could not be
 	// read whole, so the record is an older one.
 	Preserved uint8 `json:",omitempty"`
+	// PreservedBy is the media.Scheme whose catalogue could not answer.
+	PreservedBy uint8 `json:",omitempty"`
 }
 
 type entryFacts struct {
@@ -527,9 +529,9 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 		return false, err
 	}
 	before := r.facts.Preserved
-	r.facts.Preserved = 0
+	r.facts.Preserved, r.facts.PreservedBy = 0, 0
 	if root.Outcome.Preserved {
-		r.facts.Preserved = uint8(mediasource.Unreachable)
+		r.facts.Preserved, r.facts.PreservedBy = uint8(mediasource.Unreachable), uint8(root.Scheme)
 		if c := root.Outcome.Cause; c != nil && c.Cause != 0 {
 			r.facts.Preserved = uint8(c.Cause)
 		}
