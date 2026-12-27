@@ -419,7 +419,6 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 			mine = append(mine, n)
 		}
 	}
-	mine = single(mine)
 	var ours []ourFile
 	for _, n := range mine {
 		found, err := r.renamed(ctx, n)

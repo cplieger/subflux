@@ -140,21 +140,15 @@ func claims(all []listed) map[place]int {
 	return out
 }
 
-// single leaves out the moves that end where another one does.
-func single[P comparable](moves []shift[P]) []shift[P] {
-	ends := make(map[P]int, len(moves))
-	for _, m := range moves {
-		ends[m.to]++
-	}
-	return slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return ends[m.to] > 1 })
-}
-
 // allowed are the moves that end alone where nothing is kept, or where another
 // allowed one leaves. A move that is not made keeps its own place taken, so it stops the
 // one that ends there.
 func allowed[P comparable](moves []shift[P], taken func(P) (bool, error)) ([]shift[P], error) {
-	moves = single(moves)
-	occupied := make(map[P]bool, len(moves))
+	ends, occupied := make(map[P]int, len(moves)), make(map[P]bool, len(moves))
+	for _, m := range moves {
+		ends[m.to]++
+	}
+	moves = slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return ends[m.to] > 1 })
 	for _, m := range moves {
 		t, err := taken(m.to)
 		if err != nil {
