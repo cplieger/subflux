@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000101&SearchTerm=Probe%20Movie&IncludeItemTypes=Movie&Fields=Path&IsMissing=false: a Movie search for \"Probe Movie\" in the Probe Movies library (/srv/jfmedia/movies), the candidate for /srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000101&SearchTerm=Probe%20Movie&IncludeItemTypes=Movie&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Movie search for \"Probe Movie\" in the Probe Movies library (/srv/jfmedia/movies), the candidate for /srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[{\"Name\":\"Probe Movie (2020)\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"0000000000000000000000000000010f\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/srv/jfmedia/movies/Probe Movie (2020)/Probe Movie (2020).mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"ProductionYear\":2020,\"IsFolder\":false,\"Type\":\"Movie\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=0000000000000000000000000000010f&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=0000000000000000000000000000010f&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {

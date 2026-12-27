@@ -243,17 +243,17 @@ func refreshLine(id string) string {
 // searchLine is the name search jellyapi sends for name in library lib.
 func searchLine(lib, name string, kind jellyapi.ItemKind) string {
 	return "GET /Items?Recursive=true&ParentId=" + lib + "&SearchTerm=" + strings.ReplaceAll(url.QueryEscape(name), "+", "%20") +
-		"&IncludeItemTypes=" + string(kind) + "&Fields=Path&IsMissing=false"
+		"&IncludeItemTypes=" + string(kind) + "&Fields=Path&IsMissing=false&CollapseBoxSetItems=false"
 }
 
 // underLine is the episode listing jellyapi sends under the series id.
 func underLine(id string) string {
-	return "GET /Items?Recursive=true&ParentId=" + id + "&IncludeItemTypes=Episode&Fields=Path&IsMissing=false"
+	return "GET /Items?Recursive=true&ParentId=" + id + "&IncludeItemTypes=Episode&Fields=Path&IsMissing=false&CollapseBoxSetItems=false"
 }
 
 // byIDLine is the item read jellyapi sends for ids.
 func byIDLine(ids ...string) string {
-	return "GET /Items?Ids=" + strings.Join(ids, ",") + "&Fields=MediaStreams,MediaSources,Path&IsMissing=false"
+	return "GET /Items?Ids=" + strings.Join(ids, ",") + "&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false"
 }
 
 // listing is a 200 listing answer to line holding rows, counted total.

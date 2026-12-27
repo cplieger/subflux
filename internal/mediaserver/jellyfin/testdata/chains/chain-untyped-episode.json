@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Season%2001&IncludeItemTypes=Movie&Fields=Path&IsMissing=false: a Movie search for \"Season 01\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Season%2001&IncludeItemTypes=Movie&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Movie search for \"Season 01\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[],\"TotalRecordCount\":0,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Show%20-%20S01E01&IncludeItemTypes=Video&Fields=Path&IsMissing=false: a Video search for \"Mixed Show - S01E01\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Show%20-%20S01E01&IncludeItemTypes=Video&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Video search for \"Mixed Show - S01E01\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -20,7 +20,7 @@
   "body": "{\"Items\":[],\"TotalRecordCount\":0,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Show&IncludeItemTypes=Series&Fields=Path&IsMissing=false: a Series search for \"Mixed Show\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000106&SearchTerm=Mixed%20Show&IncludeItemTypes=Series&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Series search for \"Mixed Show\" in the Mixed library (/media/mixed), the candidate for /media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -30,7 +30,7 @@
   "body": "{\"Items\":[{\"Name\":\"Mixed Show\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"0000000000000000000000000000011e\",\"Path\":\"/media/mixed/Mixed Show\",\"ChannelId\":null,\"IsFolder\":true,\"Type\":\"Series\",\"AirDays\":[],\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Unknown\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Recursive=true&ParentId=0000000000000000000000000000011e&IncludeItemTypes=Episode&Fields=Path&IsMissing=false: the episodes under the series 0000000000000000000000000000011e found for \"Mixed Show\", with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=0000000000000000000000000000011e&IncludeItemTypes=Episode&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: the episodes under the series 0000000000000000000000000000011e found for \"Mixed Show\", with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -40,7 +40,7 @@
   "body": "{\"Items\":[{\"Name\":\"Mixed Show - S01E01\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"0000000000000000000000000000011f\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/media/mixed/Mixed Show/Season 01/Mixed Show - S01E01.mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"IndexNumber\":1,\"ParentIndexNumber\":1,\"IsFolder\":false,\"Type\":\"Episode\",\"SeriesName\":\"Mixed Show\",\"SeriesId\":\"0000000000000000000000000000011e\",\"SeasonId\":\"00000000000000000000000000000120\",\"SeasonName\":\"Season 1\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=0000000000000000000000000000011f&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Series answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=0000000000000000000000000000011f&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Series answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {

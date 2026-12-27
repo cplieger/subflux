@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000101&SearchTerm=Film&IncludeItemTypes=Movie&Fields=Path&IsMissing=false: a Movie search for \"Film\" in the Probe Movies library (/srv/jfmedia/movies), the candidate for /srv/jfmedia/movies/Film (2020)/Film (2020) - 1080p.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000101&SearchTerm=Film&IncludeItemTypes=Movie&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Movie search for \"Film\" in the Probe Movies library (/srv/jfmedia/movies), the candidate for /srv/jfmedia/movies/Film (2020)/Film (2020) - 1080p.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[{\"Name\":\"Film (2020)\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"00000000000000000000000000000116\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/srv/jfmedia/movies/Film (2020)/Film (2020) - 2160p.mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"ProductionYear\":2020,\"IsFolder\":false,\"Type\":\"Movie\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"},{\"Name\":\"Spelling Film (2020)\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"00000000000000000000000000000117\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/srv/jfmedia/movies/Spelling Film (2020)/Spelling Film (2020).mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"ProductionYear\":2020,\"IsFolder\":false,\"Type\":\"Movie\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":2,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=00000000000000000000000000000116&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=00000000000000000000000000000116&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Movie answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {

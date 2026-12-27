@@ -20,8 +20,8 @@ github.com/cplieger/go/filesafe v1.3.0-dev.21 h1:JW4z1KQkI66GvP9yuCskskj4QbnTxPw
 github.com/cplieger/go/filesafe v1.3.0-dev.21/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.17 h1:j+AC1HraIrXIG6ynshWO/661isXtNhAYqibMiFqLyAw=
 github.com/cplieger/go/health/v2 v2.1.0-dev.17/go.mod h1:WF3IzCD7eoeQhP68uocJZxLpbTZvmNyK6rR8QPLHCLg=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.34 h1:t8cZZEf1zdWpfJdoETl7OSY5+/kMOY5CEsO7n4h5PjI=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.34/go.mod h1:G3SwAD/aM0u4IW1HtFdJf9IWXcl3NS0/1cP0J32ChCo=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.36 h1:aTGoZfFzRmQnT5ve+CKXd3+iVNS5/Be66eJFD4k63yQ=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.36/go.mod h1:G3SwAD/aM0u4IW1HtFdJf9IWXcl3NS0/1cP0J32ChCo=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.70 h1:zcKSHDXuEPqm/LEJhzNTaj9RsO13o231pjYXGMlJzv8=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.70/go.mod h1:AgtuFtm2Hjv/g9n69TS9kRUzbNRkKrXjd4Y0LVyD9FQ=
 github.com/cplieger/go/httpwire v1.0.0-dev.71 h1:T7jIR6QzMJ8OfqhGB0bd4CQCqmO8bEKKi1aiLtwH9xs=
@@ -60,12 +60,12 @@ github.com/cplieger/go/xmlx v1.2.0-dev.1 h1:ddWy9w6O/HytTidbMhJ/48lm6bsq43E/G7lL
 github.com/cplieger/go/xmlx v1.2.0-dev.1/go.mod h1:9XU9JYJxrsyCGp1sY2yGIqswAX6k2nXPgBkNfvknNEU=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3 h1:vldPj67uiD6Ov7UvV8Q36OksIuLZtob6dw1TTHJAE+M=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
-github.com/cplieger/jellyapi v1.0.0-dev.40 h1:++glaUrnrvH80DyLiAotx1acq6+7lS9MtI8Z9im9THc=
-github.com/cplieger/jellyapi v1.0.0-dev.40/go.mod h1:oY9CI56ZuyDOpYgZ9aiEjptHP1MlTJF3gCIstjVaAxU=
+github.com/cplieger/jellyapi v1.0.0-dev.47 h1:ZSy9laDAeWu9iezlryCHCoJ3hklNdW7JK27XiWmJ3KE=
+github.com/cplieger/jellyapi v1.0.0-dev.47/go.mod h1:HvkhCBNp16MZH5zMCNyw5p1ERdoCpCY1Y6fvSBBkT8M=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12 h1:wBGcDoqk9psdDlHJ6+4EPQHLIZRFGnlCQ63ZPL3E3oU=
 github.com/cplieger/langtag/v3 v3.3.0-dev.12/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.50 h1:iaiH4bgTV/A4eyc5VvGAk6upygYy0nJiZqyXjJ77QQY=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.50/go.mod h1:8XrqEe/o0kV/dcU9Ns8LCkr050AAYsaHs4YOHU52M6k=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.59 h1:HDHRTM7/bbUADa/2FFQG0ltslTP8cJFBP5PxJjNJxmY=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.59/go.mod h1:P/H6ctxkaB+wabhzKiqe3vr9ZhgVyQnk6jJxR+ZIvgc=
 github.com/dlclark/regexp2/v2 v2.18.0 h1:ZCoxYkl8EcHuCxsRw9qFNjI0Q/pmnxchDLjR5VZCDBA=
 github.com/dlclark/regexp2/v2 v2.18.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/nwaples/rardecode/v2 v2.4.6 h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=
