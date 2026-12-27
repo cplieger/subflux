@@ -31,6 +31,9 @@ const (
 	// reference settles.
 	RefusalEpisodeCount      = "episode_count"
 	RefusalOrderUndetermined = "order_undetermined"
+	// RefusalFileUndetermined: an automatic run refused a film's archive
+	// whose files neither a name nor the reference tells apart (8.12).
+	RefusalFileUndetermined = "file_undetermined"
 	// RefusalFetchGone: a NotFound or Permanent fetch failure.
 	RefusalFetchGone = "fetch_gone"
 	// RefusalFetchFailed: a Transient, RateLimited or Auth fetch failure,
@@ -46,7 +49,7 @@ const (
 // reason reaches a job's cause.
 func storedRefusal(s string) string {
 	switch s {
-	case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined:
+	case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined:
 		return s
 	}
 	if slices.Contains(whyNotText[:], s) {
@@ -114,14 +117,15 @@ type trial struct {
 	// refusedBy is the funnel's refusal of the last call it did not admit.
 	refusedBy error
 	rows      []statedb.Download
-	// names are the gated member names of the archive being chosen from,
-	// as 8.11 reads them.
-	names []string
+	// members are the gated files of the archive being chosen from.
+	members []member
 	// item indexes r.items: the item an archive's member is chosen for.
 	item   int
 	class  providercalls.Class
 	id     statedb.RunID
 	manual bool
+	// sure is set when every member compared is the film the trial is for.
+	sure bool
 }
 
 // outcome is how one attempt ended, short of a run error.
@@ -325,7 +329,7 @@ func (t *trial) lastRow() string {
 func (t *trial) refusal() string {
 	for i := range t.rows {
 		switch t.rows[i].Refusal {
-		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined:
+		case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined:
 		default:
 			return ""
 		}

@@ -40,6 +40,7 @@ const (
 // series.Items.
 type subject struct {
 	titles  []string
+	disc    string // discOf the video, "" for a whole one
 	numbers []media.Numbering
 	index   []int
 	series  episodematch.Series

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -601,7 +602,7 @@ func fillIDs(base, gaps media.ExternalIDs) media.ExternalIDs {
 func (r *run) planSubject() {
 	r.subject = subject{
 		titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind,
-		identifying: r.root.Scheme,
+		identifying: r.root.Scheme, disc: cmp.Or(discOf(filepath.Base(r.inst.VideoPath)), discOf(r.inst.ReleaseName)),
 	}
 	for i := range r.items {
 		r.subject.numbers = append(r.subject.numbers, r.items[i].item.Numbering)
