@@ -151,11 +151,14 @@ type Candidate struct {
 	Ref     Ref
 	Lang    language.Tag
 	Release string
-	Title   string
-	Covers  []media.Numbering
-	Year    int
-	FPS     float64
-	Flags   language.Flags
+	// File is the site's own name of the file, "" when it gives none beside
+	// Release; search reads from it which disc of a film the file is for.
+	File   string
+	Title  string
+	Covers []media.Numbering
+	Year   int
+	FPS    float64
+	Flags  language.Flags
 	// MatchedBy is how the provider matched the query.
 	MatchedBy rank.MatchedBy
 	// MatchedID is the scheme of the query's id that matched when MatchedBy
@@ -166,6 +169,8 @@ type Candidate struct {
 	// Unconfirmed marks a file found for the query's media that the adapter
 	// cannot place on its episode; search offers it for manual search only.
 	Unconfirmed bool
+	// Part marks one of several files the site keeps as one subtitle.
+	Part bool
 	// MachineTranslated: the provider says a machine or an AI made it.
 	MachineTranslated bool
 }

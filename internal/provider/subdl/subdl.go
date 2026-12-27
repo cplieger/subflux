@@ -323,6 +323,7 @@ func candidates(items []item, episode bool, m match, titles []string) []provider
 				Ref:       provider.NewRef(path),
 				Lang:      tag,
 				Release:   release,
+				File:      it.Name,
 				Title:     m.title,
 				Year:      m.year,
 				Flags:     provider.Flags(language.Flags{HI: it.HI}, titles, it.Comment, it.Name, release),

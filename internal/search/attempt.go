@@ -193,26 +193,44 @@ func (t *trial) skipped(reason string) string {
 // try is one candidate's attempt. A call the funnel refuses uses no trial
 // and writes no row; an admitted one adds its row to t, or records t's rows
 // itself when ctx ended or Align failed outright, and Deliver records them
-// when it is called. Its error is ctx's, a store's or Deliver's.
+// when it is called. A kept archive that gave nothing for a file that cannot
+// be read is fetched anew before it is judged. Its error is ctx's, a store's
+// or Deliver's.
 func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) {
-	payload, admitted, err := j.from.fetch(ctx, t.class, j.cand.Ref)
-	if !admitted {
-		t.refusedBy = err
-		return notAdmitted, ctx.Err()
+	for unread := []byte(nil); ; {
+		f, admitted, err := e.fetch(ctx, t, j, unread)
+		if !admitted {
+			t.refusedBy = err
+			return notAdmitted, ctx.Err()
+		}
+		t.r.fetched[j.key] = true
+		if err != nil || ctx.Err() != nil {
+			return e.unfetched(ctx, t, j, err)
+		}
+		var a aligned
+		err = e.alignPayload(ctx, t, j, f.body, &a)
+		if !a.unread || !f.stale || ctx.Err() != nil {
+			return e.conclude(ctx, t, j, &a, err)
+		}
+		unread = f.body
 	}
-	t.r.fetched[j.key] = true
+}
+
+// unfetched ends an attempt whose fetch failed with err, or whose ctx ended.
+func (e *Engine) unfetched(ctx context.Context, t *trial, j *judged, err error) (outcome, error) {
 	row := t.row(j)
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		return refused, e.ended(ctx, t, &row, ctx.Err())
-	case err != nil:
-		row.Refusal = fetchRefusal(err)
-		e.log.Info("the subtitle fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err), "error_type", errtext.Type(err))
-		t.rows = append(t.rows, row)
-		return refused, nil
 	}
-	var a aligned
-	err = e.alignPayload(ctx, t, j, payload, &a)
+	row.Refusal = fetchRefusal(err)
+	e.log.Info("the subtitle fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	t.rows = append(t.rows, row)
+	return refused, nil
+}
+
+// conclude ends an attempt by what aligning its payload gave: a, or err.
+func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, err error) (outcome, error) {
+	row := t.row(j)
 	switch {
 	case ctx.Err() != nil:
 		return refused, e.ended(ctx, t, &row, ctx.Err())
@@ -231,7 +249,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 		t.rows = append(t.rows, row)
 		return staged, nil
 	}
-	if err := e.deliver(ctx, t, j, &row, &a); err != nil {
+	if err := e.deliver(ctx, t, j, &row, a); err != nil {
 		return refused, err
 	}
 	return delivered, nil

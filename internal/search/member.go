@@ -10,17 +10,19 @@ import (
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // member is one gated file of an archive as 8.12 reads it: each fact comes
 // from its base name, else from the nearest folder that states it.
 type member struct {
-	path    string
+	path    string   // the folders that are read, and name
 	name    string   // the bounded base name
 	folders []string // nearest first
 	flags   language.Flags
 	speaks  speech
+	fit     rank.Fit // of its release to the video
 }
 
 // maxFolders and maxFolderBytes bound the folders of a member that are read,
@@ -31,12 +33,13 @@ const (
 )
 
 func readMember(titles []string, c *provider.Candidate, path string) member {
-	m := member{path: path, name: boundedBase(path)}
+	m := member{name: boundedBase(path)}
 	dir := path[:strings.LastIndexAny(path, `/\`)+1]
 	if len(dir) > maxFolderBytes {
 		dir = dir[len(dir)-maxFolderBytes:]
 		dir = dir[strings.IndexAny(dir, `/\`):] // less the folder the bound cut
 	}
+	m.path = dir + m.name
 	m.folders = strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
 	slices.Reverse(m.folders)
 	m.folders = m.folders[:min(maxFolders, len(m.folders))]
@@ -77,16 +80,17 @@ func (m *member) sideTrack(titles []string) bool {
 	})
 }
 
-var discPart = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:(?:cd|dis[ck])[ ._-]?0?([1-9])(?: ?of ?0?[2-9])?|0?([1-9]) ?of ?0?[2-9])(?:[ ._\-\])]|$)`)
+var discPart = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:(?:cd|dis[ck])[ ._-]?0?([1-9])(?: ?of ?0?[2-9])?|0?([1-9]) ?of ?0?[2-9])(?:[ ._\-\])]|$)|[a-z]cd([1-9])(?:\.\w{2,4})?$`)
 
-// discOf is the number of the disc name states ("CD1", "disc 2", "1of2"), as
+// discOf is the number of the disc name states ("CD1", "disc 2", "1of2",
+// "filmcd1.srt"), as
 // a release cut into parts to fit on discs does, "" for none.
 func discOf(name string) string {
 	m := discPart.FindStringSubmatch(name)
 	if m == nil {
 		return ""
 	}
-	return m[1] + m[2]
+	return m[1] + m[2] + m[3]
 }
 
 // disc is the disc the nearest of m's texts states, "" for none.

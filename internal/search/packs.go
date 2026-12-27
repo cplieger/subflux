@@ -27,6 +27,8 @@ type aligned struct {
 	syncsched.Aligned
 	facts rank.Facts
 	flags language.Flags
+	// unread: refused, and a file tried did not unpack or parse.
+	unread bool
 }
 
 // errNoMember is choose's answer when 8.11 gives the item no member.
@@ -58,7 +60,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		out.facts.EpisodeByNumber = ch.ByNumber
 		return e.compare(ctx, t, j, b, ch.Compare, out)
 	case err != nil:
-		out.refusal, out.cause = packRefusal(chosen, ch.Refusal), err
+		out.refusal, out.cause, out.unread = packRefusal(chosen, ch.Refusal), err, ch.Member >= 0
 		return nil
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
@@ -77,7 +79,7 @@ func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte,
 	out.Aligned = a
 	switch refusal := alignRefusal(err, cut); {
 	case refusal != "":
-		out.refusal, out.cause = refusal, err
+		out.refusal, out.cause, out.unread = refusal, err, refusal == RefusalFormatUnsupported
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return err
 	}
@@ -122,8 +124,8 @@ type comparison struct {
 	best, open               int
 }
 
-// compare measures members against the reference, in the order of their
-// paths, so that no outcome rests on the archive's, and takes the most
+// compare measures members against the reference, the closer releases
+// first, so that no outcome rests on the archive's, and takes the most
 // confident fit into out; one trial whatever their number. A fit that is not verified
 // never wins beside an unmeasured member, which may be the right one, unless
 // t is sure of them all: then it does, and with no fit the first unmeasured
@@ -134,7 +136,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 	if film {
 		different, undetermined = RefusalDifferentCut, RefusalFileUndetermined
 	}
-	members = slices.SortedStableFunc(slices.Values(members), func(i, j int) int { return strings.Compare(t.members[i].path, t.members[j].path) })
+	members = slices.SortedStableFunc(slices.Values(members), t.closer)
 	r, err := e.measureAll(ctx, t, j, b, members)
 	switch {
 	case err != nil:
@@ -150,6 +152,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 	default:
 		out.refusal, out.cause = RefusalFormatUnsupported, r.damaged
 	}
+	out.unread = out.refusal != refusalNone && r.damaged != nil
 	return nil
 }
 
@@ -157,7 +160,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, b []byte, m int, out *aligned) error {
 	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
 	if err != nil {
-		out.refusal, out.cause = RefusalFormatUnsupported, err
+		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
 		return nil
 	}
 	out.flags = t.members[m].flags
@@ -237,7 +240,9 @@ func (r *comparison) leave(m int, why error) {
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
 	t.members, t.sure = make([]member, len(names)), false
 	for i, n := range names {
-		t.members[i] = readMember(t.r.subject.titles, c, n)
+		m := readMember(t.r.subject.titles, c, n)
+		m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, rank.ID, true))
+		t.members[i] = m
 	}
 	switch {
 	case t.r.subject.kind == media.Movie:
@@ -330,6 +335,11 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	if t.barred(m) || !m.flags.Serves(t.want.variant) {
 		return noMember
 	}
+	ser := s.seriesIn(c.Lang)
+	id := episodematch.Identify(&ser, s.index[t.item], m.path)
+	if !id.Titled && episodematch.InOtherFolder(&ser.Items[s.index[t.item]], m.path) {
+		return noMember
+	}
 	named := *c
 	named.Release = m.name
 	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
@@ -341,12 +351,31 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		}
 		return episodematch.Choice{Member: 0}
 	}
-	ser := s.seriesIn(c.Lang)
-	id := episodematch.Identify(&ser, s.index[t.item], m.name)
 	if id.Refuted {
 		return noMember
 	}
 	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
+}
+
+// closer orders members i and j by how well their releases fit the video,
+// then by path, so that the first of equals is no matter of how the archive
+// was packed.
+func (t *trial) closer(i, j int) int {
+	a, b := &t.members[i], &t.members[j]
+	return cmp.Or(cmp.Compare(b.fit, a.fit), strings.Compare(a.path, b.path))
+}
+
+// surest are the members' indices, those that state the candidate's language
+// first, then the closer.
+func (t *trial) surest() []int {
+	out := make([]int, len(t.members))
+	for i := range out {
+		out[i] = i
+	}
+	slices.SortStableFunc(out, func(i, j int) int {
+		return cmp.Or(cmp.Compare(t.members[j].speaks, t.members[i].speaks), t.closer(i, j))
+	})
+	return out
 }
 
 // selectMembers runs Select over the members for the trial's item, less
@@ -354,9 +383,9 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 func (t *trial) selectMembers(c *provider.Candidate) episodematch.Choice {
 	var members []episodematch.Member
 	var index []int
-	for i := range t.members {
+	for _, i := range t.surest() {
 		if m := &t.members[i]; !t.barred(m) {
-			members = append(members, episodematch.Member{Name: m.name, Flags: m.flags})
+			members = append(members, episodematch.Member{Name: m.path, Flags: m.flags})
 			index = append(index, i)
 		}
 	}
