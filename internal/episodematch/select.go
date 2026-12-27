@@ -244,6 +244,9 @@ type Identity struct {
 func Identify(s *Series, item int, name string) Identity {
 	it := &s.Items[item]
 	n := ReadName(name)
+	if n.Claims == nil {
+		n.claim(folderClaims(name, it.SeriesNumbering.Season))
+	}
 	fits := !InOtherSeason(it, name) && numbersFit(it, &n, baseName(name))
 	ser := newSeries(s, item)
 	if ser.index == indexFalse {

@@ -25,16 +25,43 @@ var (
 	extrasRe = regexp.MustCompile(`(?i)^specials?$`)
 )
 
+// episodeRe is a folder of one episode with no season ("Episode 03", "E03").
+var episodeRe = regexp.MustCompile(`(?i)^(?:e|ep|episode)[ ._-]*(\d{1,3})$`)
+
 // folders is a name's path less its base name.
 func folders(name string) string { return name[:len(name)-len(baseName(name))] }
+
+// nearest are the folders of name that are read, the nearest first.
+func nearest(name string) []string {
+	dir := folders(name)
+	dir = dir[max(0, len(dir)-maxFolders):]
+	parts := strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
+	slices.Reverse(parts)
+	return parts
+}
+
+// folderClaims are the episodes the nearest of name's folders to state any
+// states, one with no season being of its folder's, else of season.
+func folderClaims(name string, season int) []epmarker.Marker {
+	for _, f := range nearest(name) {
+		if c := epmarker.Claims(f); c != nil {
+			return c
+		}
+		if m := episodeRe.FindStringSubmatch(f); m != nil {
+			if in, ok := folderSeason(name); ok {
+				season = in
+			}
+			episode, _ := strconv.Atoi(m[1]) // at most three digits
+			return []epmarker.Marker{{Season: season, Episode: episode}}
+		}
+	}
+	return nil
+}
 
 // folderSeason is the season the nearest of name's folders to state a single
 // one states.
 func folderSeason(name string) (season int, ok bool) {
-	dir := folders(name)
-	dir = dir[max(0, len(dir)-maxFolders):]
-	parts := strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
-	for _, f := range slices.Backward(parts) {
+	for _, f := range nearest(name) {
 		switch m := wordRe.FindStringSubmatch(f); {
 		case extrasRe.MatchString(f):
 			return 0, true
@@ -55,5 +82,5 @@ func folderSeason(name string) (season int, ok bool) {
 // lies in a folder of a season that it is in by neither of its numberings.
 func InOtherSeason(it *mediasource.Item, name string) bool {
 	season, ok := folderSeason(name)
-	return ok && len(epmarker.Claims(baseName(name))) == 0 && season != it.Numbering.Season && season != it.SeriesNumbering.Season
+	return ok && !epmarker.Present(baseName(name)) && season != it.Numbering.Season && season != it.SeriesNumbering.Season
 }

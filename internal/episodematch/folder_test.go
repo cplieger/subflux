@@ -31,6 +31,18 @@ func TestReadPackFolders(t *testing.T) {
 	}
 }
 
+// TestEpisodeFolders: a file whose name states no episode is of the one its
+// folder names, whatever number it begins with.
+func TestEpisodeFolders(t *testing.T) {
+	pack := []string{"Subs/Show.S01E01.1080p/2_English.srt", "Subs/Show.S01E02.1080p/2_English.srt", "Season 2/Episode 03/en.srt", "E04/2_English.srt", "S01E05/Show.S01E06.srt"}
+	want := []epmarker.Marker{{Season: 1, Episode: 1}, {Season: 1, Episode: 2}, {Season: 2, Episode: 3}, {Season: 1, Episode: 4}, {Season: 1, Episode: 6}}
+	for i, got := range ReadPack(pack, 1) {
+		if !slices.Equal(got.Claims, want[i:i+1]) || got.Bare {
+			t.Errorf("%s reads %+v; want %v", pack[i], got, want[i])
+		}
+	}
+}
+
 // TestLooseNumbersInFolders: the same bare number in two folders that state
 // no season may be two episodes.
 func TestLooseNumbersInFolders(t *testing.T) {
