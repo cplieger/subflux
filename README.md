@@ -2,7 +2,7 @@
 
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/size.json)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/subflux/pkgs/container/subflux) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/subflux/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/subflux/badges/mutation.json)](https://github.com/cplieger/subflux/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/subflux/releases)
 
-This page can be ahead of the newest stable release. To install that release, follow [its own README](https://github.com/cplieger/subflux/blob/main/README.md).
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/subflux/blob/main/README.md).
 
 <!-- hub-overview BEGIN -->
 subflux finds, downloads and times subtitles for the shows and movies your media sources list, and saves them next to each video. A media source is an app that manages your library; subflux supports Sonarr and Radarr. It reads the library only through them and does not scan folders on its own.
