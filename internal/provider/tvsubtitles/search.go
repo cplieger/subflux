@@ -47,9 +47,22 @@ var (
 // episode, one it lacks included, so a page without it is no answer.
 const pageMark = "<title>TVsubtitles.net - Subtitles "
 
-// errNoPage is a page that is none of the site's own, such as its refusal.
-func errNoPage() error {
-	return provider.Fail(provider.Permanent, errtext.Say("the answer is not a page of the site"))
+// sitePage reads the site's page at path, "" when it has none.
+func (a *adapter) sitePage(ctx context.Context, path string) (string, error) {
+	b, err := a.page(ctx, siteURL+path, maxPageBody)
+	if notFound(err) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+// nothingOn is the answer for a page nothing was read from: none, or a
+// failure when it is not the site's own page.
+func nothingOn(page string) ([]provider.Candidate, error) {
+	if page != "" && !strings.Contains(page, pageMark) {
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the answer is not a page of the site"))
+	}
+	return nil, nil
 }
 
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
@@ -67,31 +80,25 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if !ok {
 		return nil, nil
 	}
-	b, err := a.page(ctx, siteURL+"/tvshow-"+s.id+"-"+strconv.Itoa(q.Numbering.Season)+".html", maxPageBody)
-	if notFound(err) {
-		return nil, nil
-	}
+	page, err := a.sitePage(ctx, "/tvshow-"+s.id+"-"+strconv.Itoa(q.Numbering.Season)+".html")
 	if err != nil {
 		return nil, err
 	}
-	if !strings.Contains(string(b), pageMark) {
-		return nil, errNoPage()
+	rows := parseSeason(page)
+	if len(rows) == 0 {
+		return nothingOn(page)
 	}
-	row, placed, ok := pickRow(parseSeason(string(b)), q.Numbering, q.EpisodeTitle)
+	row, placed, ok := pickRow(rows, q.Numbering, q.EpisodeTitle)
 	if !ok {
 		return nil, nil
 	}
-	b, err = a.page(ctx, siteURL+"/episode-"+row.id+".html", maxPageBody)
-	if notFound(err) {
-		return nil, nil
-	}
-	if err != nil {
+	if page, err = a.sitePage(ctx, "/episode-"+row.id+".html"); err != nil {
 		return nil, err
 	}
-	if !strings.Contains(string(b), pageMark) {
-		return nil, errNoPage()
+	cands := parseBlocks(page, q.Langs, q.Titles)
+	if len(cands) == 0 {
+		return nothingOn(page)
 	}
-	cands := parseBlocks(string(b), q.Langs, q.Titles)
 	for i := range cands {
 		c := &cands[i]
 		c.Title, c.Year = q.Titles[0], s.year

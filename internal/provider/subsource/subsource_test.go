@@ -214,8 +214,11 @@ func TestSearchTriesEachTitle(t *testing.T) {
 		case q.Get("searchType") == "imdb":
 			_, _ = w.Write([]byte(`{"success":true,"data":[]}`))
 			return
+		case q.Get("q") == "origen":
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":7,"title":"Origen Documentary","releaseYear":2010}]}`))
+			return
 		case q.Get("searchType") == "text":
-			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":46839,"title":"Inception","releaseYear":2010}]}`))
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":8,"title":"Inception: The Cobol Job","releaseYear":2010},{"movieId":46839,"title":"Inception","releaseYear":2010}]}`))
 			return
 		}
 		rec.ServeHTTP(w, r)

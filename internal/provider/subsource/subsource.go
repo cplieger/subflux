@@ -247,10 +247,12 @@ func titleKey(imdb string, season int) string {
 	return keyenc.Join("title", imdb, strconv.Itoa(season))
 }
 
-// textTitle tries each title's text search in turn; a refused key or a rate
-// limit ends the turn, and another failure is returned when no title matched.
+// textTitle tries each title's text search in turn until a hit is titled
+// exactly so, else the first one that contained its title; a refused key or a
+// rate limit ends the turn, and another failure is returned when none matched.
 func (a *adapter) textTitle(ctx context.Context, titles []string, season, year int) (titleHit, error) {
 	var firstErr error
+	var near titleHit
 	for _, title := range titles {
 		if title == "" {
 			continue
@@ -266,30 +268,35 @@ func (a *adapter) textTitle(ctx context.Context, titles []string, season, year i
 		case err != nil:
 			firstErr = cmp.Or(firstErr, err)
 		default:
-			if h, ok := matchTitle(hits, title, year); ok {
-				h.byText = true
+			h, exact := matchTitle(hits, title, year)
+			if exact {
 				return h, nil
 			}
+			near = cmp.Or(near, h)
 		}
+	}
+	if near.MovieID > 0 {
+		return near, nil
 	}
 	return titleHit{}, firstErr
 }
 
 // matchTitle is the first hit with an id titled title, else the first whose
-// title contains it, in that year when year is known.
-func matchTitle(hits []titleHit, title string, year int) (titleHit, bool) {
+// title contains it, in that year when year is known; exact tells which.
+func matchTitle(hits []titleHit, title string, year int) (hit titleHit, exact bool) {
 	lower := strings.ToLower(title)
-	for _, same := range []func(string) bool{
-		func(s string) bool { return s == lower },
-		func(s string) bool { return strings.Contains(s, lower) },
-	} {
-		for _, h := range hits {
-			if h.MovieID > 0 && same(strings.ToLower(h.Title)) && (year == 0 || int(h.ReleaseYear) == year) {
-				return h, true
-			}
+	for _, h := range hits {
+		h.byText = true
+		t := strings.ToLower(h.Title)
+		switch {
+		case h.MovieID <= 0 || year != 0 && int(h.ReleaseYear) != year:
+		case t == lower:
+			return h, true
+		case hit.MovieID == 0 && strings.Contains(t, lower):
+			hit = h
 		}
 	}
-	return titleHit{}, false
+	return hit, false
 }
 
 type item struct {

@@ -549,8 +549,9 @@ tests:
               summary: subflux is not being scraped successfully
               description: >
                 No successful scrape of subflux for 15m, so every rule in this group
-                is blind. The container may be down, or the port or network may be
-                wrong. Set the job matcher to your scrape job name.
+                is blind. The container may be down, the network wrong, or config.yaml
+                unreadable, which closes the port to other hosts. Set the job matcher to
+                your scrape job name.
       - eval_time: 30m
         alertname: SubfluxTargetAbsent
         exp_alerts: []
@@ -693,6 +694,6 @@ tests:
             exp_annotations:
               summary: subflux could not load its config.yaml
               description: >
-                config.yaml did not load, so no media is scanned and no subtitle is
-                searched. The subflux log names the error; see Recovering settings in
+                config.yaml did not load or its sign-in settings were refused, so nothing is
+                scanned or searched. The subflux log names the error; see Recovering settings in
                 subflux's docs/configuration.md.

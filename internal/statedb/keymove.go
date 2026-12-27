@@ -357,7 +357,10 @@ func (o *observation) renameAll(moves []keyMove) error {
 	if err != nil {
 		return err
 	}
-	if rs, err = o.freePaths(rs); err != nil {
+	if rs, err = o.unblocked(rs); err != nil {
+		return err
+	}
+	if err := o.freePaths(rs); err != nil {
 		return err
 	}
 	for i := range rs {
@@ -405,13 +408,10 @@ func (o *observation) renames(moves []keyMove) ([]rename, error) {
 	return rs, nil
 }
 
-// freePaths answers the renames whose new path is free once every one of
-// them left its old path, replacing this source's instances holding them. A
-// rename into another source's file stays where it is, and so holds its own
-// old path.
-func (o *observation) freePaths(rs []rename) ([]rename, error) {
+// unblocked are the renames into no other source's file. A blocked one
+// stays where it is, and so holds its own old path.
+func (o *observation) unblocked(rs []rename) ([]rename, error) {
 	out := rs[:0:0]
-	moving := make(map[InstanceID]bool, len(rs))
 	for _, r := range rs {
 		_, inst, taken, err := o.instanceAt(r.to)
 		if err != nil {
@@ -419,24 +419,33 @@ func (o *observation) freePaths(rs []rename) ([]rename, error) {
 		}
 		if !taken || inst.Owner == o.src {
 			out = append(out, r)
-			moving[r.id] = true
-		}
-	}
-	for _, r := range out {
-		at, inst, taken, err := o.instanceAt(r.to)
-		if err != nil {
-			return nil, err
-		}
-		if taken && !moving[at] {
-			if err := o.replaceFile(at, &inst, media.Key{}); err != nil {
-				return nil, err
-			}
-		}
-		if err := o.s.checkUnpinned(o.r, r.id); err != nil {
-			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// freePaths replaces this source's instances holding a new path none of rs
+// frees by leaving it.
+func (o *observation) freePaths(rs []rename) error {
+	moving := make(map[InstanceID]bool, len(rs))
+	for _, r := range rs {
+		moving[r.id] = true
+	}
+	for _, r := range rs {
+		at, inst, taken, err := o.instanceAt(r.to)
+		if err != nil {
+			return err
+		}
+		if taken && !moving[at] {
+			if err := o.replaceFile(at, &inst, media.Key{}); err != nil {
+				return err
+			}
+		}
+		if err := o.s.checkUnpinned(o.r, r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (o *observation) setPath(id InstanceID, p string) error {
@@ -590,33 +599,37 @@ func (o *observation) rekeyTitleRows(prefixes [][]byte, rekey func(media.Key) me
 }
 
 func (o *observation) rekeyInstances(moves []keyMove, rekey func(media.Key) media.Key) error {
-	seen := map[InstanceID]bool{}
+	seen := map[InstanceID]bool{0: true}
 	for i := range moves {
 		id := InstanceID(moves[i].rec.Inst)
-		if id == 0 || seen[id] {
+		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		inst, found, err := o.s.t.instances.Get(o.r, id)
-		if err != nil || !found {
-			return err
-		}
-		items := make([]rowKey, len(inst.Items))
-		for j, x := range inst.Items {
-			items[j] = rowKey{k: rekey(x.k)}
-		}
-		if slices.Equal(items, inst.Items) {
-			continue
-		}
-		if err := o.s.checkUnpinned(o.r, id); err != nil {
-			return err
-		}
-		inst.Items = items
-		if err := o.s.t.instances.Put(o.tx, id, &inst); err != nil {
+		if err := o.rekeyInstance(id, rekey); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (o *observation) rekeyInstance(id InstanceID, rekey func(media.Key) media.Key) error {
+	inst, found, err := o.s.t.instances.Get(o.r, id)
+	if err != nil || !found {
+		return err
+	}
+	items := make([]rowKey, len(inst.Items))
+	for j, x := range inst.Items {
+		items[j] = rowKey{k: rekey(x.k)}
+	}
+	if slices.Equal(items, inst.Items) {
+		return nil
+	}
+	if err := o.s.checkUnpinned(o.r, id); err != nil {
+		return err
+	}
+	inst.Items = items
+	return o.s.t.instances.Put(o.tx, id, &inst)
 }
 
 func (o *observation) rekeyHistory(prefixes [][]byte, rekey func(media.Key) media.Key) error {

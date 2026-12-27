@@ -152,6 +152,9 @@ func TestFileTestRename(t *testing.T) {
 			t.Errorf("the second episode is at instance %d, want %d", rec.Inst, inst)
 		}
 		name := strings.Replace(e1Subtitle, ".en.srt", ".PROPER.1080p.en.srt", 1)
+		if _, baseline := getRow(t, s, s.t.baselines, fileKey{Inst: inst, Name: name}); !baseline {
+			t.Errorf("no baseline of %s", name)
+		}
 		if _, file := getRow(t, s, s.t.files, fileKey{Inst: inst, Name: name}); !file {
 			var have []string
 			_ = s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
@@ -173,6 +176,23 @@ func TestFileTestRename(t *testing.T) {
 		}
 		if _, row, _ := holderOf(t, s, epKey(t, 900, 1, 1)); row.VideoPath != b || row.Owner != "anime" {
 			t.Errorf("the other source's file is %+v, want it kept at %q", row, b)
+		}
+	})
+	t.Run("such a chain that also changes both numbers", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr", "anime")
+		const a, b, c = "/tv/X/a.mkv", "/tv/X/b.mkv", "/tv/X/c.mkv"
+		first, second := at(withVariant(e1, "f1"), a), withVariant(episode("e2", 1, 2, c), "f2")
+		passOver(t, s, "anime", report{series("y", 900), []mediasource.Item{episode("o1", 1, 1, b)}})
+		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{first, second}})
+		rec, _, _ := holderOf(t, s, epKey(t, 300, 1, 2))
+		old, _, _ := holderOf(t, s, epKey(t, 300, 1, 1))
+		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{numbered(at(first, b), 11), numbered(at(second, a), 12)}})
+		moved, row, _ := holderOf(t, s, epKey(t, 300, 1, 12))
+		if moved.Inst != rec.Inst || row.VideoPath != a || !slices.Equal(keysOf(&row), []media.Key{epKey(t, 300, 1, 12)}) {
+			t.Errorf("the second episode is at instance %d, %+v; want %d at %q under its new number alone", moved.Inst, row, rec.Inst, a)
+		}
+		if first, _, found := holderOf(t, s, epKey(t, 300, 1, 11)); found && first.Inst == old.Inst {
+			t.Errorf("the first episode still names its replaced file's instance %d", old.Inst)
 		}
 	})
 	t.Run("same Variant while held", func(t *testing.T) {
