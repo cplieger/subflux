@@ -101,7 +101,8 @@ func (r *run) nextAsk() time.Time {
 // eligible for and asked, a row (count + 1) when none of its candidates is
 // usable for any of the item's wanted pairs under that target, and the
 // row's deletion when one is. A failed, refused, skipped or partial answer
-// books nothing (B01-F09).
+// books nothing (B01-F09), nor does one whose candidate waits only for the
+// video to be read.
 func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, picks []pick) error {
 	var rows []statedb.NoResult
 	for j := range answers {
@@ -109,6 +110,9 @@ func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, pic
 		if a.err != nil {
 			skipped := (*provider.Skipped)(nil)
 			r.unanswered = r.unanswered || !errors.As(a.err, &skipped) && !errors.Is(a.err, providercalls.ErrCredentialDisabled)
+			continue
+		}
+		if a.ask.again {
 			continue
 		}
 		for i := range r.items {

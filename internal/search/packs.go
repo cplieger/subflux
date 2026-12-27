@@ -29,6 +29,8 @@ type aligned struct {
 	flags language.Flags
 	// unread: refused, and a file tried did not unpack or parse.
 	unread bool
+	// failed: a reading of the video failed.
+	failed bool
 }
 
 // errNoMember is choose's answer when 8.11 gives the item no member.
@@ -113,6 +115,9 @@ func (e *Engine) alignDoubted(ctx context.Context, t *trial, j *judged, data []b
 func (t *trial) verify(out *aligned, doubt string) {
 	if !t.manual && out.refusal == refusalNone && out.Outcome.Verdict != timing.Verified {
 		out.refusal, out.cause = doubt, errUnverified
+		if out.failed {
+			out.refusal = RefusalReferenceUnread
+		}
 	}
 }
 
@@ -125,7 +130,7 @@ var (
 // variant give; cut spells an ErrDifferentCut.
 func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut string) error {
 	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, e.timing))
-	out.Aligned = a
+	out.Aligned, out.failed = a, errors.Is(err, syncsched.ErrSyncFailed)
 	switch refusal := alignRefusal(err, cut); {
 	case refusal != "":
 		out.refusal, out.cause, out.unread = refusal, err, refusal == RefusalFormatUnsupported
@@ -171,6 +176,8 @@ type comparison struct {
 	fit                      syncsched.Aligned
 	unmeasured, off, damaged error
 	best, open               int
+	// failed: a member was left so by a failed reading of the video.
+	failed bool
 }
 
 // compare measures members against the reference, the closer releases
@@ -180,11 +187,7 @@ type comparison struct {
 // t is sure of them all: then it does, and with no fit the first unmeasured
 // member is aligned as a single one would be.
 func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, members []int, out *aligned) error {
-	different, undetermined := RefusalDifferentEpisode, RefusalOrderUndetermined
 	film := t.r.subject.kind == media.Movie
-	if film {
-		different, undetermined = RefusalDifferentCut, RefusalFileUndetermined
-	}
 	members = slices.SortedStableFunc(slices.Values(members), t.closer)
 	r, err := e.measureAll(ctx, t, j, b, members)
 	switch {
@@ -194,15 +197,28 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 		out.Aligned, out.flags = r.fit, t.members[r.best].flags
 	case r.open >= 0 && t.sure:
 		return e.alignMember(ctx, t, j, b, r.open, out)
-	case r.open >= 0 && (film || r.best >= 0 || r.off == nil):
-		out.refusal, out.cause = undetermined, r.unmeasured
-	case r.off != nil:
-		out.refusal, out.cause = different, r.off
 	default:
-		out.refusal, out.cause = RefusalFormatUnsupported, r.damaged
+		out.refusal, out.cause = r.refusal(film)
 	}
 	out.unread = out.refusal != refusalNone && r.damaged != nil
 	return nil
+}
+
+// refusal spells a comparison that gave the item nothing, and why.
+func (r *comparison) refusal(film bool) (spelling string, cause error) {
+	different, undetermined := RefusalDifferentEpisode, RefusalOrderUndetermined
+	if film {
+		different, undetermined = RefusalDifferentCut, RefusalFileUndetermined
+	}
+	switch {
+	case r.open >= 0 && r.failed:
+		return RefusalReferenceUnread, r.unmeasured
+	case r.open >= 0 && (film || r.best >= 0 || r.off == nil):
+		return undetermined, r.unmeasured
+	case r.off != nil:
+		return different, r.off
+	}
+	return RefusalFormatUnsupported, r.damaged
 }
 
 // alignMember aligns member m of a film's archive b as a single one.
@@ -269,6 +285,7 @@ func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return err
 	case a.Outcome.Method == timing.MethodNone:
+		r.failed = r.failed || err != nil
 		r.leave(m, cmp.Or(err, errNoReference))
 	case r.best < 0 || a.Outcome.Confidence > r.fit.Outcome.Confidence:
 		r.best, r.fit = m, a

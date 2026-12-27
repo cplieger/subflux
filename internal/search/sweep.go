@@ -27,6 +27,8 @@ type ask struct {
 	from    *bound
 	langs   []language.Tag
 	targets []language.Tag
+	// again: a candidate of its answer is to be tried again soon.
+	again bool
 }
 
 // answer is one ask's answer: the candidates it returned, and its error,

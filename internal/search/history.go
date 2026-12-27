@@ -17,6 +17,9 @@ const (
 	// attemptMemory is how long an attempt keeps its candidate from being
 	// fetched again automatically, unless remembered says it keeps nothing.
 	attemptMemory = 30 * 24 * time.Hour
+	// unreadMemory is attemptMemory after a failed reading of the video: long
+	// enough that one which never can be read costs a site few downloads.
+	unreadMemory = 3 * 24 * time.Hour
 	// historyPage is how many download rows each History read takes.
 	historyPage = 100
 )
@@ -31,6 +34,7 @@ func attemptKey(id provider.ProviderID, ref provider.Ref) [32]byte {
 var packWhyNot = map[string]WhyNot{
 	RefusalDifferentEpisode: DifferentEpisode, RefusalEpisodeCount: EpisodeCount, RefusalOrderUndetermined: OrderUndetermined,
 	RefusalFileUndetermined: FileUndetermined, RefusalIdentityUnconfirmed: IdentityUnconfirmed,
+	RefusalReferenceUnread: ReferenceUnread,
 }
 
 // itemHistory is what one item's download log says to a run.
@@ -41,8 +45,8 @@ type itemHistory struct {
 	// delivered is when each pair was last delivered, within the horizon
 	// the log was read to.
 	delivered map[pair]time.Time
-	// packRefused is, by attempt key, the newest of the last
-	// attemptMemory's automatic rows refusing a pack (8.11), as a WhyNot.
+	// packRefused is, by attempt key, the newest of the remembered
+	// automatic rows refusing a pack (8.11), as a WhyNot.
 	packRefused map[[32]byte]WhyNot
 }
 
@@ -74,10 +78,11 @@ func (h *itemHistory) add(d *statedb.Download, age, horizon time.Duration) bool 
 	if age > horizon {
 		return false
 	}
-	if age <= attemptMemory && remembered(d.Refusal) {
+	held := remembered(d.Refusal, age)
+	if held {
 		h.tried[d.Candidate] = true
 	}
-	if why, ok := packWhyNot[d.Refusal]; ok && age <= attemptMemory && !d.Provenance.Manual {
+	if why, ok := packWhyNot[d.Refusal]; ok && held && !d.Provenance.Manual {
 		if _, newer := h.packRefused[d.Candidate]; !newer {
 			h.packRefused[d.Candidate] = why
 		}

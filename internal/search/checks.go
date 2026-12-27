@@ -61,9 +61,11 @@ func (r *run) offers(answers []answer) []*offer {
 			facts := rank.Compare(r.video, r.fps, rank.Read(boundedBase(c.Release), r.subject.kind), c.FPS, c.MatchedBy, ok)
 			facts.EpisodeByNumber = byNumber
 			key := attemptKey(a.ask.from.entry.ID, c.Ref)
+			why := r.packRefused(key)
+			a.ask.again = a.ask.again || why == ReferenceUnread
 			out = append(out, &offer{
 				ask: a.ask, from: a.ask.from, cand: c, order: j, ident: ident, facts: facts,
-				fit: rank.FitOf(facts), key: key, tried: r.tried(key), packRefused: r.packRefused(key),
+				fit: rank.FitOf(facts), key: key, tried: r.tried(key), packRefused: why,
 			})
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -256,11 +257,11 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			want          string // "" delivers
 		}{
 			"unreadable, then unmeasured":        {unreadable, noReference, search.RefusalOrderUndetermined},
-			"unreadable, then a failed read":     {unreadable, failed, search.RefusalOrderUndetermined},
+			"unreadable, then a failed read":     {unreadable, failed, search.RefusalReferenceUnread},
 			"unreadable, then unreadable":        {unreadable, unreadable, search.RefusalFormatUnsupported},
 			"unreadable, then fitting":           {unreadable, confident(t, 0.70), ""},
 			"refused, then unmeasured":           {refusedCut, noReference, search.RefusalDifferentEpisode},
-			"refused, then a failed read":        {refusedCut, failed, search.RefusalDifferentEpisode},
+			"refused, then a failed read":        {refusedCut, failed, search.RefusalReferenceUnread},
 			"unmeasured, then fitting":           {noReference, confident(t, 0.70), ""},
 			"fitting, then unmeasured":           {confident(t, 0.70), noReference, ""},
 			"fitting, then a failed read of one": {confident(t, 0.70), failed, ""},
@@ -403,6 +404,8 @@ func TestFilmFilesCompared(t *testing.T) {
 		{name: "names that say nothing, one fitting", pack: untold, answers: []searchtest.Result{noReference, confident(t, 0.7)}, aligned: untold, saved: 0.7},
 		{name: "names that say nothing, one weak", pack: untold, answers: []searchtest.Result{noReference, weak}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing, one refused", pack: untold, answers: []searchtest.Result{refusedCut, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
+		{name: "names that say nothing, one read failed", pack: untold, answers: []searchtest.Result{failed, noReference}, aligned: untold, want: search.RefusalReferenceUnread},
+		{name: "names that say nothing, one read failed and one refused", pack: untold, answers: []searchtest.Result{failed, refusedCut}, aligned: untold, want: search.RefusalReferenceUnread},
 		{name: "names that say nothing with no reference", pack: untold, answers: []searchtest.Result{noReference, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{
 			name: "more than one comparison measures, the last fitting", pack: many, aligned: many[:32], want: search.RefusalFileUndetermined,
@@ -1198,6 +1201,41 @@ func TestSingleFileInDoubt(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestFailedReadingTriedAgain: a file only the video can tell, when reading
+// the video failed, rests three days and not thirty, and its site no longer.
+func TestFailedReadingTriedAgain(t *testing.T) {
+	failed := alignedAs(t, timing.Unverified)
+	failed.Aligned.Outcome.Method, failed.Err = timing.MethodNone, syncsched.ErrSyncFailed
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		cand := packCand("Firefly.S01E11.720p.HDTV.x264-OTHER")
+		r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
+		s := firefly14(true)
+		inst := r.seedSeries(&s, fireflySerenity)
+		in, _, err := r.db.Instance(t.Context(), inst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, day := range []struct {
+			after   time.Duration
+			answer  searchtest.Result
+			rows    int
+			refusal string
+		}{
+			{0, failed, 1, search.RefusalReferenceUnread},
+			{24 * time.Hour, alignedAs(t, timing.Verified), 1, search.RefusalReferenceUnread},
+			{48 * time.Hour, alignedAs(t, timing.Verified), 2, ""},
+		} {
+			time.Sleep(day.after)
+			r.script(day.answer)
+			r.mustRun(inst, statedb.Scan)
+			rows := r.history(in.Items[0])
+			if len(rows) != day.rows || rows[0].Refusal != day.refusal || rows[0].Delivered != (day.refusal == "") {
+				t.Fatalf("after another %v: %+v, want %d rows, the last with refusal %q", day.after, rows, day.rows, day.refusal)
+			}
+		}
+	})
 }
 
 // TestSpanPackBareNumbers: in a pack named for several seasons a bare number
