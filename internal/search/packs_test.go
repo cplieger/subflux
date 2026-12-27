@@ -1088,3 +1088,63 @@ func TestHalfAFilmNotTaken(t *testing.T) {
 		})
 	}
 }
+
+// TestSingleFileInDoubt: a file that stands alone and does not surely say that
+// it is the episode is saved by itself only once a reference has measured it.
+func TestSingleFileInDoubt(t *testing.T) {
+	none := alignedAs(t, timing.Unverified)
+	none.Aligned.Outcome.Method = timing.MethodNone
+	byID := func(release string) provider.Candidate {
+		c := packCand(release)
+		c.MatchedBy, c.MatchedID, c.Title = rank.ID, media.TVDB, ""
+		return c
+	}
+	firefly := func(r *rig) statedb.InstanceID { s := firefly14(true); return r.seedSeries(&s, fireflySerenity) }
+	plain := func(r *rig) statedb.InstanceID { return r.seed(show, nil, episode(1))[0] }
+	double := func(r *rig) statedb.InstanceID {
+		it := episode(1)
+		it.ReleaseName = "Show.S01E01E02.1080p.WEB-DL.x264-GRP"
+		return r.seed(show, nil, it)[0]
+	}
+	for _, c := range []struct {
+		name     string
+		seed     func(*rig) statedb.InstanceID
+		cand     provider.Candidate
+		measured bool
+		want     string // "" delivers
+	}{
+		{name: "its number, another episode's on the discs", seed: firefly, cand: byID("Firefly.S01E11.720p.HDTV.x264-OTHER"), want: search.RefusalOrderUndetermined},
+		{name: "the same, measured", seed: firefly, cand: byID("Firefly.S01E11.720p.HDTV.x264-OTHER"), measured: true},
+		{name: "a plain number", seed: plain, cand: byID("Show.S01E01.720p.HDTV.x264-OTHER")},
+		{name: "another series' name", seed: plain, cand: byID("Another.Series.S01E01.720p.HDTV.x264-OTHER"), want: search.RefusalIdentityUnconfirmed},
+		{name: "the same, measured", seed: plain, cand: byID("Another.Series.S01E01.720p.HDTV.x264-OTHER"), measured: true},
+		{name: "its title behind a foreign one", seed: plain, cand: byID("Die Serie - The Show - S01E01 - x")},
+		{name: "more episodes than the video", seed: plain, cand: byID("Show.S01E01E02.720p.HDTV.x264-OTHER"), measured: true, want: search.RefusalDifferentEpisode},
+		{name: "as many as the video's own release", seed: double, cand: byID("Show.S01E01E02.720p.HDTV.x264-OTHER"), measured: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, c.cand).serve(c.cand.Ref.Token(), nil, srtBytes)
+				inst := c.seed(r)
+				if c.measured {
+					r.script(alignedAs(t, timing.Verified))
+				} else {
+					r.script(none)
+				}
+				r.mustRun(inst, statedb.Scan)
+				if subs := r.subtitles(inst); len(subs) == 1 != (c.want == "") {
+					t.Errorf("subtitles %q, want one %v", subs, c.want == "")
+				}
+				in, _, err := r.db.Instance(t.Context(), inst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, row := range r.history(in.Items[0]) {
+					if row.Refusal != c.want {
+						t.Errorf("row %+v, want refusal %q", row, c.want)
+					}
+				}
+			})
+		})
+	}
+}

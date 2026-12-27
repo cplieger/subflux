@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
@@ -43,10 +44,12 @@ type subject struct {
 	titles  []string
 	disc    string // discOf the video, "" for a whole one
 	numbers []media.Numbering
-	index   []int
-	series  episodematch.Series
-	year    int
-	kind    media.Kind
+	// states is how many episodes the video's own release name states.
+	states int
+	index  []int
+	series episodematch.Series
+	year   int
+	kind   media.Kind
 	// identifying is the scheme of the root's identifying id.
 	identifying media.Scheme
 }
@@ -215,8 +218,50 @@ func otherSeason(s *subject, name string) bool {
 	if len(epmarker.Claims(name)) > 0 || epmarker.StatesEpisode(name) {
 		return false
 	}
-	season, ok := epmarker.Season(name)
-	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+	first, last, ok := episodematch.Seasons(name)
+	if !ok {
+		first, ok = epmarker.Season(name)
+		last = first
+	}
+	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return first <= n.Season && n.Season <= last })
+}
+
+// holds is how many episodes the video holds: its items, or as many as its
+// own release states where a source counts a double episode once.
+func (s *subject) holds() int { return max(len(s.index), s.states) }
+
+// doubt is why a file named name, for item, is not known to be its episode by
+// what it says, so that only its timing can tell; "" for no doubt. A pack's
+// member answers for itself by the pack's rules.
+func (s *subject) doubt(c *provider.Candidate, f rank.Facts, item int, name string) string {
+	switch {
+	case s.kind != media.Episode || readsCovers(c) || f.Hash || f.Source == rank.Same && f.Group == rank.Same:
+		return ""
+	case s.otherSeries(c):
+		return RefusalIdentityUnconfirmed
+	}
+	ser := s.seriesIn(c.Lang)
+	if episodematch.Identify(&ser, s.index[item], name).Ambiguous {
+		return RefusalOrderUndetermined
+	}
+	return ""
+}
+
+// otherSeries reports whether c, found by the series' id at a site that says
+// no title, has a name that holds none of the series' titles before its
+// episode or after it.
+func (s *subject) otherSeries(c *provider.Candidate) bool {
+	base := boundedBase(c.Release)
+	i := epmarker.FirstIndex(base)
+	if c.Title != "" || c.MatchedBy != rank.ID || i <= 0 || !strings.ContainsFunc(base[:i], unicode.IsLetter) {
+		return false
+	}
+	cleaned := titlenorm.Normalize(base)
+	return !slices.ContainsFunc(s.titles, func(t string) bool {
+		return slices.ContainsFunc(undisambiguated(titlenorm.Normalize(t)), func(f string) bool {
+			return slices.ContainsFunc(spellings(f), func(g string) bool { return g != "" && strings.Contains(" "+cleaned+" ", " "+g+" ") })
+		})
+	})
 }
 
 // offTVDB reports whether s's items are numbered in known schemes, none in

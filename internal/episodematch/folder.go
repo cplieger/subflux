@@ -127,3 +127,17 @@ func InOtherFolder(it *mediasource.Item, name string) bool {
 	season, ok := folderSeason(name)
 	return ok && season != it.Numbering.Season && season != it.SeriesNumbering.Season
 }
+
+var numberRe = regexp.MustCompile(`\d{1,3}`)
+
+// Seasons are the first and the last season name states as a span of several
+// ("S01-S03", "Seasons 1 and 2"), ok false for none.
+func Seasons(name string) (first, last int, ok bool) {
+	n := numberRe.FindAllString(spanRe.FindString(name), 2)
+	if len(n) != 2 {
+		return 0, 0, false
+	}
+	first, _ = strconv.Atoi(n[0]) // at most three digits
+	last, _ = strconv.Atoi(n[1])
+	return first, last, first < last
+}

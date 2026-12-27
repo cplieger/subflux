@@ -83,3 +83,15 @@ func TestNumbersThroughTheSeries(t *testing.T) {
 		wantRefused(t, choose(s, 6, language.Standard, pack...), EpisodeCount)
 	}
 }
+
+func TestSeasons(t *testing.T) {
+	for name, want := range map[string][2]int{
+		"Show.S01-S03.1080p.WEB-DL": {1, 3}, "Show Seasons 1 and 2": {1, 2}, "Show Staffel 1-4": {1, 4},
+		"Show.S02.1080p": {}, "Show.S01E01-E10": {}, "Show.S02.720p-S01": {}, "Show": {},
+	} {
+		first, last, ok := Seasons(name)
+		if got := [2]int{first, last}; got != want && ok || ok != (want != [2]int{}) {
+			t.Errorf("%s states %v %v, want %v", name, got, ok, want)
+		}
+	}
+}

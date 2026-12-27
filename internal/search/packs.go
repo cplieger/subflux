@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/episodematch"
+	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -55,7 +56,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	})
 	switch {
 	case errors.Is(err, archive.ErrNotArchive):
-		return e.alignOne(ctx, t, j, b, out, RefusalDifferentCut)
+		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
 		return e.compare(ctx, t, j, b, ch.Compare, out)
@@ -65,12 +66,34 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
 	out.flags = t.members[ch.Member].flags
-	cut := RefusalDifferentCut
-	if ch.ByNumber && len(t.members) > 1 {
-		cut = RefusalDifferentEpisode
+	switch {
+	case len(t.members) == 1:
+		return e.alignSingle(ctx, t, j, member, t.members[0].path, out)
+	case ch.ByNumber:
+		return e.alignOne(ctx, t, j, member, out, RefusalDifferentEpisode)
 	}
-	return e.alignOne(ctx, t, j, member, out, cut)
+	return e.alignOne(ctx, t, j, member, out, RefusalDifferentCut)
 }
+
+// alignSingle is alignOne for a file that stands alone, named name. For an
+// automatic run one that holds more episodes than the video is another
+// file's, and one in doubt has to be measured.
+func (e *Engine) alignSingle(ctx context.Context, t *trial, j *judged, data []byte, name string, out *aligned) error {
+	s := &t.r.subject
+	if !t.manual && s.kind == media.Episode && len(epmarker.Claims(boundedBase(name))) > s.holds() {
+		out.refusal, out.cause = RefusalDifferentEpisode, errMore
+		return nil
+	}
+	if err := e.alignOne(ctx, t, j, data, out, RefusalDifferentCut); err != nil || t.manual || out.refusal != refusalNone || out.Outcome.Method != timing.MethodNone {
+		return err
+	}
+	if out.refusal = s.doubt(j.cand, out.facts, t.item, name); out.refusal != refusalNone {
+		out.cause = errNoReference
+	}
+	return nil
+}
+
+var errMore = errtext.New("the subtitle's name states more episodes than the video holds")
 
 // alignOne aligns data into out with the plan out's facts and the pair's
 // variant give; cut spells an ErrDifferentCut.
@@ -391,7 +414,7 @@ func (t *trial) selectMembers(c *provider.Candidate) episodematch.Choice {
 	}
 	ch := episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
-		Variant: t.want.variant, Manual: t.manual,
+		Variant: t.want.variant, Manual: t.manual, Holds: t.r.subject.holds(),
 	})
 	if ch.Member >= 0 {
 		ch.Member = index[ch.Member]

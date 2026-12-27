@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 func choose(s Series, item int, v language.Variant, names ...string) Choice {
@@ -228,6 +229,21 @@ func TestUnavailableGroupNeverServes(t *testing.T) {
 	}
 }
 
+// TestMemberOfMoreEpisodes: a member that runs on past the video is taken for
+// it by a person alone, and never keeps one that fits from being taken.
+func TestMemberOfMoreEpisodes(t *testing.T) {
+	s := synthetic(t, "official", []mediasource.Item{item(1, 1, "Alpha"), item(1, 2, "Beta"), item(1, 3, "Gamma")}, nil)
+	pack := []string{"S01E01E02.en.srt", "S01E03.en.srt"}
+	in := Input{Series: s, Members: members(pack...), Variant: language.Standard, Holds: 1}
+	wantRefused(t, Select(&in), NoMember)
+	in.Manual = true
+	wantTaken(t, Select(&in), 0, true)
+	in.Manual, in.Holds = false, 2
+	wantTaken(t, Select(&in), 0, true)
+	in.Holds, in.Members = 1, members("S01E01E02.en.srt", "S01E01.en.srt", "S01E02.en.srt", "S01E03.en.srt")
+	wantTaken(t, Select(&in), 1, true)
+}
+
 func TestIdentityBothNumberings(t *testing.T) {
 	firefly := recorded(t, 78874, "dvd")
 	serenity := itemAt(t, &firefly, 1, 1)
@@ -236,9 +252,9 @@ func TestIdentityBothNumberings(t *testing.T) {
 		file string
 		want Identity
 	}{
-		{"an aired claim fits the DVD item", "Firefly.S01E11.Serenity.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{ByNumber: true}},
+		{"an aired claim fits the DVD item", "Firefly.S01E11.Serenity.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{ByNumber: true, Ambiguous: true}},
 		{"a title naming another episode refutes", "Firefly.S01E01.The.Train.Job.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{Refuted: true}},
-		{"an untitled DVD claim rests on its number", "Firefly.S01E01.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{ByNumber: true}},
+		{"an untitled DVD claim rests on its number", "Firefly.S01E01.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{ByNumber: true, Ambiguous: true}},
 		{"an untitled claim of neither numbering refutes", "Firefly.S01E02.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", Identity{Refuted: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

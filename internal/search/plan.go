@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/episodematch"
+	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -602,7 +603,8 @@ func fillIDs(base, gaps media.ExternalIDs) media.ExternalIDs {
 func (r *run) planSubject() {
 	r.subject = subject{
 		titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind,
-		identifying: r.root.Scheme, disc: cmp.Or(discOf(filepath.Base(r.inst.VideoPath)), discOf(r.inst.ReleaseName)),
+		identifying: r.root.Scheme, states: len(epmarker.Claims(filepath.Base(cmp.Or(r.inst.ReleaseName, r.inst.VideoPath)))),
+		disc: cmp.Or(discOf(filepath.Base(r.inst.VideoPath)), discOf(r.inst.ReleaseName)),
 	}
 	for i := range r.items {
 		r.subject.numbers = append(r.subject.numbers, r.items[i].item.Numbering)

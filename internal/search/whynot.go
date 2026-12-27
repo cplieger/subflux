@@ -35,7 +35,7 @@ const (
 var whyNotText = [...]string{
 	None: "none", NoCandidate: "no_candidate", BelowMinFit: "below_min_fit", DifferentCut: RefusalDifferentCut,
 	PreRelease: "pre_release", LanguageManualOnly: "language_manual_only", PartialCoverage: "partial_coverage",
-	FormatUnsupported: RefusalFormatUnsupported, IdentityUnconfirmed: "identity_unconfirmed",
+	FormatUnsupported: RefusalFormatUnsupported, IdentityUnconfirmed: RefusalIdentityUnconfirmed,
 	DifferentEpisode: RefusalDifferentEpisode, EpisodeCount: RefusalEpisodeCount, OrderUndetermined: RefusalOrderUndetermined,
 	FileUndetermined: RefusalFileUndetermined,
 }

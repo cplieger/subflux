@@ -21,7 +21,10 @@ type Input struct {
 	// Members are in archive order.
 	Members []Member
 	// Item is the index in Series.Items of the episode the pack is for.
-	Item    int
+	Item int
+	// Holds is how many episodes the video holds, 0 when unknown: a member
+	// that claims more runs on past its end.
+	Holds   int
 	Variant language.Variant
 	// Manual is a user's pick, which no count or undetermined order refuses:
 	// past a title it takes the group the orders agree on, else the one the
@@ -73,6 +76,7 @@ type pack struct {
 	target  int
 	variant language.Variant
 	manual  bool
+	holds   int
 }
 
 // Select runs its matching steps over in, first matching step: a confident
@@ -87,7 +91,7 @@ func Select(in *Input) Choice {
 	for i, m := range in.Members {
 		names[i] = m.Name
 	}
-	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target, manual: in.Manual}
+	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target, manual: in.Manual, holds: in.Holds}
 	p.ident = s.assign(p.names)
 	if i, ok := p.firstServing(p.titled()); ok {
 		return taken(i, false)
@@ -146,7 +150,11 @@ func (p *pack) compare(groups [][]int) Choice {
 	return Choice{Member: -1, Compare: compare, ByNumber: true}
 }
 
-func (p *pack) serves(i int) bool { return p.members[i].Flags.Serves(p.variant) }
+// serves reports whether member i may be taken for the variant: a person's
+// pick alone may hold more than the video.
+func (p *pack) serves(i int) bool {
+	return p.members[i].Flags.Serves(p.variant) && (p.manual || p.holds == 0 || len(p.names[i].Claims) <= p.holds)
+}
 
 func (p *pack) titled() []int {
 	var out []int
@@ -256,6 +264,9 @@ type Identity struct {
 	// ByNumber: on a series whose numbers may follow another order, nothing
 	// but its numbers says it is the item's episode.
 	ByNumber bool
+	// Ambiguous: ByNumber, and one of its numbers is another episode's in an
+	// order the series is known in ("Firefly S01E01").
+	Ambiguous bool
 }
 
 // Identify reads one release or file name, its folders included, offered for
@@ -279,9 +290,24 @@ func Identify(s *Series, item int, name string) Identity {
 	case ser.items[item]:
 		return Identity{Titled: true}
 	case unassigned:
-		return Identity{Refuted: !fits, ByNumber: fits}
+		return Identity{Refuted: !fits, ByNumber: fits, Ambiguous: fits && ser.ambiguous(it, &n, baseName(name), ser.items[item])}
 	}
 	return Identity{Refuted: true}
+}
+
+// ambiguous reports whether a number n states for it, episode e, is another
+// episode's in one of s's known orders.
+func (s *series) ambiguous(it *mediasource.Item, n *Name, base string, e int) bool {
+	at := make([]place, len(n.Claims))
+	for i, c := range n.Claims {
+		at[i] = placeOf(c)
+	}
+	if number, ok := epmarker.Absolute(base); len(at) == 0 && ok && number != it.Absolute {
+		at = []place{{it.Numbering.Season, number}, {it.SeriesNumbering.Season, number}}
+	}
+	return slices.ContainsFunc(s.orders, func(o order) bool {
+		return slices.ContainsFunc(at, func(p place) bool { return o.another(p, e) })
+	})
 }
 
 func numbersFit(it *mediasource.Item, n *Name, base string) bool {
