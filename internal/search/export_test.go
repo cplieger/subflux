@@ -19,7 +19,6 @@ const (
 	ItemRunsInFlight     = itemRunsInFlight
 	StoreRetryMax        = storeRetryMax
 	NoResultInitial      = noResultInitial
-	NewInitial           = newInitial
 	MaxCandidates        = maxCandidates
 	HandleTTL            = handleTTL
 	MaxHandles           = maxHandles

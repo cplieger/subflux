@@ -162,7 +162,8 @@ func (r *run) stopped(id provider.ProviderID, target language.Tag) bool {
 	for i := range r.items {
 		it := &r.items[i]
 		row, held := it.noResults[k]
-		if (!held || !row.Next.After(r.now)) && !it.seasonStopped[k] {
+		own := held && r.holds(it, &row)
+		if season := it.seasonStopped[k] && !r.betterOnly(it, target); !own && !season {
 			return false
 		}
 	}

@@ -238,66 +238,119 @@ func TestNoResultBackOffDoubles(t *testing.T) {
 	})
 }
 
-// TestNewEpisodeAskedAgain: a site with nothing for a new episode is asked
-// again by itself after 6 hours, then daily for three weeks after the air
-// date, then at the old item's pace, and the first subtitle it has ends that.
+// newEpisode is episode n aired today.
+func newEpisode(n int) mediasource.Item {
+	item := episode(n)
+	item.AirDate = time.Now().UTC().Format(time.DateOnly)
+	return item
+}
+
+// TestNewEpisodeAskedAgain: with no scan to help, a site with nothing for a
+// new episode is asked again after 6 hours, then daily for three weeks, and
+// the wait after them is a week.
 func TestNewEpisodeAskedAgain(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
-		item := episode(1)
-		item.AirDate = time.Now().UTC().Format(time.DateOnly)
-		aired, _ := time.Parse(time.DateOnly, item.AirDate)
-		r.enqueue(statedb.Scan, r.seed(show, nil, item)...)
+		start := time.Now()
 		var asked []time.Duration
 		p.onSearch = func(context.Context) error {
-			asked = append(asked, time.Since(aired).Round(time.Hour))
+			asked = append(asked, time.Since(start))
 			return nil
 		}
+		r.enqueue(statedb.Scan, r.seed(show, nil, newEpisode(1))...)
 		stop := r.drain(r.engine())
-		time.Sleep(60 * 24 * time.Hour)
+		time.Sleep(60 * day)
 		_ = stop()
-		if len(asked) < 22 || len(asked) > 24 {
+		if len(asked) < 22 || len(asked) > 25 {
 			t.Fatalf("asked %d times in 60 days, want about once a day for 21 days and once after", len(asked))
 		}
-		if first := asked[1] - asked[0]; first < 6*time.Hour || first > 7*time.Hour {
-			t.Errorf("asked again after %v, want 6 hours", first)
+		for i := 1; i < len(asked); i++ {
+			want := 23 * time.Hour
+			if i == 1 {
+				want = 6 * time.Hour
+			}
+			if gap := asked[i] - asked[i-1]; gap < want || gap > want+2*time.Minute {
+				t.Errorf("ask %d came %v after the one before, want %v", i, gap, want)
+			}
 		}
-		if day := asked[10] - asked[9]; day < 24*time.Hour || day > 25*time.Hour {
-			t.Errorf("asked again after %v, want a day", day)
+		last := start.Add(asked[len(asked)-1])
+		if rows := r.noResults(show, 1); len(rows) != 1 || rows[0].Next.Sub(last).Round(time.Minute) != 7*day {
+			t.Errorf("rows %+v after the last ask at %v, want a week's wait", rows, last)
+		}
+	})
+}
+
+// TestNewEpisodeRepeatEnds: the first subtitle ends the repeats.
+func TestNewEpisodeRepeatEnds(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		inst := r.seed(show, nil, newEpisode(1))[0]
+		r.script(alignedAs(t, timing.Verified))
+		r.enqueue(statedb.Scan, inst)
+		stop := r.drain(r.engine())
+		time.Sleep(3 * time.Hour)
+		p.answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+		time.Sleep(30 * day)
+		_ = stop()
+		if subs := r.subtitles(inst); len(subs) != 1 || p.calls() != 2 {
+			t.Errorf("subtitles %q after %d searches, want one after two", subs, p.calls())
+		}
+	})
+}
+
+// TestNewEpisodeFailingSite: a site that fails is asked again after 6 hours,
+// not at once and not only by the next scan.
+func TestNewEpisodeFailingSite(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.Transient, Msg: errtext.Say("down")})
+		r.enqueue(statedb.Scan, r.seed(show, nil, newEpisode(1))...)
+		stop := r.drain(r.engine())
+		time.Sleep(23 * time.Hour)
+		_ = stop()
+		if p.calls() != 4 {
+			t.Errorf("%d searches in 23 hours, want 4", p.calls())
 		}
 	})
 }
 
 // TestNewItem: what counts as new, by the air date, else by the video file.
 func TestNewItem(t *testing.T) {
-	day := 24 * time.Hour
+	const soon, week = 6 * time.Hour, 7 * day
 	for _, c := range []struct {
 		name string
+		film int           // a film of this year instead of an episode
 		air  time.Duration // before now, no date when zero
 		file time.Duration // before now
 		want time.Duration
 	}{
-		{name: "aired yesterday", air: day, file: 90 * day, want: search.NewInitial},
-		{name: "aired a month ago, its file new", air: 30 * day, file: day, want: search.NoResultInitial},
-		{name: "no air date, its file new", file: day, want: search.NewInitial},
-		{name: "no air date, its file old", file: 30 * day, want: search.NoResultInitial},
-		{name: "no air date, its file from the future", file: -30 * day, want: search.NoResultInitial},
+		{name: "aired yesterday", air: day, file: 90 * day, want: soon},
+		{name: "aired a month ago, its file new", air: 30 * day, file: day, want: week},
+		{name: "an air date months ahead, its file old", air: -200 * day, file: 90 * day, want: week},
+		{name: "no air date, its file new", file: day, want: soon},
+		{name: "no air date, its file old", file: 30 * day, want: week},
+		{name: "no air date, its file from the future", file: -30 * day, want: week},
+		{name: "a film of last year, its file new", film: 1999, file: day, want: soon},
+		{name: "an old film copied today", film: 1990, file: day, want: week},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 				r.provider("p", "en")
-				item := episode(1)
+				root, item, season := show, episode(1), uint16(1)
+				if c.film != 0 {
+					root, item, season = film, movie(), 0
+					root.Year = c.film
+				}
 				if c.air != 0 {
 					item.AirDate = time.Now().UTC().Add(-c.air).Format(time.DateOnly)
 				}
-				inst := r.seed(show, nil, item)[0]
+				inst := r.seed(root, nil, item)[0]
 				at := time.Now().Add(-c.file)
 				if err := os.Chtimes(filepath.Join(r.dir, item.VideoPath), at, at); err != nil {
 					t.Fatal(err)
 				}
 				asked := time.Now().Add(time.Hour) // pick asks an hour from now
 				r.pick(inst, statedb.Scan)
-				rows := r.noResults(show, 1)
+				rows := r.noResults(root, season)
 				if len(rows) != 1 || rows[0].Next.Sub(asked) != c.want {
 					t.Errorf("rows %+v from %v, want one of %v", rows, asked, c.want)
 				}
@@ -306,42 +359,62 @@ func TestNewItem(t *testing.T) {
 	}
 }
 
+// TestNewEpisodeOldWait: a week's wait booked before the episode counted as
+// new, or by a clock set wrong, does not hold a site off.
+func TestNewEpisodeOldWait(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		item := newEpisode(1)
+		inst := r.seed(show, nil, item)[0]
+		row := statedb.NoResult{Key: keyOf(t, show, item), Provider: "p", Tag: mustTag("en"), Count: 1, Next: time.Now().Add(6 * day)}
+		if err := r.db.PutNoResults(t.Context(), []statedb.NoResult{row}); err != nil {
+			t.Fatal(err)
+		}
+		r.pick(inst, statedb.Scan)
+		if p.calls() != 1 {
+			t.Errorf("%d searches, want one", p.calls())
+		}
+	})
+}
+
 // TestNewEpisodeNotStoppedBySeason: three episodes with nothing keep an old
 // one of their season from being asked for, never a new one.
 func TestNewEpisodeNotStoppedBySeason(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
-		fresh := episode(5)
-		fresh.AirDate = time.Now().UTC().Format(time.DateOnly)
-		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4), fresh)
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4), newEpisode(5))
+		var calls []int
 		for _, inst := range insts {
 			r.pick(inst, statedb.Scan)
+			calls = append(calls, p.calls())
 		}
-		if got := p.calls(); got != 4 {
-			t.Errorf("%d searches, want the first three and the new one", got)
+		if want := []int{1, 2, 3, 3, 4}; !slices.Equal(calls, want) {
+			t.Errorf("searches after each episode %v, want %v", calls, want)
 		}
 	})
 }
 
-// TestNothingBetterBooksNothing: a site with nothing better than a held
-// subtitle of a lesser fit is asked again by the next scan while the upgrade
-// window lasts.
-func TestNothingBetterBooksNothing(t *testing.T) {
+// TestBetterFitAskedDaily: while the upgrade window lasts, every site is
+// asked once a day for a better fit, whatever it had before.
+func TestBetterFitAskedDaily(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		held := movieCand("en", func(c *provider.Candidate) { c.Release = "Dune.2021.720p.WEB-DL.x264-OTHER" })
-		p := r.provider("p", "en").answer(nil, held).serve(held.Ref.Token(), nil, srtBytes)
-		inst := r.seed(film, nil, movie())[0]
+		r.provider("p", "en").answer(nil, held).serve(held.Ref.Token(), nil, srtBytes)
+		empty := r.provider("q", "en")
+		root := film
+		root.Year = 1990
+		inst := r.seed(root, nil, movie())[0]
 		r.script(alignedAs(t, timing.Verified))
 		r.mustRun(inst, statedb.Scan)
 		if subs := r.subtitles(inst); len(subs) != 1 {
 			t.Fatalf("subtitles %q, want one held", subs)
 		}
-		for range 3 {
-			time.Sleep(24 * time.Hour)
+		for range 10 {
+			time.Sleep(day)
 			r.mustRun(inst, statedb.Scan)
 		}
-		if rows := r.noResults(film, 0); len(rows) != 0 || p.calls() != 4 {
-			t.Errorf("%d searches, rows %+v; want one a day and no row", p.calls(), rows)
+		if got := empty.calls(); got != 7 {
+			t.Errorf("%d searches of the site with nothing in 10 days, want the first and one a day for the 7 of the window", got)
 		}
 	})
 }

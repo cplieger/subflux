@@ -40,6 +40,9 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 		e.keepWaiters(w.Inst, ws)
 		return
 	case err == nil || cancelled:
+		if cancelled {
+			rep.again = time.Now().Add(newInitial)
+		}
 		e.settleRun(ws, rep)
 		err = e.finish(ctx, w, rep.again)
 	case deferrable(err):

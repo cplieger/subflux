@@ -102,6 +102,7 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 		}
 		if skip != "" {
 			rep.skips = append(rep.skips, skip)
+			r.unanswered = r.unanswered || t.lastRow() == RefusalFetchFailed
 		}
 	}
 	if len(rep.skips) > 0 {
