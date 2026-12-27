@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -24,7 +25,7 @@ const file = "subflux"
 func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
-		NoBackup: []string{"looks", "beside", "orders", "missing", "queue", "to_tell"},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "to_tell"},
 	}
 }
 
@@ -35,6 +36,8 @@ type Store struct {
 	now func() time.Time
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
+	// rules are in force once the first Rules has answered.
+	rules atomic.Pointer[rules]
 	mu    sync.Mutex
 }
 

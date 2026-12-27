@@ -190,29 +190,35 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 		}
 	}
 	for _, t := range gone {
-		if err := dropTitle(ctx, tx, t.id); err != nil {
+		name, err := dropTitle(ctx, tx, t.id)
+		if err != nil {
+			return err
+		}
+		if _, err := r.s.count(ctx, tx, name); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func dropTitle(ctx context.Context, tx *sqlitestore.Tx, id int64) error {
+// dropTitle deletes the title id with what is known of its files and answers the
+// public name it had.
+func dropTitle(ctx context.Context, tx *sqlitestore.Tx, id int64) (string, error) {
 	videos, verr := sqlitestore.All(ctx, tx, scanInt, "select distinct video from entries where title = ? and video is not null", id)
 	if verr != nil {
-		return verr
+		return "", verr
 	}
 	name, _, derr := sqlitestore.One(ctx, tx, scanText, "delete from titles where id = ? returning coalesce(name_last, '')", id)
 	if derr != nil {
-		return derr
+		return "", derr
 	}
 	for _, v := range videos {
 		if err := exec(ctx, tx, "delete from videos where id = ? and not exists (select 1 from entries where video = videos.id)", v); err != nil {
-			return err
+			return "", err
 		}
 	}
 	_, err := tx.Changed(ctx, "library", name)
-	return err
+	return name, err
 }
 
 // point stores c.

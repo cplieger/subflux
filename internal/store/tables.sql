@@ -56,7 +56,8 @@ create table entries(
   reason      integer not null default 0,
   name        text not null default '',
   aired       text not null default '',
-  spoken      text not null default '',
+  original    text not null default '',     -- the language it was made in
+  spoken      text not null default '',     -- its sound tracks
   excluded    integer not null default 0,
   video       integer references videos(id),
   facts       text not null check(json_valid(facts)),
@@ -101,11 +102,22 @@ create table missing(
   name    text not null,
   target  text not null,
   variant integer not null,
+  counted integer not null,                 -- of its files; exact, close and lacking make them up
+  exact   integer not null,
+  close   integer not null,
   lacking integer not null,
-  unknown integer not null,                 -- nobody has looked at them yet
-  counted integer not null,
+  unknown integer not null,                 -- of those lacking: nobody has looked at them yet
+  locked  integer not null,
   rules   integer not null,                 -- the generation it was counted under
   primary key(name, target, variant)
+) strict, without rowid;
+
+create table refusals(
+  video   integer not null references videos(id) on delete cascade,
+  target  text not null,
+  variant integer not null,
+  refusal text not null,                    -- why the last search took nothing
+  primary key(video, target, variant)
 ) strict, without rowid;
 
 create table queue(
@@ -247,7 +259,7 @@ create table sites(
 
 create table rules(
   only       integer primary key not null check(only = 1),
-  digest     blob not null,
+  digest     blob not null,                 -- of the language rules and the ignored codecs
   generation integer not null,
   counted    integer not null default 0     -- every title is counted under this generation
 ) strict;

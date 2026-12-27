@@ -38,7 +38,6 @@ type entryFacts struct {
 	Form     int
 	Tags     []mediasource.TagRef `json:",omitempty"`
 	External media.ExternalIDs    `json:",omitzero"`
-	Original string               `json:",omitempty"`
 	// Release is the name the file was imported under.
 	Release string `json:",omitempty"`
 }
@@ -62,7 +61,8 @@ type entryRow struct {
 	OwnSeason, OwnEpisode int
 	Absolute, Reason      int
 	OwnID                 int64
-	Name, Aired, Spoken   string
+	Name, Aired           string
+	Original, Spoken      string
 	Excluded              bool
 	Facts                 entryFacts
 }
@@ -87,8 +87,8 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 		e := entryRow{
 			Native: string(it.Native), File: string(it.Variant), Path: it.VideoPath, Season: noPlace, Episode: noPlace,
 			OwnSeason: noPlace, OwnEpisode: noPlace, Absolute: it.Absolute, Reason: int(it.Unidentified), OwnID: whole(it.SchemeEpisodeID),
-			Name: it.Title, Aired: it.AirDate, Spoken: tagList(it.AudioLangs), Excluded: it.Excluded,
-			Facts: entryFacts{Form: form, Tags: it.Tags, External: it.External, Original: it.OriginalLang.String(), Release: it.ReleaseName},
+			Name: it.Title, Aired: it.AirDate, Original: it.OriginalLang.String(), Spoken: tagList(it.AudioLangs), Excluded: it.Excluded,
+			Facts: entryFacts{Form: form, Tags: it.Tags, External: it.External, Release: it.ReleaseName},
 		}
 		if root.Native.Kind == media.Episode {
 			if !it.Unplaced {
@@ -142,8 +142,8 @@ func handle(path string) string {
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
 func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause Cause) (changed bool, err error) {
-	if err = checkReport(root, items); err != nil {
-		return false, err
+	if cerr := checkReport(root, items); cerr != nil {
+		return false, cerr
 	}
 	next := rowsOf(root, items)
 	err = s.save(ctx, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
@@ -152,6 +152,9 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 			changed, serr = r.preserve(ctx, root, &next)
 		} else {
 			changed, serr = r.replace(ctx, &next)
+		}
+		if serr == nil && changed {
+			serr = s.countAll(ctx, tx, r.name, next.Name)
 		}
 		if serr != nil || cause == 0 {
 			return serr
@@ -484,12 +487,12 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		}
 	}
 	return exec(ctx, r.tx, `insert into entries
-		(title, native, file, season, episode, own_season, own_episode, absolute, own_id, reason, name, aired, spoken, excluded, video, facts)
-		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from videos where path = ?), ?)
+		(title, native, file, season, episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts)
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from videos where path = ?), ?)
 		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode, own_season = excluded.own_season,
 		own_episode = excluded.own_episode, absolute = excluded.absolute, own_id = excluded.own_id, reason = excluded.reason, name = excluded.name,
-		aired = excluded.aired, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
-		r.id, e.Native, e.File, e.Season, e.Episode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Spoken, e.Excluded, e.Path, string(facts))
+		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
+		r.id, e.Native, e.File, e.Season, e.Episode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Original, e.Spoken, e.Excluded, e.Path, string(facts))
 }
 
 // preserve keeps what is stored of a title whose order cannot be read now, with
