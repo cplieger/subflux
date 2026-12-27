@@ -119,14 +119,8 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 	if err := jsonx.Unmarshal(body, &appended, jsonLimits); err != nil {
 		return nil, decodeError(err)
 	}
-	var got uint64
-	if raw, ok := appended["id"]; ok {
-		if err := jsonx.Unmarshal(raw, &got, jsonLimits); err != nil {
-			return nil, errtext.Errorf("id: %w", decodeError(err))
-		}
-	}
-	if got != id {
-		return nil, errtext.New("the answer is not for the series asked")
+	if err := isFor(appended["id"], id); err != nil {
+		return nil, err
 	}
 	var out []seriesorder.Titled
 	for _, n := range seasons {
@@ -179,6 +173,20 @@ func decodeGroup(body []byte, gid string) ([]seriesorder.OrderEpisode, error) {
 		}
 	}
 	return out, nil
+}
+
+// isFor refuses an answer whose id, raw, is not id.
+func isFor(raw json.RawMessage, id uint64) error {
+	var got uint64
+	if raw != nil {
+		if err := jsonx.Unmarshal(raw, &got, jsonLimits); err != nil {
+			return errtext.Errorf("id: %w", decodeError(err))
+		}
+	}
+	if got != id {
+		return errtext.New("the answer is not for the series asked")
+	}
+	return nil
 }
 
 // keyEpisode is a season's episode; season is the season it was asked in.

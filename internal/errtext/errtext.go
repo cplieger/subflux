@@ -618,11 +618,17 @@ func typeWords(want, got string) string {
 	return "a JSON " + got + " where " + article(want) + " " + want + " belongs"
 }
 
+// The JSON kinds that take "an".
+const (
+	kindArray  = "array"
+	kindObject = "object"
+)
+
 // valueKind is the JSON kind an UnmarshalTypeError names, "" for any other word: a
 // type that decodes itself can put the document's text there.
 func valueKind(value string) string {
 	switch kind, _, _ := strings.Cut(value, " "); kind {
-	case "string", "number", "object", "array", "null":
+	case "string", "number", kindObject, kindArray, "null":
 		return kind
 	case "bool":
 		return "boolean"
@@ -641,12 +647,12 @@ func kindOf(t reflect.Type) string {
 	case reflect.String:
 		return "string"
 	case reflect.Struct, reflect.Map:
-		return "object"
+		return kindObject
 	case reflect.Slice, reflect.Array:
 		if t.Elem().Kind() == reflect.Uint8 && t.Kind() == reflect.Slice {
 			return "string" // base64
 		}
-		return "array"
+		return kindArray
 	case reflect.Pointer:
 		return kindOf(t.Elem())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Float32, reflect.Float64:
@@ -657,7 +663,7 @@ func kindOf(t reflect.Type) string {
 
 // article is the indefinite article of a JSON kind word.
 func article(kind string) string {
-	if kind == "object" || kind == "array" {
+	if kind == kindObject || kind == kindArray {
 		return "an"
 	}
 	return "a"
