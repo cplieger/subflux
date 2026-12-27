@@ -565,7 +565,7 @@ func TestQuietAfterBurstBandwidth(t *testing.T) {
 		// The cursor's own second is read again, since Sonarr dates to the second.
 		const second = 1000/24 + 1
 		for i, n := range quiet {
-			if want := n == 5000; i < 8 != want || i >= 8 && n > second {
+			if i < 8 && n != 5000 || i >= 8 && n > second {
 				t.Errorf("quiet poll %d was served %d records, want all 5000 for eight polls, then those of one second", i+1, n)
 			}
 		}
