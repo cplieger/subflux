@@ -4,7 +4,7 @@
 #
 # The two target rules read the synthetic `up` series, so they pin
 # job="subflux": set it to your scrape job name. The other rules carry no
-# job matcher, so add one if you run more than one instance.
+# job matcher and fire for each instance on its own.
 #
 # subflux_condition holds one series per condition code and subject, 1 while
 # active; docs/monitoring.md lists each code and the rule that pages for it.
