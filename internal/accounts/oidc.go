@@ -34,7 +34,21 @@ type oidcProviders struct {
 	mu     sync.Mutex
 }
 
-type oidcKey struct{ issuer, clientID, secret, redirect, name string }
+type oidcKey struct {
+	issuer, clientID, secret, redirect, name string
+	groups                                   bool
+}
+
+// scopes are the OIDC scopes asked for: groups only when a rule reads that
+// claim, since many providers send it for that scope alone and some refuse a
+// scope they do not know.
+func (k *oidcKey) scopes() []string {
+	s := []string{"openid", "profile", "email"}
+	if k.groups {
+		s = append(s, groupsClaim)
+	}
+	return s
+}
 
 // get answers c's provider, nil while OIDC is off or unavailable. The lock
 // is held across discovery, so no request waits on more than one; ctx is
@@ -58,7 +72,7 @@ func (o *oidcProviders) resolve(ctx context.Context, c Config, fresh bool) *oidc
 	if !cfg.oidcEnabled {
 		return nil
 	}
-	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect, name: cfg.providerName}
+	k := oidcKey{issuer: cfg.issuer, clientID: cfg.clientID, secret: cfg.secret, redirect: cfg.redirect, name: cfg.providerName, groups: len(cfg.groups) > 0}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !fresh && o.provider != nil && o.built == k {
@@ -69,7 +83,7 @@ func (o *oidcProviders) resolve(ctx context.Context, c Config, fresh bool) *oidc
 	}
 	p, err := oidc.NewProvider(ctx, oidc.Config{
 		HTTPClient: o.client, FlowSealer: o.flows, Name: cfg.providerName,
-		IssuerURL: cfg.issuer, ClientID: cfg.clientID, ClientSecret: access.NewSecret(cfg.secret), RedirectURL: cfg.redirect,
+		IssuerURL: cfg.issuer, ClientID: cfg.clientID, ClientSecret: access.NewSecret(cfg.secret), RedirectURL: cfg.redirect, Scopes: k.scopes(),
 	})
 	switch {
 	case err != nil && ctx.Err() != nil:

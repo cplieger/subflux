@@ -74,16 +74,25 @@ func users(t *testing.T, store *accesstest.MemStore) int {
 	return n
 }
 
-// TestOIDCAdmissionRefusesOutsideTheGroups pins that, with
-// auto-provisioning on, oidc_allowed_groups admits every single sign-on
-// operation, so a token whose groups claim is absent or holds no listed
+// TestOIDCAdmissionRefusesOutsideTheGroups pins that oidc_allowed_groups
+// admits every single sign-on operation, whether accounts are created on
+// first sign-in or not, so a token whose groups claim is absent or holds no listed
 // group is refused for sign-in, a linked sign-in, step-up and an invite,
 // the owner included, and commits no user, link or session.
 func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
-	for name, groups := range map[string]any{"no groups claim": nil, "an unlisted group": []string{"other"}} {
+	for name, c := range map[string]struct {
+		groups any
+		auto   string
+	}{
+		"no groups claim":                        {nil, yes},
+		"an unlisted group":                      {[]string{"other"}, yes},
+		"no groups claim, no accounts created":   {nil, no},
+		"an unlisted group, no accounts created": {[]string{"other"}, no},
+	} {
 		t.Run(name, func(t *testing.T) {
+			groups, auth := c.groups, map[string]any{keyAutoProvision: c.auto}
 			t.Run("an unlinked sign-in provisions no one", func(t *testing.T) {
-				st, store, idp := admissionSite(t, groups, nil)
+				st, store, idp := admissionSite(t, groups, auth)
 				b := newBrowser(t, siteOrigin, "192.0.2.40")
 				_, loc := b.signInOIDC(t, st, idp)
 				refusedAt(t, "sign-in", loc)
@@ -104,7 +113,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 			})
 			for _, who := range []string{"carol", "admin"} {
 				t.Run("a linked sign-in and step-up of "+who, func(t *testing.T) {
-					st, store, idp := admissionSite(t, groups, nil)
+					st, store, idp := admissionSite(t, groups, auth)
 					if who == "carol" {
 						createUser(t, st.s, who, access.RoleUser, testPassword)
 					}
@@ -127,7 +136,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 				})
 			}
 			t.Run("an invite accepted by single sign-on creates no one", func(t *testing.T) {
-				st, store, idp := admissionSite(t, groups, nil)
+				st, store, idp := admissionSite(t, groups, auth)
 				admin := newBrowser(t, siteOrigin, "192.0.2.42")
 				admin.signInPassword(t, st, "admin")
 				w := admin.call(t, st, "authAdminInvite", accesshttp.InviteRequest{Username: "guest", Role: access.RoleUser})
@@ -146,18 +155,26 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 			})
 		})
 	}
-	t.Run("with auto-provisioning off no groups rule applies", func(t *testing.T) {
-		st, store, idp := admissionSite(t, []string{"other"}, map[string]any{keyAutoProvision: no})
-		createUser(t, st.s, "carol", access.RoleUser, testPassword)
-		linkTo(t, store, idp, "carol")
-		b := newBrowser(t, siteOrigin, "192.0.2.44")
-		if code, loc := b.signInOIDC(t, st, idp); loc != "/" || !hasSession(b) {
-			t.Errorf("linked sign-in outside the groups = %d %q, session %v; want signed in", code, loc, hasSession(b))
-		}
-		if users(t, store) != 2 {
-			t.Errorf("users = %d, want the owner and carol", users(t, store))
-		}
-	})
+	for name, c := range map[string]struct {
+		groups []string
+		over   map[string]any
+	}{
+		"an empty list admits every linked account":           {[]string{"other"}, linkOnly},
+		"a listed group is admitted with no accounts created": {[]string{"media"}, map[string]any{keyAutoProvision: no}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, store, idp := admissionSite(t, c.groups, c.over)
+			createUser(t, st.s, "carol", access.RoleUser, testPassword)
+			linkTo(t, store, idp, "carol")
+			b := newBrowser(t, siteOrigin, "192.0.2.44")
+			if code, loc := b.signInOIDC(t, st, idp); loc != "/" || !hasSession(b) {
+				t.Errorf("linked sign-in = %d %q, session %v; want signed in", code, loc, hasSession(b))
+			}
+			if users(t, store) != 2 {
+				t.Errorf("users = %d, want the owner and carol", users(t, store))
+			}
+		})
+	}
 }
 
 func mustUser(t *testing.T, store *accesstest.MemStore, name string) *access.User {
@@ -167,6 +184,32 @@ func mustUser(t *testing.T, store *accesstest.MemStore, name string) *access.Use
 		t.Fatalf("%s not stored: %v", name, err)
 	}
 	return u
+}
+
+// TestGroupsScopeAskedWithTheRule: many providers send the groups claim for
+// the groups scope alone, and some refuse a scope they do not know.
+func TestGroupsScopeAskedWithTheRule(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+	e := newEnv()
+	st := newSite(t, e, accesstest.NewMemStore(), func(d *Deps) { d.OIDC = idp.Client() })
+	for _, c := range []struct {
+		over map[string]any
+		want string
+	}{
+		{linkOnly, "openid profile email"},
+		{map[string]any{keyAutoProvision: no}, "openid profile email groups"},
+		{nil, "openid profile email groups"},
+	} {
+		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, c.over) })
+		w := newBrowser(t, siteOrigin, "192.0.2.47").call(t, st, "authOIDCStartSignIn", accesshttp.RedirectRequest{})
+		u, err := url.Parse(flowURL(t, w.Result(), w.Body.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("scope"); got != c.want {
+			t.Errorf("with %v the provider is asked for %q, want %q", c.over, got, c.want)
+		}
+	}
 }
 
 // TestStateNamesTheNormalizedProvider pins the provider name the sign-in
