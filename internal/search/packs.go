@@ -58,7 +58,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
-		err := e.compare(ctx, t, j, b, ch.Compare, out)
+		err = e.compare(ctx, t, j, b, ch.Compare, out)
 		if err == nil && ch.Doubtful {
 			t.verify(out, RefusalOrderUndetermined)
 		}
