@@ -18,8 +18,9 @@ const (
 	// fetched again automatically, unless remembered says it keeps nothing.
 	attemptMemory = 30 * 24 * time.Hour
 	// unreadMemory is attemptMemory after a failed reading of the video, which
-	// can pass, and maxUnread how many of them within attemptMemory end that.
-	unreadMemory = 3 * 24 * time.Hour
+	// can pass: three days, less what keeps the third daily scan inside them.
+	// maxUnread is how many of them within attemptMemory end that.
+	unreadMemory = 60 * time.Hour
 	maxUnread    = 3
 	// historyPage is how many download rows each History read takes.
 	historyPage = 100

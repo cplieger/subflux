@@ -194,7 +194,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 	case err != nil:
 		return err
 	case r.best >= 0 && (r.open < 0 || t.sure || r.fit.Outcome.Verdict == timing.Verified):
-		out.Aligned, out.flags = r.fit, t.members[r.best].flags
+		out.Aligned, out.flags, out.failed = r.fit, t.members[r.best].flags, r.failed
 	case r.open >= 0 && t.sure:
 		return e.alignMember(ctx, t, j, b, r.open, out)
 	default:
