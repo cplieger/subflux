@@ -670,9 +670,15 @@ func TestShrunkListIsBelievedAfterADay(t *testing.T) {
 		if got := r.listed(t); len(got) != 21 {
 			t.Fatalf("after most of a day %d films are listed, want all 21", len(got))
 		}
+		if a, ok := r.alert(sourceAlert); !ok {
+			t.Errorf("nobody is told of the short list: %+v", a)
+		}
 		advance(8 * time.Hour)
 		if got := r.listed(t); len(got) != 6 {
 			t.Errorf("after a day of short lists %d films are listed, want the 6 left", len(got))
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("the accepted list is still a problem: %+v", a)
 		}
 		r.put(1, 40)
 		advance(daily.Whole)

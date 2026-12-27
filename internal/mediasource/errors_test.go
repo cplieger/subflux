@@ -62,8 +62,9 @@ func TestCauseString(t *testing.T) {
 		Unsupported:   "unsupported",
 		UnknownSource: "unknown_source",
 		Expired:       "expired",
+		Shrunk:        "shrunk",
 		0:             "cause(0)",
-		Expired + 1:   "cause(8)",
+		Shrunk + 1:    "cause(9)",
 	}
 	for c, s := range want {
 		if got := c.String(); got != s {
@@ -74,12 +75,12 @@ func TestCauseString(t *testing.T) {
 
 func TestCauseWords(t *testing.T) {
 	const fallback = "cannot be reached"
-	for c := Unauthorized; c <= Expired; c++ {
+	for c := Unauthorized; c <= Shrunk; c++ {
 		if got := causeWords(c); got == "" || got == fallback {
 			t.Errorf("Cause %s has no words of its own: %q", c, got)
 		}
 	}
-	for _, c := range []Cause{0, Unreachable, Expired + 1} {
+	for _, c := range []Cause{0, Unreachable, Shrunk + 1} {
 		if got := causeWords(c); got != fallback {
 			t.Errorf("causeWords(Cause(%d)) = %q; want %q", uint8(c), got, fallback)
 		}

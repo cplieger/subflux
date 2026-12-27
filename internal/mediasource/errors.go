@@ -21,6 +21,8 @@ const (
 	UnknownSource
 	// Expired is a cursor the source no longer serves; a whole pass replaces it.
 	Expired
+	// Shrunk is a source that suddenly lists less than half of its titles.
+	Shrunk
 )
 
 var causeNames = [...]string{
@@ -31,6 +33,7 @@ var causeNames = [...]string{
 	Unsupported:   "unsupported",
 	UnknownSource: "unknown_source",
 	Expired:       "expired",
+	Shrunk:        "shrunk",
 }
 
 // String is the snake_case value name; an undefined value is cause(<n>).
@@ -118,6 +121,8 @@ func causeWords(c Cause) string {
 		return "is not a configured source"
 	case Expired:
 		return "no longer serves the change position subflux holds"
+	case Shrunk:
+		return "suddenly lists less than half of its titles"
 	case Unreachable:
 	}
 	return "cannot be reached"

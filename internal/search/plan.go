@@ -236,25 +236,9 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	if found && ev.Catalogue.Scheme == root.Scheme() && ev.Catalogue.ID == root.ID() {
 		ser.Reading = &ev
 	}
-	var cursor statedb.ListCursor
-	at := map[media.Key]int{}
-	for {
-		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
-		if err != nil {
-			return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
-		}
-		for i := range rows {
-			// Another file of the same episode is no other episode.
-			if _, copied := at[rows[i].Key]; copied {
-				continue
-			}
-			at[rows[i].Key] = len(ser.Items)
-			ser.Items = append(ser.Items, rows[i].Item)
-		}
-		if next == "" {
-			break
-		}
-		cursor = next
+	at, err := e.rootItems(ctx, root, &ser)
+	if err != nil {
+		return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
 	}
 	r.subject.index = make([]int, len(r.items))
 	for i := range r.items {
@@ -267,6 +251,29 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	}
 	r.subject.series = ser
 	return nil
+}
+
+// rootItems adds root's items to ser and answers where each stands. Another file of
+// the same episode is no other episode.
+func (e *Engine) rootItems(ctx context.Context, root media.RootKey, ser *episodematch.Series) (map[media.Key]int, error) {
+	var cursor statedb.ListCursor
+	at := map[media.Key]int{}
+	for {
+		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
+		if err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			if _, copied := at[rows[i].Key]; !copied {
+				at[rows[i].Key] = len(ser.Items)
+				ser.Items = append(ser.Items, rows[i].Item)
+			}
+		}
+		if next == "" {
+			return at, nil
+		}
+		cursor = next
+	}
 }
 
 // rootItemsPage is how many of a root's items one Items read takes.

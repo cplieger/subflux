@@ -220,18 +220,25 @@ func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capab
 }
 
 // shrunkFor is how long a source has to list a fraction of what it did before
-// that is believed with nobody asking.
-const shrunkFor = 24 * time.Hour
+// that is believed with nobody asking, and shrunkDetail what a person is told.
+const (
+	shrunkFor    = 24 * time.Hour
+	shrunkDetail = "subflux keeps them all for now; if they are really gone, start a scan of this source, or wait a day"
+)
 
 // finishWalk ends the walk's read, which asked says somebody asked for; an
 // unfinished kind then fails it.
 func (l *loop) finishWalk(ctx context.Context, read Read, w *walked, asked bool) error {
 	end := w.end(l.invalid)
 	end.Shrunk = !l.shrunk.IsZero() && (asked || time.Since(l.shrunk) >= shrunkFor)
-	if err := read.End(ctx, end); err != nil {
-		if _, short := errors.AsType[*statedb.ShrunkError](err); short && l.shrunk.IsZero() {
+	err := read.End(ctx, end)
+	if _, short := errors.AsType[*statedb.ShrunkError](err); short {
+		if l.shrunk.IsZero() {
 			l.shrunk = time.Now()
 		}
+		return &mediasource.SourceError{Source: l.src, Op: "Items", Cause: mediasource.Shrunk, Detail: shrunkDetail, Err: err}
+	}
+	if err != nil {
 		return err
 	}
 	l.shrunk = time.Time{}

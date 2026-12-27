@@ -376,7 +376,7 @@ func (l *loop) markReach(ctx context.Context, probed bool, err error) {
 		case mediasource.Unreachable, mediasource.Unauthorized, mediasource.NotFound, mediasource.Protocol:
 			l.s.metrics.reach(l.src, false)
 			return
-		case mediasource.Unsupported, mediasource.UnknownSource, mediasource.Expired:
+		case mediasource.Unsupported, mediasource.UnknownSource, mediasource.Expired, mediasource.Shrunk:
 			// these say nothing of the source's reach: the probe decides below
 		}
 	}

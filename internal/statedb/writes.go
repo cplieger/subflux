@@ -412,33 +412,32 @@ func (s *Store) end(ctx context.Context, want Op, inst InstanceID, name string, 
 		if p.op != want {
 			return errtext.Errorf("the subtitle of instance %d has a pending write of another kind (%d)", inst, p.op)
 		}
-		if landed && p.moved && p.op != Delete {
-			// The file lies where its video was, so nobody plays it: it is theirs now.
-			landed = false
-			if err := keepText(ctx, tx, &p); err != nil {
-				return err
-			}
-		}
-		if err := exec(ctx, tx, "delete from plans where id = ?", p.id); err != nil {
-			return err
-		}
-		if !landed {
-			return addTries(ctx, tx, undelivered(p.tries))
-		}
-		if err := s.land(ctx, tx, &p); err != nil {
-			return err
-		}
-		return s.landed(ctx, tx, p.video)
+		return s.settlePlan(ctx, tx, &p, landed)
 	})
 }
 
-// keepText keeps the text a person's file had before p timed it, of a file we have
-// no record of.
-func keepText(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
-	if p.op != Retime || p.original == nil {
-		return nil
+// settlePlan ends p. A file whose video has another name since lies beside no video,
+// so nobody plays it and it is theirs now; a person's text before our timing of it is
+// kept.
+func (s *Store) settlePlan(ctx context.Context, tx *sqlitestore.Tx, p *plan, landed bool) error {
+	if landed && p.moved && p.op != Delete {
+		landed = false
+		if p.op == Retime && p.original != nil {
+			if err := exec(ctx, tx, "insert into originals (folder, name, saved_at, body) select folder, name, made_at, original from plans where id = ?", p.id); err != nil {
+				return err
+			}
+		}
 	}
-	return exec(ctx, tx, "insert into originals (folder, name, saved_at, body) select folder, name, made_at, original from plans where id = ?", p.id)
+	if err := exec(ctx, tx, "delete from plans where id = ?", p.id); err != nil {
+		return err
+	}
+	if !landed {
+		return addTries(ctx, tx, undelivered(p.tries))
+	}
+	if err := s.land(ctx, tx, p); err != nil {
+		return err
+	}
+	return s.landed(ctx, tx, p.video)
 }
 
 // undelivered are tries whose delivery did not land: the one to be delivered is
@@ -672,23 +671,9 @@ func (s *Store) MoveRecord(ctx context.Context, video string, inst InstanceID, f
 		if err := stands(ctx, tx, inst, video); err != nil {
 			return err
 		}
-		busy, err := exists(ctx, tx, "select 1 from plans where video = ?", video)
-		if err != nil {
-			return err
-		}
-		if busy {
-			return errtext.Errorf("instance %d has a pending write", inst)
-		}
 		folder := filepath.Dir(video)
-		if e := displace(ctx, tx, spot{folder, to}, video); e != nil {
-			return e
-		}
-		taken, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ?", folder, to)
-		if err != nil {
+		if err := vacant(ctx, tx, inst, spot{folder, to}, video); err != nil {
 			return err
-		}
-		if taken {
-			return errtext.Errorf("the record move names instance %d, which already records the new name", inst)
 		}
 		res, err := tx.ExecContext(ctx, "update subtitles set name = ?, folder = ?, modified = ? where video = ? and name = ? and size = ? and sum = ?", to, folder, at.MtimeNs, video, from, at.Size, at.SHA256[:])
 		if err != nil {
@@ -699,6 +684,26 @@ func (s *Store) MoveRecord(ctx context.Context, video string, inst InstanceID, f
 		}
 		return s.landed(ctx, tx, video)
 	})
+}
+
+// vacant refuses to for a record of inst's while a write for inst is unfinished or
+// another record of it has that name.
+func vacant(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, to spot, video string) error {
+	busy, err := exists(ctx, tx, "select 1 from plans where video = ?", video)
+	if err != nil {
+		return err
+	}
+	if busy {
+		return errtext.Errorf("instance %d has a pending write", inst)
+	}
+	if e := displace(ctx, tx, to, video); e != nil {
+		return e
+	}
+	taken, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ?", to.folder, to.name)
+	if err == nil && taken {
+		err = errtext.Errorf("the record move names instance %d, which already records the new name", inst)
+	}
+	return err
 }
 
 // PendingWrites are the unfinished writes, oldest first.
