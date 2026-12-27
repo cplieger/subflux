@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
@@ -26,4 +28,31 @@ func TestTables(t *testing.T) {
 	storetest.Rules(t, part())
 	s := newStore(t)
 	storetest.Queries(t, s.db, ".")
+}
+
+// TestWhatABackupHolds fills every column of every table with a value that each
+// check and each reference takes.
+func TestWhatABackupHolds(t *testing.T) {
+	l := newLibrary(t)
+	l.exec("delete from rules")
+	for _, table := range l.texts("select name from sqlite_schema where type = 'table' and name not like 'sqlite%' order by rowid") {
+		var cols, values []string
+		if err := l.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			rs, err := tx.QueryContext(ctx, "select * from "+table)
+			if err != nil {
+				return err
+			}
+			defer rs.Close()
+			types, err := rs.ColumnTypes()
+			for _, c := range types {
+				cols = append(cols, c.Name())
+				values = append(values, map[string]string{"INTEGER": "1", "TEXT": "'{}'", "BLOB": "x'01'", "REAL": "1.5"}[c.DatabaseTypeName()])
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		l.exec("insert into " + table + " (" + strings.Join(cols, ", ") + ") values (" + strings.Join(values, ", ") + ")")
+	}
+	storetest.Backup(t, l.db, "testdata/backup.golden")
 }

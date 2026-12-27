@@ -1,0 +1,193 @@
+package store
+
+import (
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"testing"
+
+	"github.com/cplieger/subflux/internal/mediasource"
+)
+
+// episode is one real episode of the made-up source below. What is made for it
+// is named after it, so that a mark at another one shows.
+type episode struct {
+	native, path string
+	number       int
+	marked       bool
+}
+
+type show struct {
+	native   string
+	tvdb     uint64
+	episodes []*episode
+	away     bool
+}
+
+// world is what a source really holds, and changes one thing at a time.
+type world struct {
+	library
+	r     *rand.Rand
+	shows []*show
+	fresh int
+}
+
+func (w *world) next() int { w.fresh++; return w.fresh }
+
+func (w *world) add(s *show) {
+	n := 1
+	for slices.ContainsFunc(s.episodes, func(e *episode) bool { return e.number == n }) {
+		n++
+	}
+	id := w.next()
+	s.episodes = append(s.episodes, &episode{native: fmt.Sprint("e", id), path: fmt.Sprintf("/tv/%s/%d.mkv", s.native, id), number: n})
+}
+
+func (w *world) reorder(s *show) {
+	w.r.Shuffle(len(s.episodes), func(i, j int) {
+		s.episodes[i].number, s.episodes[j].number = s.episodes[j].number, s.episodes[i].number
+	})
+}
+
+func (w *world) root(s *show) (mediasource.Root, []mediasource.Item) {
+	items := make([]mediasource.Item, 0, len(s.episodes))
+	for _, e := range s.episodes {
+		items = append(items, ep(e.native, e.number, e.path))
+	}
+	return series(s.native, s.tvdb), items
+}
+
+func (w *world) tell(s *show) {
+	root, items := w.root(s)
+	w.report("sonarr", root, items...)
+}
+
+func (w *world) whole() {
+	w.t.Helper()
+	r := w.BeginRead("sonarr", Scope{})
+	for _, s := range w.shows {
+		if s.away {
+			continue
+		}
+		root, items := w.root(s)
+		if _, err := r.Report(w.t.Context(), &root, items); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	if err := r.End(w.t.Context(), End{Whole: true}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// step changes one thing and says what.
+func (w *world) step() string {
+	s := w.shows[w.r.IntN(len(w.shows))]
+	if s.away {
+		s.away = false
+		w.whole()
+		return s.native + " is back"
+	}
+	e := s.episodes[w.r.IntN(len(s.episodes))]
+	switch w.r.IntN(9) {
+	case 0:
+		s.tvdb = uint64(w.next())
+		w.tell(s)
+		return s.native + " has another number"
+	case 1:
+		w.reorder(s)
+		w.tell(s)
+		return s.native + " is in another order"
+	case 2:
+		e.path = fmt.Sprintf("/tv/%s/%d.mkv", s.native, w.next())
+		w.reorder(s)
+		w.tell(s)
+		return e.native + " has another file name, and its show another order"
+	case 3:
+		w.add(s)
+		w.tell(s)
+		return s.native + " has one more"
+	case 4:
+		if e.marked || len(s.episodes) == 1 {
+			break
+		}
+		s.episodes = slices.DeleteFunc(s.episodes, func(o *episode) bool { return o == e })
+		w.tell(s)
+		return e.native + " is gone"
+	case 5:
+		if e.marked {
+			break
+		}
+		e.marked = true
+		name := fmt.Sprint("tvdb-", s.tvdb)
+		w.exec("insert into locks values(?, 1, ?, ?, 0, 0, '')", name, e.number, e.native)
+		w.exec("insert into waits values(?, 1, ?, ?, 'en', 1, 0)", name, e.number, e.native)
+		return e.native + " is marked"
+	case 6:
+		s.away = true
+		w.whole()
+		return s.native + " is away"
+	case 7:
+		w.must(w.PutEmbedded(w.t.Context(), w.video(e.path), VideoProbe{Stamp: stamp, Tracks: [][]EmbeddedTrack{nil, english}[w.r.IntN(2)]}))
+		w.must(w.PutExternal(w.t.Context(), w.video(e.path), [][]LocalFile{nil, {{Name: "x.fr.srt", Tag: tag("fr")}}}[w.r.IntN(2)]))
+		return e.native + " is looked into"
+	case 8:
+		w.recount(policyOf(w.t, [][]string{{"en"}, {"fr"}, {"en", "fr"}}[w.r.IntN(3)]...))
+		return "other languages are wanted"
+	}
+	return "nothing"
+}
+
+// check compares the store with the world, and its counts with new ones.
+func (w *world) check() {
+	w.t.Helper()
+	want, marks := map[string]string{}, 0
+	for _, s := range w.shows {
+		for _, e := range s.episodes {
+			place := fmt.Sprintf("tvdb-%d 1x%d", s.tvdb, e.number)
+			if !s.away {
+				want["entry "+e.native] = place + " " + e.path
+			}
+			if e.marked {
+				want["lock "+e.native], want["wait "+e.native] = place, place
+				marks++
+			}
+		}
+	}
+	if got := w.where(); !maps.Equal(got, want) {
+		w.t.Errorf("the store has\n%v\nwant\n%v", got, want)
+	}
+	if n := len(w.locks()); n != marks {
+		w.t.Errorf("%d locks, want %d", n, marks)
+	}
+	if wrong, err := w.recheck(w.t.Context()); wrong > 0 || err != nil {
+		w.t.Errorf("%d counts were wrong, %v", wrong, err)
+	}
+}
+
+// TestWorld: whatever a source changes, the store holds what the source does, the
+// gaps are counted right, and what was made for an episode is at that episode.
+func TestWorld(t *testing.T) {
+	for seed := range uint64(12) {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			w := &world{library: newLibrary(t, "sonarr"), r: rand.New(rand.NewPCG(seed, 1))}
+			w.recount(policyOf(t, "en"))
+			for i := range 4 {
+				s := &show{native: fmt.Sprint("s", i), tvdb: uint64(w.next())}
+				for range 3 {
+					w.add(s)
+				}
+				w.shows = append(w.shows, s)
+			}
+			w.whole()
+			w.check()
+			var did []string
+			for range 60 {
+				did = append(did, w.step())
+				if w.check(); t.Failed() {
+					t.Fatalf("after %q", did[max(0, len(did)-6):])
+				}
+			}
+		})
+	}
+}

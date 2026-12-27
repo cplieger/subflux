@@ -303,3 +303,16 @@ func TestHistoryPages(t *testing.T) {
 		t.Errorf("a cursor of another episode: %v", err)
 	}
 }
+
+// TestListLimits: a list answers the limit's own error, not an empty page.
+func TestListLimits(t *testing.T) {
+	l := newLibrary(t, "sonarr")
+	for _, limit := range []int{0, maxListLimit + 1} {
+		if _, _, err := l.History(t.Context(), HistoryScope{}, "", limit); err == nil {
+			t.Errorf("a history of %d is answered", limit)
+		}
+		if _, _, err := l.Unidentified(t.Context(), "", limit); err == nil {
+			t.Errorf("a list of %d without a place is answered", limit)
+		}
+	}
+}
