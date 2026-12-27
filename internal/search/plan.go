@@ -192,13 +192,19 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
-	if len(r.asks) > 0 {
-		if err := r.readSeries(ctx, e); err != nil {
-			return nil, err
-		}
-		r.query.OSHash = e.hash(inst.ID, video)
+	return r, r.planSeries(ctx, e, video)
+}
+
+// planSeries adds to the query what only a run that asks somebody needs.
+func (r *run) planSeries(ctx context.Context, e *Engine, video *os.File) error {
+	if len(r.asks) == 0 {
+		return nil
 	}
-	return r, nil
+	if err := r.readSeries(ctx, e); err != nil {
+		return err
+	}
+	r.query.OSHash = e.hash(r.inst.ID, video)
+	return nil
 }
 
 // opened notes which version of the video f is, nothing when it cannot be read.
