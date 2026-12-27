@@ -76,6 +76,7 @@ create table looks(
   folder_at integer,                        -- when the folder beside it was read
   tracks    text check(tracks is null or json_valid(tracks)),
   fps       real,
+  speechless integer not null default 0,    -- every sound track says that nobody speaks
   probed_size integer,
   probed_modified integer,
   probed_at integer,

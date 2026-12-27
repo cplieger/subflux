@@ -237,6 +237,30 @@ func TestProbeNormalizesCodecs(t *testing.T) {
 	}
 }
 
+func TestProbeStoresSpeechless(t *testing.T) {
+	const picture, silent, spoken = `{"index":0,"codec_type":"video"}`, `{"index":1,"codec_type":"audio","tags":{"language":"zxx"}}`, `{"index":2,"codec_type":"audio","tags":{"language":"eng"}}`
+	for _, tt := range []struct {
+		name    string
+		streams []string
+		want    bool
+	}{
+		{"one track without speech", []string{picture, silent}, true},
+		{"one with and one without", []string{picture, silent, spoken}, false},
+		{"a track that does not say", []string{picture, `{"index":1,"codec_type":"audio"}`}, false},
+		{"no sound at all", []string{picture}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			if _, err := r.probe(t, answer(tt.streams...)); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := r.stored(t); got.Speechless != tt.want {
+				t.Errorf("stored Speechless = %v, want %v", got.Speechless, tt.want)
+			}
+		})
+	}
+}
+
 func TestProbeStoresFrameRate(t *testing.T) {
 	tests := []struct {
 		name    string

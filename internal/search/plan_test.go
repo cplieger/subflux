@@ -253,6 +253,32 @@ func TestLockedPairNotSearched(t *testing.T) {
 	})
 }
 
+// TestSpeechlessSearchedOnlyByHand: no automatic run asks for a video in which
+// nobody speaks; a person's does.
+func TestSpeechlessSearchedOnlyByHand(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		inst := r.seed(show, nil, episode(1))[0]
+		probe, _, err := r.db.Embedded(t.Context(), inst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		probe.Speechless = true
+		if err := r.db.PutEmbedded(t.Context(), inst, probe); err != nil {
+			t.Fatal(err)
+		}
+		r.pick(inst, statedb.Scan)
+		r.pick(inst, statedb.Import)
+		if p.calls() != 0 {
+			t.Errorf("automatic runs asked %d times, want none", p.calls())
+		}
+		r.pick(inst, statedb.Item)
+		if p.calls() != 1 {
+			t.Errorf("a person's run asked %d times, want once", p.calls())
+		}
+	})
+}
+
 func TestExcludedNotSearched(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")

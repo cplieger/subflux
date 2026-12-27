@@ -163,7 +163,7 @@ type seat struct {
 }
 
 // seats are the videos of the titles named name that count: no tag leaves them
-// out. One two sources list stands there once.
+// out, and somebody speaks in them. One two sources list stands there once.
 func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error) {
 	all, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (seat, error) {
 		f := seat{name: name}
@@ -171,7 +171,7 @@ func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error)
 		return f, err
 	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
 		from titles t join entries e on e.title = t.id left join looks l on l.video = e.video
-		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.excluded = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
+		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.excluded = 0 and coalesce(l.speechless, 0) = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
 	return slices.CompactFunc(all, func(a, b seat) bool { return a.place == b.place && a.video == b.video }), err
 }
 

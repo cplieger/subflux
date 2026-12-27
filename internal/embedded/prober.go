@@ -60,10 +60,14 @@ func (p *Prober) Probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 	return probe, nil
 }
 
-// probeOf is the probe ffprobe's streams describe: every subtitle stream,
-// and the first video stream's frame rate.
+// noSpeech is the ISO 639-2 code of a sound track in which nobody speaks.
+const noSpeech = "zxx"
+
+// probeOf is the probe ffprobe's streams describe: every subtitle stream, the
+// first video stream's frame rate, and whether every sound track says that it holds no speech.
 func probeOf(streams []ffmpeg.Stream, stamp statedb.VideoStamp) statedb.VideoProbe {
 	p := statedb.VideoProbe{Stamp: stamp}
+	sounds, silent := 0, 0
 	for i := range streams {
 		s := &streams[i]
 		switch s.Type {
@@ -71,10 +75,16 @@ func probeOf(streams []ffmpeg.Stream, stamp statedb.VideoStamp) statedb.VideoPro
 			if p.FPS == 0 {
 				p.FPS = s.FrameRate
 			}
+		case "audio":
+			sounds++
+			if strings.EqualFold(strings.TrimSpace(s.Language), noSpeech) {
+				silent++
+			}
 		case "subtitle":
 			p.Tracks = append(p.Tracks, trackOf(s))
 		}
 	}
+	p.Speechless = sounds > 0 && silent == sounds
 	return p
 }
 

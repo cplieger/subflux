@@ -29,6 +29,9 @@ type VideoProbe struct {
 	Tracks []EmbeddedTrack
 	Stamp  VideoStamp
 	FPS    float64
+	// Speechless says that every sound track of it is marked as one without
+	// speech, so it misses no subtitle.
+	Speechless bool
 }
 
 // LocalFile is a subtitle file beside a video that is not ours.
@@ -45,10 +48,10 @@ func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) 
 		return errtext.Errorf("a video's tracks do not encode: %w", err)
 	}
 	return s.look(ctx, "store what is inside a video", inst, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `insert into looks (video, tracks, fps, probed_size, probed_modified, probed_at, failed) values (?, ?, ?, ?, ?, ?, ?)
-			on conflict (video) do update set tracks = excluded.tracks, fps = excluded.fps, probed_size = excluded.probed_size,
+		return exec(ctx, tx, `insert into looks (video, tracks, fps, speechless, probed_size, probed_modified, probed_at, failed) values (?, ?, ?, ?, ?, ?, ?, ?)
+			on conflict (video) do update set tracks = excluded.tracks, fps = excluded.fps, speechless = excluded.speechless, probed_size = excluded.probed_size,
 			probed_modified = excluded.probed_modified, probed_at = excluded.probed_at, failed = excluded.failed`,
-			inst, string(tracks), p.FPS, p.Stamp.Size, p.Stamp.MtimeNs, s.now().UnixMilli(), p.Stamp == VideoStamp{})
+			inst, string(tracks), p.FPS, p.Speechless, p.Stamp.Size, p.Stamp.MtimeNs, s.now().UnixMilli(), p.Stamp == VideoStamp{})
 	})
 }
 
@@ -59,12 +62,12 @@ func (s *Store) Embedded(ctx context.Context, inst InstanceID) (p VideoProbe, fo
 		p, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (VideoProbe, error) {
 			var p2 VideoProbe
 			var tracks string
-			if e := rs.Scan(&tracks, &p2.FPS, &p2.Stamp.Size, &p2.Stamp.MtimeNs); e != nil {
+			if e := rs.Scan(&tracks, &p2.FPS, &p2.Speechless, &p2.Stamp.Size, &p2.Stamp.MtimeNs); e != nil {
 				return p2, e
 			}
 			e := json.Unmarshal([]byte(tracks), &p2.Tracks)
 			return p2, e
-		}, "select tracks, fps, probed_size, probed_modified from looks where video = ? and probed_at is not null", inst)
+		}, "select tracks, fps, speechless, probed_size, probed_modified from looks where video = ? and probed_at is not null", inst)
 		return rerr
 	})
 	return p, found, err

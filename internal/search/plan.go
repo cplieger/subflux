@@ -180,7 +180,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.heldBack(inv.Unwritable) {
+	if r.heldBack(inv.Unwritable || probe.Speechless) {
 		return nil, nil
 	}
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
@@ -274,11 +274,11 @@ func (r *run) planned() error {
 // keys': under a preserved root, or items naming two roots.
 func (r *run) unplaced() bool { return r.root.Outcome.Preserved || r.mixed }
 
-// heldBack reports whether an automatic run plans nothing for the
-// instance: while an item is excluded or the video's directory refuses
-// writes, which a user's run ignores.
-func (r *run) heldBack(unwritable bool) bool {
-	return r.cause != statedb.Item && (unwritable || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Excluded }))
+// heldBack reports whether an automatic run plans nothing for the instance:
+// while an item is excluded, or by is set, for a directory that refuses writes
+// or a video in which nobody speaks. A user's run ignores all of it.
+func (r *run) heldBack(by bool) bool {
+	return r.cause != statedb.Item && (by || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Excluded }))
 }
 
 // unopened is plan's answer to OpenVideo's error: an unavailable root is

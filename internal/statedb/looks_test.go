@@ -58,6 +58,12 @@ func TestLooks(t *testing.T) {
 		t.Errorf("read back %+v, %v, %v; want %+v", got, found, err, p)
 	}
 	want("a track inside", "1 exact, 0 close, 0 lacking, 0 unknown, 0 locked")
+	if err := l.PutEmbedded(t.Context(), id, VideoProbe{Stamp: stamp, Speechless: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.gaps(); len(got) > 0 {
+		t.Errorf("nobody speaks in it: %q, want nothing counted", got)
+	}
 	if err := l.PutEmbedded(t.Context(), id, VideoProbe{}); err != nil {
 		t.Fatal(err)
 	}
