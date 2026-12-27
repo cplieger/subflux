@@ -6,7 +6,7 @@ create table sources(
   entry       blob not null,                -- digests of the source's settings
   connection  blob not null,
   cursor      blob,                         -- read up to here; null: the next read is a whole one
-  cursor_kinds text not null default '',
+  cursor_kinds integer not null default 0,  -- a bit for each media.Kind
   read_whole  integer
 ) strict, without rowid;
 

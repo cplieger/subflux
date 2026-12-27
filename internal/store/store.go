@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	_ "embed"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -31,6 +32,9 @@ type Store struct {
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
 	now func() time.Time
+	// reads are the reads under way; mu guards them and what they have seen.
+	reads map[*Read]bool
+	mu    sync.Mutex
 }
 
 // Config is where the store lies and which version of subflux opens it.
@@ -58,7 +62,7 @@ func opened(set *sqlitestore.Set, err error) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{set: set, db: db, now: time.Now}, nil
+	return &Store{set: set, db: db, now: time.Now, reads: map[*Read]bool{}}, nil
 }
 
 // Close ends every save and closes the file.

@@ -137,11 +137,11 @@ func handle(path string) string {
 	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:15]))
 }
 
-// Report stores what src lists for one title, in one save: moves of what people
+// report stores what src lists for one title, in one save: moves of what people
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
-// record.
-func (s *Store) Report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item) (changed bool, err error) {
+// record. New files wait to be searched, and with a cause all of the title's do.
+func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause Cause) (changed bool, err error) {
 	if err := checkReport(root, items); err != nil {
 		return false, err
 	}
@@ -154,6 +154,11 @@ func (s *Store) Report(ctx context.Context, src media.SourceID, root *mediasourc
 		} else {
 			changed, err = r.replace(ctx, &next)
 		}
+		if err != nil || cause == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
+			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
 		return err
 	})
 	return changed, err
@@ -473,6 +478,12 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		if _, err := r.tx.ExecContext(ctx, `insert into videos (path, handle, release) values (?, ?, ?)
 			on conflict (path) do update set release = excluded.release where release <> excluded.release`, e.Path, handle(e.Path), e.Facts.Release); err != nil {
 			return err
+		}
+		if !slices.ContainsFunc(r.old, func(o listed) bool { return o.path == e.Path }) {
+			if _, err := r.tx.ExecContext(ctx, `insert into queue (video, cause, place) select id, ?, ? from videos where path = ?
+				on conflict (video) do nothing`, int(Scan), r.now, e.Path); err != nil {
+				return err
+			}
 		}
 	}
 	_, err = r.tx.ExecContext(ctx, `insert into entries

@@ -84,7 +84,7 @@ func (l library) report(src string, root mediasource.Root, items ...mediasource.
 			items[i].Numbering = media.Numbering{}
 		}
 	}
-	changed, err := l.Report(l.t.Context(), media.SourceID(src), &root, items)
+	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), &root, items, 0)
 	if err != nil {
 		l.t.Fatalf("report %s of %s: %v", root.Native.ID, src, err)
 	}
@@ -220,6 +220,14 @@ func TestReport(t *testing.T) {
 		l.report("sonarr", series("y", 1), ep("8", 1, "/tv/Y/1.mkv"))
 		l.report("sonarr", series("x", 2), ep("1", 1, a), ep("2", 2, b))
 		l.want(moved(first, "tvdb-2 1x1"))
+	})
+	t.Run("a title that had the number first keeps what was made", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		l.report("sonarr", series("y", 1), ep("8", 1, "/tv/Y/1.mkv"))
+		l.made("tvdb-1", 1, "")
+		l.report("sonarr", x, ep("1", 1, a))
+		l.report("sonarr", series("x", 2), ep("1", 1, a))
+		l.want(moved(first, "tvdb-1 1x1"))
 	})
 	t.Run("another file at another path", func(t *testing.T) {
 		l := start(t)
