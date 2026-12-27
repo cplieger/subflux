@@ -280,6 +280,24 @@ func TestTVsubtitlesSearch(t *testing.T) {
 			}
 		})
 	})
+	for _, path := range []string{"/tvshow-133-1.html", "/episode-8080.html"} {
+		t.Run("a page that is not the site's at "+path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := recorded()
+				ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == path {
+						_, _ = w.Write([]byte("<html><title>Access denied</title><body>No access</body></html>"))
+						return
+					}
+					s.ServeHTTP(w, r)
+				}), host)
+				got, err := adapter(t).Search(ctx, breakingBad("en"))
+				if f := failure(t, err); f.Kind != provider.Permanent || len(got) != 0 {
+					t.Errorf("%d candidates, %v; want a Permanent failure", len(got), f)
+				}
+			})
+		})
+	}
 	t.Run("a region-tagged row", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()

@@ -160,6 +160,21 @@ func TestFileTestRename(t *testing.T) {
 			t.Errorf("no record of %s; the store has %q", name, have)
 		}
 	})
+	t.Run("into the path of a rename another source's file blocks", func(t *testing.T) {
+		s, _ := newLibrary(t, "sonarr", "anime")
+		const a, b, c = "/tv/X/a.mkv", "/tv/X/b.mkv", "/tv/X/c.mkv"
+		first, second := at(withVariant(e1, "f1"), a), withVariant(episode("e2", 1, 2, c), "f2")
+		passOver(t, s, "anime", report{series("y", 900), []mediasource.Item{episode("o1", 1, 1, b)}})
+		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{first, second}})
+		rec, _, _ := holderOf(t, s, epKey(t, 300, 1, 2))
+		passOver(t, s, "sonarr", report{series("x", 300), []mediasource.Item{at(first, b), at(second, a)}})
+		if row, _ := getRow(t, s, s.t.instances, InstanceID(rec.Inst)); row.VideoPath != a {
+			t.Errorf("the second file is at %q, want %q", row.VideoPath, a)
+		}
+		if _, row, _ := holderOf(t, s, epKey(t, 900, 1, 1)); row.VideoPath != b || row.Owner != "anime" {
+			t.Errorf("the other source's file is %+v, want it kept at %q", row, b)
+		}
+	})
 	t.Run("same Variant while held", func(t *testing.T) {
 		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
 		passOver(t, s, "sonarr", report{series("x", 0), []mediasource.Item{withVariant(e1, "f1")}})

@@ -147,6 +147,19 @@ groups:
             restored, so the file may differ from the running settings. A settings
             save that succeeds clears this; see Recovering settings in subflux's
             docs/configuration.md.
+      # The mode the file was read in. A first start that waits for its settings
+      # is mode="unconfigured", which pages nobody.
+      - alert: SubfluxConfigFailed
+        expr: subflux_config_mode{mode="failed"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux could not load its config.yaml"
+          description: >
+            config.yaml did not load, so no media is scanned and no subtitle is
+            searched. The subflux log names the error; see Recovering settings in
+            subflux's docs/configuration.md.
       - alert: SubfluxAdminSocketFailed
         expr: subflux_condition{code="admin_socket"} == 1
         for: 15m

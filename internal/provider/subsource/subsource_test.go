@@ -226,6 +226,11 @@ func TestSearchTriesEachTitle(t *testing.T) {
 	if err != nil || len(got) != 12 {
 		t.Fatalf("%d candidates, %v; want the 12 French ones", len(got), err)
 	}
+	for _, c := range got {
+		if c.MatchedBy != rank.Title || c.MatchedID != media.None || c.Title != "Inception" || c.Year != 2010 {
+			t.Fatalf("candidate %+v, want one matched by its title and no id", c)
+		}
+	}
 	if len(rec.urls) != 1 {
 		t.Errorf("lists %q, want one", rec.urls)
 	}

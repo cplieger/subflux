@@ -75,7 +75,7 @@ func (f *Failure) Said() errtext.Said {
 	if f.Host != "" {
 		lead += " at " + f.Host
 	}
-	if f.Status != 0 {
+	if f.Status != 0 && f.Msg.String() != unnamed(f.Status) {
 		lead += " with HTTP " + strconv.Itoa(f.Status)
 	}
 	if f.Msg.String() == "" {
@@ -205,8 +205,13 @@ func urlRefusal(k ssrf.ErrorKind) bool {
 	}
 }
 
-// statusText is net/http's fixed text for code.
-func statusText(code int) errtext.Said { return errtext.Say("%s", errtext.Own(http.StatusText(code))) }
+// statusText is net/http's fixed text for code, or its number where it has
+// none, as the numbers a proxy in front of a site makes up (520).
+func statusText(code int) errtext.Said {
+	return errtext.Say("%s", errtext.Own(cmp.Or(http.StatusText(code), unnamed(code))))
+}
+
+func unnamed(code int) string { return "HTTP " + strconv.Itoa(code) }
 
 // ctxErr is ctx's error once it has ended.
 func ctxErr(ctx context.Context) error {

@@ -669,3 +669,30 @@ tests:
       - eval_time: 40m
         alertname: SubfluxHTTP5xx
         exp_alerts: []
+
+  # Settings that do not load page after 15m; a first start waiting for its
+  # settings never does.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_config_mode{job="subflux",instance="a",mode="failed"}'
+        values: '1x30'
+      - series: 'subflux_config_mode{job="subflux",instance="a",mode="active"}'
+        values: '0x30'
+      - series: 'subflux_config_mode{job="subflux",instance="b",mode="failed"}'
+        values: '0x30'
+      - series: 'subflux_config_mode{job="subflux",instance="b",mode="unconfigured"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxConfigFailed
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxConfigFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, mode: failed}
+            exp_annotations:
+              summary: subflux could not load its config.yaml
+              description: >
+                config.yaml did not load, so no media is scanned and no subtitle is
+                searched. The subflux log names the error; see Recovering settings in
+                subflux's docs/configuration.md.

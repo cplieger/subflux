@@ -405,23 +405,29 @@ func (o *observation) renames(moves []keyMove) ([]rename, error) {
 	return rs, nil
 }
 
-// freePaths answers the renames whose new path is free once every rename
-// left its old one, replacing this source's instances holding them.
+// freePaths answers the renames whose new path is free once every one of
+// them left its old path, replacing this source's instances holding them. A
+// rename into another source's file stays where it is, and so holds its own
+// old path.
 func (o *observation) freePaths(rs []rename) ([]rename, error) {
+	out := rs[:0:0]
 	moving := make(map[InstanceID]bool, len(rs))
 	for _, r := range rs {
-		moving[r.id] = true
+		_, inst, taken, err := o.instanceAt(r.to)
+		if err != nil {
+			return nil, err
+		}
+		if !taken || inst.Owner == o.src {
+			out = append(out, r)
+			moving[r.id] = true
+		}
 	}
-	out := rs[:0:0]
-	for _, r := range rs {
+	for _, r := range out {
 		at, inst, taken, err := o.instanceAt(r.to)
 		if err != nil {
 			return nil, err
 		}
 		if taken && !moving[at] {
-			if inst.Owner != o.src {
-				continue
-			}
 			if err := o.replaceFile(at, &inst, media.Key{}); err != nil {
 				return nil, err
 			}
@@ -429,7 +435,6 @@ func (o *observation) freePaths(rs []rename) ([]rename, error) {
 		if err := o.s.checkUnpinned(o.r, r.id); err != nil {
 			return nil, err
 		}
-		out = append(out, r)
 	}
 	return out, nil
 }

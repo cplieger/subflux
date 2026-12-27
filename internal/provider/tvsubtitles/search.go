@@ -43,6 +43,15 @@ var (
 	placeholder = regexp.MustCompile(`(?i)^(?:episode|part)\s*#?\d{1,4}(?:\.\d{1,4})?$`)
 )
 
+// pageMark opens the title of every page the site serves of a season or an
+// episode, one it lacks included, so a page without it is no answer.
+const pageMark = "<title>TVsubtitles.net - Subtitles "
+
+// errNoPage is a page that is none of the site's own, such as its refusal.
+func errNoPage() error {
+	return provider.Fail(provider.Permanent, errtext.Say("the answer is not a page of the site"))
+}
+
 func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Candidate, error) {
 	if q.Numbering.Season < 1 {
 		return nil, &provider.Skipped{Cause: errtext.Say("no season number")}
@@ -65,6 +74,9 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
+	if !strings.Contains(string(b), pageMark) {
+		return nil, errNoPage()
+	}
 	row, placed, ok := pickRow(parseSeason(string(b)), q.Numbering, q.EpisodeTitle)
 	if !ok {
 		return nil, nil
@@ -75,6 +87,9 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !strings.Contains(string(b), pageMark) {
+		return nil, errNoPage()
 	}
 	cands := parseBlocks(string(b), q.Langs, q.Titles)
 	for i := range cands {

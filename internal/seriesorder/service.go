@@ -31,6 +31,7 @@ type Store interface {
 // writer at a time; mu never covers a request.
 type Service struct {
 	hungUntil time.Time // guarded by mu
+	dropped   time.Time // dropUnseen's last run, guarded by mu
 	rd        Reader
 	store     Store
 	log       *slog.Logger

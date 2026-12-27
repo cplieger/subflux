@@ -196,6 +196,8 @@ type titleHit struct {
 	Title       string  `json:"title"`
 	ReleaseYear flexInt `json:"releaseYear"`
 	MovieID     int     `json:"movieId"`
+	// byText is a hit of a text search, which names no id asked for.
+	byText bool
 }
 
 func (a *adapter) search(ctx context.Context, params url.Values) ([]titleHit, error) {
@@ -265,6 +267,7 @@ func (a *adapter) textTitle(ctx context.Context, titles []string, season, year i
 			firstErr = cmp.Or(firstErr, err)
 		default:
 			if h, ok := matchTitle(hits, title, year); ok {
+				h.byText = true
 				return h, nil
 			}
 		}
@@ -272,13 +275,18 @@ func (a *adapter) textTitle(ctx context.Context, titles []string, season, year i
 	return titleHit{}, firstErr
 }
 
-// matchTitle is the first hit with an id whose title contains title, in
-// that year when year is known.
+// matchTitle is the first hit with an id titled title, else the first whose
+// title contains it, in that year when year is known.
 func matchTitle(hits []titleHit, title string, year int) (titleHit, bool) {
 	lower := strings.ToLower(title)
-	for _, h := range hits {
-		if h.MovieID > 0 && strings.Contains(strings.ToLower(h.Title), lower) && (year == 0 || int(h.ReleaseYear) == year) {
-			return h, true
+	for _, same := range []func(string) bool{
+		func(s string) bool { return s == lower },
+		func(s string) bool { return strings.Contains(s, lower) },
+	} {
+		for _, h := range hits {
+			if h.MovieID > 0 && same(strings.ToLower(h.Title)) && (year == 0 || int(h.ReleaseYear) == year) {
+				return h, true
+			}
 		}
 	}
 	return titleHit{}, false
@@ -342,9 +350,13 @@ func refusal(msg string) error {
 }
 
 // candidates are one per release name of each file, with hit's title and
-// year.
+// year, matched as hit was.
 func candidates(items []item, tag language.Tag, hit titleHit, titles []string) []provider.Candidate {
 	var out []provider.Candidate
+	by, id := rank.ID, media.IMDb
+	if hit.byText {
+		by, id = rank.Title, media.None
+	}
 	for _, it := range items {
 		if it.SubtitleID <= 0 {
 			continue
@@ -361,8 +373,8 @@ func candidates(items []item, tag language.Tag, hit titleHit, titles []string) [
 				Title:     hit.Title,
 				Year:      int(hit.ReleaseYear),
 				Flags:     provider.Flags(language.Flags{HI: it.HearingImpaired, Forced: it.ForeignParts}, titles, it.Commentary, rel),
-				MatchedBy: rank.ID,
-				MatchedID: media.IMDb,
+				MatchedBy: by,
+				MatchedID: id,
 			})
 		}
 	}

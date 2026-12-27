@@ -87,6 +87,10 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
+	// Every film's page names its film; a page that does not is no answer.
+	if title, _ := film(page); title == "" {
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the answer is not a film's page"))
+	}
 	return parseResults(page, q.Langs, q.Titles), nil
 }
 

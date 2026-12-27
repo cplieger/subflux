@@ -53,6 +53,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
+| `SubfluxConfigFailed` | `config.yaml` has not loaded for 15m, so nothing is scanned or searched | warning |
 | `SubfluxConfigNotLive` | `config.yaml` may not have matched the live settings for 15m, after a failed restore | warning |
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
 | `SubfluxJobRecordsUnsaved` | finished jobs have waited 15m to be stored, while the database itself is writable | warning |
