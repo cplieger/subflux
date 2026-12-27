@@ -127,3 +127,33 @@ func InOtherFolder(it *mediasource.Item, name string) bool {
 	season, ok := folderSeason(name)
 	return ok && season != it.Numbering.Season && season != it.SeriesNumbering.Season
 }
+
+var numberRe = regexp.MustCompile(`\d{1,3}`)
+
+// Seasons are the first and the last season name states as a span of several
+// ("S01-S03", "Seasons 1 and 2"), ok false for none.
+func Seasons(name string) (first, last int, ok bool) {
+	n := numberRe.FindAllString(spanRe.FindString(name), 2)
+	if len(n) != 2 {
+		return 0, 0, false
+	}
+	first, _ = strconv.Atoi(n[0]) // at most three digits
+	last, _ = strconv.Atoi(n[1])
+	return first, last, first < last
+}
+
+// loose reports whether name states no season, neither itself nor by a
+// folder.
+func loose(name string) bool {
+	_, ok := folderSeason(name)
+	return !ok && !epmarker.Present(baseName(name)) && folderClaims(name, 0) == nil
+}
+
+// Count is how many episodes name states, or else the nearest folder that
+// states any.
+func Count(name string) int {
+	if n := epmarker.Count(baseName(name)); n > 0 {
+		return n
+	}
+	return len(folderClaims(name, 0))
+}

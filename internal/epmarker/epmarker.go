@@ -165,6 +165,22 @@ func StatesEpisode(name string) bool {
 	return false
 }
 
+// Count is how many episodes name states: its Claims, or a lettered range with
+// no season ("Show.E03-E04"), 0 for none.
+func Count(name string) int {
+	if n := len(Claims(name)); n > 0 {
+		return n
+	}
+	r := read(name)
+	for i := range r.runs {
+		u := &r.runs[i]
+		if first, last, ok := u.episodes(); ok && u.form.lettered() {
+			return max(1, last-first+1)
+		}
+	}
+	return 0
+}
+
 // Absolute returns the episode a name with no marker shape states by one
 // number, as batch entries name their files ("[Group] Show - 26"): the last
 // " - NN", since a title's number comes first, else the first E##, EP## or

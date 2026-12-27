@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cplieger/subflux/internal/episodematch"
 	"github.com/cplieger/subflux/internal/epmarker"
@@ -43,6 +44,10 @@ type subject struct {
 	titles  []string
 	disc    string // discOf the video, "" for a whole one
 	numbers []media.Numbering
+	// states are the episodes the video's own release name states.
+	states []epmarker.Marker
+	// counted is how many episodes that name states, with a season or none.
+	counted int
 	index   []int
 	series  episodematch.Series
 	year    int
@@ -215,9 +220,65 @@ func otherSeason(s *subject, name string) bool {
 	if len(epmarker.Claims(name)) > 0 || epmarker.StatesEpisode(name) {
 		return false
 	}
-	season, ok := epmarker.Season(name)
-	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return n.Season == season })
+	first, last, ok := episodematch.Seasons(name)
+	if !ok {
+		first, ok = epmarker.Season(name)
+		last = first
+	}
+	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return first <= n.Season && n.Season <= last })
 }
+
+// holds is how many episodes the video holds: its items, or as many as its
+// own release states where a source counts a double episode once.
+func (s *subject) holds() int { return max(len(s.index), s.counted) }
+
+// doubt is why a file that stands alone, for item, is not known to be its
+// episode by what it says, so that only its timing can tell; "" for no doubt.
+// name is its own, and the candidate's release speaks where it is silent.
+func (s *subject) doubt(c *provider.Candidate, f rank.Facts, item int, name string) string {
+	if s.kind != media.Episode || readsCovers(c) || f.Hash {
+		return ""
+	}
+	release := boundedBase(c.Release)
+	if s.otherSeries(c, boundedBase(name)) || s.otherSeries(c, release) {
+		return RefusalIdentityUnconfirmed
+	}
+	ser := s.seriesIn(c.Lang)
+	id := episodematch.Identify(&ser, s.index[item], name)
+	if id.Silent {
+		name, id = release, episodematch.Identify(&ser, s.index[item], release)
+	}
+	if id.Silent {
+		return RefusalOrderUndetermined
+	}
+	// A file of the video's own release counts as the video's name does.
+	own := f.Source == rank.Same && f.Group == rank.Same && f.Service != rank.Differs && len(s.states) > 0 &&
+		slices.Equal(epmarker.Claims(boundedBase(name)), s.states)
+	if id.Ambiguous && !own {
+		return RefusalOrderUndetermined
+	}
+	return ""
+}
+
+// otherSeries reports whether name, of a file c found by the series' id at a
+// site that says no title, may name another series before its episode: by
+// another title, or by a country or year the root does not state.
+func (s *subject) otherSeries(c *provider.Candidate, name string) bool {
+	i := epmarker.FirstIndex(name)
+	if c.Title != "" || c.MatchedBy != rank.ID || i < 0 || !strings.ContainsFunc(groupTag.ReplaceAllString(name[:i], ""), unicode.IsLetter) {
+		return false
+	}
+	titles := make([]string, len(s.titles))
+	for i, t := range s.titles {
+		titles[i] = unpunctuated.Replace(t)
+	}
+	fit, year := fitRelease(titles, unpunctuated.Replace(name))
+	return fit == fitOther || fit == fitGrouped || s.yearOff(year)
+}
+
+// unpunctuated drops the signs of a title that release names leave out
+// ("American Dad!", "Law & Order").
+var unpunctuated = strings.NewReplacer("&", " and ", "!", "", "?", "", ",", "", ":", "", ";", "")
 
 // offTVDB reports whether s's items are numbered in known schemes, none in
 // TVDB's, the one release names number in.

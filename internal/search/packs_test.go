@@ -59,6 +59,8 @@ type series struct {
 	own    []int
 	other  []int
 	season int
+	// pattern names each video otherwise than by season and episode.
+	pattern string
 }
 
 // firefly14 is Firefly's season, its own order the DVD one when dvd is set,
@@ -90,7 +92,7 @@ func (r *rig) seedSeries(s *series, aired int) statedb.InstanceID {
 	var disc []media.Numbering
 	for i, title := range s.titles {
 		own := s.own[i]
-		name := fmt.Sprintf("%s.S%02dE%02d.1080p.WEB-DL.DDP5.1.H.264-FLUX", s.name, s.season, own)
+		name := fmt.Sprintf(cmp.Or(s.pattern, "%s.S%02dE%02d.1080p.WEB-DL.DDP5.1.H.264-FLUX"), s.name, s.season, own)
 		items = append(items, mediasource.Item{
 			Native: mediasource.NativeID(fmt.Sprintf("e%02d", i+1)), Title: title,
 			VideoPath: filepath.Join(s.name, name+".mkv"), ReleaseName: name,
@@ -1083,6 +1085,150 @@ func TestHalfAFilmNotTaken(t *testing.T) {
 					if len(got) != 1 || got[0].Automatic || got[0].WhyNot != search.PartialCoverage {
 						t.Errorf("candidates %+v, want it offered with PartialCoverage", got)
 					}
+				}
+			})
+		})
+	}
+}
+
+// TestSingleFileInDoubt: a file that stands alone and does not surely say that
+// it is the episode is saved by itself only once its timing is verified.
+func TestSingleFileInDoubt(t *testing.T) {
+	const undetermined, unconfirmed, different = search.RefusalOrderUndetermined, search.RefusalIdentityUnconfirmed, search.RefusalDifferentEpisode
+	byID := func(release string) provider.Candidate {
+		c := packCand(release)
+		c.MatchedBy, c.MatchedID, c.Title = rank.ID, media.TVDB, ""
+		return c
+	}
+	firefly := func(r *rig) statedb.InstanceID { s := firefly14(true); return r.seedSeries(&s, fireflySerenity) }
+	partial := func(r *rig) statedb.InstanceID {
+		s := firefly14(true)
+		s.other = nil
+		s.root.Order, s.own = mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true}, nil
+		for i := range s.titles {
+			s.own = append(s.own, i+1)
+		}
+		inst := r.seedSeries(&s, fireflySerenity)
+		r.readings[evidenceKey{src: "sonarr", root: s.root.Native}].Catalogue.Partial = true
+		return inst
+	}
+	called := func(title string) func(*rig) statedb.InstanceID {
+		return func(r *rig) statedb.InstanceID {
+			root := show
+			root.Title, root.AltTitles, root.Year = title, nil, 1998
+			return r.seed(root, nil, episode(1))[0]
+		}
+	}
+	plain := func(r *rig) statedb.InstanceID { return r.seed(show, nil, episode(1))[0] }
+	double := func(r *rig) statedb.InstanceID {
+		it := episode(1)
+		it.ReleaseName = "Show.S01E01E02.1080p.WEB-DL.x264-GRP"
+		return r.seed(show, nil, it)[0]
+	}
+	lettered := func(r *rig) statedb.InstanceID {
+		it := episode(1)
+		it.VideoPath, it.ReleaseName = "Show/Show.E01-E02.mkv", ""
+		return r.seed(show, nil, it)[0]
+	}
+	unseasoned := func(r *rig) statedb.InstanceID {
+		s := firefly14(true)
+		s.pattern = "%s.EP%02[3]d.1080p.WEB-DL.DDP5.1.H.264-FLUX"
+		return r.seedSeries(&s, fireflySerenity)
+	}
+	twoItems := func(r *rig) statedb.InstanceID {
+		a, b := episode(1), episode(2)
+		b.VideoPath, b.ReleaseName = a.VideoPath, a.ReleaseName
+		return r.seed(show, nil, a, b)[0]
+	}
+	for _, c := range []struct {
+		name    string
+		seed    func(*rig) statedb.InstanceID
+		release string
+		member  string    // of a ZIP of one, "" for a bare file
+		want    [3]string // its refusal with no reference, unverified and verified
+	}{
+		{name: "a plain number", seed: plain, release: "Show.S01E01.720p.HDTV.x264-OTHER"},
+		{name: "its number, another episode's on the discs", seed: firefly, release: "Firefly.S01E11.720p.HDTV.x264-OTHER", want: [3]string{undetermined, undetermined, ""}},
+		{name: "a number while one order is not known", seed: partial, release: "Firefly.S01E11.720p.HDTV.x264-OTHER", want: [3]string{undetermined, undetermined, ""}},
+		{name: "a member that says nothing of such a release", seed: firefly, release: "Firefly.S01E11.720p.HDTV.x264-OTHER", member: "English.srt", want: [3]string{undetermined, undetermined, ""}},
+		{name: "the video's own release", seed: firefly, release: "Firefly.S01E01.1080p.WEB-DL.DDP5.1.H.264-FLUX"},
+		{name: "the video's own release under the other number", seed: firefly, release: "Firefly.S01E11.1080p.WEB-DL.DDP5.1.H.264-FLUX", want: [3]string{undetermined, undetermined, ""}},
+		{name: "another series' name", seed: plain, release: "Another.Series.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "another series' name in the video's release", seed: plain, release: "Another.Series.S01E01.1080p.WEB-DL.x264-GRP", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "a member of another series", seed: plain, release: "Show.S01E01.720p.HDTV.x264-OTHER", member: "Another.Series.S01E01.srt", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "a spin-off", seed: called("NCIS"), release: "NCIS.Los.Angeles.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "a title with an exclamation mark", seed: called("American Dad!"), release: "American.Dad.S01E01.720p.HDTV.x264-OTHER"},
+		{name: "a title with an ampersand", seed: called("Law & Order"), release: "Law.and.Order.S01E01.720p.HDTV.x264-OTHER"},
+		{name: "the country of another series", seed: called("The Office"), release: "The.Office.US.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "the year of another series", seed: called("Charmed"), release: "Charmed.2018.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "a member that says nothing of several seasons", seed: plain, release: "Show.S01-S03.720p.HDTV.x264-OTHER", member: "English.srt", want: [3]string{undetermined, undetermined, ""}},
+		{name: "as many as a video that states no season", seed: lettered, release: "Show.E01-E02.720p.HDTV.x264-OTHER"},
+		{name: "another number with no season, in the video's release", seed: unseasoned, release: "Firefly.EP11.1080p.WEB-DL.DDP5.1.H.264-FLUX", want: [3]string{undetermined, undetermined, ""}},
+		{name: "a group before the number", seed: plain, release: "[Group] S01E01"},
+		{name: "more episodes than the video", seed: plain, release: "Show.S01E01E02.720p.HDTV.x264-OTHER", want: [3]string{different, different, different}},
+		{name: "a folder of more episodes", seed: plain, release: "Show.S01E01.720p.HDTV.x264-OTHER", member: "Show.S01E01E02/en.srt", want: [3]string{different, different, different}},
+		{name: "as many as the video's own release", seed: double, release: "Show.S01E01E02.720p.HDTV.x264-OTHER"},
+		{name: "as many as the video's episodes", seed: twoItems, release: "Show.S01E01E02.720p.HDTV.x264-OTHER"},
+	} {
+		for i, verdict := range []string{"no reference", "unverified", "verified"} {
+			t.Run(c.name+", "+verdict, func(t *testing.T) {
+				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+					cand := byID(c.release)
+					payload := srtBytes
+					if c.member != "" {
+						payload = zipOf(t, c.member)
+					}
+					r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, payload)
+					inst := c.seed(r)
+					res := alignedAs(t, [...]timing.Verdict{timing.Unverified, timing.Unverified, timing.Verified}[i])
+					if i == 0 {
+						res.Aligned.Outcome.Method = timing.MethodNone
+					}
+					r.script(res)
+					r.mustRun(inst, statedb.Scan)
+					in, _, err := r.db.Instance(t.Context(), inst)
+					if err != nil {
+						t.Fatal(err)
+					}
+					row := rowOf(t, r.history(in.Items[0]), "p", cand.Ref.Token())
+					if row.Refusal != c.want[i] || row.Delivered != (c.want[i] == "") {
+						t.Errorf("row %+v, want refusal %q", row, c.want[i])
+					}
+				})
+			})
+		}
+	}
+}
+
+// TestSpanPackBareNumbers: in a pack named for several seasons a bare number
+// needs its season stated, or its timing verified.
+func TestSpanPackBareNumbers(t *testing.T) {
+	const rel = "Show.S01-S03.720p.HDTV.x264-OTHER"
+	second := func(n int) mediasource.Item {
+		it, at := episode(n), media.Numbering{Scheme: media.TVDB, Season: 2, Episode: n}
+		it.Native, it.VideoPath = mediasource.NativeID(fmt.Sprintf("s2e%d", n)), fmt.Sprintf("Show/Show.S02E%02d.mkv", n)
+		it.Numbering, it.SeriesNumbering = at, at
+		return it
+	}
+	for _, c := range []struct {
+		name, folder string
+		verdict      timing.Verdict
+		want         string
+	}{
+		{"no season", "", timing.Unverified, search.RefusalOrderUndetermined},
+		{"no season, verified", "", timing.Verified, ""},
+		{"its season's folder", "Season 2/", timing.Unverified, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				cand := packCand(rel)
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, c.folder+"01.srt", c.folder+"02.srt"))
+				items := []mediasource.Item{second(1), second(2)}
+				inst := r.seed(show, nil, items...)[0]
+				r.script(alignedAs(t, c.verdict))
+				r.mustRun(inst, statedb.Scan)
+				if row := rowOf(t, r.history(keyOf(t, show, items[0])), "p", cand.Ref.Token()); row.Refusal != c.want {
+					t.Errorf("row %+v, want refusal %q", row, c.want)
 				}
 			})
 		})
