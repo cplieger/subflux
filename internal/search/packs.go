@@ -58,7 +58,11 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
-		return e.compare(ctx, t, j, b, ch.Compare, out)
+		err := e.compare(ctx, t, j, b, ch.Compare, out)
+		if err == nil && ch.Doubtful {
+			t.verify(out, RefusalOrderUndetermined)
+		}
+		return err
 	case err != nil:
 		out.refusal, out.cause, out.unread = packRefusal(chosen, ch.Refusal), err, ch.Member >= 0
 		return nil
@@ -98,10 +102,18 @@ func (e *Engine) alignDoubted(ctx context.Context, t *trial, j *judged, data []b
 		out.facts.EpisodeByNumber = true
 	}
 	err := e.alignOne(ctx, t, j, data, out, cut)
-	if err == nil && doubt != "" && !t.manual && out.refusal == refusalNone && out.Outcome.Verdict != timing.Verified {
-		out.refusal, out.cause = doubt, errUnverified
+	if err == nil && doubt != "" {
+		t.verify(out, doubt)
 	}
 	return err
+}
+
+// verify refuses out for doubt unless its timing was verified or a person
+// picked it.
+func (t *trial) verify(out *aligned, doubt string) {
+	if !t.manual && out.refusal == refusalNone && out.Outcome.Verdict != timing.Verified {
+		out.refusal, out.cause = doubt, errUnverified
+	}
 }
 
 var (

@@ -123,6 +123,23 @@ func TestSelectSteps(t *testing.T) {
 		wantCompare(t, choose(fireflyDVD, itemAt(t, &fireflyDVD, 1, 1), language.Standard, untitled...), 0, 10)
 	})
 
+	t.Run("members to compare are in doubt while an order is not known", func(t *testing.T) {
+		partial := fireflyDVD
+		reading := *fireflyDVD.Reading
+		reading.Catalogue.Partial = true
+		partial.Reading = &reading
+		for name, c := range map[string]struct {
+			s    *Series
+			want bool
+		}{"every order known": {&fireflyDVD, false}, "one missing": {&partial, true}} {
+			got := choose(*c.s, itemAt(t, c.s, 1, 1), language.Standard, untitled...)
+			wantCompare(t, got, 0, 10)
+			if got.Doubtful != c.want {
+				t.Errorf("%s: doubtful %v, want %v", name, got.Doubtful, c.want)
+			}
+		}
+	})
+
 	t.Run("no compatible order is undetermined", func(t *testing.T) {
 		pack := slices.Clone(untitled)
 		pack[0] = "Firefly.S01E01.Bushwhacked.720p.HDTV.x264.srt"

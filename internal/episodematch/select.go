@@ -93,7 +93,11 @@ type pack struct {
 func Select(in *Input) Choice {
 	s := newSeries(&in.Series, in.Item)
 	ch := s.choose(in)
-	ch.Doubtful = ch.ByNumber && (s.partial || in.Span && ch.Member >= 0 && loose(in.Members[ch.Member].Name))
+	named := ch.Compare
+	if ch.Member >= 0 {
+		named = []int{ch.Member}
+	}
+	ch.Doubtful = ch.ByNumber && (s.partial || in.Span && slices.ContainsFunc(named, func(i int) bool { return loose(in.Members[i].Name) }))
 	return ch
 }
 

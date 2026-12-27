@@ -619,9 +619,10 @@ func fillIDs(base, gaps media.ExternalIDs) media.ExternalIDs {
 // what readSeries adds: the root's media, titles and year and each item's
 // numbering.
 func (r *run) planSubject() {
+	own := filepath.Base(cmp.Or(r.inst.ReleaseName, r.inst.VideoPath))
 	r.subject = subject{
 		titles: append([]string{r.root.Title}, r.root.AltTitles...), year: r.root.Year, kind: r.root.Native.Kind,
-		identifying: r.root.Scheme, states: epmarker.Claims(filepath.Base(cmp.Or(r.inst.ReleaseName, r.inst.VideoPath))),
+		identifying: r.root.Scheme, states: epmarker.Claims(own), counted: epmarker.Count(own),
 		disc: cmp.Or(discOf(filepath.Base(r.inst.VideoPath)), discOf(r.inst.ReleaseName)),
 	}
 	for i := range r.items {

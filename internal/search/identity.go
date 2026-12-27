@@ -46,10 +46,12 @@ type subject struct {
 	numbers []media.Numbering
 	// states are the episodes the video's own release name states.
 	states []epmarker.Marker
-	index  []int
-	series episodematch.Series
-	year   int
-	kind   media.Kind
+	// counted is how many episodes that name states, with a season or none.
+	counted int
+	index   []int
+	series  episodematch.Series
+	year    int
+	kind    media.Kind
 	// identifying is the scheme of the root's identifying id.
 	identifying media.Scheme
 }
@@ -228,7 +230,7 @@ func otherSeason(s *subject, name string) bool {
 
 // holds is how many episodes the video holds: its items, or as many as its
 // own release states where a source counts a double episode once.
-func (s *subject) holds() int { return max(len(s.index), len(s.states)) }
+func (s *subject) holds() int { return max(len(s.index), s.counted) }
 
 // doubt is why a file that stands alone, for item, is not known to be its
 // episode by what it says, so that only its timing can tell; "" for no doubt.
@@ -246,8 +248,11 @@ func (s *subject) doubt(c *provider.Candidate, f rank.Facts, item int, name stri
 	if id.Silent {
 		name, id = release, episodematch.Identify(&ser, s.index[item], release)
 	}
+	if id.Silent {
+		return RefusalOrderUndetermined
+	}
 	// A file of the video's own release counts as the video's name does.
-	own := f.Source == rank.Same && f.Group == rank.Same && f.Service != rank.Differs &&
+	own := f.Source == rank.Same && f.Group == rank.Same && f.Service != rank.Differs && len(s.states) > 0 &&
 		slices.Equal(epmarker.Claims(boundedBase(name)), s.states)
 	if id.Ambiguous && !own {
 		return RefusalOrderUndetermined
@@ -256,7 +261,8 @@ func (s *subject) doubt(c *provider.Candidate, f rank.Facts, item int, name stri
 }
 
 // otherSeries reports whether name, of a file c found by the series' id at a
-// site that says no title, names another series before its episode.
+// site that says no title, may name another series before its episode: by
+// another title, or by a country or year the root does not state.
 func (s *subject) otherSeries(c *provider.Candidate, name string) bool {
 	i := epmarker.FirstIndex(name)
 	if c.Title != "" || c.MatchedBy != rank.ID || i < 0 || !strings.ContainsFunc(groupTag.ReplaceAllString(name[:i], ""), unicode.IsLetter) {
@@ -266,8 +272,8 @@ func (s *subject) otherSeries(c *provider.Candidate, name string) bool {
 	for i, t := range s.titles {
 		titles[i] = unpunctuated.Replace(t)
 	}
-	fit, _ := fitRelease(titles, unpunctuated.Replace(name))
-	return fit == fitOther
+	fit, year := fitRelease(titles, unpunctuated.Replace(name))
+	return fit == fitOther || fit == fitGrouped || s.yearOff(year)
 }
 
 // unpunctuated drops the signs of a title that release names leave out

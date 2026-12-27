@@ -59,6 +59,8 @@ type series struct {
 	own    []int
 	other  []int
 	season int
+	// pattern names each video otherwise than by season and episode.
+	pattern string
 }
 
 // firefly14 is Firefly's season, its own order the DVD one when dvd is set,
@@ -90,7 +92,7 @@ func (r *rig) seedSeries(s *series, aired int) statedb.InstanceID {
 	var disc []media.Numbering
 	for i, title := range s.titles {
 		own := s.own[i]
-		name := fmt.Sprintf("%s.S%02dE%02d.1080p.WEB-DL.DDP5.1.H.264-FLUX", s.name, s.season, own)
+		name := fmt.Sprintf(cmp.Or(s.pattern, "%s.S%02dE%02d.1080p.WEB-DL.DDP5.1.H.264-FLUX"), s.name, s.season, own)
 		items = append(items, mediasource.Item{
 			Native: mediasource.NativeID(fmt.Sprintf("e%02d", i+1)), Title: title,
 			VideoPath: filepath.Join(s.name, name+".mkv"), ReleaseName: name,
@@ -1113,7 +1115,7 @@ func TestSingleFileInDoubt(t *testing.T) {
 	called := func(title string) func(*rig) statedb.InstanceID {
 		return func(r *rig) statedb.InstanceID {
 			root := show
-			root.Title, root.AltTitles = title, nil
+			root.Title, root.AltTitles, root.Year = title, nil, 1998
 			return r.seed(root, nil, episode(1))[0]
 		}
 	}
@@ -1122,6 +1124,16 @@ func TestSingleFileInDoubt(t *testing.T) {
 		it := episode(1)
 		it.ReleaseName = "Show.S01E01E02.1080p.WEB-DL.x264-GRP"
 		return r.seed(show, nil, it)[0]
+	}
+	lettered := func(r *rig) statedb.InstanceID {
+		it := episode(1)
+		it.VideoPath, it.ReleaseName = "Show/Show.E01-E02.mkv", ""
+		return r.seed(show, nil, it)[0]
+	}
+	unseasoned := func(r *rig) statedb.InstanceID {
+		s := firefly14(true)
+		s.pattern = "%s.EP%02[3]d.1080p.WEB-DL.DDP5.1.H.264-FLUX"
+		return r.seedSeries(&s, fireflySerenity)
 	}
 	twoItems := func(r *rig) statedb.InstanceID {
 		a, b := episode(1), episode(2)
@@ -1147,6 +1159,11 @@ func TestSingleFileInDoubt(t *testing.T) {
 		{name: "a spin-off", seed: called("NCIS"), release: "NCIS.Los.Angeles.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
 		{name: "a title with an exclamation mark", seed: called("American Dad!"), release: "American.Dad.S01E01.720p.HDTV.x264-OTHER"},
 		{name: "a title with an ampersand", seed: called("Law & Order"), release: "Law.and.Order.S01E01.720p.HDTV.x264-OTHER"},
+		{name: "the country of another series", seed: called("The Office"), release: "The.Office.US.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "the year of another series", seed: called("Charmed"), release: "Charmed.2018.S01E01.720p.HDTV.x264-OTHER", want: [3]string{unconfirmed, unconfirmed, ""}},
+		{name: "a member that says nothing of several seasons", seed: plain, release: "Show.S01-S03.720p.HDTV.x264-OTHER", member: "English.srt", want: [3]string{undetermined, undetermined, ""}},
+		{name: "as many as a video that states no season", seed: lettered, release: "Show.E01-E02.720p.HDTV.x264-OTHER"},
+		{name: "another number with no season, in the video's release", seed: unseasoned, release: "Firefly.EP11.1080p.WEB-DL.DDP5.1.H.264-FLUX", want: [3]string{undetermined, undetermined, ""}},
 		{name: "a group before the number", seed: plain, release: "[Group] S01E01"},
 		{name: "more episodes than the video", seed: plain, release: "Show.S01E01E02.720p.HDTV.x264-OTHER", want: [3]string{different, different, different}},
 		{name: "a folder of more episodes", seed: plain, release: "Show.S01E01.720p.HDTV.x264-OTHER", member: "Show.S01E01E02/en.srt", want: [3]string{different, different, different}},
