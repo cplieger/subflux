@@ -74,16 +74,25 @@ func users(t *testing.T, store *accesstest.MemStore) int {
 	return n
 }
 
-// TestOIDCAdmissionRefusesOutsideTheGroups pins that, with
-// auto-provisioning on, oidc_allowed_groups admits every single sign-on
-// operation, so a token whose groups claim is absent or holds no listed
+// TestOIDCAdmissionRefusesOutsideTheGroups pins that oidc_allowed_groups
+// admits every single sign-on operation, whether accounts are created on
+// first sign-in or not, so a token whose groups claim is absent or holds no listed
 // group is refused for sign-in, a linked sign-in, step-up and an invite,
 // the owner included, and commits no user, link or session.
 func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
-	for name, groups := range map[string]any{"no groups claim": nil, "an unlisted group": []string{"other"}} {
+	for name, c := range map[string]struct {
+		groups any
+		auto   string
+	}{
+		"no groups claim":                        {nil, yes},
+		"an unlisted group":                      {[]string{"other"}, yes},
+		"no groups claim, no accounts created":   {nil, no},
+		"an unlisted group, no accounts created": {[]string{"other"}, no},
+	} {
 		t.Run(name, func(t *testing.T) {
+			groups, auth := c.groups, map[string]any{keyAutoProvision: c.auto}
 			t.Run("an unlinked sign-in provisions no one", func(t *testing.T) {
-				st, store, idp := admissionSite(t, groups, nil)
+				st, store, idp := admissionSite(t, groups, auth)
 				b := newBrowser(t, siteOrigin, "192.0.2.40")
 				_, loc := b.signInOIDC(t, st, idp)
 				refusedAt(t, "sign-in", loc)
@@ -104,7 +113,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 			})
 			for _, who := range []string{"carol", "admin"} {
 				t.Run("a linked sign-in and step-up of "+who, func(t *testing.T) {
-					st, store, idp := admissionSite(t, groups, nil)
+					st, store, idp := admissionSite(t, groups, auth)
 					if who == "carol" {
 						createUser(t, st.s, who, access.RoleUser, testPassword)
 					}
@@ -127,7 +136,7 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 				})
 			}
 			t.Run("an invite accepted by single sign-on creates no one", func(t *testing.T) {
-				st, store, idp := admissionSite(t, groups, nil)
+				st, store, idp := admissionSite(t, groups, auth)
 				admin := newBrowser(t, siteOrigin, "192.0.2.42")
 				admin.signInPassword(t, st, "admin")
 				w := admin.call(t, st, "authAdminInvite", accesshttp.InviteRequest{Username: "guest", Role: access.RoleUser})
@@ -146,8 +155,8 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 			})
 		})
 	}
-	t.Run("with auto-provisioning off no groups rule applies", func(t *testing.T) {
-		st, store, idp := admissionSite(t, []string{"other"}, map[string]any{keyAutoProvision: no})
+	t.Run("an empty list admits every linked account", func(t *testing.T) {
+		st, store, idp := admissionSite(t, []string{"other"}, linkOnly)
 		createUser(t, st.s, "carol", access.RoleUser, testPassword)
 		linkTo(t, store, idp, "carol")
 		b := newBrowser(t, siteOrigin, "192.0.2.44")

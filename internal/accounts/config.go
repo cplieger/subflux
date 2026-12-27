@@ -89,7 +89,7 @@ var Schema = formschema.Schema{Fields: []formschema.Field{
 	{Key: keyAutoProvision, Label: "Create accounts on first sign-in", Kind: formschema.Bool, Default: no},
 	{
 		Key: keyAllowedGroups, Label: "Allowed groups", Kind: formschema.StringList,
-		Help: "The groups claim values that may sign in by single sign-on while accounts are created on first sign-in.",
+		Help: "The groups claim values that may sign in by single sign-on. Empty admits every linked account.",
 	},
 }}
 
