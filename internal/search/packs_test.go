@@ -433,6 +433,25 @@ func TestFilmFilesCompared(t *testing.T) {
 	}
 }
 
+// TestForcedFilesNotCompared: a forced track holds too few lines for the
+// reference to refuse it, so one of the film's is taken as a single one is.
+func TestForcedFilesNotCompared(t *testing.T) {
+	inRig(t, "default: [{tag: en, variants: [forced]}]", func(t *testing.T, r *rig) {
+		cand := movieCand("en", func(c *provider.Candidate) { c.Flags.Forced = true })
+		pack := []string{"Dune.2021.BluRay.forced.srt", "Dune.2021.WEB.forced.srt"}
+		r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, pack...))
+		inst := r.seed(film, nil, movie())[0]
+		rec := r.script(alignedAs(t, timing.Trusted))
+		r.mustRun(inst, statedb.Scan)
+		if got := alignedMembers(rec, pack); !slices.Equal(got, pack[:1]) || rec.Decisions()[0].Action != timing.Skip {
+			t.Errorf("aligned %q with %+v, want the first alone, its timing skipped", got, rec.Decisions())
+		}
+		if subs := r.subtitles(inst); len(subs) != 1 {
+			t.Errorf("subtitles %q, want one", subs)
+		}
+	})
+}
+
 // futurama is Futurama's root, its second season (TVDB 73871) aired:
 var futurama = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "73871", Kind: media.Episode}, Title: "Futurama",

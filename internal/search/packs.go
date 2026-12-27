@@ -167,6 +167,7 @@ func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, b []byte,
 // errNoReference and errTooMany are why a member was left unmeasured.
 var (
 	errNoReference = errtext.New("no reference track measured the archive's file")
+	errForced      = errtext.New("a forced subtitle has too few lines to compare")
 	errTooMany     = errtext.New("the archive holds more equal files than one comparison measures")
 )
 
@@ -176,6 +177,10 @@ var (
 // member need not rest on.
 func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, members []int) (comparison, error) {
 	r := comparison{best: -1, open: -1}
+	if t.want.variant == language.Forced {
+		r.leave(members[0], errForced)
+		return r, nil
+	}
 	failures := 0
 	for k, m := range members {
 		if err := ctx.Err(); err != nil {
