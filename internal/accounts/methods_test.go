@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -28,15 +29,15 @@ func parsed(t *testing.T, kv map[string]any) Config {
 	return c
 }
 
-// digestOf is statedb.SetDigest's rule written out for values already
+// digestOf is accountdb.SetDigest's rule written out for values already
 // distinct and sorted.
-func digestOf(values ...string) statedb.SetDigest {
+func digestOf(values ...string) accountdb.SetDigest {
 	h := sha256.New()
 	for _, v := range values {
 		h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v))))
 		h.Write([]byte(v))
 	}
-	d := statedb.SetDigest{Count: len(values)}
+	d := accountdb.SetDigest{Count: len(values)}
 	h.Sum(d.SHA256[:0])
 	return d
 }
@@ -48,11 +49,11 @@ func TestMethodRecordFields(t *testing.T) {
 	})
 	rec := MethodRecord(parsed(t, base))
 	t.Run("the record of a full section", func(t *testing.T) {
-		want := statedb.AuthMethodState{
+		want := accountdb.AuthMethodState{
 			PasswordLogin: true,
 			OIDCIssuer:    "https://idp.example/realm",
 			RPID:          "nas.example",
-			SignIn: statedb.SignInKeys{
+			SignIn: accountdb.SignInKeys{
 				OIDCClientID:      "subflux",
 				OIDCRedirectURL:   "https://nas.example" + callbackPath,
 				OIDCAllowedGroups: digestOf("admins", "media"),
@@ -70,7 +71,7 @@ func TestMethodRecordFields(t *testing.T) {
 		}
 	})
 	t.Run("the defaults' record", func(t *testing.T) {
-		want := statedb.AuthMethodState{PasswordLogin: true, SignIn: statedb.SignInKeys{OIDCAllowedGroups: digestOf(), PasskeyOrigins: digestOf()}}
+		want := accountdb.AuthMethodState{PasswordLogin: true, SignIn: accountdb.SignInKeys{OIDCAllowedGroups: digestOf(), PasskeyOrigins: digestOf()}}
 		if got := MethodRecord(Config{}); got != want {
 			t.Errorf("MethodRecord(Config{}) = %+v, want %+v", got, want)
 		}
@@ -79,22 +80,22 @@ func TestMethodRecordFields(t *testing.T) {
 	changes := []struct {
 		key   string
 		value any
-		field func(*statedb.AuthMethodState)
+		field func(*accountdb.AuthMethodState)
 	}{
-		{keyPasswordLogin, "false", func(s *statedb.AuthMethodState) { s.PasswordLogin = false }},
-		{keyOIDCEnabled, "false", func(s *statedb.AuthMethodState) { s.OIDCIssuer = "" }},
-		{keyOIDCIssuer, "https://other.example", func(s *statedb.AuthMethodState) { s.OIDCIssuer = "https://other.example" }},
-		{keyPasskeyOrigins, []string{"https://other.example"}, func(s *statedb.AuthMethodState) {
+		{keyPasswordLogin, "false", func(s *accountdb.AuthMethodState) { s.PasswordLogin = false }},
+		{keyOIDCEnabled, "false", func(s *accountdb.AuthMethodState) { s.OIDCIssuer = "" }},
+		{keyOIDCIssuer, "https://other.example", func(s *accountdb.AuthMethodState) { s.OIDCIssuer = "https://other.example" }},
+		{keyPasskeyOrigins, []string{"https://other.example"}, func(s *accountdb.AuthMethodState) {
 			s.RPID, s.SignIn.PasskeyOrigins = "other.example", digestOf("https://other.example")
 		}},
-		{keyOIDCClientID, "other", func(s *statedb.AuthMethodState) { s.SignIn.OIDCClientID = "other" }},
-		{keyOIDCRedirect, "https://other.example" + callbackPath, func(s *statedb.AuthMethodState) {
+		{keyOIDCClientID, "other", func(s *accountdb.AuthMethodState) { s.SignIn.OIDCClientID = "other" }},
+		{keyOIDCRedirect, "https://other.example" + callbackPath, func(s *accountdb.AuthMethodState) {
 			s.SignIn.OIDCRedirectURL = "https://other.example" + callbackPath
 		}},
-		{keyAutoProvision, "true", func(s *statedb.AuthMethodState) { s.SignIn.OIDCAutoProvision = true }},
-		{keyAllowedGroups, []string{"media"}, func(s *statedb.AuthMethodState) { s.SignIn.OIDCAllowedGroups = digestOf("media") }},
-		{keyDisableAuth, "true", func(s *statedb.AuthMethodState) { s.SignIn.DisableAuth = true }},
-		{keyOIDCSecret, "other", func(s *statedb.AuthMethodState) { s.SignIn.OIDCClientSecret = sha256.Sum256([]byte("other")) }},
+		{keyAutoProvision, "true", func(s *accountdb.AuthMethodState) { s.SignIn.OIDCAutoProvision = true }},
+		{keyAllowedGroups, []string{"media"}, func(s *accountdb.AuthMethodState) { s.SignIn.OIDCAllowedGroups = digestOf("media") }},
+		{keyDisableAuth, "true", func(s *accountdb.AuthMethodState) { s.SignIn.DisableAuth = true }},
+		{keyOIDCSecret, "other", func(s *accountdb.AuthMethodState) { s.SignIn.OIDCClientSecret = sha256.Sum256([]byte("other")) }},
 	}
 	for _, c := range changes {
 		t.Run(c.key+" changed alone changes its field", func(t *testing.T) {
@@ -134,13 +135,13 @@ const (
 
 // recordService is a store-backed service publishing RP ID published, with
 // rec stored as table 2B's record unless rec is nil.
-func recordService(t *testing.T, rec *statedb.AuthMethodState) (*Service, *statedb.Store) {
+func recordService(t *testing.T, rec *accountdb.AuthMethodState) (*Service, *statedb.Store) {
 	t.Helper()
 	e := newEnv()
 	e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://" + published}})
 	s, st := storeService(t, e)
 	if rec != nil {
-		if err := st.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+		if err := st.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
 		}); err != nil {
 			t.Fatal(err)
@@ -176,7 +177,7 @@ func dropPassword(t *testing.T, st *statedb.Store, u *access.User) {
 
 func TestMethodUsableReadsRecord(t *testing.T) {
 	t.Run("a record with password off leaves the passkey last", func(t *testing.T) {
-		s, st := recordService(t, &statedb.AuthMethodState{RPID: published})
+		s, st := recordService(t, &accountdb.AuthMethodState{RPID: published})
 		u := createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		pk := addPasskey(t, st, u.ID, published)
 		if err := s.account.RemovePasskey(t.Context(), clientAt("127.0.0.1"), signIn(t, s, "alice"), pk, account.SecondFactorProof{}); !errors.Is(err, account.ErrLastMethod) {
@@ -184,7 +185,7 @@ func TestMethodUsableReadsRecord(t *testing.T) {
 		}
 	})
 	t.Run("a moved record RP ID counts no passkey", func(t *testing.T) {
-		s, st := recordService(t, &statedb.AuthMethodState{PasswordLogin: true, RPID: moved})
+		s, st := recordService(t, &accountdb.AuthMethodState{PasswordLogin: true, RPID: moved})
 		u := createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		addPasskey(t, st, u.ID, published)
 		if _, err := s.account.RemovePassword(t.Context(), clientAt("127.0.0.1"), signIn(t, s, "alice"), access.NewSecret(testPassword)); !errors.Is(err, account.ErrLastMethod) {
@@ -192,7 +193,7 @@ func TestMethodUsableReadsRecord(t *testing.T) {
 		}
 	})
 	t.Run("a committed RP ID move awaiting publication counts no passkey", func(t *testing.T) {
-		s, st := recordService(t, &statedb.AuthMethodState{PasswordLogin: true, RPID: moved})
+		s, st := recordService(t, &accountdb.AuthMethodState{PasswordLogin: true, RPID: moved})
 		u := createUser(t, s, "alice", access.RoleAdmin, testPassword)
 		p := signIn(t, s, "alice")
 		p1 := addPasskey(t, st, u.ID, moved)

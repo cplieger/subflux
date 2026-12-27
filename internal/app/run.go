@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
@@ -135,7 +136,7 @@ type activateFunc = func(context.Context, settings.Active) error
 var (
 	statusPersister = func(s *statedb.Store) status.Persister { return s }
 	wrapActivate    = func(f activateFunc) activateFunc { return f }
-	wrapGuard       = func(g statedb.MethodGuard) statedb.MethodGuard { return g }
+	wrapGuard       = func(g accountdb.MethodGuard) accountdb.MethodGuard { return g }
 )
 
 // Run boots and serves until ctx ends or a component returns, then drains.
@@ -246,7 +247,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	// activateAuth and the save check call it only from svc.Boot and
 	// svc.Save, after it is set.
 	var accts *accounts.Service
-	guard := func() statedb.MethodGuard { return wrapGuard(accts.MethodGuard()) }
+	guard := func() accountdb.MethodGuard { return wrapGuard(accts.MethodGuard()) }
 	methods := func(ctx context.Context, c accounts.Config) []formschema.FieldError {
 		return accts.PreCheckMethods(ctx, c)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -114,9 +115,9 @@ func (s *signInSite) login(t *testing.T, peer, name string) (int, string) {
 	return w.Code, answer.Code
 }
 
-func (s *signInSite) record(t *testing.T) (statedb.AuthMethodState, bool) {
+func (s *signInSite) record(t *testing.T) (accountdb.AuthMethodState, bool) {
 	t.Helper()
-	rec, ok, err := statedb.MethodStateOf(t.Context(), s.store.Accounts())
+	rec, ok, err := accountdb.MethodStateOf(t.Context(), s.store.Accounts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,13 +149,13 @@ func authOf(t *testing.T, text string) accounts.Config {
 }
 
 // recordOf is the method record of text's auth section.
-func recordOf(t *testing.T, text string) statedb.AuthMethodState {
+func recordOf(t *testing.T, text string) accountdb.AuthMethodState {
 	t.Helper()
 	return accounts.MethodRecord(authOf(t, text))
 }
 
 // seedStore seeds a store a configured run left: rec as its record and users.
-func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testing.T, string) {
+func seedStore(rec *accountdb.AuthMethodState, users ...*access.User) func(*testing.T, string) {
 	return func(t *testing.T, path string) {
 		t.Helper()
 		db, err := statedb.Open(path)
@@ -167,7 +168,7 @@ func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testin
 			}
 		}()
 		if rec != nil {
-			if err := db.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+			if err := db.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -183,7 +184,7 @@ func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testin
 
 // linkedSeed seeds rec, the owner dan and eve, an admin holding a password
 // and a link of issuerA, with SSOAlongside stored when alongside.
-func linkedSeed(t *testing.T, rec *statedb.AuthMethodState, alongside bool) func(*testing.T, string) {
+func linkedSeed(t *testing.T, rec *accountdb.AuthMethodState, alongside bool) func(*testing.T, string) {
 	t.Helper()
 	owner := admin(t, "dan", true, "")
 	owner.Owner = true
@@ -231,8 +232,8 @@ func admin(t *testing.T, name string, withPassword bool, issuer string) *access.
 func countedGuard(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	var n atomic.Int64
-	shorten(t, &wrapGuard, func(g statedb.MethodGuard) statedb.MethodGuard {
-		return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
+	shorten(t, &wrapGuard, func(g accountdb.MethodGuard) accountdb.MethodGuard {
+		return func(ctx context.Context, tx account.Tx, before accountdb.AuthMethodState, stored bool, next accountdb.AuthMethodState) error {
 			return g(ctx, countingTx{tx, &n}, before, stored, next)
 		}
 	})

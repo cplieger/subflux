@@ -6,7 +6,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/accountdb"
 )
 
 // The key scopes subflux's API keys carry. No scope manages users or mints
@@ -87,7 +87,7 @@ func (s *Service) locality() account.Locality {
 // one link and v7's arm compares it with the published issuer.
 func methodUsable(rpID func() string) func(context.Context, account.Tx, *access.User, access.Method) bool {
 	return func(ctx context.Context, tx account.Tx, u *access.User, m access.Method) bool {
-		st, ok, err := statedb.MethodStateOf(ctx, tx)
+		st, ok, err := accountdb.MethodStateOf(ctx, tx)
 		if err != nil || !ok {
 			return err == nil
 		}
@@ -97,7 +97,7 @@ func methodUsable(rpID func() string) func(context.Context, account.Tx, *access.
 
 // usableUnder reports whether st leaves u's method m usable, a passkey only
 // while st's RP ID is rpID().
-func usableUnder(st *statedb.AuthMethodState, u *access.User, m access.Method, rpID func() string) bool {
+func usableUnder(st *accountdb.AuthMethodState, u *access.User, m access.Method, rpID func() string) bool {
 	switch m {
 	case access.MethodPassword:
 		return st.PasswordLogin

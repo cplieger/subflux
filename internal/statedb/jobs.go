@@ -2,256 +2,193 @@ package statedb
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// InsertJob implements status.Persister in one write. A refusal or a
-// replay writes nothing.
-func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (status.Job, bool, error) {
+var _ status.Persister = (*Store)(nil)
+
+// jobFacts is a status.Job as JSON, less its id. The numbers are status's.
+type jobFacts struct {
+	Form                 int
+	Started, Ended       time.Time    `json:",omitzero"`
+	Key                  string       `json:",omitempty"`
+	Fingerprint          []byte       `json:",omitempty"`
+	Scope, Source, Phase string       `json:",omitempty"`
+	Cause                status.Cause `json:",omitzero"`
+	Owner                int64
+	Done, Total          int
+	Rev                  uint64
+	Kind, State, Outcome uint8
+	Cancellable          bool `json:",omitempty"`
+}
+
+func jobFactsOf(j *status.Job) jobFacts {
+	f := jobFacts{
+		Form: form, Started: j.Started, Ended: j.Ended, Scope: j.Scope, Source: string(j.Source), Phase: j.Phase, Cause: j.Cause,
+		Owner: j.Owner, Done: j.Done, Total: j.Total, Rev: j.Rev, Kind: uint8(j.Kind), State: uint8(j.State), Outcome: uint8(j.Outcome), Cancellable: j.Cancellable,
+	}
+	if j.Key != nil {
+		f.Key, f.Fingerprint = j.Key.Key, j.Key.Fingerprint[:]
+	}
+	return f
+}
+
+func scanJob(rs *sql.Rows) (status.Job, error) {
+	var id, text string
+	if err := rs.Scan(&id, &text); err != nil {
+		return status.Job{}, err
+	}
+	var f jobFacts
+	if err := json.Unmarshal([]byte(text), &f); err != nil {
+		return status.Job{}, errtext.Errorf("a job does not decode: %w", err)
+	}
+	j := status.Job{
+		ID: status.JobID(id), Started: f.Started, Ended: f.Ended, Scope: f.Scope, Source: media.SourceID(f.Source), Phase: f.Phase, Cause: f.Cause,
+		Owner: f.Owner, Done: f.Done, Total: f.Total, Rev: f.Rev, Kind: status.Kind(f.Kind), State: status.State(f.State), Outcome: status.Outcome(f.Outcome), Cancellable: f.Cancellable,
+	}
+	if f.Key != "" {
+		j.Key = &status.JobKey{Key: f.Key}
+		copy(j.Key.Fingerprint[:], f.Fingerprint)
+	}
+	return j, nil
+}
+
+// InsertJob implements status.Persister.
+func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (stored status.Job, replayed bool, err error) {
 	if lim.PerOwner < 1 || lim.Total < 1 {
 		return status.Job{}, false, errtext.Errorf("job limits of %d per owner and %d in total admit no job", lim.PerOwner, lim.Total)
 	}
-	var stored status.Job
-	var replayed bool
-	err := s.write(ctx, "insert job", s.db.update, func(tx *bolttable.Tx) (err error) {
-		stored, replayed, err = s.insertJob(tx, &j, lim)
-		return err
-	})
-	if err != nil {
-		return status.Job{}, false, errtext.Errorf("could not store the new job: %w", err)
-	}
-	return stored, replayed, nil
-}
-
-func (s *Store) insertJob(tx *bolttable.Tx, j *status.Job, lim status.JobLimits) (status.Job, bool, error) {
-	r := tx.Read()
-	prev, replay, err := s.replayOf(r, j)
-	if err != nil || replay {
-		return prev, replay, err
-	}
-	if _, exists, err := s.t.jobs.Get(r, j.ID); err != nil || exists {
-		if exists {
-			err = errtext.Errorf("job %s is already stored", errtext.Own(string(j.ID)))
+	err = s.save(ctx, "store a new job", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		var e error
+		if stored, replayed, e = replay(ctx, tx, &j); e != nil || replayed {
+			return e
 		}
-		return status.Job{}, false, err
-	}
-	if err := s.makeRoom(tx, j.Owner, lim); err != nil {
-		return status.Job{}, false, err
-	}
-	row := jobRowOf(j)
-	if err := s.t.jobs.Put(tx, j.ID, &row); err != nil {
-		return status.Job{}, false, err
-	}
-	return jobOf(j.ID, &row), false, nil
+		if full := makeRoom(ctx, tx, j.Owner, lim); full != nil {
+			return full
+		}
+		stored = j
+		f := jobFactsOf(&j)
+		text, e := json.Marshal(f)
+		if e != nil {
+			return errtext.Errorf("a job does not encode: %w", e)
+		}
+		return exec(ctx, tx, "insert into jobs (id, owner, key, fingerprint, done, ended, rev, job) values (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)",
+			string(j.ID), j.Owner, f.Key, f.Fingerprint, j.State == status.Done, endedAt(&j), j.Rev, string(text))
+	})
+	return stored, replayed, err
 }
 
-// replayOf is the stored record of j's key when its fingerprint is j's,
-// and status.ErrKeyReused when it is another's.
-func (s *Store) replayOf(r *bolttable.ReadTx, j *status.Job) (status.Job, bool, error) {
+// replay finds the job an earlier request with j's key stored.
+func replay(ctx context.Context, tx *sqlitestore.Tx, j *status.Job) (prev status.Job, found bool, err error) {
 	if j.Key == nil {
 		return status.Job{}, false, nil
 	}
-	prev, found, err := s.jobByKey(r, j.Owner, j.Key.Key)
-	switch {
-	case err != nil || !found:
-		return status.Job{}, false, err
-	case prev.Key.Fingerprint != j.Key.Fingerprint:
+	prev, found, err = sqlitestore.One(ctx, tx, scanJob, "select id, job from jobs where owner = ? and key = ?", j.Owner, j.Key.Key)
+	if err == nil && found && prev.Key.Fingerprint != j.Key.Fingerprint {
 		return status.Job{}, false, status.ErrKeyReused
 	}
-	return prev, true, nil
+	return prev, found, err
 }
 
-// makeRoom deletes the oldest ended record inside each full bound a new
-// record of owner would pass: the owner's for PerOwner, then any user's for
-// Total, which SystemOwner is outside. A full bound with no ended record is
-// status.ErrJobCapacity.
-func (s *Store) makeRoom(tx *bolttable.Tx, owner int64, lim status.JobLimits) error {
-	r := tx.Read()
-	prefix := ownerBytes(owner)
-	n := 0
-	err := s.t.jobsByOwner.Scan(r, bolttable.Range{Prefix: prefix}, func([]byte, status.JobID, []byte) (bool, error) {
-		n++
-		return n < lim.PerOwner, nil
-	})
-	if err == nil && n >= lim.PerOwner {
-		err = s.evictOldest(tx, s.t.ownerEnded, prefix)
+func endedAt(j *status.Job) any {
+	if j.State != status.Done {
+		return nil
 	}
-	if err != nil || !userOwned(owner) {
-		return err
-	}
-	total, err := s.t.owned.Value(r)
-	if err != nil || total < int64(lim.Total) {
-		return err
-	}
-	return s.evictOldest(tx, s.t.userEnded, nil)
+	return j.Ended.UnixMilli()
 }
 
-// evictOldest deletes the record of ix's first entry under prefix, which
-// Table.Delete takes out of every index, the key index included.
-func (s *Store) evictOldest(tx *bolttable.Tx, ix *bolttable.Index[status.JobID, jobRow], prefix []byte) error {
-	var victim status.JobID
-	found := false
-	err := ix.Scan(tx.Read(), bolttable.Range{Prefix: prefix}, func(_ []byte, id status.JobID, _ []byte) (bool, error) {
-		victim, found = id, true
-		return false, nil
-	})
-	if err != nil {
-		return err
+// makeRoom deletes the oldest ended job inside each bound a new one of owner
+// would pass: the owner's own, then that of all people, which the schedule's jobs
+// are outside of.
+func makeRoom(ctx context.Context, tx *sqlitestore.Tx, owner int64, lim status.JobLimits) error {
+	bounds := []struct {
+		where string
+		most  int
+	}{{"owner = ?1", lim.PerOwner}}
+	if owner != status.SystemOwner {
+		bounds = append(bounds, struct {
+			where string
+			most  int
+		}{"owner <> ?2", lim.Total})
 	}
-	if !found {
-		return status.ErrJobCapacity
-	}
-	_, err = s.t.jobs.Delete(tx, victim)
-	return err
-}
-
-// PutJob implements status.Persister.
-func (s *Store) PutJob(ctx context.Context, j status.Job) error {
-	row := jobRowOf(&j)
-	err := s.write(ctx, "put job", s.db.update, func(tx *bolttable.Tx) error {
-		prev, found, err := s.t.jobs.Get(tx.Read(), j.ID)
-		switch {
-		case err != nil:
+	for _, b := range bounds {
+		n, _, err := sqlitestore.One(ctx, tx, scanInt, "select count(*) from jobs where ?1 = ?1 and ?2 = ?2 and "+b.where, owner, status.SystemOwner)
+		if err != nil {
 			return err
-		case !found:
-			return errtext.Errorf("job %s is not stored", errtext.Own(string(j.ID)))
-		case j.Rev <= prev.Rev:
-			return errtext.Errorf("job %s revision %d is not above the stored %d", errtext.Own(string(j.ID)), j.Rev, prev.Rev)
 		}
-		return s.t.jobs.Put(tx, j.ID, &row)
-	})
-	if err != nil {
-		return errtext.Errorf("could not store the job: %w", err)
+		if n < int64(b.most) {
+			continue
+		}
+		_, found, err := sqlitestore.One(ctx, tx, scanText, "delete from jobs where id = (select id from jobs where ?1 = ?1 and ?2 = ?2 and done = 1 and "+b.where+" order by ended, id limit 1) returning id", owner, status.SystemOwner)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return status.ErrJobCapacity
+		}
 	}
 	return nil
 }
 
-// GetJob implements status.Persister.
-func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, error) {
-	var j status.Job
-	var found bool
-	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
-		row, ok, err := s.t.jobs.Get(r, id)
-		if ok {
-			j, found = jobOf(id, &row), true
+// PutJob implements status.Persister.
+func (s *Store) PutJob(ctx context.Context, j status.Job) error {
+	text, err := json.Marshal(jobFactsOf(&j))
+	if err != nil {
+		return errtext.Errorf("a job does not encode: %w", err)
+	}
+	return s.save(ctx, "store a job", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, found, err := sqlitestore.One(ctx, tx, scanText, "update jobs set done = ?, ended = ?, rev = ?, job = ? where id = ? and rev < ? returning id", j.State == status.Done, endedAt(&j), j.Rev, string(text), string(j.ID), j.Rev)
+		if err == nil && !found {
+			err = errtext.Errorf("job %s is not stored below revision %d", errtext.Own(string(j.ID)), j.Rev)
 		}
 		return err
 	})
-	if err != nil {
-		return status.Job{}, false, errtext.Errorf("could not read the job: %w", err)
-	}
-	return j, found, nil
+}
+
+// GetJob implements status.Persister.
+func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, error) {
+	return s.oneJob(ctx, "select id, job from jobs where id = ?", string(id))
 }
 
 // JobByKey implements status.Persister.
 func (s *Store) JobByKey(ctx context.Context, owner int64, key string) (status.Job, bool, error) {
-	var j status.Job
-	var found bool
-	err := s.db.view(ctx, func(r *bolttable.ReadTx) (err error) {
-		j, found, err = s.jobByKey(r, owner, key)
-		return err
+	return s.oneJob(ctx, "select id, job from jobs where owner = ? and key = ?", owner, key)
+}
+
+func (s *Store) oneJob(ctx context.Context, query string, args ...any) (j status.Job, found bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		j, found, rerr = sqlitestore.One(ctx, tx, scanJob, query, args...)
+		return rerr
 	})
-	if err != nil {
-		return status.Job{}, false, errtext.Errorf("could not read the job by its key: %w", err)
-	}
-	return j, found, nil
+	return j, found, err
 }
 
-func (s *Store) jobByKey(r *bolttable.ReadTx, owner int64, key string) (status.Job, bool, error) {
-	id, _, found, err := s.t.jobByKey.Lookup(r, appendText(ownerBytes(owner), key))
-	if err != nil || !found {
-		return status.Job{}, false, err
-	}
-	row, found, err := s.t.jobs.Get(r, id)
-	switch {
-	case err != nil:
-		return status.Job{}, false, err
-	case !found:
-		return status.Job{}, false, errtext.Errorf("%w: the key index names job %s, which is gone", errCorrupt, errtext.Own(string(id)))
-	}
-	return jobOf(id, &row), true, nil
-}
-
-// errTooManyJobs is UnfinishedJobs past the most records the default
-// bounds admit, which only a write outside InsertJob can store.
-var errTooManyJobs = errtext.New("the jobs table holds more records than its bounds admit")
-
-// UnfinishedJobs implements status.Persister, scanning at most the
-// DefaultLimits' Total plus one owner's PerOwner (SystemOwner's) records.
-func (s *Store) UnfinishedJobs(ctx context.Context) ([]status.Job, error) {
-	most := status.DefaultLimits.Total + status.DefaultLimits.PerOwner
-	out := []status.Job{}
-	err := s.db.view(ctx, func(r *bolttable.ReadTx) error {
-		n := 0
-		return s.t.jobs.Scan(r, bolttable.Range{}, func(id status.JobID, v *jobRow) (bool, error) {
-			n++
-			if n > most {
-				return false, errTooManyJobs
-			}
-			if v.State != uint8(status.Done) {
-				out = append(out, jobOf(id, v))
-			}
-			return true, nil
-		})
+// UnfinishedJobs implements status.Persister.
+func (s *Store) UnfinishedJobs(ctx context.Context) (out []status.Job, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		out, rerr = sqlitestore.All(ctx, tx, scanJob, "select id, job from jobs where done = 0 order by id")
+		return rerr
 	})
-	if err != nil {
-		return nil, errtext.Errorf("could not read the unfinished jobs: %w", err)
-	}
-	return out, nil
+	return out, err
 }
 
-// DeleteJobsEndedBefore implements status.Persister: the ended index's
-// range stops at the first record ended at or after t.
-func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (int, error) {
-	var n int
-	err := s.write(ctx, "delete ended jobs", s.db.update, func(tx *bolttable.Tx) error {
-		var ids []status.JobID
-		err := s.t.jobsEnded.Scan(tx.Read(), bolttable.Range{To: appendTime(nil, t)}, func(_ []byte, id status.JobID, _ []byte) (bool, error) {
-			ids = append(ids, id)
-			return true, nil
-		})
-		if err != nil {
-			return err
+// DeleteJobsEndedBefore implements status.Persister.
+func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (n int, err error) {
+	err = s.save(ctx, "delete ended jobs", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		res, e := tx.ExecContext(ctx, "delete from jobs where done = 1 and ended < ?", t.UnixMilli())
+		if e != nil {
+			return e
 		}
-		for _, id := range ids {
-			if _, err := s.t.jobs.Delete(tx, id); err != nil {
-				return err
-			}
-		}
-		n = len(ids)
-		return nil
+		gone, e := res.RowsAffected()
+		n = int(gone)
+		return e
 	})
-	if err != nil {
-		return 0, errtext.Errorf("could not delete the ended jobs: %w", err)
-	}
-	return n, nil
-}
-
-func jobRowOf(j *status.Job) jobRow {
-	r := jobRow{
-		Started: j.Started, Ended: j.Ended, Scope: j.Scope, Source: string(j.Source), Phase: j.Phase, Cause: j.Cause,
-		Owner: j.Owner, Done: j.Done, Total: j.Total, Rev: j.Rev,
-		Kind: uint8(j.Kind), State: uint8(j.State), Outcome: uint8(j.Outcome), Cancellable: j.Cancellable,
-	}
-	if j.Key != nil {
-		r.Key = &jobKeyRow{Key: j.Key.Key, Fingerprint: j.Key.Fingerprint}
-	}
-	return r
-}
-
-func jobOf(id status.JobID, r *jobRow) status.Job {
-	j := status.Job{
-		ID: id, Started: r.Started, Ended: r.Ended, Scope: r.Scope, Source: media.SourceID(r.Source), Phase: r.Phase, Cause: r.Cause,
-		Owner: r.Owner, Done: r.Done, Total: r.Total, Rev: r.Rev,
-		Kind: status.Kind(r.Kind), State: status.State(r.State), Outcome: status.Outcome(r.Outcome), Cancellable: r.Cancellable,
-	}
-	if r.Key != nil {
-		j.Key = &status.JobKey{Key: r.Key.Key, Fingerprint: r.Key.Fingerprint}
-	}
-	return j
+	return n, err
 }

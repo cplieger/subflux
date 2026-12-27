@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -54,7 +55,7 @@ func (d *droppedCount) IncAuthEventsDropped() { d.n.Add(1) }
 // deps is a complete Deps over e, Store left nil.
 func (e *env) deps() Deps {
 	return Deps{
-		Secrets: statedb.AuthSecrets{FailureKey: [32]byte{1}, DeviceKey: [32]byte{2}},
+		Secrets: accountdb.AuthSecrets{FailureKey: [32]byte{1}, DeviceKey: [32]byte{2}},
 		Config: func() (Config, bool) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
@@ -425,7 +426,7 @@ func TestNewNamesMissingDependency(t *testing.T) {
 	}
 	cases := map[string]func(*Deps){
 		"Store":        func(d *Deps) { d.Store = nil },
-		"Secrets":      func(d *Deps) { d.Secrets = statedb.AuthSecrets{} },
+		"Secrets":      func(d *Deps) { d.Secrets = accountdb.AuthSecrets{} },
 		"Config":       func(d *Deps) { d.Config = nil },
 		"Boot":         func(d *Deps) { d.Boot = nil },
 		"ServerParsed": func(d *Deps) { d.ServerParsed = nil },

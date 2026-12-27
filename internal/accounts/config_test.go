@@ -9,8 +9,8 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/oidc"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/statedb"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -293,7 +293,7 @@ func TestLoggedFieldsCoverRecord(t *testing.T) {
 			}
 		}
 	}
-	walk(reflect.TypeFor[statedb.AuthMethodState](), "")
+	walk(reflect.TypeFor[accountdb.AuthMethodState](), "")
 	rows := make([]string, 0, len(loggedFields))
 	for _, f := range loggedFields {
 		rows = append(rows, f.field)

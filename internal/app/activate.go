@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -20,7 +21,7 @@ import (
 // (hostList.apply). Once store.Activate succeeds, every later failure is
 // handled here and never returned: an error would make the Save attempt to
 // restore config.yaml after the store committed.
-func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() statedb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
+func newActivate(store *statedb.Store, st *status.Store, writer *mediawrite.Writer, guard func() accountdb.MethodGuard, retired *retirements, proxies *proxySet, hosts *hostList) activateFunc {
 	return func(ctx context.Context, a settings.Active) error {
 		return hosts.apply(a.Server, func() error {
 			act := activationOf(&a)
@@ -106,7 +107,7 @@ func (h *hostList) report(refused httpserver.AuthorityRefusals) {
 
 // newActivateAuth is the auth half of a boot that is not Active: the auth
 // section in force recorded alone, judged by guard's method guard.
-func newActivateAuth(store *statedb.Store, guard func() statedb.MethodGuard) func(context.Context, accounts.Config) error {
+func newActivateAuth(store *statedb.Store, guard func() accountdb.MethodGuard) func(context.Context, accounts.Config) error {
 	return func(ctx context.Context, c accounts.Config) error {
 		return store.ActivateAuth(ctx, accounts.MethodRecord(c), guard())
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/formschema"
@@ -102,9 +103,9 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			t.Fatal(err)
 		}
 	}
-	guard := func() statedb.MethodGuard {
+	guard := func() accountdb.MethodGuard {
 		g := w.s.MethodGuard()
-		return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
+		return func(ctx context.Context, tx account.Tx, before accountdb.AuthMethodState, stored bool, next accountdb.AuthMethodState) error {
 			if w.inUpdate != nil {
 				w.inUpdate()
 			}
@@ -261,9 +262,9 @@ func (w *world) save(t *testing.T, text string) ([]formschema.FieldError, error)
 	return errs, err
 }
 
-func (w *world) record(t *testing.T) (statedb.AuthMethodState, bool) {
+func (w *world) record(t *testing.T) (accountdb.AuthMethodState, bool) {
 	t.Helper()
-	rec, ok, err := statedb.MethodStateOf(t.Context(), w.db.Accounts())
+	rec, ok, err := accountdb.MethodStateOf(t.Context(), w.db.Accounts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +308,7 @@ func (w *world) refusedWith(t *testing.T, text, path, want string) {
 	}
 }
 
-func (w *world) mustRecord(t *testing.T) statedb.AuthMethodState {
+func (w *world) mustRecord(t *testing.T) accountdb.AuthMethodState {
 	t.Helper()
 	rec, ok := w.record(t)
 	if !ok {

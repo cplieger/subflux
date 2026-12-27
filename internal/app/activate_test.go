@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -67,8 +68,8 @@ func TestActivateCommitsOnceTheProxySetIsClosed(t *testing.T) {
 	if err := proxies.close(); err != nil {
 		t.Fatal(err)
 	}
-	accept := func() statedb.MethodGuard {
-		return func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+	accept := func() accountdb.MethodGuard {
+		return func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
 		}
 	}

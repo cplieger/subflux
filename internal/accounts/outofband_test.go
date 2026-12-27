@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/statedb"
 	"go.yaml.in/yaml/v4"
 )
@@ -285,7 +286,7 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		db := openStore(t)
 		e := newEnv()
 		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
-		if err := db.ActivateAuth(t.Context(), MethodRecord(e.auth), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+		if err := db.ActivateAuth(t.Context(), MethodRecord(e.auth), func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
 		}); err != nil {
 			t.Fatal(err)
@@ -997,7 +998,7 @@ var errOwnerCommit = errors.New("disk full")
 // ownerFault is a store whose Update hands access the real transaction and
 // fails, before commit, any Update that left an owner stored, so the owner
 // flag access set is rolled back.
-type ownerFault struct{ *statedb.AccountStore }
+type ownerFault struct{ *accountdb.AccountStore }
 
 func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error {
 	return s.AccountStore.Update(ctx, func(tx account.Tx) error {
@@ -1079,7 +1080,7 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		off := parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{"https://nas.example"}})
 		activate := func(c Config) {
 			t.Helper()
-			if err := st.ActivateAuth(t.Context(), MethodRecord(c), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+			if err := st.ActivateAuth(t.Context(), MethodRecord(c), func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -1215,7 +1216,7 @@ func mustUserIn(t *testing.T, db *statedb.Store, name string) *access.User {
 // holdAfter is a store that, once the Update storing the user name has
 // committed, signals entered and waits for release before returning.
 type holdAfter struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	entered, release chan struct{}
 	name             string
 	held             atomic.Bool
@@ -1235,7 +1236,7 @@ func (s *holdAfter) Update(ctx context.Context, fn func(account.Tx) error) error
 // listAfter is a store whose ListUsers outside a transaction fails once the
 // user name is stored.
 type listAfter struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	name string
 }
 
@@ -1251,7 +1252,7 @@ func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
 // start and its Update, and whose ListUsers outside a transaction fails
 // once an owner is stored.
 type ownerArrives struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	arrive func()
 	once   sync.Once
 }
