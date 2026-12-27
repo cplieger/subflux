@@ -453,3 +453,24 @@ func TestHICountsAsStandard(t *testing.T) {
 		wantCoverage(t, s, k, "en", Missing)
 	})
 }
+
+// TestHICountsForLocks: a pair an HI subtitle covers can be locked, the lock
+// outlives the next inventory, and both follow the setting.
+func TestHICountsForLocks(t *testing.T) {
+	s := covLib(t, tempPath(t), pol(t, "default: [{tag: en}]"))
+	k, id := showEpisode(t, s, "sonarr", epPath)
+	f := local(t, "S01E01.en.sdh.srt", "en")
+	f.Flags = language.Flags{HI: true}
+	putEmbedded(t, s, id)
+	putExternal(t, s, id, f)
+	setLock(t, s, id, "en", true)
+	putExternal(t, s, id, f, local(t, "S01E01.fr.srt", "fr"))
+	if !locked(t, s, k, "en") {
+		t.Error("the inventory dropped the lock of a pair an HI file covers")
+	}
+	activate(t, s, Activation{Sources: []media.SourceID{"sonarr"}, Languages: pol(t, "default: [{tag: en, hi_counts: false}]")})
+	wantCoverage(t, s, k, "en", Missing)
+	if err := s.SetLock(t.Context(), id, mustTag(t, "en"), language.Standard, true); !errors.Is(err, ErrNotLockable) {
+		t.Errorf("SetLock = %v, want ErrNotLockable once HI does not count", err)
+	}
+}

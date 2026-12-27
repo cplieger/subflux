@@ -31,32 +31,29 @@ type pairJudgement struct {
 	servable bool
 }
 
-// judge grades the pair (target, v) against ev: Exact or Substitute by the
-// best grade of the evidence whose flags serve v, else Missing.
-func judge(p language.Policy, target language.Tag, v language.Variant, ev []evidence) pairJudgement {
-	j := pairJudgement{tag: target, variant: v, coverage: Missing}
+// judge grades p's pair against ev: Exact or Substitute by the best grade of
+// the evidence whose flags serve its variant, else Missing. Where p.hiCounts,
+// a full subtitle for the deaf serves Standard too, in the exact language
+// alone.
+func (p pairJudgement) judge(policy language.Policy, ev []evidence) pairJudgement {
+	p.coverage, p.servable = Missing, false
 	for _, e := range ev {
-		if !e.flags.Serves(v) {
+		class := policy.Grade(p.tag, e.tag).Class
+		asPlain := p.hiCounts && e.flags == language.Flags{HI: true} && class == language.Exact
+		if !e.flags.Serves(p.variant) && !asPlain {
 			continue
 		}
-		switch p.Grade(target, e.tag).Class {
+		switch class {
 		case language.Exact:
-			j.coverage, j.servable = Exact, true
+			p.coverage, p.servable = Exact, true
 		case language.Substitute:
-			j.coverage, j.servable = max(j.coverage, Substitute), true
+			p.coverage, p.servable = max(p.coverage, Substitute), true
 		case language.ManualOnly:
-			j.servable = true
+			p.servable = true
 		case language.ClassUnrelated:
 		}
 	}
-	return j
-}
-
-// hasExactHI reports whether ev holds a full subtitle for the deaf in target.
-func hasExactHI(p language.Policy, target language.Tag, ev []evidence) bool {
-	return slices.ContainsFunc(ev, func(e evidence) bool {
-		return e.flags == language.Flags{HI: true} && p.Grade(target, e.tag).Class == language.Exact
-	})
+	return p
 }
 
 // configured lists the pairs a's policy wants for an item with the
@@ -176,10 +173,7 @@ func (s *Store) judgeKey(r *bolttable.ReadTx, a *activation, k media.Key) (keyJu
 	}
 	pairs := configured(a, &sg)
 	for i, p := range pairs {
-		pairs[i] = judge(a.policy, p.tag, p.variant, ev)
-		if p.hiCounts && hasExactHI(a.policy, p.tag, ev) {
-			pairs[i].coverage = Exact
-		}
+		pairs[i] = p.judge(a.policy, ev)
 	}
 	return keyJudgement{pairs: pairs, complete: complete}, true, nil
 }

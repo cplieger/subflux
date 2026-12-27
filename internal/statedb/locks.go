@@ -102,7 +102,7 @@ func (s *Store) lockable(r *bolttable.ReadTx, a *activation, inst InstanceID, ta
 	if !found || row.Owner == "" {
 		return nil, errtext.Errorf("%w: instance %d is unknown", ErrNotLockable, inst)
 	}
-	keys, err := s.configuring(r, a, &row, tag, v)
+	keys, p, err := s.configuring(r, a, &row, tag, v)
 	if err != nil {
 		return nil, err
 	}
@@ -116,29 +116,36 @@ func (s *Store) lockable(r *bolttable.ReadTx, a *activation, inst InstanceID, ta
 	if err != nil {
 		return nil, err
 	}
-	if !judge(a.policy, tag, v, ev).servable {
+	if !p.judge(a.policy, ev).servable {
 		return nil, errtext.Errorf("%w: nothing of instance %d serves %s %d", ErrNotLockable, inst, errtext.Own(tag.String()), v)
 	}
 	return keys, nil
 }
 
-// configuring lists the items of inst whose sighting configures (tag, v).
-func (s *Store) configuring(r *bolttable.ReadTx, a *activation, inst *instanceRow, tag language.Tag, v language.Variant) ([]media.Key, error) {
+// configuring lists the items of inst whose sighting configures (tag, v),
+// with the pair as they do, hiCounts when one of them says so.
+func (s *Store) configuring(r *bolttable.ReadTx, a *activation, inst *instanceRow, tag language.Tag, v language.Variant) ([]media.Key, pairJudgement, error) {
 	var keys []media.Key
+	pair := pairJudgement{tag: tag, variant: v}
 	for _, x := range inst.Items {
 		rec, _, err := s.t.items.Get(r, x.k)
 		if err != nil {
-			return nil, err
+			return nil, pair, err
 		}
 		sg, named, err := s.t.sightings.Get(r, rec.ref())
 		if err != nil {
-			return nil, err
+			return nil, pair, err
 		}
-		if named && slices.ContainsFunc(configured(a, &sg), func(p pairJudgement) bool { return p.tag == tag && p.variant == v }) {
+		if !named {
+			continue
+		}
+		pairs := configured(a, &sg)
+		if i := slices.IndexFunc(pairs, func(p pairJudgement) bool { return p.tag == tag && p.variant == v }); i >= 0 {
 			keys = append(keys, x.k)
+			pair.hiCounts = pair.hiCounts || pairs[i].hiCounts
 		}
 	}
-	return keys, nil
+	return keys, pair, nil
 }
 
 // NoteRefusal stores refusal, search's wire spelling of why an automatic run

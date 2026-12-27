@@ -76,7 +76,7 @@ Each mapping's `to`, or each root folder when there are no mappings, is one medi
 | `languages.default[]` | `[]` | The targets for items no rule matches, at most 16 |
 | `languages.default[].tag` | required | The target's language tag, such as `en`, `pt-BR` or `zh-Hant` |
 | `languages.default[].variants` | `[standard]` | Which versions to fetch: any of `standard`, `hi` (hearing-impaired) and `forced` |
-| `languages.default[].hi_counts` | `true` | Whether a hearing-impaired subtitle the video already has counts as having the language, so no standard one is fetched. It never counts for a target that lists `hi` in `variants` |
+| `languages.default[].hi_counts` | `true` | Whether a full hearing-impaired subtitle the video already has, in exactly this language, counts as the standard one. `false` looks for a standard one as well. A target that lists both `standard` and `hi` always asks for both |
 | `languages.rules[].audio` | required | A language tag, such as `ja` or `pt-BR`. subflux tries an item's original language first, then each audio track, and the rule whose tag is closest wins |
 | `languages.rules[].targets[]` | required | The targets for an item the rule matches, at most 16, each with a `tag`, `variants` and `hi_counts` as in `default`. An empty list fetches nothing and skips `default` |
 

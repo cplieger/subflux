@@ -27,6 +27,24 @@ import (
 
 const day = 24 * time.Hour
 
+// TestHITrackAsksNobody: a video with a subtitle for the deaf in the language
+// is searched for only when the setting says that it does not count.
+func TestHITrackAsksNobody(t *testing.T) {
+	for policy, want := range map[string]int{"default: [{tag: en}]": 0, "default: [{tag: en, hi_counts: false}]": 1} {
+		t.Run(policy, func(t *testing.T) {
+			inRig(t, policy, func(t *testing.T, r *rig) {
+				p := r.provider("p", "en")
+				track := statedb.EmbeddedTrack{Tag: mustTag("en"), Codec: "subrip", Index: 2, Flags: language.Flags{HI: true}}
+				inst := r.seed(film, []statedb.EmbeddedTrack{track}, movie())[0]
+				r.pick(inst, statedb.Scan)
+				if p.calls() != want {
+					t.Errorf("%d searches, want %d", p.calls(), want)
+				}
+			})
+		})
+	}
+}
+
 // stem is episode n's video name less its extension.
 func stem(n int) string { return episode(n).ReleaseName }
 
