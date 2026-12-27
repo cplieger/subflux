@@ -651,9 +651,9 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 	})
 }
 
-// TestShrunkListIsBelievedTheSecondTime: a source that lists a fraction of what
-// it did keeps its titles until its next whole pass says the same.
-func TestShrunkListIsBelievedTheSecondTime(t *testing.T) {
+// TestShrunkListIsBelievedAfterADay: a source that lists a fraction of what it
+// did keeps its titles until it has done so for a day, or somebody asks.
+func TestShrunkListIsBelievedAfterADay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, moviesOnly, daily)
 		r.put(1, 21)
@@ -666,9 +666,13 @@ func TestShrunkListIsBelievedTheSecondTime(t *testing.T) {
 		if got := r.listed(t); len(got) != 21 {
 			t.Fatalf("after one short list %d films are listed, want all 21", len(got))
 		}
-		advance(time.Minute + daily.Change)
+		advance(20 * time.Hour)
+		if got := r.listed(t); len(got) != 21 {
+			t.Fatalf("after most of a day %d films are listed, want all 21", len(got))
+		}
+		advance(8 * time.Hour)
 		if got := r.listed(t); len(got) != 6 {
-			t.Errorf("after two short lists %d films are listed, want the 6 left", len(got))
+			t.Errorf("after a day of short lists %d films are listed, want the 6 left", len(got))
 		}
 		r.put(1, 40)
 		advance(daily.Whole)
@@ -678,6 +682,13 @@ func TestShrunkListIsBelievedTheSecondTime(t *testing.T) {
 		advance(daily.Whole)
 		if got := r.listed(t); len(got) != 40 {
 			t.Errorf("a later short list is believed at once: %d films, want 40", len(got))
+		}
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Source: src, Owner: 7}); err != nil {
+			t.Fatal(err)
+		}
+		advance(time.Minute)
+		if got := r.listed(t); len(got) != 10 {
+			t.Errorf("after a scan somebody asked for %d films are listed, want the 10 left", len(got))
 		}
 	})
 }

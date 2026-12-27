@@ -168,7 +168,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		_, err = l.probe(ctx, set)
 	}
 	if err == nil {
-		err = l.finishWalk(ctx, read, &w)
+		err = l.finishWalk(ctx, read, &w, pj.asked())
 	}
 	if err != nil {
 		w.err = err
@@ -219,15 +219,22 @@ func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capab
 	return set.Confirm(ctx, l.src, unseen, len(w.unread), observe, w.reports().Root)
 }
 
-// finishWalk ends the walk's read; an unfinished kind then fails it.
-func (l *loop) finishWalk(ctx context.Context, read Read, w *walked) error {
+// shrunkFor is how long a source has to list a fraction of what it did before
+// that is believed with nobody asking.
+const shrunkFor = 24 * time.Hour
+
+// finishWalk ends the walk's read, which asked says somebody asked for; an
+// unfinished kind then fails it.
+func (l *loop) finishWalk(ctx context.Context, read Read, w *walked, asked bool) error {
 	end := w.end(l.invalid)
-	end.Shrunk = l.shrunk
-	err := read.End(ctx, end)
-	_, l.shrunk = errors.AsType[*statedb.ShrunkError](err)
-	if err != nil {
+	end.Shrunk = !l.shrunk.IsZero() && (asked || time.Since(l.shrunk) >= shrunkFor)
+	if err := read.End(ctx, end); err != nil {
+		if _, short := errors.AsType[*statedb.ShrunkError](err); short && l.shrunk.IsZero() {
+			l.shrunk = time.Now()
+		}
 		return err
 	}
+	l.shrunk = time.Time{}
 	l.storedStale = true
 	if w.kindErr != nil {
 		w.err = w.kindErr

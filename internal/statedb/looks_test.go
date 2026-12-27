@@ -260,3 +260,26 @@ func TestNoResultsAndSites(t *testing.T) {
 		t.Errorf("switched on again: %v, %v", found, err)
 	}
 }
+
+// TestHalfALook: a lock does not end when only the inside of a new version of the video
+// has been looked at, since what serves it may lie beside it.
+func TestHalfALook(t *testing.T) {
+	l := writing(t)
+	ctx := t.Context()
+	id := l.video(a)
+	l.must(l.PutEmbedded(ctx, id, VideoProbe{Stamp: stamp, Tracks: english}))
+	l.must(l.PutExternal(ctx, id, nil))
+	l.must(l.SetLock(ctx, id, tag("en"), language.Standard, true))
+	l.must(l.PutEmbedded(ctx, id, VideoProbe{Stamp: VideoStamp{Size: stamp.Size + 1, MtimeNs: stamp.MtimeNs}}))
+	if len(l.locks()) != 1 {
+		t.Error("the lock ends before anybody looked beside the video")
+	}
+	l.must(l.PutExternal(ctx, id, []LocalFile{{Name: "a.en.srt", Tag: tag("en")}}))
+	if len(l.locks()) != 1 {
+		t.Error("the lock ends though a file serves it")
+	}
+	l.must(l.PutExternal(ctx, id, nil))
+	if got := l.locks(); len(got) > 0 {
+		t.Errorf("locks %q stay with nothing to protect", got)
+	}
+}

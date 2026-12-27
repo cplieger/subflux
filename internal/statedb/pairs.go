@@ -90,29 +90,70 @@ type (
 	rename = shift[string] // of a file, by its path
 )
 
-// movesOf are the places of now that differ from those of the entries they are,
-// less each two entries of now claim.
-func movesOf(old, now []listed, of []int) []move {
-	claimed := map[place]int{}
+// asleep gives each entry of now without a place the last one it had, under name,
+// the title's number of today, so that what was made for it waits there. Where
+// another entry stands now it has none, and what is kept there is that one's.
+func asleep(old, now []listed, of []int, name string) {
+	stands := map[place]bool{}
 	for i := range now {
-		if now[i].at.name != "" {
-			claimed[now[i].at]++
-		}
+		stands[now[i].at] = now[i].at.name != ""
 	}
-	var out []move
 	for i, j := range of {
-		if j < 0 || now[i].at.name == "" || old[j].at.name == "" || now[i].at == old[j].at || claimed[now[i].at] > 1 {
+		if j < 0 || now[i].at.name != "" || old[j].at.name == "" {
 			continue
 		}
-		out = append(out, move{from: old[j].at, to: now[i].at})
+		if at := (place{name, old[j].at.season, old[j].at.episode}); !stands[at] {
+			now[i].at = at
+		}
+	}
+}
+
+// movesOf are the places of now that differ from those of the entries they are,
+// less each that two episodes had or claim: nobody knows whose the things there are.
+func movesOf(old, now []listed, of []int) []move {
+	had, have := claims(old), claims(now)
+	var out []move
+	for i, j := range of {
+		if j < 0 || now[i].at.name == "" || old[j].at.name == "" || now[i].at == old[j].at || had[old[j].at] > 1 || have[now[i].at] > 1 {
+			continue
+		}
+		if m := (move{from: old[j].at, to: now[i].at}); !slices.Contains(out, m) {
+			out = append(out, m)
+		}
 	}
 	return out
 }
 
-// allowed are the moves that end where nothing is kept, or where another allowed
-// one leaves. A move that is not made keeps its own place taken, so it stops the
+// claims counts the episodes at each place. Two files of one are its copies.
+func claims(all []listed) map[place]int {
+	type claim struct {
+		at     place
+		native string
+	}
+	seen, out := map[claim]bool{}, map[place]int{}
+	for i := range all {
+		if c := (claim{all[i].at, all[i].native}); !seen[c] {
+			seen[c] = true
+			out[c.at]++
+		}
+	}
+	return out
+}
+
+// single leaves out the moves that end where another one does.
+func single[P comparable](moves []shift[P]) []shift[P] {
+	ends := make(map[P]int, len(moves))
+	for _, m := range moves {
+		ends[m.to]++
+	}
+	return slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return ends[m.to] > 1 })
+}
+
+// allowed are the moves that end alone where nothing is kept, or where another
+// allowed one leaves. A move that is not made keeps its own place taken, so it stops the
 // one that ends there.
 func allowed[P comparable](moves []shift[P], taken func(P) (bool, error)) ([]shift[P], error) {
+	moves = single(moves)
 	occupied := make(map[P]bool, len(moves))
 	for _, m := range moves {
 		t, err := taken(m.to)

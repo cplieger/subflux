@@ -106,10 +106,11 @@ func (r *rig) history(k media.Key) []statedb.Download {
 // lastRefusal is the refusal noted on k's pair of target and v.
 func (r *rig) lastRefusal(k media.Key, target string, v language.Variant) string {
 	r.t.Helper()
-	rows, err := r.db.Coverage(r.t.Context(), k)
+	item, _, err := r.db.ItemRow(r.t.Context(), k)
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	rows := item.Coverage
 	for _, row := range rows {
 		if row.Target == mustTag(target) && row.Variant == v {
 			return row.LastRefusal

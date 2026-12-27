@@ -47,10 +47,11 @@ func TestDeleteRemovesFileAndRecord(t *testing.T) {
 		if got := dirNames(t, l.dir); !slices.Equal(got, []string{"S01E01.mkv"}) {
 			t.Errorf("directory holds %v after deleting the unmanaged file", got)
 		}
-		rows, err := l.store.Coverage(t.Context(), l.key)
+		item, _, err := l.store.ItemRow(t.Context(), l.key)
 		if err != nil {
 			t.Fatal(err)
 		}
+		rows := item.Coverage
 		if len(rows) != 1 || rows[0].Coverage != statedb.Missing {
 			t.Errorf("coverage after the delete = %+v, want English missing", rows)
 		}

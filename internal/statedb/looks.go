@@ -41,7 +41,8 @@ type LocalFile struct {
 	Flags language.Flags
 }
 
-// PutEmbedded stores what is inside inst.
+// PutEmbedded stores what is inside inst. When it is another version of the video,
+// what lies beside it has to be looked at again too.
 func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) error {
 	tracks, err := json.Marshal(p.Tracks)
 	if err != nil {
@@ -49,7 +50,8 @@ func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) 
 	}
 	return s.look(ctx, "store what is inside a video", inst, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return exec(ctx, tx, `insert into looks (video, tracks, fps, speechless, probed_size, probed_modified, probed_at, failed) values (?, ?, ?, ?, ?, ?, ?, ?)
-			on conflict (video) do update set tracks = excluded.tracks, fps = excluded.fps, speechless = excluded.speechless, probed_size = excluded.probed_size,
+			on conflict (video) do update set folder_at = case when probed_at is null or probed_size = excluded.probed_size and probed_modified = excluded.probed_modified then folder_at end,
+			tracks = excluded.tracks, fps = excluded.fps, speechless = excluded.speechless, probed_size = excluded.probed_size,
 			probed_modified = excluded.probed_modified, probed_at = excluded.probed_at, failed = excluded.failed`,
 			inst, string(tracks), p.FPS, p.Speechless, p.Stamp.Size, p.Stamp.MtimeNs, s.now().UnixMilli(), p.Stamp == VideoStamp{})
 	})

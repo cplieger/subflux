@@ -203,10 +203,11 @@ func (l *lib) attempts(k media.Key, candidate [32]byte) []statedb.Download {
 // locked reports whether k's en Standard pair is locked.
 func (l *lib) locked(k media.Key) bool {
 	l.t.Helper()
-	rows, err := l.store.Coverage(l.t.Context(), k)
+	item, _, err := l.store.ItemRow(l.t.Context(), k)
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	rows := item.Coverage
 	for _, r := range rows {
 		if r.Target == enTag {
 			return r.Locked

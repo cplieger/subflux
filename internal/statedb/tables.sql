@@ -196,6 +196,7 @@ create table plans(
   removes  text not null default '[]' check(json_valid(removes)),
   original blob,                            -- the text before our timing, where it is not kept yet
   made_at  integer not null,
+  moved    integer not null default 0,      -- the video was renamed since, so the file is not beside it
   unique(video, name)
 ) strict;
 

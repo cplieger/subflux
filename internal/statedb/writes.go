@@ -177,6 +177,7 @@ type plan struct {
 	tries        []Download
 	removes      []Removal
 	original     []byte
+	moved        bool
 }
 
 // BeginDeliver stores d before its file is written beside the video at video:
@@ -232,29 +233,34 @@ func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
 	if unread {
 		return errtext.Errorf("instance %d: %w", inst, ErrRootPreserved)
 	}
-	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.name is not null and (e.season >= 0 or t.kind = 2)", inst)
-	if err != nil {
-		return err
-	}
-	clash := false
-	if known {
-		clash, err = clashes(ctx, tx, inst)
-	}
-	if err == nil && (!known || clash) {
+	sure, err := sure(ctx, tx, inst)
+	if err == nil && !sure {
 		err = errtext.Errorf("instance %d: %w", inst, ErrKeyHeld)
 	}
 	return err
 }
 
+// sure reports whether the sources leave no doubt which episodes or film inst is:
+// one has told so since it is the install it is, and none says otherwise.
+func sure(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
+	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.other_install = 0 and t.name is not null and (e.season >= 0 or t.kind = 2)", inst)
+	if err != nil || !known {
+		return false, err
+	}
+	clash, err := clashes(ctx, tx, inst)
+	return !clash, err
+}
+
 // clashes reports whether what the sources say of inst cannot all be true: two
 // titles of one source with one number, two episodes of one title at one place, or
-// two sources that call the file different episodes.
+// two sources that call the file different episodes. One that knows no number or
+// place contradicts nobody.
 func clashes(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
 	return exists(ctx, tx, `select 1 from entries e join titles t on t.id = e.title where e.video = ?1 and (
 		exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)
 		or e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video is not null and o.video <> e.video)
-		or exists (select 1 from entries o join titles ot on ot.id = o.title where o.video = ?1 and ot.source <> t.source and ot.name is not null
-			and not exists (select 1 from entries m where m.title = t.id and m.video = ?1 and ot.name = t.name and m.season = o.season and m.episode = o.episode)))`, inst)
+		or t.name is not null and (e.season >= 0 or t.kind = 2) and exists (select 1 from entries o join titles ot on ot.id = o.title
+			where o.video = ?1 and ot.source <> t.source and ot.name is not null and (o.season >= 0 or ot.kind = 2) and not exists (select 1 from entries m where m.title = t.id and m.video = ?1 and ot.name = t.name and m.season = o.season and m.episode = o.episode)))`, inst)
 }
 
 // BeginRetime stores rec, the record of a file of ours under another timing, or
@@ -272,7 +278,7 @@ func (s *Store) BeginRetime(ctx context.Context, video string, rec FileRecord, a
 		p.original = timing.AppendCues(nil, *adopt)
 	}
 	return s.begin(ctx, rec.Inst, p, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		ours, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ?", filepath.Dir(video), rec.Name)
+		ours, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ? and video = ?", filepath.Dir(video), rec.Name, video)
 		switch {
 		case err != nil:
 			return err
@@ -374,7 +380,7 @@ func stands(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, video stri
 	return nil
 }
 
-// EndDeliver ends name's unfinished delivery in one save. Landed, it writes the
+// EndDeliver ends name's unfinished delivery in one save. Landed beside its video, it writes the
 // record, the text before our timing, a lock on each episode of the delivered try
 // when the record is locked, and every try, and lets go of the files it took the
 // place of. Not landed, it records the tries as not delivered. With none
@@ -406,6 +412,13 @@ func (s *Store) end(ctx context.Context, want Op, inst InstanceID, name string, 
 		if p.op != want {
 			return errtext.Errorf("the subtitle of instance %d has a pending write of another kind (%d)", inst, p.op)
 		}
+		if landed && p.moved && p.op != Delete {
+			// The file lies where its video was, so nobody plays it: it is theirs now.
+			landed = false
+			if err := keepText(ctx, tx, &p); err != nil {
+				return err
+			}
+		}
 		if err := exec(ctx, tx, "delete from plans where id = ?", p.id); err != nil {
 			return err
 		}
@@ -417,6 +430,15 @@ func (s *Store) end(ctx context.Context, want Op, inst InstanceID, name string, 
 		}
 		return s.landed(ctx, tx, p.video)
 	})
+}
+
+// keepText keeps the text a person's file had before p timed it, of a file we have
+// no record of.
+func keepText(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
+	if p.op != Retime || p.original == nil {
+		return nil
+	}
+	return exec(ctx, tx, "insert into originals (folder, name, saved_at, body) select folder, name, made_at, original from plans where id = ?", p.id)
 }
 
 // undelivered are tries whose delivery did not land: the one to be delivered is
@@ -455,8 +477,8 @@ func planFor(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, name stri
 	var record sql.Null[string]
 	var tries, removes string
 	_, found, err = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) {
-		return struct{}{}, rs.Scan(&p.id, &p.folder, &p.name, &p.video, &p.op, &p.sum, &record, &tries, &removes, &p.original)
-	}, `select id, folder, name, video, act, sum, record, tries, removes, original from plans
+		return struct{}{}, rs.Scan(&p.id, &p.folder, &p.name, &p.video, &p.op, &p.sum, &record, &tries, &removes, &p.original, &p.moved)
+	}, `select id, folder, name, video, act, sum, record, tries, removes, original, moved from plans
 		where name = ?1 and (instance = ?2 or video = (select path from videos where id = ?2)) order by id limit 1`, name, inst)
 	if err != nil || !found {
 		return p, false, err
@@ -535,6 +557,14 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 	if err != nil {
 		return errtext.Errorf("a record does not encode: %w", err)
 	}
+	if e := displace(ctx, tx, spot{p.folder, p.name}, p.video); e != nil {
+		return e
+	}
+	if p.original != nil {
+		if e := exec(ctx, tx, "update originals set subtitle = null where subtitle = (select id from subtitles where folder = ? and name = ? and target = '')", p.folder, p.name); e != nil {
+			return e
+		}
+	}
 	var target string
 	var variant int
 	var site, release string
@@ -564,14 +594,29 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 		on conflict (subtitle) do update set folder = excluded.folder, name = excluded.name, saved_at = excluded.saved_at, body = excluded.body`, row, p.folder, p.name, s.now().UnixMilli(), p.original)
 }
 
-// letGo forgets the file name of p's folder: our record of it, or that somebody
-// else's lies beside the video. The text a person's own file had before we timed it
-// stays, since nobody else has it; such a record has no target.
-func letGo(ctx context.Context, tx *sqlitestore.Tx, p *plan, name string) error {
-	if err := exec(ctx, tx, "delete from originals where subtitle = (select id from subtitles where folder = ? and name = ? and target <> '')", p.folder, name); err != nil {
+// displace forgets a record of the file at s that belongs to another video than
+// the one at video, which had the same name and is gone.
+func displace(ctx context.Context, tx *sqlitestore.Tx, s spot, video string) error {
+	other, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ? and video <> ?", s.folder, s.name, video)
+	if err != nil || !other {
 		return err
 	}
-	if err := exec(ctx, tx, "delete from subtitles where folder = ? and name = ?", p.folder, name); err != nil {
+	return forget(ctx, tx, s)
+}
+
+// forget deletes our record of the file at s. The text a person's own file had
+// before we timed it stays, since nobody else has it; such a record has no target.
+func forget(ctx context.Context, tx *sqlitestore.Tx, s spot) error {
+	if err := exec(ctx, tx, "delete from originals where subtitle = (select id from subtitles where folder = ? and name = ? and target <> '')", s.folder, s.name); err != nil {
+		return err
+	}
+	return exec(ctx, tx, "delete from subtitles where folder = ? and name = ?", s.folder, s.name)
+}
+
+// letGo forgets the file name of p's folder: our record of it, or that somebody
+// else's lies beside the video.
+func letGo(ctx context.Context, tx *sqlitestore.Tx, p *plan, name string) error {
+	if err := forget(ctx, tx, spot{p.folder, name}); err != nil {
 		return err
 	}
 	return exec(ctx, tx, "delete from beside where name = ? and video = (select id from videos where path = ?)", name, p.video)
@@ -635,6 +680,9 @@ func (s *Store) MoveRecord(ctx context.Context, video string, inst InstanceID, f
 			return errtext.Errorf("instance %d has a pending write", inst)
 		}
 		folder := filepath.Dir(video)
+		if e := displace(ctx, tx, spot{folder, to}, video); e != nil {
+			return e
+		}
 		taken, err := exists(ctx, tx, "select 1 from subtitles where folder = ? and name = ?", folder, to)
 		if err != nil {
 			return err

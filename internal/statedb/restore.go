@@ -11,7 +11,8 @@ import (
 // before an update, and before anything reads it. today is what was there, nil when
 // this version cannot read that.
 //
-//   - Unfinished writes of the older day are long over, one way or the other.
+//   - Unfinished writes of the older day are long over, one way or the other; a
+//     person's text in one is kept.
 //   - What is known of a site is today's, so that one which has switched a key off
 //     is not asked with it again, and what was used up of a day stays used.
 //   - The text a person's file had before we timed it exists here alone, also
@@ -20,6 +21,7 @@ import (
 //   - Each source is read whole.
 func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	for _, q := range []string{
+		"insert into originals (folder, name, saved_at, body) select folder, name, made_at, original from plans where act = 2 and original is not null",
 		"delete from plan_episodes",
 		"delete from plans",
 		"update sources set cursor = null, cursor_kinds = 0, read_whole = null",

@@ -171,7 +171,7 @@ func (r *catalogueRig) wantKeyed(t *testing.T, root *mediasource.Root, items []m
 		if err != nil || !found || row.Item.Native != it.Native {
 			t.Errorf("store holds %v: %q, found %v, err %v; want episode %s", k, row.Item.Native, found, err, it.Native)
 		}
-		if _, sr, _, _ := r.db.Item(t.Context(), k); sr.Outcome.Preserved {
+		if sr, _, _ := r.db.Root(t.Context(), k.Root()); sr.Root.Outcome.Preserved {
 			t.Errorf("%v's root stored preserved; want it read", k)
 		}
 		inst[k] = row.Inst

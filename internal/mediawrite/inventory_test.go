@@ -350,10 +350,11 @@ func TestListKeepsRecordOnReadError(t *testing.T) {
 	if _, found, err := store.Baseline(t.Context(), insts[0], rec.Name); err != nil || !found {
 		t.Errorf("the baseline after a failed read: found %v (%v), want it kept", found, err)
 	}
-	rows, err := store.Coverage(t.Context(), keys[0])
+	item, _, err := store.ItemRow(t.Context(), keys[0])
 	if err != nil {
 		t.Fatal(err)
 	}
+	rows := item.Coverage
 	if len(rows) != 1 || rows[0].Coverage != statedb.Exact || !rows[0].Locked {
 		t.Errorf("coverage = %+v, want the pair still Exact and locked", rows)
 	}

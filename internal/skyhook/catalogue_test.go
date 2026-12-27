@@ -240,7 +240,10 @@ func (r *catalogueRig) wantKeyed(t *testing.T, aired []wireEpisode, root *medias
 		if got, ok := media.Choose(media.Episode, it.External, it.Numbering); !ok || got != k || it.Unidentified != mediasource.ReasonNone {
 			t.Errorf("episode %d keyed %v (%v, reason %d); want its aired %v", id, got, ok, it.Unidentified, k)
 		}
-		stored, sr, found, err := r.db.Item(t.Context(), k)
+		item, found, err := r.db.ItemRow(t.Context(), k)
+		stored := item.Item
+		series, _, _ := r.db.Root(t.Context(), k.Root())
+		sr := series.Root
 		if err != nil || !found || stored.Native != it.Native || sr.Outcome.Preserved {
 			t.Errorf("store holds %v: %q, found %v, err %v, root preserved %v; want episode %d, its root not preserved", k, stored.Native, found, err, sr.Outcome.Preserved, id)
 		}
@@ -296,7 +299,10 @@ func realCatalogueOutcomes(t *testing.T, withIDs bool) {
 		}
 		for _, e := range dvd {
 			k := airedKey(t, aired, e.ID)
-			stored, sr, found, err := r.db.Item(t.Context(), k)
+			item, found, err := r.db.ItemRow(t.Context(), k)
+			stored := item.Item
+			series, _, _ := r.db.Root(t.Context(), k.Root())
+			sr := series.Root
 			if err != nil || !found || stored.Native != mediasource.NativeID(fmt.Sprint(e.ID)) || !sr.Outcome.Preserved {
 				t.Errorf("store holds %v: %q, found %v, err %v, root preserved %v; want episode %d kept under a preserved root", k, stored.Native, found, err, sr.Outcome.Preserved, e.ID)
 			}

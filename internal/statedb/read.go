@@ -119,15 +119,15 @@ type Cursor struct {
 	Position mediasource.Cursor
 }
 
-// ShrunkError is a source that suddenly lists nothing, or less than half of what it
-// did, as one does whose own database is new. Nothing was removed.
+// ShrunkError is a source that suddenly lists less than half of what it did, as one
+// does whose own database is new. Nothing was removed.
 type ShrunkError struct{ Before, Gone int }
 
 func (e *ShrunkError) Error() string {
 	return errtext.Errorf("the media source no longer lists %d of its %d titles", e.Gone, e.Before).Error()
 }
 
-// fewTitles is how many titles may go at once without a question, while any stays.
+// fewTitles is how many titles may go at once without a question.
 const fewTitles = 10
 
 // End closes the read. After a whole one the titles it has not heard of go, with
@@ -191,7 +191,7 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 		return err
 	}
 	gone = slices.DeleteFunc(gone, func(t stored) bool { return slices.Contains(end.Unread, t.ref) })
-	if r.scope.Titles == nil && !end.Shrunk && len(gone) > 0 {
+	if r.scope.Titles == nil && !end.Shrunk && len(gone) > fewTitles {
 		if err := r.believable(ctx, tx, kinds, len(gone)); err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 	return nil
 }
 
-// believable refuses a list that has suddenly lost all its titles or most of them.
+// believable refuses a list that has suddenly lost most of its titles.
 func (r *Read) believable(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind, gone int) error {
 	before := 0
 	for _, k := range kinds {
@@ -218,7 +218,7 @@ func (r *Read) believable(ctx context.Context, tx *sqlitestore.Tx, kinds []media
 		}
 		before += int(n)
 	}
-	if gone == before || gone > fewTitles && 2*gone > before {
+	if 2*gone > before {
 		return &ShrunkError{Before: before, Gone: gone}
 	}
 	return nil

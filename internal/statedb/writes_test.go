@@ -237,11 +237,98 @@ func TestWriteThroughAReport(t *testing.T) {
 		t.Fatalf("unfinished %+v, %v; want it at the video's new path", ws, err)
 	}
 	l.must(l.EndDeliver(ctx, id, "a.en.srt", true))
-	if got := l.locks(); !slices.Equal(got, []string{"tvdb-1 1x2 en"}) {
-		t.Errorf("locks %q, want it on the episode under its new number", got)
+	if got := l.texts("select name from subtitles union all select target from locks"); len(got) > 0 {
+		t.Errorf("ours or locked: %q, want nothing, since the file is not beside the video", got)
 	}
-	if got := l.texts("select folder || '/' || name || ' of ' || video from subtitles"); !slices.Equal(got, []string{"/tv/X/a.en.srt of " + c}) {
-		t.Errorf("ours %q, want it where it was written", got)
+	log, _, err := l.History(ctx, ItemHistory(key(t, "tvdb-1", 2)), "", 10)
+	if err != nil || len(log) != 1 || log[0].Delivered || log[0].Refusal != "write_failed" {
+		t.Errorf("history of the episode's new number %+v, %v; want one try that brought nothing", log, err)
+	}
+}
+
+// TestTimedAndRenamed: a person's file that was timed while its folder was away, and
+// whose video has another name since, is theirs, and its old text is kept.
+func TestTimedAndRenamed(t *testing.T) {
+	l := writing(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	l.now = func() time.Time { return now }
+	old := cues(t, "theirs")
+	id := l.video(a)
+	l.must(l.BeginRetime(ctx, a, FileRecord{Inst: id, Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}, &old))
+	now = now.Add(time.Hour)
+	l.report("sonarr", series("x", 1), ep("1", 1, c), ep("2", 2, b))
+	l.must(l.EndRetime(ctx, id, "a.en.srt", true))
+	if got := l.texts("select folder || '/' || name || ' ' || (subtitle is null) from originals union all select name from subtitles"); !slices.Equal(got, []string{"/tv/X/a.en.srt 1"}) {
+		t.Errorf("kept %q, want the text alone", got)
+	}
+}
+
+// TestRecordOfAnotherVideo: a record whose video has gone is in nobody's way, and a
+// person's text in it stays.
+func TestRecordOfAnotherVideo(t *testing.T) {
+	const other = "/tv/X/a.mp4"
+	mine := cues(t, "mine")
+	start := func(t *testing.T) (library, InstanceID) {
+		l := writing(t)
+		ctx := t.Context()
+		rec := FileRecord{Inst: l.video(a), Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
+		l.must(l.BeginRetime(ctx, a, rec, &mine))
+		l.must(l.EndRetime(ctx, rec.Inst, rec.Name, true))
+		it := ep("1", 1, other)
+		it.Variant = "new"
+		l.report("sonarr", series("x", 1), it, ep("2", 2, b))
+		return l, l.video(other)
+	}
+	texts := func(l library) []string {
+		return l.texts("select o.name || ' ' || coalesce(s.video, 'none') from originals o left join subtitles s on s.id = o.subtitle order by o.id")
+	}
+	t.Run("timed by hand", func(t *testing.T) {
+		l, id := start(t)
+		again := cues(t, "again")
+		rec := FileRecord{Inst: id, Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 9}, Identity: Identity{Size: 1, SHA256: [32]byte{8}}}
+		l.must(l.BeginRetime(t.Context(), other, rec, &again))
+		l.must(l.EndRetime(t.Context(), id, rec.Name, true))
+		if got := texts(l); !slices.Equal(got, []string{"a.en.srt none", "a.en.srt " + other}) {
+			t.Errorf("texts %q, want both", got)
+		}
+	})
+	t.Run("a download takes the name", func(t *testing.T) {
+		l, id := start(t)
+		l.must(l.BeginDeliver(t.Context(), other, l.delivery(other, "a.en.srt", 1, key(t, "tvdb-1", 1))))
+		l.must(l.EndDeliver(t.Context(), id, "a.en.srt", true))
+		if got := texts(l); !slices.Equal(got, []string{"a.en.srt none", "a.en.srt " + other}) {
+			t.Errorf("texts %q, want both", got)
+		}
+	})
+	t.Run("a file is renamed to it", func(t *testing.T) {
+		l, id := start(t)
+		l.must(l.BeginDeliver(t.Context(), other, l.delivery(other, "a.en.2.srt", 1, key(t, "tvdb-1", 1))))
+		l.must(l.EndDeliver(t.Context(), id, "a.en.2.srt", true))
+		l.must(l.MoveRecord(t.Context(), other, id, "a.en.2.srt", "a.en.srt", Identity{Size: 5, SHA256: [32]byte{1}}))
+		if got := texts(l); !slices.Equal(got, []string{"a.en.srt none", "a.en.2.srt " + other}) {
+			t.Errorf("texts %q, want both", got)
+		}
+	})
+}
+
+// TestTwoPlacesOfOnePlan: an unfinished write for both episodes of a file goes along
+// when one of them gets the other's number.
+func TestTwoPlacesOfOnePlan(t *testing.T) {
+	l := newLibrary(t, "sonarr")
+	l.recount(policyOf(t, "en"))
+	ctx := t.Context()
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	l.now = func() time.Time { return now }
+	x := series("x", 1)
+	second := ep("2", 2, a)
+	second.Variant = "f1"
+	l.report("sonarr", x, ep("1", 1, a), second)
+	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1), key(t, "tvdb-1", 2))))
+	now = now.Add(time.Hour)
+	l.report("sonarr", x, ep("1", 2, a))
+	if got := l.texts("select name || ' ' || season || 'x' || episode from plan_episodes"); !slices.Equal(got, []string{"tvdb-1 1x2"}) {
+		t.Errorf("the write is for %q, want the one episode", got)
 	}
 }
 
@@ -379,7 +466,19 @@ func TestCopies(t *testing.T) {
 			t.Errorf("after %d subtitles: %q, want %q", i+1, got, want)
 		}
 	}
-	l.must(l.SetLock(ctx, l.video(hd), tag("en"), language.Standard, true))
+	l.must(l.BeginDelete(ctx, hd, l.video(hd), stemOf(hd)+".en.srt", [32]byte{1}))
+	l.must(l.EndDelete(ctx, l.video(hd), stemOf(hd)+".en.srt", true))
+	for path, want := range map[string]Coverage{hd: Missing, uhd: Exact} {
+		rows, err := l.Coverage(ctx, l.video(path), k)
+		if err != nil || len(rows) != 1 || rows[0].Coverage != want {
+			t.Errorf("%s: %+v, %v; want %v", path, rows, err, want)
+		}
+		it, root, found, err := l.Item(ctx, l.video(path), k)
+		if err != nil || !found || it.VideoPath != path || root.Native.ID != "f" {
+			t.Errorf("%s is %+v of %+v, %v, %v", path, it, root.Native, found, err)
+		}
+	}
+	l.must(l.SetLock(ctx, l.video(uhd), tag("en"), language.Standard, true))
 	if got := l.texts("select locked from missing where name = 'tmdb-603'"); !slices.Equal(got, []string{"2"}) {
 		t.Errorf("a lock covers %q of the two files, want both", got)
 	}

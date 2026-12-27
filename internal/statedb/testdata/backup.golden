@@ -9,7 +9,7 @@ missing: no rows
 orders: no rows
 originals: id, subtitle, folder, name, saved_at, body
 plan_episodes: plan, name, season, episode
-plans: id, folder, name, video, instance, act, sum, record, tries, removes, original, made_at
+plans: id, folder, name, video, instance, act, sum, record, tries, removes, original, made_at, moved
 queue: no rows
 refusals: no rows
 rules: only, digest, generation, counted

@@ -209,6 +209,55 @@ func TestReport(t *testing.T) {
 		l.report("sonarr", series("x", 2), ep("1", 1, c), ep("2", 2, b))
 		l.want(together(moved(first, "tvdb-2 1x1"), moved(second, "tvdb-2 1x2"), map[string]string{"ours " + first: "/tv/X/c.en.srt of " + c}))
 	})
+	t.Run("an episode without a place leaves what another one brought there", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+		l.made("tvdb-1", 2, b)
+		lost := ep("1", 1, a)
+		lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		l.report("sonarr", x, lost, ep("2", 1, b))
+		l.want(moved(second, "tvdb-1 1x1"))
+		l.report("sonarr", x, ep("1", 5, a), ep("2", 1, b))
+		l.want(moved(second, "tvdb-1 1x1"))
+		l.report("sonarr", x, ep("1", 5, a), ep("2", 2, b))
+		l.want(moved(second, "tvdb-1 1x2"))
+	})
+	t.Run("the number corrected while an episode has no place", func(t *testing.T) {
+		l := start(t)
+		lost := ep("1", 1, a)
+		lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		l.report("sonarr", x, lost, ep("2", 2, b))
+		l.report("sonarr", series("x", 2), lost, ep("2", 2, b))
+		l.want(together(moved(first, "tvdb-2 1x1"), moved(second, "tvdb-2 1x2")))
+		l.report("sonarr", series("x", 2), ep("1", 4, a), ep("2", 2, b))
+		l.want(moved(first, "tvdb-2 1x4"))
+	})
+	t.Run("two files of an episode go to its new place", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		second := func(e int) mediasource.Item { it := ep("1", e, b); it.Variant = "other"; return it }
+		l.report("sonarr", x, ep("1", 1, a), second(1))
+		l.made("tvdb-1", 1, a)
+		l.report("sonarr", x, ep("1", 2, a), second(2))
+		l.want(moved(first, "tvdb-1 1x2"))
+	})
+	t.Run("a chain of files whose last name is taken", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b), ep("3", 3, c))
+		for i, path := range []string{a, b, c} {
+			l.made("tvdb-1", i+1, path)
+		}
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+		l.report("sonarr", x, ep("1", 1, b), ep("2", 2, c))
+		l.want(map[string]string{
+			"ours " + first: "/tv/X/a.en.srt of " + a, "ours " + second: "/tv/X/b.en.srt of " + b, "ours tvdb-1-3": "/tv/X/c.en.srt of " + c,
+			"entry 1": "tvdb-1 1x1 " + b, "entry 2": "tvdb-1 1x2 " + c,
+		})
+	})
+	t.Run("two files under one new name", func(t *testing.T) {
+		l := start(t)
+		l.report("sonarr", x, ep("1", 1, c), ep("2", 2, c))
+		l.want(map[string]string{"entry 1": "tvdb-1 1x1 " + c, "entry 2": "tvdb-1 1x2 " + c, "ours " + first: "/tv/X/a.en.srt of " + a})
+	})
 	t.Run("a film known by its IMDb number gets its TMDB number", func(t *testing.T) {
 		l := newLibrary(t, "radarr")
 		f := film("f", 0)

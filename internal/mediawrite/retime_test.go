@@ -272,10 +272,11 @@ func TestAdoptUnmanaged(t *testing.T) {
 	if b, _ := timing.Render(cur.Cues, timing.Identity{}); string(b) != srtOf("the user's own") || cur.Outcome != nil {
 		t.Errorf("adopted baseline renders %q with outcome %+v; want the original bytes and none", b, cur.Outcome)
 	}
-	rows, err := l.store.Coverage(t.Context(), l.key)
+	item, _, err := l.store.ItemRow(t.Context(), l.key)
 	if err != nil {
 		t.Fatal(err)
 	}
+	rows := item.Coverage
 	if len(rows) != 1 || !rows[0].Locked {
 		t.Errorf("coverage = %+v, want English locked by the adoption", rows)
 	}

@@ -23,7 +23,9 @@ func TestLists(t *testing.T) {
 	one.OriginalLang, one.AudioLangs, one.Tags, one.Absolute, one.SchemeEpisodeID, one.AirDate = tag("ja"), []language.Tag{tag("ja"), tag("en")}, []mediasource.TagRef{"7"}, 3, 901, "2020-01-02"
 	one.SeriesNumbering.Episode = 9
 	l.report("sonarr", x, one, ep("2", 2, ""))
-	l.report("anime", series("y", 1), ep("9", 1, a), ep("10", 1, c), ep("11", 2, b))
+	other := ep("9", 1, c)
+	other.Variant = "f10"
+	l.report("anime", series("y", 1), ep("9", 1, a), other, ep("11", 2, b))
 	l.report("radarr", film("1", 603), mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/a.mkv", Title: "Film"})
 	l.must(errors.Join(l.PutEmbedded(ctx, l.video(a), VideoProbe{Stamp: stamp, Tracks: english}), l.PutExternal(ctx, l.video(a), nil)))
 	l.must(l.NoteRefusal(ctx, l.video(b), tag("en"), language.Standard, "no_candidate"))
@@ -76,7 +78,7 @@ func TestLists(t *testing.T) {
 	alone := newLibrary(t, "sonarr")
 	alone.recount(policyOf(t, "en"))
 	alone.report("sonarr", x, one)
-	it, r, found, err := alone.Item(ctx, key(t, "tvdb-1", 1))
+	it, r, found, err := alone.Item(ctx, alone.video(a), key(t, "tvdb-1", 1))
 	if err != nil || !found || !reflect.DeepEqual(it, one) || !reflect.DeepEqual(r, x) {
 		t.Errorf("read back\n%+v\n%+v, %v, %v; want\n%+v\n%+v", it, r, found, err, one, x)
 	}
@@ -128,5 +130,40 @@ func TestUnidentified(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("not placed\n%q, want\n%q", got, want)
+	}
+}
+
+// TestDoubt: a video the sources disagree on names no episode, so nobody looks for a
+// subtitle it could not get; one a source has lost the number of keeps the other's.
+func TestDoubt(t *testing.T) {
+	x := series("x", 1)
+	for _, c := range []struct {
+		name  string
+		after func(l library)
+		want  int
+	}{
+		{"one source", func(library) {}, 1},
+		{"two that agree", func(l library) { l.report("anime", series("y", 1), ep("9", 1, a)) }, 1},
+		{"two episodes at one place", func(l library) { l.report("sonarr", x, ep("1", 1, a), ep("2", 1, b)) }, 0},
+		{"two titles with one number", func(l library) { l.report("sonarr", series("y", 1), ep("9", 9, c)) }, 0},
+		{"two sources that disagree", func(l library) { l.report("anime", series("y", 1), ep("9", 7, a)) }, 0},
+		{"the other source without a number", func(l library) { l.report("anime", series("y", 0), ep("9", 1, a)) }, 1},
+		{"the other source without a place", func(l library) {
+			lost := ep("9", 1, a)
+			lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+			l.report("anime", series("y", 1), lost)
+		}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l := writing(t)
+			c.after(l)
+			in, found, err := l.Instance(t.Context(), l.video(a))
+			if err != nil || !found || len(in.Items) != c.want {
+				t.Errorf("%+v, %v, %v; want %d episodes", in, found, err, c.want)
+			}
+			if err := l.BeginDeliver(t.Context(), a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))); (err == nil) != (c.want > 0) {
+				t.Errorf("a save: %v", err)
+			}
+		})
 	}
 }

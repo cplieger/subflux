@@ -111,9 +111,10 @@ type loop struct {
 	// published snapshot starts a tick at once.
 	unprobed    bool
 	storedStale bool
-	// shrunk is set by a whole pass that ended on a list which has lost most
-	// of its titles; the next one to say so is believed.
-	shrunk bool
+	// shrunk is since when the whole passes end on a list which has lost most
+	// of its titles, zero for not. It is believed once somebody asks for a scan
+	// or it has said so for shrunkFor.
+	shrunk time.Time
 	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
 	// may resume, so run keeps the queued requests.
 	held bool

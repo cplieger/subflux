@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
@@ -43,6 +44,11 @@ func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc, 
 		l.s.status.Update(id, func(j *status.Job) { j.State = status.Running })
 	}
 	return pj, true
+}
+
+// asked reports whether somebody asked for the pass.
+func (pj *passJobs) asked() bool {
+	return slices.ContainsFunc(pj.ids, func(id status.JobID) bool { return id != pj.system })
 }
 
 // progress reports done roots of total (0 when unknown) on every job still

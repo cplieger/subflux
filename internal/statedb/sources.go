@@ -38,7 +38,7 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 		if err := next.put(ctx, tx); err != nil {
 			return err
 		}
-		return s.putSources(ctx, tx, a.Sources)
+		return putSources(ctx, tx, a.Sources)
 	})
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 	return nil
 }
 
-func (s *Store) putSources(ctx context.Context, tx *sqlitestore.Tx, sources []media.SourceID) error {
+func putSources(ctx context.Context, tx *sqlitestore.Tx, sources []media.SourceID) error {
 	for _, src := range sources {
 		if err := exec(ctx, tx, "insert into sources (id, entry, connection) values (?, x'', x'') on conflict do nothing", string(src)); err != nil {
 			return err
@@ -64,26 +64,26 @@ func (s *Store) putSources(ctx context.Context, tx *sqlitestore.Tx, sources []me
 		if slices.Contains(sources, media.SourceID(src)) {
 			continue
 		}
-		if e := s.dropSource(ctx, tx, src); e != nil {
+		if e := dropSource(ctx, tx, src); e != nil {
 			return e
 		}
 	}
 	return nil
 }
 
-func (s *Store) dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
+// dropSource deletes src with its titles. All is counted anew after it.
+func dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
 	titles, err := sqlitestore.All(ctx, tx, scanInt, "select id from titles where source = ?", src)
 	if err != nil {
 		return err
 	}
 	for _, id := range titles {
-		name, err := dropTitle(ctx, tx, id)
-		if err != nil {
+		if _, err := dropTitle(ctx, tx, id); err != nil {
 			return err
 		}
-		if _, err := s.count(ctx, tx, name); err != nil {
-			return err
-		}
+	}
+	if err := exec(ctx, tx, "update rules set counted = 0"); err != nil {
+		return err
 	}
 	return exec(ctx, tx, "delete from sources where id = ?", src)
 }
@@ -95,8 +95,8 @@ type ScopeChange uint8
 const (
 	// ScopeKept says that nothing changed, or this is the source's first time.
 	ScopeKept ScopeChange = iota
-	// ScopeBumped says that it may list other titles now, so the next read is a whole one,
-	// and until it has ended the source is asked for nothing by its own numbers.
+	// ScopeBumped says that it may list other titles, or the same at other paths, so the
+	// next read is a whole one.
 	ScopeBumped
 	// ScopePending says that only the connection changed, and the next answer says whether
 	// it is the same install.
@@ -124,10 +124,11 @@ func readSource(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) (so
 	return st, err
 }
 
-// bump forgets where src was read and which install it was; the numbers its titles
-// were stored with may be another install's.
-func bump(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) error {
-	if err := exec(ctx, tx, "update sources set cursor = null, cursor_kinds = 0, proof = null, pending = 0, read_whole = null where id = ?", string(src)); err != nil {
+// replaced says that src is instance now, "" for one that does not tell, and may
+// have been another install: the numbers its titles were stored with say nothing,
+// and until a whole read has ended it is asked for nothing by them.
+func replaced(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID, instance string) error {
+	if err := exec(ctx, tx, "update sources set cursor = null, cursor_kinds = 0, proof = nullif(?, ''), pending = 0, read_whole = null where id = ?", instance, string(src)); err != nil {
 		return err
 	}
 	return exec(ctx, tx, "update titles set other_install = 1 where source = ?", string(src))
@@ -142,34 +143,39 @@ func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp media
 		if e != nil {
 			return e
 		}
+		known := len(st.entry) > 0
+		elsewhere := known && !bytes.Equal(st.connection, fp.Connection[:])
+		pending := st.pending || elsewhere
 		switch {
-		case len(st.entry) == 0:
-		case !bytes.Equal(st.entry, fp.Entry[:]), !bytes.Equal(st.connection, fp.Connection[:]) && (!st.cursor || st.proof == ""):
+		case elsewhere && st.proof == "":
+			change, pending = ScopeBumped, false
+			e = replaced(ctx, tx, src, "")
+		case known && !bytes.Equal(st.entry, fp.Entry[:]):
 			change = ScopeBumped
-			if e2 := bump(ctx, tx, src); e2 != nil {
-				return e2
-			}
-		case st.pending, !bytes.Equal(st.connection, fp.Connection[:]):
+			e = dropCursor(ctx, tx, src)
+		case pending:
 			change = ScopePending
 		}
-		return exec(ctx, tx, "update sources set entry = ?, connection = ?, pending = ? where id = ?", fp.Entry[:], fp.Connection[:], change == ScopePending, string(src))
+		if e != nil {
+			return e
+		}
+		return exec(ctx, tx, "update sources set entry = ?, connection = ?, pending = ? where id = ?", fp.Entry[:], fp.Connection[:], pending, string(src))
 	})
 	return change, err
 }
 
 // ConfirmScope judges by instance, the id the source's install tells, whether it
-// is still the one the cursor was read from, and answers whether it is another.
+// is still the one its titles were read from, and answers whether it is another.
 func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bumped bool, err error) {
 	err = s.save(ctx, "see which install a source is", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		st, e := readSource(ctx, tx, src)
 		if e != nil {
 			return e
 		}
-		other := st.cursor && st.proof != instance
-		if bumped = other || st.pending && (!st.cursor || instance == ""); bumped {
-			return bump(ctx, tx, src)
+		if bumped = (st.cursor || st.proof != "") && st.proof != instance; bumped {
+			return replaced(ctx, tx, src, instance)
 		}
-		return exec(ctx, tx, "update sources set pending = 0 where id = ? and pending = 1", string(src))
+		return exec(ctx, tx, "update sources set pending = 0, proof = nullif(?1, '') where id = ?2 and (pending = 1 or proof is not nullif(?1, ''))", instance, string(src))
 	})
 	return bumped, err
 }
@@ -200,9 +206,11 @@ func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (c Cursor,
 
 // DropCursor makes src's next read a whole one.
 func (s *Store) DropCursor(ctx context.Context, src media.SourceID) error {
-	return s.save(ctx, "ask for a whole read", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "update sources set cursor = null, cursor_kinds = 0 where id = ?", string(src))
-	})
+	return s.save(ctx, "ask for a whole read", func(ctx context.Context, tx *sqlitestore.Tx) error { return dropCursor(ctx, tx, src) })
+}
+
+func dropCursor(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) error {
+	return exec(ctx, tx, "update sources set cursor = null, cursor_kinds = 0 where id = ?", string(src))
 }
 
 // StoredConditions are the troubles of a source the store knows of: titles whose

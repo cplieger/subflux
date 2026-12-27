@@ -73,7 +73,8 @@ type Claimant struct {
 	Title  string
 }
 
-// Instance is one video file; Source is the first source that lists it.
+// Instance is one video file; Source is the first source that lists it. It has no
+// Items while the sources leave it in doubt which it is.
 type Instance struct {
 	Source      media.SourceID
 	VideoPath   string
@@ -220,7 +221,7 @@ func (s *Store) rootRow(ctx context.Context, tx *sqlitestore.Tx, name string) (r
 	if row.Root, err = r.root(); err != nil {
 		return row, false, err
 	}
-	if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes where name = ?", name); err != nil {
+	if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes e join history h on h.id = e.try where e.name = ? and h.state <> ?", name, stateLockEnded); err != nil {
 		return row, false, err
 	}
 	row.Counts, err = s.counts(ctx, tx, name)
@@ -341,7 +342,8 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 		if row.Coverage, err = cover.of(ctx, tx, at, l.video, it.OriginalLang, it.AudioLangs); err != nil {
 			return nil, err
 		}
-		if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes where name = ? and season = ? and episode = ?", at.name, at.season, at.episode); err != nil {
+		if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes e join history h on h.id = e.try where e.name = ? and e.season = ? and e.episode = ? and h.state <> ?",
+			at.name, at.season, at.episode, stateLockEnded); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -391,20 +393,45 @@ func (c *cover) of(ctx context.Context, tx *sqlitestore.Tx, at place, inst Insta
 	return out, nil
 }
 
-// Coverage answers k's wanted pairs in the order the rules list them.
-func (s *Store) Coverage(ctx context.Context, k media.Key) ([]CoverageRow, error) {
-	row, _, err := s.ItemRow(ctx, k)
-	return row.Coverage, err
+// Coverage answers the pairs wanted for k in the file inst, in the order the rules
+// list them.
+func (s *Store) Coverage(ctx context.Context, inst InstanceID, k media.Key) (out []CoverageRow, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		row, _, e := s.copyOf(ctx, tx, inst, k)
+		out = row.Coverage
+		return e
+	})
+	return out, err
 }
 
-// Item answers what the first source with a file of k says of it, and its title.
-func (s *Store) Item(ctx context.Context, k media.Key) (it mediasource.Item, root mediasource.Root, found bool, err error) {
-	row, found, err := s.ItemRow(ctx, k)
-	if err != nil || !found {
-		return it, root, false, err
+// Item answers what the first source that lists inst as k says of it, and that
+// source's title.
+func (s *Store) Item(ctx context.Context, inst InstanceID, k media.Key) (it mediasource.Item, root mediasource.Root, found bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		row, ok, e := s.copyOf(ctx, tx, inst, k)
+		if e != nil || !ok {
+			return e
+		}
+		it, found = row.Item, true
+		var r rootScan
+		if _, _, e = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(r.to()...) },
+			"select "+rootColumns+" from titles t join entries e on e.title = t.id where t.name = ? and e.video = ? order by t.source, t.id limit 1", k.Root().String(), inst); e != nil {
+			return e
+		}
+		root, e = r.root()
+		return e
+	})
+	return it, root, found && err == nil, err
+}
+
+// copyOf is k in the file inst.
+func (s *Store) copyOf(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, k media.Key) (row ItemRow, found bool, err error) {
+	p := placeOf(k)
+	rows, err := s.itemRows(ctx, tx, p.name, "and e.season = ? and e.episode = ? and e.video = ?", 1, p.season, p.episode, inst)
+	if len(rows) == 0 {
+		return row, false, err
 	}
-	r, found, err := s.Root(ctx, k.Root())
-	return row.Item, r.Root, found, err
+	return rows[0], true, err
 }
 
 // Unidentified answers up to limit entries nobody can place, and the cursor of
@@ -508,6 +535,9 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (i Instance, found 
 		if ferr != nil || !found {
 			return ferr
 		}
+		if ok, e := sure(ctx, tx, id); e != nil || !ok {
+			return e
+		}
 		i.Items, ferr = keysAt(ctx, tx, `select distinct t.name, e.season, e.episode from entries e join titles t on t.id = e.title
 			where e.video = ? and t.name is not null and (e.season >= 0 or t.kind = 2) order by 1, 2, 3`, id)
 		return ferr
@@ -534,7 +564,7 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) (out []Root
 			out = append(out, t)
 			return nil
 		}, `select distinct t.source, t.kind, t.native, v.path from titles t join sources s on s.id = t.source join entries e on e.title = t.id join videos v on v.id = e.video
-			where t.name = ? and s.pending = 0 and s.read_whole is not null order by t.source, t.native, v.path`, root.String())
+			where t.name = ? and t.other_install = 0 and s.pending = 0 and s.read_whole is not null order by t.source, t.native, v.path`, root.String())
 	})
 	return out, err
 }

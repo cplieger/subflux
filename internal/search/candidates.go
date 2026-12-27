@@ -205,7 +205,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 func (e *Engine) variantsOf(ctx context.Context, r *run, target language.Tag) ([]language.Variant, error) {
 	var out []language.Variant
 	for i := range r.items {
-		rows, err := e.deps.Store.Coverage(ctx, r.items[i].key)
+		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, r.items[i].key)
 		if err != nil {
 			return nil, errtext.Errorf("could not read %s's coverage: %w", errtext.Own(r.items[i].key.String()), err)
 		}

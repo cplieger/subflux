@@ -271,18 +271,15 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	}
 	now := t.listed()
 	of := paired(r.old, now, !r.other && (t.Name == r.last || t.Name == "" && r.name == ""))
+	asleep(r.old, now, of, cmp.Or(t.Name, r.last))
 	if err := r.carry(ctx, movesOf(r.old, now, of)); err != nil {
 		return false, err
 	}
 	if err := r.follow(ctx, renamesOf(r.old, now, of)); err != nil {
 		return false, err
 	}
-	for i, j := range of {
-		e := &t.Entries[i]
-		e.LastSeason, e.LastEpisode = e.Season, e.Episode
-		if j >= 0 && now[i].at.name == "" {
-			e.LastSeason, e.LastEpisode = r.old[j].at.season, r.old[j].at.episode
-		}
+	for i := range now {
+		t.Entries[i].LastSeason, t.Entries[i].LastEpisode = now[i].at.season, now[i].at.episode
 	}
 	if err := r.write(ctx, t, digest); err != nil {
 		return false, err
@@ -345,8 +342,11 @@ func (r *reporting) carry(ctx context.Context, moves []move) error {
 	}
 	return inTurn(mine, func(i int, m move) error { return r.relabel(ctx, m.from, place{name: aside, season: i}) },
 		func(i int, m move) error {
-			// A site's answer for whoever stood there before says nothing of this one.
-			if err := exec(ctx, r.tx, "delete from waits where name = ? and season = ? and episode = ?", m.to.name, m.to.season, m.to.episode); err != nil {
+			// A site's answer for whoever stood there before says nothing of this one,
+			// and a write for both episodes names the one place once.
+			err := cmp.Or(exec(ctx, r.tx, "delete from waits where name = ? and season = ? and episode = ?", m.to.name, m.to.season, m.to.episode),
+				exec(ctx, r.tx, "delete from plan_episodes where name = ? and season = ? and episode = ? and plan in (select plan from plan_episodes where name = ? and season = ?)", m.to.name, m.to.season, m.to.episode, aside, i))
+			if err != nil {
 				return err
 			}
 			return r.relabel(ctx, place{name: aside, season: i}, m.to)
@@ -395,10 +395,14 @@ func renamesOf(old, now []listed, of []int) []rename {
 	return out
 }
 
+// spot is where a file lies.
+type spot struct{ folder, name string }
+
 // ourFile is a subtitle of ours whose video is renamed.
 type ourFile struct {
-	folder, name string
-	id           int64
+	shift[spot]
+	video string
+	id    int64
 }
 
 // follow takes a video's row, so what is known of it, the records of our subtitles
@@ -415,6 +419,7 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 			mine = append(mine, n)
 		}
 	}
+	mine = single(mine)
 	var ours []ourFile
 	for _, n := range mine {
 		found, err := r.renamed(ctx, n)
@@ -433,18 +438,32 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 		}
 		r.beside = append(r.beside, names...)
 	}
-	err := inTurn(mine, func(_ int, n rename) error { return r.revideo(ctx, n.from, aside+n.to) },
-		func(_ int, n rename) error { return r.revideo(ctx, aside+n.to, n.to) })
+	err := inTurn(mine, func(_ int, n rename) error { return r.replan(ctx, n.from, aside+n.to) },
+		func(_ int, n rename) error { return r.replan(ctx, aside+n.to, n.to) })
 	if err != nil {
 		return err
 	}
+	return r.rename(ctx, ours)
+}
+
+// rename gives our subtitles their new names and videos. One whose name is taken
+// stays as it is, of a video that is gone.
+func (r *reporting) rename(ctx context.Context, ours []ourFile) error {
+	steps := make([]shift[spot], len(ours))
+	for i := range ours {
+		steps[i] = ours[i].shift
+	}
+	free, err := allowed(steps, func(s spot) (bool, error) {
+		return exists(ctx, r.tx, "select 1 from subtitles where folder = ? and name = ?", s.folder, s.name)
+	})
+	if err != nil {
+		return err
+	}
+	ours = slices.DeleteFunc(ours, func(f ourFile) bool { return !slices.Contains(free, f.shift) })
 	return inTurn(ours, func(_ int, f ourFile) error {
-		return exec(ctx, r.tx, "update subtitles set folder = ? || folder where id = ?", aside, f.id)
+		return exec(ctx, r.tx, "update subtitles set folder = ? where id = ?", aside+f.from.folder, f.id)
 	}, func(_ int, f ourFile) error {
-		// Where the name is taken it keeps its old one; the next look decides.
-		return exec(ctx, r.tx, `update subtitles set
-			folder = case when taken then substr(folder, 2) else ?1 end, name = case when taken then name else ?2 end
-			from (select exists (select 1 from subtitles where folder = ?1 and name = ?2) taken) where id = ?3`, f.folder, f.name, f.id)
+		return exec(ctx, r.tx, "update subtitles set folder = ?, name = ?, video = ? where id = ?", f.to.folder, f.to.name, f.video, f.id)
 	})
 }
 
@@ -453,10 +472,11 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 func (r *reporting) renamed(ctx context.Context, n rename) ([]ourFile, error) {
 	stem := subtitlefile.Stem(filepath.Base(n.from)) + "."
 	return sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (ourFile, error) {
-		var f ourFile
-		err := rs.Scan(&f.id, &f.folder, &f.name)
-		if rest, ok := strings.CutPrefix(f.name, stem); ok && f.folder == filepath.Dir(n.from) {
-			f.folder, f.name = filepath.Dir(n.to), subtitlefile.Stem(filepath.Base(n.to))+"."+rest
+		f := ourFile{video: n.to}
+		err := rs.Scan(&f.id, &f.from.folder, &f.from.name)
+		f.to = f.from
+		if rest, ok := strings.CutPrefix(f.from.name, stem); ok && f.from.folder == filepath.Dir(n.from) {
+			f.to = spot{filepath.Dir(n.to), subtitlefile.Stem(filepath.Base(n.to)) + "." + rest}
 		}
 		return f, err
 	}, "select id, folder, name from subtitles where video = ? order by id", n.from)
@@ -475,13 +495,10 @@ func (r *reporting) readdress(ctx context.Context, renames []rename) error {
 		func(_ int, n rename) error { return exec(ctx, r.tx, q, n.to, handle(n.to), aside+n.to) })
 }
 
-// revideo hangs what belongs to the video at from on the one at to. An
-// unfinished write stays where another waits already.
-func (r *reporting) revideo(ctx context.Context, from, to string) error {
-	if err := exec(ctx, r.tx, "update subtitles set video = ? where video = ?", to, from); err != nil {
-		return err
-	}
-	return exec(ctx, r.tx, "update plans set video = ?1 where video = ?2 and not exists (select 1 from plans p where p.video = ?1 and p.name = plans.name)", to, from)
+// replan hangs an unfinished write for the video at from on the one at to, but
+// where another waits already.
+func (r *reporting) replan(ctx context.Context, from, to string) error {
+	return exec(ctx, r.tx, "update plans set video = ?1, moved = 1 where video = ?2 and not exists (select 1 from plans p where p.video = ?1 and p.name = plans.name)", to, from)
 }
 
 // write stores t's rows and drops what it no longer lists.

@@ -67,7 +67,7 @@ func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *Upl
 	if !found || !slices.Contains(in.Items, f.Item) {
 		return ErrInstanceUnknown
 	}
-	rows, err := e.deps.Store.Coverage(ctx, f.Item)
+	rows, err := e.deps.Store.Coverage(ctx, inst, f.Item)
 	if err != nil {
 		return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(f.Item.String()), err)
 	}

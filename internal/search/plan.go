@@ -244,6 +244,10 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 			return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
 		}
 		for i := range rows {
+			// Another file of the same episode is no other episode.
+			if _, copied := at[rows[i].Key]; copied {
+				continue
+			}
 			at[rows[i].Key] = len(ser.Items)
 			ser.Items = append(ser.Items, rows[i].Item)
 		}
@@ -352,7 +356,7 @@ func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 // whose record went since the instance was read is left out.
 func (r *run) readItems(ctx context.Context, e *Engine) error {
 	for _, k := range r.inst.Items {
-		item, root, found, err := e.deps.Store.Item(ctx, k)
+		item, root, found, err := e.deps.Store.Item(ctx, r.inst.ID, k)
 		if err != nil {
 			return errtext.Errorf("could not read item %s: %w", errtext.Own(k.String()), err)
 		}
@@ -381,7 +385,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
-		rows, err := e.deps.Store.Coverage(ctx, it.key)
+		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, it.key)
 		if err != nil {
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
