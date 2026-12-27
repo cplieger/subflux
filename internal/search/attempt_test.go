@@ -58,7 +58,8 @@ var (
 	ep1         = episode(1)
 	closedSpell = []string{
 		"", "different_cut", "format_unsupported", "different_episode", "episode_count", "order_undetermined",
-		"fetch_gone", "fetch_failed", "write_failed", "reference_unread"}
+		"fetch_gone", "fetch_failed", "write_failed", "reference_unread",
+	}
 )
 
 // script sets the aligner's answers, first call first, and returns it to
