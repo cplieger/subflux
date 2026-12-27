@@ -129,13 +129,13 @@ func (r *run) readNoResults(ctx context.Context, e *Engine) error {
 			}
 			read[s] = rows
 		}
-		it.keepRows(rows, r.now, r.root.Native.Kind == media.Episode)
+		it.keepRows(rows, r.now, r.root.Native.Kind == media.Episode && !r.isNew(it))
 	}
 	return nil
 }
 
-// keepRows keeps the item's own rows among its season's and, for an episode,
-// each provider and target seasonStop other episodes hold live at now.
+// keepRows keeps the item's own rows among its season's and, for an episode
+// that is not new, each provider and target seasonStop other episodes hold live at now.
 func (it *runItem) keepRows(rows []statedb.NoResult, now time.Time, episode bool) {
 	it.noResults = map[noResultKey]statedb.NoResult{}
 	it.seasonStopped = map[noResultKey]bool{}

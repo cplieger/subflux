@@ -1,7 +1,10 @@
 package search_test
 
 import (
+	"context"
 	"crypto/sha256"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/timing"
 )
 
 // rowTags are the target tags of rows naming key and id.
@@ -230,6 +234,114 @@ func TestNoResultBackOffDoubles(t *testing.T) {
 		want := []time.Duration{search.NoResultInitial, 2 * search.NoResultInitial, 4 * search.NoResultInitial}
 		if !slices.Equal(waits, want) {
 			t.Errorf("waits %v, want %v", waits, want)
+		}
+	})
+}
+
+// TestNewEpisodeAskedAgain: a site with nothing for a new episode is asked
+// again by itself after 6 hours, then daily for three weeks after the air
+// date, then at the old item's pace, and the first subtitle it has ends that.
+func TestNewEpisodeAskedAgain(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		item := episode(1)
+		item.AirDate = time.Now().UTC().Format(time.DateOnly)
+		aired, _ := time.Parse(time.DateOnly, item.AirDate)
+		r.enqueue(statedb.Scan, r.seed(show, nil, item)...)
+		var asked []time.Duration
+		p.onSearch = func(context.Context) error {
+			asked = append(asked, time.Since(aired).Round(time.Hour))
+			return nil
+		}
+		stop := r.drain(r.engine())
+		time.Sleep(60 * 24 * time.Hour)
+		_ = stop()
+		if len(asked) < 22 || len(asked) > 24 {
+			t.Fatalf("asked %d times in 60 days, want about once a day for 21 days and once after", len(asked))
+		}
+		if first := asked[1] - asked[0]; first < 6*time.Hour || first > 7*time.Hour {
+			t.Errorf("asked again after %v, want 6 hours", first)
+		}
+		if day := asked[10] - asked[9]; day < 24*time.Hour || day > 25*time.Hour {
+			t.Errorf("asked again after %v, want a day", day)
+		}
+	})
+}
+
+// TestNewItem: what counts as new, by the air date, else by the video file.
+func TestNewItem(t *testing.T) {
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		name string
+		air  time.Duration // before now, no date when zero
+		file time.Duration // before now
+		want time.Duration
+	}{
+		{name: "aired yesterday", air: day, file: 90 * day, want: search.NewInitial},
+		{name: "aired a month ago, its file new", air: 30 * day, file: day, want: search.NoResultInitial},
+		{name: "no air date, its file new", file: day, want: search.NewInitial},
+		{name: "no air date, its file old", file: 30 * day, want: search.NoResultInitial},
+		{name: "no air date, its file from the future", file: -30 * day, want: search.NoResultInitial},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en")
+				item := episode(1)
+				if c.air != 0 {
+					item.AirDate = time.Now().UTC().Add(-c.air).Format(time.DateOnly)
+				}
+				inst := r.seed(show, nil, item)[0]
+				at := time.Now().Add(-c.file)
+				if err := os.Chtimes(filepath.Join(r.dir, item.VideoPath), at, at); err != nil {
+					t.Fatal(err)
+				}
+				asked := time.Now().Add(time.Hour) // pick asks an hour from now
+				r.pick(inst, statedb.Scan)
+				rows := r.noResults(show, 1)
+				if len(rows) != 1 || rows[0].Next.Sub(asked) != c.want {
+					t.Errorf("rows %+v from %v, want one of %v", rows, asked, c.want)
+				}
+			})
+		})
+	}
+}
+
+// TestNewEpisodeNotStoppedBySeason: three episodes with nothing keep an old
+// one of their season from being asked for, never a new one.
+func TestNewEpisodeNotStoppedBySeason(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		fresh := episode(5)
+		fresh.AirDate = time.Now().UTC().Format(time.DateOnly)
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4), fresh)
+		for _, inst := range insts {
+			r.pick(inst, statedb.Scan)
+		}
+		if got := p.calls(); got != 4 {
+			t.Errorf("%d searches, want the first three and the new one", got)
+		}
+	})
+}
+
+// TestNothingBetterBooksNothing: a site with nothing better than a held
+// subtitle of a lesser fit is asked again by the next scan while the upgrade
+// window lasts.
+func TestNothingBetterBooksNothing(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		held := movieCand("en", func(c *provider.Candidate) { c.Release = "Dune.2021.720p.WEB-DL.x264-OTHER" })
+		p := r.provider("p", "en").answer(nil, held).serve(held.Ref.Token(), nil, srtBytes)
+		inst := r.seed(film, nil, movie())[0]
+		r.script(alignedAs(t, timing.Verified))
+		r.mustRun(inst, statedb.Scan)
+		if subs := r.subtitles(inst); len(subs) != 1 {
+			t.Fatalf("subtitles %q, want one held", subs)
+		}
+		for range 3 {
+			time.Sleep(24 * time.Hour)
+			r.mustRun(inst, statedb.Scan)
+		}
+		if rows := r.noResults(film, 0); len(rows) != 0 || p.calls() != 4 {
+			t.Errorf("%d searches, rows %+v; want one a day and no row", p.calls(), rows)
 		}
 	})
 }

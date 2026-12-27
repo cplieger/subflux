@@ -72,6 +72,8 @@ const (
 // was gone or unplaced, and why each missing pair it delivered nothing for
 // was skipped.
 type runReport struct {
+	// again is when its instance is due once more, zero for never (nextAsk).
+	again    time.Time
 	skips    []string
 	gone     bool
 	unplaced bool
@@ -101,6 +103,9 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 		if skip != "" {
 			rep.skips = append(rep.skips, skip)
 		}
+	}
+	if len(rep.skips) > 0 {
+		rep.again = r.nextAsk()
 	}
 	return rep, nil
 }
