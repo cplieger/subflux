@@ -150,6 +150,11 @@ func (r *Read) End(ctx context.Context, end End) error {
 			if err := r.line(ctx, tx, kinds); err != nil {
 				return err
 			}
+			if r.scope.Titles == nil && len(end.Unfinished) == 0 {
+				if err := exec(ctx, tx, "update sources set read_whole = ? where id = ?", r.s.now().UnixMilli(), string(r.src)); err != nil {
+					return err
+				}
+			}
 		}
 		return r.point(ctx, tx, end.Cursor)
 	})

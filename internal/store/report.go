@@ -156,6 +156,9 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 		} else {
 			changed, serr = r.replace(ctx, &next)
 		}
+		if serr == nil && r.id != 0 && !root.Outcome.Preserved && !root.Outcome.Excluded {
+			serr = r.putOrders(ctx, root)
+		}
 		if serr == nil && changed {
 			serr = s.countAll(ctx, tx, r.name, next.Name)
 		}

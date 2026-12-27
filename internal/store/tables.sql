@@ -263,3 +263,17 @@ create table rules(
   generation integer not null,
   counted    integer not null default 0     -- every title is counted under this generation
 ) strict;
+
+-- Until the shared job library brings its own tables.
+create table jobs(
+  id          text primary key not null,
+  owner       integer not null,
+  key         text,
+  fingerprint blob,
+  done        integer not null default 0,
+  ended       integer,
+  rev         integer not null,
+  job         text not null check(json_valid(job)),
+  unique(owner, key)
+) strict, without rowid;
+create index jobs_ended on jobs(done, ended);

@@ -34,6 +34,8 @@ type Store struct {
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
 	now func() time.Time
+	// version is subflux's.
+	version string
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
 	// rules are in force once the first Rules has answered.
@@ -41,6 +43,8 @@ type Store struct {
 	mu    sync.Mutex
 	// ready is WorkReady's one wake.
 	ready chan struct{}
+	// health is guarded by mu.
+	health WriteHealth
 }
 
 // Config is where the store lies and which version of subflux opens it.
@@ -52,15 +56,15 @@ func (c Config) set() sqlitestore.Config {
 
 // Create makes the store at an app's first start.
 func Create(ctx context.Context, c Config) (*Store, error) {
-	return opened(sqlitestore.Create(ctx, c.set()))
+	return c.opened(sqlitestore.Create(ctx, c.set()))
 }
 
 // Open opens a store that is there.
 func Open(ctx context.Context, c Config) (*Store, error) {
-	return opened(sqlitestore.Open(ctx, c.set()))
+	return c.opened(sqlitestore.Open(ctx, c.set()))
 }
 
-func opened(set *sqlitestore.Set, err error) (*Store, error) {
+func (c Config) opened(set *sqlitestore.Set, err error) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +72,7 @@ func opened(set *sqlitestore.Set, err error) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, db: db, now: time.Now, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, db: db, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -78,7 +82,9 @@ func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
 
 // save runs do as one save; what names it for the log.
 func (s *Store) save(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
-	if err := s.db.Save(ctx, do); err != nil {
+	err := s.db.Save(ctx, do)
+	s.noteSave(what, err)
+	if err != nil {
 		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)
 	}
 	return nil

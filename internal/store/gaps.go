@@ -86,11 +86,12 @@ func (r *rules) wishes(original language.Tag, spoken []language.Tag) []wish {
 }
 
 // Rules puts the language rules and the ignored codecs in force. Under other
-// ones than before, every title has to be counted anew: see Recount.
+// ones than before, and under another version of subflux, which may judge
+// otherwise, every title has to be counted anew: see Recount.
 func (s *Store) Rules(ctx context.Context, policy language.Policy, ignored []string) error {
 	next := &rules{policy: policy, codecs: slices.Compact(slices.Sorted(slices.Values(ignored)))}
 	d := policy.Digest()
-	digest := sha256.Sum256([]byte(string(d[:]) + strings.Join(next.codecs, "\x00")))
+	digest := sha256.Sum256([]byte(s.version + "\x00" + string(d[:]) + strings.Join(next.codecs, "\x00")))
 	err := s.save(ctx, "put the language rules in force", func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 		next.generation, _, err = sqlitestore.One(ctx, tx, scanInt, `insert into rules (only, digest, generation) values (1, ?, 1)
 			on conflict (only) do update set digest = excluded.digest, generation = generation + (digest <> excluded.digest),

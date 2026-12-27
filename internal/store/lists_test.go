@@ -84,6 +84,7 @@ func TestLists(t *testing.T) {
 	if err != nil || !found || i.VideoPath != a || i.ReleaseName != "a.mkv" || i.Source != "anime" || !slices.Equal(i.Items, []media.Key{key(t, "tvdb-1", 1)}) {
 		t.Errorf("the file: %+v, %v, %v", i, found, err)
 	}
+	l.exec("update sources set read_whole = 1")
 	targets, err := l.RootTargets(ctx, root)
 	if err != nil || !reflect.DeepEqual(targets, []RootTarget{
 		{Source: "anime", Root: mediasource.NativeRef{ID: "y", Kind: media.Episode}, VideoPaths: []string{a, b, c}},

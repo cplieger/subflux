@@ -527,7 +527,7 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) (out []Root
 			out = append(out, t)
 			return nil
 		}, `select distinct t.source, t.kind, t.native, v.path from titles t join sources s on s.id = t.source join entries e on e.title = t.id join videos v on v.id = e.video
-			where t.name = ? and s.pending = 0 order by t.source, t.native, v.path`, root.String())
+			where t.name = ? and s.pending = 0 and s.read_whole is not null order by t.source, t.native, v.path`, root.String())
 	})
 	return out, err
 }
