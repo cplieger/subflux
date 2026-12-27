@@ -87,13 +87,13 @@ func (s *Service) with(id rootID, f func(*rootState)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	s.dropUnseen(now)
 	st := s.roots[id]
 	if st == nil {
 		st = &rootState{titles: map[titleKey]titleMemo{}, titleWarned: map[string]bool{}}
 		s.roots[id] = st
 	}
 	st.seen = now
+	s.dropUnseen(now)
 	f(st)
 }
 
