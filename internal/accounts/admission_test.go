@@ -155,18 +155,26 @@ func TestOIDCAdmissionRefusesOutsideTheGroups(t *testing.T) {
 			})
 		})
 	}
-	t.Run("an empty list admits every linked account", func(t *testing.T) {
-		st, store, idp := admissionSite(t, []string{"other"}, linkOnly)
-		createUser(t, st.s, "carol", access.RoleUser, testPassword)
-		linkTo(t, store, idp, "carol")
-		b := newBrowser(t, siteOrigin, "192.0.2.44")
-		if code, loc := b.signInOIDC(t, st, idp); loc != "/" || !hasSession(b) {
-			t.Errorf("linked sign-in outside the groups = %d %q, session %v; want signed in", code, loc, hasSession(b))
-		}
-		if users(t, store) != 2 {
-			t.Errorf("users = %d, want the owner and carol", users(t, store))
-		}
-	})
+	for name, c := range map[string]struct {
+		groups []string
+		over   map[string]any
+	}{
+		"an empty list admits every linked account":           {[]string{"other"}, linkOnly},
+		"a listed group is admitted with no accounts created": {[]string{"media"}, map[string]any{keyAutoProvision: no}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, store, idp := admissionSite(t, c.groups, c.over)
+			createUser(t, st.s, "carol", access.RoleUser, testPassword)
+			linkTo(t, store, idp, "carol")
+			b := newBrowser(t, siteOrigin, "192.0.2.44")
+			if code, loc := b.signInOIDC(t, st, idp); loc != "/" || !hasSession(b) {
+				t.Errorf("linked sign-in = %d %q, session %v; want signed in", code, loc, hasSession(b))
+			}
+			if users(t, store) != 2 {
+				t.Errorf("users = %d, want the owner and carol", users(t, store))
+			}
+		})
+	}
 }
 
 func mustUser(t *testing.T, store *accesstest.MemStore, name string) *access.User {
@@ -176,6 +184,32 @@ func mustUser(t *testing.T, store *accesstest.MemStore, name string) *access.Use
 		t.Fatalf("%s not stored: %v", name, err)
 	}
 	return u
+}
+
+// TestGroupsScopeAskedWithTheRule: many providers send the groups claim for
+// the groups scope alone, and some refuse a scope they do not know.
+func TestGroupsScopeAskedWithTheRule(t *testing.T) {
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{URL: "https://idp.example.com", Groups: []string{"media"}})
+	e := newEnv()
+	st := newSite(t, e, accesstest.NewMemStore(), func(d *Deps) { d.OIDC = idp.Client() })
+	for _, c := range []struct {
+		over map[string]any
+		want string
+	}{
+		{linkOnly, "openid profile email"},
+		{map[string]any{keyAutoProvision: no}, "openid profile email groups"},
+		{nil, "openid profile email groups"},
+	} {
+		e.set(func(e *env) { e.auth = oidcSection(t, idp, siteCallback, c.over) })
+		w := newBrowser(t, siteOrigin, "192.0.2.47").call(t, st, "authOIDCStartSignIn", accesshttp.RedirectRequest{})
+		u, err := url.Parse(flowURL(t, w.Result(), w.Body.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("scope"); got != c.want {
+			t.Errorf("with %v the provider is asked for %q, want %q", c.over, got, c.want)
+		}
+	}
 }
 
 // TestStateNamesTheNormalizedProvider pins the provider name the sign-in
