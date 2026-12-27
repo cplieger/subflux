@@ -65,10 +65,13 @@ type series struct {
 	items    []int
 	own      int
 	index    index
+	// partial: the catalogue left an order out, so any number may be another
+	// episode's in it.
+	partial bool
 }
 
-// index is whether some known order moves a regular episode; unknown when
-// the series has no catalogue reading.
+// index is whether some order moves a regular episode, or may, one being
+// left out; unknown when the series has no catalogue reading.
 type index uint8
 
 const (
@@ -115,7 +118,8 @@ func newSeries(s *Series, item int) *series {
 	read := *c
 	read.Orders = orders
 	out.index = indexFalse
-	if read.Reordered() {
+	out.partial = c.Partial
+	if out.partial || read.Reordered() {
 		out.index = indexTrue
 	}
 	aired := make([]mediasource.Place, len(c.Episodes))

@@ -141,3 +141,19 @@ func Seasons(name string) (first, last int, ok bool) {
 	last, _ = strconv.Atoi(n[1])
 	return first, last, first < last
 }
+
+// loose reports whether name states no season, neither itself nor by a
+// folder.
+func loose(name string) bool {
+	_, ok := folderSeason(name)
+	return !ok && !epmarker.Present(baseName(name)) && folderClaims(name, 0) == nil
+}
+
+// Count is how many episodes name states, or else the nearest folder that
+// states any.
+func Count(name string) int {
+	if n := epmarker.Count(baseName(name)); n > 0 {
+		return n
+	}
+	return len(folderClaims(name, 0))
+}

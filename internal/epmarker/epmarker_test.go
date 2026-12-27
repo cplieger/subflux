@@ -902,3 +902,14 @@ func TestBareEpisode(t *testing.T) {
 		})
 	}
 }
+
+func TestCount(t *testing.T) {
+	for name, want := range map[string]int{
+		"Show.S01E01.720p": 1, "Show.S01E01E02.720p": 2, "Show.S01E01-E04": 4, "Show.1x01-02": 2, "Drama.E03-E04.720p-NEXT": 2,
+		"Drama.EP05": 1, "Show.S02.1080p": 0, "Show - 26": 0, "Show.2024.03.04": 0,
+	} {
+		if got := epmarker.Count(name); got != want {
+			t.Errorf("%s states %d episodes, want %d", name, got, want)
+		}
+	}
+}

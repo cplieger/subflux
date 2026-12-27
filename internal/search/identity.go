@@ -44,8 +44,8 @@ type subject struct {
 	titles  []string
 	disc    string // discOf the video, "" for a whole one
 	numbers []media.Numbering
-	// states is how many episodes the video's own release name states.
-	states int
+	// states are the episodes the video's own release name states.
+	states []epmarker.Marker
 	index  []int
 	series episodematch.Series
 	year   int
@@ -228,41 +228,51 @@ func otherSeason(s *subject, name string) bool {
 
 // holds is how many episodes the video holds: its items, or as many as its
 // own release states where a source counts a double episode once.
-func (s *subject) holds() int { return max(len(s.index), s.states) }
+func (s *subject) holds() int { return max(len(s.index), len(s.states)) }
 
-// doubt is why a file named name, for item, is not known to be its episode by
-// what it says, so that only its timing can tell; "" for no doubt. A pack's
-// member answers for itself by the pack's rules.
+// doubt is why a file that stands alone, for item, is not known to be its
+// episode by what it says, so that only its timing can tell; "" for no doubt.
+// name is its own, and the candidate's release speaks where it is silent.
 func (s *subject) doubt(c *provider.Candidate, f rank.Facts, item int, name string) string {
-	switch {
-	case s.kind != media.Episode || readsCovers(c) || f.Hash || f.Source == rank.Same && f.Group == rank.Same:
+	if s.kind != media.Episode || readsCovers(c) || f.Hash {
 		return ""
-	case s.otherSeries(c):
+	}
+	release := boundedBase(c.Release)
+	if s.otherSeries(c, boundedBase(name)) || s.otherSeries(c, release) {
 		return RefusalIdentityUnconfirmed
 	}
 	ser := s.seriesIn(c.Lang)
-	if episodematch.Identify(&ser, s.index[item], name).Ambiguous {
+	id := episodematch.Identify(&ser, s.index[item], name)
+	if id.Silent {
+		name, id = release, episodematch.Identify(&ser, s.index[item], release)
+	}
+	// A file of the video's own release counts as the video's name does.
+	own := f.Source == rank.Same && f.Group == rank.Same && f.Service != rank.Differs &&
+		slices.Equal(epmarker.Claims(boundedBase(name)), s.states)
+	if id.Ambiguous && !own {
 		return RefusalOrderUndetermined
 	}
 	return ""
 }
 
-// otherSeries reports whether c, found by the series' id at a site that says
-// no title, has a name that holds none of the series' titles before its
-// episode or after it.
-func (s *subject) otherSeries(c *provider.Candidate) bool {
-	base := boundedBase(c.Release)
-	i := epmarker.FirstIndex(base)
-	if c.Title != "" || c.MatchedBy != rank.ID || i <= 0 || !strings.ContainsFunc(base[:i], unicode.IsLetter) {
+// otherSeries reports whether name, of a file c found by the series' id at a
+// site that says no title, names another series before its episode.
+func (s *subject) otherSeries(c *provider.Candidate, name string) bool {
+	i := epmarker.FirstIndex(name)
+	if c.Title != "" || c.MatchedBy != rank.ID || i < 0 || !strings.ContainsFunc(groupTag.ReplaceAllString(name[:i], ""), unicode.IsLetter) {
 		return false
 	}
-	cleaned := titlenorm.Normalize(base)
-	return !slices.ContainsFunc(s.titles, func(t string) bool {
-		return slices.ContainsFunc(undisambiguated(titlenorm.Normalize(t)), func(f string) bool {
-			return slices.ContainsFunc(spellings(f), func(g string) bool { return g != "" && strings.Contains(" "+cleaned+" ", " "+g+" ") })
-		})
-	})
+	titles := make([]string, len(s.titles))
+	for i, t := range s.titles {
+		titles[i] = unpunctuated.Replace(t)
+	}
+	fit, _ := fitRelease(titles, unpunctuated.Replace(name))
+	return fit == fitOther
 }
+
+// unpunctuated drops the signs of a title that release names leave out
+// ("American Dad!", "Law & Order").
+var unpunctuated = strings.NewReplacer("&", " and ", "!", "", "?", "", ",", "", ":", "", ";", "")
 
 // offTVDB reports whether s's items are numbered in known schemes, none in
 // TVDB's, the one release names number in.
