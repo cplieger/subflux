@@ -26,11 +26,15 @@ const (
 	// hungFor bars every catalogue request after a Join's budget passed, so
 	// a hung catalogue costs one joinBudget per 10 minutes, not one per root.
 	hungFor = 10 * time.Minute
+	// unseenFor drops the state of a root no Join asked for, one its source
+	// no longer lists; every whole pass asks for each listed root.
+	unseenFor = freshFor
 )
 
 // rootState is what the service remembers of one source's root between
 // Joins; a restart loses it, which costs such a root one more fetch.
 type rootState struct {
+	seen        time.Time // the last use
 	fact        *listFact
 	titles      map[titleKey]titleMemo
 	titleWarned map[string]bool
@@ -82,12 +86,29 @@ func (s *Service) Forget(src media.SourceID) {
 func (s *Service) with(id rootID, f func(*rootState)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
 	st := s.roots[id]
 	if st == nil {
 		st = &rootState{titles: map[titleKey]titleMemo{}, titleWarned: map[string]bool{}}
 		s.roots[id] = st
 	}
+	st.seen = now
+	s.dropUnseen(now)
 	f(st)
+}
+
+// dropUnseen drops, once a day, the state of each root unseenFor unasked.
+// s.mu is held.
+func (s *Service) dropUnseen(now time.Time) {
+	if now.Sub(s.dropped) < 24*time.Hour {
+		return
+	}
+	s.dropped = now
+	for id, st := range s.roots {
+		if now.Sub(st.seen) >= unseenFor {
+			delete(s.roots, id)
+		}
+	}
 }
 
 // dueFetch is the fetch rule: a root in another order than the key order

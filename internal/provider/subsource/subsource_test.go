@@ -214,8 +214,11 @@ func TestSearchTriesEachTitle(t *testing.T) {
 		case q.Get("searchType") == "imdb":
 			_, _ = w.Write([]byte(`{"success":true,"data":[]}`))
 			return
+		case q.Get("q") == "origen":
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":7,"title":"Origen Documentary","releaseYear":2010}]}`))
+			return
 		case q.Get("searchType") == "text":
-			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":46839,"title":"Inception","releaseYear":2010}]}`))
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"movieId":8,"title":"Inception: The Cobol Job","releaseYear":2010},{"movieId":46839,"title":"Inception","releaseYear":2010}]}`))
 			return
 		}
 		rec.ServeHTTP(w, r)
@@ -225,6 +228,11 @@ func TestSearchTriesEachTitle(t *testing.T) {
 	got, err := providertest.Build(t, subsource.NewEntry(), values).Search(ctx, q)
 	if err != nil || len(got) != 12 {
 		t.Fatalf("%d candidates, %v; want the 12 French ones", len(got), err)
+	}
+	for _, c := range got {
+		if c.MatchedBy != rank.Title || c.MatchedID != media.None || c.Title != "Inception" || c.Year != 2010 {
+			t.Fatalf("candidate %+v, want one matched by its title and no id", c)
+		}
 	}
 	if len(rec.urls) != 1 {
 		t.Errorf("lists %q, want one", rec.urls)

@@ -53,6 +53,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
+| `SubfluxConfigFailed` | `config.yaml` has not loaded for 15m, so nothing is scanned or searched | warning |
 | `SubfluxConfigNotLive` | `config.yaml` may not have matched the live settings for 15m, after a failed restore | warning |
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
 | `SubfluxJobRecordsUnsaved` | finished jobs have waited 15m to be stored, while the database itself is writable | warning |
@@ -67,6 +68,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
 
 `SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
+
+`SubfluxConfigFailed` needs a scrape that is answered. When `config.yaml` is so broken that its `server` section cannot be read, subflux knows none of your host names and refuses a scrape from another container, so `SubfluxTargetDown` fires instead. The subflux log names the fault in both cases.
 
 The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher, so add one if you run more than one instance.
 

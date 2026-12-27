@@ -97,6 +97,20 @@ func TestSearchSkipsAndMisses(t *testing.T) {
 	}
 }
 
+func TestSearchRefusesAnotherPage(t *testing.T) {
+	ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte("<html><title>Access denied</title><body>No access</body></html>"))
+	}), host)
+	got, err := providertest.Build(t, yifysubtitles.NewEntry(), "").Search(ctx, movie(t, "en"))
+	if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Permanent || len(got) != 0 {
+		t.Errorf("%v, %v; want a Permanent failure, not an empty answer", got, err)
+	}
+}
+
 func TestFetchReadsTheDownloadButton(t *testing.T) {
 	var referer, ua string
 	mux := http.NewServeMux()

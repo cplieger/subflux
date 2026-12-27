@@ -87,7 +87,13 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err != nil {
 		return nil, err
 	}
-	return parseResults(page, q.Langs, q.Titles), nil
+	cands := parseResults(page, q.Langs, q.Titles)
+	// Every film's page names its film, so an empty one that does not is no
+	// answer.
+	if title, _ := film(page); len(cands) == 0 && title == "" {
+		return nil, provider.Fail(provider.Permanent, errtext.Say("the answer is not a film's page"))
+	}
+	return cands, nil
 }
 
 // Fetch reads the subtitle's page for its download link, then GETs the file

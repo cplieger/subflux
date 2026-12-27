@@ -1,10 +1,13 @@
 package provider_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -55,6 +58,7 @@ func TestFailureTable(t *testing.T) {
 		{"403 with no Secret", http.StatusForbidden, "", false, provider.Permanent, 0},
 		{"429 with Retry-After", http.StatusTooManyRequests, "7", false, provider.RateLimited, 7 * time.Second},
 		{"429 without Retry-After", http.StatusTooManyRequests, "", false, provider.RateLimited, 0},
+		{"520, which has no name", 520, "", false, provider.Transient, 0},
 		{"404", http.StatusNotFound, "", false, provider.NotFound, 0},
 		{"410", http.StatusGone, "", false, provider.NotFound, 0},
 		{"408", http.StatusRequestTimeout, "", false, provider.Transient, 0},
@@ -89,6 +93,12 @@ func TestFailureTable(t *testing.T) {
 			f := failure(t, answerOnce(t, t.Context(), h, nil, fields...))
 			if f.Kind != tc.kind || f.Status != tc.code || f.RetryAfter != tc.retryAfter || f.Host != host {
 				t.Errorf("%+v, want %s, status %d, RetryAfter %v on %s", f, tc.kind, tc.code, tc.retryAfter, host)
+			}
+			if msg := f.Msg.String(); msg != cmp.Or(http.StatusText(tc.code), fmt.Sprintf("HTTP %d", tc.code)) {
+				t.Errorf("message %q, want the status's name or number", msg)
+			}
+			if n := strings.Count(f.Error(), strconv.Itoa(tc.code)); n != 1 {
+				t.Errorf("%q names the number %d times, want once", f.Error(), n)
 			}
 		})
 	}
