@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -243,6 +244,9 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.load(ctx, t); err != nil || bytes.Equal(r.digest, digest) {
 		return false, err
 	}
+	if err := r.idle(ctx); err != nil {
+		return false, err
+	}
 	now := t.listed()
 	of := paired(r.old, now, t.Name == r.last || t.Name == "" && r.name == "")
 	if err := r.carry(ctx, movesOf(r.old, now, of)); err != nil {
@@ -262,6 +266,23 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	}
 	_, err := r.tx.Changed(ctx, "library", cmp.Or(t.Name, r.last))
 	return true, err
+}
+
+// ErrWriting: a subtitle of the title is being written this moment, so its report
+// has to come again.
+var ErrWriting = errtext.New("a subtitle of the title is being written")
+
+// writeTakes is how long a write may be at work. One that is older waits for a
+// folder that is away, and goes along with its video.
+const writeTakes = 10 * time.Minute
+
+// idle refuses a title one of whose videos a write is at work on.
+func (r *reporting) idle(ctx context.Context) error {
+	busy, err := exists(ctx, r.tx, "select 1 from plans p join videos v on v.path = p.video join entries e on e.video = v.id where e.title = ? and p.made_at > ?", r.id, r.now-writeTakes.Milliseconds())
+	if err == nil && busy {
+		return ErrWriting
+	}
+	return err
 }
 
 // listed are t's entries as paired reads them.
@@ -415,7 +436,7 @@ func (r *reporting) revideo(ctx context.Context, from, to string) error {
 	if err := exec(ctx, r.tx, "update subtitles set video = ? where video = ?", to, from); err != nil {
 		return err
 	}
-	return exec(ctx, r.tx, "update plans set video = ?1 where video = ?2 and not exists (select 1 from plans where video = ?1)", to, from)
+	return exec(ctx, r.tx, "update plans set video = ?1 where video = ?2 and not exists (select 1 from plans p where p.video = ?1 and p.name = plans.name)", to, from)
 }
 
 // write stores t's rows and drops what it no longer lists.

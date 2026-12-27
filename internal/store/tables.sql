@@ -170,7 +170,7 @@ create table subtitles(
   candidate blob,
   release   text not null default '',
   choice    text not null check(json_valid(choice)),
-  timing    text not null check(json_valid(timing)),
+  timing    blob not null,                  -- timing.AppendTiming
   saved_at  integer not null,
   lost_at   integer,                        -- since when nobody knows where it is
   unique(folder, name)
@@ -183,23 +183,23 @@ create table originals(
   folder   text not null,
   name     text not null,
   saved_at integer not null,
-  body     blob not null
+  body     blob not null                    -- timing.AppendCues
 ) strict;
 
 create table plans(
   id       integer primary key autoincrement,
   folder   text not null,
   name     text not null,
-  video    text not null unique,            -- one at a time; follows the video, folder and name do not
+  video    text not null,                   -- follows the video; folder and name do not
+  instance integer not null,                -- what the writer called it
   act      integer not null check(act in (1, 2, 3)),  -- save, retime, delete
   sum      blob,                            -- what the file must still hold
   record   text check(record is null or json_valid(record)),
   tries    text not null default '[]' check(json_valid(tries)),
   removes  text not null default '[]' check(json_valid(removes)),
-  stage    text not null default '',
-  body     blob,
-  original blob,
-  made_at  integer not null
+  original blob,                            -- the text before our timing, where it is not kept yet
+  made_at  integer not null,
+  unique(video, name)
 ) strict;
 
 create table plan_episodes(
