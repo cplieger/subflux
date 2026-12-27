@@ -874,6 +874,10 @@ func TestSingleMemberArchive(t *testing.T) {
 			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Breaking.Bad.S01E02/en.srt"), refusal: search.RefusalFormatUnsupported,
 		},
 		{
+			name: "a member in another episode's folder the site places here", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: placed(packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), bbItem.Numbering), payload: zipOf(t, "Breaking.Bad.S01E02/2_English.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
 			name: "a numbered member in its season's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
 			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Season 1/01.srt"),
 		},

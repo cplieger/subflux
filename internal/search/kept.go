@@ -60,7 +60,17 @@ func (k *keptPayloads) put(p keptPayload) {
 	k.list = slices.DeleteFunc(k.list, func(q keptPayload) bool { return q.key == p.key })
 	k.trim(len(p.body))
 	k.list = append(k.list, p)
-	time.AfterFunc(keptFor, func() { k.get(p.key) })
+	key := p.key // not p, whose body the timer would hold
+	time.AfterFunc(keptFor, func() { k.get(key) })
+}
+
+// settle keeps key's payload from being renewed again.
+func (k *keptPayloads) settle(key [32]byte) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for i := range k.list {
+		k.list[i].renewed = k.list[i].renewed || k.list[i].key == key
+	}
 }
 
 // trim drops what is past keptFor, then the oldest until room bytes more fit.
@@ -105,6 +115,8 @@ func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) 
 	f.body, admitted, err = j.from.fetch(ctx, t.class, j.cand.Ref)
 	if err == nil && severalMembers(f.body) {
 		e.kept.put(keptPayload{at: time.Now(), body: f.body, key: j.key, renewed: unread != nil})
+	} else if unread != nil {
+		e.kept.settle(j.key)
 	}
 	return f, admitted, err
 }

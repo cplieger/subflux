@@ -241,7 +241,7 @@ func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choic
 	t.members, t.sure = make([]member, len(names)), false
 	for i, n := range names {
 		m := readMember(t.r.subject.titles, c, n)
-		m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, c.MatchedBy, true))
+		m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, rank.ID, true))
 		t.members[i] = m
 	}
 	switch {
@@ -335,8 +335,9 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	if t.barred(m) || !m.flags.Serves(t.want.variant) {
 		return noMember
 	}
-	it := &s.series.Items[s.index[t.item]]
-	if episodematch.InOtherSeason(it, m.path) {
+	ser := s.seriesIn(c.Lang)
+	id := episodematch.Identify(&ser, s.index[t.item], m.path)
+	if !id.Titled && episodematch.InOtherFolder(&ser.Items[s.index[t.item]], m.path) {
 		return noMember
 	}
 	named := *c
@@ -350,8 +351,6 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		}
 		return episodematch.Choice{Member: 0}
 	}
-	ser := s.seriesIn(c.Lang)
-	id := episodematch.Identify(&ser, s.index[t.item], m.path)
 	if id.Refuted {
 		return noMember
 	}

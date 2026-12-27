@@ -101,7 +101,7 @@ func Select(in *Input) Choice {
 	case in.Manual:
 	case len(compat) == 0:
 		return refused(OrderUndetermined)
-	case len(kept) == 0, p.overruns(in.Series.Items, item.SeriesNumbering.Season):
+	case len(kept) == 0, p.overruns(s, kept, in.Series.Items, item.SeriesNumbering.Season):
 		return refused(EpisodeCount)
 	}
 	if s.index == indexFalse {
@@ -204,9 +204,17 @@ func (p *pack) take(group []int) Choice {
 }
 
 // overruns reports whether a bare number of season is above every episode of
-// it: the pack then counts through the whole series ("Season 2/14").
-func (p *pack) overruns(items []mediasource.Item, season int) bool {
+// it in each of orders: the pack then counts through the whole series
+// ("Season 2/14").
+func (p *pack) overruns(s *series, orders []int, items []mediasource.Item, season int) bool {
 	last := 0
+	for _, o := range orders {
+		for _, at := range s.orders[o].places {
+			if at.Listed && at.Season == season {
+				last = max(last, at.Episode)
+			}
+		}
+	}
 	for i := range items {
 		if n := items[i].SeriesNumbering; n.Season == season {
 			last = max(last, n.Episode)
@@ -253,7 +261,7 @@ type Identity struct {
 // Identify reads one release or file name, its folders included, offered for
 // Items[item]. Its numbers match the item when a claim is its Numbering or
 // SeriesNumbering, or, with no claim, no folder states another season
-// (InOtherSeason) and the number it states with no season is its aired
+// (InOtherFolder) and the number it states with no season is its aired
 // absolute number or either numbering's episode. On an index-false series
 // the numbers are trusted and the title is never read.
 func Identify(s *Series, item int, name string) Identity {
@@ -262,7 +270,7 @@ func Identify(s *Series, item int, name string) Identity {
 	if n.Claims == nil {
 		n.claim(folderClaims(name, it.SeriesNumbering.Season))
 	}
-	fits := !InOtherSeason(it, name) && numbersFit(it, &n, baseName(name))
+	fits := !InOtherFolder(it, name) && numbersFit(it, &n, baseName(name))
 	ser := newSeries(s, item)
 	if ser.index == indexFalse {
 		return Identity{Refuted: !fits}

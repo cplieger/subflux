@@ -163,6 +163,29 @@ func TestKeptPayloadsBounded(t *testing.T) {
 	})
 }
 
+// TestKeptArchiveRenewedInVain: a refetch that gives no archive to keep is
+// not tried again by the next episode.
+func TestKeptArchiveRenewedInVain(t *testing.T) {
+	const rel = "Show.S01.720p.HDTV.x264-A"
+	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3))
+		r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		for _, inst := range insts {
+			time.Sleep(time.Minute)
+			if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+				t.Errorf("run of %d: %v", inst, err)
+			}
+			p.serve(rel, nil, []byte("PK\x03\x04 cut"))
+		}
+		if got := p.fetches(); len(got) != 2 {
+			t.Errorf("%d fetches, want the first and one in its place", len(got))
+		}
+	})
+}
+
 // TestKeptArchiveRenewedOnce: episodes that meet unreadable files of one kept
 // archive fetch it anew once between them, and never again when the new one
 // is no better.

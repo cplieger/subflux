@@ -79,9 +79,16 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 
 // partOnly reports whether c is for less than the video holds, or for more
 // when the video is one disc: a film's by the disc its file or release name
-// states, and a Part whose own name states none or another.
+// states, and a Part whose own name states none, another or another episode.
 func (s *subject) partOnly(c *provider.Candidate) bool {
 	if c.Part {
+		own := *c
+		own.Release = boundedBase(c.File)
+		if s.kind == media.Episode && epmarker.Present(own.Release) {
+			if fits, _, _ := s.readName(&own); fits == 0 {
+				return true
+			}
+		}
 		disc := discOf(c.File)
 		return disc == "" || disc != s.disc
 	}
@@ -131,7 +138,7 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		fits = covered
 	case c.Unconfirmed && c.MatchedBy == rank.ID && s.offTVDB():
 		return identityUnconfirmed, false
-	case !otherSeason(s, c.Release):
+	case !otherSeason(s, boundedBase(c.Release)):
 		fits, covered, byNumber = s.readName(c)
 	}
 	switch {

@@ -62,6 +62,7 @@ func TestLooseNumbersInFolders(t *testing.T) {
 	wantTaken(t, choose(s, 0, language.Standard, "Show.S01/OVA/01.srt", "Show.S01/Subs/01.srt", "Show.S01/Subs/02.srt"), 1, true)
 	wantCompare(t, choose(s, 0, language.Standard, "Show.S01/OVA/01.srt", "Show.S01/TV/01.srt", "Show.S01/TV/02.srt"), 0, 1)
 	wantTaken(t, choose(s, 0, language.Standard, "ASS/01.ass", "SRT/01.srt", "SRT/02.srt"), 0, true)
+	wantTaken(t, choose(s, 0, language.Standard, "Show.S01/1080i/01.srt", "Show.S01/4K/01.srt", "Show.S01/4K/02.srt"), 0, true)
 	wantTaken(t, choose(s, 0, language.Standard, "Bonus/01.srt", "Season 1/01.srt", "Season 1/02.srt"), 1, true)
 }
 

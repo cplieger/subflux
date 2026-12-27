@@ -28,7 +28,7 @@ var (
 	extrasRe  = regexp.MustCompile(`(?i)^specials?$`)
 	// labelRe is a folder that sorts files by format or size and tells none
 	// apart from another's.
-	labelRe = regexp.MustCompile(`(?i)^(?:subs?|subtitles?|srt|ass|ssa|vtt|\d{3,4}p|sdh|hi|cc|forced)$`)
+	labelRe = regexp.MustCompile(`(?i)^(?:subs?|subtitles?|srt|ass|ssa|vtt|\d{3,4}[pi]|[48]k|uhd|fhd|hd|sd|sdh|hi|cc|forced)$`)
 )
 
 // episodeRe is a folder of one episode with no season ("Episode 03", "E03").
@@ -114,9 +114,16 @@ func isLabel(folder string) bool {
 	return ok
 }
 
-// InOtherSeason reports whether name states no episode's season itself and
-// lies in a folder of a season that it is in by neither of its numberings.
-func InOtherSeason(it *mediasource.Item, name string) bool {
+// InOtherFolder reports whether name states no episode itself and lies in a
+// folder that states another episode than it, or a season that it is in by
+// neither of its numberings.
+func InOtherFolder(it *mediasource.Item, name string) bool {
+	if epmarker.Present(baseName(name)) {
+		return false
+	}
+	if claims := folderClaims(name, it.SeriesNumbering.Season); claims != nil {
+		return !numbersFit(it, &Name{Claims: claims}, "")
+	}
 	season, ok := folderSeason(name)
-	return ok && !epmarker.Present(baseName(name)) && season != it.Numbering.Season && season != it.SeriesNumbering.Season
+	return ok && season != it.Numbering.Season && season != it.SeriesNumbering.Season
 }
