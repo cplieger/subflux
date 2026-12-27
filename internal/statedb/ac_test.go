@@ -366,7 +366,7 @@ func TestAC8(t *testing.T) {
 			return s.t.files.Put(tx, fileKey{Inst: id, Name: "S01E01.en.hi.srt"}, &fileRow{Tag: rowTag{t: mustTag(t, "en")}, Timing: []byte{0}, Flags: flagHI})
 		})
 		putExternal(t, s, id)
-		wantCoverage(t, s, k, "en", Missing)
+		wantCoverage(t, s, k, "en", Exact) // a full HI file counts (Target.HICounts)
 		hi, _ := coverageOf(t, s, k, "en", language.HI)
 		if hi != 0 {
 			t.Errorf("an unconfigured HI pair has coverage %v", hi)

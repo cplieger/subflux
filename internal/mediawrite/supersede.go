@@ -93,6 +93,9 @@ func (w *Writer) otherPairs(ctx context.Context, in *statedb.Instance, d *Delive
 func needed(p language.Policy, pairs []statedb.CoverageRow, f *statedb.LocalFile, others []statedb.LocalFile) bool {
 	for i := range pairs {
 		pr := &pairs[i]
+		if onlyHI(p, pr, f, others) {
+			return true
+		}
 		if !f.Flags.Serves(pr.Variant) {
 			continue
 		}
@@ -107,6 +110,18 @@ func needed(p language.Policy, pairs []statedb.CoverageRow, f *statedb.LocalFile
 		}
 	}
 	return false
+}
+
+// onlyHI reports whether f is a full subtitle for the deaf in pr's exact
+// language, pr asks for Standard, and no file of others is as good. Whether
+// it counts for pr is the store's to say (Target.HICounts); keeping it is the
+// safe error.
+func onlyHI(p language.Policy, pr *statedb.CoverageRow, f *statedb.LocalFile, others []statedb.LocalFile) bool {
+	full := func(g *statedb.LocalFile) bool {
+		return !g.Flags.Forced && p.Grade(pr.Target, g.Tag).Class == language.Exact
+	}
+	return pr.Variant == language.Standard && f.Flags.HI && full(f) &&
+		!slices.ContainsFunc(others, func(g statedb.LocalFile) bool { return full(&g) })
 }
 
 // servedBy reports whether some file of files serves pr Exact or as a

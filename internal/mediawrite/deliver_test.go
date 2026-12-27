@@ -517,6 +517,35 @@ func TestSupersedeSafety(t *testing.T) {
 	}
 }
 
+// TestSupersedeKeepsHIAsPlain: a subtitle for the deaf that is all another
+// target has in its own language is no upgrade's to remove.
+func TestSupersedeKeepsHIAsPlain(t *testing.T) {
+	t.Parallel()
+	for _, plain := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a plain one beside it %t", plain), func(t *testing.T) {
+			t.Parallel()
+			l := newLibrary(t, "close_varieties: true\ndefault:\n  - tag: pt-PT\n  - tag: pt-BR\n    variants: [hi]\n", mediawrite.Deps{}, nil)
+			deliver := func(tag, text string, over ...mediawrite.Superseded) statedb.FileRecord {
+				d := delivery(t, l.inst, text)
+				d.Tag, d.Target, d.Variant, d.Flags, d.Supersedes = mustTag(tag), mustTag("pt-BR"), language.HI, language.Flags{HI: true}, over
+				rec, err := l.w.Deliver(t.Context(), d)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return rec
+			}
+			if plain {
+				l.managedTag(t, "S01E01.pt-PT.srt", mustTag("pt-PT"), srtOf("plain"))
+			}
+			old := deliver("pt-PT", "old")
+			deliver("pt-BR", "new", mediawrite.Superseded{File: mediawrite.RefOf(old), Expect: mediawrite.Expectation{Generation: old.Generation, SHA256: old.Identity.SHA256}})
+			if stayed := slices.Contains(recordNames(t, l.store, l.inst), old.Name); stayed == plain {
+				t.Errorf("%s stayed %v, want %v", old.Name, stayed, !plain)
+			}
+		})
+	}
+}
+
 // TestSupersedeCountsFilesOnDisk: a supersede decision counts the files
 // beside the video, not records whose file a delivery's own read finds
 // gone: another en-GB Substitute renamed to an untagged name or deleted
