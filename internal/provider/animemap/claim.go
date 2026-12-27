@@ -47,10 +47,14 @@ func ReadEntry(names []string, bare bool) []Claim {
 	if bare {
 		season = 1
 	}
-	read := episodematch.ReadPack(names, season)
-	out := make([]Claim, len(names))
+	bases := make([]string, len(names))
 	for i, n := range names {
-		out[i] = readClaim(baseName(n), &read[i])
+		bases[i] = baseName(n)
+	}
+	read := episodematch.ReadPack(bases, season)
+	out := make([]Claim, len(names))
+	for i, n := range bases {
+		out[i] = readClaim(n, &read[i])
 	}
 	return out
 }

@@ -18,11 +18,9 @@ type Name struct {
 	// Special is set for a season 0 claim, an episode 0 claim (x00, E00) or
 	// the word "Special".
 	Special bool
-	// loose marks Claims read from a bare leading number under the pack's
-	// season, which neither the name nor a folder of its states; dir is then
-	// its folders.
-	dir   string
-	loose bool
+	// apart, for Bare Claims, is the folder that may make them another
+	// episode's, "" for none.
+	apart string
 	// Bare marks Claims read from a bare leading number under its folder's
 	// season, else the pack's, which the name itself does not state.
 	Bare bool
@@ -54,8 +52,9 @@ func ReadPack(names []string, season int) []Name {
 		}
 		in, stated := folderSeason(n)
 		if !stated {
-			in, out[i].loose, out[i].dir = season, true, folders(n)
+			in = season
 		}
+		out[i].apart = apart(n)
 		out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
 		out[i].Bare = true
 		out[i].Special = out[i].Special || in == 0 || ep == 0

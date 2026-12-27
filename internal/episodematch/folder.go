@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/epmarker"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -14,15 +15,20 @@ import (
 // kept.
 const maxFolders = 512
 
-const seasonWord = `(?:staffel|saison|temporada|stagione|seizoen|sezon)`
+const seasonWord = `(?:seasons?|series|staffeln?|saisons?|temporadas?|stagion[ei]|seizoen|sezon(?:ul)?)`
 
 var (
-	// spanRe is a folder of several seasons ("S01-S02", "Season 1-3"), which
-	// says of no file in it which one it is of.
-	spanRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:s|seasons? ?)\d{1,3} ?[-+&~] ?s?\d{1,2}(?:[^a-z0-9]|$)`)
-	// wordRe is a season in another language ("Staffel 2", "2. Sezon").
-	wordRe   = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + seasonWord + `[ ._-]*(\d{1,2})|(\d{1,2})[ ._-]*` + seasonWord + `)(?:[^\p{L}\p{N}]|$)`)
-	extrasRe = regexp.MustCompile(`(?i)^specials?$`)
+	// spanRe is a folder of several seasons ("S01-S02", "S01.S02", "Staffel
+	// 1-3", "Season 1 and 2"), which says of no file in it which one it is of.
+	spanRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:s|` + seasonWord + `[ ._-]*)\d{1,3}(?: ?[-+&~,] ?s?|[ ._]+(?:and|und|et|y|e|to|bis)[ ._]+s?|[ ._]s)\d{1,2}(?:[^\p{L}\p{N}]|$)`)
+	// wordRe and ordinalRe are a season in words ("Staffel 2", "2. Sezon",
+	// "2nd Season"). The word comes first: "SG-1 Staffel 4" is season 4.
+	wordRe    = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + seasonWord + `[ ._-]*(\d{1,2})(?:[^\p{L}\p{N}]|$)`)
+	ordinalRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(\d{1,2})(?:ª|a|st|nd|rd|th|e|[eè]re|[eè]me)?[ ._-]*` + seasonWord + `(?:[^\p{L}\p{N}]|$)`)
+	extrasRe  = regexp.MustCompile(`(?i)^specials?$`)
+	// labelRe is a folder that sorts files by format or size and tells none
+	// apart from another's.
+	labelRe = regexp.MustCompile(`(?i)^(?:subs?|subtitles?|srt|ass|ssa|vtt|\d{3,4}p|sdh|hi|cc|forced)$`)
 )
 
 // episodeRe is a folder of one episode with no season ("Episode 03", "E03").
@@ -62,20 +68,50 @@ func folderClaims(name string, season int) []epmarker.Marker {
 // one states.
 func folderSeason(name string) (season int, ok bool) {
 	for _, f := range nearest(name) {
-		switch m := wordRe.FindStringSubmatch(f); {
-		case extrasRe.MatchString(f):
-			return 0, true
-		case spanRe.MatchString(f):
-		case m != nil:
-			season, _ = strconv.Atoi(m[1] + m[2]) // one or two digits
+		if season, ok = seasonIn(f); ok {
 			return season, true
-		default:
-			if season, ok = epmarker.Season(f); ok {
-				return season, true
-			}
 		}
 	}
 	return 0, false
+}
+
+// seasonIn is the single season folder f states.
+func seasonIn(f string) (season int, ok bool) {
+	switch {
+	case extrasRe.MatchString(f):
+		return 0, true
+	case spanRe.MatchString(f):
+		return 0, false
+	}
+	for _, re := range []*regexp.Regexp{wordRe, ordinalRe} {
+		if m := re.FindStringSubmatch(f); len(m) == 2 {
+			season, _ = strconv.Atoi(m[1]) // one or two digits
+			return season, true
+		}
+	}
+	return epmarker.Season(f)
+}
+
+// apart is what sets name apart from a file with the same number: its
+// folders less those that are labels, "" when the nearest of them states a
+// season.
+func apart(name string) string {
+	f := slices.DeleteFunc(nearest(name), isLabel)
+	if len(f) == 0 {
+		return ""
+	}
+	if _, ok := seasonIn(f[0]); ok {
+		return ""
+	}
+	return strings.Join(f, "/")
+}
+
+func isLabel(folder string) bool {
+	if labelRe.MatchString(folder) {
+		return true
+	}
+	_, ok := language.FromName(folder)
+	return ok
 }
 
 // InOtherSeason reports whether name states no episode's season itself and

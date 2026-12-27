@@ -101,7 +101,7 @@ func Select(in *Input) Choice {
 	case in.Manual:
 	case len(compat) == 0:
 		return refused(OrderUndetermined)
-	case len(kept) == 0:
+	case len(kept) == 0, p.overruns(in.Series.Items, item.SeriesNumbering.Season):
 		return refused(EpisodeCount)
 	}
 	if s.index == indexFalse {
@@ -179,27 +179,42 @@ func (p *pack) group(at place) []int {
 	return out
 }
 
-// take takes group's first serving member, one whose season is stated before
-// a loose one. Loose ones in several folders are no versions of one episode
-// ("DVD A/01", "DVD B/01"), so they are compared, but for a person's pick.
+// take takes group's first serving member, one no folder sets apart before
+// one that a folder does. Bare numbers in several such folders are no
+// versions of one episode ("DVD A/01", "DVD B/01"), so they are compared, but
+// for a person's pick.
 func (p *pack) take(group []int) Choice {
-	var loose []int
+	var set []int
 	for _, i := range group {
 		switch {
 		case !p.serves(i):
-		case !p.names[i].loose:
+		case p.names[i].apart == "":
 			return taken(i, true)
 		default:
-			loose = append(loose, i)
+			set = append(set, i)
 		}
 	}
 	switch {
-	case loose == nil:
+	case set == nil:
 		return refused(NoMember)
-	case p.manual || !slices.ContainsFunc(loose, func(i int) bool { return p.names[i].dir != p.names[loose[0]].dir }):
-		return taken(loose[0], true)
+	case p.manual || !slices.ContainsFunc(set, func(i int) bool { return p.names[i].apart != p.names[set[0]].apart }):
+		return taken(set[0], true)
 	}
-	return Choice{Member: -1, Compare: loose, ByNumber: true}
+	return Choice{Member: -1, Compare: set, ByNumber: true}
+}
+
+// overruns reports whether a bare number of season is above every episode of
+// it: the pack then counts through the whole series ("Season 2/14").
+func (p *pack) overruns(items []mediasource.Item, season int) bool {
+	last := 0
+	for i := range items {
+		if n := items[i].SeriesNumbering; n.Season == season {
+			last = max(last, n.Episode)
+		}
+	}
+	return slices.ContainsFunc(p.names, func(n Name) bool {
+		return n.Bare && slices.ContainsFunc(n.Claims, func(c epmarker.Marker) bool { return c.Season == season && c.Episode > last })
+	})
 }
 
 // named returns the distinct non-empty groups the orders listing the item's

@@ -296,6 +296,7 @@ type attributes struct {
 // later page's failure.
 func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, titles []string, m match) ([]provider.Candidate, error) {
 	var out []provider.Candidate
+	uploads := 0
 	for page := 1; page <= maxPages; page++ {
 		if page > 1 {
 			params.Set("page", strconv.Itoa(page))
@@ -305,9 +306,13 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 			return out, err
 		}
 		for i := range r.Data {
-			out = append(out, a.candidates(&r.Data[i].Attributes, want, titles, m)...)
+			files := a.candidates(&r.Data[i].Attributes, want, titles, m)
+			if len(files) > 0 {
+				uploads++
+			}
+			out = append(out, files...)
 		}
-		if len(out) >= enoughResults || page >= r.TotalPages {
+		if uploads >= enoughResults || page >= r.TotalPages {
 			break
 		}
 	}

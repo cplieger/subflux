@@ -79,10 +79,13 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 
 // partOnly reports whether c is for less than the video holds, or for more
 // when the video is one disc: a film's by the disc its file or release name
-// states, and a Part whose name states none.
+// states, and a Part whose own name states none or another.
 func (s *subject) partOnly(c *provider.Candidate) bool {
-	disc := cmp.Or(discOf(c.File), discOf(c.Release))
-	return c.Part && disc == "" || s.kind == media.Movie && disc != s.disc
+	if c.Part {
+		disc := discOf(c.File)
+		return disc == "" || disc != s.disc
+	}
+	return s.kind == media.Movie && cmp.Or(discOf(c.File), discOf(c.Release)) != s.disc
 }
 
 // yearOff reports whether year and s's, both known, are more than one apart.
@@ -159,7 +162,7 @@ func (s *subject) readName(c *provider.Candidate) (fits, covered int, byNumber b
 	_, absolute := epmarker.Absolute(filepath.Base(c.Release))
 	states := len(n.Claims) > 0 || absolute
 	for _, i := range s.index {
-		id := episodematch.Identify(&ser, i, c.Release)
+		id := episodematch.Identify(&ser, i, boundedBase(c.Release))
 		if id.Refuted {
 			continue
 		}

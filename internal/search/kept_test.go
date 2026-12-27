@@ -162,3 +162,35 @@ func TestKeptPayloadsBounded(t *testing.T) {
 		}
 	})
 }
+
+// TestKeptArchiveRenewedOnce: episodes that meet unreadable files of one kept
+// archive fetch it anew once between them, and never again when the new one
+// is no better.
+func TestKeptArchiveRenewedOnce(t *testing.T) {
+	const rel = "Show.S01.720p.HDTV.x264-A"
+	pack := numberedPack("Show.", 1, 4, ".720p.HDTV.x264-A.srt")
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
+		p.onFetch = func(context.Context) error { time.Sleep(20 * time.Second); return nil }
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4))
+		r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		run := func(i int) {
+			if err := search.RunFor(t.Context(), e, statedb.Work{Inst: insts[i], Gen: 1, Cause: statedb.Scan}); err != nil {
+				t.Errorf("run of %d: %v", insts[i], err)
+			}
+		}
+		time.Sleep(time.Minute)
+		run(0)
+		time.Sleep(time.Minute)
+		var wg sync.WaitGroup
+		wg.Go(func() { run(1) })
+		wg.Go(func() { run(2) })
+		wg.Wait()
+		time.Sleep(time.Minute)
+		run(3)
+		if got := p.fetches(); len(got) != 2 {
+			t.Errorf("%d fetches, want the first and one in its place", len(got))
+		}
+	})
+}

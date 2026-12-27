@@ -124,8 +124,8 @@ type comparison struct {
 	best, open               int
 }
 
-// compare measures members against the reference, in the order of their
-// paths, so that no outcome rests on the archive's, and takes the most
+// compare measures members against the reference, the closer releases
+// first, so that no outcome rests on the archive's, and takes the most
 // confident fit into out; one trial whatever their number. A fit that is not verified
 // never wins beside an unmeasured member, which may be the right one, unless
 // t is sure of them all: then it does, and with no fit the first unmeasured
@@ -136,7 +136,7 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, mem
 	if film {
 		different, undetermined = RefusalDifferentCut, RefusalFileUndetermined
 	}
-	members = slices.SortedStableFunc(slices.Values(members), func(i, j int) int { return strings.Compare(t.members[i].path, t.members[j].path) })
+	members = slices.SortedStableFunc(slices.Values(members), t.closer)
 	r, err := e.measureAll(ctx, t, j, b, members)
 	switch {
 	case err != nil:
@@ -240,7 +240,9 @@ func (r *comparison) leave(m int, why error) {
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
 	t.members, t.sure = make([]member, len(names)), false
 	for i, n := range names {
-		t.members[i] = readMember(t.r.subject.titles, c, n)
+		m := readMember(t.r.subject.titles, c, n)
+		m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, c.MatchedBy, true))
+		t.members[i] = m
 	}
 	switch {
 	case t.r.subject.kind == media.Movie:
@@ -356,17 +358,23 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
 }
 
+// closer orders members i and j by how well their releases fit the video,
+// then by path, so that the first of equals is no matter of how the archive
+// was packed.
+func (t *trial) closer(i, j int) int {
+	a, b := &t.members[i], &t.members[j]
+	return cmp.Or(cmp.Compare(b.fit, a.fit), strings.Compare(a.path, b.path))
+}
+
 // surest are the members' indices, those that state the candidate's language
-// first, then by path, so that the first of equals is no matter of how the
-// archive was packed.
+// first, then the closer.
 func (t *trial) surest() []int {
 	out := make([]int, len(t.members))
 	for i := range out {
 		out[i] = i
 	}
 	slices.SortStableFunc(out, func(i, j int) int {
-		a, b := &t.members[i], &t.members[j]
-		return cmp.Or(cmp.Compare(b.speaks, a.speaks), strings.Compare(a.path, b.path))
+		return cmp.Or(cmp.Compare(t.members[j].speaks, t.members[i].speaks), t.closer(i, j))
 	})
 	return out
 }

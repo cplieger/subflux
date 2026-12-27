@@ -72,7 +72,7 @@ func PickFor(ctx context.Context, e *Engine, w statedb.Work) ([]Picked, error) {
 func FetchFor(ctx context.Context, e *Engine, ref string) {
 	from, c := &e.providers[0], &provider.Candidate{Ref: provider.NewRef(ref)}
 	t := &trial{r: &run{subject: subject{kind: media.Episode}}, class: providercalls.Interactive}
-	_, _, _, _ = e.fetch(ctx, t, &judged{offer: &offer{from: from, cand: c, key: attemptKey(from.entry.ID, c.Ref)}})
+	_, _, _ = e.fetch(ctx, t, &judged{offer: &offer{from: from, cand: c, key: attemptKey(from.entry.ID, c.Ref)}}, nil)
 }
 
 // RunFor runs w through its attempts and deliveries.

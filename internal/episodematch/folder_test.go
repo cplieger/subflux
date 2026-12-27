@@ -1,6 +1,7 @@
 package episodematch
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -19,6 +20,13 @@ func TestReadPackFolders(t *testing.T) {
 		"Specials/01.srt":                      {Season: 0, Episode: 1},
 		"Show.S01-S03/04.srt":                  {Season: 2, Episode: 4},
 		"Season 1-3/05.srt":                    {Season: 2, Episode: 5},
+		"Staffel 1-3/05.srt":                   {Season: 2, Episode: 5},
+		"Show.S01.S03/05.srt":                  {Season: 2, Episode: 5},
+		"Season 1 and 3/05.srt":                {Season: 2, Episode: 5},
+		"Stargate SG-1 Staffel 4/01.srt":       {Season: 4, Episode: 1},
+		"3ª Temporada/01.srt":                  {Season: 3, Episode: 1},
+		"3rd Season/01.srt":                    {Season: 3, Episode: 1},
+		"Show.S03.1080p.WEB-DL.DDP5.1/01.srt":  {Season: 3, Episode: 1},
 		"Seasons 1 & 3/05.srt":                 {Season: 2, Episode: 5},
 		"Staffel 1/06.srt":                     {Season: 1, Episode: 6},
 		"3. Sezon/06.srt":                      {Season: 3, Episode: 6},
@@ -51,5 +59,26 @@ func TestLooseNumbersInFolders(t *testing.T) {
 	wantCompare(t, choose(s, 0, language.Standard, two...), 0, 2)
 	wantTaken(t, choose(s, 1, language.Standard, two...), 1, true)
 	wantTaken(t, Select(&Input{Series: s, Members: members(two...), Item: 0, Variant: language.Standard, Manual: true}), 0, true)
+	wantTaken(t, choose(s, 0, language.Standard, "Show.S01/OVA/01.srt", "Show.S01/Subs/01.srt", "Show.S01/Subs/02.srt"), 1, true)
+	wantCompare(t, choose(s, 0, language.Standard, "Show.S01/OVA/01.srt", "Show.S01/TV/01.srt", "Show.S01/TV/02.srt"), 0, 1)
+	wantTaken(t, choose(s, 0, language.Standard, "ASS/01.ass", "SRT/01.srt", "SRT/02.srt"), 0, true)
 	wantTaken(t, choose(s, 0, language.Standard, "Bonus/01.srt", "Season 1/01.srt", "Season 1/02.srt"), 1, true)
+}
+
+// TestNumbersThroughTheSeries: bare numbers that run on from season to season
+// are no episodes of the season they lie in, even when as many.
+func TestNumbersThroughTheSeries(t *testing.T) {
+	var eps []mediasource.Item
+	for _, n := range []int{3, 5} {
+		for e := range n {
+			eps = append(eps, item(1+n/5, e+1, fmt.Sprintf("Story %d of %d", e+1, n)))
+		}
+	}
+	s := synthetic(t, "official", eps, nil)
+	for _, pack := range [][]string{
+		{"Season 2/04.srt", "Season 2/05.srt", "Season 2/06.srt", "Season 2/07.srt", "Season 2/08.srt"},
+		{"04.srt", "05.srt", "06.srt", "07.srt", "08.srt"},
+	} {
+		wantRefused(t, choose(s, 6, language.Standard, pack...), EpisodeCount)
+	}
 }
