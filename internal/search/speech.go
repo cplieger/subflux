@@ -48,13 +48,46 @@ func readSpeech(titles, texts []string, lang language.Tag) speech {
 // the one before it, where a script or country may stand
 // ("Simplified.chi").
 func lastSegment(name string) (seg, tail string) {
-	segs := strings.Split(name, ".")
+	segs := dotSegments(name)
 	for i, s := range slices.Backward(segs) {
 		if language.ReadFlags(s) == (language.Flags{}) || languageWords(s) != "" {
 			return s, strings.Join(segs[max(0, i-1):i+1], ".")
 		}
 	}
 	return "", ""
+}
+
+// dotSegments splits name at its dots but those in brackets, where a group
+// writes its site ("x264-[YTS.AM]").
+func dotSegments(name string) []string {
+	var segs []string
+	depth, from := 0, 0
+	for i, r := range name {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth = max(0, depth-1)
+		case '.':
+			if depth == 0 {
+				segs, from = append(segs, name[from:i]), i+1
+			}
+		}
+	}
+	return append(segs, name[from:])
+}
+
+// isLabel reports whether w, a word of a name, is a number, a flag or a
+// language and no word of its own.
+func isLabel(w string) bool {
+	if languageWords(w) == "" {
+		return true
+	}
+	if _, ok := readName(w, language.Tag{}); ok {
+		return true
+	}
+	_, ok := language.ReadFilename(w)
+	return ok
 }
 
 // less is text's words but those of titles.
@@ -90,7 +123,8 @@ func readLanguage(titles []string, seg string, whole bool, lang language.Tag) sa
 		if !ok || len(baseLanguage(got)) != 2 {
 			continue
 		}
-		capital := form.text != strings.ToLower(form.text)
+		code, _, _ := strings.Cut(form.text, "-")
+		capital := code != strings.ToLower(code)
 		if form.name {
 			capital = form.text == strings.ToUpper(form.text)
 		}
