@@ -12,8 +12,8 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/webauthn"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // TestAccessWordsNameNoValue: every access error accessWords reads renders
@@ -56,7 +56,7 @@ func TestAccessWordsNameNoValue(t *testing.T) {
 			t.Fatal(err)
 		}
 		closed := st.Accounts().Update(t.Context(), func(account.Tx) error { return nil })
-		corrupt := errtext.Wrap(fmt.Errorf("%w: %q", statedb.ErrCorrupt, marker), func(error) (errtext.Said, bool) {
+		corrupt := errtext.Wrap(fmt.Errorf("%w: %q", accountdb.ErrCorrupt, marker), func(error) (errtext.Said, bool) {
 			return errtext.Say("a stored row does not decode"), true
 		})
 		for err, want := range map[error]string{

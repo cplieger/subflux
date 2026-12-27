@@ -35,7 +35,9 @@ var importRules = []importrules.Rule{
 	importrules.OnlyFrom("golang.org/x/sys/...", "./internal/mediawrite").Production().
 		Because("raw system calls stay in the one writer of files beside videos, whose publish chain owns their errno fallbacks"),
 	importrules.OnlyFrom("go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/...").InDependencies(),
-	importrules.OnlyFrom("github.com/cplieger/bolttable/...", "./internal/statedb/..."),
+	importrules.OnlyFrom("github.com/cplieger/bolttable/...", "./internal/accountdb"),
+	importrules.OnlyFrom("modernc.org/sqlite/...", "github.com/cplieger/go/sqlitestore/...").InDependencies(),
+	importrules.OnlyFrom("github.com/cplieger/go/sqlitestore/...", "./internal/statedb/..."),
 	importrules.OnlyFrom("github.com/cplieger/plexapi/...", "./internal/mediaserver/plex").
 		Because("the Plex adapter turns plexapi's errors into the media server set's words"),
 	importrules.OnlyFrom("github.com/cplieger/jellyapi/...", "./internal/mediaserver/jellyfin").

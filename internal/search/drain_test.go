@@ -57,21 +57,19 @@ func (r *rig) due() []statedb.Work {
 	return rows
 }
 
-// queued counts the work table's rows, deferred ones included.
+// queued counts the queue's rows, deferred ones included.
 func (r *rig) queued() int {
 	r.t.Helper()
-	in, err := r.db.Inspect(r.t.Context(), statedb.InspectOptions{})
+	in, err := r.db.Inspect(r.t.Context(), false)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	for _, ns := range in.Namespaces {
-		for _, tb := range ns.Tables {
-			if tb.Name == "work" {
-				return tb.Rows
-			}
+	for _, tb := range in.Tables {
+		if tb.Name == "queue" {
+			return tb.Rows
 		}
 	}
-	r.t.Fatal("no work table")
+	r.t.Fatal("no queue table")
 	return 0
 }
 
@@ -428,7 +426,7 @@ func TestDrainedFetchRecordsFailed(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
-				if err := r.db.Close(); err != nil {
+				if err := r.db.Close(context.Background()); err != nil {
 					t.Error(err)
 				}
 				<-ctx.Done()

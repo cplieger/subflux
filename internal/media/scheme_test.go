@@ -28,24 +28,18 @@ func TestEveryKindAndSchemeRoundTrips(t *testing.T) {
 			if back, err := ParseKey(k.String()); err != nil || back != k {
 				t.Errorf("ParseKey(%q) = %q, %v", k, back, err)
 			}
-			if back, err := KeyFromBytes(k.Bytes()); err != nil || back != k {
-				t.Errorf("KeyFromBytes(%q) = %q, %v", k, back, err)
-			}
 			if back, err := ParseRootKey(k.Root().String()); err != nil || back != k.Root() {
 				t.Errorf("ParseRootKey(%q) = %q, %v", k.Root(), back, err)
-			}
-			if back, err := RootKeyFromBytes(k.Root().Bytes()); err != nil || back != k.Root() {
-				t.Errorf("RootKeyFromBytes(%q) = %q, %v", k.Root(), back, err)
 			}
 			b, err := json.Marshal(k)
 			var back Key
 			if err != nil || json.Unmarshal(b, &back) != nil || back != k {
 				t.Errorf("JSON of %q = %s, %v, back %q", k, b, err, back)
 			}
-			if seen[string(k.Root().Bytes())] {
-				t.Errorf("%q shares its root bytes with another kind or scheme", k)
+			if seen[k.Root().String()] {
+				t.Errorf("%q shares its root's text with another kind or scheme", k)
 			}
-			seen[string(k.Root().Bytes())] = true
+			seen[k.Root().String()] = true
 		}
 	}
 }

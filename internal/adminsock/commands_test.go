@@ -58,12 +58,12 @@ func TestCommandWords(t *testing.T) {
 
 // fakes records each call the socket makes and answers what it is set to.
 type fakes struct {
-	err     error
-	login   PasswordLogin
-	calls   []string
-	options []statedb.InspectOptions
-	mu      sync.Mutex
-	panics  bool
+	err    error
+	login  PasswordLogin
+	calls  []string
+	verify []bool
+	mu     sync.Mutex
+	panics bool
 }
 
 func (f *fakes) record(format string, a ...any) error {
@@ -77,11 +77,11 @@ func (f *fakes) record(format string, a ...any) error {
 }
 
 // take answers the calls and options recorded since the last take.
-func (f *fakes) take() ([]string, []statedb.InspectOptions) {
+func (f *fakes) take() ([]string, []bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	calls, opts := f.calls, f.options
-	f.calls, f.options = nil, nil
+	calls, opts := f.calls, f.verify
+	f.calls, f.verify = nil, nil
 	return calls, opts
 }
 
@@ -130,11 +130,11 @@ func (f *fakes) ActivateRoot(c [32]byte) error {
 	return f.record("activate %s", FingerprintText(c))
 }
 
-func (f *fakes) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
+func (f *fakes) Inspect(_ context.Context, verify bool) (statedb.Inspection, error) {
 	f.mu.Lock()
-	f.options = append(f.options, o)
+	f.verify = append(f.verify, verify)
 	f.mu.Unlock()
-	return statedb.Inspection{Rev: 7, FileBytes: 4096}, f.err
+	return statedb.Inspection{FileBytes: 4096}, f.err
 }
 
 // post sends r over the socket at path and answers the raw status and the
@@ -305,27 +305,20 @@ func TestServerRunsEachCommand(t *testing.T) {
 	}
 }
 
-func TestServerStorePassesFlags(t *testing.T) {
+func TestServerStorePassesVerify(t *testing.T) {
 	f := &fakes{}
 	path, _ := served(t, f)
-	for _, o := range []statedb.InspectOptions{{}, {Verify: true}, {Verify: true, Repair: true}} {
-		reply, err := Call(t.Context(), path, &Request{Command: Store, Verify: o.Verify, Repair: o.Repair})
+	for _, verify := range []bool{false, true} {
+		reply, err := Call(t.Context(), path, &Request{Command: Store, Verify: verify})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if reply.Inspection == nil || reply.Inspection.Rev != 7 {
-			t.Errorf("%+v: inspection = %+v", o, reply.Inspection)
+		if reply.Inspection == nil || reply.Inspection.FileBytes != 4096 {
+			t.Errorf("verify %v: inspection = %+v", verify, reply.Inspection)
 		}
 	}
-	if _, opts := f.take(); !slices.Equal(opts, []statedb.InspectOptions{{}, {Verify: true}, {Verify: true, Repair: true}}) {
-		t.Errorf("options = %+v, want none, verify, verify and repair", opts)
-	}
-	_, err := Call(t.Context(), path, &Request{Command: Store, Repair: true})
-	if e, ok := errors.AsType[*Error](err); !ok || e.Code != "bad_request" {
-		t.Errorf("repair without verify: %v, want bad_request", err)
-	}
-	if _, opts := f.take(); len(opts) != 0 {
-		t.Errorf("repair without verify reached Inspect with %+v", opts)
+	if _, got := f.take(); !slices.Equal(got, []bool{false, true}) {
+		t.Errorf("verify passed as %v, want false, then true", got)
 	}
 }
 
@@ -531,7 +524,6 @@ func TestRefusalWords(t *testing.T) {
 		{errTooLarge, "the admin socket request is over 4 KiB"},
 		{errMalformed, "the admin socket request is not one JSON object of known fields"},
 		{errUnknownCommand, errtext.Line(errUnknownCommand)},
-		{errRepairNeedsVerify, "a store repair needs a verify"},
 		{fmt.Errorf("store MARKER: %w", account.ErrNotFound), "no user has that username"},
 		{fmt.Errorf("MARKER: %w", access.ErrUsernameEmpty), "the username is empty"},
 		{fmt.Errorf("MARKER: %w", access.ErrUsernameInvalid), "the username holds a disallowed character"},

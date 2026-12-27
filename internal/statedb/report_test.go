@@ -204,10 +204,26 @@ func TestReport(t *testing.T) {
 	t.Run("the number lost, and another one later", func(t *testing.T) {
 		l := start(t)
 		l.report("sonarr", series("x", 0), ep("1", 1, a), ep("2", 2, b))
-		l.want(together(moved(first, "tvdb-1 1x1"), map[string]string{"entry 1": "none 1x1 " + a}))
+		l.want(together(moved(first, "tvdb-1 1x1"), map[string]string{"entry 1": "none -1x-1 " + a}))
 		l.report("sonarr", series("x", 0), ep("1", 1, c), ep("2", 2, b))
 		l.report("sonarr", series("x", 2), ep("1", 1, c), ep("2", 2, b))
 		l.want(together(moved(first, "tvdb-2 1x1"), moved(second, "tvdb-2 1x2"), map[string]string{"ours " + first: "/tv/X/c.en.srt of " + c}))
+	})
+	t.Run("the order unknown, and another one later", func(t *testing.T) {
+		l := start(t)
+		l.recount(policyOf(t, "en"))
+		lost := ep("1", 1, a)
+		lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		l.report("sonarr", x, lost, ep("2", 2, b))
+		l.want(together(moved(first, "tvdb-1 1x1"), map[string]string{"entry 1": "tvdb-1 -1x-1 " + a}))
+		if _, found, err := l.ItemRow(t.Context(), key(t, "tvdb-1", 1)); found || err != nil {
+			t.Errorf("the episode is still listed at its old number: %v, %v", found, err)
+		}
+		if err := l.BeginDeliver(t.Context(), a, l.delivery(a, "a.fr.srt", 1, key(t, "tvdb-1", 1))); err == nil {
+			t.Error("a subtitle for the old number is taken")
+		}
+		l.report("sonarr", x, ep("1", 5, a), ep("2", 2, b))
+		l.want(moved(first, "tvdb-1 1x5"))
 	})
 	t.Run("another source still has the number", func(t *testing.T) {
 		l := start(t, "anime")

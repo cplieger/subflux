@@ -649,7 +649,8 @@ func TestOrdinalAfterExternalSeven(t *testing.T) {
 	}
 }
 
-func TestOrdinalNeverReused(t *testing.T) {
+// TestNumberIsFreeOnceItsFileIsGone: the disk alone says which number is free.
+func TestNumberIsFreeOnceItsFileIsGone(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
 	root := filepath.Join(tmp, "b")
@@ -681,7 +682,7 @@ func TestOrdinalNeverReused(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -692,8 +693,8 @@ func TestOrdinalNeverReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Ordinal != 1 || again.Ordinal != 2 {
-		t.Errorf("ordinals = %d then %d across a restart, want 1 then 2", rec.Ordinal, again.Ordinal)
+	if rec.Ordinal != 1 || again.Ordinal != 1 {
+		t.Errorf("numbers %d, then %d once the first file is gone, want 1 both times", rec.Ordinal, again.Ordinal)
 	}
 }
 

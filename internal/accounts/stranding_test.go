@@ -23,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/settings"
-	"github.com/cplieger/subflux/internal/statedb"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -51,7 +50,7 @@ func (noDrops) IncAuthEventsDropped() {}
 // service over one directory, wired as app wires them: activate writes the
 // record judged by the method guard, and the pre-check runs in prepare.
 type world struct {
-	db          *statedb.Store
+	db          *accountdb.Store
 	s           *accounts.Service
 	svc         *settings.Service
 	acct        *account.Service
@@ -92,7 +91,7 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			t.Fatal(err)
 		}
 	}
-	db, err := statedb.Open(filepath.Join(dir, "subflux.bolt"))
+	db, err := accountdb.Open(filepath.Join(dir, "subflux.bolt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,14 +120,14 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			w.beforeActivate()
 		}
 		rec := accounts.MethodRecord(a.Auth)
-		err := db.Activate(ctx, statedb.Activation{Auth: &rec, Guard: guard(), Languages: a.Languages, IgnoredCodecs: a.Embedded.Ignored()})
+		err := db.Activate(ctx, rec, guard(), func(context.Context) error { return nil })
 		if err == nil && w.afterActivate != nil {
 			w.afterActivate()
 		}
 		return err
 	}
 	activateAuth := func(ctx context.Context, c accounts.Config) error {
-		return db.ActivateAuth(ctx, accounts.MethodRecord(c), guard())
+		return db.Activate(ctx, accounts.MethodRecord(c), guard(), func(context.Context) error { return nil })
 	}
 	check := func(ctx context.Context, _, next settings.Active) []formschema.FieldError {
 		if w.precheckFault {

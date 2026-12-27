@@ -47,8 +47,10 @@ create table entries(
   title       integer not null references titles(id) on delete cascade,
   native      text not null,
   file        text not null default '',     -- the source's number for the file
-  season      integer not null default -1,  -- under the public name; -1, -1 for a film
+  season      integer not null default -1,  -- under the public name; -1, -1 for a film, and while nobody knows it
   episode     integer not null default -1,
+  last_season  integer not null default -1, -- the last ones it had, where what was made for it waits
+  last_episode integer not null default -1,
   own_season  integer not null default -1,  -- as the source shows it
   own_episode integer not null default -1,
   absolute    integer not null default 0,

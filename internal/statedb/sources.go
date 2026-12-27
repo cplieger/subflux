@@ -267,7 +267,7 @@ func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root media
 			var b []byte
 			e := rs.Scan(&b)
 			return slices.Clone(b), e
-		}, "select o.reading from orders o join titles t on t.id = o.title where t.source = ? and t.kind = ? and t.native = ?", string(src), int(root.Kind), string(root.ID))
+		}, "select o.reading from orders o join titles t on t.id = o.title where t.source = ? and t.kind = ? and t.native = ?", string(src), int(root.Kind), idText(root.ID))
 		if e != nil || !ok {
 			return e
 		}

@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
@@ -121,6 +122,9 @@ func newSourcesRig(t *testing.T) *sourcesRig {
 	return r
 }
 
+// testFingerprints is the key of the sources' fingerprints.
+func testFingerprints(context.Context) ([]byte, error) { return []byte("test-key"), nil }
+
 // newIdleSourcesRig is the rig with its Scanner not running; wrap, when
 // set, is the adapter each entry gets in place of the fake it is handed.
 func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Adapter) *sourcesRig {
@@ -133,11 +137,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 		ad := wrap(f)
 		kinds[0].New = func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return ad, nil }
 	}
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	p, errs := language.ParsePolicy(parseNode(t, "default: [{tag: en}]"))
 	if len(errs) > 0 {
 		t.Fatal(errs)
@@ -155,7 +155,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	log, r.logs = capture.New()
 	r.boot = func(a *settings.Active) (*mediaSources, error) {
 		live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
-		return newMediaSources(t.Context(), a, kinds, mediasource.Deps{Logger: log}, tvdbOnly, db, scan.Deps{Store: db, Status: jobs, Logger: log}, live)
+		return newMediaSources(t.Context(), a, kinds, mediasource.Deps{Logger: log}, tvdbOnly, db, testFingerprints, scan.Deps{Store: scan.Library{Store: db}, Status: jobs, Logger: log}, live)
 	}
 	if r.m, err = r.boot(&r.a); err != nil {
 		t.Fatal(err)
@@ -350,28 +350,25 @@ func TestCosmeticEditKeepsSource(t *testing.T) {
 
 // A boot reconciles every source's scope before publishing it, so a
 // credential edited while subflux was stopped, or saved just before a crash
-// cut its reload short, hides the rows the old entry read.
+// cut its reload short, is read whole at once. Its titles stay listed until then.
 func TestBootReconcilesStoppedEdit(t *testing.T) {
 	for _, tc := range []struct {
 		name, b string
-		listed  int
+		bumped  bool
 	}{
-		{"an unchanged entry keeps its rows", "{id: b, type: fake, url: 'http://b', token: t2}", 1},
-		{"a credential edited while stopped", "{id: b, type: fake, url: 'http://b', token: t9}", 0},
+		{"an unchanged entry", "{id: b, type: fake, url: 'http://b', token: t2}", false},
+		{"a credential edited while stopped", "{id: b, type: fake, url: 'http://b', token: t9}", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newIdleSourcesRig(t, nil)
 				ctx := t.Context()
-				p, err := r.db.BeginPass(ctx, "b", statedb.PassScope{})
-				if err != nil {
-					t.Fatal(err)
-				}
+				p := r.db.BeginRead("b", statedb.Scope{})
 				root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
-				if err := r.db.ObserveItems(ctx, "b", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
+				if _, err := p.Report(ctx, &root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := r.db.FinishPass(ctx, "b", p, true, statedb.PassEnd{}); err != nil {
+				if err := p.End(ctx, statedb.End{Whole: true}); err != nil {
 					t.Fatal(err)
 				}
 				r.m.live.load().Close()
@@ -385,8 +382,8 @@ func TestBootReconcilesStoppedEdit(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(rows) != tc.listed {
-					t.Errorf("listed %d roots after the boot, want %d", len(rows), tc.listed)
+				if len(rows) != 1 {
+					t.Errorf("listed %d roots after the boot, want 1", len(rows))
 				}
 				rctx, cancel := context.WithCancel(ctx)
 				done := make(chan error, 1)
@@ -398,8 +395,8 @@ func TestBootReconcilesStoppedEdit(t *testing.T) {
 				if err := <-done; err != nil {
 					t.Fatal(err)
 				}
-				if bumped := tc.listed == 0; walked != bumped {
-					t.Errorf("b walked in its first second: %v, want %v: a boot bump walks at once", walked, bumped)
+				if walked != tc.bumped {
+					t.Errorf("b walked in its first second: %v, want %v: a boot bump walks at once", walked, tc.bumped)
 				}
 			})
 		})
@@ -557,26 +554,19 @@ func sourcesBoot(t *testing.T, text string) (*booted, func(context.Context) ([]m
 	return b, gather, built
 }
 
-// TestRetainsSourceConditions raises source_overlap, which a loop reports
-// only after a whole pass it finished: each loop's start reports source from
-// the store, so a source condition raised here races it, while neither
-// source's host resolves, so no pass finishes.
+// TestRetainsSourceConditions: no condition stands for a source that is not
+// configured, or no longer.
 func TestRetainsSourceConditions(t *testing.T) {
 	cfg := validLanguages + "sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n  - {id: films, type: radarr, url: 'http://radarr.invalid', api_key: k2}\n"
 	b := boot(t, cfg, func(c *Config) { c.Orders = tvdbOnly })
-	for _, id := range []string{"tv", "films", "gone"} {
-		b.status.Report(status.CodeSourceOverlap, id, true, nil)
+	b.status.Report(status.CodeSource, "gone", true, nil)
+	if hasCondition(b.status, status.CodeSource, "gone") {
+		t.Error("a source nobody configured has a condition")
 	}
-	for id, want := range map[string]bool{"tv": true, "films": true, "gone": false} {
-		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
-			t.Errorf("after boot, source_overlap %s raised = %v, want %v", id, got, want)
-		}
-	}
+	b.status.Report(status.CodeSource, "films", true, nil)
 	saveText(t, b.svc, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'http://sonarr.invalid', api_key: k1}\n")
-	for id, want := range map[string]bool{"tv": true, "films": false} {
-		if got := hasCondition(b.status, status.CodeSourceOverlap, id); got != want {
-			t.Errorf("after films' removal, source_overlap %s raised = %v, want %v", id, got, want)
-		}
+	if hasCondition(b.status, status.CodeSource, "films") {
+		t.Error("a removed source keeps its condition")
 	}
 }
 
@@ -751,18 +741,14 @@ func TestLiveSourcesCompleteFromUnknown(t *testing.T) {
 // A build whose series the metrics registry refuses closes the Set it
 // published, so its probes do not outlive the failed build.
 func TestSourcesBuildClosesARefusedSet(t *testing.T) {
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	jobs, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
 	log, _ := capture.New()
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: db, Logger: log}), mediawrite.Deps{Store: db, Alerts: jobs, Policy: db.Policy, Logger: log})
-	l := newSourcesLoop(&sourcesWiring{store: db, status: jobs, metrics: obs.New(), live: live, deps: mediasource.Deps{Logger: log}, orders: tvdbOnly})
+	l := newSourcesLoop(&sourcesWiring{store: db, key: testFingerprints, status: jobs, metrics: obs.New(), live: live, deps: mediasource.Deps{Logger: log}, orders: tvdbOnly})
 	a := settings.Active{Scan: rigSchedule}
 	first, err := l.build(t.Context(), &a)
 	if err != nil {

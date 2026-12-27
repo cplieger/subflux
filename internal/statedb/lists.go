@@ -365,7 +365,7 @@ func (s *Store) covering(ctx context.Context, tx *sqlitestore.Tx, name string) (
 	if err != nil {
 		return nil, err
 	}
-	if c.have, err = s.holding(ctx, tx, name, fs, c.rules.codecs); err != nil {
+	if c.have, err = holding(ctx, tx, name, fs, c.rules.codecs); err != nil {
 		return nil, err
 	}
 	c.locks, err = locksOf(ctx, tx, name)
@@ -432,7 +432,7 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) (out 
 			return f, e
 		}, "select e.id, coalesce(t.name, ''), "+clashing+", "+doubled+", "+rootColumns+", "+itemColumns+`
 			from entries e join titles t on t.id = e.title left join videos v on v.id = e.video
-			where e.id > ? and t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or `+clashing+" or "+doubled+") order by e.id limit ?", after, limit+1)
+			where e.id > ? and t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or `+clashing+" or ("+doubled+")) order by e.id limit ?", after, limit+1)
 		if e != nil {
 			return e
 		}
@@ -484,7 +484,7 @@ const (
 	// clashing: another title of the source has the number of t.
 	clashing = "exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)"
 	// doubled: another file of the title stands at the place of e.
-	doubled = "exists (select 1 from entries o where o.title = e.title and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	doubled = "(t.kind = 2 or e.season >= 0) and exists (select 1 from entries o where o.title = e.title and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
 )
 
 func others(ctx context.Context, tx *sqlitestore.Tx, name string, mine *rootScan) ([]Claimant, error) {

@@ -121,8 +121,6 @@ func (x *accountTx) deleteTokensIn(ix authIndex[string, tokenRow], rg bolttable.
 			return 0, err
 		}
 	}
-	if len(hashes) > 0 {
-	}
 	return len(hashes), nil
 }
 

@@ -10,7 +10,7 @@ import (
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/scan"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -36,17 +36,13 @@ func TestAlertRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = db.Close() })
+			db := statedbtest.Open(t)
 			set, err := mediasource.NewSet(nil, nil, mediasource.Deps{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(set.Close)
-			sc := scan.New(scan.Deps{Store: db, Status: st, Schedule: rigSchedule}, set)
+			sc := scan.New(scan.Deps{Store: scan.Library{Store: db}, Status: st, Schedule: rigSchedule}, set)
 			if err := m.Register(sc.Collectors()...); err != nil {
 				t.Fatal(err)
 			}

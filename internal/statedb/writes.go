@@ -141,7 +141,7 @@ type plannedTry struct {
 	Candidate [32]byte
 	Run       RunID
 	Attempt   int
-	Instance  InstanceID
+	Instance  InstanceID `json:",omitzero"`
 	Variant   uint8
 	Delivered bool `json:",omitempty"`
 }
@@ -231,7 +231,7 @@ func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
 	if unread {
 		return errtext.Errorf("instance %d: %w", inst, ErrRootPreserved)
 	}
-	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.name is not null", inst)
+	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.name is not null and (e.season >= 0 or t.kind = 2)", inst)
 	if err != nil {
 		return err
 	}

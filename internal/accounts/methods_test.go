@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/statedb"
 )
 
 func parsed(t *testing.T, kv map[string]any) Config {
@@ -135,22 +134,22 @@ const (
 
 // recordService is a store-backed service publishing RP ID published, with
 // rec stored as table 2B's record unless rec is nil.
-func recordService(t *testing.T, rec *accountdb.AuthMethodState) (*Service, *statedb.Store) {
+func recordService(t *testing.T, rec *accountdb.AuthMethodState) (*Service, *accountdb.Store) {
 	t.Helper()
 	e := newEnv()
 	e.auth = parsed(t, map[string]any{keyPasskeyOrigins: []string{"https://" + published}})
 	s, st := storeService(t, e)
 	if rec != nil {
-		if err := st.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
+		if err := st.Activate(t.Context(), *rec, func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
-		}); err != nil {
+		}, func(context.Context) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return s, st
 }
 
-func addPasskey(t *testing.T, st *statedb.Store, userID int64, rpID string) int64 {
+func addPasskey(t *testing.T, st *accountdb.Store, userID int64, rpID string) int64 {
 	t.Helper()
 	cred := &access.PasskeyCredential{
 		UserID: userID, RPID: rpID, Name: rpID, CredentialID: []byte(fmt.Sprintf("cred-%d-%s", userID, rpID)),
@@ -163,7 +162,7 @@ func addPasskey(t *testing.T, st *statedb.Store, userID int64, rpID string) int6
 }
 
 // dropPassword clears u's password in the store, keeping its sessions.
-func dropPassword(t *testing.T, st *statedb.Store, u *access.User) {
+func dropPassword(t *testing.T, st *accountdb.Store, u *access.User) {
 	t.Helper()
 	got, _, err := st.Accounts().UserByID(t.Context(), u.ID)
 	if err != nil {

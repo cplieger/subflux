@@ -25,7 +25,6 @@ import (
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/statedb"
 )
 
 const testPassword = "correct horse battery staple 42"
@@ -98,9 +97,9 @@ func memService(t *testing.T, e *env) (*Service, *accesstest.MemStore) {
 }
 
 // openStore opens a state store in a temporary directory, closed at cleanup.
-func openStore(t *testing.T) *statedb.Store {
+func openStore(t *testing.T) *accountdb.Store {
 	t.Helper()
-	st, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+	st, err := accountdb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +108,7 @@ func openStore(t *testing.T) *statedb.Store {
 }
 
 // storeService builds a service through New over a fresh state store.
-func storeService(t *testing.T, e *env) (*Service, *statedb.Store) {
+func storeService(t *testing.T, e *env) (*Service, *accountdb.Store) {
 	t.Helper()
 	st := openStore(t)
 	d := e.deps()

@@ -2,7 +2,6 @@ package search_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/cplieger/go/health/v2"
@@ -16,7 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/timing"
@@ -48,11 +47,7 @@ func (noRoots) RootOrigins(string) []string { return nil }
 // newDeps is every collaborator New requires, over a fresh store.
 func newDeps(t *testing.T) search.Deps {
 	t.Helper()
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "state.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)

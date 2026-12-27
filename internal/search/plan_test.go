@@ -301,28 +301,6 @@ func TestInstanceGonePlansNothing(t *testing.T) {
 	})
 }
 
-// TestOlderScopePlansNothing: after its source's scope is bumped an
-// instance's items are served by no read, so its work plans nothing until
-// the next walk observes them again.
-func TestOlderScopePlansNothing(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en")
-		inst := r.seed(show, nil, episode(1))[0]
-		for _, fp := range []mediasource.Fingerprints{{Entry: [32]byte{1}}, {Entry: [32]byte{2}}} {
-			if _, err := r.db.ReconcileScope(t.Context(), "sonarr", fp); err != nil {
-				t.Fatal(err)
-			}
-		}
-		got, err := search.PickFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan})
-		if err != nil || got != nil {
-			t.Errorf("PickFor of an older-scope instance = %+v, %v; want nothing planned", got, err)
-		}
-		if p.calls() != 0 {
-			t.Errorf("an older-scope instance asked the provider %d times", p.calls())
-		}
-	})
-}
-
 func TestVideoStringPathParsesBaseName(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
@@ -464,7 +442,7 @@ func TestProbeFailurePlansWithStored(t *testing.T) {
 var tmdbShow = mediasource.Root{
 	Native: mediasource.NativeRef{ID: "74", Kind: media.Episode}, Title: "Office",
 	External: media.ExternalIDs{TMDB: 2316, TVDB: 73244}, Year: 2005, Order: mediasource.Order{ID: "official", Label: "Aired", KeyOrder: true},
-	Scheme: media.TVDB,
+	Scheme: media.TMDB,
 }
 
 // tmdbEpisode is tmdbShow's S04E03, keyed in TMDB's order.
@@ -473,7 +451,7 @@ func tmdbEpisode() mediasource.Item {
 	return mediasource.Item{
 		Native: "t0403", Title: "Launch Party", VideoPath: filepath.Join("Office", name+".mkv"), ReleaseName: name,
 		Numbering:       media.Numbering{Scheme: media.TMDB, Season: 4, Episode: 3},
-		SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 4, Episode: 3},
+		SeriesNumbering: media.Numbering{Scheme: media.TMDB, Season: 4, Episode: 3},
 	}
 }
 
@@ -608,19 +586,16 @@ func TestUnopenedVideoLogsTheInstance(t *testing.T) {
 func (r *rig) preserve(root mediasource.Root, items ...mediasource.Item) {
 	r.t.Helper()
 	ctx := r.t.Context()
-	pass, err := r.db.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	pass := r.db.BeginRead("sonarr", statedb.Scope{})
 	root.Outcome = mediasource.Outcome{Preserved: true}
 	seen := make([]mediasource.Item, len(items))
 	for i := range items {
 		seen[i] = mediasource.Item{Native: items[i].Native}
 	}
-	if err := r.db.ObserveItems(ctx, "sonarr", pass, root, seen); err != nil {
+	if _, err := pass.Report(ctx, &root, seen); err != nil {
 		r.t.Fatal(err)
 	}
-	if _, err := r.db.FinishPass(ctx, "sonarr", pass, true, statedb.PassEnd{}); err != nil {
+	if err := pass.End(ctx, statedb.End{Whole: true}); err != nil {
 		r.t.Fatal(err)
 	}
 }

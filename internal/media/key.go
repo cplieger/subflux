@@ -1,7 +1,6 @@
 package media
 
 import (
-	"encoding/binary"
 	"fmt"
 	"strconv"
 	"strings"
@@ -9,8 +8,8 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// RootKey names a movie or a series. Only Choose, ParseRootKey,
-// RootKeyFromBytes and Key.Root build one, so every non-zero RootKey is valid.
+// RootKey names a movie or a series. Only Choose, ParseKey,
+// ParseRootKey and Key.Root build one, so every non-zero RootKey is valid.
 type RootKey struct {
 	kind   Kind
 	scheme Scheme
@@ -18,18 +17,14 @@ type RootKey struct {
 }
 
 // Key names a movie or one episode of a series. Only Choose, ParseKey and
-// KeyFromBytes build one, so every non-zero Key is valid; a movie's season and
+// RootKey.At build one, so every non-zero Key is valid; a movie's season and
 // episode are zero.
 type Key struct {
 	root            RootKey
 	season, episode uint16
 }
 
-const (
-	rootKeyBytes = 10
-	keyBytes     = rootKeyBytes + 4
-	maxKeyText   = 64
-)
+const maxKeyText = 64
 
 // keyPrefixes spell each kind and scheme a key can hold; no prefix is a prefix
 // of another's text, so parsing takes the first that matches.
@@ -71,23 +66,6 @@ func (r RootKey) Scheme() Scheme { return r.scheme }
 
 // ID is the root's id in its Scheme.
 func (r RootKey) ID() uint64 { return r.id }
-
-// Bytes is kind, scheme and the id as a big-endian uint64: ten bytes, so a
-// prefix scan over one root never reaches another (tmdb-12 against tmdb-120).
-func (r RootKey) Bytes() []byte {
-	b := make([]byte, rootKeyBytes)
-	b[0], b[1] = byte(r.kind), byte(r.scheme)
-	binary.BigEndian.PutUint64(b[2:], r.id)
-	return b
-}
-
-// Bytes is the root's ten bytes, then season and episode as big-endian
-// uint16s, zero for a movie: fourteen bytes.
-func (k Key) Bytes() []byte {
-	b := k.root.Bytes()
-	b = binary.BigEndian.AppendUint16(b, k.season)
-	return binary.BigEndian.AppendUint16(b, k.episode)
-}
 
 // String is the canonical text: tmdb-<id>, tt<id> or tvdbmovie-<id> for a
 // movie; tvdb-<id>, tmdbtv-<id> or imdbtv-tt<id> for a series. Ids are
@@ -139,36 +117,6 @@ func ParseRootKey(s string) (RootKey, error) {
 		return r, nil
 	}
 	return RootKey{}, errtext.Errorf("a %d-byte text is not a series or movie key", len(s))
-}
-
-// RootKeyFromBytes is RootKey.Bytes' inverse, refusing any other length, a
-// kind and scheme no key text spells, and an id ValidExternalID refuses.
-func RootKeyFromBytes(b []byte) (RootKey, error) {
-	if len(b) != rootKeyBytes {
-		return RootKey{}, errtext.Errorf("a root key is %d bytes, not %d", rootKeyBytes, len(b))
-	}
-	r := RootKey{kind: Kind(b[0]), scheme: Scheme(b[1]), id: binary.BigEndian.Uint64(b[2:])}
-	if r.String() == "" || !ValidExternalID(r.id) {
-		return RootKey{}, errtext.Errorf("a key of kind %d and scheme %d is not a series or movie key", b[0], b[1])
-	}
-	return r, nil
-}
-
-// KeyFromBytes is Key.Bytes' inverse, refusing what RootKeyFromBytes refuses,
-// any other length and a movie with a season or episode.
-func KeyFromBytes(b []byte) (Key, error) {
-	if len(b) != keyBytes {
-		return Key{}, errtext.Errorf("a key is %d bytes, not %d", keyBytes, len(b))
-	}
-	r, err := RootKeyFromBytes(b[:rootKeyBytes])
-	if err != nil {
-		return Key{}, err
-	}
-	k := Key{root: r, season: binary.BigEndian.Uint16(b[rootKeyBytes:]), episode: binary.BigEndian.Uint16(b[rootKeyBytes+2:])}
-	if r.kind == Movie && (k.season != 0 || k.episode != 0) {
-		return Key{}, errtext.New("a movie key names an episode")
-	}
-	return k, nil
 }
 
 var errTextTooLong = errtext.Errorf("a key's text is at most %d bytes", maxKeyText)

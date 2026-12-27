@@ -12,10 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -176,36 +174,6 @@ func TestBumpForgetsOrderMemos(t *testing.T) {
 		defer f.mu.Unlock()
 		if !slices.Equal(f.got, []media.SourceID{"b", "a"}) {
 			t.Errorf("Forget called with %v, want b at its key edit then a at its confirmed bump", f.got)
-		}
-	})
-}
-
-// flakyFeed fails its first fails position reads.
-type flakyFeed struct {
-	fails atomic.Int32
-}
-
-func (f *flakyFeed) Since(context.Context, [16]byte, uint64) (statedb.Delta, error) {
-	if f.fails.Add(-1) >= 0 {
-		return statedb.Delta{}, errStoreDown
-	}
-	return statedb.Delta{Epoch: [16]byte{7}, Rev: 9}, nil
-}
-
-// The feed position a publish starts new sinks at is read again after a
-// failure; only past every retry do they start at the head.
-func TestPositionRetries(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		log, rec := capture.New()
-		feed := &flakyFeed{}
-		feed.fails.Store(positionTries - 1)
-		l := &liveSources{store: feed, log: log}
-		if got := l.position(t.Context()); got != (mediarefresh.Position{Epoch: [16]byte{7}, Rev: 9}) {
-			t.Errorf("position after %d failures = %+v, want the feed's", positionTries-1, got)
-		}
-		feed.fails.Store(positionTries)
-		if got := l.position(t.Context()); got != (mediarefresh.Position{}) || len(rec.Messages()) != 1 {
-			t.Errorf("position after every try failed = %+v with logs %v, want the zero Position and one WARN", got, rec.Messages())
 		}
 	})
 }

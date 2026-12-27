@@ -19,7 +19,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
@@ -177,11 +177,7 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 func TestCataloguesSendThroughTheDepsProxy(t *testing.T) {
 	rig := proxytest.New(t, nil)
 	path := filepath.Join(t.TempDir(), "subflux.bolt")
-	store, err := statedb.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := statedbtest.OpenAt(t, path)
 	cats := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
 	none, token := cats(tmdbcatalogue.Config{}), cats(metadataWith(t, "test-token"))
 	if len(none) != 1 || none[0].Scheme() != media.TVDB {

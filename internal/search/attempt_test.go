@@ -219,7 +219,7 @@ func TestEndedFetchRecordsFailed(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			p.onFetch = func(fctx context.Context) error {
-				if err := r.db.Close(); err != nil {
+				if err := r.db.Close(context.Background()); err != nil {
 					t.Error(err)
 				}
 				cancel()

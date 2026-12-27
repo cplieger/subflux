@@ -60,7 +60,6 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
 | `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
-| `SubfluxSourceOverlapping` | a media source has reported videos another source owns for 15m | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
 | `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so no proxy is trusted | warning |
 | `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no proxy is trusted | warning |
@@ -90,7 +89,6 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
 | `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings or cannot place a root's episode order, the condition's `catalogue` fact names it, `tvdb` or `tmdb`, so you know which token to fix, and its `series` fact names the series as the source titles it | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
-| `source_overlap` | a media source reports videos or episodes another source already owns | `SubfluxSourceOverlapping` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | a `server.trusted_proxies` entry is not one IP address, is a range or is the host's default gateway, so no proxy is trusted. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |

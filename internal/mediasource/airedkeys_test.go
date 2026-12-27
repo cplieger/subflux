@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -379,11 +379,7 @@ func evidence(t *testing.T, tvdb uint64, fetched time.Time) mediasource.RootEvid
 // library is a statedb under t.TempDir with src active, wanting en.
 func library(t *testing.T, src media.SourceID) *statedb.Store {
 	t.Helper()
-	s, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s := statedbtest.Open(t)
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
 		t.Fatal(err)
@@ -402,13 +398,11 @@ func library(t *testing.T, src media.SourceID) *statedb.Store {
 // the roots reported unread, as scan's pass does.
 func wholePass(t *testing.T, s *statedb.Store, set *mediasource.Set, src media.SourceID) []mediasource.NativeRef {
 	t.Helper()
-	p, err := s.BeginPass(t.Context(), src, statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := s.BeginRead(src, statedb.Scope{})
 	var keep []mediasource.NativeRef
-	err = set.Items(t.Context(), src, allKinds, func(r mediasource.Root, items []mediasource.Item) error {
-		return s.ObserveItems(t.Context(), src, p, r, items)
+	err := set.Items(t.Context(), src, allKinds, func(r mediasource.Root, items []mediasource.Item) error {
+		_, err := p.Report(t.Context(), &r, items)
+		return err
 	}, mediasource.Unread{Root: func(ref mediasource.NativeRef, _ *mediasource.SourceError) error {
 		keep = append(keep, ref)
 		return nil
@@ -416,7 +410,7 @@ func wholePass(t *testing.T, s *statedb.Store, set *mediasource.Set, src media.S
 	if err != nil {
 		t.Fatalf("Items: %v", err)
 	}
-	if _, err := s.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Keep: keep}); err != nil {
+	if err := p.End(t.Context(), statedb.End{Whole: true, Unread: keep}); err != nil {
 		t.Fatalf("FinishPass: %v", err)
 	}
 	return keep

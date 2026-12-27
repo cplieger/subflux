@@ -29,6 +29,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
@@ -43,6 +44,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"go.yaml.in/yaml/v4"
@@ -151,7 +153,7 @@ func testPaths(t *testing.T, dir string) Paths {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
+		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Accounts: filepath.Join(dir, "accounts.bolt"),
 		Socket: filepath.Join(sock, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
@@ -253,24 +255,39 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 // TestRunStoreFailureNamesNoPath pins the state store's open failure: the
 // ERROR line and the returned error never name the test's data directory,
 // which holds the store.
+// TestRunStoreFailureNamesNoPath: either database being damaged stops the start,
+// with words for it and no path.
 func TestRunStoreFailureNamesNoPath(t *testing.T) {
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	var logs syncBuffer
-	dir := t.TempDir()
-	paths := testPaths(t, dir)
-	if err := os.Mkdir(paths.Store, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
-	if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
-		t.Errorf("Run = %v, want the store's failure with no path", err)
-	}
-	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open the state store"`) {
-		t.Errorf("no ERROR for the store:\n%s", logs.String())
-	}
-	if logsName(t, []byte(logs.String()), dir) {
-		t.Errorf("a log line names the store's directory:\n%s", logs.String())
+	for _, c := range []struct {
+		name, msg string
+		file      func(Paths) string
+	}{
+		{"the library", "could not open the state store", func(p Paths) string { return filepath.Join(p.Store, "subflux.db") }},
+		{"the accounts", "could not open the accounts", func(p Paths) string { return p.Accounts }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			prev := slog.Default()
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			var logs syncBuffer
+			dir := t.TempDir()
+			paths := testPaths(t, dir)
+			if err := os.MkdirAll(filepath.Dir(c.file(paths)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(c.file(paths), bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
+			if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
+				t.Errorf("Run = %v, want the failure with no path", err)
+			}
+			if !strings.Contains(logs.String(), `"level":"ERROR","msg":"`+c.msg+`"`) {
+				t.Errorf("no ERROR for it:\n%s", logs.String())
+			}
+			if logsName(t, []byte(logs.String()), dir) {
+				t.Errorf("a log line names the folder:\n%s", logs.String())
+			}
+		})
 	}
 }
 
@@ -378,19 +395,22 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// storeReleased fails t unless the state file opens at once, so Run closed
-// it (statedb.Open waits 5 s on a held lock).
+// storeReleased fails t unless both databases open at once, so Run closed them.
 func storeReleased(t *testing.T, paths Paths) {
 	t.Helper()
 	started := time.Now()
-	s, err := statedb.Open(paths.Store)
-	if err != nil {
-		t.Fatalf("statedb.Open after Run = %v, want the store closed", err)
-	}
+	s := statedbtest.OpenAt(t, paths.Store)
 	if took := time.Since(started); took > time.Second {
 		t.Errorf("statedb.Open took %v, waiting on a lock Run kept", took)
 	}
-	if err := s.Close(); err != nil {
+	accts, err := accountdb.Open(paths.Accounts)
+	if err != nil {
+		t.Fatalf("accountdb.Open after Run = %v, want the accounts closed", err)
+	}
+	if err := accts.Close(); err != nil {
+		t.Error(err)
+	}
+	if err := s.Close(context.Background()); err != nil {
 		t.Error(err)
 	}
 }
@@ -966,11 +986,8 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v, want nil", err)
 	}
-	s, err := statedb.Open(b.paths.Store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := statedbtest.OpenAt(t, b.paths.Store)
+	defer s.Close(context.Background())
 	j, ok, err := s.GetJob(t.Context(), id)
 	if err != nil || !ok || j.State != status.Done || j.Outcome != status.Succeeded {
 		t.Errorf("the job's record after the drain = %+v, %v, %v; want Done, Succeeded", j, ok, err)
@@ -1025,9 +1042,9 @@ func TestDrainCancelsBlockedSave(t *testing.T) {
 	if got, err := os.ReadFile(b.paths.Config); err != nil || string(got) != validLanguages {
 		t.Errorf("config.yaml after the cancelled Save = %q, %v; want the boot file", got, err)
 	}
-	if s, err := statedb.Open(b.paths.Store); !errors.Is(err, statedb.ErrLocked) {
+	if s, err := statedb.Open(t.Context(), statedb.Config{Dir: b.paths.Store, Version: "test"}); !errors.Is(err, statedb.ErrLocked) {
 		if err == nil {
-			_ = s.Close()
+			_ = s.Close(context.Background())
 		}
 		t.Errorf("statedb.Open after the overrun = %v, want the store still held", err)
 	}
@@ -1119,9 +1136,6 @@ func TestActivationOfSettings(t *testing.T) {
 	}
 	if want := []string{"dvbsub", "srt"}; !slices.Equal(got.IgnoredCodecs, want) {
 		t.Errorf("IgnoredCodecs = %v, want %v", got.IgnoredCodecs, want)
-	}
-	if got.Auth == nil || *got.Auth != accounts.MethodRecord(a.Auth) {
-		t.Errorf("Auth = %+v, want the auth section's method record", got.Auth)
 	}
 }
 
@@ -1340,11 +1354,7 @@ func TestExposureResetOnServerSave(t *testing.T) {
 
 func TestDrainsPreferDone(t *testing.T) {
 	dir := t.TempDir()
-	store, err := statedb.Open(filepath.Join(dir, "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
 	st, err := status.New(t.Context(), store)
 	if err != nil {
 		t.Fatal(err)
@@ -1353,7 +1363,12 @@ func TestDrainsPreferDone(t *testing.T) {
 	snap := settings.Load(path, settings.Registries{})
 	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
 	m := obs.New()
-	accts, err := newAccounts(t.Context(), store, svc, m, nil, noProxies)
+	db, err := accountdb.Open(filepath.Join(dir, "accounts.bolt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	accts, err := newAccounts(t.Context(), db, svc, m, nil, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1370,7 +1385,9 @@ func TestDrainsPreferDone(t *testing.T) {
 		{name: "accounts", run: accts.Run},
 		{name: "backups", run: backups.Run},
 		{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
-		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store, st) }},
+		{name: "store health", run: func(ctx context.Context) error {
+			return storeHealth(ctx, func() statedb.WriteHealth { return bothHealth(store, db) }, st)
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			exits := make(chan exit, 1)
@@ -1392,7 +1409,7 @@ func TestBootRunsBackups(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "backups")
 	boot(t, validLanguages+"backup:\n  enabled: true\n  path: "+dir+"\n", nil)
 	if !eventually(func() bool {
-		names, _ := filepath.Glob(filepath.Join(dir, "subflux-*.bolt"))
+		names, _ := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
 		return len(names) == 1
 	}) {
 		t.Error("an enabled backup section with no backup yet wrote none after boot")

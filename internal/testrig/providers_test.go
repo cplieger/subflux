@@ -28,6 +28,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -173,10 +174,7 @@ func newEngineRig(t *testing.T) *engineRig {
 // over it.
 func (r *engineRig) open() {
 	r.t.Helper()
-	db, err := statedb.Open(r.dbPath)
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	db := statedbtest.OpenAt(r.t, r.dbPath)
 	r.db = db
 	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
@@ -202,7 +200,7 @@ func (r *engineRig) close() {
 		r.stop = nil
 	}
 	if r.db != nil {
-		_ = r.db.Close()
+		_ = r.db.Close(context.Background())
 		r.db = nil
 	}
 }
@@ -253,11 +251,8 @@ func (r *engineRig) seed(items ...mediasource.Item) []statedb.InstanceID {
 		}
 	}
 	r.items = items
-	pass, err := r.db.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if err := r.db.ObserveItems(ctx, "sonarr", pass, breakingBad, items); err != nil {
+	pass := r.db.BeginRead("sonarr", statedb.Scope{})
+	if _, err := pass.Report(ctx, &breakingBad, items); err != nil {
 		r.t.Fatal(err)
 	}
 	var ids []statedb.InstanceID
@@ -329,21 +324,19 @@ func (r *engineRig) enqueue(ids ...statedb.InstanceID) {
 	}
 }
 
-// queued counts the work table's rows, deferred ones included.
+// queued counts the queue's rows, deferred ones included.
 func (r *engineRig) queued() int {
 	r.t.Helper()
-	in, err := r.db.Inspect(r.t.Context(), statedb.InspectOptions{})
+	in, err := r.db.Inspect(r.t.Context(), false)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	for _, ns := range in.Namespaces {
-		for _, tb := range ns.Tables {
-			if tb.Name == "work" {
-				return tb.Rows
-			}
+	for _, tb := range in.Tables {
+		if tb.Name == "queue" {
+			return tb.Rows
 		}
 	}
-	r.t.Fatal("no work table")
+	r.t.Fatal("no queue table")
 	return 0
 }
 

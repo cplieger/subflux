@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -537,162 +536,64 @@ func TestListRefusesSymlinkedName(t *testing.T) {
 	}
 }
 
-// A key held when its series loses its id keeps its file: List keeps a
-// record whose file is gone or renamed, and Retime and Delete refuse with
-// ErrInvalidRef, answering not_found, writing nothing.
-func TestHeldKeyKeepsRecordsAndRefusesWrites(t *testing.T) {
+// TestUnplacedTitleStillFollowsTheDisk: while a series has no number, or its order
+// cannot be read, List still drops the record of a file that is gone and moves
+// that of a renamed one, and a person may retime and delete a file, since none of
+// it depends on which episode the video is.
+func TestUnplacedTitleStillFollowsTheDisk(t *testing.T) {
 	t.Parallel()
-	b := filepath.Join(t.TempDir(), "b")
-	dir := filepath.Join(b, "Show")
-	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv"), filepath.Join(dir, "E03.mkv")}
-	for _, v := range videos {
-		writeFile(t, v, "video")
-	}
-	store := openStore(t)
-	insts, keys := seedKeys(t, store, videos...)
-	kept := landRecord(t, store, insts[0], keys[0], filepath.Join(dir, "E01.en.srt"), srtOf("ours"))
-	gone := landRecord(t, store, insts[1], keys[1], filepath.Join(dir, "E02.en.srt"), srtOf("ours"))
-	if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
-		t.Fatal(err)
-	}
-	renamed := landRecord(t, store, insts[2], keys[2], filepath.Join(dir, "E03.en.srt"), srtOf("ours"))
-	if err := os.Rename(filepath.Join(dir, renamed.Name), filepath.Join(dir, "E03.zh.srt")); err != nil {
-		t.Fatal(err)
-	}
-	p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	idless := showRoot
+	idless, preserved := showRoot, showRoot
 	idless.External = media.ExternalIDs{}
-	if err := store.ObserveItems(t.Context(), "sonarr", p, idless, episodes(videos)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
-		t.Fatal(err)
-	}
-	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
-	run(t, w)
-
-	if _, err := w.List(t.Context(), insts[1], mediawrite.ListOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
-		t.Errorf("records %q under a held key, want the gone file's kept", got)
-	}
-	inv, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{})
-	if err != nil {
-		t.Errorf("List of a held key's renamed subtitle = %v, want nil", err)
-	}
-	if got := recordNames(t, store, insts[2]); !slices.Equal(got, []string{renamed.Name}) {
-		t.Errorf("records %q under a held key, want the renamed file's kept unmoved", got)
-	}
-	wantUnmovedRename(t, store, insts[2], inv, "E03.zh.srt")
-	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expect := mediawrite.Expectation{Generation: kept.Generation, SHA256: kept.Identity.SHA256}
-	_, rerr := w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
-	derr := w.Delete(t.Context(), ref, expect)
-	for name, err := range map[string]error{"Retime": rerr, "Delete": derr} {
-		if !errors.Is(err, mediawrite.ErrInvalidRef) || codeOf(err) != httpwire.CodeNotFound {
-			t.Errorf("%s = %v, code %q; want ErrInvalidRef, not_found", name, err, codeOf(err))
-		}
-	}
-	if pending, err := store.PendingWrites(t.Context()); err != nil || len(pending) != 0 {
-		t.Errorf("pending writes %v, %v; want none", pending, err)
-	}
-	if got := readFile(t, filepath.Join(dir, kept.Name)); got != srtOf("ours") {
-		t.Errorf("the kept file holds %q", got)
-	}
-}
-
-// wantUnmovedRename fails t unless inv, List's answer for inst after its
-// record could not follow the rename to name, lists as managed only names
-// the store records and does not offer name as the user's file.
-func wantUnmovedRename(t *testing.T, store *statedb.Store, inst statedb.InstanceID, inv mediawrite.Inventory, name string) {
-	t.Helper()
-	recorded := recordNames(t, store, inst)
-	for _, f := range inv.Files {
-		if f.Managed && !slices.Contains(recorded, f.Name) {
-			t.Errorf("List serves %s as managed, which the store does not record (records %q)", f.Name, recorded)
-		}
-		if !f.Managed && f.Name == name {
-			t.Errorf("List serves the record's renamed file %s as the user's", name)
-		}
-	}
-}
-
-// Under a preserved root, whose files may no longer be their keys', List
-// keeps a record whose file is gone or renamed, and Retime and Delete
-// refuse with ErrOrderUnavailable, answering order_unavailable, writing
-// nothing.
-func TestPreservedRootKeepsRecordsAndRefusesWrites(t *testing.T) {
-	t.Parallel()
-	b := filepath.Join(t.TempDir(), "b")
-	dir := filepath.Join(b, "Show")
-	videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv"), filepath.Join(dir, "E03.mkv")}
-	for _, v := range videos {
-		writeFile(t, v, "video")
-	}
-	store := openStore(t)
-	insts, keys := seedKeys(t, store, videos...)
-	kept := landRecord(t, store, insts[0], keys[0], filepath.Join(dir, "E01.en.srt"), srtOf("ours"))
-	gone := landRecord(t, store, insts[1], keys[1], filepath.Join(dir, "E02.en.srt"), srtOf("ours"))
-	if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
-		t.Fatal(err)
-	}
-	renamed := landRecord(t, store, insts[2], keys[2], filepath.Join(dir, "E03.en.srt"), srtOf("ours"))
-	if err := os.Rename(filepath.Join(dir, renamed.Name), filepath.Join(dir, "E03.zh.srt")); err != nil {
-		t.Fatal(err)
-	}
-	p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	preserved := showRoot
 	preserved.Outcome = mediasource.Outcome{Preserved: true}
-	if err := store.ObserveItems(t.Context(), "sonarr", p, preserved, []mediasource.Item{{Native: "ea"}, {Native: "eb"}, {Native: "ec"}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
-		t.Fatal(err)
-	}
-	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
-	run(t, w)
+	for name, root := range map[string]mediasource.Root{"no number": idless, "no order": preserved} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := filepath.Join(t.TempDir(), "b")
+			dir := filepath.Join(b, "Show")
+			videos := []string{filepath.Join(dir, "E01.mkv"), filepath.Join(dir, "E02.mkv"), filepath.Join(dir, "E03.mkv")}
+			for _, v := range videos {
+				writeFile(t, v, "video")
+			}
+			store := openStore(t)
+			insts, keys := seedKeys(t, store, videos...)
+			kept := landRecord(t, store, insts[0], keys[0], filepath.Join(dir, "E01.en.srt"), srtOf("ours"))
+			gone := landRecord(t, store, insts[1], keys[1], filepath.Join(dir, "E02.en.srt"), srtOf("ours"))
+			renamed := landRecord(t, store, insts[2], keys[2], filepath.Join(dir, "E03.en.srt"), srtOf("ours"))
+			if err := os.Remove(filepath.Join(dir, gone.Name)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(filepath.Join(dir, renamed.Name), filepath.Join(dir, "E03.zh.srt")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.BeginRead("sonarr", statedb.Scope{}).Report(t.Context(), &root, episodes(videos)); err != nil {
+				t.Fatal(err)
+			}
+			w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+			run(t, w)
 
-	if _, err := w.List(t.Context(), insts[1], mediawrite.ListOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := recordNames(t, store, insts[1]); !slices.Equal(got, []string{gone.Name}) {
-		t.Errorf("records %q under a preserved root, want the gone file's kept", got)
-	}
-	inv, err := w.List(t.Context(), insts[2], mediawrite.ListOptions{UnmanagedExpect: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := recordNames(t, store, insts[2]); !slices.Equal(got, []string{renamed.Name}) {
-		t.Errorf("records %q under a preserved root, want the renamed file's kept unmoved", got)
-	}
-	wantUnmovedRename(t, store, insts[2], inv, "E03.zh.srt")
-	ref, err := mediawrite.DecodeRef(insts[0], kept.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expect := mediawrite.Expectation{Generation: kept.Generation, SHA256: kept.Identity.SHA256}
-	_, rerr := w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
-	derr := w.Delete(t.Context(), ref, expect)
-	for name, err := range map[string]error{"Retime": rerr, "Delete": derr} {
-		if !errors.Is(err, mediawrite.ErrOrderUnavailable) || codeOf(err) != "order_unavailable" {
-			t.Errorf("%s = %v, code %q; want ErrOrderUnavailable, order_unavailable", name, err, codeOf(err))
-		}
-	}
-	if pending, err := store.PendingWrites(t.Context()); err != nil || len(pending) != 0 {
-		t.Errorf("pending writes %v, %v; want none", pending, err)
-	}
-	if got := readFile(t, filepath.Join(dir, kept.Name)); got != srtOf("ours") {
-		t.Errorf("the kept file holds %q", got)
+			for i, want := range [][]string{{kept.Name}, nil, {"E03.zh.srt"}} {
+				if _, err := w.List(t.Context(), insts[i], mediawrite.ListOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				if got := recordNames(t, store, insts[i]); !slices.Equal(got, want) {
+					t.Errorf("records of episode %d are %q, want %q", i+1, got, want)
+				}
+			}
+			ref := mediawrite.RefOf(kept)
+			if _, err := w.Retime(t.Context(), ref, expectOf(kept), timing.Shift{Ms: 1000}, nil); err != nil {
+				t.Errorf("Retime = %v", err)
+			}
+			recs, err := store.Files(t.Context(), insts[0])
+			if err != nil || len(recs) != 1 {
+				t.Fatalf("Files = %+v, %v", recs, err)
+			}
+			if err := w.Delete(t.Context(), ref, expectOf(recs[0])); err != nil {
+				t.Errorf("Delete = %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, kept.Name)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the deleted file is still there: %v", err)
+			}
+		})
 	}
 }
 
@@ -709,14 +610,11 @@ func TestListFollowsRenamedSubtitles(t *testing.T) {
 		writeFile(t, video, "video")
 		item := episodes([]string{video})
 		item[0].Variant = "f1"
-		p, err := store.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
-		if err != nil {
+		p := store.BeginRead("sonarr", statedb.Scope{})
+		if _, err := p.Report(t.Context(), &showRoot, item); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.ObserveItems(t.Context(), "sonarr", p, showRoot, item); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := store.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+		if err := p.End(t.Context(), statedb.End{Whole: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -819,7 +717,7 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
 			copyLater(t, s, "E01.en.b.srt")
 		}},
-		{name: "two records one entry could be", records: []string{"E01.en.srt", "E01.en.2.srt"}, change: func(t *testing.T, s *setup) {
+		{name: "two records one entry could be", records: []string{"E01.en.2.srt", "E01.en.srt"}, change: func(t *testing.T, s *setup) {
 			landRecord(t, s.store, s.inst, s.key, filepath.Join(s.dir, "E01.en.2.srt"), srtOf("ours"))
 			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
 			if err := os.Remove(filepath.Join(s.dir, "E01.en.2.srt")); err != nil {
@@ -941,16 +839,13 @@ func TestWriteAfterTheVideoMoved(t *testing.T) {
 	// file id, at video.
 	filePass := func(t *testing.T, s *statedb.Store, video string) {
 		t.Helper()
-		p, err := s.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		p := s.BeginRead("sonarr", statedb.Scope{})
 		items := episodes([]string{video})
 		items[0].Variant = "f1"
-		if err := s.ObserveItems(t.Context(), "sonarr", p, showRoot, items); err != nil {
+		if _, err := p.Report(t.Context(), &showRoot, items); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+		if err := p.End(t.Context(), statedb.End{Whole: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

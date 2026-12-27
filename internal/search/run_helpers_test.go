@@ -28,6 +28,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -59,6 +60,7 @@ type rig struct {
 	// seeded are each series root's items as seed saw them, its default
 	// reading; readings replaces one, and evidenceErr fails every read.
 	seeded map[mediasource.NativeRef][]mediasource.Item
+	listed map[titleOf][]mediasource.Item
 	// series are each series root as seed saw it.
 	series      map[mediasource.NativeRef]mediasource.Root
 	readings    map[evidenceKey]*mediasource.SeriesEvidence
@@ -88,6 +90,7 @@ func newRig(t *testing.T, policyYAML string) *rig {
 	r.roots = []string{r.dir}
 	r.starts = search.NewStarts()
 	r.seeded = map[mediasource.NativeRef][]mediasource.Item{}
+	r.listed = map[titleOf][]mediasource.Item{}
 	r.series = map[mediasource.NativeRef]mediasource.Root{}
 	r.readings = map[evidenceKey]*mediasource.SeriesEvidence{}
 	r.dbPath = filepath.Join(t.TempDir(), "state.bolt")
@@ -115,10 +118,7 @@ func newRig(t *testing.T, policyYAML string) *rig {
 // over it.
 func (r *rig) open() {
 	r.t.Helper()
-	db, err := statedb.Open(r.dbPath)
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	db := statedbtest.OpenAt(r.t, r.dbPath)
 	r.db = db
 	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"radarr", "sonarr", "sonarr-b"}, Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
@@ -144,7 +144,7 @@ func (r *rig) close() {
 		r.stopWriter = nil
 	}
 	if r.db != nil {
-		_ = r.db.Close()
+		_ = r.db.Close(context.Background())
 		r.db = nil
 	}
 }
@@ -336,6 +336,12 @@ func (r *rig) seed(root mediasource.Root, tracks []statedb.EmbeddedTrack, items 
 	return r.seedFrom(src, root, tracks, items...)
 }
 
+// titleOf is a title one source lists.
+type titleOf struct {
+	src media.SourceID
+	ref mediasource.NativeRef
+}
+
 // seedFrom is seed with src the root's source.
 func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []statedb.EmbeddedTrack, items ...mediasource.Item) []statedb.InstanceID {
 	r.t.Helper()
@@ -350,11 +356,17 @@ func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []state
 		r.series[root.Native] = root
 		r.evidenceMu.Unlock()
 	}
-	pass, err := r.db.BeginPass(ctx, src, statedb.PassScope{})
-	if err != nil {
+	// A report is a whole title, so what an earlier seed listed is in it too.
+	listed := titleOf{src, root.Native}
+	r.listed[listed] = append(r.listed[listed], items...)
+	pass := r.db.BeginRead(src, statedb.Scope{})
+	if _, err := pass.Report(ctx, &root, r.listed[listed]); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.db.ObserveItems(ctx, src, pass, root, items); err != nil {
+	// The new files wait to be searched; a test says itself what is due.
+	if ws, err := r.db.NextWork(ctx, 1000); err != nil {
+		r.t.Fatal(err)
+	} else if err := r.db.AckWork(ctx, ws); err != nil {
 		r.t.Fatal(err)
 	}
 	var ids []statedb.InstanceID

@@ -667,7 +667,7 @@ func TestCallsWaitForRecovery(t *testing.T) {
 	boot := newGate()
 	next.Store(boot)
 	l.stop()
-	if err := l.store.Close(); err != nil {
+	if err := l.store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	l.store = openStoreAt(t, l.storePath, enPolicy)
@@ -806,7 +806,7 @@ func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	roots.setOrigins(a, "radarr root folder")
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: roots, Logger: log}, nil)
 	run(t, w)
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !mediawrite.RecoverNow(t.Context(), w, a) {

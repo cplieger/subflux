@@ -273,7 +273,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 			r.reobserve("sonarr", corrected, ep1)
 		}},
 		{name: "the store refusing the delivery", want: "write_failed", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
-			p.onFetch = func(context.Context) error { return r.db.Close() }
+			p.onFetch = func(context.Context) error { return r.db.Close(context.Background()) }
 		}},
 		{name: "drained", want: "settings_changed", outcome: status.Interrupted, arrange: func(_ *rig, p *scripted) {
 			p.onFetch = func(ctx context.Context) error {
@@ -427,7 +427,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 				p, _, e, h := r.manual()
 				p.onFetch = func(ctx context.Context) error {
 					if failing {
-						if err := r.db.Close(); err != nil {
+						if err := r.db.Close(context.Background()); err != nil {
 							t.Error(err)
 						}
 					}
@@ -565,11 +565,8 @@ func (r *rig) reobserve(src media.SourceID, root mediasource.Root, items ...medi
 	for i := range items {
 		items[i].VideoPath = filepath.Join(r.dir, items[i].VideoPath)
 	}
-	pass, err := r.db.BeginPass(r.t.Context(), src, statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if err := r.db.ObserveItems(r.t.Context(), src, pass, root, items); err != nil {
+	pass := r.db.BeginRead(src, statedb.Scope{})
+	if _, err := pass.Report(r.t.Context(), &root, items); err != nil {
 		r.t.Fatal(err)
 	}
 }

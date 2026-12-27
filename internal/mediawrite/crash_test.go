@@ -116,7 +116,7 @@ func (l *lib) launch(inject func(*mediawrite.Faults)) {
 func (l *lib) restart(between func(), inject func(*mediawrite.Faults)) {
 	l.t.Helper()
 	l.stop()
-	if err := l.store.Close(); err != nil {
+	if err := l.store.Close(context.Background()); err != nil {
 		l.t.Fatal(err)
 	}
 	if between != nil {

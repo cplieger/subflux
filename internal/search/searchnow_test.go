@@ -56,11 +56,8 @@ func (r *rig) hooked() *hookPersister {
 // show instance.
 func (r *rig) retire() {
 	r.t.Helper()
-	p, err := r.db.BeginPass(r.t.Context(), "sonarr", statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if _, err := r.db.FinishPass(r.t.Context(), "sonarr", p, true, statedb.PassEnd{}); err != nil {
+	p := r.db.BeginRead("sonarr", statedb.Scope{})
+	if err := p.End(r.t.Context(), statedb.End{Whole: true}); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -299,7 +296,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
-				if err := r.db.Close(); err != nil {
+				if err := r.db.Close(context.Background()); err != nil {
 					t.Error(err)
 				}
 				<-ctx.Done()

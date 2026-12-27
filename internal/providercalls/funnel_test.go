@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -82,11 +83,7 @@ func newRig(t *testing.T) *rig {
 // reopen opens the store at r.path, as a restart does.
 func (r *rig) reopen(t *testing.T) {
 	t.Helper()
-	db, err := statedb.Open(r.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.OpenAt(t, r.path)
 	r.db = db
 }
 
@@ -326,7 +323,7 @@ func TestFirstCallReadsRecord(t *testing.T) {
 	inBubble(t, "store_unreadable", func(t *testing.T) {
 		r, f := restarted(t)
 		b := f.Bind(prov, "key-a", 0)
-		_ = r.db.Close()
+		_ = r.db.Close(context.Background())
 		start := time.Now()
 		if called, err := ran(t, b, Search, Interactive); called || !backoffUntil(t, err).Equal(start.Add(5*time.Second)) {
 			t.Errorf("unreadable record: ran %v, err %v; want a 5 s refusal", called, err)
@@ -466,7 +463,7 @@ func TestRecordWriteFailureLeavesMemory(t *testing.T) {
 	// the stored records then reopens.
 	cases := map[string]func(r *rig) bool{
 		"hasher_busy":  func(r *rig) bool { r.h.setBusy(errBusy); return false },
-		"store_closed": func(r *rig) bool { _ = r.db.Close(); return true },
+		"store_closed": func(r *rig) bool { _ = r.db.Close(context.Background()); return true },
 	}
 	for name, fault := range cases {
 		t.Run(name, func(t *testing.T) {

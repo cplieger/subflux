@@ -12,9 +12,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 )
 
-// InstanceID is a video file of the library.
-type InstanceID uint64
-
 // VideoStamp is which version of a video file was read.
 type VideoStamp struct{ Size, MtimeNs int64 }
 
@@ -152,7 +149,7 @@ func (s *Store) endLocks(ctx context.Context, tx *sqlitestore.Tx, name string, i
 	if err != nil {
 		return err
 	}
-	have, err := s.holding(ctx, tx, name, all, r.codecs)
+	have, err := holding(ctx, tx, name, all, r.codecs)
 	if err != nil {
 		return err
 	}
@@ -203,8 +200,7 @@ func (s *Store) endLock(ctx context.Context, tx *sqlitestore.Tx, l lock) error {
 
 // The states of a line in the history.
 const (
-	stateAsked = iota + 1
-	stateRefused
+	stateRefused = iota + 2 // 1: asked, not answered yet
 	stateDelivered
 	stateLockEnded
 )
@@ -281,7 +277,7 @@ func (s *Store) lockable(ctx context.Context, tx *sqlitestore.Tx, r *rules, name
 	if err != nil {
 		return nil, false, err
 	}
-	have, err := s.holding(ctx, tx, name, all, r.codecs)
+	have, err := holding(ctx, tx, name, all, r.codecs)
 	if err != nil {
 		return nil, false, err
 	}

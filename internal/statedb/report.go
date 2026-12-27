@@ -61,6 +61,8 @@ type titleRow struct {
 type entryRow struct {
 	Native, File, Path    string
 	Season, Episode       int
+	LastSeason            int `json:"-"`
+	LastEpisode           int `json:"-"`
 	OwnSeason, OwnEpisode int
 	Absolute, Reason      int
 	OwnID                 int64
@@ -74,7 +76,7 @@ type entryRow struct {
 // episode.
 func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 	t := titleRow{
-		Kind: int(root.Native.Kind), Native: string(root.Native.ID), Title: root.Title, Year: root.Year,
+		Kind: int(root.Native.Kind), Native: idText(root.Native.ID), Title: root.Title, Year: root.Year,
 		Reason: int(root.Unidentified), Scheme: int(root.Scheme),
 		TVDB: whole(root.External.TVDB), TMDB: whole(root.External.TMDB), IMDb: whole(root.External.IMDb),
 		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order},
@@ -88,7 +90,7 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 			t.Spoken = it.OriginalLang.String()
 		}
 		e := entryRow{
-			Native: string(it.Native), File: string(it.Variant), Path: it.VideoPath, Season: noPlace, Episode: noPlace,
+			Native: idText(it.Native), File: idText(it.Variant), Path: it.VideoPath, Season: noPlace, Episode: noPlace,
 			OwnSeason: noPlace, OwnEpisode: noPlace, Absolute: it.Absolute, Reason: int(it.Unidentified), OwnID: whole(it.SchemeEpisodeID),
 			Name: it.Title, Aired: it.AirDate, Original: it.OriginalLang.String(), Spoken: tagList(it.AudioLangs), Excluded: it.Excluded,
 			Facts: entryFacts{Form: form, Tags: it.Tags, External: it.External, Release: it.ReleaseName},
@@ -107,6 +109,9 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 	t.Excluded = len(items) > 0 && !slices.ContainsFunc(items, func(it mediasource.Item) bool { return !it.Excluded })
 	return t
 }
+
+// idText is a source's own id as SQLite keeps it. No message holds one.
+func idText(id mediasource.NativeID) string { return string(id) }
 
 // whole is an id as SQLite keeps it; ValidExternalID bounds each one used.
 func whole(id uint64) int64 {
@@ -243,7 +248,7 @@ func (r *reporting) load(ctx context.Context, t *titleRow) error {
 			l.at.name = r.last
 		}
 		return l, err
-	}, "select e.native, e.file, e.season, e.episode, e.own_id, v.path from entries e left join videos v on v.id = e.video where e.title = ?", r.id)
+	}, "select e.native, e.file, e.last_season, e.last_episode, e.own_id, v.path from entries e left join videos v on v.id = e.video where e.title = ?", r.id)
 	r.old = old
 	return eerr
 }
@@ -269,9 +274,10 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 		return false, err
 	}
 	for i, j := range of {
+		e := &t.Entries[i]
+		e.LastSeason, e.LastEpisode = e.Season, e.Episode
 		if j >= 0 && now[i].at.name == "" {
-			// The place waits here for the number to come back.
-			t.Entries[i].Season, t.Entries[i].Episode = r.old[j].at.season, r.old[j].at.episode
+			e.LastSeason, e.LastEpisode = r.old[j].at.season, r.old[j].at.episode
 		}
 	}
 	if err := r.write(ctx, t, digest); err != nil {
@@ -317,7 +323,7 @@ func (t *titleRow) listed() []listed {
 func (r *reporting) carry(ctx context.Context, moves []move) error {
 	var mine []move
 	for _, m := range moves {
-		others, err := exists(ctx, r.tx, `select 1 from titles t join entries e on e.title = t.id where t.name = ? and e.season = ? and e.episode = ?
+		others, err := exists(ctx, r.tx, `select 1 from titles t join entries e on e.title = t.id where t.name = ? and e.last_season = ? and e.last_episode = ?
 			 and t.id <> ? and (t.source <> ? or t.name_since <= ?)`, m.from.name, m.from.season, m.from.episode, r.id, r.src, r.since)
 		if err != nil {
 			return err
@@ -371,9 +377,7 @@ func (r *reporting) relabel(ctx context.Context, from, to place) error {
 	return nil
 }
 
-// rename is a file the source calls otherwise now.
-type rename struct{ from, to string }
-
+// renamesOf are the files the source calls otherwise now.
 func renamesOf(old, now []listed, of []int) []rename {
 	var out []rename
 	for i, j := range of {
@@ -393,8 +397,9 @@ type ourFile struct {
 	id           int64
 }
 
-// follow takes the records of our subtitles, and an unfinished write, along with
-// renames. A file another title still names stays.
+// follow takes a video's row, so what is known of it, the records of our subtitles
+// and an unfinished write along with renames. A file another title still names
+// stays.
 func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	var mine []rename
 	for _, n := range renames {
@@ -413,6 +418,9 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 			return err
 		}
 		ours = append(ours, found...)
+	}
+	if err := r.readdress(ctx, mine); err != nil {
+		return err
 	}
 	err := inTurn(mine, func(_ int, n rename) error { return r.revideo(ctx, n.from, aside+n.to) },
 		func(_ int, n rename) error { return r.revideo(ctx, aside+n.to, n.to) })
@@ -441,6 +449,19 @@ func (r *reporting) renamed(ctx context.Context, n rename) ([]ourFile, error) {
 		}
 		return f, err
 	}, "select id, folder, name from subtitles where video = ? order by id", n.from)
+}
+
+// readdress gives the videos' rows their new paths, where no other video has them.
+func (r *reporting) readdress(ctx context.Context, renames []rename) error {
+	free, err := allowed(renames, func(path string) (bool, error) {
+		return exists(ctx, r.tx, "select 1 from videos where path = ?", path)
+	})
+	if err != nil {
+		return err
+	}
+	const q = "update videos set path = ?, handle = ? where path = ?"
+	return inTurn(free, func(_ int, n rename) error { return exec(ctx, r.tx, q, aside+n.to, aside+n.to, n.from) },
+		func(_ int, n rename) error { return exec(ctx, r.tx, q, n.to, handle(n.to), aside+n.to) })
 }
 
 // revideo hangs what belongs to the video at from on the one at to. An
@@ -524,12 +545,13 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		}
 	}
 	return exec(ctx, r.tx, `insert into entries
-		(title, native, file, season, episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts)
-		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from videos where path = ?), ?)
-		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode, own_season = excluded.own_season,
+		(title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts)
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from videos where path = ?), ?)
+		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode,
+		last_season = excluded.last_season, last_episode = excluded.last_episode, own_season = excluded.own_season,
 		own_episode = excluded.own_episode, absolute = excluded.absolute, own_id = excluded.own_id, reason = excluded.reason, name = excluded.name,
 		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
-		r.id, e.Native, e.File, e.Season, e.Episode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Original, e.Spoken, e.Excluded, e.Path, string(facts))
+		r.id, e.Native, e.File, e.Season, e.Episode, e.LastSeason, e.LastEpisode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Original, e.Spoken, e.Excluded, e.Path, string(facts))
 }
 
 // preserve keeps what is stored of a title whose order cannot be read now, with

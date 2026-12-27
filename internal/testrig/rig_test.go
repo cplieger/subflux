@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/language"
@@ -32,6 +33,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
@@ -121,32 +123,40 @@ func TestRecoveredPanicCounted(t *testing.T) {
 	}
 }
 
+// TestBootOverRealStore: a second start finds the account and the languages the
+// first one left.
 func TestBootOverRealStore(t *testing.T) {
 	first := Start(t, Options{Config: []byte("languages:\n  default: [{tag: en}]\n")})
 	paths := first.Paths
 	if err := first.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	if storeRev(t, paths.Store) == 0 {
-		t.Fatal("a fresh directory's boot left the store at revision 0, so its activation wrote nothing")
-	}
-	// A boot over a store with no user mints a setup token, a write of its own.
-	addUser(t, paths.Store)
-	booted := storeRev(t, paths.Store)
+	addUser(t, paths.Accounts)
 	second := Start(t, Options{Mutate: func(c *app.Config) { c.Paths = paths }})
 	if err := second.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeRev(t, paths.Store); got != booted {
-		t.Errorf("a restart with unchanged settings moved Rev from %d to %d", booted, got)
+	accts, err := accountdb.Open(paths.Accounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = accts.Close() }()
+	if _, found, err := accts.Accounts().UserByUsername(t.Context(), "admin"); err != nil || !found {
+		t.Errorf("the account after a second start: %v, %v", found, err)
+	}
+	in, err := statedbtest.OpenAt(t, paths.Store).Inspect(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(in.Tables, statedb.TableStat{Name: "rules", Rows: 1}) {
+		t.Errorf("tables %+v, want the language rules kept", in.Tables)
 	}
 }
 
-// addUser adds an owner admin to the stopped rig's store; one that is no
-// owner would be marked one at the next start, a write of its own.
+// addUser adds an owner admin to the stopped rig's accounts.
 func addUser(t *testing.T, path string) {
 	t.Helper()
-	s, err := statedb.Open(path)
+	s, err := accountdb.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,21 +166,6 @@ func addUser(t *testing.T, path string) {
 	if err := s.Accounts().CreateUser(t.Context(), u); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// storeRev opens the stopped rig's store and reads its revision.
-func storeRev(t *testing.T, path string) uint64 {
-	t.Helper()
-	s, err := statedb.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	in, err := s.Inspect(t.Context(), statedb.InspectOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return in.Rev
 }
 
 // save commits text through the rig's settings service.
@@ -360,11 +355,8 @@ func TestRigSourceImportFlow(t *testing.T) {
 	if err := r.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	db, err := statedb.Open(r.Paths.Store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := statedbtest.OpenAt(t, r.Paths.Store)
+	defer func() { _ = db.Close(context.Background()) }()
 	ws, err := db.NextWork(t.Context(), 1000)
 	if err != nil {
 		t.Fatal(err)

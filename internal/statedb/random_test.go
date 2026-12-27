@@ -1,10 +1,12 @@
 package statedb
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -30,7 +32,9 @@ type world struct {
 	library
 	r     *rand.Rand
 	shows []*show
-	fresh int
+	// videos are the rows of the files by episode, which a rename leaves.
+	videos map[string]string
+	fresh  int
 }
 
 func (w *world) next() int { w.fresh++; return w.fresh }
@@ -50,7 +54,7 @@ func (w *world) reorder(s *show) {
 	})
 }
 
-func (w *world) root(s *show) (mediasource.Root, []mediasource.Item) {
+func rootOf(s *show) (mediasource.Root, []mediasource.Item) {
 	items := make([]mediasource.Item, 0, len(s.episodes))
 	for _, e := range s.episodes {
 		items = append(items, ep(e.native, e.number, e.path))
@@ -59,7 +63,7 @@ func (w *world) root(s *show) (mediasource.Root, []mediasource.Item) {
 }
 
 func (w *world) tell(s *show) {
-	root, items := w.root(s)
+	root, items := rootOf(s)
 	w.report("sonarr", root, items...)
 }
 
@@ -70,7 +74,7 @@ func (w *world) whole() {
 		if s.away {
 			continue
 		}
-		root, items := w.root(s)
+		root, items := rootOf(s)
 		if _, err := r.Report(w.t.Context(), &root, items); err != nil {
 			w.t.Fatal(err)
 		}
@@ -89,7 +93,7 @@ func (w *world) step() string {
 		return s.native + " is back"
 	}
 	e := s.episodes[w.r.IntN(len(s.episodes))]
-	switch w.r.IntN(9) {
+	switch w.r.IntN(10) {
 	case 0:
 		s.tvdb = uint64(w.next())
 		w.tell(s)
@@ -132,6 +136,11 @@ func (w *world) step() string {
 		w.must(w.PutExternal(w.t.Context(), w.video(e.path), [][]LocalFile{nil, {{Name: "x.fr.srt", Tag: tag("fr")}}}[w.r.IntN(2)]))
 		return e.native + " is looked into"
 	case 8:
+		o := s.episodes[w.r.IntN(len(s.episodes))]
+		e.path, o.path = o.path, e.path
+		w.tell(s)
+		return e.native + " and " + o.native + " trade their file names"
+	case 9:
 		w.recount(policyOf(w.t, [][]string{{"en"}, {"fr"}, {"en", "fr"}}[w.r.IntN(3)]...))
 		return "other languages are wanted"
 	}
@@ -157,6 +166,15 @@ func (w *world) check() {
 	if got := w.where(); !maps.Equal(got, want) {
 		w.t.Errorf("the store has\n%v\nwant\n%v", got, want)
 	}
+	videos := map[string]string{}
+	for _, s := range w.texts("select native || ' ' || video from entries") {
+		native, id, _ := strings.Cut(s, " ")
+		if was := cmp.Or(w.videos[native], id); was != id {
+			w.t.Errorf("the file of %s has row %s, want %s as before", native, id, was)
+		}
+		videos[native] = id
+	}
+	w.videos = videos
 	if n := len(w.locks()); n != marks {
 		w.t.Errorf("%d locks, want %d", n, marks)
 	}

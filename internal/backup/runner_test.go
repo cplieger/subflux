@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"go.yaml.in/yaml/v4"
@@ -71,11 +72,7 @@ type rig struct {
 func newRig(t *testing.T, section func(path string) string) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := statedb.Open(filepath.Join(dir, "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
@@ -322,7 +319,7 @@ func TestStoreFailureNamesNoBackupPath(t *testing.T) {
 		r.cfg = parse(t, "enabled: true\npath: "+dir+"\n", "/config")
 		r.start(t)
 		defer r.stop(t)
-		r.failedWithout(t, "MARKER", "could not copy the state store: file already exists")
+		r.failedWithout(t, "MARKER", "could not copy the state store: there is a file of that name already")
 	})
 }
 

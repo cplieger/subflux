@@ -15,7 +15,7 @@ var scaleBits = []byte{0x3f, 0xf1, 0, 0, 0, 0, 0, 0}
 
 func cat(parts ...[]byte) []byte { return slices.Concat(parts...) }
 
-// The stored byte form; a change here is a CodecVersion bump.
+// The stored byte form; a change here needs a step in statedb.
 func TestTimingEncoding(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

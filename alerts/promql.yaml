@@ -224,17 +224,6 @@ groups:
             subflux reaches this media source but has reported a problem with
             it for 15m, such as a folder it could not scan, a setting the
             source no longer serves or two items claiming one id.
-      - alert: SubfluxSourceOverlapping
-        expr: subflux_condition{code="source_overlap"} == 1
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "the media source {{ $labels.id }} overlaps another source"
-          description: >
-            This source reports videos or episodes another source already
-            owns, so subflux attaches nothing for them. Point each source at
-            its own folders.
       - alert: SubfluxMediaServerUnusable
         expr: subflux_condition{code="media_server"} == 1
         for: 15m

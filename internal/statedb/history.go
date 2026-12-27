@@ -58,7 +58,7 @@ type tryFacts struct {
 	Origin   origin
 	Run      RunID
 	Attempt  int
-	Instance InstanceID
+	Instance InstanceID `json:",omitzero"`
 }
 
 // origin is a Provenance as JSON.

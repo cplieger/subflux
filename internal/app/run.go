@@ -96,6 +96,8 @@ type Config struct {
 	Scanner func(*scan.Scanner)
 	// Store, when set, receives the open state store (tests).
 	Store func(*statedb.Store)
+	// AccountStore, when set, receives the open accounts (tests).
+	AccountStore func(*accountdb.Store)
 	// Writer, when set, receives the media writer once it is built (tests).
 	Writer func(*mediawrite.Writer)
 	// SourcesApply, when set, runs before the media sources apply each
@@ -182,13 +184,13 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // openStores opens the library's database and the accounts', or neither.
-func openStores(ctx context.Context, paths *Paths) (*statedb.Store, *accountdb.Store, error) {
-	store, err := statedb.Open(ctx, statedb.Config{Dir: paths.Store, Version: buildinfo.Version()})
+func openStores(ctx context.Context, paths *Paths) (store *statedb.Store, accts *accountdb.Store, err error) {
+	store, err = statedb.Open(ctx, statedb.Config{Dir: paths.Store, Version: buildinfo.Version()})
 	if err != nil {
 		slog.Error("could not open the state store", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, nil, err
 	}
-	accts, err := accountdb.Open(paths.Accounts)
+	accts, err = accountdb.Open(paths.Accounts)
 	if err != nil {
 		slog.Error("could not open the accounts", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, nil, errors.Join(err, closeStores(store, nil))
@@ -271,6 +273,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	det := clientaddr.NewDetector()
 	hand(cfg.Gather, m.Registry().Gather)
 	hand(cfg.Store, store)
+	hand(cfg.AccountStore, p.accounts)
 	refresher := mediarefresh.New(mediarefresh.Deps{Store: store, Logger: slog.Default()})
 	live := newLiveSources(refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: slog.Default()})
 	writer := live.writer

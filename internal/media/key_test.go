@@ -1,7 +1,6 @@
 package media
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 )
@@ -21,9 +20,6 @@ func TestKeyTexts(t *testing.T) {
 		episode := mustChoose(t, Episode, ExternalIDs{TMDB: 1399}, Numbering{Scheme: TMDB, Season: 1, Episode: 2})
 		if movie.String() != "tmdb-1399" || episode.Root().String() != "tmdbtv-1399" || episode.String() != "tmdbtv-1399-s01e02" {
 			t.Errorf("texts = %q, %q, %q; want tmdb-1399, tmdbtv-1399, tmdbtv-1399-s01e02", movie, episode.Root(), episode)
-		}
-		if bytes.Equal(movie.Root().Bytes(), episode.Root().Bytes()) {
-			t.Errorf("tmdb-1399 and tmdbtv-1399 share bytes %x", movie.Root().Bytes())
 		}
 	})
 	t.Run("an IMDb id has one text", func(t *testing.T) {
@@ -109,72 +105,4 @@ func TestKeyTexts(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestBytesExactPrefix(t *testing.T) {
-	for _, pair := range [][2]string{{"tmdb-12", "tmdb-120"}, {"tvdb-12", "tvdb-120"}} {
-		short, err1 := ParseRootKey(pair[0])
-		long, err2 := ParseRootKey(pair[1])
-		if err1 != nil || err2 != nil {
-			t.Fatalf("ParseRootKey: %v, %v", err1, err2)
-		}
-		if bytes.HasPrefix(long.Bytes(), short.Bytes()) {
-			t.Errorf("%s's bytes %x prefix %s's %x", pair[0], short.Bytes(), pair[1], long.Bytes())
-		}
-	}
-	ep, err := ParseKey("tvdb-12-s01e02")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := ep.Bytes(); len(b) != 14 || !bytes.HasPrefix(b, ep.Root().Bytes()) || !bytes.Equal(b[10:], []byte{0, 1, 0, 2}) {
-		t.Errorf("Bytes = %x; want the root's ten bytes, then 0001 0002", b)
-	}
-	movie, err := ParseKey("tmdb-12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := movie.Bytes(); len(b) != 14 || !bytes.Equal(b[:10], []byte{byte(Movie), byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 12}) {
-		t.Errorf("Bytes = %x; want kind, scheme, big-endian 12, then four zero bytes", b)
-	}
-}
-
-func TestKeyFromBytes(t *testing.T) {
-	for _, s := range []string{"tmdb-603", "tt0111161", "tvdbmovie-603", "tvdb-12-s00e00", "tmdbtv-1399-s01e02", "imdbtv-tt0944947-s65535e65535"} {
-		t.Run(s, func(t *testing.T) {
-			k, err := ParseKey(s)
-			if err != nil {
-				t.Fatalf("ParseKey: %v", err)
-			}
-			got, err := KeyFromBytes(k.Bytes())
-			if err != nil || got != k {
-				t.Errorf("KeyFromBytes(%x) = %v, %v; want %v", k.Bytes(), got, err, k)
-			}
-			root, err := RootKeyFromBytes(k.Root().Bytes())
-			if err != nil || root != k.Root() {
-				t.Errorf("RootKeyFromBytes(%x) = %v, %v; want %v", k.Root().Bytes(), root, err, k.Root())
-			}
-		})
-	}
-	movie, _ := ParseKey("tmdb-603")
-	refused := map[string][]byte{
-		"empty":                 nil,
-		"a root's ten bytes":    movie.Root().Bytes(),
-		"one byte more":         append(movie.Bytes(), 0),
-		"kind zero":             {0, byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
-		"a movie under None":    {byte(Movie), byte(None), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
-		"an episode under None": {byte(Episode), byte(None), 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1},
-		"id zero":               {byte(Movie), byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		"id 2^53":               {byte(Movie), byte(TMDB), 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		"a movie with episode":  append(movie.Root().Bytes(), 0, 0, 0, 1),
-	}
-	for name, b := range refused {
-		t.Run(name, func(t *testing.T) {
-			if k, err := KeyFromBytes(b); err == nil {
-				t.Errorf("KeyFromBytes(%x) = %v; want a refusal", b, k)
-			}
-		})
-	}
-	if r, err := RootKeyFromBytes([]byte{byte(Movie), byte(TMDB), 0, 0, 0, 0, 0, 0, 0, 0}); err == nil {
-		t.Errorf("RootKeyFromBytes(id zero) = %v; want a refusal", r)
-	}
 }

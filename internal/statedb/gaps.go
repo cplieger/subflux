@@ -171,12 +171,12 @@ func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error)
 		return f, err
 	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
 		from titles t join entries e on e.title = t.id left join looks l on l.video = e.video
-		where t.name = ? and e.excluded = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
+		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.excluded = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
 	return slices.CompactFunc(all, func(a, b seat) bool { return a.place == b.place && a.video == b.video }), err
 }
 
 // holding is what each video of name has.
-func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, codecs []string) (map[InstanceID][]held, error) {
+func holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, codecs []string) (map[InstanceID][]held, error) {
 	out, err := embeddedIn(fs, codecs)
 	if err != nil {
 		return nil, err
@@ -250,7 +250,7 @@ func (s *Store) count(ctx context.Context, tx *sqlitestore.Tx, name string) (int
 	if err != nil {
 		return 0, err
 	}
-	have, err := s.holding(ctx, tx, name, fs, r.codecs)
+	have, err := holding(ctx, tx, name, fs, r.codecs)
 	if err != nil {
 		return 0, err
 	}

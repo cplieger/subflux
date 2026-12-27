@@ -82,8 +82,13 @@ func (p *pairing) free(n *listed, same func(o, n *listed) bool) []int {
 	return out
 }
 
-// move takes what was made for from to to.
-type move struct{ from, to place }
+// shift is a step from one place to another.
+type shift[P comparable] struct{ from, to P }
+
+type (
+	move   = shift[place]  // of what was made for an episode
+	rename = shift[string] // of a file, by its path
+)
 
 // movesOf are the places of now that differ from those of the entries they are,
 // less each two entries of now claim.
@@ -107,8 +112,8 @@ func movesOf(old, now []listed, of []int) []move {
 // allowed are the moves that end where nothing is kept, or where another allowed
 // one leaves. A move that is not made keeps its own place taken, so it stops the
 // one that ends there.
-func allowed(moves []move, taken func(place) (bool, error)) ([]move, error) {
-	occupied := make(map[place]bool, len(moves))
+func allowed[P comparable](moves []shift[P], taken func(P) (bool, error)) ([]shift[P], error) {
+	occupied := make(map[P]bool, len(moves))
 	for _, m := range moves {
 		t, err := taken(m.to)
 		if err != nil {
@@ -117,11 +122,11 @@ func allowed(moves []move, taken func(place) (bool, error)) ([]move, error) {
 		occupied[m.to] = t
 	}
 	for {
-		leaving := make(map[place]bool, len(moves))
+		leaving := make(map[P]bool, len(moves))
 		for _, m := range moves {
 			leaving[m.from] = true
 		}
-		kept := slices.DeleteFunc(slices.Clone(moves), func(m move) bool { return occupied[m.to] && !leaving[m.to] })
+		kept := slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return occupied[m.to] && !leaving[m.to] })
 		if len(kept) == len(moves) {
 			return kept, nil
 		}

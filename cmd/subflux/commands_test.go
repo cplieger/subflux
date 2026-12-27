@@ -18,17 +18,18 @@ import (
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
 
 // socketFake answers the admin socket's commands and records each call.
 // The socket's goroutines read it, so a test changes it only through set.
 type socketFake struct {
-	err     error
-	issued  accounts.IssuedPassword
-	login   adminsock.PasswordLogin
-	calls   []string
-	options []statedb.InspectOptions
-	mu      sync.Mutex
+	err    error
+	issued accounts.IssuedPassword
+	login  adminsock.PasswordLogin
+	calls  []string
+	verify []bool
+	mu     sync.Mutex
 }
 
 // set changes f under its lock.
@@ -45,11 +46,11 @@ func (f *socketFake) record(format string, a ...any) error {
 	return f.err
 }
 
-func (f *socketFake) take() ([]string, []statedb.InspectOptions) {
+func (f *socketFake) take() ([]string, []bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	calls, opts := f.calls, f.options
-	f.calls, f.options = nil, nil
+	calls, opts := f.calls, f.verify
+	f.calls, f.verify = nil, nil
 	return calls, opts
 }
 
@@ -94,11 +95,11 @@ func (f *socketFake) EnablePasswordLogin(context.Context) (adminsock.PasswordLog
 	return f.login, err
 }
 
-func (f *socketFake) Inspect(_ context.Context, o statedb.InspectOptions) (statedb.Inspection, error) {
+func (f *socketFake) Inspect(_ context.Context, verify bool) (statedb.Inspection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.options = append(f.options, o)
-	return statedb.Inspection{Rev: 9, Commits: 3, FileBytes: 8192, Mismatches: []statedb.Mismatch{{Name: "media.items", Missing: 1}}}, f.err
+	f.verify = append(f.verify, verify)
+	return statedb.Inspection{FileBytes: 8192, Miscounted: 1}, f.err
 }
 
 // The fake's fingerprints: root 0x0a, serving 0x0b and candidate 0x0c,
@@ -320,29 +321,28 @@ func TestEachWordDispatches(t *testing.T) {
 	}
 }
 
-func TestStoreCommandPassesFlags(t *testing.T) {
+func TestStoreCommandPassesVerify(t *testing.T) {
 	f := &socketFake{}
 	fakeSocket(t, f)
 	for _, c := range []struct {
 		args []string
-		want statedb.InspectOptions
+		want bool
 	}{
-		{[]string{"store"}, statedb.InspectOptions{}},
-		{[]string{"store", "--verify"}, statedb.InspectOptions{Verify: true}},
-		{[]string{"store", "--verify", "--repair"}, statedb.InspectOptions{Verify: true, Repair: true}},
+		{[]string{"store"}, false},
+		{[]string{"store", "--verify"}, true},
 	} {
 		code, out, errOut := cli(t, c.args...)
 		if code != 0 {
 			t.Fatalf("%q: exit %d, stderr %q", c.args, code, errOut)
 		}
-		if _, opts := f.take(); !slices.Equal(opts, []statedb.InspectOptions{c.want}) {
-			t.Errorf("%q passed %+v, want %+v", c.args, opts, c.want)
+		if _, opts := f.take(); !slices.Equal(opts, []bool{c.want}) {
+			t.Errorf("%q passed %v, want %v", c.args, opts, c.want)
 		}
 		var got statedb.Inspection
 		if err := json.Unmarshal([]byte(out), &got); err != nil {
 			t.Fatalf("%q printed %q: %v", c.args, out, err)
 		}
-		if got.Rev != 9 || got.Commits != 3 || got.FileBytes != 8192 || len(got.Mismatches) != 1 || got.Mismatches[0].Missing != 1 {
+		if got.FileBytes != 8192 || got.Miscounted != 1 {
 			t.Errorf("%q printed %+v, want the fake's inspection", c.args, got)
 		}
 		var fields map[string]any
@@ -353,21 +353,10 @@ func TestStoreCommandPassesFlags(t *testing.T) {
 			}
 		}
 	}
-	code, _, errOut := cli(t, "store", "--repair")
-	if code != 2 || !strings.Contains(errOut, "usage: subflux store") {
-		t.Errorf("store --repair: exit %d, stderr %q; want a usage error", code, errOut)
-	}
-	if _, opts := f.take(); len(opts) != 0 {
-		t.Errorf("store --repair reached the socket with %+v", opts)
-	}
 }
 
 func TestStoreCommandPrintsInspection(t *testing.T) {
-	st, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
+	st := statedbtest.Open(t)
 	serveSocket(t, adminsock.Deps{Store: st})
 	code, out, errOut := cli(t, "store")
 	if code != 0 {
@@ -377,7 +366,7 @@ func TestStoreCommandPrintsInspection(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("printed %q: %v", out, err)
 	}
-	if len(got.Namespaces) == 0 || len(got.Namespaces[0].Tables) == 0 || got.FileBytes == 0 || got.Verified {
-		t.Errorf("printed %+v, want the store's namespaces, tables and size, unverified", got)
+	if len(got.Tables) == 0 || got.FileBytes == 0 || got.Verified {
+		t.Errorf("printed %+v, want the store's tables and size, unverified", got)
 	}
 }

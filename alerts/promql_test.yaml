@@ -9,8 +9,6 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="admin_socket"}'
         values: '1x30'
-      - series: 'subflux_condition{job="subflux",instance="a",code="source_overlap",id="sonarr"}'
-        values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="provider_data",id="opensubtitles"}'
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
@@ -74,19 +72,6 @@ tests:
                 subflux could not set up the admin socket at start, so the local admin
                 commands are unavailable. The subflux log names the error, and subflux
                 tries again only at its next start.
-      - eval_time: 14m
-        alertname: SubfluxSourceOverlapping
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: SubfluxSourceOverlapping
-        exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: source_overlap, id: sonarr}
-            exp_annotations:
-              summary: the media source sonarr overlaps another source
-              description: >
-                This source reports videos or episodes another source already
-                owns, so subflux attaches nothing for them. Point each source at
-                its own folders.
       - eval_time: 14m
         alertname: SubfluxProviderDataStale
         exp_alerts: []

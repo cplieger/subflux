@@ -213,7 +213,6 @@ type store struct {
 	*statedb.Store
 	cursorErr  error
 	observeErr error
-	finishErr  error
 	finishes   []finish
 	mu         sync.Mutex
 }
@@ -256,12 +255,7 @@ func (r *read) Report(ctx context.Context, root *mediasource.Root, items []media
 }
 
 func (r *read) End(ctx context.Context, end statedb.End) error {
-	r.s.mu.Lock()
-	err := r.s.finishErr
-	r.s.mu.Unlock()
-	if err == nil || !end.Whole {
-		err = r.Read.End(ctx, end)
-	}
+	err := r.Read.End(ctx, end)
 	r.s.record(ctx, r.id, end.Whole, end.Unread)
 	return err
 }
@@ -281,12 +275,6 @@ func (s *store) fault(cursor, observe error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cursorErr, s.observeErr = cursor, observe
-}
-
-func (s *store) failFinish(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.finishErr = err
 }
 
 func (s *store) tookFinishes() []finish {

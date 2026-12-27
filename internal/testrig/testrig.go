@@ -63,7 +63,7 @@ func Start(tb testing.TB, o Options) *Rig {
 	tb.Cleanup(func() { _ = os.RemoveAll(sock) })
 	r := &Rig{
 		Paths: app.Paths{
-			Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"),
+			Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Accounts: filepath.Join(dir, "accounts.bolt"),
 			Socket: filepath.Join(sock, "admin.sock"),
 			TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 		},

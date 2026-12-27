@@ -45,15 +45,12 @@ func TestPublishCapturesFeedPosition(t *testing.T) {
 			return src
 		})
 		ctx := t.Context()
-		p, err := r.db.BeginPass(ctx, "a", statedb.PassScope{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		p := r.db.BeginRead("a", statedb.Scope{})
 		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
-		if err := r.db.ObserveItems(ctx, "a", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
+		if _, err := p.Report(ctx, &root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.db.FinishPass(ctx, "a", p, true, statedb.PassEnd{}); err != nil {
+		if err := p.End(ctx, statedb.End{Whole: true}); err != nil {
 			t.Fatal(err)
 		}
 		deliverFilm(t, r.db)
@@ -145,15 +142,12 @@ func TestPublishJoinsBumpedSinkFirst(t *testing.T) {
 		})
 		src.live = r.m.live.load
 		ctx := t.Context()
-		p, err := r.db.BeginPass(ctx, "a", statedb.PassScope{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		p := r.db.BeginRead("a", statedb.Scope{})
 		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
-		if err := r.db.ObserveItems(ctx, "a", p, root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
+		if _, err := p.Report(ctx, &root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.db.FinishPass(ctx, "a", p, true, statedb.PassEnd{}); err != nil {
+		if err := p.End(ctx, statedb.End{Whole: true}); err != nil {
 			t.Fatal(err)
 		}
 		deliverFilm(t, r.db)

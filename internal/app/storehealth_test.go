@@ -43,7 +43,7 @@ func TestStoreAlertClears(t *testing.T) {
 		h := &fakeHealth{}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = storeHealth(ctx, h, st) }()
+		go func() { _ = storeHealth(ctx, h.WriteHealth, st) }()
 		raised, cleared := `subflux_condition{code="store",id=""} 1`, `subflux_condition{code="store",id=""} 0`
 		tick := func(w statedb.WriteHealth) {
 			h.set(w)

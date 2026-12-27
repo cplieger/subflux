@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -139,11 +140,7 @@ var quiet = slog.New(slog.DiscardHandler)
 
 func openStore(t *testing.T) *statedb.Store {
 	t.Helper()
-	s, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s := statedbtest.Open(t)
 	if err := s.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: enPolicy(t)}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,16 +165,13 @@ func enPolicy(t testing.TB) language.Policy {
 func observe(t *testing.T, s *statedb.Store, video string) statedb.InstanceID {
 	t.Helper()
 	ctx := t.Context()
-	pass, err := s.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := s.BeginRead("sonarr", statedb.Scope{})
 	root := mediasource.Root{Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 121361}, Scheme: media.TVDB}
 	item := mediasource.Item{
 		Native: "e1", Title: "Episode", VideoPath: video, ReleaseName: filepath.Base(video),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
-	if err := s.ObserveItems(ctx, "sonarr", pass, root, []mediasource.Item{item}); err != nil {
+	if _, err := pass.Report(ctx, &root, []mediasource.Item{item}); err != nil {
 		t.Fatal(err)
 	}
 	key, ok := media.Choose(media.Episode, root.External, item.Numbering)
