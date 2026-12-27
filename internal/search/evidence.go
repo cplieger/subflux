@@ -101,8 +101,7 @@ func (r *run) nextAsk() time.Time {
 // eligible for and asked, a row (count + 1) when none of its candidates is
 // usable for any of the item's wanted pairs under that target, and the
 // row's deletion when one is. A failed, refused, skipped or partial answer
-// books nothing (B01-F09), nor does one whose candidate waits only for the
-// video to be read.
+// books nothing (B01-F09).
 func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, picks []pick) error {
 	var rows []statedb.NoResult
 	for j := range answers {
@@ -110,9 +109,6 @@ func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, pic
 		if a.err != nil {
 			skipped := (*provider.Skipped)(nil)
 			r.unanswered = r.unanswered || !errors.As(a.err, &skipped) && !errors.Is(a.err, providercalls.ErrCredentialDisabled)
-			continue
-		}
-		if a.ask.again {
 			continue
 		}
 		for i := range r.items {
@@ -129,19 +125,22 @@ func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, pic
 }
 
 // evidenceOf are the rows a's complete answer writes for it, one for each
-// target asked, Count 0 to delete the one held; it's own rows follow.
+// target asked, Count 0 to delete the one held; it's own rows follow. None is
+// written while a candidate from there waits for the video to be read.
 func (r *run) evidenceOf(picks []pick, it *runItem, a *ask) []statedb.NoResult {
 	var rows []statedb.NoResult
 	for _, target := range a.targets {
 		k := noResultKey{provider: string(a.from.entry.ID), tag: target}
 		prev, held := it.noResults[k]
 		row := statedb.NoResult{Key: it.key, Provider: k.provider, Tag: target}
-		if !usableFrom(picks, it, target, a) {
+		switch usable := usableFrom(picks, it, target, a); {
+		case !usable && it.history.awaits(k):
+		case !usable:
 			row.Count = prev.Count + 1
 			row.Next = r.now.Add(r.wait(it, &row))
 			it.noResults[k] = row
 			rows = append(rows, row)
-		} else if held {
+		case held:
 			delete(it.noResults, k)
 			rows = append(rows, row)
 		}

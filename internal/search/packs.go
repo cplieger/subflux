@@ -284,9 +284,11 @@ func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
 		r.damaged = err
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return err
+	case err != nil:
+		r.leave(m, err)
+		r.failed, r.unmeasured = true, err
 	case a.Outcome.Method == timing.MethodNone:
-		r.failed = r.failed || err != nil
-		r.leave(m, cmp.Or(err, errNoReference))
+		r.leave(m, errNoReference)
 	case r.best < 0 || a.Outcome.Confidence > r.fit.Outcome.Confidence:
 		r.best, r.fit = m, a
 	}

@@ -58,8 +58,7 @@ var (
 	ep1         = episode(1)
 	closedSpell = []string{
 		"", "different_cut", "format_unsupported", "different_episode", "episode_count", "order_undetermined",
-		"fetch_gone", "fetch_failed", "write_failed",
-	}
+		"fetch_gone", "fetch_failed", "write_failed", "reference_unread"}
 )
 
 // script sets the aligner's answers, first call first, and returns it to
@@ -508,6 +507,10 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 		{
 			name: "staged, not chosen", serve: served(srtBytes), held: true, want: "",
 			align: func(t *testing.T) []searchtest.Result { return []searchtest.Result{alignedAs(t, timing.Unverified)} },
+		},
+		{
+			name: "no better known, since the video was not read", serve: served(srtBytes), held: true, want: "reference_unread",
+			align: func(t *testing.T) []searchtest.Result { return []searchtest.Result{syncFailed(t)} },
 		},
 	}
 	for _, c := range cases {

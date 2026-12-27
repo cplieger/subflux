@@ -387,6 +387,8 @@ func TestFilmFilesCompared(t *testing.T) {
 	noReference.Aligned.Outcome.Method = timing.MethodNone
 	failed := noReference
 	failed.Err = syncsched.ErrSyncFailed
+	weakFailed := weak
+	weakFailed.Err = syncsched.ErrSyncFailed
 	for _, c := range []struct {
 		name    string
 		pack    []string
@@ -405,6 +407,7 @@ func TestFilmFilesCompared(t *testing.T) {
 		{name: "names that say nothing, one weak", pack: untold, answers: []searchtest.Result{noReference, weak}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing, one refused", pack: untold, answers: []searchtest.Result{refusedCut, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{name: "names that say nothing, one read failed", pack: untold, answers: []searchtest.Result{failed, noReference}, aligned: untold, want: search.RefusalReferenceUnread},
+		{name: "names that say nothing, one refused and a weak one after a failed read", pack: untold, answers: []searchtest.Result{refusedCut, weakFailed}, aligned: untold, want: search.RefusalReferenceUnread},
 		{name: "names that say nothing, one read failed and one refused", pack: untold, answers: []searchtest.Result{failed, refusedCut}, aligned: untold, want: search.RefusalReferenceUnread},
 		{name: "names that say nothing with no reference", pack: untold, answers: []searchtest.Result{noReference, noReference}, aligned: untold, want: search.RefusalFileUndetermined},
 		{
@@ -1204,38 +1207,59 @@ func TestSingleFileInDoubt(t *testing.T) {
 }
 
 // TestFailedReadingTriedAgain: a file only the video can tell, when reading
-// the video failed, rests three days and not thirty, and its site no longer.
+// the video failed, is tried again after three days, and three times in all
+// while it goes on failing; its site is not put off for it meanwhile.
 func TestFailedReadingTriedAgain(t *testing.T) {
 	failed := alignedAs(t, timing.Unverified)
 	failed.Aligned.Outcome.Method, failed.Err = timing.MethodNone, syncsched.ErrSyncFailed
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		cand := packCand("Firefly.S01E11.720p.HDTV.x264-OTHER")
-		r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
-		s := firefly14(true)
-		inst := r.seedSeries(&s, fireflySerenity)
-		in, _, err := r.db.Instance(t.Context(), inst)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, day := range []struct {
-			after   time.Duration
-			answer  searchtest.Result
-			rows    int
-			refusal string
-		}{
-			{0, failed, 1, search.RefusalReferenceUnread},
-			{24 * time.Hour, alignedAs(t, timing.Verified), 1, search.RefusalReferenceUnread},
-			{48 * time.Hour, alignedAs(t, timing.Verified), 2, ""},
-		} {
-			time.Sleep(day.after)
-			r.script(day.answer)
-			r.mustRun(inst, statedb.Scan)
-			rows := r.history(in.Items[0])
-			if len(rows) != day.rows || rows[0].Refusal != day.refusal || rows[0].Delivered != (day.refusal == "") {
-				t.Fatalf("after another %v: %+v, want %d rows, the last with refusal %q", day.after, rows, day.rows, day.refusal)
-			}
-		}
-	})
+	for _, c := range []struct {
+		name    string
+		works   int // the day the video can be read again, 0 for never
+		days    []int
+		refusal string
+	}{
+		{"read again on the second day", 2, []int{0, 3}, ""},
+		{"never read", 0, []int{0, 3, 6}, search.RefusalReferenceUnread},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				cand := packCand("Firefly.S01E11.720p.HDTV.x264-OTHER")
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
+				s := firefly14(true)
+				inst := r.seedSeries(&s, fireflySerenity)
+				in, _, err := r.db.Instance(t.Context(), inst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key := in.Items[0]
+				var days []int
+				for day := range 22 {
+					answer := failed
+					if c.works > 0 && day >= c.works {
+						answer = alignedAs(t, timing.Verified)
+					}
+					r.script(answer)
+					before := len(r.history(key))
+					r.mustRun(inst, statedb.Scan)
+					if len(r.history(key)) > before {
+						days = append(days, day)
+					}
+					if day == 0 {
+						if got := r.lastRefusal(key, "en", language.Standard); got != search.RefusalReferenceUnread {
+							t.Errorf("the pair's reason is %q, want %q", got, search.RefusalReferenceUnread)
+						}
+					}
+					time.Sleep(24 * time.Hour)
+				}
+				if !slices.Equal(days, c.days) {
+					t.Errorf("fetched on days %v, want %v", days, c.days)
+				}
+				if last := r.history(key)[0]; last.Refusal != c.refusal || last.Delivered != (c.refusal == "") {
+					t.Errorf("last row %+v, want refusal %q", last, c.refusal)
+				}
+			})
+		})
+	}
 }
 
 // TestSpanPackBareNumbers: in a pack named for several seasons a bare number
