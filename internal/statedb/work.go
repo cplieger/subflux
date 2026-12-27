@@ -115,6 +115,19 @@ func (s *Store) AckWork(ctx context.Context, ws []Work) error {
 	})
 }
 
+// RepeatWork is AckWork for a run to repeat: a row still at w's generation
+// moves to the next one, a scan's, due no earlier than at.
+func (s *Store) RepeatWork(ctx context.Context, w Work, at time.Time) error {
+	return s.write(ctx, "repeat work", s.db.update, func(tx *bolttable.Tx) error {
+		row, found, err := s.t.work.Get(tx.Read(), w.Inst)
+		if err != nil || !found || row.Gen != w.Gen {
+			return err
+		}
+		row.Gen, row.Cause, row.NotBefore, row.FirstDeferral = row.Gen+1, uint8(Scan), at.UTC().Round(0), time.Time{}
+		return s.t.work.Put(tx, w.Inst, &row)
+	})
+}
+
 // DeferWork makes w's row due no earlier than notBefore when it is still at
 // w's generation, records its first deferral the first time and returns
 // that first deferral; at another generation, or for no row, it changes

@@ -40,10 +40,11 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 		e.keepWaiters(w.Inst, ws)
 		return
 	case err == nil || cancelled:
-		e.settleRun(ws, rep)
-		if err = e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-			err = errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
+		if cancelled {
+			rep.again = time.Now().Add(newInitial)
 		}
+		e.settleRun(ws, rep)
+		err = e.finish(ctx, w, rep.again)
 	case deferrable(err):
 		e.keepWaiters(w.Inst, ws)
 		err = e.deferRow(ctx, w, err)
@@ -57,6 +58,18 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 	e.mu.Lock()
 	delete(e.retries, w.Inst)
 	e.mu.Unlock()
+}
+
+// finish acknowledges w, or leaves it due again at again.
+func (e *Engine) finish(ctx context.Context, w statedb.Work, again time.Time) error {
+	finish := func() error { return e.deps.Store.AckWork(ctx, []statedb.Work{w}) }
+	if !again.IsZero() {
+		finish = func() error { return e.deps.Store.RepeatWork(ctx, w, again) }
+	}
+	if err := finish(); err != nil {
+		return errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
+	}
+	return nil
 }
 
 // gated runs w holding its instance's gate, which manual downloads of the
