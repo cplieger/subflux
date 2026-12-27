@@ -11,9 +11,24 @@ This page covers the two databases subflux keeps, what an update does to them, w
 
 Both have more files beside them while subflux runs, such as `subflux.db-wal`, which holds the newest saves. They belong together, so never move, copy or delete one alone.
 
-**Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Back up the files subflux writes itself with the [`backup` section](configuration.md), which are complete and checked.
+**Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
 The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not start there.
+
+## Backups
+
+subflux makes a backup of the library database every night, into `/config/backups`, and keeps the newest 7. The [`backup` section](configuration.md) changes the hour, the number and the folder. Each one is a file such as `subflux-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+
+A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It leaves out what subflux finds again by itself, such as the tracks inside each video. It does not hold the accounts, `config.yaml` or the TLS keys.
+
+To bring a backup back, with subflux stopped:
+
+1. Stop the container with `docker compose stop subflux`.
+2. List the backups with `docker compose run --rm subflux store backups`.
+3. Bring one back with `docker compose run --rm subflux store restore <name>`.
+4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
+
+Everything saved since that backup is then no longer in the database. The replaced database stays for 30 days, and `store back` returns to it. `docker compose run --rm subflux store help` lists all commands, which also check the database, make a backup and start over with an empty one.
 
 ## When an update changes the database
 
@@ -27,17 +42,17 @@ A database that cannot be opened stops the start. `docker logs subflux` shows `c
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
 - `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.
-- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Put back the ones that do, or start over as below.
+- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Put back the ones that do, or bring a [backup](#backups) back.
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
-- `the database is damaged`: start over as below.
+- `the database is damaged`: bring a [backup](#backups) back, or start over as below.
 
 ### Start over with an empty library
 
 An empty library fills itself again from your media sources and the files on disk. You lose the locks, the download history, and which subtitles subflux manages. The subtitle files stay on disk, and subflux lists them as not managed. The accounts stay, since they are in a file of their own.
 
 1. Stop the container with `docker compose stop subflux`.
-2. Move the folder aside with `mv /opt/appdata/subflux/sqlite-live /opt/appdata/subflux/sqlite-live.$(date +%F)`.
+2. Run `docker compose run --rm subflux store reset subflux`. What was there stays for 30 days, and `store back` returns to it.
 3. Start the container.
 
 ### Start over with no accounts

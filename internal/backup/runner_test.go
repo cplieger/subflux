@@ -12,29 +12,26 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
 )
 
 // gauges records what the runner sets on its metrics.
 type gauges struct {
 	last     time.Time
-	interval time.Duration
 	failures int
 	mu       sync.Mutex
 	enabled  bool
 }
 
-func (g *gauges) SetBackupSchedule(enabled bool, interval time.Duration) {
+func (g *gauges) SetBackupEnabled(enabled bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.enabled, g.interval = enabled, interval
+	g.enabled = enabled
 }
 
 func (g *gauges) SetBackupLastSuccess(at time.Time) {
@@ -49,313 +46,224 @@ func (g *gauges) IncBackupFailure() {
 	g.failures++
 }
 
-func (g *gauges) failed() int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.failures
-}
-
-// rig is a runner's world inside a synctest bubble: a real store, a status
-// store over the reference persister, and the section the runner reads.
+// rig is a runner's world inside a synctest bubble, whose clock begins at midnight
+// UTC: a real store and the section the runner reads.
 type rig struct {
-	db     *statedb.Store
-	st     *status.Store
-	m      *gauges
-	logs   *capture.Recorder
-	cfg    backup.Config
-	path   string
-	cancel context.CancelFunc
-	done   chan error
+	t         *testing.T
+	db        *statedb.Store
+	st        *status.Store
+	m         *gauges
+	logs      []*capture.Recorder
+	mu        sync.Mutex
+	cfg       backup.Config
+	dir, live string
+	cancel    context.CancelFunc
+	done      chan error
 }
 
-// newRig parses section over a fresh store; path is where its backups go.
-func newRig(t *testing.T, section func(path string) string) *rig {
+func newRig(t *testing.T, cfg backup.Config) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	db := statedbtest.OpenAt(t, filepath.Join(dir, "sqlite-live"))
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
+	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), live: filepath.Join(dir, "sqlite-live"), cfg: cfg}
+	r.db = statedbtest.OpenAt(t, r.live)
+	var err error
+	if r.st, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{db: db, st: st, m: &gauges{}, path: filepath.Join(dir, "backups", "nested")}
-	r.cfg = parse(t, section(r.path), filepath.Join(dir, "sqlite-live"))
 	return r
 }
 
-func parse(t *testing.T, src, storeDir string) backup.Config {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
-		t.Fatal(err)
-	}
-	c, errs := backup.ParseConfig(doc.Content[0], storeDir)
-	if len(errs) > 0 {
-		t.Fatalf("ParseConfig(%q) = %v", src, errs)
-	}
-	return c
+func (r *rig) set(cfg backup.Config) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cfg = cfg
 }
 
-// start runs a runner over the rig until stop, and waits for its first
-// check.
-func (r *rig) start(t *testing.T) {
-	t.Helper()
+func (r *rig) config() backup.Config {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cfg
+}
+
+// start runs a runner over the rig until stop, and waits for its first check.
+func (r *rig) start() {
+	r.t.Helper()
 	logger, rec := capture.New()
-	r.logs = rec
-	run := backup.New(backup.Deps{Store: r.db, Status: r.st, Metrics: r.m, Config: func() backup.Config { return r.cfg }, Logger: logger})
-	ctx, cancel := context.WithCancel(t.Context())
+	r.logs = append(r.logs, rec)
+	run := backup.New(backup.Deps{
+		Open:   func(keep int) (*statedb.Backups, error) { return r.db.Backups(r.dir, keep) },
+		Status: r.st, Metrics: r.m, Config: r.config, Logger: logger,
+	})
+	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
 	go func() { r.done <- run.Run(ctx) }()
 	synctest.Wait()
 }
 
-func (r *rig) stop(t *testing.T) {
-	t.Helper()
+func (r *rig) stop() {
+	r.t.Helper()
 	r.cancel()
 	if err := <-r.done; err != nil {
-		t.Errorf("Run = %v, want nil", err)
+		r.t.Errorf("Run = %v, want nil", err)
 	}
 }
 
-// names are the backup folder's file names, sorted.
-func (r *rig) names(t *testing.T) []string {
-	t.Helper()
-	entries, err := os.ReadDir(r.path)
+func (r *rig) after(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+// in are the backups in dir.
+func (r *rig) in(dir string) int {
+	made, err := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
-	var out []string
-	for _, e := range entries {
-		out = append(out, e.Name())
-	}
-	return out
+	return len(made)
 }
 
-// backups are the names of the layout.
-func (r *rig) backups(t *testing.T) []string {
-	t.Helper()
-	return slices.DeleteFunc(r.names(t), func(n string) bool {
-		_, err := time.Parse(backup.NameLayout, n)
-		return err != nil
-	})
-}
-
-func (r *rig) alerted() bool {
+// wrong is the state the condition backup holds, "" while it is not raised.
+func (r *rig) wrong() string {
 	snap, _ := r.st.Snapshot()
-	return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(status.CodeBackup) })
-}
-
-// outcomes are the Backup jobs' outcomes, oldest first.
-func (r *rig) outcomes() []status.Outcome {
-	snap, _ := r.st.Snapshot()
-	var out []status.Outcome
-	for _, j := range slices.Backward(snap.Jobs) {
-		if j.Kind == status.Backup {
-			out = append(out, j.Outcome)
-		}
-	}
-	return out
-}
-
-func nameAt(at time.Time) string { return at.UTC().Truncate(time.Second).Format(backup.NameLayout) }
-
-func enabledAt(extra string) func(string) string {
-	return func(path string) string { return "enabled: true\npath: " + path + "\n" + extra }
-}
-
-func TestFirstTickCreatesMissingDirectory(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		r.start(t)
-		defer r.stop(t)
-		info, err := os.Stat(r.path)
-		if err != nil || info.Mode().Perm() != 0o700 {
-			t.Fatalf("backup folder = %v, %v; want it created with mode 0700", info, err)
-		}
-		if got := r.backups(t); !slices.Equal(got, []string{nameAt(time.Now())}) {
-			t.Errorf("backups = %v, want one named for now", got)
-		}
-		if got := r.outcomes(); !slices.Equal(got, []status.Outcome{status.Succeeded}) || r.alerted() {
-			t.Errorf("jobs = %v, alert %v; want one Succeeded and no alert", got, r.alerted())
-		}
-	})
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		file := filepath.Join(t.TempDir(), "file")
-		if err := os.WriteFile(file, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		r.cfg = parse(t, "enabled: true\npath: "+filepath.Join(file, "backups")+"\n", "/config")
-		r.start(t)
-		defer r.stop(t)
-		if got := r.outcomes(); !slices.Equal(got, []status.Outcome{status.Failed}) || !r.alerted() || r.m.failed() != 1 {
-			t.Fatalf("jobs = %v, alert %v, failures %d; want one Failed, backup raised, one counted", got, r.alerted(), r.m.failed())
-		}
-		time.Sleep(14 * time.Minute)
-		synctest.Wait()
-		if n := r.m.failed(); n != 1 {
-			t.Errorf("failures after 14m = %d, want 1: the retry waits 15 minutes", n)
-		}
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		if n := r.m.failed(); n != 2 {
-			t.Errorf("failures after 15m = %d, want 2: the retry ran", n)
-		}
-	})
-}
-
-func TestBackupDueFromNewestName(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		if err := os.MkdirAll(r.path, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		old := nameAt(time.Now().Add(-30 * time.Hour))
-		if err := os.WriteFile(filepath.Join(r.path, old), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		r.start(t)
-		r.stop(t)
-		if got := r.backups(t); !slices.Equal(got, []string{old, nameAt(time.Now())}) {
-			t.Errorf("backups = %v, want a new one at the first tick after %s", got, old)
-		}
-	})
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		start := time.Now()
-		for range 6 {
-			r.start(t)
-			time.Sleep(12*time.Hour - 30*time.Second)
-			r.stop(t)
-		}
-		want := []string{nameAt(start), nameAt(start.Add(24 * time.Hour)), nameAt(start.Add(48 * time.Hour))}
-		if got := r.backups(t); !slices.Equal(got, want) {
-			t.Errorf("backups over six 12h runs = %v, want one a day: %v", got, want)
-		}
-	})
-}
-
-func TestRetentionIgnoresFutureAndForeignNames(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt("retention: 2\n"))
-		if err := os.MkdirAll(r.path, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		now := time.Now()
-		future := nameAt(now.Add(48 * time.Hour))
-		foreign := []string{"notes.txt", "subflux.bolt", "subflux-20000101T000000Z.bolt.part", "subflux-2000-01-01T00:00:00Z.bolt", "subflux-19990101T000000.5Z.bolt"}
-		for _, n := range append([]string{future, nameAt(now.Add(-72 * time.Hour)), nameAt(now.Add(-48 * time.Hour)), nameAt(now.Add(-30 * time.Hour))}, foreign...) {
-			if err := os.WriteFile(filepath.Join(r.path, n), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		r.start(t)
-		time.Sleep(23 * time.Hour)
-		synctest.Wait()
-		r.stop(t)
-		want := slices.Sorted(slices.Values(append([]string{nameAt(now.Add(-30 * time.Hour)), nameAt(now), future}, foreign...)))
-		if got := r.names(t); !slices.Equal(got, want) {
-			t.Errorf("folder = %v, want the newest two past, the future one and every foreign file: %v", got, want)
-		}
-		if got := r.outcomes(); len(got) != 1 {
-			t.Errorf("runs over 23h = %v, want one: the future name does not count as the newest", got)
-		}
-		var warns int
-		for _, rec := range r.logs.Records() {
-			if rec.Level == slog.LevelWarn && strings.Contains(rec.Message, "named after now") {
-				warns++
-				rec.Attrs(func(a slog.Attr) bool {
-					if a.Key == "name" || strings.Contains(a.Value.String(), future) {
-						t.Errorf("future-name WARN attribute %s holds the file name %q", a, future)
-					}
-					return true
-				})
-			}
-		}
-		if warns != 1 {
-			t.Errorf("WARNs for the future name = %d, want 1", warns)
-		}
-	})
-}
-
-func TestDisabledRunsNothing(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, func(path string) string { return "enabled: false\npath: " + path + "\n" })
-		r.start(t)
-		time.Sleep(48 * time.Hour)
-		synctest.Wait()
-		r.stop(t)
-		if _, err := os.Stat(r.path); !os.IsNotExist(err) || len(r.outcomes()) != 0 {
-			t.Errorf("a disabled runner made %v and ran %v, want nothing", err, r.outcomes())
-		}
-		if r.m.enabled || r.m.interval != 24*time.Hour {
-			t.Errorf("schedule gauges = %v, %v; want off at 24h", r.m.enabled, r.m.interval)
-		}
-	})
-}
-
-func TestFailureNamesNoBackupPath(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		file := filepath.Join(t.TempDir(), "MARKER")
-		if err := os.WriteFile(file, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		r.cfg = parse(t, "enabled: true\npath: "+filepath.Join(file, "backups")+"\n", "/config")
-		r.start(t)
-		defer r.stop(t)
-		r.failedWithout(t, "MARKER", "not a directory")
-	})
-}
-
-// TestStoreFailureNamesNoBackupPath fails the store's own backup, past the
-// folder checks: a directory squats on the due backup's name.
-func TestStoreFailureNamesNoBackupPath(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, enabledAt(""))
-		dir := filepath.Join(t.TempDir(), "MARKER")
-		if err := os.MkdirAll(filepath.Join(dir, nameAt(time.Now())), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		r.cfg = parse(t, "enabled: true\npath: "+dir+"\n", "/config")
-		r.start(t)
-		defer r.stop(t)
-		r.failedWithout(t, "MARKER", "could not copy the state store: there is a file of that name already")
-	})
-}
-
-// failedWithout requires one backup condition, one failed backup job
-// naming words and one failure log, the job and the log holding no marker.
-func (r *rig) failedWithout(t *testing.T, marker, words string) {
-	t.Helper()
-	snap, _ := r.st.Snapshot()
-	alerts := 0
 	for _, c := range snap.Conditions {
 		if c.Code == string(status.CodeBackup) {
-			alerts++
+			state, _ := c.Facts.Text(status.FactState)
+			return state
 		}
 	}
-	jobs := 0
+	return ""
+}
+
+// outcomes are how the backups ended, oldest first, by the log: status keeps the
+// newest job of a kind alone.
+func (r *rig) outcomes() (out []status.Outcome) {
+	for _, l := range r.logs {
+		for _, rec := range l.Records() {
+			switch {
+			case strings.HasPrefix(rec.Message, "the backup completed"):
+				out = append(out, ok)
+			case strings.HasPrefix(rec.Message, "the backup failed"):
+				out = append(out, bad)
+			}
+		}
+	}
+	return out
+}
+
+func (r *rig) want(what, wrong string, outcomes ...status.Outcome) {
+	r.t.Helper()
+	if got := r.outcomes(); !slices.Equal(got, outcomes) || r.wrong() != wrong {
+		r.t.Errorf("%s: runs %v and state %q; want %v and %q", what, got, r.wrong(), outcomes, wrong)
+	}
+}
+
+var nightly = backup.Config{Enabled: true, Hour: 2, Keep: 7}
+
+const ok, bad = status.Succeeded, status.Failed
+
+func TestOneEveryNight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.start()
+		r.want("the first start, with none of last night", "", ok)
+		if r.in(r.dir) != 1 || r.m.last.IsZero() || !r.m.enabled {
+			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), r.m.last, r.m.enabled)
+		}
+		r.after(24 * time.Hour)
+		r.want("a day later", "", ok, ok)
+		r.stop()
+		r.start()
+		r.after(30 * time.Minute)
+		r.want("a restart in between", "", ok, ok)
+		hour := nightly
+		hour.Hour = 4
+		r.set(hour)
+		r.after(time.Minute)
+		r.want("another hour, at which yesterday has none", "", ok, ok, ok)
+		r.stop()
+	})
+}
+
+func TestTurnedOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, backup.Config{Hour: 2, Keep: 7})
+		r.start()
+		r.after(48 * time.Hour)
+		r.want("turned off", "")
+		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || r.m.enabled {
+			t.Errorf("the folder is there: %v; the gauge says on: %v", err, r.m.enabled)
+		}
+		r.set(nightly)
+		r.after(time.Minute)
+		r.want("turned on", "", ok)
+		r.stop()
+	})
+}
+
+// TestChosenFolder: backups go to the folder a person chose once it is there, and
+// nowhere else while it is away.
+func TestChosenFolder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := nightly
+		cfg.Path = filepath.Join(t.TempDir(), "MARKER")
+		r := newRig(t, cfg)
+		r.start()
+		defer r.stop()
+		r.after(5 * time.Minute)
+		r.want("not there yet", status.StateFolderGone)
+		if n := r.failures("MARKER"); n != 1 {
+			t.Errorf("%d lines say so, want one", n)
+		}
+		mkdir(t, cfg.Path)
+		r.after(time.Minute)
+		r.want("there", "", ok)
+		if err := os.RemoveAll(cfg.Path); err != nil {
+			t.Fatal(err)
+		}
+		mkdir(t, cfg.Path) // as an unmounted share leaves it
+		r.after(24 * time.Hour)
+		if got := r.outcomes(); len(got) < 2 || slices.Contains(got[1:], ok) || r.wrong() != status.StateFolderGone {
+			t.Errorf("away: runs %v, state %q; want failures alone", got, r.wrong())
+		}
+		if r.in(cfg.Path)+r.in(r.dir) > 0 || r.m.failures == 0 {
+			t.Errorf("%d backups in the empty folder, %d in subflux's own, %d failures counted", r.in(cfg.Path), r.in(r.dir), r.m.failures)
+		}
+		r.failures("MARKER")
+		r.set(nightly)
+		r.after(time.Minute)
+		if got := r.outcomes(); got[len(got)-1] != ok || r.wrong() != "" || r.in(r.dir) != 1 {
+			t.Errorf("back in subflux's own folder: runs %v, state %q", got, r.wrong())
+		}
+	})
+}
+
+func mkdir(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// failures counts the lines of a failure, none of which, nor any job, may hold marker.
+func (r *rig) failures(marker string) (n int) {
+	r.t.Helper()
+	for _, l := range r.logs {
+		for _, rec := range l.Records() {
+			line := rec.Message
+			rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
+			if rec.Level == slog.LevelError {
+				n++
+			}
+			if strings.Contains(line, marker) {
+				r.t.Errorf("log %q holds the backups' folder", line)
+			}
+		}
+	}
+	snap, _ := r.st.Snapshot()
 	for _, j := range snap.Jobs {
-		if j.Kind != status.Backup || j.Outcome != status.Failed {
-			continue
-		}
-		jobs++
-		if cause := j.Cause.String(); strings.Contains(cause, marker) || !strings.Contains(cause, words) {
-			t.Errorf("backup job cause %q, want the failure in words and no backup path", cause)
+		if cause := j.Cause.String(); strings.Contains(cause, marker) || j.Outcome == bad && !strings.Contains(cause, "the folder for the backups is not there") {
+			r.t.Errorf("the job says %q, want the failure in words and no folder", cause)
 		}
 	}
-	failures := 0
-	for _, rec := range r.logs.Records() {
-		line := rec.Message
-		rec.Attrs(func(a slog.Attr) bool { line += " " + a.String(); return true })
-		if strings.HasPrefix(rec.Message, "the backup failed") {
-			failures++
-		}
-		if strings.Contains(line, marker) {
-			t.Errorf("log %q holds the backup path", line)
-		}
-	}
-	if alerts != 1 || jobs != 1 || failures != 1 {
-		t.Errorf("%d backup alerts, %d failed backup jobs and %d failure logs, want one each", alerts, jobs, failures)
-	}
+	return n
 }

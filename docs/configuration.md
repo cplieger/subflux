@@ -63,7 +63,7 @@ Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months an
 | `sources[].path_mappings[].to` | required | The absolute path subflux reads it at |
 | `sources[].exclude_tags[]` | `[no-subflux]` | Up to 32 tag labels, matched ignoring case. subflux skips the shows and movies that carry one. An empty list skips nothing. The default applies only when the instance lists tags; subflux does not read an instance that cannot list tags while this list names a label, and says so in the source's alert |
 
-Sonarr and Radarr report no identity that tells one installation from another, so subflux cannot tell whether a new address or API key reaches the same library. Changing either reads the source again from scratch with one full scan, and its shows and movies are hidden until that scan sees them. Changing `public_url` only rescans the source so its links follow; nothing is hidden. Replacing an instance behind the same address and API key, for example by restoring another backup, is not detected; the source's next full scan, every `scan.whole_interval`, reads the replacement.
+Sonarr and Radarr report no identity that tells one installation from another, so subflux cannot tell whether a new address or API key reaches the same library. Changing either reads the source again with one full scan. Its shows and movies stay listed, but subflux saves no subtitle for one until that scan has seen it. Changing the path mappings or excluded tags also starts a full scan, and the subtitles subflux saved go along to the new paths. Change the address first and the paths after that scan, not both at once: subflux recognizes a file by its path or by the number the application gave it, and with both changed it takes its own subtitles for files it did not write. Changing `public_url` only rescans the source so its links follow. Replacing an instance behind the same address and API key, for example by restoring another backup, is not detected; the source's next full scan, every `scan.whole_interval`, reads the replacement.
 
 Each mapping's `to`, or each root folder when there are no mappings, is one media root: subflux checks that it is mounted before it writes there, and pauses that root alone when it is not. With no mappings, subflux reads the root folders again at the first `scan.change_interval` check at least 5 minutes after its last read, so a root folder added in the app is used from then on. When one root folder holds several separately mounted shares, give each share its own mapping with the same path on both sides, such as `{from: /media/tv, to: /media/tv}` and `{from: /media/anime, to: /media/anime}`. Each share is then its own media root, so an unmounted share pauses its own folder instead of reading as an empty folder under a root that still looks mounted.
 
@@ -178,12 +178,14 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 ### `backup`
 
+subflux makes a backup of the library database every night. [Backups](database-maintenance.md#backups) says what is in one and how to bring one back.
+
 | Key | Default | Description |
 | --- | --- | --- |
-| `backup.enabled` | `false` | Write scheduled copies of the library database |
-| `backup.path` | `/config/backups` | The folder the copies go in, created when missing. An absolute path outside the database's own folder, `/config/sqlite-live`, so a tool backing it up never reads the live database |
-| `backup.frequency` | `24h` | Time between copies, from `1h` to 30 days. A restart never skips a copy that is due, and a failed copy is retried after 15 minutes |
-| `backup.retention` | `7` | How many copies to keep, from 1 to 365. Only files named like `subflux-20060102T150405Z.db` are counted or deleted |
+| `backup.enabled` | `true` | Make a backup every night |
+| `backup.hour` | `2` | The hour of the backup, from 0 to 23, in the container's time zone. A backup that was missed is made after the next start, and a failed one is tried again after an hour |
+| `backup.keep` | `7` | How many nightly backups to keep, from 1 to 365. When nothing changed since the night before, the new backup takes the place of that one, so the ones you keep reach further back |
+| `backup.path` | _(unset)_ | The folder the backups go in. Unset, it is `/config/backups`. Another folder has to exist already, and can be a network share. It has to be outside the database's own folder, `/config/sqlite-live` |
 
 ### `metadata`
 

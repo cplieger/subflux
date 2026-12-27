@@ -3,7 +3,6 @@ package statedb
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"log/slog"
 	"slices"
 	"time"
@@ -55,19 +54,6 @@ func (s *Store) noteSave(what string, err error) bool {
 // Stopped is closed when nobody can know any more what is stored: the program has
 // to end, and its next start reads what is there.
 func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
-
-// Backup writes a checked copy to path, which holds what people made and the
-// list of titles.
-func (s *Store) Backup(ctx context.Context, path string) error {
-	err := s.db.Backup(ctx, path)
-	if errors.Is(err, sqlitestore.ErrExists) || errors.Is(err, fs.ErrExist) {
-		return errtext.New("could not copy the state store: there is a file of that name already")
-	}
-	if err != nil {
-		return errtext.Errorf("could not copy the state store: %w", err)
-	}
-	return nil
-}
 
 // TableStat is one table's number of rows.
 type TableStat struct {

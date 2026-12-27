@@ -153,7 +153,7 @@ func testPaths(t *testing.T, dir string) Paths {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Accounts: filepath.Join(dir, "accounts.bolt"),
+		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"),
 		Socket: filepath.Join(sock, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
@@ -1368,7 +1368,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := backup.New(backup.Deps{Store: store, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
+	backups := backup.New(backup.Deps{Open: func(keep int) (*statedb.Backups, error) { return store.Backups(filepath.Join(dir, "backups"), keep) }, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
 	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store})
 	paths := testPaths(t, dir)
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
@@ -1402,13 +1402,13 @@ func TestDrainsPreferDone(t *testing.T) {
 }
 
 func TestBootRunsBackups(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "backups")
-	boot(t, validLanguages+"backup:\n  enabled: true\n  path: "+dir+"\n", nil)
+	dir := t.TempDir()
+	boot(t, validLanguages+"backup: {path: "+dir+"}\n", nil)
 	if !eventually(func() bool {
 		names, _ := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
 		return len(names) == 1
 	}) {
-		t.Error("an enabled backup section with no backup yet wrote none after boot")
+		t.Error("a first start made no backup in the chosen folder")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -27,6 +28,7 @@ var words = []struct {
 	err  error
 	said errtext.Said
 }{
+	{backup.ErrFolderGone, errtext.Say("the folder for the backups is not there")},
 	{sqlitestore.ErrLocked, errtext.Say("another program has the database open")},
 	{sqlitestore.ErrNetworkFolder, errtext.Say("the database lies on a network share, where it cannot work: move its folder to a local disk")},
 	{sqlitestore.ErrExists, errtext.Say("the database's file is missing, and others of it are there")},
@@ -68,8 +70,6 @@ func (d storeDB) Read(ctx context.Context, do func(context.Context, *sqlitestore
 func (d storeDB) Save(ctx context.Context, do func(context.Context, *sqlitestore.Tx) error) error {
 	return said(d.DB.Save(ctx, do))
 }
-
-func (d storeDB) Backup(ctx context.Context, path string) error { return said(d.DB.Backup(ctx, path)) }
 
 func (d storeDB) Check(ctx context.Context) ([]string, error) {
 	found, err := d.DB.Check(ctx)

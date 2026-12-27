@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -27,7 +28,7 @@ func TestRestore(t *testing.T) {
 	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
 	l.exec("insert into locks values('tvdb-1', 1, 2, 'en', 1, 0, '')")
 	backup := filepath.Join(dir, "b.db")
-	l.must(l.Backup(ctx, backup))
+	l.must(l.db.Backup(ctx, backup))
 
 	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
 	l.must(l.PutCredentialDisable(ctx, CredentialDisable{Provider: "hdbits", Reason: "401"}))
@@ -39,7 +40,7 @@ func TestRestore(t *testing.T) {
 	l.must(l.BeginRetime(ctx, b, under, &mine))
 	l.must(s.Close(ctx))
 
-	l.must(Restore(ctx, cfg, backup, false))
+	l.must(sqlitestore.Restore(ctx, cfg.set(), sqlitestore.Restoring{File: file, Backup: backup}))
 	if s, err = Open(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}

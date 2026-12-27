@@ -46,6 +46,9 @@ type Paths struct {
 	Config string
 	// Store is the folder of the library's database, which holds nothing else.
 	Store string
+	// Backups is the folder of its backups, which also says where a person has sent
+	// them.
+	Backups string
 	// Accounts is the file of the people who sign in, with Accounts + ".lock"
 	// beside it.
 	Accounts string
@@ -59,8 +62,18 @@ type Paths struct {
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
-	Config: "/config/config.yaml", Store: "/config/sqlite-live", Accounts: "/config/accounts.bolt",
+	Config: "/config/config.yaml", Store: "/config/sqlite-live", Backups: "/config/backups", Accounts: "/config/accounts.bolt",
 	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
+}
+
+func (p *Paths) store() statedb.Config {
+	return statedb.Config{Dir: p.Store, Version: buildinfo.Version()}
+}
+
+// StoreCommand runs args on the library's database while subflux is stopped: check
+// it, make a backup, or bring one back. It answers the exit code.
+func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr io.Writer) int {
+	return statedb.Command(ctx, p.store(), p.Backups, args, stdout, stderr)
 }
 
 // Config is what Run boots from. Every field but Paths is optional.
@@ -185,7 +198,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 // openStores opens the library's database and the accounts', or neither.
 func openStores(ctx context.Context, paths *Paths) (store *statedb.Store, accts *accountdb.Store, err error) {
-	store, err = statedb.Open(ctx, statedb.Config{Dir: paths.Store, Version: buildinfo.Version()})
+	store, err = statedb.Open(ctx, paths.store())
 	if err != nil {
 		slog.Error("could not open the state store", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, nil, err
@@ -296,7 +309,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, err
 	}
 	hand(cfg.Accounts, accts)
-	backups := backup.New(backup.Deps{Store: store, Status: st, Metrics: m, Logger: slog.Default(), Config: func() backup.Config {
+	backups := backup.New(backup.Deps{Open: func(keep int) (*statedb.Backups, error) { return store.Backups(cfg.Paths.Backups, keep) }, Status: st, Metrics: m, Logger: slog.Default(), Config: func() backup.Config {
 		a, _ := svc.Snapshot().Active()
 		return a.Backup
 	}})

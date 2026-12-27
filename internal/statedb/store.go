@@ -33,9 +33,10 @@ func part() sqlitestore.Part {
 
 // Store is subflux's data.
 type Store struct {
-	set *sqlitestore.Set
-	db  storeDB
-	now func() time.Time
+	set    *sqlitestore.Set
+	config Config
+	db     storeDB
+	now    func() time.Time
 	// version is subflux's.
 	version string
 	// reads are the reads under way; mu guards them and what they have seen.
@@ -69,16 +70,9 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
-}
-
-// Restore puts the backup at path in the store's place, which must be closed.
-// Without the file of today, which nobody can read then, what it alone holds is
-// lost: only a person may choose that.
-func Restore(ctx context.Context, c Config, path string, withoutToday bool) error {
-	return said(sqlitestore.Restore(ctx, c.set(), sqlitestore.Restoring{File: file, Backup: path, WithoutToday: withoutToday}))
 }
 
 // Close ends every save and closes the file.

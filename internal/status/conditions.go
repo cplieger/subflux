@@ -93,6 +93,9 @@ const (
 
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
+	StateLate          = "late"
+	StateFailed        = "failed"
+	StateFolderGone    = "folder_gone"
 	StateUnusable      = "unusable"
 	StateRefreshFailed = "refresh_failed"
 )
@@ -118,7 +121,14 @@ var Codes = slices.Concat(health.Codes{
 	},
 	{
 		Name: string(CodeBackup), Level: health.LevelProblem,
-		Meaning: "The latest scheduled backup failed.",
+		Facts: []health.FactSpec{
+			{
+				Name: FactState, Kind: health.FactText,
+				Values:  []string{StateLate, StateFailed, StateFolderGone},
+				Meaning: "The nightly backup is more than two hours late, the latest one failed, or the folder chosen for them is not there.",
+			},
+		},
+		Meaning: "The database has no backup of last night.",
 	},
 	{
 		Name: string(CodeAuthDisabled), Level: health.LevelWarning, Urgent: true,

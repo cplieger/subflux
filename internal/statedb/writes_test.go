@@ -301,6 +301,18 @@ func TestRecordOfAnotherVideo(t *testing.T) {
 			t.Errorf("texts %q, want both", got)
 		}
 	})
+	t.Run("a download takes the name beside the same video", func(t *testing.T) {
+		l := writing(t)
+		ctx, id := t.Context(), l.video(a)
+		rec := FileRecord{Inst: id, Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
+		l.must(l.BeginRetime(ctx, a, rec, &mine))
+		l.must(l.EndRetime(ctx, id, rec.Name, true))
+		l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
+		l.must(l.EndDeliver(ctx, id, "a.en.srt", true))
+		if got := texts(l); !slices.Equal(got, []string{"a.en.srt none", "a.en.srt " + a}) {
+			t.Errorf("texts %q, want both", got)
+		}
+	})
 	t.Run("a file is renamed to it", func(t *testing.T) {
 		l, id := start(t)
 		l.must(l.BeginDeliver(t.Context(), other, l.delivery(other, "a.en.2.srt", 1, key(t, "tvdb-1", 1))))

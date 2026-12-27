@@ -313,7 +313,7 @@ func TestJobs(t *testing.T) {
 func TestBackupAndCheck(t *testing.T) {
 	ctx := t.Context()
 	l := writing(t)
-	l.must(l.Backup(ctx, filepath.Join(t.TempDir(), "b.db")))
+	l.must(l.db.Backup(ctx, filepath.Join(t.TempDir(), "b.db")))
 	in, err := l.Inspect(ctx, true)
 	if err != nil || !in.Verified || in.Miscounted != 0 || len(in.Damage) > 0 || in.FileBytes == 0 {
 		t.Errorf("%+v, %v; want a sound store", in, err)

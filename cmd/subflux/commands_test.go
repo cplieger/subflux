@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
+	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -352,6 +353,39 @@ func TestStoreCommandPassesVerify(t *testing.T) {
 				t.Errorf("%q printed the field %s", c.args, k)
 			}
 		}
+	}
+}
+
+// TestStoreCommandRestores: with subflux stopped a person makes a backup, sees it in the
+// list and brings it back; while it runs the same words refuse.
+func TestStoreCommandRestores(t *testing.T) {
+	dir, was := t.TempDir(), paths
+	t.Cleanup(func() { paths = was })
+	paths = app.Paths{Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups")}
+	st, err := statedb.Open(t.Context(), statedb.Config{Dir: paths.Store, Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := cli(t, "store", "check"); code != 1 || errOut == "" {
+		t.Errorf("beside a running subflux: exit %d, stderr %q; want a refusal", code, errOut)
+	}
+	if err := st.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"check"}, {"backup"}, {"backups"}} {
+		if code, out, errOut := cli(t, append([]string{"store"}, args...)...); code != 0 {
+			t.Fatalf("store %q: exit %d, %q, %q", args, code, out, errOut)
+		}
+	}
+	made, err := filepath.Glob(filepath.Join(paths.Backups, "subflux-*.db"))
+	if err != nil || len(made) != 1 {
+		t.Fatalf("backups %q, %v; want one", made, err)
+	}
+	if code, out, errOut := cli(t, "store", "restore", filepath.Base(made[0])); code != 0 {
+		t.Errorf("restore: exit %d, %q, %q", code, out, errOut)
+	}
+	if code, _, errOut := cli(t, "store", "restore", "nothing.db"); code != 1 || errOut == "" {
+		t.Errorf("a backup nobody made: exit %d, stderr %q", code, errOut)
 	}
 }
 

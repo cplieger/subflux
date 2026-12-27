@@ -474,43 +474,37 @@ tests:
   - interval: 1m
     input_series:
       - series: 'subflux_backup_enabled{job="subflux",instance="a"}'
-        values: '1x700'
-      - series: 'subflux_backup_interval_seconds{job="subflux",instance="a"}'
-        values: '3600x700'
+        values: '1x3100'
       - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="a"}'
-        values: '0x700'
+        values: '0x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="a"}'
-        values: '36000x700'
+        values: '36000x3100'
       - series: 'subflux_backup_enabled{job="subflux",instance="b"}'
-        values: '1x700'
-      - series: 'subflux_backup_interval_seconds{job="subflux",instance="b"}'
-        values: '3600x700'
+        values: '1x3100'
       - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="b"}'
-        values: '0+60x700'
+        values: '0+60x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="b"}'
-        values: '0x700'
+        values: '0x3100'
       - series: 'subflux_backup_enabled{job="subflux",instance="c"}'
-        values: '0x700'
-      - series: 'subflux_backup_interval_seconds{job="subflux",instance="c"}'
-        values: '3600x700'
+        values: '0x3100'
       - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="c"}'
-        values: '0x700'
+        values: '0x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="c"}'
-        values: '0x700'
+        values: '0x3100'
     alert_rule_test:
-      - eval_time: 670m
+      - eval_time: 3010m
         alertname: SubfluxBackupStale
         exp_alerts: []
-      - eval_time: 680m
+      - eval_time: 3020m
         alertname: SubfluxBackupStale
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a}
             exp_annotations:
-              summary: subflux has not made a backup in two backup intervals
+              summary: subflux has not made a backup for two nights
               description: >
-                Scheduled backups are on, but none has succeeded for twice the
-                backup frequency. The subflux log names the error of each failed
-                run; check that the backup folder is writable and has space.
+                Nightly backups are on, but none has succeeded for 50 hours. The
+                subflux log names the error of each failed one; check that the
+                backup folder is there, is writable and has space.
 
   # A target that answers no scrape pages after 15m; while its up series
   # exists, the absent rule stays quiet.

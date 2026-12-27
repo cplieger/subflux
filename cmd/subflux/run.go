@@ -22,7 +22,7 @@ var (
 )
 
 // usage lists the commands; each local one calls the admin socket of the
-// subflux running in this container.
+// subflux running in this container, but for those that need it stopped.
 var usage = func() string {
 	var b strings.Builder
 	b.WriteString("usage: subflux [health | <command>]\ncommands:")
@@ -31,6 +31,7 @@ var usage = func() string {
 		_ = c.UnmarshalText([]byte(w))
 		b.WriteString(strings.TrimRight("\n  "+w+" "+commandUsage[c], " "))
 	}
+	b.WriteString("\nwhile subflux is stopped:\n  store help|check|backup|backups|restore|back|confirm|reset")
 	return b.String()
 }()
 
@@ -50,6 +51,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && slices.Contains([]string{"-h", "--help", "help"}, args[0]):
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
+	}
+	if len(args) > 1 && args[0] == adminsock.Store.String() && !strings.HasPrefix(args[1], "-") {
+		return app.StoreCommand(ctx, &paths, args[1:], stdout, stderr)
 	}
 	if code, ok := command(ctx, args, stdout, stderr); ok {
 		return code

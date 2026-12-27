@@ -220,7 +220,7 @@ var sectionFixtures = map[string]struct {
 		secrets: nil,
 	},
 	"backup": {
-		text:    "backup:\n  enabled: true\n  frequency: 12h\n  retention: 3\n  path: /srv/backups\n",
+		text:    "backup:\n  enabled: true\n  hour: 4\n  keep: 3\n  path: /srv/backups\n",
 		secrets: nil,
 	},
 	"metadata": {
