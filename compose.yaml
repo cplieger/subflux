@@ -18,7 +18,8 @@ services:
       # that server.trusted_proxies lists.
       - "8373:8373"
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
-      # the names in server.allowed_hosts, so list the name Prometheus scrapes them by.
+      # an IP address and the names in server.allowed_hosts, so list the name Prometheus
+      # scrapes them by.
       - "8375:8375"
 
     volumes:

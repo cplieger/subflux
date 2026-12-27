@@ -1,9 +1,7 @@
 package skyhook
 
 import (
-	"encoding/json"
-	"reflect"
-
+	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -15,6 +13,10 @@ const (
 	// (thetvdb/v4-api docs/swagger.yml), and each one listed costs a fetch.
 	maxOrders = 16
 )
+
+// jsonLimits bound one answer. The longest series have some 15,000 episodes of
+// about 20 members each.
+var jsonLimits = jsonx.Limits{MaxBytes: maxBody, MaxElements: 2_000_000}
 
 // Show is the decoded subset of one answer: an answer for the series asked,
 // listing its orders, with no episode when the order holds none.
@@ -59,7 +61,7 @@ type wireShow struct {
 // with no seasonTypes, as an error object or an empty body has, is refused.
 func decode(body []byte, tvdbID int) (Show, error) {
 	var w wireShow
-	if err := json.Unmarshal(body, &w); err != nil {
+	if err := jsonx.Unmarshal(body, &w, jsonLimits); err != nil {
 		return Show{}, decodeError(err)
 	}
 	switch {
@@ -116,7 +118,7 @@ func deref[T any](p *T) T {
 // decodeError names where the answer broke, never what it held, so no
 // SkyHook text reaches a log line.
 func decodeError(err error) error {
-	if said, ok := errtext.Decode(err, reflect.TypeFor[wireShow]()); ok {
+	if said, ok := errtext.Decode(err); ok {
 		return errtext.Errorf("the answer does not decode: %s", said)
 	}
 	return errtext.New("the answer is not a SkyHook show")

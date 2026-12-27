@@ -5,6 +5,8 @@ package errtext
 
 import (
 	"context"
+	"encoding"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -546,66 +548,97 @@ var opNames = []struct {
 	{"a network socket operation failed", []string{"socket", "setsockopt", "bind", "listen", "accept", "accept4"}},
 }
 
-// decodeFacts names a JSON decode failure as Decode does with no
-// destination type, so with no field path. A decode its reader cut short
-// (jsontext wraps io.ErrUnexpectedEOF) is left to endFacts' words.
+// decodeFacts names a JSON decode failure as Decode does. A decode its reader cut
+// short (jsontext wraps io.ErrUnexpectedEOF) is left to endFacts' words.
 func decodeFacts(err error) (string, bool) {
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return "", false
 	}
-	said, ok := Decode(err, nil)
+	said, ok := Decode(err)
 	return said.s, ok
 }
 
-// Decode words a JSON decode failure into a value of type dst, read through
-// jsonx.Fault, which takes no document bytes: the failure's class and JSON
-// kinds, the field path through dst, with a map element as [*] since its key
-// is document text, and the byte offset when it is above 0: encoding/json
-// reports at least 1, a library that withholds the position (arrapi does,
-// since the answer's bytes choose it) zeroes it, and Fault gives -1 for a
-// jsonx Unmarshal refusal it could not place. It answers false for an error
-// Fault does not read.
-func Decode(err error, dst reflect.Type) (Said, bool) {
-	f, ok := jsonx.Fault(err, dst)
-	if !ok {
+// Decode words a JSON decode failure without a byte of the document: what was
+// wrong, for a value its type refuses the JSON kinds, and the byte when it is
+// above 0, since a library that withholds the position (arrapi does, since the
+// answer's bytes choose it) zeroes it. Only a *jsonx.Error adds where, with a map
+// element as [*], since its key is document text; encoding/json's own path can hold
+// one. It answers false for any other error.
+func Decode(err error) (Said, bool) {
+	line, at := "", int64(0)
+	if e, ok := errors.AsType[*jsonx.Error](err); ok {
+		line, at = kindWords(e), e.Offset
+		if p := e.Path(nil); p != "" {
+			line += " in " + p
+		}
+	} else if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		got, _, _ := strings.Cut(e.Value, " ")
+		line, at = typeWords(kindOf(e.Type), got), e.Offset
+	} else if e, ok := errors.AsType[*json.SyntaxError](err); ok {
+		line, at = "invalid JSON", e.Offset
+	} else {
 		return Said{}, false
 	}
-	line := faultWords(f)
-	if p := f.Path(nil); p != "" {
-		line += " in " + p
-	}
-	if f.Offset > 0 {
-		line += " at byte " + strconv.FormatInt(f.Offset, 10)
+	if at > 0 {
+		line += " at byte " + strconv.FormatInt(at, 10)
 	}
 	return Said{s: line}, true
 }
 
-// faultWords is f's class in words, with the JSON kinds for a value its
-// type refuses.
-func faultWords(f *jsonx.DecodeFault) string {
-	switch {
-	case errors.Is(f.Class, jsonx.ErrWrongKind):
-		switch {
-		case f.Want == "" || f.Got == "":
-			return "a JSON value that does not fit the expected type"
-		case f.Want == f.Got:
-			return "a JSON " + f.Got + " that does not fit the expected type"
-		}
-		return "a JSON " + f.Got + " where " + article(f.Want) + " " + f.Want + " belongs"
-	case errors.Is(f.Class, jsonx.ErrMalformed):
+func kindWords(e *jsonx.Error) string {
+	switch e.Kind {
+	case jsonx.WrongType:
+		return typeWords(e.Want, e.Got)
+	case jsonx.Malformed:
 		return "invalid JSON"
-	case errors.Is(f.Class, jsonx.ErrInvalidUTF8):
+	case jsonx.InvalidUTF8:
 		return "JSON with invalid UTF-8"
-	case errors.Is(f.Class, jsonx.ErrDuplicateKey):
+	case jsonx.DuplicateName:
 		return "a JSON object with a repeated name"
-	case errors.Is(f.Class, jsonx.ErrUnknownField):
+	case jsonx.UnknownField:
 		return "a JSON object with an unknown name"
-	case errors.Is(f.Class, jsonx.ErrTrailingData):
+	case jsonx.TrailingData:
 		return "data after the JSON value"
-	case errors.Is(f.Class, jsonx.ErrLimit):
+	case jsonx.NullItem:
+		return "a JSON null in a list that takes none"
+	case jsonx.TooLong, jsonx.TooManyElements, jsonx.TooDeep:
 		return "JSON over a decoding limit"
 	}
 	return "JSON that does not decode"
+}
+
+// typeWords says that a value of the JSON kind got stands where want belongs, "" for
+// one that is not known.
+func typeWords(want, got string) string {
+	switch {
+	case want == "" || got == "":
+		return "a JSON value that does not fit the expected type"
+	case want == got:
+		return "a JSON " + got + " that does not fit the expected type"
+	}
+	return "a JSON " + got + " where " + article(want) + " " + want + " belongs"
+}
+
+// kindOf is the JSON kind t takes, "" for one that decodes itself or takes any.
+func kindOf(t reflect.Type) string {
+	if t == nil || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) || reflect.PointerTo(t).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
+		return ""
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return "boolean"
+	case reflect.String:
+		return "string"
+	case reflect.Struct, reflect.Map:
+		return "object"
+	case reflect.Slice, reflect.Array:
+		return "array"
+	case reflect.Pointer:
+		return kindOf(t.Elem())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Float32, reflect.Float64:
+		return "number"
+	}
+	return ""
 }
 
 // article is the indefinite article of a JSON kind word.

@@ -3,9 +3,9 @@ package tmdbcatalogue
 import (
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strconv"
 
+	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/seriesorder"
@@ -21,6 +21,10 @@ const (
 	// maxGroupID bounds an episode group's id, 24 hex digits on TMDB.
 	maxGroupID = 32
 )
+
+// jsonLimits bound one answer. The longest series have some 15,000 episodes of
+// about 20 members each.
+var jsonLimits = jsonx.Limits{MaxBytes: maxBody, MaxElements: 2_000_000}
 
 // outline is a series answer's season numbers, in TMDB's order, and its
 // episode groups, each id once.
@@ -72,8 +76,8 @@ type wireGroup struct {
 // with its episode groups, which it must then list.
 func decodeOutline(body []byte, id uint64, groups bool) (outline, error) {
 	var w wireSeries
-	if err := json.Unmarshal(body, &w); err != nil {
-		return outline{}, decodeError(err, reflect.TypeFor[wireSeries]())
+	if err := jsonx.Unmarshal(body, &w, jsonLimits); err != nil {
+		return outline{}, decodeError(err)
 	}
 	switch {
 	case w.ID != id:
@@ -116,10 +120,8 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 		ID uint64 `json:"id"`
 	}
 	var appended map[string]json.RawMessage
-	if err := errors.Join(json.Unmarshal(body, &w), json.Unmarshal(body, &appended)); err != nil {
-		// Two decodes of one body: either may have failed, so no one type
-		// places the path.
-		return nil, decodeError(err, nil)
+	if err := errors.Join(jsonx.Unmarshal(body, &w, jsonLimits), jsonx.Unmarshal(body, &appended, jsonLimits)); err != nil {
+		return nil, decodeError(err)
 	}
 	if w.ID != id {
 		return nil, errtext.New("the answer is not for the series asked")
@@ -131,8 +133,8 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 			return nil, errtext.Errorf("the answer lacks season %d", n)
 		}
 		var s wireSeason
-		if err := json.Unmarshal(raw, &s); err != nil {
-			return nil, errtext.Errorf("season %d: %w", n, decodeError(err, reflect.TypeFor[wireSeason]()))
+		if err := jsonx.Unmarshal(raw, &s, jsonLimits); err != nil {
+			return nil, errtext.Errorf("season %d: %w", n, decodeError(err))
 		}
 		if s.Number == nil || *s.Number != n {
 			return nil, errtext.Errorf("the answer for season %d is another season's", n)
@@ -153,8 +155,8 @@ func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled,
 // (https://developer.themoviedb.org/reference/tv-episode-group-details).
 func decodeGroup(body []byte, gid string) ([]seriesorder.OrderEpisode, error) {
 	var w wireGroup
-	if err := json.Unmarshal(body, &w); err != nil {
-		return nil, decodeError(err, reflect.TypeFor[wireGroup]())
+	if err := jsonx.Unmarshal(body, &w, jsonLimits); err != nil {
+		return nil, decodeError(err)
 	}
 	if w.ID != gid {
 		return nil, errtext.New("the answer is not for the episode group asked")
@@ -212,11 +214,10 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-// decodeError names where the answer, decoded into a value of type dst,
-// broke, never what it held, so no TMDB text reaches a log line; a nil dst
-// names no field path.
-func decodeError(err error, dst reflect.Type) error {
-	if said, ok := errtext.Decode(err, dst); ok {
+// decodeError names where the answer broke, never what it held, so no TMDB text
+// reaches a log line.
+func decodeError(err error) error {
+	if said, ok := errtext.Decode(err); ok {
 		return errtext.Errorf("the answer does not decode: %s", said)
 	}
 	return errtext.New("the answer is not a TMDB series")

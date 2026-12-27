@@ -87,7 +87,7 @@ When subflux finds that the staged candidate does not load, it raises the `tls_c
 
 Two setups work, chosen by where the proxy runs. In both, list the host name the proxy forwards in `server.allowed_hosts`, unless a passkey origin or the OIDC redirect URL already names it.
 
-**A proxy in a container on subflux's host** reaches `http://subflux:8373`. Give it one fixed address on a network it shares with subflux, for Docker a fixed `ipv4_address`, and list exactly that address in `server.trusted_proxies`:
+**A proxy in a container on subflux's host** reaches `http://subflux:8373`. Give it one fixed address on a network it shares with subflux, for Docker a fixed `ipv4_address`, and list that address in `server.trusted_proxies`:
 
 ```yaml
 server:
@@ -97,7 +97,7 @@ server:
 
 subflux then reads the real client address from that proxy's `X-Forwarded-For` header, right to left, and uses it for the security log, the login rate limit, the session record and the access log. A request counts as HTTPS only when it comes from the listed address with exactly one `X-Forwarded-Proto: https`, which the proxy must set itself, replacing any its client sent. Caddy does. The hop from the proxy to subflux is plain HTTP that never leaves the host, but another container on a shared network can read it. To close that, give the proxy and subflux a network of their own, or use the second setup.
 
-**A proxy on another machine, or on the host outside any container,** reaches `https://<subflux host address>:8374`, or `https://127.0.0.1:8374` from the host itself. Outside a container it would reach port 8373 from the Docker network's gateway address, which `server.trusted_proxies` refuses. It trusts `/config/tls-public/bundle.pem` with verification on, sends `subflux.internal` as the TLS server name and checks the certificate against that name. It stays out of `server.trusted_proxies`, so subflux logs and rate-limits by the proxy's address. These are the settings for common proxies:
+**A proxy on another machine, or on the host outside any container,** reaches `https://<subflux host address>:8374`, or `https://127.0.0.1:8374` from the host itself. Outside a container it would reach port 8373 from the Docker network's gateway address, which every other client can arrive from too. It trusts `/config/tls-public/bundle.pem` with verification on, sends `subflux.internal` as the TLS server name and checks the certificate against that name. It stays out of `server.trusted_proxies`, so subflux logs and rate-limits by the proxy's address. These are the settings for common proxies:
 
 | Proxy | Upstream TLS settings |
 | --- | --- |
@@ -106,7 +106,7 @@ subflux then reads the real client address from that proxy's `X-Forwarded-For` h
 | Traefik | a `serversTransport` with `serverName: subflux.internal` and `rootCAs` listing `/path/to/bundle.pem` |
 | HAProxy | `server subflux 192.0.2.10:8374 ssl verify required ca-file /path/to/bundle.pem sni str(subflux.internal) verifyhost subflux.internal` |
 
-Each `server.trusted_proxies` entry is one address. A range such as `198.51.100.0/24` would let every host inside it, any container on a shared network included, choose the address subflux logs and rate-limits. A save that changes the list is refused when an entry is not one IP address, is a range, or is one of the host's default gateway addresses, since with Docker's port publishing every client can arrive from the gateway. An entry like that already in `config.yaml` leaves no proxy trusted and raises the `trusted_proxies_refused` condition, naming the entry's position. subflux still starts, and a save that leaves the list as it is still goes through. To fix it, replace the entry in `config.yaml` and restart subflux. subflux re-checks the entries when the host's network changes, so while any entry is a default gateway address, subflux trusts none of them. Leave `server.trusted_proxies` empty, the default, when no proxy runs in a container on subflux's host. The direct peer is then used and `X-Forwarded-For` is ignored.
+Each `server.trusted_proxies` entry is an address or a network such as `172.18.0.0/16`. Every machine in a listed network can claim to be any visitor, so list the proxy's own address where you can give it a fixed one. A network never covers the host's own addresses and its default gateways, since with Docker's port publishing every client can arrive from the gateway. One of those counts only when you list it by itself. A save that changes the list is refused when an entry is neither an address nor a network, or covers every address, as `0.0.0.0/0` does. An entry like that already in `config.yaml` is left out, the others still count, and the `trusted_proxies_refused` condition names its position. Leave `server.trusted_proxies` empty, the default, when no proxy runs in a container on subflux's host. The direct peer is then used and `X-Forwarded-For` is ignored.
 
 List a container proxy before you expose subflux. Port 8373 treats an unlisted proxy's requests as its own: it redirects reads, refuses every sign-in, and the security log and rate limit see the proxy's address instead of the client's.
 

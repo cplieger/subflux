@@ -52,7 +52,7 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 	return httpserver.Chain(mux,
 		clientaddr.Middleware(resolver, det),
 		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
-		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Catalog.Responder())),
+		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Refuse())),
 		gate,
 		httpserver.NoStore(),
 		httpserver.Gzip(),
@@ -74,7 +74,7 @@ func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies) htt
 		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
 		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
 		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
-		Errors:          wirecodes.Catalog.Responder(),
+		Errors:          wirecodes.Refuse(),
 		Logger:          slog.Default(),
 	}
 }
@@ -102,7 +102,7 @@ func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, h
 		Metrics: m.Handler(),
 		Healthz: health.CheckHandler(healthz...),
 		Readyz:  health.CheckHandler(readyz...),
-		Errors:  wirecodes.Catalog.Responder(),
+		Errors:  wirecodes.Refuse(),
 		Setting: OpsAddrSetting,
 		Addr:    addr,
 	}

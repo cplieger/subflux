@@ -35,7 +35,7 @@ var logLevels = map[string]slog.Level{
 var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	{
 		Key: keyTrustedProxies, Label: "Trusted proxies", Kind: formschema.StringList,
-		Help: "Each reverse proxy's own IP address, whose forwarded client address is believed; never a range or the default gateway.",
+		Help: "The address of each reverse proxy, or its network, such as 172.18.0.0/16, whose forwarded client address is believed. Every machine in that network can claim to be any visitor. Leave it empty without a proxy.",
 	},
 	{
 		Key: keyAllowedHosts, Label: "Allowed hosts", Kind: formschema.StringList,
@@ -151,15 +151,8 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	s := &server{proxies: vals.StringList(keyTrustedProxies)}
 	hosts := vals.StringList(keyAllowedHosts)
 	for i, e := range hosts {
-		msg := ""
-		switch h := httpserver.CanonicalHost(strings.TrimSpace(e)); {
-		case h == "":
-			msg = "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374"
-		case aliasRefused(h):
-			msg = "must be dot-separated labels of letters, digits and hyphens, none starting or ending with a hyphen, the last not a number such as 123 or 0x1f, because the HTTPS certificate names it"
-		}
-		if msg != "" {
-			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: msg})
+		if h := httpserver.CanonicalHost(strings.TrimSpace(e)); h == "" || aliasRefused(h) {
+			errs = append(errs, formschema.FieldError{Path: index(keyAllowedHosts, i), Code: errcode.FieldMalformed, Message: hostMessage})
 		}
 	}
 	s.level = logLevels[vals.String(keyLogLevel)]
@@ -174,12 +167,15 @@ func parseServer(n *yaml.Node) (Server, []formschema.FieldError) {
 	return Server{s}, nil
 }
 
+// hostMessage is the field error at a refused allowed_hosts entry.
+const hostMessage = "must be a host name or address, with an optional port, such as nas.lan or nas.lan:8374. The HTTPS certificate names it, so a name is dot-separated labels of letters, digits and hyphens, none starting or ending with a hyphen, the last not a number such as 123 or 0x1f"
+
 // proxyMessage is the field error at a refused trusted_proxies entry.
-const proxyMessage = "must be one IP address, the proxy's, never a range or the default gateway"
+const proxyMessage = "must be the proxy's IP address or its network, not one that covers every address"
 
 // proxyRefusals is a field error at each trusted_proxies entry
-// httpserver.NewTrustedProxies refuses now: malformed, a range or one of the
-// host's default gateway addresses. The set it builds is closed before it
+// httpserver.NewTrustedProxies refuses now: malformed, or covering every
+// address. The set it builds is closed before it
 // returns.
 func proxyRefusals(ctx context.Context, entries []string) []formschema.FieldError {
 	if len(entries) == 0 {
@@ -211,7 +207,7 @@ func (s *server) setHosts(entries []string) {
 			s.allowed = append(s.allowed, h)
 		}
 	}
-	s.ops, _ = httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, s.allowed, hostResponder())
+	s.ops, _ = httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, s.allowed)
 	s.setAuthorities(s.allowed)
 }
 
@@ -242,10 +238,6 @@ func hostAlias(host string) string {
 func aliasRefused(host string) bool {
 	_, refused := httpserver.NewAuthorities(nil, []string{hostAlias(host)})
 	return len(refused.Aliases) > 0
-}
-
-func hostResponder() httpserver.HostAllowlistOption {
-	return httpserver.WithHostResponder(wirecodes.Catalog.Responder())
 }
 
 // admitting is s with configured, the auth section's passkey and OIDC

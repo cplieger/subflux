@@ -17,7 +17,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -569,29 +568,15 @@ func proxyConnect(err error) error {
 	return &url.Error{Op: "Get", URL: "https://u:MARKER@h.example/MARKER", Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}}
 }
 
-// unplaced is a type refusal jsonx's Unmarshal could not place, since its
-// destination holds an interface: Fault reads it with no path and offset -1.
-func unplaced(t *testing.T) error {
-	t.Helper()
-	var into struct {
-		V any `json:"v"`
-		N int `json:"n"`
-	}
-	err := jsonx.Unmarshal([]byte(`{"v":1,"n":"MARKER"}`), &into, jsonx.DefaultLimits())
-	if f, ok := jsonx.Fault(err, nil); !ok || f.Offset != -1 {
-		t.Fatalf("Fault(%v) = %+v, %v; want an unplaced refusal", err, f, ok)
-	}
-	return err
-}
-
-// TestDecodeNamesThePathNotTheValues: Decode words a decode failure by its
-// class, the JSON kinds, the declared path through the destination type and
-// the byte offset, so neither a value nor a map key the document sent shows:
-// a map element is [*], and a key's own dots never become path segments.
+// TestDecodeNamesThePathNotTheValues: Decode words a decode failure by what was
+// wrong, the JSON kinds, the declared path and the byte, so neither a value nor a
+// map key the document sent shows: a map element is [*], and a key's own dots
+// never become path segments.
 func TestDecodeNamesThePathNotTheValues(t *testing.T) {
 	type item struct {
 		Tags map[string]int `json:"tags"`
 		N    int            `json:"n"`
+		At   time.Time      `json:"at"`
 	}
 	type doc struct {
 		Items []item `json:"items"`
@@ -599,35 +584,35 @@ func TestDecodeNamesThePathNotTheValues(t *testing.T) {
 	type keyed struct {
 		M map[int][]int `json:"m"`
 	}
-	into := reflect.TypeFor[doc]()
-	for name, c := range map[string]struct {
-		err  error
-		dst  reflect.Type
-		want string
+	limits := jsonx.Limits{MaxDepth: 5}
+	for body, c := range map[string]struct {
+		into        any
+		ours, plain string // by jsonx, and by encoding/json, "" where that takes it
 	}{
-		"a kind its field refuses":     {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].n at byte 23"},
-		"a value its kind cannot hold": {decodeErr(t, `{"items":[{"n":1.5}]}`, new(doc)), into, "a JSON number that does not fit the expected type in items[0].n at byte 18"},
-		"a plain map key's value":      {decodeErr(t, `{"items":[{"tags":{"MARKER":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags[*] at byte 31"},
-		"a dotted map key's value":     {decodeErr(t, `{"items":[{"tags":{"MARKER.0[1].*.n":"x"}}]}`, new(doc)), into, "a JSON string where a number belongs in items[0].tags[*] at byte 40"},
-		"an unplaced refusal":          {unplaced(t), into, "a JSON string where a number belongs"},
-		"a dotted map key":             {decodeErr(t, `{"m":{"MARKER.123":[]}}`, new(keyed)), reflect.TypeFor[keyed](), "a JSON number that does not fit the expected type in m at byte 18"},
-		"an object for an array":       {decodeErr(t, `{"items":{}}`, new(doc)), into, "a JSON object where an array belongs in items at byte 10"},
-		"no destination type":          {decodeErr(t, `{"items":[{"n":"MARKER"}]}`, new(doc)), nil, "a JSON string where a number belongs at byte 23"},
-		"malformed JSON":               {decodeErr(t, `{"items":[MARKER]}`, new(doc)), into, "invalid JSON at byte 11"},
-		"a repeated name":              {&jsonx.OffsetError{Err: jsonx.ErrDuplicateKey, Offset: 7}, into, "a JSON object with a repeated name at byte 7"},
-		"a limit":                      {&jsonx.LimitError{Kind: jsonx.KindDepth, Limit: 2, Offset: 9}, into, "JSON over a decoding limit at byte 9"},
+		`{"items":[{"n":"MARKER"}]}`:                   {new(doc), "a JSON string where a number belongs in items[0].n at byte 15", "a JSON string where a number belongs at byte 23"},
+		`{"items":[{"n":1.5}]}`:                        {new(doc), "a JSON number that does not fit the expected type in items[0].n at byte 15", "a JSON number that does not fit the expected type at byte 18"},
+		`{"items":[{"tags":{"MARKER":"x"}}]}`:          {new(doc), "a JSON string where a number belongs in items[0].tags[*] at byte 28", "a JSON string where a number belongs at byte 31"},
+		`{"items":[{"tags":{"MARKER.0[1].*.n":"x"}}]}`: {new(doc), "a JSON string where a number belongs in items[0].tags[*] at byte 37", "a JSON string where a number belongs at byte 40"},
+		`{"m":{"MARKER.123":[]}}`:                      {new(keyed), "a JSON string where a number belongs in m[*] at byte 6", "a JSON number that does not fit the expected type at byte 18"},
+		`{"items":{}}`:                                 {new(doc), "a JSON object where an array belongs in items at byte 9", "a JSON object where an array belongs at byte 10"},
+		`{"items":[MARKER]}`:                           {new(doc), "invalid JSON in items[0] at byte 10", "invalid JSON at byte 11"},
+		`{"MARKER":1,"MARKER":2}`:                      {new(doc), "a JSON object with a repeated name at byte 12", ""},
+		`{"items":[{"tags":{"MARKER":[[1]]}}]}`:        {new(doc), "JSON over a decoding limit at byte 29", "a JSON array where a number belongs at byte 29"},
+		`{"items":[]} MARKER`:                          {new(doc), "data after the JSON value at byte 13", "invalid JSON at byte 14"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			said, ok := errtext.Decode(c.err, c.dst)
-			if !ok || said.String() != c.want {
-				t.Errorf("Decode = %q, %v; want %q", said.String(), ok, c.want)
-			}
-			if strings.Contains(said.String(), "MARKER") || strings.Contains(said.String(), "123") {
-				t.Errorf("Decode %q holds the document's text", said.String())
+		t.Run(body, func(t *testing.T) {
+			for _, k := range []struct {
+				err  error
+				want string
+			}{{jsonx.Unmarshal([]byte(body), c.into, limits), c.ours}, {json.Unmarshal([]byte(body), c.into), c.plain}} {
+				said, ok := errtext.Decode(k.err)
+				if ok != (k.want != "") || said.String() != k.want {
+					t.Errorf("Decode(%v) = %q, %v; want %q", k.err, said.String(), ok, k.want)
+				}
 			}
 		})
 	}
-	if said, ok := errtext.Decode(errors.New("MARKER"), into); ok {
-		t.Errorf("Decode of an error Fault does not read = %q, want false", said.String())
+	if said, ok := errtext.Decode(errors.New("MARKER")); ok {
+		t.Errorf("Decode of another error = %q, want false", said.String())
 	}
 }
