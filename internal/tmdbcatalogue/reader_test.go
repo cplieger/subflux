@@ -332,7 +332,8 @@ func TestDecodeFailureNamesTheField(t *testing.T) {
 		t.Errorf("decodeOutline error %v, want %q", err, want)
 	}
 	_, err = decodeSeasons([]byte(`{"id":"leak-me"}`), series, []int{1})
-	if err == nil || err.Error() != want {
-		t.Errorf("decodeSeasons error %v, want %q", err, want)
+	const season = "id: the answer does not decode: a JSON string where a number belongs"
+	if err == nil || err.Error() != season {
+		t.Errorf("decodeSeasons error %v, want %q", err, season)
 	}
 }

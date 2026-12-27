@@ -2,7 +2,6 @@ package tmdbcatalogue
 
 import (
 	"encoding/json"
-	"errors"
 	"strconv"
 
 	"github.com/cplieger/go/jsonx/v2"
@@ -116,14 +115,17 @@ func decodeOutline(body []byte, id uint64, groups bool) (outline, error) {
 // decodeSeasons reads the key-order episodes of seasons from series id's
 // answer, which appended each as season/<number>.
 func decodeSeasons(body []byte, id uint64, seasons []int) ([]seriesorder.Titled, error) {
-	var w struct {
-		ID uint64 `json:"id"`
-	}
 	var appended map[string]json.RawMessage
-	if err := errors.Join(jsonx.Unmarshal(body, &w, jsonLimits), jsonx.Unmarshal(body, &appended, jsonLimits)); err != nil {
+	if err := jsonx.Unmarshal(body, &appended, jsonLimits); err != nil {
 		return nil, decodeError(err)
 	}
-	if w.ID != id {
+	var got uint64
+	if raw, ok := appended["id"]; ok {
+		if err := jsonx.Unmarshal(raw, &got, jsonLimits); err != nil {
+			return nil, errtext.Errorf("id: %w", decodeError(err))
+		}
+	}
+	if got != id {
 		return nil, errtext.New("the answer is not for the series asked")
 	}
 	var out []seriesorder.Titled

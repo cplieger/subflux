@@ -93,7 +93,7 @@ func (s *Service) Save(ctx context.Context, doc *yaml.Node, base string) (Snapsh
 // proxyRefusals refuses when the save changes server.trusted_proxies, then
 // the save check's answer; from Failed or unconfigured the check's prev is
 // the zero Active. An unchanged list is let through whatever it holds: a
-// refused entry already stored trusts no proxy and stays reported by the
+// refused entry already stored is left out and stays reported by the
 // trusted_proxies_refused condition, so a save of another field, the
 // enable-password-login recovery included, is not blocked by it.
 func (s *Service) prepare(ctx context.Context, cur, next Snapshot) (Active, []formschema.FieldError) {

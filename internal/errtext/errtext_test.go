@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -611,6 +612,13 @@ func TestDecodeNamesThePathNotTheValues(t *testing.T) {
 				}
 			}
 		})
+	}
+	for value, want := range map[string]string{
+		"MARKER two": "a JSON value that does not fit the expected type", "bool": "a JSON boolean where a string belongs", "number 7": "a JSON number where a string belongs",
+	} {
+		if said, ok := errtext.Decode(&json.UnmarshalTypeError{Value: value, Type: reflect.TypeFor[[]byte]()}); !ok || said.String() != want {
+			t.Errorf("Decode of a decoder's own %q = %q, %v; want %q", value, said.String(), ok, want)
+		}
 	}
 	if said, ok := errtext.Decode(errors.New("MARKER")); ok {
 		t.Errorf("Decode of another error = %q, want false", said.String())

@@ -33,11 +33,13 @@ func (r Resolver) resolve(req *http.Request) httpserver.ClientResolution {
 }
 
 // secure is access.ClientAddr.Secure for req, resolved as res, and the
-// exposure detector's plain-HTTP rule, as access's resolver guide maps it: a
-// trusted peer's request is HTTPS when the peer says the client reached it
-// over TLS (res.ForwardedHTTPS), any other peer's only over TLS.
+// exposure detector's plain-HTTP rule: a request a trusted peer forwards is HTTPS
+// when the peer says the client reached it over TLS (res.ForwardedHTTPS), any
+// other only over TLS. A trusted peer that writes no forwarding header is a
+// neighbour of the proxy in a trusted network, which calls for itself; from a
+// proxy trusted by its own address httpserver's gate refuses such a request.
 func secure(req *http.Request, res httpserver.ClientResolution) bool {
-	if res.PeerTrusted {
+	if res.PeerTrusted && res.ForwardingSeen {
 		return res.ForwardedHTTPS
 	}
 	return req.TLS != nil

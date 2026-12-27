@@ -572,8 +572,7 @@ func Decode(err error) (Said, bool) {
 			line += " in " + p
 		}
 	} else if e, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		got, _, _ := strings.Cut(e.Value, " ")
-		line, at = typeWords(kindOf(e.Type), got), e.Offset
+		line, at = typeWords(kindOf(e.Type), valueKind(e.Value)), e.Offset
 	} else if e, ok := errors.AsType[*json.SyntaxError](err); ok {
 		line, at = "invalid JSON", e.Offset
 	} else {
@@ -619,6 +618,18 @@ func typeWords(want, got string) string {
 	return "a JSON " + got + " where " + article(want) + " " + want + " belongs"
 }
 
+// valueKind is the JSON kind an UnmarshalTypeError names, "" for any other word: a
+// type that decodes itself can put the document's text there.
+func valueKind(value string) string {
+	switch kind, _, _ := strings.Cut(value, " "); kind {
+	case "string", "number", "object", "array", "null":
+		return kind
+	case "bool":
+		return "boolean"
+	}
+	return ""
+}
+
 // kindOf is the JSON kind t takes, "" for one that decodes itself or takes any.
 func kindOf(t reflect.Type) string {
 	if t == nil || reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]()) || reflect.PointerTo(t).Implements(reflect.TypeFor[encoding.TextUnmarshaler]()) {
@@ -632,6 +643,9 @@ func kindOf(t reflect.Type) string {
 	case reflect.Struct, reflect.Map:
 		return "object"
 	case reflect.Slice, reflect.Array:
+		if t.Elem().Kind() == reflect.Uint8 && t.Kind() == reflect.Slice {
+			return "string" // base64
+		}
 		return "array"
 	case reflect.Pointer:
 		return kindOf(t.Elem())

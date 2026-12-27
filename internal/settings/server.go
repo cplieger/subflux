@@ -35,7 +35,7 @@ var logLevels = map[string]slog.Level{
 var serverSchema = formschema.Schema{Fields: []formschema.Field{
 	{
 		Key: keyTrustedProxies, Label: "Trusted proxies", Kind: formschema.StringList,
-		Help: "The address of each reverse proxy, or its network, such as 172.18.0.0/16, whose forwarded client address is believed. Every machine in that network can claim to be any visitor. Leave it empty without a proxy.",
+		Help: "The address of each reverse proxy, or its network, such as 172.18.0.0/16, whose forwarded client address is believed. Every machine in that network can claim to be any visitor. Do not list the default gateway or a network your visitors come through. Leave it empty without a proxy.",
 	},
 	{
 		Key: keyAllowedHosts, Label: "Allowed hosts", Kind: formschema.StringList,
@@ -68,8 +68,7 @@ type server struct {
 
 // TrustedProxies answers a copy of the trusted_proxies entries as stored.
 // httpserver.NewTrustedProxies is their one validator: settings refuses a
-// Save it refuses (proxyRefusals), and a stored entry it refuses leaves the
-// section in force, trusting no proxy.
+// Save it refuses (proxyRefusals), and leaves a stored entry it refuses out.
 func (s Server) TrustedProxies() []string {
 	if s.p == nil {
 		return nil
@@ -98,10 +97,8 @@ func (s Server) AuthorityAliases() []string {
 }
 
 // OpsHosts is the ops listener's policy over the AllowedHosts entries alone,
-// with no IP literal, localhost or loopback widening: a list with no entry
-// admits no Host, and httpserver.ListenOps passes a request LoopbackRequest
-// holds whatever it answers. The zero Server's is nil, which ListenOps reads as
-// refusing every Host.
+// for a request by name: httpserver.ListenOps answers an IP literal and localhost
+// whatever it says. The zero Server's is nil, which admits no name.
 func (s Server) OpsHosts() *httpserver.HostPolicy {
 	if s.p == nil {
 		return nil
@@ -254,7 +251,7 @@ func (s Server) admitting(configured []string) Server {
 
 // rootFailedServer is a root-level failure's fail-closed value: default log
 // fields, no trusted proxy, an empty authority list, which admits only IP
-// literals and localhost on the product ports, and no Host on the ops
+// literals and localhost on the product ports, and no name on the ops
 // listener (access rule 12.1).
 func rootFailedServer() Server {
 	s := &server{level: slog.LevelInfo, format: formatJSON}

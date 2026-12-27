@@ -192,3 +192,12 @@ func TestSaveAddingToAStoredRefusedEntryIsRefused(t *testing.T) {
 		t.Errorf("Save that changes the list = %v, want refusals at indexes 0 and 1", errs)
 	}
 }
+
+// TestIsNetwork: only a network is in doubt while the gateway addresses cannot be read.
+func TestIsNetwork(t *testing.T) {
+	for entry, want := range map[string]bool{"192.0.2.7": false, "192.0.2.7/32": false, "2001:db8::1": false, "proxy": false, " 172.18.0.0/16 ": true, "2001:db8::/32": true} {
+		if got := isNetwork(entry); got != want {
+			t.Errorf("isNetwork(%q) = %v, want %v", entry, got, want)
+		}
+	}
+}
