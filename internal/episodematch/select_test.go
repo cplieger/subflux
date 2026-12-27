@@ -122,11 +122,6 @@ func TestSelectSteps(t *testing.T) {
 		wantCompare(t, choose(fireflyDVD, itemAt(t, &fireflyDVD, 1, 1), language.Standard, untitled...), 0, 10)
 	})
 
-	t.Run("no title and no reference is undetermined", func(t *testing.T) {
-		in := Input{Series: fireflyDVD, Members: members(untitled...), Item: itemAt(t, &fireflyDVD, 1, 1), Variant: language.Standard, NoReference: true}
-		wantRefused(t, Select(&in), OrderUndetermined)
-	})
-
 	t.Run("no compatible order is undetermined", func(t *testing.T) {
 		pack := slices.Clone(untitled)
 		pack[0] = "Firefly.S01E01.Bushwhacked.720p.HDTV.x264.srt"

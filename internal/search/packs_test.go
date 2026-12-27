@@ -1,8 +1,10 @@
 package search_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"slices"
@@ -244,6 +246,8 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 		failed := noReference
 		failed.Err = syncsched.ErrSyncFailed
 		unreadable := searchtest.Result{Err: timing.ErrFormatUnsupported}
+		weak := alignedAs(t, timing.Unverified)
+		weak.Aligned.Outcome.Confidence = 0.55
 		for name, tt := range map[string]struct {
 			first, second searchtest.Result
 			want          string // "" delivers
@@ -257,6 +261,10 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			"unmeasured, then fitting":           {noReference, confident(t, 0.70), ""},
 			"fitting, then unmeasured":           {confident(t, 0.70), noReference, ""},
 			"fitting, then a failed read of one": {confident(t, 0.70), failed, ""},
+			"weak, then unmeasured":              {weak, noReference, search.RefusalOrderUndetermined},
+			"unmeasured, then weak":              {noReference, weak, search.RefusalOrderUndetermined},
+			"unreadable, then weak":              {unreadable, weak, ""},
+			"a failed read, then fitting":        {failed, confident(t, 0.70), search.RefusalOrderUndetermined},
 		} {
 			t.Run(c.name+", "+name, func(t *testing.T) {
 				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
@@ -291,6 +299,67 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 				i := slices.IndexFunc(got.Candidates, func(a search.Annotated) bool { return a.Release == c.release })
 				if i < 0 || got.Candidates[i].WhyNot != search.OrderUndetermined || got.Candidates[i].Automatic {
 					t.Errorf("candidates %+v, want the pack listed with OrderUndetermined", got.Candidates)
+				}
+			})
+		})
+	}
+}
+
+// torn is pack zipped with the members in bad listed whole but failing to
+// unpack.
+func torn(t *testing.T, pack []string, bad ...string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for _, name := range pack {
+		data := []byte("\n" + name + "\n")
+		h := &zip.FileHeader{Name: name, Method: zip.Store, CRC32: crc32.ChecksumIEEE(data), CompressedSize64: uint64(len(data)), UncompressedSize64: uint64(len(data))}
+		if slices.Contains(bad, name) {
+			h.CRC32++
+		}
+		f, err := w.CreateRaw(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A member that does not unpack is no fit, wherever it stands among those
+// compared, and its bytes never reach the reference.
+func TestComparedMemberFailingToUnpack(t *testing.T) {
+	const release = "Firefly.S01.1080p.WEB-DL.DDP5.1.H.264-FLUX"
+	dvd, aired := fireflyUntitled[0], fireflyUntitled[fireflySerenity-1]
+	for _, c := range []struct {
+		name    string
+		bad     []string
+		aligned []string
+		want    string // "" delivers
+	}{
+		{name: "the first", bad: []string{dvd}, aligned: []string{aired}},
+		{name: "the second", bad: []string{aired}, aligned: []string{dvd}},
+		{name: "all", bad: []string{dvd, aired}, want: search.RefusalFormatUnsupported},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, packCand(release)).serve(release, nil, torn(t, fireflyUntitled, c.bad...))
+				s := firefly14(true)
+				inst := r.seedSeries(&s, fireflySerenity)
+				rec := r.script()
+				rec.Member("\n"+dvd+"\n", confident(t, 0.70)).Member("\n"+aired+"\n", confident(t, 0.70))
+				r.mustRun(inst, statedb.Scan)
+				if got := alignedMembers(rec, fireflyUntitled); !slices.Equal(got, c.aligned) {
+					t.Errorf("aligned %q, want %q", got, c.aligned)
+				}
+				key := keyOf(t, s.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: fireflySerenity}})
+				if got := rowOf(t, r.history(key), "p", release); got.Delivered != (c.want == "") || got.Refusal != c.want {
+					t.Errorf("pack row %+v, want refusal %q", got, c.want)
 				}
 			})
 		})

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -68,7 +69,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		}
 		return e.alignOne(ctx, t, j, member, out, cut)
 	}
-	return e.compare(ctx, t, j, b, member, ch.Compare, out)
+	return e.compare(ctx, t, j, b, ch.Compare, out)
 }
 
 // alignOne aligns data into out with the plan out's facts and the pair's
@@ -111,54 +112,64 @@ func packRefusal(chosen bool, r episodematch.Refusal) string {
 	return RefusalFormatUnsupported
 }
 
-// compare aligns every member of members, first already read, against the
-// reference into out and takes the most confident one; one trial whatever
-// their number. With none measured and fitting, the pack is refused as its
-// members were: different_episode when the reference refused one, an
-// undetermined order when it measured none, else unreadable.
-func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []byte, members []int, out *aligned) error {
-	best, refused := -1, RefusalFormatUnsupported
-	for k, m := range members {
-		data := first
-		if k > 0 {
-			var err error
-			if data, err = archive.Extract(b, func([]string) (int, error) { return m, nil }); err != nil {
-				continue
-			}
-		}
-		a, refusal, err := e.measure(ctx, t, j, data)
+// compare aligns every member of members against the reference and takes the
+// most confident one into out; one trial whatever their number. A fit that is
+// not verified never wins beside a member left unmeasured, which may be the
+// episode, and a failed read of the reference is the video's, so it ends the
+// comparison. With none taken, the refusal is different_episode when the
+// reference refused a member, order_undetermined when one was unmeasured,
+// else format_unsupported.
+func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, members []int, out *aligned) error {
+	best, unmeasured := -1, false
+	var fit syncsched.Aligned
+	for _, m := range members {
+		a, refusal, err := e.measure(ctx, t, j, b, m)
 		switch {
-		case err != nil:
+		case refusal == "" && err != nil:
 			return err
-		case refusal == "" && (best < 0 || a.Outcome.Confidence > out.Outcome.Confidence):
-			best, out.Aligned = m, a
-		case refusal == RefusalDifferentEpisode, refusal == RefusalOrderUndetermined && refused != RefusalDifferentEpisode:
-			refused = refusal
+		case refusal == "":
+			if best < 0 || a.Outcome.Confidence > fit.Outcome.Confidence {
+				best, fit = m, a
+			}
+			continue
+		case out.refusal == "", refusal == RefusalDifferentEpisode, refusal == RefusalOrderUndetermined && out.refusal == RefusalFormatUnsupported:
+			out.refusal, out.cause = refusal, err
+		}
+		unmeasured = unmeasured || refusal == RefusalOrderUndetermined
+		if errors.Is(err, syncsched.ErrSyncFailed) {
+			break
 		}
 	}
 	switch {
-	case best >= 0:
-		out.flags = t.memberFlags(j.cand, best)
-		return nil
-	case refused == RefusalOrderUndetermined:
-		refused = packRefusal(true, t.selectMembers(j.cand, t.names, true).Refusal)
+	case best < 0:
+	case unmeasured && fit.Outcome.Verdict != timing.Verified:
+		out.refusal, out.cause = RefusalOrderUndetermined, errNoReference
+	default:
+		out.Aligned, out.flags = fit, t.memberFlags(j.cand, best)
+		out.refusal, out.cause = refusalNone, nil
 	}
-	out.refusal, out.cause = refused, errtext.Errorf("the timing of %d compared members chose none", len(members))
 	return nil
 }
 
-// measure aligns one member of a compared pack: a fit, or why it is none,
-// order_undetermined for a member the reference did not measure. Its error
-// is as alignPayload's.
-func (e *Engine) measure(ctx context.Context, t *trial, j *judged, data []byte) (syncsched.Aligned, string, error) {
+// errNoReference is measure's cause for a member nothing was measured for.
+var errNoReference = errtext.New("no reference track measured the pack's member")
+
+// measure aligns member m of the pack b. A member that is no fit has a
+// refusal, order_undetermined when the reference did not measure it, with its
+// cause; with no refusal, the error is as alignPayload's.
+func (e *Engine) measure(ctx context.Context, t *trial, j *judged, b []byte, m int) (syncsched.Aligned, string, error) {
+	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
+	if err != nil {
+		return syncsched.Aligned{}, RefusalFormatUnsupported, err
+	}
 	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
 	switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
 	case refusal != "":
-		return a, refusal, nil
+		return a, refusal, err
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return a, "", err
 	case a.Outcome.Method == timing.MethodNone:
-		return a, RefusalOrderUndetermined, nil
+		return a, RefusalOrderUndetermined, cmp.Or(err, errNoReference)
 	}
 	return a, "", nil
 }
@@ -183,7 +194,7 @@ func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choic
 	case len(t.names) == 1:
 		return t.single(c)
 	}
-	return t.selectMembers(c, t.names, false)
+	return t.selectMembers(c, t.names)
 }
 
 var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
@@ -222,7 +233,7 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 
 // selectMembers runs Select over names for the trial's item, less every
 // name giving another language than c's, its choice in names' indices.
-func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference bool) episodematch.Choice {
+func (t *trial) selectMembers(c *provider.Candidate, names []string) episodematch.Choice {
 	var members []episodematch.Member
 	var index []int
 	for i, n := range names {
@@ -233,7 +244,7 @@ func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference
 	}
 	ch := episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
-		Variant: t.want.variant, Manual: t.manual, NoReference: noReference,
+		Variant: t.want.variant, Manual: t.manual,
 	})
 	if ch.Member >= 0 {
 		ch.Member = index[ch.Member]

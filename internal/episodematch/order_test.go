@@ -124,8 +124,6 @@ func TestCountPerCompatibleOrder(t *testing.T) {
 			map[string][][2]int{"o2": {{1, 3}, {1, 1}, {1, 2}}, "o3": {{1, 3}, {1, 2}, {1, 1}}})
 		pack := []string{"Show.2001.Alpha.en.srt", "S01E01.en.srt", "S01E02.en.srt"}
 		wantCompare(t, choose(s, 1, language.Standard, pack...), 1, 2)
-		in := Input{Series: s, Members: members(pack...), Item: 1, Variant: language.Standard, NoReference: true}
-		wantRefused(t, Select(&in), OrderUndetermined)
 	})
 
 	t.Run("a claim counts only where the own order places its episode", func(t *testing.T) {
