@@ -305,9 +305,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 			return out, err
 		}
 		for i := range r.Data {
-			if c, ok := a.candidate(&r.Data[i].Attributes, want, titles, m); ok {
-				out = append(out, c)
-			}
+			out = append(out, a.candidates(&r.Data[i].Attributes, want, titles, m)...)
 		}
 		if len(out) >= enoughResults || page >= r.TotalPages {
 			break
@@ -322,35 +320,43 @@ type match struct {
 	id media.Scheme
 }
 
-// candidate is one answered subtitle's first file, unless its language is
-// not asked or it is a translation the user did not opt into, which is then
-// marked MachineTranslated. It carries the feature's title and year, an
+// candidates are one answered subtitle's files, most often one, unless its
+// language is not asked or it is a translation the user did not opt into,
+// which is then marked MachineTranslated. Of several, one per disc of the
+// release, each is a Part. They carry the feature's title and year, an
 // episode's being its series'.
-func (a *adapter) candidate(at *attributes, want []language.Tag, titles []string, m match) (provider.Candidate, bool) {
-	if len(at.Files) == 0 || at.Files[0].FileID <= 0 ||
-		(at.AITranslated && !a.includeAI) || (at.MachineTranslated && !a.includeMT) {
-		return provider.Candidate{}, false
+func (a *adapter) candidates(at *attributes, want []language.Tag, titles []string, m match) []provider.Candidate {
+	if at.AITranslated && !a.includeAI || at.MachineTranslated && !a.includeMT {
+		return nil
 	}
 	tag, ok := languages.Tag(strings.ToLower(at.Language))
 	if !ok || !slices.Contains(want, tag) {
-		return provider.Candidate{}, false
+		return nil
 	}
 	c := provider.Candidate{
-		Ref:               provider.NewRef(strconv.Itoa(at.Files[0].FileID)),
 		Lang:              tag,
 		Release:           at.Release,
-		Flags:             provider.Flags(language.Flags{HI: at.HearingImpaired, Forced: at.ForeignPartsOnly}, titles, at.Release, at.Files[0].FileName),
 		Title:             cmp.Or(at.FeatureDetails.ParentTitle, at.FeatureDetails.Title),
 		Year:              at.FeatureDetails.Year,
 		MatchedBy:         m.by,
 		MatchedID:         m.id,
 		MachineTranslated: at.AITranslated || at.MachineTranslated,
 		FPS:               at.FPS,
+		Part:              len(at.Files) > 1,
 	}
 	if at.MoviehashMatch {
 		c.MatchedBy = rank.Hash
 	}
-	return c, true
+	var out []provider.Candidate
+	for _, f := range at.Files {
+		if f.FileID <= 0 {
+			continue
+		}
+		c.Ref, c.File = provider.NewRef(strconv.Itoa(f.FileID)), f.FileName
+		c.Flags = provider.Flags(language.Flags{HI: at.HearingImpaired, Forced: at.ForeignPartsOnly}, titles, at.Release, f.FileName)
+		out = append(out, c)
+	}
+	return out
 }
 
 // Test logs in, which proves the API key (refused with a 403) and the

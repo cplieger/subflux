@@ -3,6 +3,7 @@ package search_test
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -1027,4 +1028,51 @@ func TestOtherSchemeCoversMember(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestHalfAFilmNotTaken: a site's subtitle for one disc of a release cut in
+// two is not taken for a whole video, nor a whole one for a disc.
+func TestHalfAFilmNotTaken(t *testing.T) {
+	const whole = "Dune.2021.DVDRip.XviD-GRP"
+	for _, c := range []struct {
+		name    string
+		release string // the candidate's
+		site    string // the site's name of the candidate's file
+		part    bool   // of several files
+		video   string // the video's release
+		file    string // the video's file name, its own when empty
+		want    int    // subtitles delivered
+	}{
+		{name: "a release of the first disc", release: whole + ".CD1", video: whole},
+		{name: "a file of the first disc under the whole release", release: whole, site: "grp-dune-cd1.srt", video: whole},
+		{name: "a file of the second disc for a video that is it", release: whole, site: "grp-dune-cd2.srt", part: true, video: whole + ".CD2", want: 1},
+		{name: "a file of the first disc for the second", release: whole, site: "grp-dune-cd1.srt", part: true, video: whole + ".CD2"},
+		{name: "one of several files that names no disc", release: whole, site: "dune-a.srt", part: true, video: whole},
+		{name: "a release of the disc the video is", release: whole + ".CD1", video: whole + ".CD1", want: 1},
+		{name: "a video whose file alone says its disc", release: whole + ".CD1", video: whole, file: "Dune (2021) cd1.avi", want: 1},
+		{name: "a whole one for a video that is a disc", release: whole, video: whole + ".CD1"},
+		{name: "a release of two discs in one file", release: "Dune.2021.DVDRip.2CD.XviD-GRP", video: whole, want: 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				cand := movieCand("en", func(p *provider.Candidate) { p.Release, p.File, p.Part = c.release, c.site, c.part })
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
+				item := movie()
+				item.ReleaseName = c.video
+				item.VideoPath = filepath.Join(filepath.Dir(item.VideoPath), cmp.Or(c.file, "Dune.mkv"))
+				inst := r.seed(film, nil, item)[0]
+				r.script(alignedAs(t, timing.Verified))
+				r.mustRun(inst, statedb.Scan)
+				if got := r.subtitles(inst); len(got) != c.want {
+					t.Errorf("subtitles %q, want %d", got, c.want)
+				}
+				if c.want == 0 {
+					got := r.candidates(r.engine(), inst, "en").Candidates
+					if len(got) != 1 || got[0].Automatic || got[0].WhyNot != search.PartialCoverage {
+						t.Errorf("candidates %+v, want it offered with PartialCoverage", got)
+					}
+				}
+			})
+		})
+	}
 }

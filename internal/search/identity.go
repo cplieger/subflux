@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -30,7 +31,7 @@ const (
 	// either; it is offered for manual search only.
 	identityUnconfirmed
 	// identityPartial: it is the instance's media but covers only some of
-	// its items; manual search only.
+	// its items, or one disc's part of the film (partOnly); manual search only.
 	identityPartial
 )
 
@@ -67,10 +68,21 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 		fit = fitNamed
 	}
 	id, byNumber = s.places(c)
-	if id != identityContradicted && unchecked(s, c, fit) {
+	switch {
+	case id != identityContradicted && unchecked(s, c, fit):
 		return identityUnconfirmed, false
+	case id == identityOK && s.partOnly(c):
+		return identityPartial, false
 	}
 	return id, byNumber
+}
+
+// partOnly reports whether c is for less than the video holds, or for more
+// when the video is one disc: a film's by the disc its file or release name
+// states, and a Part whose name states none.
+func (s *subject) partOnly(c *provider.Candidate) bool {
+	disc := cmp.Or(discOf(c.File), discOf(c.Release))
+	return c.Part && disc == "" || s.kind == media.Movie && disc != s.disc
 }
 
 // yearOff reports whether year and s's, both known, are more than one apart.

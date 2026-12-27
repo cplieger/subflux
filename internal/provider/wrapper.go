@@ -181,6 +181,7 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 			continue
 		}
 		var cr, ct bool
+		c.File, _ = BoundText(c.File)
 		c.Release, cr = BoundText(c.Release)
 		c.Title, ct = BoundText(c.Title)
 		if cr || ct {
