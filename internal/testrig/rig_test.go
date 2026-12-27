@@ -348,7 +348,7 @@ func TestRigSourceImportFlow(t *testing.T) {
 		srv.Write(w, http.StatusOK, []byte("[]"))
 	})
 	files := fireflyFiles(t, srv)
-	r, sc, st := sourceRig(t, srv.Start(t), "  change_interval: 10s\n")
+	r, sc, st := sourceRig(t, srv.URL(), "  change_interval: 10s\n")
 	sc.PassNow()
 	if o := endedJob(t, st, status.Scan, readyBudget); o != status.Succeeded {
 		t.Fatalf("the whole pass ended %v", o)
@@ -580,7 +580,7 @@ func (c *rescans) of(series int) int {
 func TestRigDeliveryRescansSource(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	sent := countRescans(srv, nil)
-	m := newMediaRig(t, srv.Start(t), true)
+	m := newMediaRig(t, srv.URL(), true)
 	m.deliver(t, m.firefly(t), "Hello")
 	if !eventually(func() bool { return sent.of(2188) > 0 }) {
 		t.Fatal("Sonarr received no RescanSeries for Firefly after the delivery")
@@ -603,7 +603,7 @@ func TestRigWriteNeverWaitsOnSink(t *testing.T) {
 		}
 		<-r.Context().Done()
 	})
-	m := newMediaRig(t, srv.Start(t), true)
+	m := newMediaRig(t, srv.URL(), true)
 	inst := m.firefly(t)
 	m.deliver(t, inst, "Hello")
 	select {
@@ -650,7 +650,7 @@ func (m *mediaRig) agrees(t *testing.T, rec statedb.FileRecord, want timing.Timi
 func TestRigWriteJourney(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	countRescans(srv, nil)
-	m := newMediaRig(t, srv.Start(t), true)
+	m := newMediaRig(t, srv.URL(), true)
 	inst := m.firefly(t)
 	rec := m.deliver(t, inst, "Hello")
 	m.agrees(t, rec, timing.Identity{}, "Hello")
@@ -678,7 +678,7 @@ func TestRigWriteJourney(t *testing.T) {
 func TestRigSaveAddsWritableRoot(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	countRescans(srv, nil)
-	url := srv.Start(t)
+	url := srv.URL()
 	m := newMediaRig(t, url, false)
 	save(t, m.Rig, mediaLanguages+sourceSection(url, m.root))
 	inst := m.firefly(t)
@@ -688,7 +688,7 @@ func TestRigSaveAddsWritableRoot(t *testing.T) {
 func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	countRescans(srv, nil)
-	url := srv.Start(t)
+	url := srv.URL()
 	// Every apply after boot is held until the test returns, so the delivery
 	// below can see the saved section only through the settings commit.
 	held, release := make(chan struct{}, 1), make(chan struct{})

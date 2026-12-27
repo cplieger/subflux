@@ -600,7 +600,7 @@ func TestSourcesBuiltOnFirstActive(t *testing.T) {
 
 func TestSourceEditsReachScanner(t *testing.T) {
 	srv := arrtest.Load(t, filepath.Join("..", "mediasource", "sonarr", "testdata", "v5-api-v5"))
-	url := srv.Start(t)
+	url := srv.URL()
 	b, gather, _ := sourcesBoot(t, validLanguages)
 	if got := gathered(t, gather, lastComplete); len(got) != 0 {
 		t.Fatalf("a boot with no sources exports %s %v", lastComplete, got)
