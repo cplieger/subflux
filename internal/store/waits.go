@@ -47,8 +47,8 @@ func (s *Store) NoResults(ctx context.Context, root media.RootKey, season uint16
 			var n NoResult
 			var tag string
 			var next int64
-			if err := rs.Scan(&p.season, &p.episode, &n.Provider, &tag, &n.Count, &next); err != nil {
-				return err
+			if e := rs.Scan(&p.season, &p.episode, &n.Provider, &tag, &n.Count, &next); e != nil {
+				return e
 			}
 			if k, ok := keyOf(p); ok {
 				n.Key, n.Tag, n.Next = k, tagOf(tag), instant(next)
@@ -98,11 +98,11 @@ type CredentialDisable struct {
 func (s *Store) CredentialDisable(ctx context.Context, provider string) (d CredentialDisable, found bool, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		d, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (CredentialDisable, error) {
-			d := CredentialDisable{Provider: provider}
+			d2 := CredentialDisable{Provider: provider}
 			var since int64
-			err := rs.Scan(&since, &d.Reason, &d.Fingerprint)
-			d.At = instant(since)
-			return d, err
+			e := rs.Scan(&since, &d2.Reason, &d2.Fingerprint)
+			d2.At = instant(since)
+			return d2, e
 		}, "select off_since, off_reason, off_key from sites where site = ? and off_since is not null", provider)
 		return rerr
 	})

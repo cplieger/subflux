@@ -63,8 +63,8 @@ func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error)
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (Work, error) {
 			var w Work
-			err := rs.Scan(&w.Inst, &w.Gen, &w.Cause)
-			return w, err
+			e := rs.Scan(&w.Inst, &w.Gen, &w.Cause)
+			return w, e
 		}, "select video, turn, cause from queue where not_before <= ? order by cause desc, place, video limit ?", s.now().UnixMilli(), limit)
 		return rerr
 	})
@@ -95,12 +95,12 @@ func (s *Store) RepeatWork(ctx context.Context, w Work, at time.Time) error {
 // when it was first put off; false when it is not.
 func (s *Store) DeferWork(ctx context.Context, w Work, notBefore time.Time) (first time.Time, deferred bool, err error) {
 	err = s.save(ctx, "put a search off", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		ms, found, err := sqlitestore.One(ctx, tx, scanInt, "update queue set not_before = ?, put_off = coalesce(put_off, ?) where video = ? and turn = ? returning put_off",
+		ms, found, e := sqlitestore.One(ctx, tx, scanInt, "update queue set not_before = ?, put_off = coalesce(put_off, ?) where video = ? and turn = ? returning put_off",
 			notBefore.UnixMilli(), s.now().UnixMilli(), w.Inst, w.Gen)
 		if found {
 			first, deferred = instant(ms), true
 		}
-		return err
+		return e
 	})
 	return first, deferred, err
 }

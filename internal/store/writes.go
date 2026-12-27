@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -199,23 +198,28 @@ func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver
 		if err := placed(ctx, tx, inst); err != nil {
 			return err
 		}
-		for i := range d.Attempts {
-			if d.Attempts[i].Inst != inst {
-				return errtext.Errorf("attempt %d is for instance %d, not %d", i, d.Attempts[i].Inst, inst)
-			}
-		}
-		for _, k := range d.Attempts[0].Items {
-			at := placeOf(k)
-			held, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.name = ? and e.season = ? and e.episode = ?", inst, at.name, at.season, at.episode)
-			if err != nil {
-				return err
-			}
-			if !held {
-				return errtext.Errorf("the delivered attempt names %s, which instance %d does not hold", errtext.Own(k.String()), inst)
-			}
-		}
-		return nil
+		return holds(ctx, tx, inst, d.Attempts)
 	})
+}
+
+// holds refuses tries that are not for inst, or for an episode it does not hold.
+func holds(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, tries []Download) error {
+	for i := range tries {
+		if tries[i].Inst != inst {
+			return errtext.Errorf("attempt %d is for instance %d, not %d", i, tries[i].Inst, inst)
+		}
+	}
+	for _, k := range tries[0].Items {
+		at := placeOf(k)
+		held, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.name = ? and e.season = ? and e.episode = ?", inst, at.name, at.season, at.episode)
+		if err != nil {
+			return err
+		}
+		if !held {
+			return errtext.Errorf("the delivered attempt names %s, which instance %d does not hold", errtext.Own(k.String()), inst)
+		}
+	}
+	return nil
 }
 
 // placed refuses inst while nobody knows for sure which episode it is.
@@ -290,19 +294,6 @@ func (s *Store) begin(ctx context.Context, inst InstanceID, p *plan, check func(
 	if p.name == "" {
 		return errtext.New("a write names no file")
 	}
-	var record sql.Null[string]
-	if p.record != nil {
-		b, err := json.Marshal(p.record)
-		if err != nil {
-			return errtext.Errorf("a record does not encode: %w", err)
-		}
-		record = sql.Null[string]{V: string(b), Valid: true}
-	}
-	tries, terr := json.Marshal(plannedTries(p.tries))
-	removes, rerr := json.Marshal(p.removes)
-	if terr != nil || rerr != nil {
-		return errtext.Errorf("a write's tries do not encode: %w", cmp.Or(terr, rerr))
-	}
 	return s.save(ctx, "begin a write", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if err := stands(ctx, tx, inst, p.video); err != nil {
 			return err
@@ -312,27 +303,52 @@ func (s *Store) begin(ctx context.Context, inst InstanceID, p *plan, check func(
 				return err
 			}
 		}
-		pending, err := exists(ctx, tx, "select 1 from plans where video = ? and name = ?", p.video, p.name)
-		if err != nil {
-			return err
-		}
-		if pending {
-			return errtext.Errorf("the subtitle of instance %d already has a pending write", inst)
-		}
-		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into plans (folder, name, video, instance, act, sum, record, tries, removes, original, made_at)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
-			filepath.Dir(p.video), p.name, p.video, inst, int(p.op), p.sum, record, orEmpty(tries), orEmpty(removes), p.original, s.now().UnixMilli())
-		if err != nil || len(p.tries) == 0 {
-			return err
-		}
-		for _, k := range p.tries[0].Items {
-			at := placeOf(k)
-			if err := exec(ctx, tx, "insert into plan_episodes (plan, name, season, episode) values (?, ?, ?, ?) on conflict do nothing", id, at.name, at.season, at.episode); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.putPlan(ctx, tx, inst, p)
 	})
+}
+
+func (s *Store) putPlan(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, p *plan) error {
+	record, tries, removes, err := p.encode()
+	if err != nil {
+		return err
+	}
+	pending, err := exists(ctx, tx, "select 1 from plans where video = ? and name = ?", p.video, p.name)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return errtext.Errorf("the subtitle of instance %d already has a pending write", inst)
+	}
+	id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into plans (folder, name, video, instance, act, sum, record, tries, removes, original, made_at)
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+		filepath.Dir(p.video), p.name, p.video, inst, int(p.op), p.sum, record, orEmpty(tries), orEmpty(removes), p.original, s.now().UnixMilli())
+	if err != nil || len(p.tries) == 0 {
+		return err
+	}
+	for _, k := range p.tries[0].Items {
+		at := placeOf(k)
+		if err := exec(ctx, tx, "insert into plan_episodes (plan, name, season, episode) values (?, ?, ?, ?) on conflict do nothing", id, at.name, at.season, at.episode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *plan) encode() (record sql.Null[string], tries, removes []byte, err error) {
+	if p.record != nil {
+		b, e := json.Marshal(p.record)
+		if e != nil {
+			return record, nil, nil, errtext.Errorf("a record does not encode: %w", e)
+		}
+		record = sql.Null[string]{V: string(b), Valid: true}
+	}
+	if tries, err = json.Marshal(plannedTries(p.tries)); err == nil {
+		removes, err = json.Marshal(p.removes)
+	}
+	if err != nil {
+		return record, nil, nil, errtext.Errorf("a write's tries do not encode: %w", err)
+	}
+	return record, tries, removes, nil
 }
 
 // orEmpty is b as JSON, an empty list for none.
@@ -446,8 +462,8 @@ func planFor(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, name stri
 	}
 	if record.Valid {
 		p.record = &planned{}
-		if err := json.Unmarshal([]byte(record.V), p.record); err != nil {
-			return p, false, errtext.Errorf("an unfinished write does not decode: %w", err)
+		if e := json.Unmarshal([]byte(record.V), p.record); e != nil {
+			return p, false, errtext.Errorf("an unfinished write does not decode: %w", e)
 		}
 	}
 	var held []plannedTry
@@ -455,8 +471,8 @@ func planFor(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, name stri
 		from string
 		to   any
 	}{{tries, &held}, {removes, &p.removes}} {
-		if err := json.Unmarshal([]byte(j.from), j.to); err != nil {
-			return p, false, errtext.Errorf("an unfinished write does not decode: %w", err)
+		if e := json.Unmarshal([]byte(j.from), j.to); e != nil {
+			return p, false, errtext.Errorf("an unfinished write does not decode: %w", e)
 		}
 	}
 	if len(p.removes) == 0 {
@@ -483,12 +499,14 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 		}
 		return s.lockAdopted(ctx, tx, p)
 	}
+	return s.landDelivery(ctx, tx, p)
+}
+
+func (s *Store) landDelivery(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	first := &p.tries[0]
 	if p.record.Facts.Locked {
 		for _, k := range first.Items {
-			at := placeOf(k)
-			if err := exec(ctx, tx, "insert into locks (name, season, episode, target, variant, since) values (?, ?, ?, ?, ?, ?) on conflict do nothing",
-				at.name, at.season, at.episode, first.Target.String(), int(first.Variant), s.now().UnixMilli()); err != nil {
+			if err := s.lock(ctx, tx, placeOf(k), first.Target, first.Variant); err != nil {
 				return err
 			}
 		}
@@ -566,7 +584,8 @@ func (s *Store) lockAdopted(ctx context.Context, tx *sqlitestore.Tx, p *plan) er
 	if err != nil {
 		return err
 	}
-	names, err := namesOf(ctx, tx, InstanceID(id)) //nolint:gosec // G115: ids begin at 1
+	inst := InstanceID(id) //nolint:gosec // G115: ids begin at 1
+	names, err := namesOf(ctx, tx, inst)
 	if err != nil {
 		return err
 	}
@@ -575,18 +594,24 @@ func (s *Store) lockAdopted(ctx context.Context, tx *sqlitestore.Tx, p *plan) er
 		if err != nil {
 			return err
 		}
-		for _, f := range all {
-			if int64(f.video) != id { //nolint:gosec // G115: a row's id
+		all = slices.DeleteFunc(all, func(f seat) bool { return f.video != inst })
+		if err := s.lockServed(ctx, tx, r, all, file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lockServed locks every language file serves at these places.
+func (s *Store) lockServed(ctx context.Context, tx *sqlitestore.Tx, r *rules, at []seat, file []held) error {
+	for i := range at {
+		f := &at[i]
+		for _, w := range r.wishes(tagOf(f.original), tagsOf(f.spoken)) {
+			if _, serves := w.judge(r.policy, file); !serves {
 				continue
 			}
-			for _, w := range r.wishes(tagOf(f.original), tagsOf(f.spoken)) {
-				if _, serves := w.judge(r.policy, file); !serves {
-					continue
-				}
-				if err := exec(ctx, tx, "insert into locks (name, season, episode, target, variant, since) values (?, ?, ?, ?, ?, ?) on conflict do nothing",
-					f.name, f.season, f.episode, w.tag.String(), int(w.variant), s.now().UnixMilli()); err != nil {
-					return err
-				}
+			if err := s.lock(ctx, tx, f.place, w.tag, w.variant); err != nil {
+				return err
 			}
 		}
 	}
@@ -632,9 +657,9 @@ func (s *Store) PendingWrites(ctx context.Context) (out []Intent, err error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (Intent, error) {
 			var i Intent
 			var sum []byte
-			err := rs.Scan(&i.Inst, &i.Name, &i.Op, &sum)
+			e := rs.Scan(&i.Inst, &i.Name, &i.Op, &sum)
 			copy(i.SHA256[:], sum)
-			return i, err
+			return i, e
 		}, "select coalesce(v.id, p.instance), p.name, p.act, p.sum from plans p left join videos v on v.path = p.video order by p.id")
 		return rerr
 	})
@@ -644,15 +669,15 @@ func (s *Store) PendingWrites(ctx context.Context) (out []Intent, err error) {
 // PendingDeliverOf answers what name's unfinished delivery stored; false for none.
 func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name string) (d PendingDeliver, found bool, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		p, ok, err := planFor(ctx, tx, inst, name)
-		if err != nil || !ok || p.op != Deliver {
-			return err
+		p, ok, e := planFor(ctx, tx, inst, name)
+		if e != nil || !ok || p.op != Deliver {
+			return e
 		}
-		if d.Record, err = p.record.record(inst, name, 0); err != nil {
-			return err
+		if d.Record, e = p.record.record(inst, name, 0); e != nil {
+			return e
 		}
-		if d.Baseline, err = timing.DecodeCues(p.original); err != nil {
-			return errtext.Errorf("the text of an unfinished write does not decode: %w", err)
+		if d.Baseline, e = timing.DecodeCues(p.original); e != nil {
+			return errtext.Errorf("the text of an unfinished write does not decode: %w", e)
 		}
 		d.Attempts, d.Removes, found = p.tries, p.removes, true
 		return nil
@@ -663,17 +688,17 @@ func (s *Store) PendingDeliverOf(ctx context.Context, inst InstanceID, name stri
 // Baseline answers the text of name before our timing; false when none is kept.
 func (s *Store) Baseline(ctx context.Context, inst InstanceID, name string) (c timing.Cues, found bool, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		body, ok, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) ([]byte, error) {
+		body, ok, e := sqlitestore.One(ctx, tx, func(rs *sql.Rows) ([]byte, error) {
 			var b []byte
-			err := rs.Scan(&b)
-			return slices.Clone(b), err
+			e := rs.Scan(&b)
+			return slices.Clone(b), e
 		}, "select o.body from videos v join subtitles s on s.video = v.path join originals o on o.subtitle = s.id where v.id = ? and s.name = ?", inst, name)
-		if err != nil || !ok {
-			return err
+		if e != nil || !ok {
+			return e
 		}
 		found = true
-		c, err = timing.DecodeCues(body)
-		return err
+		c, e = timing.DecodeCues(body)
+		return e
 	})
 	return c, found && err == nil, err
 }
@@ -686,12 +711,12 @@ func (s *Store) Files(ctx context.Context, inst InstanceID) (out []FileRecord, e
 			var name, choice string
 			var sum []byte
 			var turn uint64
-			if err := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing); err != nil {
-				return FileRecord{}, err
+			if e := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing); e != nil {
+				return FileRecord{}, e
 			}
 			copy(p.Identity.SHA256[:], sum)
-			if err := json.Unmarshal([]byte(choice), &p.Facts); err != nil {
-				return FileRecord{}, errtext.Errorf("a record does not decode: %w", err)
+			if e := json.Unmarshal([]byte(choice), &p.Facts); e != nil {
+				return FileRecord{}, errtext.Errorf("a record does not decode: %w", e)
 			}
 			return p.record(inst, name, turn)
 		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)

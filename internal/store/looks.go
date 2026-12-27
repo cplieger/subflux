@@ -60,13 +60,13 @@ func (s *Store) Embedded(ctx context.Context, inst InstanceID) (p VideoProbe, fo
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		var rerr error
 		p, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (VideoProbe, error) {
-			var p VideoProbe
+			var p2 VideoProbe
 			var tracks string
-			if err := rs.Scan(&tracks, &p.FPS, &p.Stamp.Size, &p.Stamp.MtimeNs); err != nil {
-				return p, err
+			if e := rs.Scan(&tracks, &p2.FPS, &p2.Stamp.Size, &p2.Stamp.MtimeNs); e != nil {
+				return p2, e
 			}
-			err := json.Unmarshal([]byte(tracks), &p.Tracks)
-			return p, err
+			e := json.Unmarshal([]byte(tracks), &p2.Tracks)
+			return p2, e
 		}, "select tracks, fps, probed_size, probed_modified from looks where video = ? and probed_at is not null", inst)
 		return rerr
 	})
@@ -221,40 +221,55 @@ func (s *Store) SetLock(ctx context.Context, inst InstanceID, tag language.Tag, 
 		return errNoRules
 	}
 	return s.save(ctx, "set a lock", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		names, err := namesOf(ctx, tx, inst)
+		return s.setLock(ctx, tx, r, inst, pair{tag, v}, locked)
+	})
+}
+
+func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst InstanceID, p pair, locked bool) error {
+	names, err := namesOf(ctx, tx, inst)
+	if err != nil {
+		return err
+	}
+	at, serves, err := s.lockables(ctx, tx, r, names, inst, p)
+	if err != nil {
+		return err
+	}
+	if len(at) == 0 || locked && !serves {
+		return errtext.Errorf("%w: %s %d of instance %d", ErrNotLockable, errtext.Own(p.tag.String()), p.variant, inst)
+	}
+	for _, to := range at {
+		if locked {
+			err = s.lock(ctx, tx, to, p.tag, p.variant)
+		} else {
+			err = exec(ctx, tx, "delete from locks where name = ? and season = ? and episode = ? and target = ? and variant = ?", to.name, to.season, to.episode, p.tag.String(), int(p.variant))
+		}
 		if err != nil {
 			return err
 		}
-		var at []place
-		serves := false
-		for _, name := range names {
-			places, ok, err := s.lockable(ctx, tx, r, name, inst, pair{tag, v})
-			if err != nil {
-				return err
-			}
-			at, serves = append(at, places...), serves || ok
+	}
+	for _, name := range names {
+		if _, err := tx.Changed(ctx, "library", name); err != nil {
+			return err
 		}
-		if len(at) == 0 || locked && !serves {
-			return errtext.Errorf("%w: %s %d of instance %d", ErrNotLockable, errtext.Own(tag.String()), v, inst)
+	}
+	return s.countAll(ctx, tx, names...)
+}
+
+func (s *Store) lockables(ctx context.Context, tx *sqlitestore.Tx, r *rules, names []string, inst InstanceID, p pair) (at []place, serves bool, err error) {
+	for _, name := range names {
+		places, ok, e := s.lockable(ctx, tx, r, name, inst, p)
+		if e != nil {
+			return nil, false, e
 		}
-		for _, p := range at {
-			q := "delete from locks where name = ? and season = ? and episode = ? and target = ? and variant = ?"
-			args := []any{p.name, p.season, p.episode, tag.String(), int(v)}
-			if locked {
-				q = "insert into locks (name, season, episode, target, variant, since) values (?, ?, ?, ?, ?, ?) on conflict do nothing"
-				args = append(args, s.now().UnixMilli())
-			}
-			if err := exec(ctx, tx, q, args...); err != nil {
-				return err
-			}
-		}
-		for _, name := range names {
-			if _, err := tx.Changed(ctx, "library", name); err != nil {
-				return err
-			}
-		}
-		return s.countAll(ctx, tx, names...)
-	})
+		at, serves = append(at, places...), serves || ok
+	}
+	return at, serves, nil
+}
+
+// lock stops the search for one language of one episode or film.
+func (s *Store) lock(ctx context.Context, tx *sqlitestore.Tx, p place, tag language.Tag, v language.Variant) error {
+	return exec(ctx, tx, "insert into locks (name, season, episode, target, variant, since) values (?, ?, ?, ?, ?, ?) on conflict do nothing",
+		p.name, p.season, p.episode, tag.String(), int(v), s.now().UnixMilli())
 }
 
 var errNoRules = errtext.New("no language rules are in force yet")

@@ -36,28 +36,33 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 		return err
 	}
 	err := s.save(ctx, "put the sources in force", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		for _, src := range a.Sources {
-			if err := exec(ctx, tx, "insert into sources (id, entry, connection) values (?, x'', x'') on conflict do nothing", string(src)); err != nil {
-				return err
-			}
-		}
-		stored, err := sqlitestore.All(ctx, tx, scanText, "select id from sources")
-		if err != nil {
-			return err
-		}
-		for _, src := range stored {
-			if !seen[media.SourceID(src)] {
-				if err := s.dropSource(ctx, tx, src); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return s.putSources(ctx, tx, a.Sources)
 	})
 	if err != nil {
 		return err
 	}
 	return s.Recount(ctx)
+}
+
+func (s *Store) putSources(ctx context.Context, tx *sqlitestore.Tx, sources []media.SourceID) error {
+	for _, src := range sources {
+		if err := exec(ctx, tx, "insert into sources (id, entry, connection) values (?, x'', x'') on conflict do nothing", string(src)); err != nil {
+			return err
+		}
+	}
+	stored, err := sqlitestore.All(ctx, tx, scanText, "select id from sources")
+	if err != nil {
+		return err
+	}
+	for _, src := range stored {
+		if slices.Contains(sources, media.SourceID(src)) {
+			continue
+		}
+		if e := s.dropSource(ctx, tx, src); e != nil {
+			return e
+		}
+	}
+	return nil
 }
 
 func (s *Store) dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
@@ -82,17 +87,17 @@ func (s *Store) dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) 
 type ScopeChange uint8
 
 const (
-	// ScopeKept: nothing changed, or this is the source's first time.
+	// ScopeKept says that nothing changed, or this is the source's first time.
 	ScopeKept ScopeChange = iota
-	// ScopeBumped: it may list other titles now, so the next read is a whole one,
+	// ScopeBumped says that it may list other titles now, so the next read is a whole one,
 	// and until it has ended the source is asked for nothing by its own numbers.
 	ScopeBumped
-	// ScopePending: only the connection changed, and the next answer says whether
+	// ScopePending says that only the connection changed, and the next answer says whether
 	// it is the same install.
 	ScopePending
 )
 
-// ErrSourceInactive: the source is not in the activation.
+// ErrSourceInactive says that the source is not in the activation.
 var ErrSourceInactive = errtext.New("the media source is not in the activation")
 
 type sourceState struct {
@@ -120,16 +125,16 @@ const bump = "update sources set cursor = null, cursor_kinds = 0, proof = null, 
 // an edit made while subflux was stopped is seen.
 func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp mediasource.Fingerprints) (change ScopeChange, err error) {
 	err = s.save(ctx, "compare a source's settings", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, err := readSource(ctx, tx, src)
-		if err != nil {
-			return err
+		st, e := readSource(ctx, tx, src)
+		if e != nil {
+			return e
 		}
 		switch {
 		case len(st.entry) == 0:
 		case !bytes.Equal(st.entry, fp.Entry[:]), !bytes.Equal(st.connection, fp.Connection[:]) && (!st.cursor || st.proof == ""):
 			change = ScopeBumped
-			if err := exec(ctx, tx, bump, string(src)); err != nil {
-				return err
+			if e2 := exec(ctx, tx, bump, string(src)); e2 != nil {
+				return e2
 			}
 		case st.pending, !bytes.Equal(st.connection, fp.Connection[:]):
 			change = ScopePending
@@ -143,9 +148,9 @@ func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp media
 // is still the one the cursor was read from, and answers whether it is another.
 func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bumped bool, err error) {
 	err = s.save(ctx, "see which install a source is", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, err := readSource(ctx, tx, src)
-		if err != nil {
-			return err
+		st, e := readSource(ctx, tx, src)
+		if e != nil {
+			return e
 		}
 		other := st.cursor && st.proof != instance
 		if bumped = other || st.pending && (!st.cursor || instance == ""); bumped {
@@ -161,19 +166,19 @@ func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance s
 func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (c Cursor, found bool, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		c, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (Cursor, error) {
-			var c Cursor
+			var c2 Cursor
 			var position []byte
 			var kinds int
-			if err := rs.Scan(&position, &kinds, &c.Proof); err != nil {
-				return c, err
+			if e := rs.Scan(&position, &kinds, &c2.Proof); e != nil {
+				return c2, e
 			}
 			for _, k := range []media.Kind{media.Episode, media.Movie} {
 				if kinds&(1<<k) != 0 {
-					c.Kinds = append(c.Kinds, k)
+					c2.Kinds = append(c2.Kinds, k)
 				}
 			}
-			err := c.Position.UnmarshalBinary(position)
-			return c, err
+			e := c2.Position.UnmarshalBinary(position)
+			return c2, e
 		}, "select cursor, cursor_kinds, coalesce(proof, '') from sources where id = ? and cursor is not null", string(src))
 		return rerr
 	})
@@ -206,18 +211,18 @@ type PreservedRoot struct {
 // SourceConditions answers src's.
 func (s *Store) SourceConditions(ctx context.Context, src media.SourceID) (out StoredConditions, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		n, _, err := sqlitestore.One(ctx, tx, scanInt, "select count(*) from (select 1 from titles where source = ? and name is not null group by name having count(*) > 1)", string(src))
-		if err != nil {
-			return err
+		n, _, e := sqlitestore.One(ctx, tx, scanInt, "select count(*) from (select 1 from titles where source = ? and name is not null group by name having count(*) > 1)", string(src))
+		if e != nil {
+			return e
 		}
 		out.Conflicts = int(n)
-		out.Preserved, err = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (PreservedRoot, error) {
+		out.Preserved, e = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (PreservedRoot, error) {
 			var p PreservedRoot
-			err := rs.Scan(&p.Root.Kind, &p.Root.ID, &p.Title, &p.Cause, &p.Scheme)
-			return p, err
+			e2 := rs.Scan(&p.Root.Kind, &p.Root.ID, &p.Title, &p.Cause, &p.Scheme)
+			return p, e2
 		}, `select kind, native, title, json_extract(facts, '$.Preserved'), json_extract(facts, '$.PreservedBy') from titles
 			where source = ? and json_extract(facts, '$.Preserved') > 0 order by kind, native`, string(src))
-		return err
+		return e
 	})
 	return out, err
 }
@@ -228,8 +233,8 @@ func (s *Store) RereadRoots(ctx context.Context, src media.SourceID, scheme medi
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (mediasource.NativeRef, error) {
 			var r mediasource.NativeRef
-			err := rs.Scan(&r.Kind, &r.ID)
-			return r, err
+			e := rs.Scan(&r.Kind, &r.ID)
+			return r, e
 		}, `select kind, native from titles where source = ?1 and (json_extract(facts, '$.PreservedBy') = ?2 and json_extract(facts, '$.Preserved') > 0
 			or scheme = ?2 and not coalesce(json_extract(facts, '$.Order.KeyOrder'), 0) and coalesce(json_extract(facts, '$.Order.Catalogue'), '') <> '') order by kind, native`, string(src), int(scheme))
 		return rerr
@@ -258,16 +263,16 @@ func (r *reporting) putOrders(ctx context.Context, root *mediasource.Root) error
 // RootEvidence answers the episode lists src's last report of root came with.
 func (s *Store) RootEvidence(ctx context.Context, src media.SourceID, root mediasource.NativeRef) (ev mediasource.RootEvidence, found bool, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		b, ok, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) ([]byte, error) {
+		b, ok, e := sqlitestore.One(ctx, tx, func(rs *sql.Rows) ([]byte, error) {
 			var b []byte
-			err := rs.Scan(&b)
-			return slices.Clone(b), err
+			e := rs.Scan(&b)
+			return slices.Clone(b), e
 		}, "select o.reading from orders o join titles t on t.id = o.title where t.source = ? and t.kind = ? and t.native = ?", string(src), int(root.Kind), string(root.ID))
-		if err != nil || !ok {
-			return err
+		if e != nil || !ok {
+			return e
 		}
-		if err := json.Unmarshal(b, &ev); err != nil {
-			return errtext.Errorf("a series' orders do not decode: %w", err)
+		if e2 := json.Unmarshal(b, &ev); e2 != nil {
+			return errtext.Errorf("a series' orders do not decode: %w", e2)
 		}
 		found = true
 		return nil

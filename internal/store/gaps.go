@@ -111,34 +111,39 @@ const countStep = 2000
 // others get their turn. It ends early when other rules come into force.
 func (s *Store) Recount(ctx context.Context) error {
 	for last, more := "", true; more; {
-		err := s.save(ctx, "count the gaps", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			more = false
-			r := s.rules.Load()
-			current, err := exists(ctx, tx, "select 1 from rules where generation = ? and counted = 0", r.generation)
-			if err != nil || !current {
-				return err
-			}
-			names, err := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit 200", last)
-			if err != nil {
-				return err
-			}
-			for done := 0; len(names) > 0 && done < countStep; names = names[1:] {
-				n, err := s.count(ctx, tx, names[0])
-				if err != nil {
-					return err
-				}
-				done, last, more = done+n+1, names[0], true
-			}
-			if more {
-				return nil
-			}
-			return exec(ctx, tx, "update rules set counted = 1")
+		err := s.save(ctx, "count the gaps", func(ctx context.Context, tx *sqlitestore.Tx) (e error) {
+			last, more, e = s.countFrom(ctx, tx, last)
+			return e
 		})
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// countFrom counts titles after last, about [countStep] lines, and says where it
+// stopped. more is false when there were none, or newer rules came into force.
+func (s *Store) countFrom(ctx context.Context, tx *sqlitestore.Tx, last string) (stopped string, more bool, err error) {
+	current, err := exists(ctx, tx, "select 1 from rules where generation = ? and counted = 0", s.rules.Load().generation)
+	if err != nil || !current {
+		return "", false, err
+	}
+	names, err := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit 200", last)
+	if err != nil {
+		return "", false, err
+	}
+	if len(names) == 0 {
+		return "", false, exec(ctx, tx, "update rules set counted = 1")
+	}
+	for done := 0; len(names) > 0 && done < countStep; names = names[1:] {
+		n, e := s.count(ctx, tx, names[0])
+		if e != nil {
+			return "", false, e
+		}
+		done, last = done+n+1, names[0]
+	}
+	return last, true, nil
 }
 
 // seat is one video at one place of a title.
@@ -154,7 +159,7 @@ type seat struct {
 // out. One two sources list stands there once.
 func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error) {
 	all, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (seat, error) {
-		f := seat{place: place{name: name}}
+		f := seat{name: name}
 		err := rs.Scan(&f.season, &f.episode, &f.video, &f.original, &f.spoken, &f.looked, &f.tracks)
 		return f, err
 	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
@@ -165,6 +170,36 @@ func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error)
 
 // holding is what each video of name has.
 func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, codecs []string) (map[InstanceID][]held, error) {
+	out, err := embeddedIn(fs, codecs)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range []string{
+		`select distinct e.video, b.language, b.flags, b.name from titles t join entries e on e.title = t.id join beside b on b.video = e.video where t.name = ?`,
+		`select distinct e.video, s.language, s.flags, s.folder || '/' || s.name from titles t join entries e on e.title = t.id join videos v on v.id = e.video
+		 join subtitles s on s.video = v.path where t.name = ? and s.lost_at is null`,
+	} {
+		err = sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
+			var video InstanceID
+			var tag, file string
+			var flags uint8
+			if e := rs.Scan(&video, &tag, &flags, &file); e != nil {
+				return e
+			}
+			if t, ok := language.Parse(tag); ok {
+				out[video] = append(out[video], held{t, flagsOf(flags)})
+			}
+			return nil
+		}, q, name)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// embeddedIn is what each video holds inside itself, without the ignored codecs.
+func embeddedIn(fs []seat, codecs []string) (map[InstanceID][]held, error) {
 	out := map[InstanceID][]held{}
 	for _, f := range fs {
 		if _, done := out[f.video]; done || f.tracks == "" {
@@ -179,27 +214,6 @@ func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs
 			if _, ignored := slices.BinarySearch(codecs, t.Codec); !ignored && t.Tag != (language.Tag{}) {
 				out[f.video] = append(out[f.video], held{t.Tag, t.Flags})
 			}
-		}
-	}
-	for _, q := range []string{
-		`select distinct e.video, b.language, b.flags, b.name from titles t join entries e on e.title = t.id join beside b on b.video = e.video where t.name = ?`,
-		`select distinct e.video, s.language, s.flags, s.folder || '/' || s.name from titles t join entries e on e.title = t.id join videos v on v.id = e.video
-		 join subtitles s on s.video = v.path where t.name = ? and s.lost_at is null`,
-	} {
-		err := sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
-			var video InstanceID
-			var tag, name string
-			var flags uint8
-			if err := rs.Scan(&video, &tag, &flags, &name); err != nil {
-				return err
-			}
-			if t, ok := language.Parse(tag); ok {
-				out[video] = append(out[video], held{t, flagsOf(flags)})
-			}
-			return nil
-		}, q, name)
-		if err != nil {
-			return nil, err
 		}
 	}
 	return out, nil

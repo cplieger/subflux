@@ -144,16 +144,8 @@ func (r *Read) End(ctx context.Context, end End) error {
 	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k media.Kind) bool { return slices.Contains(end.Unfinished, k) })
 	err := r.s.save(ctx, "end a read", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if end.Whole {
-			if err := r.drop(ctx, tx, kinds, &end); err != nil {
+			if err := r.finish(ctx, tx, kinds, &end); err != nil {
 				return err
-			}
-			if err := r.line(ctx, tx, kinds); err != nil {
-				return err
-			}
-			if r.scope.Titles == nil && len(end.Unfinished) == 0 {
-				if err := exec(ctx, tx, "update sources set read_whole = ? where id = ?", r.s.now().UnixMilli(), string(r.src)); err != nil {
-					return err
-				}
 			}
 		}
 		return r.point(ctx, tx, end.Cursor)
@@ -162,6 +154,20 @@ func (r *Read) End(ctx context.Context, end End) error {
 		r.s.wake()
 	}
 	return err
+}
+
+// finish drops what a whole read did not find.
+func (r *Read) finish(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind, end *End) error {
+	if err := r.drop(ctx, tx, kinds, end); err != nil {
+		return err
+	}
+	if err := r.line(ctx, tx, kinds); err != nil {
+		return err
+	}
+	if r.scope.Titles != nil || len(end.Unfinished) > 0 {
+		return nil
+	}
+	return exec(ctx, tx, "update sources set read_whole = ? where id = ?", r.s.now().UnixMilli(), string(r.src))
 }
 
 // line puts every file of kinds a read of all titles covers into the queue.

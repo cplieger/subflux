@@ -66,32 +66,35 @@ func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimit
 		return status.Job{}, false, errtext.Errorf("job limits of %d per owner and %d in total admit no job", lim.PerOwner, lim.Total)
 	}
 	err = s.save(ctx, "store a new job", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if j.Key != nil {
-			prev, found, err := sqlitestore.One(ctx, tx, scanJob, "select id, job from jobs where owner = ? and key = ?", j.Owner, j.Key.Key)
-			if err != nil {
-				return err
-			}
-			if found && prev.Key.Fingerprint != j.Key.Fingerprint {
-				return status.ErrKeyReused
-			}
-			if found {
-				stored, replayed = prev, true
-				return nil
-			}
+		var e error
+		if stored, replayed, e = replay(ctx, tx, &j); e != nil || replayed {
+			return e
 		}
-		if err := makeRoom(ctx, tx, j.Owner, lim); err != nil {
-			return err
+		if full := makeRoom(ctx, tx, j.Owner, lim); full != nil {
+			return full
 		}
 		stored = j
 		f := jobFactsOf(&j)
-		text, err := json.Marshal(f)
-		if err != nil {
-			return errtext.Errorf("a job does not encode: %w", err)
+		text, e := json.Marshal(f)
+		if e != nil {
+			return errtext.Errorf("a job does not encode: %w", e)
 		}
 		return exec(ctx, tx, "insert into jobs (id, owner, key, fingerprint, done, ended, rev, job) values (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)",
 			string(j.ID), j.Owner, f.Key, f.Fingerprint, j.State == status.Done, endedAt(&j), j.Rev, string(text))
 	})
 	return stored, replayed, err
+}
+
+// replay finds the job an earlier request with j's key stored.
+func replay(ctx context.Context, tx *sqlitestore.Tx, j *status.Job) (prev status.Job, found bool, err error) {
+	if j.Key == nil {
+		return status.Job{}, false, nil
+	}
+	prev, found, err = sqlitestore.One(ctx, tx, scanJob, "select id, job from jobs where owner = ? and key = ?", j.Owner, j.Key.Key)
+	if err == nil && found && prev.Key.Fingerprint != j.Key.Fingerprint {
+		return status.Job{}, false, status.ErrKeyReused
+	}
+	return prev, found, err
 }
 
 func endedAt(j *status.Job) any {
@@ -179,13 +182,13 @@ func (s *Store) UnfinishedJobs(ctx context.Context) (out []status.Job, err error
 // DeleteJobsEndedBefore implements status.Persister.
 func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (n int, err error) {
 	err = s.save(ctx, "delete ended jobs", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		res, err := tx.ExecContext(ctx, "delete from jobs where done = 1 and ended < ?", t.UnixMilli())
-		if err != nil {
-			return err
+		res, e := tx.ExecContext(ctx, "delete from jobs where done = 1 and ended < ?", t.UnixMilli())
+		if e != nil {
+			return e
 		}
-		gone, err := res.RowsAffected()
+		gone, e := res.RowsAffected()
 		n = int(gone)
-		return err
+		return e
 	})
 	return n, err
 }

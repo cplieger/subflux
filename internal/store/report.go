@@ -140,6 +140,22 @@ func handle(path string) string {
 	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:15]))
 }
 
+// reporting is one title's save.
+type reporting struct {
+	tx  *sqlitestore.Tx
+	src string
+	now int64
+	// id is the title's row, 0 while it has none.
+	id int64
+	// old is the title as stored, its places under the last name it had.
+	old    []listed
+	digest []byte
+	facts  titleFacts
+	name   string // the public name now, "" for none
+	since  int64  // when it got it
+	last   string // the last one it had
+}
+
 // report stores what src lists for one title, in one save: moves of what people
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
@@ -162,16 +178,24 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 		if serr == nil && changed {
 			serr = s.countAll(ctx, tx, r.name, next.Name)
 		}
-		if serr != nil || cause == 0 {
+		if serr != nil {
 			return serr
 		}
-		return exec(ctx, tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
+		return r.enqueue(ctx, cause)
 	})
 	if err == nil && changed {
 		s.wake()
 	}
 	return changed, err
+}
+
+// enqueue puts the title's videos in line; cause 0 asks for nothing.
+func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
+	if cause == 0 {
+		return nil
+	}
+	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
+			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
 }
 
 func checkReport(root *mediasource.Root, items []mediasource.Item) error {
@@ -193,22 +217,6 @@ func checkReport(root *mediasource.Root, items []mediasource.Item) error {
 		seen[file{it.Native, it.Variant}] = true
 	}
 	return nil
-}
-
-// reporting is one title's save.
-type reporting struct {
-	tx  *sqlitestore.Tx
-	src string
-	now int64
-	// id is the title's row, 0 while it has none.
-	id int64
-	// old is the title as stored, its places under the last name it had.
-	old    []listed
-	digest []byte
-	facts  titleFacts
-	name   string // the public name now, "" for none
-	since  int64  // when it got it
-	last   string // the last one it had
 }
 
 func (r *reporting) load(ctx context.Context, t *titleRow) error {
@@ -273,7 +281,7 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	return true, err
 }
 
-// ErrWriting: a subtitle of the title is being written this moment, so its report
+// ErrWriting says that a subtitle of the title is being written this moment, so its report
 // has to come again.
 var ErrWriting = errtext.New("a subtitle of the title is being written")
 

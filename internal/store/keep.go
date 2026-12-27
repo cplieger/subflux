@@ -99,14 +99,14 @@ func (s *Store) Inspect(ctx context.Context, verify bool) (in Inspection, err er
 	}
 	in.FileBytes, in.FreeBytes, in.LogBytes = st.Bytes, st.FreeBytes, st.LogBytes
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		names, err := sqlitestore.All(ctx, tx, scanText, "select name from sqlite_schema where type = 'table' and name not like 'sqlite%' order by name")
-		if err != nil {
-			return err
+		names, e := sqlitestore.All(ctx, tx, scanText, "select name from sqlite_schema where type = 'table' and name not like 'sqlite%' order by name")
+		if e != nil {
+			return e
 		}
 		for _, name := range names {
-			n, _, err := sqlitestore.One(ctx, tx, scanInt, `select count(*) from "`+name+`"`)
-			if err != nil {
-				return err
+			n, _, e2 := sqlitestore.One(ctx, tx, scanInt, `select count(*) from "`+name+`"`)
+			if e2 != nil {
+				return e2
 			}
 			in.Tables = append(in.Tables, TableStat{Name: name, Rows: int(n)})
 		}
@@ -122,24 +122,16 @@ func (s *Store) recheck(ctx context.Context) (wrong int, err error) {
 		names, rerr = sqlitestore.All(ctx, tx, scanText, "select name from titles where name is not null union select name from missing")
 		return rerr
 	})
-	const numbers = "select coalesce(group_concat(target || variant || ':' || counted || ',' || exact || ',' || close || ',' || lacking || ',' || unknown || ',' || locked, ' ' order by target, variant), '') from missing where name = ?"
 	for len(names) > 0 && err == nil {
 		some := names[:min(len(names), 200)]
 		names = names[len(some):]
 		err = s.save(ctx, "count the gaps", func(ctx context.Context, tx *sqlitestore.Tx) error {
 			for _, name := range some {
-				before, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
-				if err != nil {
-					return err
+				same, e := s.countAgain(ctx, tx, name)
+				if e != nil {
+					return e
 				}
-				if _, err := s.count(ctx, tx, name); err != nil {
-					return err
-				}
-				after, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
-				if err != nil {
-					return err
-				}
-				if before != after {
+				if !same {
 					wrong++
 				}
 			}
@@ -147,4 +139,18 @@ func (s *Store) recheck(ctx context.Context) (wrong int, err error) {
 		})
 	}
 	return wrong, err
+}
+
+// countAgain counts one title anew and says whether the numbers stay.
+func (s *Store) countAgain(ctx context.Context, tx *sqlitestore.Tx, name string) (same bool, err error) {
+	const numbers = "select coalesce(group_concat(target || variant || ':' || counted || ',' || exact || ',' || close || ',' || lacking || ',' || unknown || ',' || locked, ' ' order by target, variant), '') from missing where name = ?"
+	before, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
+	if err != nil {
+		return false, err
+	}
+	if _, err = s.count(ctx, tx, name); err != nil {
+		return false, err
+	}
+	after, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
+	return before == after, err
 }

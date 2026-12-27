@@ -169,26 +169,26 @@ func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 
 // Roots answers up to limit titles by name, and the cursor of the next page.
 func (s *Store) Roots(ctx context.Context, c ListCursor, limit int) (out []RootRow, next ListCursor, err error) {
-	if err := checkLimit(limit); err != nil {
-		return nil, "", err
+	if e := checkLimit(limit); e != nil {
+		return nil, "", e
 	}
 	last, err := c.position("titles")
 	if err != nil {
 		return nil, "", err
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		names, err := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit ?", last, limit+1)
-		if err != nil {
-			return err
+		names, e := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit ?", last, limit+1)
+		if e != nil {
+			return e
 		}
 		if len(names) > limit {
 			names = names[:limit]
 			next = cursorOf("titles", names[limit-1])
 		}
 		for _, name := range names {
-			row, _, err := s.rootRow(ctx, tx, name)
-			if err != nil {
-				return err
+			row, _, e2 := s.rootRow(ctx, tx, name)
+			if e2 != nil {
+				return e2
 			}
 			out = append(out, row)
 		}
@@ -253,8 +253,8 @@ func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]
 // Items answers up to limit of root's episodes in order, and the cursor of the
 // next page.
 func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, limit int) (out []ItemRow, next ListCursor, err error) {
-	if err := checkLimit(limit); err != nil {
-		return nil, "", err
+	if e := checkLimit(limit); e != nil {
+		return nil, "", e
 	}
 	list := "items " + root.String()
 	last, err := c.position(list)
@@ -263,14 +263,14 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, lim
 	}
 	season, episode, video := -2, 0, 0
 	if last != "" {
-		if _, err := fmt.Sscanf(last, "%d %d %d", &season, &episode, &video); err != nil {
+		if _, e := fmt.Sscanf(last, "%d %d %d", &season, &episode, &video); e != nil {
 			return nil, "", ErrCursorInvalid
 		}
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		rows, err := s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) > (?, ?, ?)", limit+1, season, episode, video)
-		if err != nil {
-			return err
+		rows, e := s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) > (?, ?, ?)", limit+1, season, episode, video)
+		if e != nil {
+			return e
 		}
 		if len(rows) > limit {
 			rows = rows[:limit]
@@ -288,11 +288,11 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, lim
 func (s *Store) ItemRow(ctx context.Context, k media.Key) (row ItemRow, found bool, err error) {
 	p := placeOf(k)
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		rows, err := s.itemRows(ctx, tx, p.name, "and e.season = ? and e.episode = ?", 1, p.season, p.episode)
+		rows, e := s.itemRows(ctx, tx, p.name, "and e.season = ? and e.episode = ?", 1, p.season, p.episode)
 		if len(rows) > 0 {
 			row, found = rows[0], true
 		}
-		return err
+		return e
 	})
 	return row, found, err
 }
@@ -306,7 +306,7 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 	}
 	all, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (listed, error) {
 		var l listed
-		err := rs.Scan(append(l.root.to(), l.itemScan.to()...)...)
+		err := rs.Scan(append(l.root.to(), l.to()...)...)
 		return l, err
 	}, "select "+rootColumns+", "+itemColumns+` from titles t join entries e on e.title = t.id left join videos v on v.id = e.video
 		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.id = (select o.id from titles ot join entries o on o.title = ot.id
@@ -412,8 +412,8 @@ func (s *Store) Item(ctx context.Context, k media.Key) (it mediasource.Item, roo
 // has too, or the entry has none, or another file of the title stands at its
 // place.
 func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) (out []UnidentifiedRow, next ListCursor, err error) {
-	if err := checkLimit(limit); err != nil {
-		return nil, "", err
+	if e := checkLimit(limit); e != nil {
+		return nil, "", e
 	}
 	last, err := c.position("unplaced")
 	if err != nil {
@@ -421,57 +421,63 @@ func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) (out 
 	}
 	after := int64(0)
 	if last != "" {
-		if _, err := fmt.Sscan(last, &after); err != nil {
+		if _, e := fmt.Sscan(last, &after); e != nil {
 			return nil, "", ErrCursorInvalid
 		}
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		type found struct {
-			itemScan
-			root         rootScan
-			id           int64
-			name         string
-			clash, twice bool
-		}
-		rows, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (found, error) {
-			var f found
-			err := rs.Scan(append(append([]any{&f.id, &f.name, &f.clash, &f.twice}, f.root.to()...), f.itemScan.to()...)...)
-			return f, err
+		rows, e := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (unplaced, error) {
+			var f unplaced
+			e := rs.Scan(append(append([]any{&f.id, &f.name, &f.clash, &f.twice}, f.root.to()...), f.to()...)...)
+			return f, e
 		}, "select e.id, coalesce(t.name, ''), "+clashing+", "+doubled+", "+rootColumns+", "+itemColumns+`
 			from entries e join titles t on t.id = e.title left join videos v on v.id = e.video
 			where e.id > ? and t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or `+clashing+" or "+doubled+") order by e.id limit ?", after, limit+1)
-		if err != nil {
-			return err
+		if e != nil {
+			return e
 		}
 		if len(rows) > limit {
 			rows = rows[:limit]
 			next = cursorOf("unplaced", rows[limit-1].id)
 		}
 		for i := range rows {
-			f := &rows[i]
-			root, err := f.root.root()
-			if err != nil {
-				return err
-			}
-			it, err := f.item(&root)
-			if err != nil {
-				return err
-			}
-			row := UnidentifiedRow{Source: media.SourceID(f.root.source), Root: root, Item: it}
-			switch {
-			case f.clash:
-				row.Item.Unidentified = mediasource.ReasonConflict
-				if row.Others, err = others(ctx, tx, f.name, &f.root); err != nil {
-					return err
-				}
-			case f.twice:
-				row.Item.Unidentified = mediasource.ReasonDuplicate
+			row, e := rows[i].row(ctx, tx)
+			if e != nil {
+				return e
 			}
 			out = append(out, row)
 		}
 		return nil
 	})
 	return out, next, err
+}
+
+type unplaced struct {
+	itemScan
+	root         rootScan
+	id           int64
+	name         string
+	clash, twice bool
+}
+
+func (f *unplaced) row(ctx context.Context, tx *sqlitestore.Tx) (UnidentifiedRow, error) {
+	root, err := f.root.root()
+	if err != nil {
+		return UnidentifiedRow{}, err
+	}
+	it, err := f.item(&root)
+	if err != nil {
+		return UnidentifiedRow{}, err
+	}
+	row := UnidentifiedRow{Source: media.SourceID(f.root.source), Root: root, Item: it}
+	switch {
+	case f.clash:
+		row.Item.Unidentified = mediasource.ReasonConflict
+		row.Others, err = others(ctx, tx, f.name, &f.root)
+	case f.twice:
+		row.Item.Unidentified = mediasource.ReasonDuplicate
+	}
+	return row, err
 }
 
 const (
@@ -494,9 +500,9 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (i Instance, found 
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		var ferr error
 		i, found, ferr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (Instance, error) {
-			i := Instance{ID: id}
-			err := rs.Scan(&i.VideoPath, &i.ReleaseName, &i.Source)
-			return i, err
+			i2 := Instance{ID: id}
+			e := rs.Scan(&i2.VideoPath, &i2.ReleaseName, &i2.Source)
+			return i2, e
 		}, "select v.path, v.release, (select t.source from entries e join titles t on t.id = e.title where e.video = v.id order by t.source, t.id limit 1) from videos v where v.id = ?", id)
 		if ferr != nil || !found {
 			return ferr
@@ -516,8 +522,8 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) (out []Root
 		return sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
 			var t RootTarget
 			var path string
-			if err := rs.Scan(&t.Source, &t.Root.Kind, &t.Root.ID, &path); err != nil {
-				return err
+			if e := rs.Scan(&t.Source, &t.Root.Kind, &t.Root.ID, &path); e != nil {
+				return e
 			}
 			if n := len(out); n > 0 && out[n-1].Source == t.Source && out[n-1].Root == t.Root {
 				out[n-1].VideoPaths = append(out[n-1].VideoPaths, path)

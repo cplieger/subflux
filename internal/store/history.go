@@ -204,8 +204,8 @@ func (c ListCursor) position(list string) (string, error) {
 // History answers up to limit tries of scope, newest first, and the cursor of
 // the next page, "" after the last.
 func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, limit int) (out []Download, next ListCursor, err error) {
-	if err = checkLimit(limit); err != nil {
-		return nil, "", err
+	if e := checkLimit(limit); e != nil {
+		return nil, "", e
 	}
 	list := fmt.Sprintf("history %s %d %d %t", scope.at.name, scope.at.season, scope.at.episode, scope.all)
 	last, err := c.position(list)
@@ -214,7 +214,7 @@ func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, l
 	}
 	before := int64(1) << 62
 	if last != "" {
-		if _, err := fmt.Sscan(last, &before); err != nil {
+		if _, e := fmt.Sscan(last, &before); e != nil {
 			return nil, "", ErrCursorInvalid
 		}
 	}
@@ -229,18 +229,18 @@ func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, l
 		args = append([]any{scope.at.name, scope.at.season, scope.at.episode}, args...)
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		ids, err := sqlitestore.All(ctx, tx, scanInt, q, args...)
-		if err != nil {
-			return err
+		ids, e := sqlitestore.All(ctx, tx, scanInt, q, args...)
+		if e != nil {
+			return e
 		}
 		if len(ids) > limit {
 			ids = ids[:limit]
 			next = cursorOf(list, ids[limit-1])
 		}
 		for _, id := range ids {
-			d, err := readTry(ctx, tx, id)
-			if err != nil {
-				return err
+			d, e2 := readTry(ctx, tx, id)
+			if e2 != nil {
+				return e2
 			}
 			out = append(out, d)
 		}
@@ -279,8 +279,8 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 func keysAt(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) (out []media.Key, err error) {
 	err = sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
 		var p place
-		if err := rs.Scan(&p.name, &p.season, &p.episode); err != nil {
-			return err
+		if e := rs.Scan(&p.name, &p.season, &p.episode); e != nil {
+			return e
 		}
 		if k, ok := keyOf(p); ok {
 			out = append(out, k)
