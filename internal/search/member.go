@@ -42,7 +42,7 @@ func readMember(titles []string, c *provider.Candidate, path string) member {
 	m.folders = m.folders[:min(maxFolders, len(m.folders))]
 	texts := m.texts()
 	for _, text := range texts {
-		if m.flags = provider.Flags(c.Flags, titles, text); m.flags != c.Flags {
+		if m.flags = provider.Flags(c.Flags, titles, text); language.MentionsFlags(titles, text) {
 			break
 		}
 	}
@@ -66,17 +66,18 @@ func titleHolds(titles []string, word string) bool {
 var sideTracks = []string{"commentary", "extras", "lyrics"}
 
 // sideTrack reports whether m's name holds the word for a side track, or a
-// folder of it is nothing else ("Season 2 + Extras" holds the episodes too),
-// the word being none of titles'.
+// folder of it nothing else but labels ("Commentary (English)", while
+// "Season 2 + Extras" holds the episodes too), the word being none of
+// titles'.
 func (m *member) sideTrack(titles []string) bool {
 	side := func(w string) bool { return slices.Contains(sideTracks, strings.ToLower(w)) && !titleHolds(titles, w) }
 	return slices.ContainsFunc(words(m.name), side) || slices.ContainsFunc(m.folders, func(f string) bool {
 		w := words(f)
-		return len(w) > 0 && !slices.ContainsFunc(w, func(w string) bool { return !side(w) })
+		return slices.ContainsFunc(w, side) && !slices.ContainsFunc(w, func(w string) bool { return !side(w) && !isLabel(w) })
 	})
 }
 
-var discPart = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:(?:cd|dis[ck])[ ._-]?0?([1-9])(?: ?of ?[2-9])?|([1-9]) ?of ?[2-9])(?:[ ._\-\])]|$)`)
+var discPart = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:(?:cd|dis[ck])[ ._-]?0?([1-9])(?: ?of ?0?[2-9])?|0?([1-9]) ?of ?0?[2-9])(?:[ ._\-\])]|$)`)
 
 // discOf is the number of the disc name states ("CD1", "disc 2", "1of2"), as
 // a release cut into parts to fit on discs does, "" for none.
@@ -98,24 +99,20 @@ func (m *member) disc() string {
 	return ""
 }
 
-var partRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])(?:\p{L}{1,5}0?)?[1-9]$`)
+var partRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])(?:\p{L}{1,5}0?)?([1-9])$`)
 
-// numbered reports whether m's name ends in a digit of its own before any
-// language or flag, as the parts of a text cut in several do
-// ("Dune.2021.1.en", "Dune.Part2").
-func (m *member) numbered() bool {
+// part is the digit m's name ends in before any language or flag, as the
+// parts of a text cut in several do ("Dune.2021.1.en", "Dune.Part2"), ""
+// for none and for one of titles' own ("Saw 2").
+func (m *member) part(titles []string) string {
 	name := m.texts()[0]
 	for {
-		if partRe.MatchString(name) {
-			return true
+		if p := partRe.FindStringSubmatch(name); len(p) == 2 && !titleHolds(titles, p[1]) {
+			return p[1]
 		}
 		i := strings.LastIndexByte(name, '.')
-		if i < 0 {
-			return false
-		}
-		_, ok := language.ReadFilename(name[i+1:])
-		if !ok && languageWords(name[i+1:]) != "" {
-			return false
+		if i < 0 || !slices.ContainsFunc(words(name[i+1:]), func(w string) bool { return isLabel(w) && w[0] > '9' }) {
+			return ""
 		}
 		name = name[:i]
 	}
@@ -125,7 +122,7 @@ func (m *member) numbered() bool {
 type filmClass uint8
 
 const (
-	filmOther     filmClass = iota // a year more than one from the film's
+	filmOther     filmClass = iota // a year more than one from the film's, or a sequel's number
 	filmUnsaid                     // nothing
 	filmYear                       // the film's year alone
 	filmTitle                      // a title alone
@@ -152,7 +149,7 @@ func (s *subject) film(m *member) (class filmClass, own bool) {
 	}
 	class = s.classOf(titled, year)
 	if sequel && class < filmTitleYear {
-		class = min(class, filmUnsaid)
+		class = filmOther
 	}
 	return class, own
 }
