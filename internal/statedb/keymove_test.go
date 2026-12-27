@@ -3,6 +3,7 @@ package statedb
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,6 +133,31 @@ func TestFileTestRename(t *testing.T) {
 			if file != c.want || baseline != c.want {
 				t.Errorf("%s: record %v, baseline %v; want %v", c.name, file, baseline, c.want)
 			}
+		}
+	})
+	t.Run("two episodes in one file, to a longer name", func(t *testing.T) {
+		s, k1, inst := managedEpisode(t, withVariant(e1, "f1"))
+		e2 := at(withVariant(episode("e2", 1, 2, ""), "f1"), e1.VideoPath)
+		pair := []mediasource.Item{withVariant(e1, "f1"), e2}
+		passOver(t, s, "sonarr", report{series("x", 300), pair})
+		longer := strings.TrimSuffix(e1.VideoPath, ".mkv") + ".PROPER.1080p.mkv"
+		for i := range pair {
+			pair[i] = at(pair[i], longer)
+		}
+		passOver(t, s, "sonarr", report{series("x", 300), pair})
+		if got := wantState(t, s, k1, true, 1, 1); got != inst {
+			t.Errorf("the renamed file moved to instance %d, want %d", got, inst)
+		}
+		if rec, _, _ := holderOf(t, s, epKey(t, 300, 1, 2)); InstanceID(rec.Inst) != inst {
+			t.Errorf("the second episode is at instance %d, want %d", rec.Inst, inst)
+		}
+		name := strings.Replace(e1Subtitle, ".en.srt", ".PROPER.1080p.en.srt", 1)
+		if _, file := getRow(t, s, s.t.files, fileKey{Inst: inst, Name: name}); !file {
+			var have []string
+			_ = s.db.view(t.Context(), func(r *bolttable.ReadTx) error {
+				return s.t.files.Scan(r, bolttable.Range{}, func(k fileKey, _ *fileRow) (bool, error) { have = append(have, k.Name); return true, nil })
+			})
+			t.Errorf("no record of %s; the store has %q", name, have)
 		}
 	})
 	t.Run("same Variant while held", func(t *testing.T) {

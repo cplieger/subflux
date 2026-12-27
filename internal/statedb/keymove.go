@@ -365,16 +365,21 @@ func (o *observation) renameAll(moves []keyMove) error {
 			return err
 		}
 	}
+	moved := make(map[InstanceID]bool, len(rs))
 	for _, r := range rs {
+		f := o.followed[r.ref]
+		f.renamed = true
+		o.followed[r.ref] = f
+		if moved[r.id] {
+			continue // another episode of the same file
+		}
+		moved[r.id] = true
 		if err := o.restem(r.id, subtitlefile.Stem(filepath.Base(r.from)), subtitlefile.Stem(filepath.Base(r.to))); err != nil {
 			return err
 		}
 		if err := o.setPath(r.id, r.to); err != nil {
 			return err
 		}
-		f := o.followed[r.ref]
-		f.renamed = true
-		o.followed[r.ref] = f
 	}
 	return nil
 }
