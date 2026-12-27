@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -78,7 +79,7 @@ func deliverFilm(t *testing.T, db *statedb.Store) {
 	if !ok {
 		t.Fatal("no key for film TMDB 1")
 	}
-	row, found, err := db.ItemRow(t.Context(), k)
+	row, found, err := statedbtest.ItemRow(t.Context(), db, k)
 	if err != nil || !found {
 		t.Fatalf("ItemRow = %v, %v", found, err)
 	}

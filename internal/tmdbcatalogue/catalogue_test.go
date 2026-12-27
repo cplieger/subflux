@@ -167,7 +167,7 @@ func (r *catalogueRig) wantKeyed(t *testing.T, root *mediasource.Root, items []m
 		if got, ok := media.Choose(media.Episode, it.External, it.Numbering); !ok || got != k || it.Unidentified != mediasource.ReasonNone {
 			t.Errorf("episode %s keyed %v (%v, reason %d); want %v", it.Native, got, ok, it.Unidentified, k)
 		}
-		row, found, err := r.db.ItemRow(t.Context(), k)
+		row, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 		if err != nil || !found || row.Item.Native != it.Native {
 			t.Errorf("store holds %v: %q, found %v, err %v; want episode %s", k, row.Item.Native, found, err, it.Native)
 		}
@@ -192,7 +192,7 @@ func (r *catalogueRig) wantOrderUnknown(t *testing.T, root *mediasource.Root, it
 		if it.Numbering != (media.Numbering{}) || it.Unidentified != mediasource.ReasonOrderUnknown {
 			t.Errorf("episode %s numbered %+v, reason %d; want none, order_unknown", it.Native, it.Numbering, it.Unidentified)
 		}
-		if _, found, err := r.db.ItemRow(t.Context(), r.keyOf(t, nativeOf(it))); err != nil || found {
+		if _, found, err := statedbtest.ItemRow(t.Context(), r.db, r.keyOf(t, nativeOf(it))); err != nil || found {
 			t.Errorf("episode %s's key listed (%v, %v); want it held", it.Native, found, err)
 		}
 	}
@@ -232,7 +232,7 @@ func (r *catalogueRig) lock(t *testing.T, keyed map[media.Key]statedb.InstanceID
 func (r *catalogueRig) wantLocked(t *testing.T, keyed map[media.Key]statedb.InstanceID) {
 	t.Helper()
 	for k, inst := range keyed {
-		row, found, err := r.db.ItemRow(t.Context(), k)
+		row, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 		if err != nil || !found || row.Inst != inst {
 			t.Errorf("store holds %v: instance %v, found %v, err %v; want instance %v", k, row.Inst, found, err, inst)
 		}

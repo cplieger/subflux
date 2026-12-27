@@ -262,6 +262,22 @@
         ],
         "type": "object"
       },
+      "CopyDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "instance": {
+            "type": "string"
+          },
+          "video_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_name",
+          "instance"
+        ],
+        "type": "object"
+      },
       "Coverage": {
         "enum": [
           "missing",
@@ -902,6 +918,15 @@
               "null"
             ]
           },
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/CopyDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "embedded": {
             "items": {
               "$ref": "#/components/schemas/TrackDoc"
@@ -926,15 +951,6 @@
           "live": {
             "type": "boolean"
           },
-          "media_server_labels": {
-            "items": {
-              "$ref": "#/components/schemas/ServerLabelsDoc"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "original_lang": {
             "type": "string"
           },
@@ -950,6 +966,9 @@
               "null"
             ]
           },
+          "unread": {
+            "$ref": "#/components/schemas/Unread"
+          },
           "unwritable": {
             "type": "boolean"
           },
@@ -958,13 +977,13 @@
           }
         },
         "required": [
+          "copies",
           "root",
           "original_lang",
           "audio_langs",
           "files",
           "unparsed",
           "embedded",
-          "media_server_labels",
           "item",
           "unwritable",
           "live"
@@ -1196,6 +1215,24 @@
           "language_tag",
           "display",
           "flags"
+        ],
+        "type": "object"
+      },
+      "LabelsDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/ServerLabelsDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servers"
         ],
         "type": "object"
       },
@@ -2088,6 +2125,9 @@
               "null"
             ]
           },
+          "not_held": {
+            "type": "boolean"
+          },
           "server": {
             "type": "string"
           }
@@ -2786,6 +2826,14 @@
           "not_in_catalogue",
           "conflict",
           "duplicate"
+        ],
+        "type": "string"
+      },
+      "Unread": {
+        "enum": [
+          "video_gone",
+          "media_root_unavailable",
+          "outside_root"
         ],
         "type": "string"
       },
@@ -6748,6 +6796,269 @@
         "x-max-body-bytes": 262144
       }
     },
+    "/api/instances/{instance}/labels": {
+      "get": {
+        "description": "Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.",
+        "operationId": "instances.labels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelsDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "instance_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "instance_unknown",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_configured"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "not_configured"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "read"
+            ]
+          },
+          {
+            "api_key": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "How the media servers label a video's subtitles",
+        "tags": [
+          "instances"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "read"
+        }
+      }
+    },
     "/api/instances/{instance}/locks/{target}/{variant}/set-lock": {
       "post": {
         "description": "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
@@ -9194,13 +9505,21 @@
     },
     "/api/library/items/{key}": {
       "get": {
-        "description": "The item page's one read: the root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, the embedded tracks and the media server labels. Outside active mode the inventory and labels are null.",
+        "description": "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
         "operationId": "library.item.get",
         "parameters": [
           {
             "in": "path",
             "name": "key",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "instance",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -9239,6 +9558,7 @@
                     "code": {
                       "enum": [
                         "timing_invalid",
+                        "bad_query",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -9254,6 +9574,7 @@
             "description": "Bad Request",
             "x-error-codes": [
               "timing_invalid",
+              "bad_query",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -9297,6 +9618,7 @@
                     "code": {
                       "enum": [
                         "item_unknown",
+                        "instance_unknown",
                         "not_found",
                         "invalid_path"
                       ]
@@ -9311,6 +9633,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "item_unknown",
+              "instance_unknown",
               "not_found",
               "invalid_path"
             ]

@@ -178,7 +178,7 @@ func observe(t *testing.T, s *statedb.Store, video string) statedb.InstanceID {
 	if !ok {
 		t.Fatal("no key")
 	}
-	row, found, err := s.ItemRow(ctx, key)
+	row, found, err := statedbtest.ItemRow(ctx, s, key)
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 	}

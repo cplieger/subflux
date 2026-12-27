@@ -217,11 +217,11 @@ func episodeKey(t *testing.T, id uint64, e int) media.Key {
 func (r *tokenRig) want(t *testing.T, step string, keyed bool, preserved []statedb.PreservedRoot) {
 	t.Helper()
 	for e := 1; e <= 2; e++ {
-		if _, found, err := r.db.ItemRow(t.Context(), episodeKey(t, 1399, e)); err != nil || found != keyed {
+		if _, found, err := statedbtest.ItemRow(t.Context(), r.db, episodeKey(t, 1399, e)); err != nil || found != keyed {
 			t.Errorf("%s: DVD episode %d keyed %v, %v; want %v", step, e, found, err, keyed)
 		}
 	}
-	if _, found, err := r.db.ItemRow(t.Context(), episodeKey(t, 2000, 1)); err != nil || !found {
+	if _, found, err := statedbtest.ItemRow(t.Context(), r.db, episodeKey(t, 2000, 1)); err != nil || !found {
 		t.Errorf("%s: the series in TMDB's own order keyed %v, %v; want keyed without a catalogue", step, found, err)
 	}
 	conds, err := r.db.SourceConditions(t.Context(), "tv")

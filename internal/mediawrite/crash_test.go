@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -203,7 +204,7 @@ func (l *lib) attempts(k media.Key, candidate [32]byte) []statedb.Download {
 // locked reports whether k's en Standard pair is locked.
 func (l *lib) locked(k media.Key) bool {
 	l.t.Helper()
-	item, _, err := l.store.ItemRow(l.t.Context(), k)
+	item, _, err := statedbtest.ItemRow(l.t.Context(), l.store, k)
 	if err != nil {
 		l.t.Fatal(err)
 	}

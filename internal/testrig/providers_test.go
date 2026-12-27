@@ -257,7 +257,7 @@ func (r *engineRig) seed(items ...mediasource.Item) []statedb.InstanceID {
 	}
 	var ids []statedb.InstanceID
 	for _, it := range items {
-		row, found, err := r.db.ItemRow(ctx, keyOf(r.t, it))
+		row, found, err := statedbtest.ItemRow(ctx, r.db, keyOf(r.t, it))
 		if err != nil || !found || row.Inst == 0 {
 			r.t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -26,7 +27,7 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	film := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}
 	r.report(radarr, film, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
 	key := keyOf(t, "tvdb-1-s01e01")
-	row, _, err := r.db.ItemRow(t.Context(), key)
+	row, _, err := statedbtest.ItemRow(t.Context(), r.db, key)
 	r.must(err)
 	r.must(r.db.NoteRefusal(t.Context(), row.Inst, english(t), language.Standard, "no_candidate"))
 
@@ -168,7 +169,7 @@ func TestHistoryOfATitleOrAnItem(t *testing.T) {
 func TestSetLock(t *testing.T) {
 	r := newRig(t)
 	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"))
-	row, _, err := r.db.ItemRow(t.Context(), keyOf(t, "tvdb-1-s01e01"))
+	row, _, err := statedbtest.ItemRow(t.Context(), r.db, keyOf(t, "tvdb-1-s01e01"))
 	r.must(err)
 	target := fmt.Sprintf("/api/instances/%d/locks/en/standard/set-lock", row.Inst)
 	if status, e := r.call("instances.set_lock", http.MethodPost, target, `{"locked":true}`, nil); status != http.StatusConflict || e.Code != "not_lockable" {

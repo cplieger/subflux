@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 	"go.yaml.in/yaml/v4"
 )
@@ -406,7 +407,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 			if !ok {
 				r.t.Fatalf("no key for %d E%d", sh.tvdb, n)
 			}
-			row, found, err := r.db.ItemRow(ctx, k)
+			row, found, err := statedbtest.ItemRow(ctx, r.db, k)
 			if err != nil || !found || row.Inst == 0 {
 				r.t.Fatalf("ItemRow(%s) = %v, %v, %v", k, row.Inst, found, err)
 			}

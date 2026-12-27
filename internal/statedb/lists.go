@@ -248,18 +248,15 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, from From, limit 
 	})
 }
 
-// ItemRow answers k as Items lists it, in its first file; false when no source
-// has it.
-func (s *Store) ItemRow(ctx context.Context, k media.Key) (row ItemRow, found bool, err error) {
+// Copies answers k as Items lists it, once for each of its files; none when no
+// source has it.
+func (s *Store) Copies(ctx context.Context, k media.Key) (rows []ItemRow, err error) {
 	p := placeOf(k)
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		rows, e := s.itemRows(ctx, tx, p.name, "and e.season = ? and e.episode = ?", 1, p.season, p.episode)
-		if len(rows) > 0 {
-			row, found = rows[0], true
-		}
-		return e
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		rows, rerr = s.itemRows(ctx, tx, p.name, "and e.season = ? and e.episode = ?", maxListLimit, p.season, p.episode)
+		return rerr
 	})
-	return row, found, err
+	return rows, err
 }
 
 // itemsFrom are the entries of the title ? names, one for each file, and those with

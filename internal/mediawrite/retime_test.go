@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -272,7 +273,7 @@ func TestAdoptUnmanaged(t *testing.T) {
 	if b, _ := timing.Render(cur.Cues, timing.Identity{}); string(b) != srtOf("the user's own") || cur.Outcome != nil {
 		t.Errorf("adopted baseline renders %q with outcome %+v; want the original bytes and none", b, cur.Outcome)
 	}
-	item, _, err := l.store.ItemRow(t.Context(), l.key)
+	item, _, err := statedbtest.ItemRow(t.Context(), l.store, l.key)
 	if err != nil {
 		t.Fatal(err)
 	}

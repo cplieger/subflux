@@ -371,7 +371,7 @@ func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []state
 	}
 	var ids []statedb.InstanceID
 	for _, it := range items {
-		row, found, err := r.db.ItemRow(ctx, keyOf(r.t, root, it))
+		row, found, err := statedbtest.ItemRow(ctx, r.db, keyOf(r.t, root, it))
 		if err != nil || !found || row.Inst == 0 {
 			r.t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 		}

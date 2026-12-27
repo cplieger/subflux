@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -354,7 +355,7 @@ func (r *rig) rootGoneFromHook() error {
 // seededInst is the rig's one seeded instance.
 func (r *rig) seededInst() statedb.InstanceID {
 	r.t.Helper()
-	row, found, err := r.db.ItemRow(r.t.Context(), keyOf(r.t, show, ep1))
+	row, found, err := statedbtest.ItemRow(r.t.Context(), r.db, keyOf(r.t, show, ep1))
 	if err != nil || !found {
 		r.t.Fatalf("ItemRow = %v, %v", found, err)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -350,7 +351,7 @@ func TestListKeepsRecordOnReadError(t *testing.T) {
 	if _, found, err := store.Baseline(t.Context(), insts[0], rec.Name); err != nil || !found {
 		t.Errorf("the baseline after a failed read: found %v (%v), want it kept", found, err)
 	}
-	item, _, err := store.ItemRow(t.Context(), keys[0])
+	item, _, err := statedbtest.ItemRow(t.Context(), store, keys[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +621,7 @@ func TestListFollowsRenamedSubtitles(t *testing.T) {
 		}
 	}
 	pass(filepath.Join(dir, "E01.mkv"))
-	row, found, err := store.ItemRow(t.Context(), episodeKey(t, 1))
+	row, found, err := statedbtest.ItemRow(t.Context(), store, episodeKey(t, 1))
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 	}
@@ -862,7 +863,7 @@ func TestWriteAfterTheVideoMoved(t *testing.T) {
 			writeFile(t, filepath.Join(from, "E01.mkv"), "video")
 			filePass(t, store, filepath.Join(from, "E01.mkv"))
 			key := episodeKey(t, 1)
-			row, found, err := store.ItemRow(t.Context(), key)
+			row, found, err := statedbtest.ItemRow(t.Context(), store, key)
 			if err != nil || !found {
 				t.Fatalf("ItemRow = found %v, %v", found, err)
 			}

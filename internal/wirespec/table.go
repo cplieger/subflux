@@ -159,9 +159,10 @@ func libraryRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: scoped(Read),
-			Params: reflect.TypeFor[ItemParams](), Response: reflect.TypeFor[ItemDoc](), Codes: []errcode.Code{"item_unknown"},
+			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
+			Codes:   []errcode.Code{"item_unknown", "instance_unknown"},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
-			Summary: "One item with its files", Description: "The item page's one read: the root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, the embedded tracks and the media server labels. Outside active mode the inventory and labels are null.",
+			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
 			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: scoped(Read), List: true,
@@ -175,6 +176,11 @@ func libraryRows() []httpwire.Endpoint {
 			Owners:  slices.Concat(storeOwners(), scanOwners()),
 			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.",
 		}),
+		{
+			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: scoped(Read),
+			Params: reflect.TypeFor[InstanceParams](), Response: reflect.TypeFor[LabelsDoc](), Codes: []errcode.Code{"instance_unknown", notConfigured}, Owners: storeOwners(),
+			Summary: "How the media servers label a video's subtitles", Description: "Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.",
+		},
 		{
 			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: scoped(Operate),
 			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{"instance_unknown"}, Owners: storeOwners(),

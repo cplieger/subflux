@@ -7,12 +7,24 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
-// Deps is what the calls read.
+// Deps is what the calls read. Active answers what the settings in force
+// give, false outside active mode.
 type Deps struct {
-	Store *statedb.Store
+	Store  *statedb.Store
+	Writer *mediawrite.Writer
+	Active func() (Active, bool)
+}
+
+// Active is what the settings in force give.
+type Active struct {
+	Servers *mediaserver.Set
+	// IgnoredCodecs are the embedded tracks' codecs that satisfy no target.
+	IgnoredCodecs []string
 }
 
 type server struct{ Deps }
@@ -26,6 +38,10 @@ func Bindings(d Deps) []httpwire.Binding {
 // refused is the answer of a call that names what is not there.
 func refused(code errcode.Code, message string) error {
 	return &httpwire.Error{Code: code, Message: message}
+}
+
+func errNotConfigured() error {
+	return refused("not_configured", "subflux has no working settings yet")
 }
 
 // page answers the page a List call asks for: read's rows at the place the

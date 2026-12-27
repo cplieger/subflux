@@ -4,6 +4,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -95,4 +96,25 @@ func each[T, D any](rows []T, doc func(*T) D) []D {
 		out[i] = doc(&rows[i])
 	}
 	return out
+}
+
+// fileDoc is f with what the store knows of it, rec, nil for a file not ours.
+func fileDoc(f *mediawrite.Found, rec *statedb.FileRecord) wirespec.FileDoc {
+	d := wirespec.FileDoc{
+		Ref: wirespec.FileRefDoc{InstanceID: f.File.Inst(), Name: wirespec.FileName(f.Name)}, Version: wirespec.FileTag(f.Expect), Tag: f.Tag,
+		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed,
+	}
+	if rec == nil {
+		return d
+	}
+	d.Locked = rec.Locked
+	if rec.Provenance != nil {
+		p := provenanceDoc(rec.Provenance)
+		d.Provenance = &p
+	}
+	if rec.Timing != nil {
+		t := wirespec.FromTiming(rec.Timing)
+		d.Timing = &t
+	}
+	return d
 }

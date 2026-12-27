@@ -133,7 +133,6 @@ var retained = []struct{ pattern, until string }{
 	{"internal/statedb#RootHistory", "AP-1"},
 	{"internal/statedb#RootRow", "AP-1b"},
 	{"internal/statedb#RootRow.*", "AP-1b"},
-	{"internal/statedb#Store.ItemRow", "AP-1b"},
 	{"internal/statedb#Store.Items", "AP-1b"},
 	{"internal/statedb#Store.Root", "AP-1b"},
 	{"internal/statedb#Store.Roots", "AP-1b"},

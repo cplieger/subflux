@@ -31,6 +31,7 @@ Version\: `1.0`
   - [`GET /api/history` history.list](#get-apihistory-historylist)
 - [Area `instances`](#area-instances)
   - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates)
+  - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels)
   - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview)
   - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch)
   - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock)
@@ -75,6 +76,7 @@ Version\: `1.0`
   - [Shape `CloseNameDoc`](#shape-closenamedoc)
   - [Shape `Code`](#shape-code)
   - [Shape `Condition`](#shape-condition)
+  - [Shape `CopyDoc`](#shape-copydoc)
   - [Shape `Coverage`](#shape-coverage)
   - [Shape `CoverageCountDoc`](#shape-coveragecountdoc)
   - [Shape `CoverageDoc`](#shape-coveragedoc)
@@ -108,6 +110,7 @@ Version\: `1.0`
   - [Shape `JobPage`](#shape-jobpage)
   - [Shape `JobState`](#shape-jobstate)
   - [Shape `LabelDoc`](#shape-labeldoc)
+  - [Shape `LabelsDoc`](#shape-labelsdoc)
   - [Shape `LanguageClass`](#shape-languageclass)
   - [Shape `LanguageCloseness`](#shape-languagecloseness)
   - [Shape `LanguagesDoc`](#shape-languagesdoc)
@@ -178,6 +181,7 @@ Version\: `1.0`
   - [Shape `TrackDoc`](#shape-trackdoc)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
   - [Shape `UnidentifiedReason`](#shape-unidentifiedreason)
+  - [Shape `Unread`](#shape-unread)
   - [Shape `UploadRequest`](#shape-uploadrequest)
   - [Shape `Upstream`](#shape-upstream)
   - [Shape `VersionAnswer`](#shape-versionanswer)
@@ -844,6 +848,41 @@ Errors of instances.candidates
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors) |
 
+### `GET /api/instances/{instance}/labels` instances.labels
+
+How the media servers label a video's subtitles
+
+Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.
+
+Access\: an API key with scope `read`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+
+Parameters of instances.labels
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+
+Answers of instances.labels
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`LabelsDoc`](#shape-labelsdoc) |
+
+Errors of instances.labels
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors) |
+
 ### `GET /api/instances/{instance}/preview` instances.preview
 
 Video preview
@@ -1157,7 +1196,7 @@ The series and movies the sources report, their items and coverage.
 
 One item with its files
 
-The item page's one read\: the root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, the embedded tracks and the media server labels. Outside active mode the inventory and labels are null.
+The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
 
 Access\: an API key with scope `read`
 
@@ -1168,6 +1207,7 @@ Parameters of library.item.get
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `key` | path | yes | string | | |
+| `instance` | query | no | string | | |
 
 Answers of library.item.get
 
@@ -1179,9 +1219,9 @@ Errors of library.item.get
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`timing_invalid`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`item_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`write_pending`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -1972,6 +2012,17 @@ Members of Condition
 | `seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `CopyDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CopyDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `instance` | string | yes | |
+| `video_name` | string | yes | |
+
 ### Shape `Coverage`
 
 Type\: one of `"missing"`, `"substitute"`, `"exact"`
@@ -2265,14 +2316,15 @@ Members of ItemDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `audio_langs` | array of string or null | yes | |
+| `copies` | array of [`CopyDoc`](#shape-copydoc) or null | yes | |
 | `embedded` | array of [`TrackDoc`](#shape-trackdoc) or null | yes | |
 | `files` | array of [`FileDoc`](#shape-filedoc) or null | yes | |
 | `item` | [`ItemRowDoc`](#shape-itemrowdoc) | yes | |
 | `live` | boolean | yes | |
-| `media_server_labels` | array of [`ServerLabelsDoc`](#shape-serverlabelsdoc) or null | yes | |
 | `original_lang` | string | yes | |
 | `root` | [`RootDoc`](#shape-rootdoc) | yes | |
 | `unparsed` | array of string or null | yes | |
+| `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
 | `video_name` | string | no | |
 
@@ -2358,6 +2410,16 @@ Members of LabelDoc
 | `file` | string | yes | |
 | `flags` | [`FlagsDoc`](#shape-flagsdoc) | yes | |
 | `language_tag` | string | yes | |
+
+### Shape `LabelsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of LabelsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `servers` | array of [`ServerLabelsDoc`](#shape-serverlabelsdoc) or null | yes | |
 
 ### Shape `LanguageClass`
 
@@ -2751,6 +2813,7 @@ Members of ServerLabelsDoc
 | --- | --- | --- | --- |
 | `error` | string | no | |
 | `labels` | array of [`LabelDoc`](#shape-labeldoc) or null | yes | |
+| `not_held` | boolean | no | |
 | `server` | string | yes | |
 
 ### Shape `SessionDoc`
@@ -3069,6 +3132,10 @@ Members of UnidentifiedDoc
 ### Shape `UnidentifiedReason`
 
 Type\: one of `"none"`, `"no_id"`, `"scheme_unknown"`, `"no_number"`, `"order_unknown"`, `"not_in_catalogue"`, `"conflict"`, `"duplicate"`
+
+### Shape `Unread`
+
+Type\: one of `"video_gone"`, `"media_root_unavailable"`, `"outside_root"`
 
 ### Shape `UploadRequest`
 

@@ -437,7 +437,7 @@ func TestSetStaleDisagreementRetiresNothing(t *testing.T) {
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), j)
 	wholePass(t, s, set, "src")
 	k := episodeKey(t, 78874, 1, 11)
-	row, found, err := s.ItemRow(t.Context(), k)
+	row, found, err := statedbtest.ItemRow(t.Context(), s, k)
 	if err != nil || !found {
 		t.Fatalf("ItemRow = %v, %v after the keyed pass", found, err)
 	}
@@ -457,7 +457,7 @@ func TestSetStaleDisagreementRetiresNothing(t *testing.T) {
 	if keep := wholePass(t, s, set, "src"); len(keep) != 0 {
 		t.Fatalf("the pass kept %v, want the root preserved, not unread", keep)
 	}
-	row, found, err = s.ItemRow(t.Context(), k)
+	row, found, err = statedbtest.ItemRow(t.Context(), s, k)
 	if err != nil || !found || len(row.Coverage) == 0 || !slices.ContainsFunc(row.Coverage, func(c statedb.CoverageRow) bool { return c.Locked }) {
 		t.Errorf("after the preserved pass ItemRow = %v %v, coverage %+v; want the record, its coverage and its lock", found, err, row.Coverage)
 	}
@@ -508,7 +508,7 @@ func TestSetEvidenceWrittenWithKeys(t *testing.T) {
 	if got, found := stored("ff"); !found || !got.Bound.Catalogue.Fetched.Equal(r1.Bound.Catalogue.Fetched) {
 		t.Errorf("a preserved pass left %+v %v, want R1", got, found)
 	}
-	if _, found, err := s.ItemRow(t.Context(), episodeKey(t, 78874, 1, 11)); err != nil || !found {
+	if _, found, err := statedbtest.ItemRow(t.Context(), s, episodeKey(t, 78874, 1, 11)); err != nil || !found {
 		t.Errorf("a preserved pass dropped the stored key: %v %v", found, err)
 	}
 	if _, found := stored("new"); found {

@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -182,7 +183,7 @@ func TestRenamedDirSettles(t *testing.T) {
 	if err := completePass(t, l.store, videos...); err != nil {
 		t.Fatalf("a complete pass after recovery: %v", err)
 	}
-	row, _, err := l.store.ItemRow(t.Context(), l.keys[0])
+	row, _, err := statedbtest.ItemRow(t.Context(), l.store, l.keys[0])
 	if err != nil {
 		t.Fatal(err)
 	}

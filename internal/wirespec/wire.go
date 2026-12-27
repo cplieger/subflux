@@ -63,6 +63,11 @@ type ItemParams struct {
 	Key media.Key `json:"key"`
 }
 
+// ItemQuery names one of the item's files; without it the first one is meant.
+type ItemQuery struct {
+	Instance *statedb.InstanceID `json:"instance,omitempty"`
+}
+
 // LockParams names one pair of one instance: a lock is set
 // for every item of the instance at once.
 type LockParams struct {
@@ -369,30 +374,70 @@ type LabelDoc struct {
 	Flags       FlagsDoc `json:"flags"`
 }
 
-// ServerLabelsDoc is one media server's labels for an item, or its Error.
+// ServerLabelsDoc is one media server's labels for a video, or its Error.
+// NotHeld: the server has no item at the video's path.
 type ServerLabelsDoc struct {
-	Server string     `json:"server"`
-	Error  string     `json:"error,omitempty"`
-	Labels []LabelDoc `json:"labels"`
+	Server  string     `json:"server"`
+	Error   string     `json:"error,omitempty"`
+	Labels  []LabelDoc `json:"labels"`
+	NotHeld bool       `json:"not_held,omitempty"`
 }
 
-// ItemDoc is the item page's one read. Files, Unparsed, Embedded and
-// MediaServerLabels are null outside Active (Live false).
+// LabelsDoc is what each media server makes of the subtitles beside one video.
+type LabelsDoc struct {
+	Servers []ServerLabelsDoc `json:"servers"`
+}
+
+// CopyDoc is one file of an item: its instance and its base name.
+type CopyDoc struct {
+	VideoName string             `json:"video_name"`
+	Instance  statedb.InstanceID `json:"instance"`
+}
+
+// ItemDoc is the item page's read, for one file of the item. Files, Unparsed
+// and Embedded are null outside Active and for an item with no video (Live
+// false).
 type ItemDoc struct {
-	VideoName         string            `json:"video_name,omitempty"` // the base name only
-	Root              RootDoc           `json:"root"`
-	OriginalLang      language.Tag      `json:"original_lang"`
-	AudioLangs        []language.Tag    `json:"audio_langs"`
-	Files             []FileDoc         `json:"files"`
-	Unparsed          []string          `json:"unparsed"`
-	Embedded          []TrackDoc        `json:"embedded"`
-	MediaServerLabels []ServerLabelsDoc `json:"media_server_labels"`
-	Item              ItemRowDoc        `json:"item"`
+	VideoName    string         `json:"video_name,omitempty"` // the base name only
+	Copies       []CopyDoc      `json:"copies"`               // every file of the item, this one included
+	Root         RootDoc        `json:"root"`
+	OriginalLang language.Tag   `json:"original_lang"`
+	AudioLangs   []language.Tag `json:"audio_langs"`
+	Files        []FileDoc      `json:"files"`
+	Unparsed     []string       `json:"unparsed"`
+	Embedded     []TrackDoc     `json:"embedded"`
+	Item         ItemRowDoc     `json:"item"`
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`
 	Live       bool `json:"live"`
+	// Unread is why Files and Unparsed are null although Live.
+	Unread Unread `json:"unread,omitempty"`
 }
+
+// Unread is why the files beside a video could not be read.
+type Unread uint8
+
+// The reasons: the video is not where its source says; its media folder is not
+// mounted, or not yet looked at; no media folder contains it.
+const (
+	UnreadVideoGone Unread = iota + 1
+	UnreadRootUnavailable
+	UnreadOutsideRoot
+)
+
+var unreadNames = []string{UnreadVideoGone: "video_gone", UnreadRootUnavailable: "media_root_unavailable", UnreadOutsideRoot: "outside_root"}
+
+// MarshalText is the reason's word.
+func (u Unread) MarshalText() ([]byte, error) { return enumtext.Marshal(unreadNames, "reason", u) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (u *Unread) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(unreadNames, "reason", b, u)
+}
+
+// Values lists the words MarshalText writes.
+func (Unread) Values() []string { return enumtext.Values(unreadNames) }
 
 // ProposalDoc is a finished sync job's proposed timing for one file.
 type ProposalDoc struct {

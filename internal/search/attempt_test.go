@@ -30,6 +30,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
@@ -107,7 +108,7 @@ func (r *rig) history(k media.Key) []statedb.Download {
 // lastRefusal is the refusal noted on k's pair of target and v.
 func (r *rig) lastRefusal(k media.Key, target string, v language.Variant) string {
 	r.t.Helper()
-	item, _, err := r.db.ItemRow(r.t.Context(), k)
+	item, _, err := statedbtest.ItemRow(r.t.Context(), r.db, k)
 	if err != nil {
 		r.t.Fatal(err)
 	}

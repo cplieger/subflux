@@ -15,8 +15,10 @@ func (s *server) library() []httpwire.Binding {
 		httpwire.Bind("library.roots", s.roots),
 		httpwire.Bind("library.root.get", s.root),
 		httpwire.Bind("library.items", s.items),
+		httpwire.Bind("library.item.get", s.item),
 		httpwire.Bind("library.unidentified", s.unidentified),
 		httpwire.Bind("history.list", s.history),
+		httpwire.Bind("instances.labels", s.labels),
 		httpwire.Bind("instances.set_lock", s.setLock),
 	}
 }
@@ -73,12 +75,9 @@ func (s *server) history(ctx context.Context, c httpwire.Call[none, wirespec.His
 }
 
 func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParams, none, wirespec.LockRequest, none]) (none, error) {
-	i, found, err := s.Store.Instance(ctx, c.Params.Instance)
-	switch {
-	case err != nil:
+	i, err := s.instance(ctx, c.Params.Instance)
+	if err != nil {
 		return none{}, err
-	case !found:
-		return none{}, refused("instance_unknown", "no source has this video")
 	}
 	return none{}, s.Store.SetLock(ctx, i.ID, c.Params.Target, c.Params.Variant, c.Body.Locked)
 }

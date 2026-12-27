@@ -200,7 +200,7 @@ func seedKeys(t *testing.T, s *statedb.Store, videos ...string) ([]statedb.Insta
 	keys := make([]media.Key, 0, len(videos))
 	for i := range videos {
 		k := episodeKey(t, i+1)
-		row, found, err := s.ItemRow(ctx, k)
+		row, found, err := statedbtest.ItemRow(ctx, s, k)
 		if err != nil || !found || row.Inst == 0 {
 			t.Fatalf("ItemRow(%d) = %v, %v, %v", i+1, row.Inst, found, err)
 		}

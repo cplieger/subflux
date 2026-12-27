@@ -506,7 +506,7 @@ func (m *mediaRig) firefly(t *testing.T) statedb.InstanceID {
 	if !ok {
 		t.Fatal("no key for Firefly S01E01")
 	}
-	row, found, err := m.store.ItemRow(t.Context(), k)
+	row, found, err := statedbtest.ItemRow(t.Context(), m.store, k)
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow(%s) = %v, %v, %v; want Firefly S01E01's instance", k, row.Inst, found, err)
 	}

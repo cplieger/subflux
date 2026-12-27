@@ -240,7 +240,7 @@ func (r *catalogueRig) wantKeyed(t *testing.T, aired []wireEpisode, root *medias
 		if got, ok := media.Choose(media.Episode, it.External, it.Numbering); !ok || got != k || it.Unidentified != mediasource.ReasonNone {
 			t.Errorf("episode %d keyed %v (%v, reason %d); want its aired %v", id, got, ok, it.Unidentified, k)
 		}
-		item, found, err := r.db.ItemRow(t.Context(), k)
+		item, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 		stored := item.Item
 		series, _, _ := r.db.Root(t.Context(), k.Root())
 		sr := series.Root
@@ -299,7 +299,7 @@ func realCatalogueOutcomes(t *testing.T, withIDs bool) {
 		}
 		for _, e := range dvd {
 			k := airedKey(t, aired, e.ID)
-			item, found, err := r.db.ItemRow(t.Context(), k)
+			item, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 			stored := item.Item
 			series, _, _ := r.db.Root(t.Context(), k.Root())
 			sr := series.Root
