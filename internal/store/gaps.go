@@ -143,7 +143,7 @@ func (s *Store) Recount(ctx context.Context) error {
 // seat is one video at one place of a title.
 type seat struct {
 	place
-	video            int64
+	video            InstanceID
 	original, spoken string
 	looked           bool
 	tracks           string
@@ -156,28 +156,20 @@ func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error)
 		f := seat{place: place{name: name}}
 		err := rs.Scan(&f.season, &f.episode, &f.video, &f.original, &f.spoken, &f.looked, &f.tracks)
 		return f, err
-	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null, coalesce(l.tracks, '')
+	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
 		from titles t join entries e on e.title = t.id left join looks l on l.video = e.video
 		where t.name = ? and e.excluded = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
 	return slices.CompactFunc(all, func(a, b seat) bool { return a.place == b.place && a.video == b.video }), err
 }
 
-// Track is a subtitle track inside a video.
-type Track struct {
-	Codec, Title string
-	Tag          language.Tag
-	Index        int
-	Flags        language.Flags
-}
-
 // holding is what each video of name has.
-func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, codecs []string) (map[int64][]held, error) {
-	out := map[int64][]held{}
+func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs []seat, codecs []string) (map[InstanceID][]held, error) {
+	out := map[InstanceID][]held{}
 	for _, f := range fs {
 		if _, done := out[f.video]; done || f.tracks == "" {
 			continue
 		}
-		var tracks []Track
+		var tracks []EmbeddedTrack
 		if err := json.Unmarshal([]byte(f.tracks), &tracks); err != nil {
 			return nil, errtext.Errorf("a video's tracks do not decode: %w", err)
 		}
@@ -194,7 +186,7 @@ func (s *Store) holding(ctx context.Context, tx *sqlitestore.Tx, name string, fs
 		 join subtitles s on s.video = v.path where t.name = ? and s.lost_at is null`,
 	} {
 		err := sqlitestore.Each(ctx, tx, func(rs *sql.Rows) error {
-			var video int64
+			var video InstanceID
 			var tag, name string
 			var flags uint8
 			if err := rs.Scan(&video, &tag, &flags, &name); err != nil {

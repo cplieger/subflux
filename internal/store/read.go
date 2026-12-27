@@ -40,7 +40,7 @@ func (s *Store) BeginRead(src media.SourceID, scope Scope) *Read {
 // Report stores one title the source lists. The files of a read of single
 // titles, which is how a new download is heard of, go to the head of the line.
 func (r *Read) Report(ctx context.Context, root *mediasource.Root, items []mediasource.Item) (changed bool, err error) {
-	cause := Cause(0)
+	cause := WorkCause(0)
 	if r.scope.Titles != nil {
 		cause = Import
 	}
@@ -142,7 +142,7 @@ func (r *Read) End(ctx context.Context, end End) error {
 		kinds = []media.Kind{media.Episode, media.Movie}
 	}
 	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k media.Kind) bool { return slices.Contains(end.Unfinished, k) })
-	return r.s.save(ctx, "end a read", func(ctx context.Context, tx *sqlitestore.Tx) error {
+	err := r.s.save(ctx, "end a read", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if end.Whole {
 			if err := r.drop(ctx, tx, kinds, &end); err != nil {
 				return err
@@ -153,6 +153,10 @@ func (r *Read) End(ctx context.Context, end End) error {
 		}
 		return r.point(ctx, tx, end.Cursor)
 	})
+	if err == nil && end.Whole {
+		r.s.wake()
+	}
+	return err
 }
 
 // line puts every file of kinds a read of all titles covers into the queue.

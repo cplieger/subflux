@@ -39,6 +39,8 @@ type Store struct {
 	// rules are in force once the first Rules has answered.
 	rules atomic.Pointer[rules]
 	mu    sync.Mutex
+	// ready is WorkReady's one wake.
+	ready chan struct{}
 }
 
 // Config is where the store lies and which version of subflux opens it.
@@ -66,7 +68,9 @@ func opened(set *sqlitestore.Set, err error) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{set: set, db: db, now: time.Now, reads: map[*Read]bool{}}, nil
+	s := &Store{set: set, db: db, now: time.Now, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s.wake()
+	return s, nil
 }
 
 // Close ends every save and closes the file.

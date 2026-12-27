@@ -37,7 +37,7 @@ func policyOf(t *testing.T, langs ...string) language.Policy {
 }
 
 // looked stores what is inside and beside the video at path.
-func (l library) looked(path string, tracks []Track, beside ...string) {
+func (l library) looked(path string, tracks []EmbeddedTrack, beside ...string) {
 	l.t.Helper()
 	b, err := json.Marshal(tracks)
 	if err != nil {
@@ -69,8 +69,8 @@ func TestGaps(t *testing.T) {
 	l := newLibrary(t, "sonarr", "anime")
 	l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b), ep("3", 3, c), ep("4", 4, ""))
 	l.report("anime", series("y", 1), ep("9", 1, a))
-	l.looked(a, []Track{{Codec: "subrip", Tag: tag("en")}})
-	l.looked(b, []Track{{Codec: "hdmv_pgs_subtitle", Tag: tag("en")}}, "fr")
+	l.looked(a, []EmbeddedTrack{{Codec: "subrip", Tag: tag("en")}})
+	l.looked(b, []EmbeddedTrack{{Codec: "hdmv_pgs_subtitle", Tag: tag("en")}}, "fr")
 	l.exec("insert into locks values('tvdb-1', 1, 2, 'en', ?, 0, '')", int(language.Standard))
 	want := func(what string, want ...string) {
 		t.Helper()

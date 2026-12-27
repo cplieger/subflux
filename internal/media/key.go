@@ -52,6 +52,20 @@ func (k Key) Root() RootKey { return k.root }
 // Place is the season and episode an episode's key names, zeros for a movie's.
 func (k Key) Place() (season, episode int) { return int(k.season), int(k.episode) }
 
+// IsEpisode reports whether k names an episode of a series.
+func (k Key) IsEpisode() bool { return k.root.kind == Episode }
+
+// At is the key of r's episode at season and episode, or of the movie r is,
+// whatever they are; false for a number no key holds.
+func (r RootKey) At(season, episode int) (Key, bool) {
+	if r.kind == Movie {
+		return Key{root: r}, true
+	}
+	s, sok := toUint16(season)
+	e, eok := toUint16(episode)
+	return Key{root: r, season: s, episode: e}, sok && eok && r.kind == Episode
+}
+
 // Scheme is the scheme whose id names the root.
 func (r RootKey) Scheme() Scheme { return r.scheme }
 

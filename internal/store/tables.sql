@@ -219,7 +219,7 @@ create table history(
   release   text not null default '',
   target    text not null,
   variant   integer not null,
-  state     integer not null check(state in (1, 2, 3)),  -- asked, refused, delivered
+  state     integer not null check(state in (1, 2, 3, 4)),  -- asked, refused, delivered; a lock that ended
   refusal   text not null default '',
   by_hand   integer not null default 0,
   path      text not null default '',
@@ -251,7 +251,7 @@ create table sites(
   site       text primary key not null,
   off_since  integer,
   off_reason text not null default '',
-  off_key    blob,                          -- digest of the key it was refused for
+  off_key    text not null default '',      -- fingerprint of the key it was refused for
   used       integer not null default 0,
   used_day   text not null default '',
   paused_until integer

@@ -141,7 +141,7 @@ func handle(path string) string {
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
-func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause Cause) (changed bool, err error) {
+func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
 	if cerr := checkReport(root, items); cerr != nil {
 		return false, cerr
 	}
@@ -162,6 +162,9 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 		return exec(ctx, tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
 			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
 	})
+	if err == nil && changed {
+		s.wake()
+	}
 	return changed, err
 }
 
