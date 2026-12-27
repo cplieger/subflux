@@ -176,7 +176,7 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 // token, and TMDB's only with a token; each sends through the deps proxy.
 func TestCataloguesSendThroughTheDepsProxy(t *testing.T) {
 	rig := proxytest.New(t, nil)
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	path := filepath.Join(t.TempDir(), "sqlite-live")
 	store := statedbtest.OpenAt(t, path)
 	cats := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
 	none, token := cats(tmdbcatalogue.Config{}), cats(metadataWith(t, "test-token"))

@@ -41,7 +41,7 @@ var contractPaths sync.Map
 
 func contractStore(t *testing.T, cfg bolttable.Options) *Store {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	path := filepath.Join(t.TempDir(), "accounts.bolt")
 	s := mustOpen(t, path, cfg)
 	contractPaths.Store(s, path)
 	return s

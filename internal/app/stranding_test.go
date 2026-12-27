@@ -140,7 +140,7 @@ func authOf(t *testing.T, text string) accounts.Config {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, ok := settings.Load(path, registries(providers.New(), filepath.Join(t.TempDir(), "subflux.bolt"))).Auth()
+	c, ok := settings.Load(path, registries(providers.New(), filepath.Join(t.TempDir(), "sqlite-live"))).Auth()
 	if !ok {
 		t.Fatalf("the auth section of %q does not parse", text)
 	}

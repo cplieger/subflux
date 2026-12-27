@@ -112,7 +112,7 @@ Every setting is in the web page's Settings dialog and is saved to `/config/conf
 | `search.upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns these upgrades off |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
 | `server.log_level` | `info` | `debug`, `info`, `warn` or `error` |
-| `backup.enabled` | `false` | Write scheduled copies of the database |
+| `backup.enabled` | `false` | Write scheduled copies of the library database |
 
 Every other setting, the command line and environment references in `config.yaml` are in [Configuration](docs/configuration.md).
 

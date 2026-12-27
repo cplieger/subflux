@@ -99,7 +99,7 @@ func memService(t *testing.T, e *env) (*Service, *accesstest.MemStore) {
 // openStore opens a state store in a temporary directory, closed at cleanup.
 func openStore(t *testing.T) *accountdb.Store {
 	t.Helper()
-	st, err := accountdb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+	st, err := accountdb.Open(filepath.Join(t.TempDir(), "accounts.bolt"))
 	if err != nil {
 		t.Fatal(err)
 	}

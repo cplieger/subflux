@@ -935,7 +935,7 @@ func TestWithPasswordLogin(t *testing.T) {
 // find users and no admin, and a first admin is the owner at once and after
 // the store reopens.
 func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
+	path := filepath.Join(t.TempDir(), "accounts.bolt")
 	start := func() (*Service, *accountdb.Store) {
 		t.Helper()
 		st, err := accountdb.Open(path)
@@ -1026,7 +1026,7 @@ func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error
 func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 	open := func(t *testing.T) *accountdb.Store {
 		t.Helper()
-		st, err := accountdb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+		st, err := accountdb.Open(filepath.Join(t.TempDir(), "accounts.bolt"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1134,7 +1134,7 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		}
 	})
 	t.Run("an admin a failed owner write left refuses others until the next start", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "subflux.bolt")
+		path := filepath.Join(t.TempDir(), "accounts.bolt")
 		st, err := accountdb.Open(path)
 		if err != nil {
 			t.Fatal(err)

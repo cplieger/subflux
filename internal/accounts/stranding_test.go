@@ -91,7 +91,7 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			t.Fatal(err)
 		}
 	}
-	db, err := accountdb.Open(filepath.Join(dir, "subflux.bolt"))
+	db, err := accountdb.Open(filepath.Join(dir, "accounts.bolt"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -72,13 +72,13 @@ type rig struct {
 func newRig(t *testing.T, section func(path string) string) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	db := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
+	db := statedbtest.OpenAt(t, filepath.Join(dir, "sqlite-live"))
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := &rig{db: db, st: st, m: &gauges{}, path: filepath.Join(dir, "backups", "nested")}
-	r.cfg = parse(t, section(r.path), dir)
+	r.cfg = parse(t, section(r.path), filepath.Join(dir, "sqlite-live"))
 	return r
 }
 

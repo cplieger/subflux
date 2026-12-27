@@ -1354,7 +1354,7 @@ func TestExposureResetOnServerSave(t *testing.T) {
 
 func TestDrainsPreferDone(t *testing.T) {
 	dir := t.TempDir()
-	store := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
+	store := statedbtest.OpenAt(t, filepath.Join(dir, "sqlite-live"))
 	st, err := status.New(t.Context(), store)
 	if err != nil {
 		t.Fatal(err)
@@ -1429,7 +1429,7 @@ func TestConfiguredSecrets(t *testing.T) {
 		failure, _ := snap.Failure()
 		t.Fatalf("the settings did not load: %v", failure)
 	}
-	secrets := configuredSecrets(snap, registries(providers.New(), filepath.Join(t.TempDir(), "subflux.bolt")))
+	secrets := configuredSecrets(snap, registries(providers.New(), filepath.Join(t.TempDir(), "sqlite-live")))
 	if got := slices.Sorted(slices.Values(secrets)); !slices.Equal(got, []string{"films-key", "oidc-secret", "subdl-key", "tmdb-token", "tv-key"}) {
 		t.Errorf("configuredSecrets = %q, want the client secret, the TMDB token and every source's and provider's key", got)
 	}
