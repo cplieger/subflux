@@ -2,6 +2,8 @@ package statedb
 
 import (
 	"errors"
+	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -349,5 +351,36 @@ func TestSharedFileIsCountedForBoth(t *testing.T) {
 	l.report("sonarr", series("x", 1), ep("1", 1, c), ep("2", 2, b))
 	if wrong, err := l.recheck(ctx); wrong > 0 || err != nil {
 		t.Errorf("%d numbers are wrong, %v; now %q", wrong, err, l.gaps())
+	}
+}
+
+// TestCopies: two files of one film, or of one episode, each get a subtitle of
+// their own, and "leave this one alone" holds for both.
+func TestCopies(t *testing.T) {
+	const hd, uhd = "/films/F/F 1080p.mkv", "/films/F/F 2160p.mkv"
+	l := writing(t)
+	ctx := t.Context()
+	l.rulesOf(policyOf(t, "en"))
+	file := func(path, variant string) mediasource.Item {
+		return mediasource.Item{Native: "f", VideoPath: path, Variant: mediasource.NativeID(variant), ReleaseName: filepath.Base(path)}
+	}
+	l.report("sonarr", film("f", 603), file(hd, "1"), file(uhd, "2"))
+	k, err := media.ParseKey("tmdb-603")
+	l.must(err)
+	if rows, _, err := l.Unidentified(ctx, "", 10); err != nil || len(rows) > 0 {
+		t.Errorf("not placed: %+v, %v", rows, err)
+	}
+	for i, path := range []string{hd, uhd} {
+		name := stemOf(path) + ".en.srt"
+		l.must(l.BeginDeliver(ctx, path, l.delivery(path, name, byte(i+1), k)))
+		l.must(l.EndDeliver(ctx, l.video(path), name, true))
+		want := fmt.Sprintf("tmdb-603 en 2: %d exact, 0 close, %d lacking, %d unknown, 0 locked", i+1, 1-i, 1-i)
+		if got := l.texts("select name || ' ' || target || ' ' || counted || ': ' || exact || ' exact, ' || close || ' close, ' || lacking || ' lacking, ' || unknown || ' unknown, ' || locked || ' locked' from missing where name = 'tmdb-603'"); !slices.Equal(got, []string{want}) {
+			t.Errorf("after %d subtitles: %q, want %q", i+1, got, want)
+		}
+	}
+	l.must(l.SetLock(ctx, l.video(hd), tag("en"), language.Standard, true))
+	if got := l.texts("select locked from missing where name = 'tmdb-603'"); !slices.Equal(got, []string{"2"}) {
+		t.Errorf("a lock covers %q of the two files, want both", got)
 	}
 }

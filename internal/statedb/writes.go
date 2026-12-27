@@ -247,12 +247,12 @@ func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
 }
 
 // clashes reports whether what the sources say of inst cannot all be true: two
-// titles of one source with one number, two files of one title at one episode, or
+// titles of one source with one number, two episodes of one title at one place, or
 // two sources that call the file different episodes.
 func clashes(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
 	return exists(ctx, tx, `select 1 from entries e join titles t on t.id = e.title where e.video = ?1 and (
 		exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)
-		or exists (select 1 from entries o where o.title = e.title and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video is not null and o.video <> e.video)
+		or e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video is not null and o.video <> e.video)
 		or exists (select 1 from entries o join titles ot on ot.id = o.title where o.video = ?1 and ot.source <> t.source and ot.name is not null
 			and not exists (select 1 from entries m where m.title = t.id and m.video = ?1 and ot.name = t.name and m.season = o.season and m.episode = o.episode)))`, inst)
 }

@@ -483,8 +483,9 @@ func (f *unplaced) row(ctx context.Context, tx *sqlitestore.Tx) (UnidentifiedRow
 const (
 	// clashing: another title of the source has the number of t.
 	clashing = "exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)"
-	// doubled: another file of the title stands at the place of e.
-	doubled = "(t.kind = 2 or e.season >= 0) and exists (select 1 from entries o where o.title = e.title and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	// doubled: another episode of the title stands at the place of e. Two files of
+	// one episode are its copies.
+	doubled = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
 )
 
 func others(ctx context.Context, tx *sqlitestore.Tx, name string, mine *rootScan) ([]Claimant, error) {

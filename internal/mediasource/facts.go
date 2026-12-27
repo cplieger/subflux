@@ -114,8 +114,8 @@ const (
 	// ReasonConflict means another root of the source claims the same
 	// identifying id; the store alone sets it, before every other reason.
 	ReasonConflict
-	// ReasonDuplicate means the source lists another file for the item and
-	// the store keeps one per key; the store alone sets it.
+	// ReasonDuplicate means the source gives another episode of the series the
+	// same number; the store alone sets it.
 	ReasonDuplicate
 )
 

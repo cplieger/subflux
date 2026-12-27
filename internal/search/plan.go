@@ -192,7 +192,8 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
-	return r, r.planSeries(ctx, e, video)
+	serr := r.planSeries(ctx, e, video)
+	return r, serr
 }
 
 // planSeries adds to the query what only a run that asks somebody needs.
