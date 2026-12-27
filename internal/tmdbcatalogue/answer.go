@@ -180,7 +180,7 @@ func isFor(raw json.RawMessage, id uint64) error {
 	var got uint64
 	if raw != nil {
 		if err := jsonx.Unmarshal(raw, &got, jsonLimits); err != nil {
-			return errtext.Errorf("id: %w", decodeError(err))
+			return errtext.Errorf("the answer's id: %w", decodeError(err))
 		}
 	}
 	if got != id {
