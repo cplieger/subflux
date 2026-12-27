@@ -114,7 +114,7 @@ func (r *posterRig) hung(t *testing.T, budget time.Duration) time.Duration {
 	}
 	srv := Load(t, r.dir)
 	start := time.Now()
-	_, _, found, err := r.open(t, &http.Client{Transport: hangAt{next: roundTripper{srv}, path: r.cover}}).Poster(ctx, r.ref)
+	_, _, found, err := r.open(t, &http.Client{Transport: hangAt{next: srv.Client().Transport, path: r.cover}}).Poster(ctx, r.ref)
 	if found || causeOf(err) != mediasource.Unreachable {
 		t.Errorf("Poster = %v %v, want unreachable", found, err)
 	}
