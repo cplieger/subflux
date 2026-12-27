@@ -14,8 +14,8 @@ const (
 	maxOrders = 16
 )
 
-// jsonLimits bound one answer. The longest series have some 15,000 episodes of
-// about 20 members each.
+// jsonLimits bound one answer. Coronation Street's, one of the longest, has more than
+// 100,000 members, jsonx's own bound.
 var jsonLimits = jsonx.Limits{MaxBytes: maxBody, MaxElements: 2_000_000}
 
 // Show is the decoded subset of one answer: an answer for the series asked,
