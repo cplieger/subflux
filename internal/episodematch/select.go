@@ -27,9 +27,6 @@ type Input struct {
 	// past a title it takes the group the orders agree on, else the one the
 	// series' own order names.
 	Manual bool
-	// NoReference is set once the reference comparison found no reference
-	// track, so a disagreement between the orders refuses the pack.
-	NoReference bool
 }
 
 // Refusal is why a pack gives the item no member.
@@ -43,8 +40,7 @@ const (
 	// EpisodeCount means under every compatible order the pack's distinct regular
 	// episodes differ from the items of the item's season.
 	EpisodeCount
-	// OrderUndetermined means no order is compatible with the pack, or the
-	// compatible ones disagree at the item and there is no reference track.
+	// OrderUndetermined means no order is compatible with the pack.
 	OrderUndetermined
 )
 
@@ -118,8 +114,6 @@ func Select(in *Input) Choice {
 		return p.take(p.group(place{item.SeriesNumbering.Season, item.SeriesNumbering.Episode}))
 	case len(groups) == 0:
 		return refused(NoMember)
-	case in.NoReference:
-		return refused(OrderUndetermined)
 	}
 	return p.compare(groups)
 }

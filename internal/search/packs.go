@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -55,7 +56,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 	switch {
 	case errors.Is(err, archive.ErrNotArchive):
 		return e.alignOne(ctx, t, j, b, out, RefusalDifferentCut)
-	case err != nil:
+	case err != nil && len(ch.Compare) == 0:
 		out.refusal, out.cause = packRefusal(chosen, ch.Refusal), err
 		return nil
 	}
@@ -68,7 +69,7 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		}
 		return e.alignOne(ctx, t, j, member, out, cut)
 	}
-	return e.compare(ctx, t, j, b, member, ch.Compare, out)
+	return e.compare(ctx, t, j, b, ch.Compare, out)
 }
 
 // alignOne aligns data into out with the plan out's facts and the pair's
@@ -111,46 +112,66 @@ func packRefusal(chosen bool, r episodematch.Refusal) string {
 	return RefusalFormatUnsupported
 }
 
-// compare is 8.11 step 6: every member of members, first already read,
-// aligned against the reference into out, the most confident one taken;
-// one trial whatever their number. An answer with no reference makes the
-// pack an undetermined order, unless the reference measured a member before
-// it: then that member alone is out. No member taken makes it
-// different_episode.
-func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b, first []byte, members []int, out *aligned) error {
-	best, measured := -1, false
-	for k, m := range members {
-		data := first
-		if k > 0 {
-			var err error
-			if data, err = archive.Extract(b, func([]string) (int, error) { return m, nil }); err != nil {
-				continue
-			}
-		}
-		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
-		switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
-		case refusal != "":
-			measured = measured || refusal == RefusalDifferentEpisode
-			continue
-		case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+// compare aligns every member of members against the reference and takes the
+// most confident one into out; one trial whatever their number. A fit that is
+// not verified never wins beside a member left unmeasured, which may be the
+// episode, and a failed read of the reference is the video's, so it ends the
+// comparison. With none taken, the refusal is different_episode when the
+// reference refused a member, order_undetermined when one was unmeasured,
+// else format_unsupported.
+func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, members []int, out *aligned) error {
+	best, unmeasured := -1, false
+	var fit syncsched.Aligned
+	for _, m := range members {
+		a, refusal, err := e.measure(ctx, t, j, b, m)
+		switch {
+		case refusal == "" && err != nil:
 			return err
-		case a.Outcome.Method == timing.MethodNone && measured:
+		case refusal == "":
+			if best < 0 || a.Outcome.Confidence > fit.Outcome.Confidence {
+				best, fit = m, a
+			}
 			continue
-		case a.Outcome.Method == timing.MethodNone:
-			out.refusal = packRefusal(true, t.selectMembers(j.cand, t.names, true).Refusal)
-			out.cause = errtext.New("no reference track to compare the pack's members against")
-			return nil
-		case best < 0 || a.Outcome.Confidence > out.Outcome.Confidence:
-			best, out.Aligned = m, a
+		case out.refusal == "", refusal == RefusalDifferentEpisode, refusal == RefusalOrderUndetermined && out.refusal == RefusalFormatUnsupported:
+			out.refusal, out.cause = refusal, err
 		}
-		measured = true
+		unmeasured = unmeasured || refusal == RefusalOrderUndetermined
+		if errors.Is(err, syncsched.ErrSyncFailed) {
+			break
+		}
 	}
-	if best < 0 {
-		out.refusal, out.cause = RefusalDifferentEpisode, errtext.Errorf("the reference refused all %d compared members", len(members))
-		return nil
+	switch {
+	case best < 0:
+	case unmeasured && fit.Outcome.Verdict != timing.Verified:
+		out.refusal, out.cause = RefusalOrderUndetermined, errNoReference
+	default:
+		out.Aligned, out.flags = fit, t.memberFlags(j.cand, best)
+		out.refusal, out.cause = refusalNone, nil
 	}
-	out.flags = t.memberFlags(j.cand, best)
 	return nil
+}
+
+// errNoReference is measure's cause for a member nothing was measured for.
+var errNoReference = errtext.New("no reference track measured the pack's member")
+
+// measure aligns member m of the pack b. A member that is no fit has a
+// refusal, order_undetermined when the reference did not measure it, with its
+// cause; with no refusal, the error is as alignPayload's.
+func (e *Engine) measure(ctx context.Context, t *trial, j *judged, b []byte, m int) (syncsched.Aligned, string, error) {
+	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
+	if err != nil {
+		return syncsched.Aligned{}, RefusalFormatUnsupported, err
+	}
+	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
+	switch refusal := alignRefusal(err, RefusalDifferentEpisode); {
+	case refusal != "":
+		return a, refusal, err
+	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+		return a, "", err
+	case a.Outcome.Method == timing.MethodNone:
+		return a, RefusalOrderUndetermined, cmp.Or(err, errNoReference)
+	}
+	return a, "", nil
 }
 
 // choose is 8.11's member for the trial's item among an archive's gated
@@ -173,7 +194,7 @@ func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choic
 	case len(t.names) == 1:
 		return t.single(c)
 	}
-	return t.selectMembers(c, t.names, false)
+	return t.selectMembers(c, t.names)
 }
 
 var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
@@ -212,7 +233,7 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 
 // selectMembers runs Select over names for the trial's item, less every
 // name giving another language than c's, its choice in names' indices.
-func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference bool) episodematch.Choice {
+func (t *trial) selectMembers(c *provider.Candidate, names []string) episodematch.Choice {
 	var members []episodematch.Member
 	var index []int
 	for i, n := range names {
@@ -223,7 +244,7 @@ func (t *trial) selectMembers(c *provider.Candidate, names []string, noReference
 	}
 	ch := episodematch.Select(&episodematch.Input{
 		Series: t.r.subject.seriesIn(c.Lang), Members: members, Item: t.r.subject.index[t.item],
-		Variant: t.want.variant, Manual: t.manual, NoReference: noReference,
+		Variant: t.want.variant, Manual: t.manual,
 	})
 	if ch.Member >= 0 {
 		ch.Member = index[ch.Member]
