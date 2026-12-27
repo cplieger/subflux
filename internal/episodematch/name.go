@@ -18,32 +18,46 @@ type Name struct {
 	// Special is set for a season 0 claim, an episode 0 claim (x00, E00) or
 	// the word "Special".
 	Special bool
-	// Bare marks Claims read from a bare leading number under the pack's
-	// season, which the name itself does not state.
+	// apart, for Bare Claims, is the folder that may make them another
+	// episode's, "" for none.
+	apart string
+	// Bare marks Claims read from a bare leading number under its folder's
+	// season, else the pack's, which the name itself does not state.
 	Bare bool
 }
 
-// ReadPack reads every member name of one pack by its base name. season is
+// ReadPack reads every member name of one pack by its base name, or by the
+// nearest folder that names an episode when it names none ("S01E03/en"). season is
 // the pack's season, the one its search asked for: a name with no claim
-// states its bare leading number under it, marked Bare, but only when no
-// member claims a marker (epmarker.BareEpisode's precondition)
-// and season is 0 or more.
+// states its bare leading number under the season its folder states, else
+// under the pack's, marked Bare, but only when no member claims a marker
+// (epmarker.BareEpisode's precondition) and season is 0 or more.
 func ReadPack(names []string, season int) []Name {
 	out := make([]Name, len(names))
 	marked := false
 	for i, n := range names {
 		out[i] = ReadName(n)
+		if out[i].Claims == nil && season >= 0 {
+			out[i].claim(folderClaims(n, season))
+		}
 		marked = marked || len(out[i].Claims) > 0
 	}
 	if marked || season < 0 {
 		return out
 	}
 	for i, n := range names {
-		if ep, ok := epmarker.BareEpisode(baseName(n)); ok {
-			out[i].Claims = []epmarker.Marker{{Season: season, Episode: ep}}
-			out[i].Bare = true
-			out[i].Special = out[i].Special || season == 0 || ep == 0
+		ep, ok := epmarker.BareEpisode(baseName(n))
+		if !ok {
+			continue
 		}
+		in, stated := folderSeason(n)
+		if !stated {
+			in = season
+		}
+		out[i].apart = apart(n)
+		out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
+		out[i].Bare = true
+		out[i].Special = out[i].Special || in == 0 || ep == 0
 	}
 	return out
 }
@@ -52,11 +66,17 @@ func ReadPack(names []string, season int) []Name {
 func ReadName(name string) Name {
 	base := baseName(name)
 	n := Name{Claims: epmarker.Claims(base), Title: extractTitle(base)}
-	for _, c := range n.Claims {
-		n.Special = n.Special || c.Season == 0 || c.Episode == 0
-	}
+	n.claim(n.Claims)
 	n.Special = n.Special || specialRe.MatchString(base)
 	return n
+}
+
+// claim makes n state claims.
+func (n *Name) claim(claims []epmarker.Marker) {
+	n.Claims = claims
+	for _, c := range claims {
+		n.Special = n.Special || c.Season == 0 || c.Episode == 0
+	}
 }
 
 var specialRe = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])special([^\p{L}\p{N}]|$)`)

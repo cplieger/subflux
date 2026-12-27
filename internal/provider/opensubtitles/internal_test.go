@@ -87,9 +87,9 @@ func TestCandidateFlags(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &at); err != nil {
 			t.Fatal(err)
 		}
-		c, ok := (&adapter{}).candidate(&at, []language.Tag{en}, nil, match{by: rank.ID})
-		if !ok || c.Flags != tc.want {
-			t.Errorf("%s: %+v %v, want flags %+v", tc.name, c.Flags, ok, tc.want)
+		got := (&adapter{}).candidates(&at, []language.Tag{en}, nil, match{by: rank.ID})
+		if len(got) != 1 || got[0].Flags != tc.want {
+			t.Errorf("%s: %+v, want one with flags %+v", tc.name, got, tc.want)
 		}
 	}
 }

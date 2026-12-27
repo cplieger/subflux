@@ -33,6 +33,7 @@ func TestExtractCallsChooseOnce(t *testing.T) {
 				zipEntry{name: "readme.txt", content: []byte("not a subtitle")},
 				zipEntry{name: "Show.S01E02.ass", content: []byte(srt + "two")},
 				zipEntry{name: "__MACOSX/._Show.S01E02.ass", content: []byte("resource fork")},
+				zipEntry{name: `__MACOSX\._Show.S01E03.ass`, content: []byte("resource fork")},
 				zipEntry{name: "Show.S01E03.srt", content: big},
 				zipEntry{name: "Show.S01E04.vtt", content: []byte(srt + "four")},
 			),
