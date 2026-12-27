@@ -36,6 +36,7 @@ Version\: `1.0`
   - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch)
   - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock)
 - [Area `jobs`](#area-jobs)
+  - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal)
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel)
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
   - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
@@ -79,6 +80,7 @@ Version\: `1.0`
   - [Shape `Coverage`](#shape-coverage)
   - [Shape `CoverageCountDoc`](#shape-coveragecountdoc)
   - [Shape `CoverageDoc`](#shape-coveragedoc)
+  - [Shape `CreditDoc`](#shape-creditdoc)
   - [Shape `DecisionDoc`](#shape-decisiondoc)
   - [Shape `DownloadRequest`](#shape-downloadrequest)
   - [Shape `Envelope`](#shape-envelope)
@@ -134,6 +136,7 @@ Version\: `1.0`
   - [Shape `ProviderDoc`](#shape-providerdoc)
   - [Shape `ProviderHealth`](#shape-providerhealth)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `RenderDoc`](#shape-renderdoc)
   - [Shape `RenderRequest`](#shape-renderrequest)
   - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
@@ -527,7 +530,7 @@ Errors of files.delete
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+| 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ### `POST /api/instances/{instance}/files/{name}/render` files.render
 
@@ -554,7 +557,7 @@ Answers of files.render
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | bytes of `text/vtt` |
+| 200 OK | JSON [`RenderDoc`](#shape-renderdoc) |
 
 Errors of files.render
 
@@ -569,10 +572,9 @@ Errors of files.render
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
-| 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+| 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ### `POST /api/files/resync` files.resync
 
@@ -672,7 +674,7 @@ Errors of files.sync
 
 Save a file's timing
 
-Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale\_version although the edit landed\: reload the item. The body is at most 256 KiB.
+Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale\_version although the edit landed\: reload the item. The body is at most 256 KiB.
 
 Access\: an API key with scope `operate`
 
@@ -700,9 +702,9 @@ Errors of files.timing.save
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`timing_invalid`](#errors), [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -712,7 +714,7 @@ Errors of files.timing.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+| 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ### `POST /api/instances/{instance}/files/upload` files.upload
 
@@ -1009,6 +1011,45 @@ Errors of instances.set\_lock
 ## Area `jobs`
 
 Background jobs\: their progress, results and cancellation.
+
+### `POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal
+
+Take a sync job's proposal
+
+Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
+
+Access\: an API key with scope `operate`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+
+Parameters of jobs.apply\_proposal
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of jobs.apply\_proposal
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`FileDoc`](#shape-filedoc) |
+
+Errors of jobs.apply\_proposal
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ### `POST /api/jobs/{id}/cancel` jobs.cancel
 
@@ -1927,7 +1968,7 @@ Members of CandidateDoc
 | `lang` | string | yes | |
 | `lang_name` | string | yes | |
 | `machine_translated` | boolean | yes | |
-| `matched_by` | [`MatchedBy`](#shape-matchedby) | yes | |
+| `matched_by` | [`MatchedBy`](#shape-matchedby) | no | |
 | `provider` | string | yes | |
 | `reason` | string | yes | |
 | `release` | string | yes | |
@@ -1943,6 +1984,7 @@ Members of CandidateList
 | --- | --- | --- | --- |
 | `items` | array of [`CandidateDoc`](#shape-candidatedoc) or null | yes | |
 | `providers` | array of [`ProviderAnswerDoc`](#shape-provideranswerdoc) or null | yes | |
+| `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `CandidatesRequest`
 
@@ -2045,6 +2087,17 @@ Members of CoverageDoc
 | `target` | string | yes | |
 | `target_name` | string | yes | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
+
+### Shape `CreditDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CreditDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `text` | string | yes | |
+| `url` | string | yes | |
 
 ### Shape `DecisionDoc`
 
@@ -2624,6 +2677,7 @@ Members of ProviderAnswerDoc
 | `answer` | [`ProviderAnswer`](#shape-provideranswer) | yes | |
 | `cause` | string | no | |
 | `count` | integer | no | `0` to `9007199254740991` |
+| `credit` | [`CreditDoc`](#shape-creditdoc) | no | |
 | `provider` | string | yes | |
 | `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
@@ -2647,6 +2701,16 @@ Type\: one of `"ok"`, `"degraded"`, `"disabled"`
 ### Shape `RangeUnit`
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
+
+### Shape `RenderDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RenderDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `vtt` | string | yes | |
 
 ### Shape `RenderRequest`
 
@@ -2987,8 +3051,7 @@ Members of TimingRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `proposal` | string | no | |
-| `timing` | [`TimingWireInput`](#shape-timingwireinput) | no | |
+| `timing` | [`TimingWireInput`](#shape-timingwireinput) | yes | |
 
 ### Shape `TimingSkip`
 

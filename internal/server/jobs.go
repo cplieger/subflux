@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -20,6 +21,7 @@ func (s *server) jobs() []httpwire.Binding {
 		httpwire.Bind("jobs.list", s.unfinished),
 		httpwire.Bind("jobs.get", s.job),
 		httpwire.Bind("jobs.proposal", s.proposal),
+		httpwire.Bind("jobs.apply_proposal", s.applyProposal),
 		httpwire.Bind("jobs.cancel", s.cancel),
 	}
 }
@@ -91,14 +93,31 @@ func (s *server) cancel(ctx context.Context, c httpwire.Call[wirespec.JobParams,
 }
 
 func (s *server) proposal(ctx context.Context, c httpwire.Call[wirespec.JobParams, none, none, none]) (wirespec.ProposalDoc, error) {
-	p, found := s.Sync.Proposal(s.Caller(ctx).Owner, c.Params.ID)
-	if !found {
-		return wirespec.ProposalDoc{}, refused("proposal_unknown", "no job of yours holds a proposal under this id")
+	p, err := s.proposed(ctx, c.Params.ID)
+	if err != nil {
+		return wirespec.ProposalDoc{}, err
 	}
 	return wirespec.ProposalDoc{
 		Job: p.Job, File: wirespec.FileRefDoc{InstanceID: p.File.Inst(), Name: wirespec.FileName(p.File.Name())}, Version: wirespec.FileTag(p.Expect),
 		Timing: wirespec.FromTiming(p.Timing), Outcome: outcomeDoc(&p.Outcome),
 	}, nil
+}
+
+func (s *server) applyProposal(ctx context.Context, c httpwire.Call[wirespec.JobParams, none, none, none]) (wirespec.FileDoc, error) {
+	p, err := s.proposed(ctx, c.Params.ID)
+	if err != nil {
+		return wirespec.FileDoc{}, err
+	}
+	return s.retime(ctx, p.File, p.Expect, p.Timing, &p.Outcome)
+}
+
+// proposed is what the caller's job id proposes.
+func (s *server) proposed(ctx context.Context, id status.JobID) (syncsched.Proposal, error) {
+	p, found := s.Sync.Proposal(s.Caller(ctx).Owner, id)
+	if !found {
+		return p, refused("proposal_unknown", "no job of yours holds a proposal under this id")
+	}
+	return p, nil
 }
 
 func jobDoc(j *status.Job) wirespec.JobDoc {

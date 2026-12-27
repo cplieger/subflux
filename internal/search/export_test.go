@@ -22,7 +22,6 @@ const (
 	StoreRetryMax        = storeRetryMax
 	NoResultInitial      = noResultInitial
 	MaxCandidates        = maxCandidates
-	HandleTTL            = handleTTL
 	MaxHandles           = maxHandles
 	MaxHandlesPerOwner   = maxHandlesPerOwner
 	CauseSettingsChanged = causeSettingsChanged

@@ -180,28 +180,6 @@ func parseNode(t *testing.T, text string) *yaml.Node {
 	return doc.Content[0]
 }
 
-// TestNullOptionalMemberRefused: a null on files.timing.save's optional
-// timing member answers invalid_body at that member before the handler.
-func TestNullOptionalMemberRefused(t *testing.T) {
-	tbl := wirespec.Table()
-	i := slices.IndexFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return ep.Path == "/instances/{instance}/files/{name}/timing" })
-	if i < 0 {
-		t.Fatal("the table has no file timing row")
-	}
-	ep := tbl.Endpoints[i]
-	ran := false
-	req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":null,"proposal":"00000000000000000000000000000000"}`)
-	req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
-	rec, e := serveOne(t, ep, httpwire.Bind(ep.Name,
-		func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
-			ran = true
-			return wirespec.FileDoc{}, nil
-		}), req)
-	if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran || !slices.Equal(fieldsOf(e), [][2]string{{"timing", "malformed"}}) {
-		t.Errorf("a null timing answered %d %s with fields %v, ran %v; want 400 invalid_body at timing malformed before the handler", rec.Code, e.Code, fieldsOf(e), ran)
-	}
-}
-
 // TestTimingShapeRefusedAtTheBinder: a timing that lacks a member of its kind
 // or holds another kind's answers invalid_body at that member before the
 // handler.
@@ -227,7 +205,7 @@ func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			set, ran := *row(t, wirespec.Table(), "files.timing.save"), false
-			req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":`+c.body+`,"proposal":"00000000000000000000000000000000"}`)
+			req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":`+c.body+`}`)
 			req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
 			rec, e := serveOne(t, set, httpwire.Bind(set.Name,
 				func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {

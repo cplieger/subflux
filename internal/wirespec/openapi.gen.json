@@ -78,7 +78,6 @@
           "facts",
           "flags",
           "closeness",
-          "matched_by",
           "class",
           "fit",
           "automatic",
@@ -107,9 +106,16 @@
               "array",
               "null"
             ]
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
           }
         },
         "required": [
+          "until",
           "items",
           "providers"
         ],
@@ -336,6 +342,22 @@
           "variant",
           "coverage",
           "locked"
+        ],
+        "type": "object"
+      },
+      "CreditDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "url"
         ],
         "type": "object"
       },
@@ -1694,6 +1716,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "credit": {
+            "$ref": "#/components/schemas/CreditDoc"
+          },
           "provider": {
             "type": "string"
           },
@@ -1751,6 +1776,18 @@
           "items"
         ],
         "type": "string"
+      },
+      "RenderDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "vtt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vtt"
+        ],
+        "type": "object"
       },
       "RenderRequest": {
         "additionalProperties": false,
@@ -2501,13 +2538,13 @@
       "TimingRequest": {
         "additionalProperties": false,
         "properties": {
-          "proposal": {
-            "type": "string"
-          },
           "timing": {
             "$ref": "#/components/schemas/TimingWireInput"
           }
         },
+        "required": [
+          "timing"
+        ],
         "type": "object"
       },
       "TimingSkip": {
@@ -5421,7 +5458,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_configured",
                         "media_root_unavailable",
                         "order_unavailable"
                       ]
@@ -5435,7 +5471,6 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
-              "not_configured",
               "media_root_unavailable",
               "order_unavailable"
             ]
@@ -5523,9 +5558,26 @@
         "responses": {
           "200": {
             "content": {
-              "text/vtt": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderDoc"
+                }
+              }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -5758,29 +5810,6 @@
               "format_unsupported"
             ]
           },
-          "426": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "http11_required"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Upgrade Required",
-            "x-error-codes": [
-              "http11_required"
-            ]
-          },
           "429": {
             "content": {
               "application/json": {
@@ -5837,7 +5866,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_configured",
                         "media_root_unavailable",
                         "order_unavailable"
                       ]
@@ -5851,7 +5879,6 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
-              "not_configured",
               "media_root_unavailable",
               "order_unavailable"
             ]
@@ -6351,7 +6378,7 @@
     },
     "/api/instances/{instance}/files/{name}/timing": {
       "put": {
-        "description": "Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
+        "description": "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
         "operationId": "files.timing.save",
         "parameters": [
           {
@@ -6447,8 +6474,8 @@
                     "code": {
                       "enum": [
                         "timing_invalid",
-                        "invalid_body",
                         "bad_body",
+                        "invalid_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
@@ -6465,8 +6492,8 @@
             "description": "Bad Request",
             "x-error-codes": [
               "timing_invalid",
-              "invalid_body",
               "bad_body",
+              "invalid_body",
               "if_match_invalid",
               "idempotency_key_unsupported",
               "non_canonical_path",
@@ -6510,7 +6537,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "proposal_unknown",
                         "not_found",
                         "invalid_path"
                       ]
@@ -6524,7 +6550,6 @@
             },
             "description": "Not Found",
             "x-error-codes": [
-              "proposal_unknown",
               "not_found",
               "invalid_path"
             ]
@@ -6752,7 +6777,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_configured",
                         "media_root_unavailable",
                         "order_unavailable"
                       ]
@@ -6766,7 +6790,6 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
-              "not_configured",
               "media_root_unavailable",
               "order_unavailable"
             ]
@@ -8671,6 +8694,345 @@
         "x-access": {
           "class": "scoped",
           "scope": "read"
+        }
+      }
+    },
+    "/api/jobs/{id}/apply-proposal": {
+      "post": {
+        "description": "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
+        "operationId": "jobs.apply_proposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "timing_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "timing_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "proposal_unknown",
+                        "not_found",
+                        "invalid_path"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "proposal_unknown",
+              "not_found",
+              "invalid_path"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "write_pending",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "write_pending",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outside_root",
+                        "format_unsupported"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "outside_root",
+              "format_unsupported"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "media_root_unavailable",
+                        "order_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "media_root_unavailable",
+              "order_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
+          {
+            "api_key": [
+              "operate"
+            ]
+          }
+        ],
+        "summary": "Take a sync job's proposal",
+        "tags": [
+          "jobs"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "operate"
         }
       }
     },

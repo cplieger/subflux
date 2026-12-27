@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -36,16 +37,22 @@ type Active struct {
 	// Configured are the sources as the settings list them.
 	Configured []mediasource.Config
 	Servers    *mediaserver.Set
+	// ConfiguredServers are the media servers as the settings list them.
+	ConfiguredServers []mediaserver.Config
+	Search            *search.Engine
 	// IgnoredCodecs are the embedded tracks' codecs that satisfy no target.
 	IgnoredCodecs []string
 }
 
-type server struct{ Deps }
+type server struct {
+	Deps
+	previews previews
+}
 
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
-	s := &server{d}
-	return slices.Concat(s.library(), s.jobs(), s.config())
+	s := &server{Deps: d}
+	return slices.Concat(s.library(), s.files(), s.candidates(), s.jobs(), s.config())
 }
 
 // refused is the answer of a call that names what is not there.

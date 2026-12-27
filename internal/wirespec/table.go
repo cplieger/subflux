@@ -47,17 +47,6 @@ func writeOwners() []*httpwire.Owner  { return []*httpwire.Owner{mediawrite.Owne
 func searchOwners() []*httpwire.Owner { return []*httpwire.Owner{search.Owner, status.Owner} }
 func scanOwners() []*httpwire.Owner   { return []*httpwire.Owner{scan.Owner, status.Owner} }
 
-// timingOwners is writeOwners plus ToTiming's refusal, an
-// errcode.FieldErrors, answered as invalid_body with its fields. files.render
-// is a Raw row, whose producer's error always answers internal_error, so it
-// lists only writeOwners.
-func timingOwners() []*httpwire.Owner { return append(writeOwners(), timingFieldsOwner) }
-
-var timingFieldsOwner = &httpwire.Owner{
-	Name:  "wirespec",
-	Codes: []httpwire.OwnerCode{{Type: reflect.TypeFor[errcode.FieldErrors](), Code: httpwire.CodeInvalidBody}},
-}
-
 func syncOwners() []*httpwire.Owner {
 	return []*httpwire.Owner{syncsched.Owner, status.Owner, mediawrite.Owner, timing.Owner}
 }
@@ -226,12 +215,13 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Codes: []errcode.Code{"proposal_unknown", notConfigured}, Owners: timingOwners(),
-			Summary: "Save a file's timing", Description: "Retimes one subtitle file with exactly one of timing (a user edit) or proposal (the id of a finished files.sync job, whose server-held result is applied), sending the file's version as If-Match. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
+			Codes: []errcode.Code{httpwire.CodeNotFound}, Owners: writeOwners(),
+			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
-			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), Kind: httpwire.Raw, ContentTypes: []string{"text/vtt"}, MaxBody: timingBody,
-			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Codes: []errcode.Code{notConfigured}, Owners: writeOwners(),
+			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), MaxBody: timingBody,
+			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Response: reflect.TypeFor[RenderDoc](),
+			Codes: []errcode.Code{httpwire.CodeNotFound}, Owners: writeOwners(),
 			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -241,7 +231,7 @@ func fileRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
-			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{notConfigured}, Owners: writeOwners(),
+			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{httpwire.CodeNotFound}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -276,6 +266,11 @@ func jobRows() []httpwire.Endpoint {
 			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: scoped(Operate),
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[ProposalDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: statusOwners(),
 			Summary: "A sync job's proposal", Description: "The timing and outcome a finished files.sync job proposes, for its starter, kept 15 minutes.",
+		},
+		{
+			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: scoped(Operate),
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: writeOwners(),
+			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
 		},
 		{
 			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: scoped(Operate),

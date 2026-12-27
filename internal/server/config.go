@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -20,6 +21,7 @@ func (s *server) config() []httpwire.Binding {
 		httpwire.Bind("languages.get", s.languages),
 		httpwire.Bind("sources.all", s.sources),
 		httpwire.Bind("sources.health", s.sourceHealth),
+		httpwire.Bind("media_servers.all", s.mediaServers),
 		httpwire.Bind("sources.root_folders", s.rootFolders),
 	}
 }
@@ -66,6 +68,14 @@ func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *healt
 		d.Kinds = append(d.Kinds, wirespec.SourceKindDoc{Kind: k, Changes: can.Changes, Rescan: can.Rescan, Posters: can.Posters})
 	}
 	return d
+}
+
+func (s *server) mediaServers(context.Context, httpwire.Call[none, none, none, none]) ([]wirespec.MediaServerDoc, error) {
+	active, _ := s.Active()
+	snap, _ := s.Status.Snapshot()
+	return each(active.ConfiguredServers, func(c *mediaserver.Config) wirespec.MediaServerDoc {
+		return wirespec.MediaServerDoc{ID: c.ID, Type: c.Type, Condition: condition(snap.Conditions, status.CodeMediaServer, c.ID)}
+	}), nil
 }
 
 // condition is the one of code about id, nil when there is none.

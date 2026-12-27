@@ -20,23 +20,32 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/providercalls"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
+	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
+	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 	"go.yaml.in/yaml/v4"
 )
 
 const sonarr, radarr media.SourceID = "sonarr", "radarr"
+
+func TestMain(m *testing.M) { ffmpegtest.Main(m) } // the test binary stands in for ffmpeg
 
 // everyone admits each request as one API key.
 type everyone struct{}
@@ -62,9 +71,10 @@ type rig struct {
 	library *sourcetest.Library // what it lists
 	caller  status.Caller
 	api     *httpwire.API
-	active  *server.Active // nil outside active mode
-	media   string         // the folder the videos lie in
-	roots   []string       // the folders the settings name
+	active  *server.Active       // nil outside active mode
+	media   string               // the folder the videos lie in
+	roots   []string             // the folders the settings name
+	found   []provider.Candidate // what the subtitle site finds
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -97,6 +107,8 @@ func newRig(t *testing.T, roots ...string) *rig {
 		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
 		Configured: []mediasource.Config{{ID: sonarr, Type: "fake"}}, Sources: r.sources(),
 	}
+	r.active.ConfiguredServers = []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
+	r.active.Search = r.engine()
 	aligner := syncsched.New(syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: aligner, Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
 		if r.active == nil {
@@ -113,17 +125,17 @@ func newRig(t *testing.T, roots ...string) *rig {
 	return r
 }
 
-// bound are the rows that have a call, until the server serves the whole table.
-var bound = []string{
-	"library.roots", "library.root.get", "library.items", "library.item.get", "library.unidentified", "history.list", "instances.labels", "instances.set_lock",
-	"status.get", "status.codes.all", "jobs.list", "jobs.get", "jobs.proposal", "jobs.cancel", "languages.get", "sources.all", "sources.health", "sources.root_folders",
+// waiting are the rows that have no call yet.
+var waiting = []string{
+	"candidates.download", "files.upload", "files.sync", "files.resync", "instances.search", "library.rescan", "sources.scan",
+	"session.get", "settings.get", "settings.save", "settings.schemas", "settings.test",
 }
 
-// served is the table with the bound rows alone.
+// served is the table without them.
 func served() *httpwire.Table {
 	tbl := wirespec.Table()
 	tbl.Adapters = nil
-	tbl.Endpoints = slices.DeleteFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return !slices.Contains(bound, ep.Name) })
+	tbl.Endpoints = slices.DeleteFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return slices.Contains(waiting, ep.Name) })
 	tbl.Areas = slices.DeleteFunc(tbl.Areas, func(a httpwire.Area) bool {
 		return !slices.ContainsFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return strings.HasPrefix(ep.Name, a.Name+".") })
 	})
@@ -165,6 +177,46 @@ func (r *rig) sources() *mediasource.Set {
 	_, err = set.Probe(r.t.Context(), sonarr)
 	r.must(err)
 	return set
+}
+
+// site is a subtitle site that finds found for every video.
+type site struct{ found *[]provider.Candidate }
+
+func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, error) {
+	return *s.found, nil
+}
+
+func (site) Fetch(context.Context, provider.Ref) ([]byte, error) { return nil, nil }
+
+// engine searches one site, which finds r.found.
+func (r *rig) engine() *search.Engine {
+	r.t.Helper()
+	cfg, faults := search.ParseConfig(nil, r.active.Languages)
+	if len(faults) > 0 {
+		r.t.Fatal(faults)
+	}
+	quiet := slog.New(slog.DiscardHandler)
+	e, err := search.New(search.Deps{
+		Starts: search.NewStarts(), Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
+		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
+	}, []provider.Entry{{
+		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
+		New: func(provider.Client, formschema.Values) (provider.Adapter, error) { return site{&r.found}, nil },
+	}}, []provider.Config{{ID: "asite", Enabled: true, Values: formschema.Values{}}}, r.active.Languages, cfg, timing.Config{})
+	r.must(err)
+	return e
+}
+
+// plainHasher fingerprints a credential as itself.
+type plainHasher struct{}
+
+func (plainHasher) Hash(_ context.Context, c string) (string, error)     { return c, nil }
+func (plainHasher) Verify(_ context.Context, fp, c string) (bool, error) { return fp == c, nil }
+
+type noEvidence struct{}
+
+func (noEvidence) Evidence(context.Context, media.SourceID, mediasource.NativeRef) (mediasource.SeriesEvidence, bool, error) {
+	return mediasource.SeriesEvidence{}, false, nil
 }
 
 // servers are two media servers: one holds each video, one holds none.
@@ -217,14 +269,18 @@ func (r *rig) report(src media.SourceID, root mediasource.Root, items ...mediaso
 	r.must(read.End(r.t.Context(), statedb.End{}))
 }
 
-// call sends one request, holds the answer to the row's declared shape and
-// decodes a success into out.
-func (r *rig) call(row, method, target, body string, out any) (status int, e httpwire.Envelope) {
+// call sends one request with the headers, name and value in turn, decodes a
+// success into out, and holds the answer of what changes nothing to the row's
+// declared shape.
+func (r *rig) call(row, method, target, body string, out any, header ...string) (status int, e httpwire.Envelope) {
 	r.t.Helper()
 	req := func() *http.Request {
 		q := httptest.NewRequestWithContext(r.t.Context(), method, target, strings.NewReader(body))
 		if body != "" {
 			q.Header.Set("Content-Type", "application/json")
+		}
+		for i := 0; i < len(header); i += 2 {
+			q.Header.Set(header[i], header[i+1])
 		}
 		if method != http.MethodGet {
 			tbl := wirespec.Table()
@@ -233,9 +289,11 @@ func (r *rig) call(row, method, target, body string, out any) (status int, e htt
 		}
 		return q
 	}
-	httpwiretest.Contract(r.t, r.api, []httpwiretest.Case{{Row: row, Request: req()}})
 	rec := httptest.NewRecorder()
 	r.api.ServeHTTP(rec, req())
+	if method == http.MethodGet || rec.Code >= http.StatusBadRequest { // a second one changes nothing
+		httpwiretest.Contract(r.t, r.api, []httpwiretest.Case{{Row: row, Request: req()}})
+	}
 	if rec.Code >= http.StatusBadRequest {
 		e, err := httpwire.DecodeEnvelope(rec.Body.Bytes())
 		r.must(err)

@@ -135,19 +135,23 @@ type UploadRequest struct {
 	Variant language.Variant `json:"variant"`
 }
 
-// TimingRequest carries exactly one of Timing (a user edit) and Proposal
-// (apply a sync proposal: its timing and outcome come from the server).
+// TimingRequest is a timing a person chose.
 type TimingRequest struct {
-	Timing   *TimingWire   `json:"timing,omitempty"`
-	Proposal *status.JobID `json:"proposal,omitempty"`
+	Timing TimingWire `json:"timing"`
 }
 
-// RenderRequest renders a timing preview. FromMs is the overlaid
-// preview's from_ms: RenderVTT renders that window shifted to start at 0, as the preview's timestamps do.
+// RenderRequest asks for a file's cues under a timing, from FromMs on, which is
+// that of the preview they lie over.
 type RenderRequest struct {
 	Version Version    `json:"version"`
 	Timing  TimingWire `json:"timing"`
 	FromMs  AtMs       `json:"from_ms,omitempty"`
+}
+
+// RenderDoc is ten minutes of a file's cues as WebVTT, which begins at 0 where
+// the asked window begins.
+type RenderDoc struct {
+	VTT string `json:"vtt"`
 }
 
 // SyncRequest asks for a timing for one file by Method.
@@ -460,7 +464,7 @@ type CandidateDoc struct {
 	Facts             FactsDoc           `json:"facts"`
 	Flags             FlagsDoc           `json:"flags"`
 	Closeness         language.Closeness `json:"closeness"`
-	MatchedBy         rank.MatchedBy     `json:"matched_by"`
+	MatchedBy         rank.MatchedBy     `json:"matched_by,omitempty"`
 	Class             language.Class     `json:"class"`
 	Fit               rank.Fit           `json:"fit"`
 	Automatic         bool               `json:"automatic"`
@@ -470,13 +474,20 @@ type CandidateDoc struct {
 
 // ProviderAnswerDoc is one enabled provider's outcome in a manual search:
 // count when answered, until when paused, cause when failed or
-// not_asked.
+// not_asked. Credit is what the provider's terms ask to be shown beside it.
 type ProviderAnswerDoc struct {
 	Until    *time.Time    `json:"until,omitempty"`
+	Credit   *CreditDoc    `json:"credit,omitempty"`
 	Provider string        `json:"provider"`
 	Cause    string        `json:"cause,omitempty"`
 	Count    Count         `json:"count,omitempty"`
 	Answer   search.Answer `json:"answer"`
+}
+
+// CreditDoc is a provider's credit line and where it links to.
+type CreditDoc struct {
+	Text string `json:"text"`
+	URL  string `json:"url"`
 }
 
 // JobDoc is status.Job.
@@ -559,8 +570,9 @@ type UnidentifiedDoc struct {
 }
 
 // CandidateList is a manual search's candidates and each enabled
-// provider's outcome.
+// provider's outcome. Until is when the handles end.
 type CandidateList struct {
+	Until     time.Time           `json:"until"`
 	Items     []CandidateDoc      `json:"items"`
 	Providers []ProviderAnswerDoc `json:"providers"`
 }
