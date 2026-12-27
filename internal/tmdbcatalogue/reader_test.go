@@ -144,6 +144,20 @@ func TestSiblingGroupFailureLeavesTheAskedGroup(t *testing.T) {
 	})
 }
 
+// The group a series follows is read before those listed ahead of it.
+func TestAskedGroupReadFirst(t *testing.T) {
+	const other = "5b0a1c2d3e4f5a6b7c8d9e0f"
+	f := twoSeasons()
+	s := f.Series[series]
+	s.Groups = []string{other, dvdGroup}
+	f.Series[series] = s
+	f.Groups[other] = FakeGroup{Name: "Story", Groups: [][]uint64{{11, 12}}}
+	rd, err := NewOver(f, token).Read(t.Context(), series, dvdGroup)
+	if err != nil || len(rd.Orders) != 2 || rd.Orders[0].ID != dvdGroup {
+		t.Errorf("Read = orders %+v, %v; want both, the DVD group first", rd.Orders, err)
+	}
+}
+
 func TestReadStatuses(t *testing.T) {
 	t.Run("a 401 is refused, asked once", func(t *testing.T) {
 		f := twoSeasons()

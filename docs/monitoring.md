@@ -46,7 +46,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | --- | --- | --- |
 | `SubfluxTargetDown` | no successful scrape for 15m, so every other rule here is blind | warning |
 | `SubfluxTargetAbsent` | there is no `up` series at all, so subflux is no longer a configured target | warning |
-| `SubfluxHTTP5xx` | more than 5 server errors in 10m | warning |
+| `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
 | `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
@@ -71,7 +71,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 
 `SubfluxConfigFailed` needs a scrape that is answered. When `config.yaml` is so broken that its `server` section cannot be read, subflux knows none of your host names and refuses a scrape from another container, so `SubfluxTargetDown` fires instead. The subflux log names the fault in both cases.
 
-The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher, so add one if you run more than one instance.
+The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher and fire for each instance on its own, with its `job` and `instance` labels.
 
 ### Condition codes
 

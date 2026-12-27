@@ -65,6 +65,9 @@ func parseOrigin(entry string) (o access.Origin, code errcode.Code, msg string) 
 	if o.Scheme() == "http" {
 		return access.Origin{}, errcode.FieldMalformed, "must use https: passkeys never run over plain http, localhost included"
 	}
+	if !authorityHost(o.Host()) {
+		return access.Origin{}, errcode.FieldMalformed, "must name its host as ASCII letters, digits, hyphens and dots"
+	}
 	return o, "", ""
 }
 

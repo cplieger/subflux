@@ -67,8 +67,15 @@ func (r *Reader) Read(ctx context.Context, id uint64, order string) (seriesorder
 	for i := range eps {
 		key[i] = eps[i].CatalogueEpisode
 	}
+	slices.SortStableFunc(o.groups, func(a, b groupRef) int { return seriesorder.Wanted(a.id, b.id, order) })
+	others, cancel := context.WithTimeout(ctx, seriesorder.OtherOrders)
+	defer cancel()
 	for _, g := range o.groups {
-		body, err := r.c.get(ctx, "/3/tv/episode_group/"+g.id, nil)
+		within := others
+		if g.id == order {
+			within = ctx
+		}
+		body, err := r.c.get(within, "/3/tv/episode_group/"+g.id, nil)
 		if absent(err) {
 			continue
 		}
