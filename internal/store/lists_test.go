@@ -25,8 +25,7 @@ func TestLists(t *testing.T) {
 	l.report("sonarr", x, one, ep("2", 2, ""))
 	l.report("anime", series("y", 1), ep("9", 1, a), ep("10", 1, c), ep("11", 2, b))
 	l.report("radarr", film("1", 603), mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/a.mkv", Title: "Film"})
-	l.looked(a, english)
-	l.recount(policyOf(t, "en"))
+	l.must(errors.Join(l.PutEmbedded(ctx, l.video(a), VideoProbe{Stamp: stamp, Tracks: english}), l.PutExternal(ctx, l.video(a), nil)))
 	l.must(l.NoteRefusal(ctx, l.video(b), tag("en"), language.Standard, "no_candidate"))
 	l.must(l.RecordAttempts(ctx, []Download{{Target: tag("en"), Items: []media.Key{key(t, "tvdb-1", 1)}}}))
 
