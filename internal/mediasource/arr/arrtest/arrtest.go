@@ -64,9 +64,6 @@ func config(t testing.TB, app, url, publicURL, key string) mediasource.Config {
 // Server is arrapi's stand-in, serving a recording of ours.
 type Server = arrtest.Server
 
-// Request is one request the server answered.
-type Request = arrtest.Request
-
 // Load serves the recording in dir.
 func Load(t testing.TB, dir string) *Server {
 	t.Helper()
