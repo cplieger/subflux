@@ -500,6 +500,15 @@ func (r *reporting) replan(ctx context.Context, from, to string) error {
 	return exec(ctx, r.tx, "update plans set video = ?1, moved = 1 where video = ?2 and not exists (select 1 from plans p where p.video = ?1 and p.name = plans.name)", to, from)
 }
 
+// search is what a person may call t.
+func (t *titleRow) search() string {
+	names := []string{titlenorm.Normalize(t.Title)}
+	for _, other := range t.Facts.Titles {
+		names = append(names, titlenorm.Normalize(other))
+	}
+	return strings.Join(names, "\n")
+}
+
 // write stores t's rows and drops what it no longer lists.
 func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error {
 	facts, err := json.Marshal(t.Facts)
@@ -511,13 +520,13 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 		r.since = r.now
 	}
 	id, _, err := sqlitestore.One(ctx, r.tx, scanInt, `insert into titles
-		(source, kind, native, name, name_since, name_last, reason, title, sorted, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at)
-		values (?, ?, ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(source, kind, native, name, name_since, name_last, reason, title, sorted, search, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at)
+		values (?, ?, ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict (source, kind, native) do update set name = excluded.name, name_since = excluded.name_since, name_last = excluded.name_last,
-		reason = excluded.reason, title = excluded.title, sorted = excluded.sorted, year = excluded.year, scheme = excluded.scheme,
+		reason = excluded.reason, title = excluded.title, sorted = excluded.sorted, search = excluded.search, year = excluded.year, scheme = excluded.scheme,
 		tvdb = excluded.tvdb, tmdb = excluded.tmdb, imdb = excluded.imdb, spoken = excluded.spoken, excluded = excluded.excluded,
 		facts = excluded.facts, digest = excluded.digest, read_at = excluded.read_at, other_install = 0 returning id`,
-		r.src, t.Kind, t.Native, t.Name, r.since, last, t.Reason, t.Title, titlenorm.Normalize(t.Title), t.Year, t.Scheme, t.TVDB, t.TMDB, t.IMDb,
+		r.src, t.Kind, t.Native, t.Name, r.since, last, t.Reason, t.Title, titlenorm.Normalize(t.Title), t.search(), t.Year, t.Scheme, t.TVDB, t.TMDB, t.IMDb,
 		t.Spoken, t.Excluded, string(facts), digest, r.now)
 	if err != nil {
 		return err
