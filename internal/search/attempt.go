@@ -102,7 +102,7 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 		}
 		if skip != "" {
 			rep.skips = append(rep.skips, skip)
-			r.unanswered = r.unanswered || t.lastRow() == RefusalFetchFailed
+			r.unanswered = r.unanswered || slices.ContainsFunc(t.rows, func(row statedb.Download) bool { return row.Refusal == RefusalFetchFailed })
 		}
 	}
 	if len(rep.skips) > 0 {

@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
@@ -107,7 +108,7 @@ func (e *Engine) bookEvidence(ctx context.Context, r *run, answers []answer, pic
 		a := &answers[j]
 		if a.err != nil {
 			skipped := (*provider.Skipped)(nil)
-			r.unanswered = r.unanswered || !errors.As(a.err, &skipped)
+			r.unanswered = r.unanswered || !errors.As(a.err, &skipped) && !errors.Is(a.err, providercalls.ErrCredentialDisabled)
 			continue
 		}
 		for i := range r.items {
