@@ -686,7 +686,7 @@ func TestShrunkListIsBelievedAfterADay(t *testing.T) {
 		if _, err := r.scanner.Start(t.Context(), scan.Request{Source: src, Owner: 7}); err != nil {
 			t.Fatal(err)
 		}
-		advance(time.Minute)
+		advance(10 * time.Minute) // past the wait after the failed pass
 		if got := r.listed(t); len(got) != 10 {
 			t.Errorf("after a scan somebody asked for %d films are listed, want the 10 left", len(got))
 		}

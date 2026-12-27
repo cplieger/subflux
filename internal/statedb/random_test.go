@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -18,6 +19,8 @@ type episode struct {
 	native, path string
 	number       int
 	marked       bool
+	// lost says that the source knows no place for it now; number is its last one.
+	lost bool
 }
 
 type show struct {
@@ -39,25 +42,34 @@ type world struct {
 
 func (w *world) next() int { w.fresh++; return w.fresh }
 
-func (w *world) add(s *show) {
+func (s *show) free() int {
 	n := 1
 	for slices.ContainsFunc(s.episodes, func(e *episode) bool { return e.number == n }) {
 		n++
 	}
+	return n
+}
+
+func (w *world) add(s *show) {
 	id := w.next()
-	s.episodes = append(s.episodes, &episode{native: fmt.Sprint("e", id), path: fmt.Sprintf("/tv/%s/%d.mkv", s.native, id), number: n})
+	s.episodes = append(s.episodes, &episode{native: fmt.Sprint("e", id), path: fmt.Sprintf("/tv/%s/%d.mkv", s.native, id), number: s.free()})
 }
 
 func (w *world) reorder(s *show) {
-	w.r.Shuffle(len(s.episodes), func(i, j int) {
-		s.episodes[i].number, s.episodes[j].number = s.episodes[j].number, s.episodes[i].number
+	placed := slices.DeleteFunc(slices.Clone(s.episodes), func(e *episode) bool { return e.lost })
+	w.r.Shuffle(len(placed), func(i, j int) {
+		placed[i].number, placed[j].number = placed[j].number, placed[i].number
 	})
 }
 
 func rootOf(s *show) (mediasource.Root, []mediasource.Item) {
 	items := make([]mediasource.Item, 0, len(s.episodes))
 	for _, e := range s.episodes {
-		items = append(items, ep(e.native, e.number, e.path))
+		it := ep(e.native, e.number, e.path)
+		if e.lost {
+			it.Numbering, it.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		}
+		items = append(items, it)
 	}
 	return series(s.native, s.tvdb), items
 }
@@ -93,7 +105,7 @@ func (w *world) step() string {
 		return s.native + " is back"
 	}
 	e := s.episodes[w.r.IntN(len(s.episodes))]
-	switch w.r.IntN(10) {
+	switch w.r.IntN(12) {
 	case 0:
 		s.tvdb = uint64(w.next())
 		w.tell(s)
@@ -128,6 +140,10 @@ func (w *world) step() string {
 		w.exec("insert into waits values(?, 1, ?, ?, 'en', 1, 0)", name, e.number, e.native)
 		return e.native + " is marked"
 	case 6:
+		// Nobody remembers the last place of an episode whose title went.
+		if slices.ContainsFunc(s.episodes, func(o *episode) bool { return o.lost }) {
+			break
+		}
 		s.away = true
 		w.whole()
 		return s.native + " is away"
@@ -143,6 +159,16 @@ func (w *world) step() string {
 	case 9:
 		w.recount(policyOf(w.t, [][]string{{"en"}, {"fr"}, {"en", "fr"}}[w.r.IntN(3)]...))
 		return "other languages are wanted"
+	case 10:
+		e.lost = true
+		w.tell(s)
+		return e.native + " has no place"
+	case 11:
+		if e.lost {
+			e.lost, e.number = false, s.free()
+			w.tell(s)
+			return e.native + " has a place again"
+		}
 	}
 	return "nothing"
 }
@@ -156,6 +182,9 @@ func (w *world) check() {
 			place := fmt.Sprintf("tvdb-%d 1x%d", s.tvdb, e.number)
 			if !s.away {
 				want["entry "+e.native] = place + " " + e.path
+				if e.lost {
+					want["entry "+e.native] = fmt.Sprintf("tvdb-%d -1x-1 %s", s.tvdb, e.path)
+				}
 			}
 			if e.marked {
 				want["lock "+e.native], want["wait "+e.native] = place, place

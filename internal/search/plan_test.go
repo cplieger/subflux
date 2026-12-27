@@ -253,6 +253,60 @@ func TestLockedPairNotSearched(t *testing.T) {
 	})
 }
 
+// TestCopiesSearchedEach: of two files of one film each is judged by its own
+// subtitles, so the one that has none is searched and the other is left alone.
+func TestCopiesSearchedEach(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, movieCand("en"))
+		hd, uhd := movie(), movie()
+		hd.Variant, uhd.Variant = "1", "2"
+		uhd.VideoPath = filepath.Join("Dune (2021)", "Dune.2021.2160p.WEB-DL.x265-GRP.mkv")
+		r.seed(film, textTrack, hd, uhd)
+		k := keyOf(t, film, hd)
+		rows, _, err := r.db.Items(t.Context(), k.Root(), "", 10)
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("%d files, %v; want both", len(rows), err)
+		}
+		for i := range rows {
+			r.storeProbe(rows[i].Inst, rows[i].Item.VideoPath, textTrack)
+		}
+		has, lacks := rows[1], rows[0]
+		for range 2 {
+			name := strings.TrimSuffix(filepath.Base(has.Item.VideoPath), ".mkv") + ".en.srt"
+			r.deliver(has.Inst, k, name, mustTag("en"), language.Flags{}, verified(rank.Other), language.Standard, time.Now().Add(-30*day))
+			asked := p.calls()
+			if got := r.pick(has.Inst, statedb.Scan); len(got) != 0 || p.calls() != asked {
+				t.Errorf("%s has its subtitle: %+v and %d calls, want nothing asked", has.Item.VideoPath, got, p.calls()-asked)
+			}
+			if lacks.Inst == 0 {
+				break
+			}
+			if got := r.pick(lacks.Inst, statedb.Scan); len(got) != 1 || p.calls() != asked+1 {
+				t.Errorf("%s lacks one: %+v and %d calls, want it searched", lacks.Item.VideoPath, got, p.calls()-asked)
+			}
+			has, lacks = lacks, statedb.ItemRow{}
+		}
+	})
+}
+
+// TestDoubtNotSearched: a film whose number another title of the source has too gets
+// nothing written, so nobody is asked for it.
+func TestDoubtNotSearched(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, movieCand("en"))
+		inst := r.seed(film, textTrack, movie())[0]
+		twin, other := film, movie()
+		twin.Native.ID, other.Native = "m2", "m2"
+		other.VideoPath = filepath.Join("Dune (1984)", "Dune.1984.1080p.mkv")
+		r.seed(twin, textTrack, other)
+		for _, cause := range []statedb.WorkCause{statedb.Scan, statedb.Item} {
+			if got := r.pick(inst, cause); len(got) != 0 || p.calls() != 0 {
+				t.Errorf("cause %d: %+v and %d calls, want nothing asked", cause, got, p.calls())
+			}
+		}
+	})
+}
+
 // TestSpeechlessSearchedOnlyByHand: no automatic run asks for a video in which
 // nobody speaks; a person's does.
 func TestSpeechlessSearchedOnlyByHand(t *testing.T) {
