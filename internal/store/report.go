@@ -142,24 +142,22 @@ func handle(path string) string {
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
 func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause Cause) (changed bool, err error) {
-	if err := checkReport(root, items); err != nil {
+	if err = checkReport(root, items); err != nil {
 		return false, err
 	}
 	next := rowsOf(root, items)
-	err = s.save(ctx, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) error {
+	err = s.save(ctx, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
 		r := &reporting{tx: tx, src: string(src), now: s.now().UnixMilli()}
-		var err error
 		if root.Outcome.Preserved || root.Outcome.Excluded {
-			changed, err = r.preserve(ctx, root, &next)
+			changed, serr = r.preserve(ctx, root, &next)
 		} else {
-			changed, err = r.replace(ctx, &next)
+			changed, serr = r.replace(ctx, &next)
 		}
-		if err != nil || cause == 0 {
-			return err
+		if serr != nil || cause == 0 {
+			return serr
 		}
-		_, err = tx.ExecContext(ctx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
+		return exec(ctx, tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
 			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
-		return err
 	})
 	return changed, err
 }
@@ -205,17 +203,17 @@ func (r *reporting) load(ctx context.Context, t *titleRow) error {
 	var name, last sql.Null[string]
 	var since sql.Null[int64]
 	var facts string
-	_, found, err := sqlitestore.One(ctx, r.tx, func(rs *sql.Rows) (struct{}, error) {
+	_, found, terr := sqlitestore.One(ctx, r.tx, func(rs *sql.Rows) (struct{}, error) {
 		return struct{}{}, rs.Scan(&r.id, &name, &since, &last, &r.digest, &facts)
 	}, "select id, name, name_since, name_last, digest, facts from titles where source = ? and kind = ? and native = ?", r.src, t.Kind, t.Native)
-	if err != nil || !found {
-		return err
+	if terr != nil || !found {
+		return terr
 	}
 	r.name, r.since, r.last = name.V, since.V, last.V
 	if err := json.Unmarshal([]byte(facts), &r.facts); err != nil {
 		return errtext.Errorf("a title's facts do not decode: %w", err)
 	}
-	r.old, err = sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (listed, error) {
+	old, eerr := sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (listed, error) {
 		var l listed
 		var path sql.Null[string]
 		var own int64
@@ -226,26 +224,20 @@ func (r *reporting) load(ctx context.Context, t *titleRow) error {
 		}
 		return l, err
 	}, "select e.native, e.file, e.season, e.episode, e.own_id, v.path from entries e left join videos v on v.id = e.video where e.title = ?", r.id)
-	return err
+	r.old = old
+	return eerr
 }
 
 // replace puts t in the place of what is stored.
 func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
-	digest, err := t.digest()
-	if err != nil {
-		return false, err
+	digest, derr := t.digest()
+	if derr != nil {
+		return false, derr
 	}
 	if err := r.load(ctx, t); err != nil || bytes.Equal(r.digest, digest) {
 		return false, err
 	}
-	now := make([]listed, len(t.Entries))
-	for i := range t.Entries {
-		e := &t.Entries[i]
-		now[i] = listed{native: e.Native, file: e.File, path: e.Path, ownID: uint64(e.OwnID), at: place{season: e.Season, episode: e.Episode}} //nolint:gosec // G115: from whole
-		if e.Season != noPlace || t.Kind == int(media.Movie) {
-			now[i].at.name = t.Name
-		}
-	}
+	now := t.listed()
 	of := paired(r.old, now, t.Name == r.last || t.Name == "" && r.name == "")
 	if err := r.carry(ctx, movesOf(r.old, now, of)); err != nil {
 		return false, err
@@ -262,8 +254,21 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.write(ctx, t, digest); err != nil {
 		return false, err
 	}
-	_, err = r.tx.Changed(ctx, "library", cmp.Or(t.Name, r.last))
+	_, err := r.tx.Changed(ctx, "library", cmp.Or(t.Name, r.last))
 	return true, err
+}
+
+// listed are t's entries as paired reads them.
+func (t *titleRow) listed() []listed {
+	out := make([]listed, len(t.Entries))
+	for i := range t.Entries {
+		e := &t.Entries[i]
+		out[i] = listed{native: e.Native, file: e.File, path: e.Path, ownID: uint64(e.OwnID), at: place{season: e.Season, episode: e.Episode}} //nolint:gosec // G115: from whole
+		if e.Season != noPlace || t.Kind == int(media.Movie) {
+			out[i].at.name = t.Name
+		}
+	}
+	return out
 }
 
 // carry takes what people made and what was tried along with moves, all at once:
@@ -272,8 +277,7 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 func (r *reporting) carry(ctx context.Context, moves []move) error {
 	var mine []move
 	for _, m := range moves {
-		_, others, err := sqlitestore.One(ctx, r.tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil },
-			`select 1 from titles t join entries e on e.title = t.id where t.name = ? and e.season = ? and e.episode = ?
+		others, err := exists(ctx, r.tx, `select 1 from titles t join entries e on e.title = t.id where t.name = ? and e.season = ? and e.episode = ?
 			 and t.id <> ? and (t.source <> ? or t.name_since <= ?)`, m.from.name, m.from.season, m.from.episode, r.id, r.src, r.since)
 		if err != nil {
 			return err
@@ -283,10 +287,8 @@ func (r *reporting) carry(ctx context.Context, moves []move) error {
 		}
 	}
 	mine, err := allowed(mine, func(p place) (bool, error) {
-		_, found, err := sqlitestore.One(ctx, r.tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil },
-			`select 1 from locks where name = ?1 and season = ?2 and episode = ?3
+		return exists(ctx, r.tx, `select 1 from locks where name = ?1 and season = ?2 and episode = ?3
 			 union all select 1 from history_episodes where name = ?1 and season = ?2 and episode = ?3 limit 1`, p.name, p.season, p.episode)
-		return found, err
 	})
 	if err != nil {
 		return err
@@ -294,7 +296,7 @@ func (r *reporting) carry(ctx context.Context, moves []move) error {
 	return inTurn(mine, func(i int, m move) error { return r.relabel(ctx, m.from, place{name: aside, season: i}) },
 		func(i int, m move) error {
 			// A site's answer for whoever stood there before says nothing of this one.
-			if _, err := r.tx.ExecContext(ctx, "delete from waits where name = ? and season = ? and episode = ?", m.to.name, m.to.season, m.to.episode); err != nil {
+			if err := exec(ctx, r.tx, "delete from waits where name = ? and season = ? and episode = ?", m.to.name, m.to.season, m.to.episode); err != nil {
 				return err
 			}
 			return r.relabel(ctx, place{name: aside, season: i}, m.to)
@@ -322,7 +324,7 @@ func (r *reporting) relabel(ctx context.Context, from, to place) error {
 		"update plan_episodes set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update waits set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 	} {
-		if _, err := r.tx.ExecContext(ctx, q, to.name, to.season, to.episode, from.name, from.season, from.episode); err != nil {
+		if err := exec(ctx, r.tx, q, to.name, to.season, to.episode, from.name, from.season, from.episode); err != nil {
 			return err
 		}
 	}
@@ -356,8 +358,7 @@ type ourFile struct {
 func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	var mine []rename
 	for _, n := range renames {
-		_, others, err := sqlitestore.One(ctx, r.tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil },
-			"select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+		others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
 		if err != nil {
 			return err
 		}
@@ -379,14 +380,12 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 		return err
 	}
 	return inTurn(ours, func(_ int, f ourFile) error {
-		_, err := r.tx.ExecContext(ctx, "update subtitles set folder = ? || folder where id = ?", aside, f.id)
-		return err
+		return exec(ctx, r.tx, "update subtitles set folder = ? || folder where id = ?", aside, f.id)
 	}, func(_ int, f ourFile) error {
 		// Where the name is taken it keeps its old one; the next look decides.
-		_, err := r.tx.ExecContext(ctx, `update subtitles set
+		return exec(ctx, r.tx, `update subtitles set
 			folder = case when taken then substr(folder, 2) else ?1 end, name = case when taken then name else ?2 end
 			from (select exists (select 1 from subtitles where folder = ?1 and name = ?2) taken) where id = ?3`, f.folder, f.name, f.id)
-		return err
 	})
 }
 
@@ -407,11 +406,10 @@ func (r *reporting) renamed(ctx context.Context, n rename) ([]ourFile, error) {
 // revideo hangs what belongs to the video at from on the one at to. An
 // unfinished write stays where another waits already.
 func (r *reporting) revideo(ctx context.Context, from, to string) error {
-	if _, err := r.tx.ExecContext(ctx, "update subtitles set video = ? where video = ?", to, from); err != nil {
+	if err := exec(ctx, r.tx, "update subtitles set video = ? where video = ?", to, from); err != nil {
 		return err
 	}
-	_, err := r.tx.ExecContext(ctx, "update plans set video = ?1 where video = ?2 and not exists (select 1 from plans where video = ?1)", to, from)
-	return err
+	return exec(ctx, r.tx, "update plans set video = ?1 where video = ?2 and not exists (select 1 from plans where video = ?1)", to, from)
 }
 
 // write stores t's rows and drops what it no longer lists.
@@ -447,7 +445,7 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 	}
 	for i := range r.old {
 		if o := &r.old[i]; !listed[[2]string{o.native, o.file}] {
-			if _, err := r.tx.ExecContext(ctx, "delete from entries where title = ? and native = ? and file = ?", r.id, o.native, o.file); err != nil {
+			if err := exec(ctx, r.tx, "delete from entries where title = ? and native = ? and file = ?", r.id, o.native, o.file); err != nil {
 				return err
 			}
 		}
@@ -465,8 +463,7 @@ func dropVideo(ctx context.Context, tx *sqlitestore.Tx, path string) error {
 	if path == "" {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, "delete from videos where path = ? and not exists (select 1 from entries where video = videos.id)", path)
-	return err
+	return exec(ctx, tx, "delete from videos where path = ? and not exists (select 1 from entries where video = videos.id)", path)
 }
 
 func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
@@ -475,30 +472,24 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		return errtext.Errorf("an entry's facts do not encode: %w", err)
 	}
 	if e.Path != "" {
-		if _, err := r.tx.ExecContext(ctx, `insert into videos (path, handle, release) values (?, ?, ?)
+		if err := exec(ctx, r.tx, `insert into videos (path, handle, release) values (?, ?, ?)
 			on conflict (path) do update set release = excluded.release where release <> excluded.release`, e.Path, handle(e.Path), e.Facts.Release); err != nil {
 			return err
 		}
 		if !slices.ContainsFunc(r.old, func(o listed) bool { return o.path == e.Path }) {
-			if _, err := r.tx.ExecContext(ctx, `insert into queue (video, cause, place) select id, ?, ? from videos where path = ?
+			if err := exec(ctx, r.tx, `insert into queue (video, cause, place) select id, ?, ? from videos where path = ?
 				on conflict (video) do nothing`, int(Scan), r.now, e.Path); err != nil {
 				return err
 			}
 		}
 	}
-	_, err = r.tx.ExecContext(ctx, `insert into entries
+	return exec(ctx, r.tx, `insert into entries
 		(title, native, file, season, episode, own_season, own_episode, absolute, own_id, reason, name, aired, spoken, excluded, video, facts)
 		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from videos where path = ?), ?)
 		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode, own_season = excluded.own_season,
 		own_episode = excluded.own_episode, absolute = excluded.absolute, own_id = excluded.own_id, reason = excluded.reason, name = excluded.name,
 		aired = excluded.aired, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
 		r.id, e.Native, e.File, e.Season, e.Episode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Spoken, e.Excluded, e.Path, string(facts))
-	return err
-}
-
-func scanInt(rs *sql.Rows) (int64, error) {
-	var n int64
-	return n, rs.Scan(&n)
 }
 
 // preserve keeps what is stored of a title whose order cannot be read now, with
@@ -516,11 +507,11 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 			r.facts.Preserved = uint8(c.Cause)
 		}
 	}
-	facts, err := json.Marshal(r.facts)
-	if err != nil {
-		return false, errtext.Errorf("a title's facts do not encode: %w", err)
+	facts, jerr := json.Marshal(r.facts)
+	if jerr != nil {
+		return false, errtext.Errorf("a title's facts do not encode: %w", jerr)
 	}
-	if _, err := r.tx.ExecContext(ctx, "update titles set facts = ?, digest = x'', excluded = ? where id = ?", string(facts), t.Excluded, r.id); err != nil {
+	if err := exec(ctx, r.tx, "update titles set facts = ?, digest = x'', excluded = ? where id = ?", string(facts), t.Excluded, r.id); err != nil {
 		return false, err
 	}
 	changed := before != r.facts.Preserved
@@ -534,8 +525,9 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 			changed = true
 		}
 	}
-	if changed {
-		_, err = r.tx.Changed(ctx, "library", r.last)
+	if !changed {
+		return false, nil
 	}
-	return changed, err
+	_, err := r.tx.Changed(ctx, "library", r.last)
+	return true, err
 }

@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	_ "embed"
 	"sync"
 	"time"
@@ -74,4 +75,28 @@ func (s *Store) save(ctx context.Context, what string, do func(context.Context, 
 		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)
 	}
 	return nil
+}
+
+// exec runs one statement.
+func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) error {
+	_, err := tx.ExecContext(ctx, query, args...)
+	return err
+}
+
+// exists reports whether query finds a row.
+func exists(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) (bool, error) {
+	_, found, err := sqlitestore.One(ctx, tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil }, query, args...)
+	return found, err
+}
+
+func scanInt(rs *sql.Rows) (int64, error) {
+	var n int64
+	err := rs.Scan(&n)
+	return n, err
+}
+
+func scanText(rs *sql.Rows) (string, error) {
+	var s string
+	err := rs.Scan(&s)
+	return s, err
 }

@@ -54,30 +54,32 @@ type pairing struct {
 // take pairs each entry of now with the one free entry of old that is the same
 // by same, and none where two could be it.
 func (p *pairing) take(same func(o, n *listed) bool) {
-	found := make([]int, len(p.now))
+	found := make([][]int, len(p.now))
 	wanted := make([]int, len(p.old))
 	for i := range p.now {
-		found[i] = -1
-		if p.of[i] >= 0 {
-			continue
+		if p.of[i] < 0 {
+			found[i] = p.free(&p.now[i], same)
 		}
-		for j := range p.old {
-			if p.taken[j] || !same(&p.old[j], &p.now[i]) {
-				continue
-			}
+		for _, j := range found[i] {
 			wanted[j]++
-			if found[i] >= 0 {
-				found[i] = -2
-				break
-			}
-			found[i] = j
 		}
 	}
-	for i, j := range found {
-		if j >= 0 && wanted[j] == 1 {
-			p.of[i], p.taken[j] = j, true
+	for i, js := range found {
+		if len(js) == 1 && wanted[js[0]] == 1 {
+			p.of[i], p.taken[js[0]] = js[0], true
 		}
 	}
+}
+
+// free are the entries of old nobody has yet that n may be.
+func (p *pairing) free(n *listed, same func(o, n *listed) bool) []int {
+	var out []int
+	for j := range p.old {
+		if !p.taken[j] && same(&p.old[j], n) {
+			out = append(out, j)
+		}
+	}
+	return out
 }
 
 // move takes what was made for from to to.
@@ -106,31 +108,22 @@ func movesOf(old, now []listed, of []int) []move {
 // one leaves. A move that is not made keeps its own place taken, so it stops the
 // one that ends there.
 func allowed(moves []move, taken func(place) (bool, error)) ([]move, error) {
-	leaving := make(map[place]bool, len(moves))
-	for _, m := range moves {
-		leaving[m.from] = true
-	}
 	occupied := make(map[place]bool, len(moves))
 	for _, m := range moves {
-		for _, at := range []place{m.from, m.to} {
-			if _, known := occupied[at]; known {
-				continue
-			}
-			t, err := taken(at)
-			if err != nil {
-				return nil, err
-			}
-			occupied[at] = t
+		t, err := taken(m.to)
+		if err != nil {
+			return nil, err
 		}
+		occupied[m.to] = t
 	}
 	for {
+		leaving := make(map[place]bool, len(moves))
+		for _, m := range moves {
+			leaving[m.from] = true
+		}
 		kept := slices.DeleteFunc(slices.Clone(moves), func(m move) bool { return occupied[m.to] && !leaving[m.to] })
 		if len(kept) == len(moves) {
 			return kept, nil
-		}
-		clear(leaving)
-		for _, m := range kept {
-			leaving[m.from] = true
 		}
 		moves = kept
 	}

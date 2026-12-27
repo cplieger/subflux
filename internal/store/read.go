@@ -147,18 +147,27 @@ func (r *Read) End(ctx context.Context, end End) error {
 			if err := r.drop(ctx, tx, kinds, &end); err != nil {
 				return err
 			}
-		}
-		if end.Whole && r.scope.Titles == nil {
-			for _, k := range kinds {
-				if _, err := tx.ExecContext(ctx, `insert into queue (video, cause, place) select distinct e.video, ?, ?
-					from titles t join entries e on e.title = t.id where t.source = ? and t.kind = ? and e.video is not null
-					on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), string(r.src), int(k)); err != nil {
-					return err
-				}
+			if err := r.line(ctx, tx, kinds); err != nil {
+				return err
 			}
 		}
 		return r.point(ctx, tx, end.Cursor)
 	})
+}
+
+// line puts every file of kinds a read of all titles covers into the queue.
+func (r *Read) line(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind) error {
+	if r.scope.Titles != nil {
+		return nil
+	}
+	for _, k := range kinds {
+		if err := exec(ctx, tx, `insert into queue (video, cause, place) select distinct e.video, ?, ?
+			from titles t join entries e on e.title = t.id where t.source = ? and t.kind = ? and e.video is not null
+			on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), string(r.src), int(k)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind, end *End) error {
@@ -189,23 +198,20 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 }
 
 func dropTitle(ctx context.Context, tx *sqlitestore.Tx, id int64) error {
-	videos, err := sqlitestore.All(ctx, tx, scanInt, "select distinct video from entries where title = ? and video is not null", id)
-	if err != nil {
-		return err
+	videos, verr := sqlitestore.All(ctx, tx, scanInt, "select distinct video from entries where title = ? and video is not null", id)
+	if verr != nil {
+		return verr
 	}
-	name, _, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (string, error) {
-		var s string
-		return s, rs.Scan(&s)
-	}, "delete from titles where id = ? returning coalesce(name_last, '')", id)
-	if err != nil {
-		return err
+	name, _, derr := sqlitestore.One(ctx, tx, scanText, "delete from titles where id = ? returning coalesce(name_last, '')", id)
+	if derr != nil {
+		return derr
 	}
 	for _, v := range videos {
-		if _, err := tx.ExecContext(ctx, "delete from videos where id = ? and not exists (select 1 from entries where video = videos.id)", v); err != nil {
+		if err := exec(ctx, tx, "delete from videos where id = ? and not exists (select 1 from entries where video = videos.id)", v); err != nil {
 			return err
 		}
 	}
-	_, err = tx.Changed(ctx, "library", name)
+	_, err := tx.Changed(ctx, "library", name)
 	return err
 }
 
@@ -222,6 +228,5 @@ func (r *Read) point(ctx context.Context, tx *sqlitestore.Tx, c *Cursor) error {
 	for _, k := range c.Kinds {
 		kinds |= 1 << k
 	}
-	_, err = tx.ExecContext(ctx, "update sources set cursor = nullif(?, x''), cursor_kinds = ?, proof = nullif(?, '') where id = ?", position, kinds, c.Proof, string(r.src))
-	return err
+	return exec(ctx, tx, "update sources set cursor = nullif(?, x''), cursor_kinds = ?, proof = nullif(?, '') where id = ?", position, kinds, c.Proof, string(r.src))
 }
