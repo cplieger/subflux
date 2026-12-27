@@ -13,7 +13,7 @@ create table sources(
 create table titles(
   id         integer primary key autoincrement,
   source     text not null references sources(id) on delete cascade,
-  kind       integer not null check(kind in (1, 2)),  -- 1 a film, 2 a series
+  kind       integer not null check(kind in (1, 2)),  -- media.Kind: 1 a series, 2 a film
   native     text not null,
   name       text,                          -- the public name; null: not placed
   name_since integer,

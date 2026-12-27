@@ -49,6 +49,9 @@ var keyPrefixes = [...]struct {
 // Root is the movie itself, or the series an episode belongs to.
 func (k Key) Root() RootKey { return k.root }
 
+// Place is the season and episode an episode's key names, zeros for a movie's.
+func (k Key) Place() (season, episode int) { return int(k.season), int(k.episode) }
+
 // Scheme is the scheme whose id names the root.
 func (r RootKey) Scheme() Scheme { return r.scheme }
 
