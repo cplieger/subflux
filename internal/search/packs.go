@@ -177,10 +177,6 @@ var (
 // member need not rest on.
 func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, members []int) (comparison, error) {
 	r := comparison{best: -1, open: -1}
-	if t.want.variant == language.Forced {
-		r.leave(members[0], errForced)
-		return r, nil
-	}
 	failures := 0
 	for k, m := range members {
 		if err := ctx.Err(); err != nil {
@@ -189,6 +185,10 @@ func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, 
 		if k == maxCompared || failures == 2 {
 			r.leave(m, errTooMany)
 			break
+		}
+		if t.members[m].flags.Forced {
+			r.leave(m, errForced)
+			continue
 		}
 		data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
 		if err != nil {
@@ -306,15 +306,14 @@ func (t *trial) filmKey(m *member) (key filmKey, ok bool) {
 }
 
 // parts reports whether one of top may be a part of a text cut in several:
-// it is numbered, and so is another of the archive's.
+// it ends in a digit, and another of the archive's in another one.
 func (t *trial) parts(top []int) bool {
-	n := 0
+	numbers := map[string]bool{}
 	for i := range t.members {
-		if t.members[i].numbered() {
-			n++
-		}
+		numbers[t.members[i].part(t.r.subject.titles)] = true
 	}
-	return n > 1 && slices.ContainsFunc(top, func(i int) bool { return t.members[i].numbered() })
+	delete(numbers, "")
+	return len(numbers) > 1 && slices.ContainsFunc(top, func(i int) bool { return t.members[i].part(t.r.subject.titles) != "" })
 }
 
 // single decides an episode's one-member archive as a single name (8.3):

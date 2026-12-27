@@ -27,6 +27,13 @@ func ReadFlagsBeside(titles []string, texts ...string) Flags {
 	return Flags{HI: hi == named, Forced: forced == named}
 }
 
+// MentionsFlags reports whether text names or denies a flag, as
+// ReadFlagsBeside reads it.
+func MentionsFlags(titles []string, text string) bool {
+	hi, forced := readFlagText(text, titles)
+	return hi != 0 || forced != 0
+}
+
 // mention is what one text says of one flag, zero for nothing. Its order is
 // load-bearing: max combines readings, so a denial outranks a naming.
 type mention uint8
