@@ -539,7 +539,7 @@ func (s *Store) lockAdoptedItem(tx *bolttable.Tx, a *activation, k media.Key, fi
 		return err
 	}
 	for _, p := range configured(a, &sg) {
-		if !judge(a.policy, p.tag, p.variant, []evidence{file}).servable {
+		if !p.judge(a.policy, []evidence{file}).servable {
 			continue
 		}
 		if err := s.setOneLock(tx, &lockKey{Key: k, Tag: p.tag, Variant: p.variant}, true); err != nil {

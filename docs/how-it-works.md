@@ -39,7 +39,7 @@ A subtitle you downloaded or uploaded by hand, a locked one and a file subflux d
 
 ## Languages
 
-Language rules are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant, and `search.min_fit_by_target` can give it its own minimum fit. A fallback list covers files whose audio matches no rule.
+Language rules are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. A fallback list covers files whose audio matches no rule.
 
 ## Episode numbering
 

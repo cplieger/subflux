@@ -27,7 +27,13 @@ type policy struct {
 type Target struct {
 	Tag      Tag
 	Variants []Variant
+	// NoHI: a subtitle for the deaf does not count as having the language.
+	NoHI bool
 }
+
+// HICounts reports whether an HI subtitle a video holds satisfies t's
+// Standard: unless t says no, or asks for an HI one of its own.
+func (t *Target) HICounts() bool { return !t.NoHI && !slices.Contains(t.Variants, HI) }
 
 // audioRule gives the targets of an item whose original or audio language is
 // audio; an empty targets wants nothing.
@@ -72,7 +78,7 @@ func (p *policy) ruleFor(spoken Tag) (audioRule, bool) {
 
 // Targets is every configured target once, the defaults first then each
 // rule's in order, a tag's variants the union of its listings in Variant
-// order. The answer is the caller's to change.
+// order, and NoHI when one listing says so. The answer is the caller's to change.
 func (p Policy) Targets() []Target {
 	if p.p == nil {
 		return nil
@@ -90,6 +96,7 @@ func unionTargets(p *policy) []Target {
 			out = append(out, Target{Tag: t.Tag})
 			i = len(out) - 1
 		}
+		out[i].NoHI = out[i].NoHI || t.NoHI
 		for _, v := range t.Variants {
 			if !slices.Contains(out[i].Variants, v) {
 				out[i].Variants = append(out[i].Variants, v)
@@ -113,12 +120,12 @@ func unionTargets(p *policy) []Target {
 func copyTargets(ts []Target) []Target {
 	out := make([]Target, len(ts))
 	for i, t := range ts {
-		out[i] = Target{Tag: t.Tag, Variants: slices.Clone(t.Variants)}
+		out[i] = Target{Tag: t.Tag, Variants: slices.Clone(t.Variants), NoHI: t.NoHI}
 	}
 	return out
 }
 
-// Digest is a SHA-256 of the section as configured (the switch, every list,
+// Digest is a SHA-256 of the section as configured (the switches, every list,
 // tag and variant, in order), so equal sections share it and any change moves
 // it. It names the section only, never the grading code.
 func (p Policy) Digest() [32]byte {
@@ -132,7 +139,7 @@ var zeroDigest = digestOf(&policy{})
 
 // digestFormat versions the encoding digestOf hashes; a change to the
 // encoding bumps it, so no two encodings share a digest.
-const digestFormat = "subflux languages digest v1"
+const digestFormat = "subflux languages digest v2"
 
 func digestOf(p *policy) [32]byte {
 	h := sha256.New()
@@ -144,6 +151,7 @@ func digestOf(p *policy) [32]byte {
 		field(strconv.Itoa(len(ts)))
 		for _, t := range ts {
 			field(t.Tag.String())
+			field(strconv.FormatBool(t.NoHI))
 			field(strconv.Itoa(len(t.Variants)))
 			for _, v := range t.Variants {
 				field(strconv.Itoa(int(v)))
