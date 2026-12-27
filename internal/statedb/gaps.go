@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/language"
 )
 
@@ -21,6 +22,21 @@ const (
 	Substitute
 	Exact
 )
+
+var coverageNames = []string{Missing: "missing", Substitute: "substitute", Exact: "exact"}
+
+// MarshalText is missing, substitute or exact.
+func (c Coverage) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(coverageNames, "coverage", c)
+}
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (c *Coverage) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(coverageNames, "coverage", b, c)
+}
+
+// Values lists the words MarshalText writes.
+func (Coverage) Values() []string { return enumtext.Values(coverageNames) }
 
 // wish is one pair the rules want for a video.
 type wish struct {

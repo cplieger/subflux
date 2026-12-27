@@ -263,7 +263,8 @@ func TestCopiesSearchedEach(t *testing.T) {
 		uhd.VideoPath = filepath.Join("Dune (2021)", "Dune.2021.2160p.WEB-DL.x265-GRP.mkv")
 		r.seed(film, textTrack, hd, uhd)
 		k := keyOf(t, film, hd)
-		rows, _, err := r.db.Items(t.Context(), k.Root(), "", 10)
+		rowsPage, err := r.db.Items(t.Context(), k.Root(), statedb.From{}, 10)
+		rows := rowsPage.Rows
 		if err != nil || len(rows) != 2 {
 			t.Fatalf("%d files, %v; want both", len(rows), err)
 		}

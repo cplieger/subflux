@@ -256,24 +256,22 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 // rootItems adds root's items to ser and answers where each stands. Another file of
 // the same episode is no other episode.
 func (e *Engine) rootItems(ctx context.Context, root media.RootKey, ser *episodematch.Series) (map[media.Key]int, error) {
-	var cursor statedb.ListCursor
 	at := map[media.Key]int{}
-	for {
-		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
+	for from, more := (statedb.From{}), true; more; {
+		page, err := e.deps.Store.Items(ctx, root, from, rootItemsPage)
 		if err != nil {
 			return nil, err
 		}
-		for i := range rows {
-			if _, copied := at[rows[i].Key]; !copied {
-				at[rows[i].Key] = len(ser.Items)
-				ser.Items = append(ser.Items, rows[i].Item)
+		for i := range page.Rows {
+			row := &page.Rows[i]
+			if _, copied := at[row.Key]; !copied {
+				at[row.Key] = len(ser.Items)
+				ser.Items = append(ser.Items, row.Item)
 			}
 		}
-		if next == "" {
-			return at, nil
-		}
-		cursor = next
+		from, more = page.Next()
 	}
+	return at, nil
 }
 
 // rootItemsPage is how many of a root's items one Items read takes.

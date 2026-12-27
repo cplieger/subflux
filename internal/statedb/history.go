@@ -3,10 +3,7 @@ package statedb
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -161,92 +158,20 @@ func RootHistory(r media.RootKey) HistoryScope {
 // ItemHistory is every try for k.
 func ItemHistory(k media.Key) HistoryScope { return HistoryScope{at: placeOf(k)} }
 
-// ListCursor is a page's position in one list: "" asks for the first page, and
-// "" comes back with the last. It is not signed: a forged one reaches only what
-// turning pages reaches.
-type ListCursor string
-
-// ErrCursorInvalid refuses a cursor that names no position of the list and scope
-// it is given to.
-var ErrCursorInvalid = errtext.New("the cursor names no position of this list")
-
-// maxListLimit bounds every page of a list.
-const maxListLimit = 500
-
-func checkLimit(limit int) error {
-	if limit < 1 || limit > maxListLimit {
-		return errtext.Errorf("the list limit %d is outside 1 to %d", limit, maxListLimit)
-	}
-	return nil
-}
-
-// cursorOf is the position after last in list.
-func cursorOf(list string, last any) ListCursor {
-	return ListCursor(base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s\x00%v", list, last)))
-}
-
-// position is the last entry c's page held, "" for the first page.
-func (c ListCursor) position(list string) (string, error) {
-	if c == "" {
-		return "", nil
-	}
-	b, err := base64.RawURLEncoding.DecodeString(string(c))
-	if err != nil {
-		return "", errtext.Errorf("%w: %w", ErrCursorInvalid, err)
-	}
-	last, ok := strings.CutPrefix(string(b), list+"\x00")
-	if !ok || last == "" {
-		return "", ErrCursorInvalid
-	}
-	return last, nil
-}
-
-// History answers up to limit tries of scope, newest first, and the cursor of
-// the next page, "" after the last.
-func (s *Store) History(ctx context.Context, scope HistoryScope, c ListCursor, limit int) (out []Download, next ListCursor, err error) {
-	if e := checkLimit(limit); e != nil {
-		return nil, "", e
-	}
-	list := fmt.Sprintf("history %s %d %d %t", scope.at.name, scope.at.season, scope.at.episode, scope.all)
-	last, err := c.position(list)
-	if err != nil {
-		return nil, "", err
-	}
-	before := int64(1) << 62
-	if last != "" {
-		if _, e := fmt.Sscan(last, &before); e != nil {
-			return nil, "", ErrCursorInvalid
-		}
-	}
-	q, args := "select id from history where id < ? and state <> ? order by id desc limit ?", []any{before, stateLockEnded, limit + 1}
-	switch {
+// History answers up to limit tries of scope, newest first.
+func (s *Store) History(ctx context.Context, scope HistoryScope, from From, limit int) (Page[Download], error) {
+	l := list{from: "history h where h.state <> ?", args: []any{stateLockEnded}, order: []string{"h.id"}, desc: true}
+	switch at := scope.at; {
 	case scope.all:
-		q = "select id from history where id in (select try from history_episodes where name = ? and try < ?) and state <> ? order by id desc limit ?"
-		args = append([]any{scope.at.name}, args...)
-	case scope.at.name != "":
-		q = `select h.id from history_episodes e join history h on h.id = e.try where e.name = ? and e.season = ? and e.episode = ? and e.try < ? and h.state <> ?
-			order by e.try desc limit ?`
-		args = append([]any{scope.at.name, scope.at.season, scope.at.episode}, args...)
+		l.from += " and h.id in (select try from history_episodes where name = ?)"
+		l.args = append(l.args, at.name)
+	case at.name != "":
+		l.from += " and h.id in (select try from history_episodes where name = ? and season = ? and episode = ?)"
+		l.args = append(l.args, at.name, at.season, at.episode)
 	}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		ids, e := sqlitestore.All(ctx, tx, scanInt, q, args...)
-		if e != nil {
-			return e
-		}
-		if len(ids) > limit {
-			ids = ids[:limit]
-			next = cursorOf(list, ids[limit-1])
-		}
-		for _, id := range ids {
-			d, e2 := readTry(ctx, tx, id)
-			if e2 != nil {
-				return e2
-			}
-			out = append(out, d)
-		}
-		return nil
+	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]Download, error) {
+		return eachPlace(places, func(id [1]int64) (Download, error) { return readTry(ctx, tx, id[0]) })
 	})
-	return out, next, err
 }
 
 func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error) {

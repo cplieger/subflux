@@ -9,7 +9,6 @@ var Owner = &httpwire.Owner{
 	Sentinels: map[string]error{
 		"ErrCommit":         ErrCommit,
 		"ErrCorrupt":        ErrCorrupt,
-		"ErrCursorInvalid":  ErrCursorInvalid,
 		"ErrKeyHeld":        ErrKeyHeld,
 		"ErrNotLockable":    ErrNotLockable,
 		"ErrLocked":         ErrLocked,
@@ -19,7 +18,6 @@ var Owner = &httpwire.Owner{
 		"ErrWriting":        ErrWriting,
 	},
 	Outside: map[string]string{
-		"ErrCursorInvalid":  "the API pages by httpwire's sealed cursor, so statedb's own cursor never reaches the wire",
 		"ErrCommit":         "a write the store failed to commit is subflux's own failure, never a client's code",
 		"ErrCorrupt":        "a store that does not decode is subflux's own failure, never a client's code",
 		"ErrKeyHeld":        "only the Begin* writes return it, which mediawrite answers as its ErrInvalidRef",

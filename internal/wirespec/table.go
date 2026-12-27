@@ -104,6 +104,7 @@ func Table() *httpwire.Table {
 	return &httpwire.Table{
 		Catalog:   wirecodes.Catalog,
 		Prefix:    "/api",
+		Version:   httpwire.APIVersion{Major: 1},
 		Schemes:   schemes,
 		Window:    24 * time.Hour,
 		Areas:     areas,
@@ -182,7 +183,7 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: scoped(Read), List: true,
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
-			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item (root and item together are bad_query), one page per call.",
+			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.",
 		},
 	}
 }

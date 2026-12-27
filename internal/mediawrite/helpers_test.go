@@ -430,7 +430,8 @@ func delivery(t *testing.T, inst statedb.InstanceID, text string) mediawrite.Del
 // history is every download row naming k, newest first.
 func history(t *testing.T, s *statedb.Store, k media.Key) []statedb.Download {
 	t.Helper()
-	rows, _, err := s.History(t.Context(), statedb.ItemHistory(k), "", 500)
+	rowsPage, err := s.History(t.Context(), statedb.ItemHistory(k), statedb.From{}, 500)
+	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)
 	}

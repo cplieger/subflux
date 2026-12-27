@@ -96,7 +96,8 @@ func (r *rig) mustRun(inst statedb.InstanceID, cause statedb.WorkCause) {
 // history is k's download log, newest first.
 func (r *rig) history(k media.Key) []statedb.Download {
 	r.t.Helper()
-	rows, _, err := r.db.History(r.t.Context(), statedb.ItemHistory(k), "", 100)
+	rowsPage, err := r.db.History(r.t.Context(), statedb.ItemHistory(k), statedb.From{}, 100)
+	rows := rowsPage.Rows
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -267,12 +268,14 @@ func TestExcludedNeverObservedUnmarked(t *testing.T) {
 		}
 		r.ad.Fail("Tags", nil)
 		advance(time.Minute)
-		rows, _, err := r.db.Roots(t.Context(), "", 10)
+		rowsPage, err := r.db.Roots(t.Context(), statedb.From{}, 10)
+		rows := rowsPage.Rows
 		if err != nil || len(rows) != 2 {
 			t.Fatalf("Roots = %d rows, %v; want both movies after the retry", len(rows), err)
 		}
 		for _, row := range rows {
-			items, _, err := r.db.Items(t.Context(), row.Key, "", 10)
+			itemsPage, err := r.db.Items(t.Context(), row.Key, statedb.From{}, 10)
+			items := itemsPage.Rows
 			if err != nil || len(items) != 1 {
 				t.Fatalf("Items(%s) = %d, %v", row.Root.Title, len(items), err)
 			}

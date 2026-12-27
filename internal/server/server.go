@@ -1,0 +1,57 @@
+// Package server answers the calls of the API: it reads subflux's stores and
+// engines and words what they say as wirespec's documents.
+package server
+
+import (
+	"context"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/statedb"
+)
+
+// Deps is what the calls read.
+type Deps struct {
+	Store *statedb.Store
+}
+
+type server struct{ Deps }
+
+// Bindings are the calls d serves, by the names of wirespec's table.
+func Bindings(d Deps) []httpwire.Binding {
+	s := &server{d}
+	return s.library()
+}
+
+// refused is the answer of a call that names what is not there.
+func refused(code errcode.Code, message string) error {
+	return &httpwire.Error{Code: code, Message: message}
+}
+
+// page answers the page a List call asks for: read's rows at the place the
+// call's cursor holds, each as doc words it, sealed with the places of its ends.
+func page[P, Q, R, D any](ctx context.Context, call *httpwire.Call[P, Q, httpwire.None, httpwire.None],
+	read func(context.Context, statedb.From, int) (statedb.Page[R], error), doc func(*R) D,
+) (l httpwire.List[D], err error) {
+	place, back, err := call.OpenCursor(nil)
+	if err != nil {
+		return l, err
+	}
+	p, err := read(ctx, statedb.From{Place: string(place), Back: back}, call.Limit)
+	if err != nil {
+		return l, err
+	}
+	l.Offset, l.Total, l.Items = int64(p.Offset), int64(p.Total), make([]D, len(p.Rows))
+	for i := range p.Rows {
+		l.Items[i] = doc(&p.Rows[i])
+	}
+	if _, more := p.Next(); more {
+		if l.NextCursor, err = call.SealNext([]byte(p.Last)); err != nil {
+			return l, err
+		}
+	}
+	if p.Offset > 0 && len(p.Rows) > 0 {
+		l.PrevCursor, err = call.SealPrev([]byte(p.First))
+	}
+	return l, err
+}

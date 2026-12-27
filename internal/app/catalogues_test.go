@@ -228,7 +228,8 @@ func (r *tokenRig) want(t *testing.T, step string, keyed bool, preserved []state
 	if err != nil || !slices.Equal(conds.Preserved, preserved) {
 		t.Errorf("%s: preserved roots %+v, %v; want %+v", step, conds.Preserved, err, preserved)
 	}
-	rows, _, err := r.db.Unidentified(t.Context(), "", 10)
+	rowsPage, err := r.db.Unidentified(t.Context(), statedb.From{}, 10)
+	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)
 	}

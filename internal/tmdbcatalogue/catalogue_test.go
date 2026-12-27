@@ -196,7 +196,8 @@ func (r *catalogueRig) wantOrderUnknown(t *testing.T, root *mediasource.Root, it
 			t.Errorf("episode %s's key listed (%v, %v); want it held", it.Native, found, err)
 		}
 	}
-	rows, _, err := r.db.Unidentified(t.Context(), "", 500)
+	rowsPage, err := r.db.Unidentified(t.Context(), statedb.From{}, 500)
+	rows := rowsPage.Rows
 	if err != nil || len(rows) != len(items) {
 		t.Fatalf("Unidentified = %d rows, %v; want the %d episodes", len(rows), err, len(items))
 	}

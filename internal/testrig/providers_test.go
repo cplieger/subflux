@@ -401,7 +401,8 @@ func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 		if p.Timing.Verdict != timing.Verified {
 			t.Errorf("timing %+v, want the aligner's verified outcome", p.Timing)
 		}
-		rows, _, err := r.db.History(t.Context(), statedb.ItemHistory(keyOf(t, pilot)), "", 100)
+		rowsPage, err := r.db.History(t.Context(), statedb.ItemHistory(keyOf(t, pilot)), statedb.From{}, 100)
+		rows := rowsPage.Rows
 		if err != nil {
 			t.Fatal(err)
 		}

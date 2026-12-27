@@ -378,7 +378,8 @@ func TestBootReconcilesStoppedEdit(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer m.live.load().Close()
-				rows, _, err := r.db.Roots(ctx, "", 10)
+				rowsPage, err := r.db.Roots(ctx, statedb.From{}, 10)
+				rows := rowsPage.Rows
 				if err != nil {
 					t.Fatal(err)
 				}

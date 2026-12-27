@@ -103,7 +103,8 @@ func TestDeliver(t *testing.T) {
 	if got := l.gaps(); !slices.Equal(got, []string{"tvdb-1 en 2: 1 exact, 0 close, 1 lacking, 1 unknown, 1 locked"}) {
 		t.Errorf("gaps %q", got)
 	}
-	log, _, err := l.History(ctx, ItemHistory(e1), "", 10)
+	logPage, err := l.History(ctx, ItemHistory(e1), From{}, 10)
+	log := logPage.Rows
 	if err != nil || len(log) != 2 || !reflect.DeepEqual(log[1], d.Attempts[0]) || log[0].Refusal != "different_cut" {
 		t.Errorf("history %+v, %v; want both tries once, the newest first", log, err)
 	}
@@ -122,7 +123,8 @@ func TestDeliverNotLanded(t *testing.T) {
 	id := l.video(a)
 	l.must(l.BeginDeliver(t.Context(), a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
 	l.must(l.EndDeliver(t.Context(), id, "a.en.srt", false))
-	log, _, err := l.History(t.Context(), RootHistory(key(t, "tvdb-1", 1).Root()), "", 10)
+	logPage, err := l.History(t.Context(), RootHistory(key(t, "tvdb-1", 1).Root()), From{}, 10)
+	log := logPage.Rows
 	if err != nil || len(log) != 1 || log[0].Delivered || log[0].Refusal != "write_failed" {
 		t.Errorf("history %+v, %v; want one try that could not be written", log, err)
 	}
@@ -240,7 +242,8 @@ func TestWriteThroughAReport(t *testing.T) {
 	if got := l.texts("select name from subtitles union all select target from locks"); len(got) > 0 {
 		t.Errorf("ours or locked: %q, want nothing, since the file is not beside the video", got)
 	}
-	log, _, err := l.History(ctx, ItemHistory(key(t, "tvdb-1", 2)), "", 10)
+	logPage, err := l.History(ctx, ItemHistory(key(t, "tvdb-1", 2)), From{}, 10)
+	log := logPage.Rows
 	if err != nil || len(log) != 1 || log[0].Delivered || log[0].Refusal != "write_failed" {
 		t.Errorf("history of the episode's new number %+v, %v; want one try that brought nothing", log, err)
 	}
@@ -383,25 +386,12 @@ func TestHistoryPages(t *testing.T) {
 		want  []int
 	}{"all": {HistoryScope{}, []int{4, 3, 2, 1, 0}}, "the series": {RootHistory(e1.Root()), []int{4, 3, 2, 1, 0}}, "an episode": {ItemHistory(e1), []int{4, 2, 0}}} {
 		var got []int
-		var c2 ListCursor
-		for {
-			page, next, err := l.History(ctx, c.scope, c2, 2)
-			l.must(err)
-			for _, d := range page {
-				got = append(got, d.Attempt)
-			}
-			if c2 = next; next == "" {
-				break
-			}
+		for _, d := range everyPage(t, func(from From) (Page[Download], error) { return l.History(ctx, c.scope, from, 2) }) {
+			got = append(got, d.Attempt)
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", what, got, c.want)
 		}
-	}
-	_, next, err := l.History(ctx, ItemHistory(e1), "", 1)
-	l.must(err)
-	if _, _, err := l.History(ctx, ItemHistory(e2), next, 1); !errors.Is(err, ErrCursorInvalid) {
-		t.Errorf("a cursor of another episode: %v", err)
 	}
 }
 
@@ -409,10 +399,10 @@ func TestHistoryPages(t *testing.T) {
 func TestListLimits(t *testing.T) {
 	l := newLibrary(t, "sonarr")
 	for _, limit := range []int{0, maxListLimit + 1} {
-		if _, _, err := l.History(t.Context(), HistoryScope{}, "", limit); err == nil {
+		if _, err := l.History(t.Context(), HistoryScope{}, From{}, limit); err == nil {
 			t.Errorf("a history of %d is answered", limit)
 		}
-		if _, _, err := l.Unidentified(t.Context(), "", limit); err == nil {
+		if _, err := l.Unidentified(t.Context(), From{}, limit); err == nil {
 			t.Errorf("a list of %d without a place is answered", limit)
 		}
 	}
@@ -466,8 +456,8 @@ func TestCopies(t *testing.T) {
 	l.report("sonarr", film("f", 603), file(hd, "1"), file(uhd, "2"))
 	k, err := media.ParseKey("tmdb-603")
 	l.must(err)
-	if rows, _, err := l.Unidentified(ctx, "", 10); err != nil || len(rows) > 0 {
-		t.Errorf("not placed: %+v, %v", rows, err)
+	if page, err := l.Unidentified(ctx, From{}, 10); err != nil || len(page.Rows) > 0 {
+		t.Errorf("not placed: %+v, %v", page.Rows, err)
 	}
 	for i, path := range []string{hd, uhd} {
 		name := stemOf(path) + ".en.srt"

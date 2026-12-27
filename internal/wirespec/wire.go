@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
@@ -240,12 +241,14 @@ type RootDoc struct {
 	Counts     []CoverageCountDoc `json:"counts"`
 	External   ExternalIDsDoc     `json:"external"`
 	Key        media.RootKey      `json:"key"`
+	Year       Count              `json:"year,omitempty"`
 	Kind       media.Kind         `json:"kind"`
 	HasHistory bool               `json:"has_history"`
 }
 
 // CoverageCountDoc is statedb.CoverageCount with the target's English
-// name, as CoverageDoc carries it.
+// name, as CoverageDoc carries it. Unknown counts those of Missing that no
+// look at the video has settled yet.
 type CoverageCountDoc struct {
 	TargetName string           `json:"target_name"`
 	Target     language.Tag     `json:"target"`
@@ -253,6 +256,7 @@ type CoverageCountDoc struct {
 	Exact      Count            `json:"exact"`
 	Substitute Count            `json:"substitute"`
 	Missing    Count            `json:"missing"`
+	Unknown    Count            `json:"unknown"`
 	Locked     Count            `json:"locked"`
 	Variant    language.Variant `json:"variant"`
 }
@@ -275,6 +279,7 @@ type ItemRowDoc struct {
 	Coverage   []CoverageDoc      `json:"coverage"`
 	Key        media.Key          `json:"key"`
 	Numbering  NumberingDoc       `json:"numbering"`
+	AirDate    string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
 	Absolute   Count              `json:"absolute,omitempty"`
 	Instance   statedb.InstanceID `json:"instance,omitempty"` // 0: no video
 	Excluded   bool               `json:"excluded"`
@@ -318,16 +323,18 @@ type OutcomeDoc struct {
 }
 
 // ProvenanceDoc is statedb.Provenance: where a downloaded file came from.
+// MatchedBy and Fit are absent for an upload, which nothing matched or graded,
+// and Timing when no timing ran.
 type ProvenanceDoc struct {
 	Provider          string         `json:"provider"`
 	Release           string         `json:"release"`
 	Manual            bool           `json:"manual"`
 	Uploaded          bool           `json:"uploaded"`
 	MachineTranslated bool           `json:"machine_translated"`
-	MatchedBy         rank.MatchedBy `json:"matched_by"`
+	MatchedBy         rank.MatchedBy `json:"matched_by,omitempty"`
 	Facts             FactsDoc       `json:"facts"`
-	Fit               rank.Fit       `json:"fit"`
-	Timing            OutcomeDoc     `json:"timing"`
+	Fit               rank.Fit       `json:"fit,omitempty"`
+	Timing            *OutcomeDoc    `json:"timing,omitempty"`
 }
 
 // FileDoc is one subtitle file beside a video.
@@ -476,7 +483,7 @@ type HistoryDoc struct {
 	Items      []media.Key        `json:"items"`
 	Provenance ProvenanceDoc      `json:"provenance"`
 	Attempt    Count              `json:"attempt"`
-	Instance   statedb.InstanceID `json:"instance"`
+	Instance   statedb.InstanceID `json:"instance,omitempty"` // absent once the video is gone
 	Run        Hex16              `json:"run"`
 	Variant    language.Variant   `json:"variant"`
 	Delivered  bool               `json:"delivered"`
@@ -495,11 +502,18 @@ type ChangesDoc struct {
 	Full    bool            `json:"full"`
 }
 
-// UnidentifiedDoc is one item a source reports without the id that keys it.
+// UnidentifiedDoc is one entry of a source that subflux cannot place, so no
+// search serves it, and why.
 type UnidentifiedDoc struct {
-	Source media.SourceID `json:"source"`
-	Root   RootDoc        `json:"root"`
-	Item   ItemRowDoc     `json:"item"`
+	Source    media.SourceID     `json:"source"`
+	Title     string             `json:"title"`          // the series' or the movie's
+	Link      string             `json:"link,omitempty"` // the source's page for it
+	ItemTitle string             `json:"item_title"`
+	Others    []string           `json:"others"`              // the titles that claim the same number, for a conflict
+	Numbering *NumberingDoc      `json:"numbering,omitempty"` // as the source numbers the episode
+	Year      Count              `json:"year,omitempty"`
+	Kind      media.Kind         `json:"kind"`
+	Reason    mediasource.Reason `json:"reason"`
 }
 
 // CandidateList is a manual search's candidates and each enabled

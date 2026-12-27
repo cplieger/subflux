@@ -62,22 +62,19 @@ type itemHistory struct {
 // older than horizon before now.
 func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, horizon time.Duration) (itemHistory, error) {
 	h := itemHistory{tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
-	var cursor statedb.ListCursor
-	for {
-		rows, next, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), cursor, historyPage)
+	for from, more := (statedb.From{}), true; more; {
+		page, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), from, historyPage)
 		if err != nil {
 			return itemHistory{}, errtext.Errorf("could not read %s's search history: %w", errtext.Own(k.String()), err)
 		}
-		for i := range rows {
-			if !h.add(&rows[i], now.Sub(rows[i].At), horizon) {
+		for i := range page.Rows {
+			if !h.add(&page.Rows[i], now.Sub(page.Rows[i].At), horizon) {
 				return h, nil
 			}
 		}
-		if next == "" {
-			return h, nil
-		}
-		cursor = next
+		from, more = page.Next()
 	}
+	return h, nil
 }
 
 // add notes one row of the given age; false once the row is past horizon,

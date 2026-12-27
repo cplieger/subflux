@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -168,34 +167,15 @@ func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 	return it, nil
 }
 
-// Roots answers up to limit titles by name, and the cursor of the next page.
-func (s *Store) Roots(ctx context.Context, c ListCursor, limit int) (out []RootRow, next ListCursor, err error) {
-	if e := checkLimit(limit); e != nil {
-		return nil, "", e
-	}
-	last, err := c.position("titles")
-	if err != nil {
-		return nil, "", err
-	}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		names, e := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit ?", last, limit+1)
-		if e != nil {
-			return e
-		}
-		if len(names) > limit {
-			names = names[:limit]
-			next = cursorOf("titles", names[limit-1])
-		}
-		for _, name := range names {
-			row, _, e2 := s.rootRow(ctx, tx, name)
-			if e2 != nil {
-				return e2
-			}
-			out = append(out, row)
-		}
-		return nil
+// Roots answers up to limit titles by name.
+func (s *Store) Roots(ctx context.Context, from From, limit int) (Page[RootRow], error) {
+	l := list{from: "(select distinct name from titles where name is not null) where true", order: []string{"name"}}
+	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
+		return eachPlace(places, func(name [1]string) (RootRow, error) {
+			row, _, err := s.rootRow(ctx, tx, name[0])
+			return row, err
+		})
 	})
-	return out, next, err
 }
 
 // Root answers root as Roots lists it; false when no source does.
@@ -251,37 +231,21 @@ func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]
 	return out, err
 }
 
-// Items answers up to limit of root's episodes in order, and the cursor of the
-// next page.
-func (s *Store) Items(ctx context.Context, root media.RootKey, c ListCursor, limit int) (out []ItemRow, next ListCursor, err error) {
-	if e := checkLimit(limit); e != nil {
-		return nil, "", e
-	}
-	list := "items " + root.String()
-	last, err := c.position(list)
-	if err != nil {
-		return nil, "", err
-	}
-	season, episode, video := -2, 0, 0
-	if last != "" {
-		if _, e := fmt.Sscanf(last, "%d %d %d", &season, &episode, &video); e != nil {
-			return nil, "", ErrCursorInvalid
+// Items answers up to limit of root's episodes in order.
+func (s *Store) Items(ctx context.Context, root media.RootKey, from From, limit int) (Page[ItemRow], error) {
+	l := list{from: itemsFrom, args: []any{root.String()}, order: []string{"e.season", "e.episode", "coalesce(e.video, 0)"}}
+	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]ItemRow, error) {
+		first, err := cells[[3]int64](places[0])
+		if err != nil {
+			return nil, err
 		}
-	}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		rows, e := s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) > (?, ?, ?)", limit+1, season, episode, video)
-		if e != nil {
-			return e
+		last, err := cells[[3]int64](places[len(places)-1])
+		if err != nil {
+			return nil, err
 		}
-		if len(rows) > limit {
-			rows = rows[:limit]
-			p := placeOf(rows[limit-1].Key)
-			next = cursorOf(list, fmt.Sprintf("%d %d %d", p.season, p.episode, rows[limit-1].Inst))
-		}
-		out = rows
-		return nil
+		return s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) between (?, ?, ?) and (?, ?, ?)", len(places),
+			first[0], first[1], first[2], last[0], last[1], last[2])
 	})
-	return out, next, err
 }
 
 // ItemRow answers k as Items lists it, in its first file; false when no source
@@ -298,6 +262,14 @@ func (s *Store) ItemRow(ctx context.Context, k media.Key) (row ItemRow, found bo
 	return row, found, err
 }
 
+// itemsFrom are the entries of the title ? names, one for each file, and those with
+// no file where no other entry has one.
+const itemsFrom = `titles t join entries e on e.title = t.id left join videos v on v.id = e.video
+	where t.name = ? and (e.season >= 0 or t.kind = 2) and e.id = (select o.id from titles ot join entries o on o.title = ot.id
+		where ot.name = t.name and o.season = e.season and o.episode = e.episode and o.video is e.video order by ot.source, ot.id, o.id limit 1)
+	and (e.video is not null or not exists (select 1 from titles ot join entries o on o.title = ot.id
+		where ot.name = t.name and o.season = e.season and o.episode = e.episode and o.video is not null))`
+
 // itemRows are name's entries that where holds for, one for each file, and those
 // with no file where no other entry has one.
 func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where string, limit int, args ...any) ([]ItemRow, error) {
@@ -309,11 +281,7 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 		var l listed
 		err := rs.Scan(append(l.root.to(), l.to()...)...)
 		return l, err
-	}, "select "+rootColumns+", "+itemColumns+` from titles t join entries e on e.title = t.id left join videos v on v.id = e.video
-		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.id = (select o.id from titles ot join entries o on o.title = ot.id
-			where ot.name = t.name and o.season = e.season and o.episode = e.episode and o.video is e.video order by ot.source, ot.id, o.id limit 1)
-		and (e.video is not null or not exists (select 1 from titles ot join entries o on o.title = ot.id
-			where ot.name = t.name and o.season = e.season and o.episode = e.episode and o.video is not null)) `+where+`
+	}, "select "+rootColumns+", "+itemColumns+" from "+itemsFrom+" "+where+`
 		order by e.season, e.episode, coalesce(e.video, 0) limit ?`, append(append([]any{name}, args...), limit)...)
 	if err != nil || len(all) == 0 {
 		return nil, err
@@ -434,55 +402,29 @@ func (s *Store) copyOf(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID,
 	return rows[0], true, err
 }
 
-// Unidentified answers up to limit entries nobody can place, and the cursor of
-// the next page: their title has no number, or one another title of the source
-// has too, or the entry has none, or another file of the title stands at its
-// place.
-func (s *Store) Unidentified(ctx context.Context, c ListCursor, limit int) (out []UnidentifiedRow, next ListCursor, err error) {
-	if e := checkLimit(limit); e != nil {
-		return nil, "", e
-	}
-	last, err := c.position("unplaced")
-	if err != nil {
-		return nil, "", err
-	}
-	after := int64(0)
-	if last != "" {
-		if _, e := fmt.Sscan(last, &after); e != nil {
-			return nil, "", ErrCursorInvalid
-		}
-	}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		rows, e := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (unplaced, error) {
-			var f unplaced
-			e := rs.Scan(append(append([]any{&f.id, &f.name, &f.clash, &f.twice}, f.root.to()...), f.to()...)...)
-			return f, e
-		}, "select e.id, coalesce(t.name, ''), "+clashing+", "+doubled+", "+rootColumns+", "+itemColumns+`
-			from entries e join titles t on t.id = e.title left join videos v on v.id = e.video
-			where e.id > ? and t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or `+clashing+" or ("+doubled+")) order by e.id limit ?", after, limit+1)
-		if e != nil {
-			return e
-		}
-		if len(rows) > limit {
-			rows = rows[:limit]
-			next = cursorOf("unplaced", rows[limit-1].id)
-		}
-		for i := range rows {
-			row, e := rows[i].row(ctx, tx)
-			if e != nil {
-				return e
+// Unidentified answers up to limit entries nobody can place: their title has no
+// number, or one another title of the source has too, or the entry has none, or
+// another file of the title stands at its place.
+func (s *Store) Unidentified(ctx context.Context, from From, limit int) (Page[UnidentifiedRow], error) {
+	l := list{from: unplacedFrom, order: []string{"e.id"}}
+	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]UnidentifiedRow, error) {
+		return eachPlace(places, func(id [1]int64) (UnidentifiedRow, error) {
+			f, _, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (unplaced, error) {
+				var f unplaced
+				err := rs.Scan(append(append([]any{&f.name, &f.clash, &f.twice}, f.root.to()...), f.to()...)...)
+				return f, err
+			}, "select coalesce(t.name, ''), "+clashing+", "+doubled+", "+rootColumns+", "+itemColumns+" from "+unplacedFrom+" and e.id = ?", id[0])
+			if err != nil {
+				return UnidentifiedRow{}, err
 			}
-			out = append(out, row)
-		}
-		return nil
+			return f.row(ctx, tx)
+		})
 	})
-	return out, next, err
 }
 
 type unplaced struct {
 	itemScan
 	root         rootScan
-	id           int64
 	name         string
 	clash, twice bool
 }
@@ -512,7 +454,9 @@ const (
 	clashing = "exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)"
 	// doubled: another episode of the title stands at the place of e. Two files of
 	// one episode are its copies.
-	doubled = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	doubled      = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	unplacedFrom = "entries e join titles t on t.id = e.title left join videos v on v.id = e.video where t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or " +
+		clashing + " or (" + doubled + "))"
 )
 
 func others(ctx context.Context, tx *sqlitestore.Tx, name string, mine *rootScan) ([]Claimant, error) {

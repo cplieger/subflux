@@ -32,16 +32,8 @@ func TestLists(t *testing.T) {
 	l.must(l.RecordAttempts(ctx, []Download{{Target: tag("en"), Items: []media.Key{key(t, "tvdb-1", 1)}}}))
 
 	var names []string
-	var c1 ListCursor
-	for {
-		page, next, err := l.Roots(ctx, c1, 1)
-		l.must(err)
-		for _, r := range page {
-			names = append(names, r.Key.String())
-		}
-		if c1 = next; next == "" {
-			break
-		}
+	for _, r := range everyPage(t, func(from From) (Page[RootRow], error) { return l.Roots(ctx, from, 1) }) {
+		names = append(names, r.Key.String())
 	}
 	if !slices.Equal(names, []string{"tmdb-603", "tvdb-1"}) {
 		t.Errorf("titles %q", names)
@@ -52,7 +44,8 @@ func TestLists(t *testing.T) {
 		t.Errorf("the series: %+v, %v, %v", row, found, err)
 	}
 
-	items, _, err := l.Items(ctx, root, "", 10)
+	itemsPage, err := l.Items(ctx, root, From{}, 10)
+	items := itemsPage.Rows
 	l.must(err)
 	var got []string
 	for _, i := range items {
@@ -64,14 +57,8 @@ func TestLists(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("episodes\n%q, want each file once and none without one\n%q", got, want)
 	}
-	first, next, err := l.Items(ctx, root, "", 1)
-	l.must(err)
-	rest, last, err := l.Items(ctx, root, next, 10)
-	if err != nil || last != "" || !reflect.DeepEqual(append(first, rest...), items) {
-		t.Errorf("in two pages: %d and %d, %q, %v", len(first), len(rest), last, err)
-	}
-	if _, _, err := l.Items(ctx, key(t, "tvdb-2", 1).Root(), next, 10); !errors.Is(err, ErrCursorInvalid) {
-		t.Errorf("a cursor of another series: %v", err)
+	if got := everyPage(t, func(from From) (Page[ItemRow], error) { return l.Items(ctx, root, from, 1) }); !reflect.DeepEqual(got, items) {
+		t.Errorf("one at a time: %+v, want %+v", got, items)
 	}
 
 	// What one source says comes back as it was said.
@@ -108,20 +95,12 @@ func TestUnidentified(t *testing.T) {
 	l.report("sonarr", series("two", 7), ep("4", 1, "/tv/two.mkv"))
 	l.report("sonarr", series("twice", 8), ep("6", 1, "/tv/6.mkv"), ep("7", 1, "/tv/7.mkv"))
 	var got []string
-	var c1 ListCursor
-	for {
-		page, next, err := l.Unidentified(ctx, c1, 2)
-		l.must(err)
-		for _, u := range page {
-			s := fmt.Sprintf("%s %s %d", u.Root.Native.ID, u.Item.Native, u.Item.Unidentified)
-			for _, o := range u.Others {
-				s += " with " + string(o.Native)
-			}
-			got = append(got, s)
+	for _, u := range everyPage(t, func(from From) (Page[UnidentifiedRow], error) { return l.Unidentified(ctx, from, 2) }) {
+		s := fmt.Sprintf("%s %s %d", u.Root.Native.ID, u.Item.Native, u.Item.Unidentified)
+		for _, o := range u.Others {
+			s += " with " + string(o.Native)
 		}
-		if c1 = next; next == "" {
-			break
-		}
+		got = append(got, s)
 	}
 	want := []string{
 		fmt.Sprintf("none 1 %d", mediasource.ReasonNone), fmt.Sprintf("odd 2 %d", mediasource.ReasonNoNumber),

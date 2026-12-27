@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="81465d827659c1a5">
+<meta name="document-digest" content="9bee399382fb76bc">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -182,6 +182,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCloseNameDoc">Shape <code>CloseNameDoc</code></a></li>
 <li><a href="#shapeCode">Shape <code>Code</code></a></li>
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
+<li><a href="#shapeCoverage">Shape <code>Coverage</code></a></li>
 <li><a href="#shapeCoverageCountDoc">Shape <code>CoverageCountDoc</code></a></li>
 <li><a href="#shapeCoverageDoc">Shape <code>CoverageDoc</code></a></li>
 <li><a href="#shapeDecisionDoc">Shape <code>DecisionDoc</code></a></li>
@@ -283,6 +284,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTimingWireInputShift">Shape <code>TimingWireInput.shift</code></a></li>
 <li><a href="#shapeTrackDoc">Shape <code>TrackDoc</code></a></li>
 <li><a href="#shapeUnidentifiedDoc">Shape <code>UnidentifiedDoc</code></a></li>
+<li><a href="#shapeUnidentifiedReason">Shape <code>UnidentifiedReason</code></a></li>
 <li><a href="#shapeUploadRequest">Shape <code>UploadRequest</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
 <li><a href="#shapeVersionAnswer">Shape <code>VersionAnswer</code></a></li>
@@ -885,7 +887,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The record of subtitle deliveries and refusals.</p>
 <h3 id="opHistoryList"><code>GET /api/history</code> history.list</h3>
 <p>Download history</p>
-<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item (root and item together are bad_query), one page per call.</p>
+<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>read</code></dd>
@@ -2305,6 +2307,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeCoverage">Shape <code>Coverage</code></h3>
+<p>Type: one of <code>&#34;missing&#34;</code>, <code>&#34;substitute&#34;</code>, <code>&#34;exact&#34;</code></p>
 <h3 id="shapeCoverageCountDoc">Shape <code>CoverageCountDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2320,6 +2324,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>substitute</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>target_name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>unknown</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>variant</code></td><td><a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -2331,7 +2336,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>coverage</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>255</code></td></tr>
+<tr><td><code>coverage</code></td><td><a href="#shapeCoverage"><code>Coverage</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>last_refusal</code></td><td><a href="#shapeWhyNot"><code>WhyNot</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>locked</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -2581,7 +2586,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>attempt</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>delivered</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>instance</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>instance</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>items</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>provenance</code></td><td><a href="#shapeProvenanceDoc"><code>ProvenanceDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>refusal</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -2620,6 +2625,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>absolute</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>air_date</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>coverage</code></td><td>array of <a href="#shapeCoverageDoc"><code>CoverageDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>excluded</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>has_history</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -2884,13 +2890,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>facts</code></td><td><a href="#shapeFactsDoc"><code>FactsDoc</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>fit</code></td><td><a href="#shapeFit"><code>Fit</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>fit</code></td><td><a href="#shapeFit"><code>Fit</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>machine_translated</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>manual</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>matched_by</code></td><td><a href="#shapeMatchedBy"><code>MatchedBy</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>matched_by</code></td><td><a href="#shapeMatchedBy"><code>MatchedBy</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>provider</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>release</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>timing</code></td><td><a href="#shapeOutcomeDoc"><code>OutcomeDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>timing</code></td><td><a href="#shapeOutcomeDoc"><code>OutcomeDoc</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>uploaded</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -2983,6 +2989,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeRootFolderDoc">Shape <code>RootFolderDoc</code></h3>
@@ -3395,11 +3402,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>item</code></td><td><a href="#shapeItemRowDoc"><code>ItemRowDoc</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>root</code></td><td><a href="#shapeRootDoc"><code>RootDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>item_title</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>numbering</code></td><td><a href="#shapeNumberingDoc"><code>NumberingDoc</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>others</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td><a href="#shapeUnidentifiedReason"><code>UnidentifiedReason</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeUnidentifiedReason">Shape <code>UnidentifiedReason</code></h3>
+<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_id&#34;</code>, <code>&#34;scheme_unknown&#34;</code>, <code>&#34;no_number&#34;</code>, <code>&#34;order_unknown&#34;</code>, <code>&#34;not_in_catalogue&#34;</code>, <code>&#34;conflict&#34;</code>, <code>&#34;duplicate&#34;</code></p>
 <h3 id="shapeUploadRequest">Shape <code>UploadRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

@@ -75,6 +75,7 @@ Version\: `1.0`
   - [Shape `CloseNameDoc`](#shape-closenamedoc)
   - [Shape `Code`](#shape-code)
   - [Shape `Condition`](#shape-condition)
+  - [Shape `Coverage`](#shape-coverage)
   - [Shape `CoverageCountDoc`](#shape-coveragecountdoc)
   - [Shape `CoverageDoc`](#shape-coveragedoc)
   - [Shape `DecisionDoc`](#shape-decisiondoc)
@@ -176,6 +177,7 @@ Version\: `1.0`
   - [Shape `TimingWireInput.shift`](#shape-timingwireinputshift)
   - [Shape `TrackDoc`](#shape-trackdoc)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
+  - [Shape `UnidentifiedReason`](#shape-unidentifiedreason)
   - [Shape `UploadRequest`](#shape-uploadrequest)
   - [Shape `Upstream`](#shape-upstream)
   - [Shape `VersionAnswer`](#shape-versionanswer)
@@ -762,7 +764,7 @@ The record of subtitle deliveries and refusals.
 
 Download history
 
-Delivery and refusal attempts, newest first, for the whole library, one root or one item (root and item together are bad\_query), one page per call.
+Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.
 
 Access\: an API key with scope `read`
 
@@ -1970,6 +1972,10 @@ Members of Condition
 | `seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `Coverage`
+
+Type\: one of `"missing"`, `"substitute"`, `"exact"`
+
 ### Shape `CoverageCountDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1985,6 +1991,7 @@ Members of CoverageCountDoc
 | `substitute` | integer | yes | `0` to `9007199254740991` |
 | `target` | string | yes | |
 | `target_name` | string | yes | |
+| `unknown` | integer | yes | `0` to `9007199254740991` |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
 
 ### Shape `CoverageDoc`
@@ -1995,7 +2002,7 @@ Members of CoverageDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `coverage` | integer | yes | `0` to `255` |
+| `coverage` | [`Coverage`](#shape-coverage) | yes | |
 | `last_refusal` | [`WhyNot`](#shape-whynot) | no | |
 | `locked` | boolean | yes | |
 | `target` | string | yes | |
@@ -2241,7 +2248,7 @@ Members of HistoryDoc
 | `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `attempt` | integer | yes | `0` to `9007199254740991` |
 | `delivered` | boolean | yes | |
-| `instance` | string | yes | |
+| `instance` | string | no | |
 | `items` | array of string or null | yes | |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
 | `refusal` | string | yes | |
@@ -2278,6 +2285,7 @@ Members of ItemRowDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `absolute` | integer | no | `0` to `9007199254740991` |
+| `air_date` | string | no | |
 | `coverage` | array of [`CoverageDoc`](#shape-coveragedoc) or null | yes | |
 | `excluded` | boolean | yes | |
 | `has_history` | boolean | yes | |
@@ -2544,13 +2552,13 @@ Members of ProvenanceDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `facts` | [`FactsDoc`](#shape-factsdoc) | yes | |
-| `fit` | [`Fit`](#shape-fit) | yes | |
+| `fit` | [`Fit`](#shape-fit) | no | |
 | `machine_translated` | boolean | yes | |
 | `manual` | boolean | yes | |
-| `matched_by` | [`MatchedBy`](#shape-matchedby) | yes | |
+| `matched_by` | [`MatchedBy`](#shape-matchedby) | no | |
 | `provider` | string | yes | |
 | `release` | string | yes | |
-| `timing` | [`OutcomeDoc`](#shape-outcomedoc) | yes | |
+| `timing` | [`OutcomeDoc`](#shape-outcomedoc) | no | |
 | `uploaded` | boolean | yes | |
 
 ### Shape `ProviderAnswer`
@@ -2643,6 +2651,7 @@ Members of RootDoc
 | `link` | string | no | |
 | `source` | string | yes | |
 | `title` | string | yes | |
+| `year` | integer | no | `0` to `9007199254740991` |
 
 ### Shape `RootFolderDoc`
 
@@ -3047,9 +3056,19 @@ Members of UnidentifiedDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `item` | [`ItemRowDoc`](#shape-itemrowdoc) | yes | |
-| `root` | [`RootDoc`](#shape-rootdoc) | yes | |
+| `item_title` | string | yes | |
+| `kind` | [`MediaKind`](#shape-mediakind) | yes | |
+| `link` | string | no | |
+| `numbering` | [`NumberingDoc`](#shape-numberingdoc) | no | |
+| `others` | array of string or null | yes | |
+| `reason` | [`UnidentifiedReason`](#shape-unidentifiedreason) | yes | |
 | `source` | string | yes | |
+| `title` | string | yes | |
+| `year` | integer | no | `0` to `9007199254740991` |
+
+### Shape `UnidentifiedReason`
+
+Type\: one of `"none"`, `"no_id"`, `"scheme_unknown"`, `"no_number"`, `"order_unknown"`, `"not_in_catalogue"`, `"conflict"`, `"duplicate"`
 
 ### Shape `UploadRequest`
 

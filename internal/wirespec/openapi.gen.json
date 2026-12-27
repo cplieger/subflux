@@ -262,6 +262,14 @@
         ],
         "type": "object"
       },
+      "Coverage": {
+        "enum": [
+          "missing",
+          "substitute",
+          "exact"
+        ],
+        "type": "string"
+      },
       "CoverageCountDoc": {
         "additionalProperties": true,
         "properties": {
@@ -296,6 +304,11 @@
           "target_name": {
             "type": "string"
           },
+          "unknown": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "variant": {
             "$ref": "#/components/schemas/SubtitleVariant"
           }
@@ -307,6 +320,7 @@
           "exact",
           "substitute",
           "missing",
+          "unknown",
           "locked",
           "variant"
         ],
@@ -316,9 +330,7 @@
         "additionalProperties": true,
         "properties": {
           "coverage": {
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
+            "$ref": "#/components/schemas/Coverage"
           },
           "last_refusal": {
             "$ref": "#/components/schemas/WhyNot"
@@ -872,7 +884,6 @@
           "items",
           "provenance",
           "attempt",
-          "instance",
           "run",
           "variant",
           "delivered"
@@ -967,6 +978,9 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "air_date": {
+            "type": "string"
           },
           "coverage": {
             "items": {
@@ -1649,10 +1663,7 @@
           "manual",
           "uploaded",
           "machine_translated",
-          "matched_by",
-          "facts",
-          "fit",
-          "timing"
+          "facts"
         ],
         "type": "object"
       },
@@ -1843,6 +1854,11 @@
           },
           "title": {
             "type": "string"
+          },
+          "year": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2714,22 +2730,64 @@
       "UnidentifiedDoc": {
         "additionalProperties": true,
         "properties": {
-          "item": {
-            "$ref": "#/components/schemas/ItemRowDoc"
+          "item_title": {
+            "type": "string"
           },
-          "root": {
-            "$ref": "#/components/schemas/RootDoc"
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "link": {
+            "type": "string"
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/NumberingDoc"
+          },
+          "others": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/UnidentifiedReason"
           },
           "source": {
             "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "source",
-          "root",
-          "item"
+          "title",
+          "item_title",
+          "others",
+          "kind",
+          "reason"
         ],
         "type": "object"
+      },
+      "UnidentifiedReason": {
+        "enum": [
+          "none",
+          "no_id",
+          "scheme_unknown",
+          "no_number",
+          "order_unknown",
+          "not_in_catalogue",
+          "conflict",
+          "duplicate"
+        ],
+        "type": "string"
       },
       "UploadRequest": {
         "additionalProperties": false,
@@ -3877,7 +3935,7 @@
     },
     "/api/history": {
       "get": {
-        "description": "Delivery and refusal attempts, newest first, for the whole library, one root or one item (root and item together are bad_query), one page per call.",
+        "description": "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.",
         "operationId": "history.list",
         "parameters": [
           {

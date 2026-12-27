@@ -448,11 +448,13 @@ func TestExcludedSeriesEndsItsPreservedState(t *testing.T) {
 				if got := reads(r.ad.took("Root"), s.Root.Native); (len(got) > 0) != tc.held {
 					t.Errorf("the series was read again at %v; want retried %v", got, tc.held)
 				}
-				rows, _, err := r.db.Roots(t.Context(), "", 10)
+				rowsPage, err := r.db.Roots(t.Context(), statedb.From{}, 10)
+				rows := rowsPage.Rows
 				if err != nil || len(rows) != 1 {
 					t.Fatalf("Roots = %d rows, %v; want the series", len(rows), err)
 				}
-				items, _, err := r.db.Items(t.Context(), rows[0].Key, "", 10)
+				itemsPage, err := r.db.Items(t.Context(), rows[0].Key, statedb.From{}, 10)
+				items := itemsPage.Rows
 				if err != nil || len(items) != 2 {
 					t.Fatalf("Items = %d, %v; want both episodes kept", len(items), err)
 				}
@@ -493,11 +495,13 @@ func TestExcludedSeriesListsNewEpisodesAtWholePass(t *testing.T) {
 		advance(daily.Change)
 		episodes := func() int {
 			t.Helper()
-			rows, _, err := r.db.Roots(t.Context(), "", 10)
+			rowsPage, err := r.db.Roots(t.Context(), statedb.From{}, 10)
+			rows := rowsPage.Rows
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("Roots = %d rows, %v; want the series", len(rows), err)
 			}
-			items, _, err := r.db.Items(t.Context(), rows[0].Key, "", 10)
+			itemsPage, err := r.db.Items(t.Context(), rows[0].Key, statedb.From{}, 10)
+			items := itemsPage.Rows
 			if err != nil {
 				t.Fatalf("Items: %v", err)
 			}
