@@ -1,7 +1,6 @@
 -- The library as the sources list it: kept, in every backup.
 create table sources(
   id          text primary key not null,
-  install     integer not null default 1,  -- goes up when another install stands behind the address
   proof       text,                         -- the install's own id, when it tells one
   pending     integer not null default 0,   -- the connection changed and nobody knows yet whose it is
   entry       blob not null,                -- digests of the source's settings
@@ -14,7 +13,6 @@ create table sources(
 create table titles(
   id         integer primary key autoincrement,
   source     text not null references sources(id) on delete cascade,
-  install    integer not null,
   kind       integer not null check(kind in (1, 2)),  -- 1 a film, 2 a series
   native     text not null,
   name       text,                          -- the public name; null: not placed
@@ -33,13 +31,14 @@ create table titles(
   facts      text not null check(json_valid(facts)),  -- order, link, other titles, outcome
   digest     blob not null,                 -- of the whole report
   read_at    integer not null,
-  unique(source, install, kind, native)
+  unique(source, kind, native)
 ) strict;
 create index titles_name on titles(name) where name is not null;
 
 create table videos(
   id      integer primary key autoincrement,
   path    text not null unique,
+  handle  text not null unique,             -- a short digest of the path, its name in the calls
   release text not null default ''
 ) strict;
 
@@ -103,6 +102,7 @@ create table missing(
   target  text not null,
   variant integer not null,
   lacking integer not null,
+  unknown integer not null,                 -- nobody has looked at them yet
   counted integer not null,
   rules   integer not null,                 -- the generation it was counted under
   primary key(name, target, variant)
@@ -178,7 +178,7 @@ create table plans(
   id       integer primary key autoincrement,
   folder   text not null,
   name     text not null,
-  video    text not null,
+  video    text not null unique,            -- one at a time; follows the video, folder and name do not
   act      integer not null check(act in (1, 2, 3)),  -- save, retime, delete
   sum      blob,                            -- what the file must still hold
   record   text check(record is null or json_valid(record)),
@@ -187,10 +187,17 @@ create table plans(
   stage    text not null default '',
   body     blob,
   original blob,
-  made_at  integer not null,
-  unique(folder, name)
+  made_at  integer not null
 ) strict;
-create index plans_video on plans(video);
+
+create table plan_episodes(
+  plan    integer not null references plans(id) on delete cascade,
+  name    text not null,
+  season  integer not null,
+  episode integer not null,
+  primary key(plan, name, season, episode)
+) strict, without rowid;
+create index plan_episodes_place on plan_episodes(name, season, episode);
 
 create table history(
   id        integer primary key autoincrement,
