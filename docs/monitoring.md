@@ -46,7 +46,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | --- | --- | --- |
 | `SubfluxTargetDown` | no successful scrape for 15m, so every other rule here is blind | warning |
 | `SubfluxTargetAbsent` | there is no `up` series at all, so subflux is no longer a configured target | warning |
-| `SubfluxHTTP5xx` | more than 5 server errors in 10m | warning |
+| `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
 | `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |

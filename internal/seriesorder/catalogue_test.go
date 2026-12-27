@@ -207,28 +207,37 @@ func TestAskedOrderOutageIsUnavailable(t *testing.T) {
 	r.unread(t, q)
 }
 
-// stallingShows lists three orders beside the aired one and answers one of
-// them, whichever is asked first.
-type stallingShows struct{ asked int }
+// stallingShows lists three orders beside the aired one and answers one alone;
+// asked for another it says nothing until its caller gives up.
+type stallingShows struct{ answers string }
 
-func (s *stallingShows) Show(_ context.Context, _ int, _, order string) (skyhook.Show, bool, error) {
-	if order == airedOrder {
+func (s stallingShows) Show(ctx context.Context, _ int, _, order string) (skyhook.Show, bool, error) {
+	switch order {
+	case airedOrder:
 		return skyhook.Show{Orders: []skyhook.Order{{Type: "alternate"}, {Type: "dvd"}, {Type: "regional"}}}, true, nil
+	case s.answers:
+		return skyhook.Show{}, true, nil
 	}
-	if s.asked++; s.asked > 1 {
-		return skyhook.Show{}, false, context.DeadlineExceeded
-	}
-	return skyhook.Show{}, true, nil
+	<-ctx.Done()
+	return skyhook.Show{}, false, ctx.Err()
 }
 
-// TestAskedOrderReadFirst: the order a series follows is read before the
-// others, so a slow one nobody follows takes none of its time.
+// TestAskedOrderReadFirst: orders nobody follows that never answer cost the one
+// a series follows nothing, and leave the caller its time.
 func TestAskedOrderReadFirst(t *testing.T) {
 	for _, asked := range []string{"alternate", "dvd", "regional"} {
-		got, err := skyReader{sky: &stallingShows{}}.Read(t.Context(), firefly, asked)
-		if err != nil || len(got.Orders) != 1 || got.Orders[0].ID != asked || !got.Partial {
-			t.Errorf("%s: orders %+v, partial %v, %v; want it alone, partial", asked, got.Orders, got.Partial, err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), joinBudget)
+			defer cancel()
+			start := time.Now()
+			got, err := skyReader{sky: stallingShows{answers: asked}}.Read(ctx, firefly, asked)
+			if err != nil || len(got.Orders) != 1 || got.Orders[0].ID != asked || !got.Partial {
+				t.Errorf("%s: orders %+v, partial %v, %v; want it alone, partial", asked, got.Orders, got.Partial, err)
+			}
+			if took := time.Since(start); took != OtherOrders {
+				t.Errorf("%s: read in %v, want %v", asked, took, OtherOrders)
+			}
+		})
 	}
 }
 

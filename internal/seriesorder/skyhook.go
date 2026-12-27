@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -50,8 +51,14 @@ func (r skyReader) Read(ctx context.Context, id uint64, order string) (Reading, 
 	aired := airedEpisodes(official.Episodes)
 	orders := orderTypes(official.Orders)
 	slices.SortStableFunc(orders, func(a, b skyhook.Order) int { return Wanted(a.Type, b.Type, order) })
+	others, cancel := context.WithTimeout(ctx, OtherOrders)
+	defer cancel()
 	for _, o := range orders {
-		show, found, err := r.sky.Show(ctx, tvdb, english, o.Type)
+		within := others
+		if o.Type == order {
+			within = ctx
+		}
+		show, found, err := r.sky.Show(within, tvdb, english, o.Type)
 		switch {
 		case err != nil && o.Type == order:
 			return Reading{}, err
@@ -71,6 +78,10 @@ func (r skyReader) Titles(ctx context.Context, id uint64, lang string) ([]Titled
 	}
 	return titledEpisodes(show.Episodes), true, nil
 }
+
+// OtherOrders bounds reading the orders a series does not follow, which are
+// asked in one go, so that their catalogue being slow leaves a Join its time.
+const OtherOrders = 10 * time.Second
 
 // Wanted sorts order before every other of a and b.
 func Wanted(a, b, order string) int {
