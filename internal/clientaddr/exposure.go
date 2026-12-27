@@ -9,7 +9,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ssrf/v2"
-	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/enumtext"
 )
 
 // Reason is why a public client's request counts as exposure.
@@ -25,30 +25,21 @@ const (
 
 const reasonCount = int(NoTrustedProxies)
 
+var reasonNames = []string{PlainHTTP: "plain_http", NoTrustedProxies: "no_trusted_proxies"}
+
 // MarshalText answers plain_http or no_trusted_proxies and refuses any other
 // value, so the wire enum stays closed.
 func (r Reason) MarshalText() ([]byte, error) {
-	switch r {
-	case PlainHTTP:
-		return []byte("plain_http"), nil
-	case NoTrustedProxies:
-		return []byte("no_trusted_proxies"), nil
-	}
-	return nil, errtext.Errorf("exposure reason %d is unknown", uint8(r))
+	return enumtext.Marshal(reasonNames, "exposure reason", r)
 }
 
 // UnmarshalText reads MarshalText's spellings and refuses every other text.
 func (r *Reason) UnmarshalText(b []byte) error {
-	switch string(b) {
-	case "plain_http":
-		*r = PlainHTTP
-	case "no_trusted_proxies":
-		*r = NoTrustedProxies
-	default:
-		return errtext.Errorf("an exposure reason of %d bytes is none known", len(b))
-	}
-	return nil
+	return enumtext.Unmarshal(reasonNames, "exposure reason", b, r)
 }
+
+// Values lists the words MarshalText writes.
+func (Reason) Values() []string { return enumtext.Values(reasonNames) }
 
 // Exposure is the exposure seen in the window State reads: its reasons in
 // ascending order, when the oldest of their episodes began and when a request

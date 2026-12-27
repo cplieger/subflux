@@ -202,28 +202,42 @@ func TestNullOptionalMemberRefused(t *testing.T) {
 	}
 }
 
-// TestTimingRefusalAnswersInvalidBody: ToTiming's refusal from a
-// files.timing.save handler answers 400 invalid_body with its field.
-func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
-	tbl := wirespec.Table()
-	for _, c := range []struct {
-		w    wirespec.TimingWire
+// TestTimingShapeRefusedAtTheBinder: a timing that lacks a member of its kind
+// or holds another kind's answers invalid_body at that member before the
+// handler.
+func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
+	const segments = `[{"from_ms":0,"to_ms":500,"offset_ms":1},{"from_ms":500,"to_ms":0,"offset_ms":2}]`
+	for name, c := range map[string]struct {
+		body string
 		want [2]string
 	}{
-		{wirespec.TimingWire{Kind: wirespec.TimingShift}, [2]string{"ms", "required"}},
-		{wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(5))}, [2]string{"ms", "union"}},
+		"no kind":                       {`{}`, [2]string{"timing.kind", "union"}},
+		"an unknown kind":               {`{"kind":"warp"}`, [2]string{"timing.kind", "union"}},
+		"an identity with ms":           {`{"kind":"identity","ms":0}`, [2]string{"timing.ms", "union"}},
+		"a shift without ms":            {`{"kind":"shift"}`, [2]string{"timing.ms", "required"}},
+		"a shift with a scale":          {`{"kind":"shift","ms":1,"scale":1}`, [2]string{"timing.scale", "union"}},
+		"a shift past 6 h":              {`{"kind":"shift","ms":21600001}`, [2]string{"timing.ms", "range"}},
+		"a linear without offset_ms":    {`{"kind":"linear","scale":1.05}`, [2]string{"timing.offset_ms", "required"}},
+		"a linear with segments":        {`{"kind":"linear","scale":1.05,"offset_ms":0,"segments":` + segments + `}`, [2]string{"timing.segments", "union"}},
+		"a piecewise without a scale":   {`{"kind":"piecewise","segments":` + segments + `}`, [2]string{"timing.scale", "required"}},
+		"a piecewise with offset_ms":    {`{"kind":"piecewise","scale":1,"offset_ms":0,"segments":` + segments + `}`, [2]string{"timing.offset_ms", "union"}},
+		"a piecewise without segments":  {`{"kind":"piecewise","scale":1}`, [2]string{"timing.segments", "required"}},
+		"a piecewise with one segment":  {`{"kind":"piecewise","scale":1,"segments":[{"from_ms":0,"to_ms":0,"offset_ms":1}]}`, [2]string{"timing.segments", "range"}},
+		"a segment that starts at -1 s": {`{"kind":"piecewise","scale":1,"segments":[{"from_ms":-1000,"to_ms":0,"offset_ms":1},{"from_ms":0,"to_ms":0,"offset_ms":1}]}`, [2]string{"timing.segments[0].from_ms", "range"}},
 	} {
-		_, refusal := wirespec.ToTiming(c.w)
-		set := *row(t, tbl, "files.timing.save")
-		req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"proposal":"00000000000000000000000000000000"}`)
-		req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
-		rec, e := serveOne(t, set, httpwire.Bind(set.Name,
-			func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
-				return wirespec.FileDoc{}, refusal
-			}), req)
-		if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
-			t.Errorf("files.timing.save answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			set, ran := *row(t, wirespec.Table(), "files.timing.save"), false
+			req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":`+c.body+`,"proposal":"00000000000000000000000000000000"}`)
+			req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
+			rec, e := serveOne(t, set, httpwire.Bind(set.Name,
+				func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
+					ran = true
+					return wirespec.FileDoc{}, nil
+				}), req)
+			if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
+				t.Errorf("answered %d %s with fields %v, ran %v; want 400 invalid_body with %v before the handler", rec.Code, e.Code, fieldsOf(e), ran, c.want)
+			}
+		})
 	}
 }
 

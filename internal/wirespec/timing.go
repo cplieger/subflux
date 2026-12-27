@@ -1,109 +1,94 @@
 package wirespec
 
 import (
-	"slices"
+	"reflect"
 
-	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// TimingWire is timing.Timing on the wire, a union tagged by kind whose
-// cases are TimingCases. A field another kind uses, or one its kind lists
-// and the body omits, is an errcode.FieldErrors; ToTiming then validates
-// timing.Canonical's result, so a non-canonical form such as a zero shift
-// binds as its canonical value.
+// TimingWire is timing.Timing on the wire, a union tagged by kind; Cases
+// names each kind's members, which httpwire holds a request to before
+// ToTiming reads it.
 type TimingWire struct {
-	Ms       *int64       `json:"ms,omitempty"`
-	Scale    *float64     `json:"scale,omitempty"`
-	OffsetMs *int64       `json:"offset_ms,omitempty"`
-	Segments []SegmentDoc `json:"segments,omitempty"`
-	Kind     TimingKind   `json:"kind"`
+	Ms       *ShiftMs   `json:"ms,omitempty"`
+	Scale    *float64   `json:"scale,omitempty"`
+	OffsetMs *ShiftMs   `json:"offset_ms,omitempty"`
+	Segments Segments   `json:"segments,omitempty"`
+	Kind     TimingKind `json:"kind"`
 }
 
-// TimingKind is TimingWire's tag: Identity | Shift | Linear | Piecewise.
-type TimingKind uint8
+// TimingKind is TimingWire's tag.
+type TimingKind string
 
 // The timing kinds, one per timing.Timing variant.
 const (
-	TimingIdentity TimingKind = iota + 1
-	TimingShift
-	TimingLinear
-	TimingPiecewise
+	TimingIdentity  TimingKind = "identity"
+	TimingShift     TimingKind = "shift"
+	TimingLinear    TimingKind = "linear"
+	TimingPiecewise TimingKind = "piecewise"
 )
 
-var timingKindNames = []string{
-	TimingIdentity: "identity", TimingShift: "shift", TimingLinear: "linear", TimingPiecewise: "piecewise",
-}
-
-// MarshalText answers identity, shift, linear or piecewise and refuses any
-// other value.
-func (k TimingKind) MarshalText() ([]byte, error) {
-	return marshalName(timingKindNames, "timing kind", uint8(k))
-}
-
-// UnmarshalText reads MarshalText's spellings and refuses every other text.
-func (k *TimingKind) UnmarshalText(b []byte) error {
-	return unmarshalName(k, timingKindNames, "timing kind", b)
+// Values lists the kinds, for httpwire.
+func (TimingKind) Values() []string {
+	return []string{string(TimingIdentity), string(TimingShift), string(TimingLinear), string(TimingPiecewise)}
 }
 
 // SegmentDoc is timing.Segment on the wire.
 type SegmentDoc struct {
-	FromMs   int64 `json:"from_ms"`
-	ToMs     int64 `json:"to_ms"`
-	OffsetMs int64 `json:"offset_ms"`
-	Drop     bool  `json:"drop,omitempty"`
+	FromMs   AtMs    `json:"from_ms"`
+	ToMs     AtMs    `json:"to_ms"`
+	OffsetMs ShiftMs `json:"offset_ms"`
+	Drop     bool    `json:"drop,omitempty"`
 }
 
-// TimingCases is TimingWire's one union table: ToTiming refuses a field its
-// kind does not list and requires each one it lists.
-var TimingCases = map[string][]string{
-	"identity":  {},
-	"shift":     {fieldMs},
-	"linear":    {fieldScale, fieldOffsetMs},
-	"piecewise": {fieldScale, fieldSegments},
-}
+// Segments is a piecewise timing's segments in order.
+type Segments []SegmentDoc
 
-// TimingWire's case fields by json name.
-const (
-	fieldMs       = "ms"
-	fieldScale    = "scale"
-	fieldOffsetMs = "offset_ms"
-	fieldSegments = "segments"
+// Count is timing.Validate's bound.
+func (Segments) Count() (lo, hi int) { return 2, 2048 }
+
+// The members each kind takes beside its tag.
+type (
+	identityCase struct{}
+	shiftCase    struct {
+		Ms ShiftMs `json:"ms"`
+	}
+	linearCase struct {
+		Scale    float64 `json:"scale"`
+		OffsetMs ShiftMs `json:"offset_ms"`
+	}
+	piecewiseCase struct {
+		Segments Segments `json:"segments"`
+		Scale    float64  `json:"scale"`
+	}
 )
 
-// ToTiming binds w: an errcode.FieldErrors of one field, its path relative
-// to w, for a field outside its kind's case (union) or one missing from it
-// (required), else timing.Validate's
-// verdict on timing.Canonical's result, wrapping timing.ErrTimingInvalid.
+// Cases names the members each kind takes, for httpwire.
+func (TimingWire) Cases() (tag string, cases map[string]reflect.Type) {
+	return "kind", map[string]reflect.Type{
+		string(TimingIdentity):  reflect.TypeFor[identityCase](),
+		string(TimingShift):     reflect.TypeFor[shiftCase](),
+		string(TimingLinear):    reflect.TypeFor[linearCase](),
+		string(TimingPiecewise): reflect.TypeFor[piecewiseCase](),
+	}
+}
+
+// ToTiming reads a w httpwire has bound, so each member its kind takes is
+// set. It answers timing.Canonical's form, or timing.Validate's refusal of
+// it, which wraps timing.ErrTimingInvalid.
 func ToTiming(w TimingWire) (timing.Timing, error) {
-	name, err := w.Kind.MarshalText()
-	if err != nil {
-		return nil, errcode.FieldErrors{{Path: "kind", Code: errcode.FieldUnion}}
-	}
-	listed := TimingCases[string(name)]
-	for _, f := range []struct {
-		name    string
-		present bool
-	}{{fieldMs, w.Ms != nil}, {fieldScale, w.Scale != nil}, {fieldOffsetMs, w.OffsetMs != nil}, {fieldSegments, w.Segments != nil}} {
-		switch in := slices.Contains(listed, f.name); {
-		case f.present && !in:
-			return nil, errcode.FieldErrors{{Path: f.name, Code: errcode.FieldUnion}}
-		case !f.present && in:
-			return nil, errcode.FieldErrors{{Path: f.name, Code: errcode.FieldRequired}}
-		}
-	}
 	var t timing.Timing
 	switch w.Kind {
 	case TimingIdentity:
 		t = timing.Identity{}
 	case TimingShift:
-		t = timing.Shift{Ms: *w.Ms}
+		t = timing.Shift{Ms: int64(*w.Ms)}
 	case TimingLinear:
-		t = timing.Linear{Scale: *w.Scale, OffsetMs: *w.OffsetMs}
+		t = timing.Linear{Scale: *w.Scale, OffsetMs: int64(*w.OffsetMs)}
 	case TimingPiecewise:
 		segs := make([]timing.Segment, len(w.Segments))
 		for i, s := range w.Segments {
-			segs[i] = timing.Segment{FromMs: s.FromMs, ToMs: s.ToMs, OffsetMs: s.OffsetMs, Drop: s.Drop}
+			segs[i] = timing.Segment{FromMs: int64(s.FromMs), ToMs: int64(s.ToMs), OffsetMs: int64(s.OffsetMs), Drop: s.Drop}
 		}
 		t = timing.Piecewise{Segments: segs, Scale: *w.Scale}
 	}
@@ -119,13 +104,13 @@ func ToTiming(w TimingWire) (timing.Timing, error) {
 func FromTiming(t timing.Timing) TimingWire {
 	switch v := t.(type) {
 	case timing.Shift:
-		return TimingWire{Kind: TimingShift, Ms: &v.Ms}
+		return TimingWire{Kind: TimingShift, Ms: new(ShiftMs(v.Ms))}
 	case timing.Linear:
-		return TimingWire{Kind: TimingLinear, Scale: &v.Scale, OffsetMs: &v.OffsetMs}
+		return TimingWire{Kind: TimingLinear, Scale: &v.Scale, OffsetMs: new(ShiftMs(v.OffsetMs))}
 	case timing.Piecewise:
-		segs := make([]SegmentDoc, len(v.Segments))
+		segs := make(Segments, len(v.Segments))
 		for i, s := range v.Segments {
-			segs[i] = SegmentDoc{FromMs: s.FromMs, ToMs: s.ToMs, OffsetMs: s.OffsetMs, Drop: s.Drop}
+			segs[i] = SegmentDoc{FromMs: AtMs(s.FromMs), ToMs: AtMs(s.ToMs), OffsetMs: ShiftMs(s.OffsetMs), Drop: s.Drop}
 		}
 		return TimingWire{Kind: TimingPiecewise, Scale: &v.Scale, Segments: segs}
 	}

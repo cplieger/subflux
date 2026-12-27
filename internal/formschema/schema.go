@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -25,28 +26,20 @@ const (
 	StringList
 )
 
-var kindNames = []string{"string", "secret", "bool", "int", "duration_ms", "enum", "string_list"}
-
-var errUnknownKind = errtext.New("the field kind is unknown")
+var kindNames = []string{"", "string", "secret", "bool", "int", "duration_ms", "enum", "string_list"}
 
 // MarshalText answers the kind's snake_case name and refuses the zero Kind.
 func (k Kind) MarshalText() ([]byte, error) {
-	if k < String || k > StringList {
-		return nil, errtext.Errorf("%w: %d", errUnknownKind, k)
-	}
-	return []byte(kindNames[k-1]), nil
+	return enumtext.Marshal(kindNames, "field kind", k)
 }
 
 // UnmarshalText reads a snake_case kind name, refusing every other spelling.
 func (k *Kind) UnmarshalText(b []byte) error {
-	for v := String; v <= StringList; v++ {
-		if kindNames[v-1] == string(b) {
-			*k = v
-			return nil
-		}
-	}
-	return errtext.Errorf("%w: %d bytes", errUnknownKind, len(b))
+	return enumtext.Unmarshal(kindNames, "field kind", b, k)
 }
+
+// Values lists the words MarshalText writes.
+func (Kind) Values() []string { return enumtext.Values(kindNames) }
 
 // Schema is a section's flat fields, in form order.
 type Schema struct{ Fields []Field }

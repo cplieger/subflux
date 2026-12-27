@@ -144,13 +144,20 @@ func TestUploadBytes(t *testing.T) {
 }
 
 func TestBoundsDeclared(t *testing.T) {
-	ranges := map[string]func() (int64, int64){
-		"FromMs": wirespec.FromMs(0).Range,
-	}
-	want := map[string][2]int64{"FromMs": {0, 86_400_000}}
-	for name, r := range ranges {
-		if lo, hi := r(); [2]int64{lo, hi} != want[name] {
-			t.Errorf("%s.Range() = %d, %d, want %v", name, lo, hi, want[name])
+	const safe = 9_007_199_254_740_991 // Number.MAX_SAFE_INTEGER
+	for name, c := range map[string]struct {
+		got  func() (int64, int64)
+		want [2]int64
+	}{
+		"Count":   {wirespec.Count(0).Range, [2]int64{0, safe}},
+		"Serial":  {wirespec.Serial(0).Range, [2]int64{0, safe}},
+		"Owner":   {wirespec.Owner(0).Range, [2]int64{-1, safe}},
+		"Bound":   {wirespec.Bound(0).Range, [2]int64{-safe, safe}},
+		"AtMs":    {wirespec.AtMs(0).Range, [2]int64{0, 24 * 60 * 60 * 1000}},
+		"ShiftMs": {wirespec.ShiftMs(0).Range, [2]int64{-6 * 60 * 60 * 1000, 6 * 60 * 60 * 1000}},
+	} {
+		if lo, hi := c.got(); [2]int64{lo, hi} != c.want {
+			t.Errorf("%s.Range() = %d, %d, want %v", name, lo, hi, c.want)
 		}
 	}
 	if lo, hi := wirespec.ResyncFiles(nil).Count(); lo != 1 || hi != 500 {

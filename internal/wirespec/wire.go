@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
@@ -92,7 +93,7 @@ type SourceParams struct {
 
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
-	FromMs FromMs `json:"from_ms,omitempty"`
+	FromMs AtMs `json:"from_ms,omitempty"`
 }
 
 // RescanQuery names the scanning source; with one owning source it may
@@ -140,7 +141,7 @@ type TimingRequest struct {
 type RenderRequest struct {
 	Version Version    `json:"version"`
 	Timing  TimingWire `json:"timing"`
-	FromMs  FromMs     `json:"from_ms,omitempty"`
+	FromMs  AtMs       `json:"from_ms,omitempty"`
 }
 
 // SyncRequest asks for a timing for one file by Method.
@@ -199,26 +200,29 @@ var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media
 // MarshalText answers sources, media_servers, providers or metadata and
 // refuses any other value.
 func (s TestSection) MarshalText() ([]byte, error) {
-	return marshalName(testSectionNames, "test section", uint8(s))
+	return enumtext.Marshal(testSectionNames, "test section", s)
 }
 
 // UnmarshalText reads MarshalText's spellings and refuses every other text.
 func (s *TestSection) UnmarshalText(b []byte) error {
-	return unmarshalName(s, testSectionNames, "test section", b)
+	return enumtext.Unmarshal(testSectionNames, "test section", b, s)
 }
+
+// Values lists the words MarshalText writes.
+func (TestSection) Values() []string { return enumtext.Values(testSectionNames) }
 
 // ExternalIDsDoc is media.ExternalIDs; a zero id is absent.
 type ExternalIDsDoc struct {
-	TVDB uint64 `json:"tvdb,omitempty"`
-	TMDB uint64 `json:"tmdb,omitempty"`
-	IMDb uint64 `json:"imdb,omitempty"`
+	TVDB Serial `json:"tvdb,omitempty"`
+	TMDB Serial `json:"tmdb,omitempty"`
+	IMDb Serial `json:"imdb,omitempty"`
 }
 
 // NumberingDoc is media.Numbering.
 type NumberingDoc struct {
 	Scheme  media.Scheme `json:"scheme"`
-	Season  int          `json:"season"`
-	Episode int          `json:"episode"`
+	Season  Count        `json:"season"`
+	Episode Count        `json:"episode"`
 }
 
 // FlagsDoc is language.Flags.
@@ -245,11 +249,11 @@ type RootDoc struct {
 type CoverageCountDoc struct {
 	TargetName string           `json:"target_name"`
 	Target     language.Tag     `json:"target"`
-	Items      int              `json:"items"`
-	Exact      int              `json:"exact"`
-	Substitute int              `json:"substitute"`
-	Missing    int              `json:"missing"`
-	Locked     int              `json:"locked"`
+	Items      Count            `json:"items"`
+	Exact      Count            `json:"exact"`
+	Substitute Count            `json:"substitute"`
+	Missing    Count            `json:"missing"`
+	Locked     Count            `json:"locked"`
 	Variant    language.Variant `json:"variant"`
 }
 
@@ -271,7 +275,7 @@ type ItemRowDoc struct {
 	Coverage   []CoverageDoc      `json:"coverage"`
 	Key        media.Key          `json:"key"`
 	Numbering  NumberingDoc       `json:"numbering"`
-	Absolute   int                `json:"absolute,omitempty"`
+	Absolute   Count              `json:"absolute,omitempty"`
 	Instance   statedb.InstanceID `json:"instance,omitempty"` // 0: no video
 	Excluded   bool               `json:"excluded"`
 	HasHistory bool               `json:"has_history"`
@@ -307,7 +311,7 @@ type DecisionDoc struct {
 // OutcomeDoc is timing.Outcome.
 type OutcomeDoc struct {
 	Confidence float64        `json:"confidence"`
-	OffsetMs   int64          `json:"offset_ms"`
+	OffsetMs   ShiftMs        `json:"offset_ms"`
 	Decision   DecisionDoc    `json:"decision"`
 	Method     timing.Method  `json:"method"`
 	Verdict    timing.Verdict `json:"verdict"`
@@ -334,7 +338,7 @@ type FileDoc struct {
 	Ref        FileRefDoc     `json:"ref"`
 	TagName    string         `json:"tag_name"`
 	Tag        language.Tag   `json:"tag"`
-	Ordinal    int            `json:"ordinal,omitempty"`
+	Ordinal    Count          `json:"ordinal,omitempty"`
 	Flags      FlagsDoc       `json:"flags"`
 	Managed    bool           `json:"managed"`
 	Locked     bool           `json:"locked"`
@@ -345,7 +349,7 @@ type TrackDoc struct {
 	Codec   string       `json:"codec"`
 	Title   string       `json:"title"`
 	Tag     language.Tag `json:"tag"`
-	Index   int          `json:"index"`
+	Index   Count        `json:"index"`
 	Flags   FlagsDoc     `json:"flags"`
 	Ignored bool         `json:"ignored"`
 }
@@ -419,7 +423,7 @@ type ProviderAnswerDoc struct {
 	Until    *time.Time    `json:"until,omitempty"`
 	Provider string        `json:"provider"`
 	Cause    string        `json:"cause,omitempty"`
-	Count    int           `json:"count,omitempty"`
+	Count    Count         `json:"count,omitempty"`
 	Answer   search.Answer `json:"answer"`
 }
 
@@ -432,10 +436,10 @@ type JobDoc struct {
 	Scope       string         `json:"scope"`
 	Cause       string         `json:"cause,omitempty"`
 	ID          status.JobID   `json:"id"`
-	Done        int            `json:"done"`
-	Total       int            `json:"total"`
-	OwnerID     int64          `json:"owner_id"` // 0: system, -1: auth disabled
-	Rev         uint64         `json:"rev"`
+	Done        Count          `json:"done"`
+	Total       Count          `json:"total"`
+	OwnerID     Owner          `json:"owner_id"`
+	Rev         Serial         `json:"rev"`
 	Cancellable bool           `json:"cancellable"`
 	Outcome     status.Outcome `json:"outcome"`
 	State       status.State   `json:"state"`
@@ -458,9 +462,9 @@ type StatusDoc struct {
 	Jobs        []JobDoc           `json:"jobs"`
 	Conditions  []health.Condition `json:"conditions"`
 	Providers   []ProviderDoc      `json:"providers"`
-	Seq         uint64             `json:"seq"`
-	SettingsRev uint64             `json:"settings_rev"`
-	Unfinished  int                `json:"unfinished"` // every unfinished job, every owner
+	Seq         Serial             `json:"seq"`
+	SettingsRev Serial             `json:"settings_rev"`
+	Unfinished  Count              `json:"unfinished"` // every unfinished job, every owner
 	Boot        Hex16              `json:"boot"`
 }
 
@@ -471,7 +475,7 @@ type HistoryDoc struct {
 	Target     language.Tag       `json:"target"`
 	Items      []media.Key        `json:"items"`
 	Provenance ProvenanceDoc      `json:"provenance"`
-	Attempt    int                `json:"attempt"`
+	Attempt    Count              `json:"attempt"`
 	Instance   statedb.InstanceID `json:"instance"`
 	Run        Hex16              `json:"run"`
 	Variant    language.Variant   `json:"variant"`
@@ -517,8 +521,8 @@ type PrincipalDoc struct {
 	DisplayName      string    `json:"display_name,omitempty"`
 	Role             string    `json:"role"`
 	Method           string    `json:"method"`
-	UserID           int64     `json:"user_id"`
-	KeyID            int64     `json:"key_id,omitempty"`
+	UserID           Serial    `json:"user_id"`
+	KeyID            Serial    `json:"key_id,omitempty"`
 	Scope            Scope     `json:"scope"` // effective: min(key scope, role)
 }
 
@@ -644,8 +648,8 @@ type FieldDoc struct {
 	Help     string          `json:"help,omitempty"`
 	Default  string          `json:"default,omitempty"`
 	Enum     []string        `json:"enum,omitempty"`
-	Min      int64           `json:"min,omitempty"`
-	Max      int64           `json:"max,omitempty"`
+	Min      Bound           `json:"min,omitempty"`
+	Max      Bound           `json:"max,omitempty"`
 	Kind     formschema.Kind `json:"kind"`
 	Required bool            `json:"required"`
 	BootOnly bool            `json:"boot_only,omitempty"`

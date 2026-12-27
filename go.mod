@@ -26,6 +26,7 @@ require (
 	github.com/cplieger/go/sqlitestore v0.0.0-20261227183011-3fd55fc2c601
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.21
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.95
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	github.com/cplieger/jellyapi v1.0.0-dev.47
 	github.com/cplieger/langtag/v3 v3.3.0-dev.12
@@ -46,7 +47,7 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.2 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.19 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.45 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.46 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.5 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
@@ -59,8 +60,10 @@ require (
 	github.com/valyala/histogram v1.2.0 // indirect
 	go.etcd.io/bbolt v1.5.1 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
+	golang.org/x/tools v0.54.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

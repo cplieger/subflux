@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/embedded"
-	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -33,28 +33,20 @@ const (
 	ModeActive
 )
 
-var modeNames = []string{"unconfigured", "failed", "active"}
-
-var errUnknownMode = errtext.New("the settings mode is unknown")
+var modeNames = []string{Unconfigured: "unconfigured", Failed: "failed", ModeActive: "active"}
 
 // MarshalText answers the mode's snake_case name and refuses the zero Mode.
 func (m Mode) MarshalText() ([]byte, error) {
-	if m < Unconfigured || m > ModeActive {
-		return nil, errtext.Errorf("%w: %d", errUnknownMode, m)
-	}
-	return []byte(modeNames[m-1]), nil
+	return enumtext.Marshal(modeNames, "settings mode", m)
 }
 
 // UnmarshalText reads a snake_case mode name, refusing every other spelling.
 func (m *Mode) UnmarshalText(b []byte) error {
-	for v := Unconfigured; v <= ModeActive; v++ {
-		if modeNames[v-1] == string(b) {
-			*m = v
-			return nil
-		}
-	}
-	return errtext.Errorf("%w: %d bytes", errUnknownMode, len(b))
+	return enumtext.Unmarshal(modeNames, "settings mode", b, m)
 }
+
+// Values lists the words MarshalText writes.
+func (Mode) Values() []string { return enumtext.Values(modeNames) }
 
 // Registries is what the binary hands the section parsers: the adapter
 // kinds each hand-walked section accepts, and the state store's directory,

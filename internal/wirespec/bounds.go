@@ -13,9 +13,6 @@ import (
 // client prints for it.
 const uploadMax = 10_000_000
 
-// FromMs is a preview's start in milliseconds.
-type FromMs int64
-
 // FileName is a subtitle file's name in its instance's folder.
 type FileName string
 
@@ -27,9 +24,6 @@ type UploadBytes []byte
 
 // ResyncFiles is one resync batch.
 type ResyncFiles []ResyncFile
-
-// Range bounds a preview's start to one day.
-func (FromMs) Range() (lo, hi int64) { return 0, 86_400_000 }
 
 // Bytes is a file system's name limit.
 func (FileName) Bytes() (lo, hi int) { return 1, nameMax }

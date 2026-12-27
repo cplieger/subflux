@@ -21,6 +21,6 @@ type HistoryQuery struct {
 // started first, at the published boot and seq.
 type JobPage struct {
 	httpwire.List[JobDoc]
-	Seq  uint64 `json:"seq"`
+	Seq  Serial `json:"seq"`
 	Boot Hex16  `json:"boot"`
 }

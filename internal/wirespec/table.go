@@ -109,7 +109,7 @@ func Table() *httpwire.Table {
 		Areas:     areas,
 		Endpoints: slices.Concat(sessionRows(), libraryRows(), fileRows(), jobRows(), configRows()),
 		Adapters: []httpwire.AdapterUse{{
-			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow}, Skip: []string{httpwire.ReferenceRow, httpwire.APICatalogRow},
+			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow, httpwire.ReferenceRow, httpwire.APICatalogRow},
 		}},
 	}
 }

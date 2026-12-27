@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -305,51 +306,77 @@ func validKind(k Kind) bool    { return k >= Scan && k <= Backup }
 func validState(st State) bool { return st >= Queued && st <= Done }
 
 var (
-	kindNames    = [...]string{Scan: "scan", Import: "import", ItemScan: "item_scan", Download: "download", Sync: "sync", Backup: "backup"}
-	stateNames   = [...]string{Queued: "queued", Running: "running", Done: "done"}
-	outcomeNames = [...]string{None: "none", Succeeded: "succeeded", Failed: "failed", Cancelled: "cancelled", Partial: "partial", Interrupted: "interrupted"}
-	healthNames  = [...]string{OK: "ok", Degraded: "degraded", Disabled: "disabled"}
+	kindNames    = []string{Scan: "scan", Import: "import", ItemScan: "item_scan", Download: "download", Sync: "sync", Backup: "backup"}
+	stateNames   = []string{Queued: "queued", Running: "running", Done: "done"}
+	outcomeNames = []string{None: "none", Succeeded: "succeeded", Failed: "failed", Cancelled: "cancelled", Partial: "partial", Interrupted: "interrupted"}
+	healthNames  = []string{OK: "ok", Degraded: "degraded", Disabled: "disabled"}
 )
 
 // String is k's text form, or "kind(<n>)" for a value no constant names.
-func (k Kind) String() string { return nameOf(kindNames[:], k, "kind") }
+func (k Kind) String() string { return nameOf(kindNames, k, "kind") }
 
 // String is st's text form, or "state(<n>)" for a value no constant names.
-func (st State) String() string { return nameOf(stateNames[:], st, "state") }
+func (st State) String() string { return nameOf(stateNames, st, "state") }
 
 // String is o's text form, or "outcome(<n>)" for a value no constant names.
-func (o Outcome) String() string { return nameOf(outcomeNames[:], o, "outcome") }
+func (o Outcome) String() string { return nameOf(outcomeNames, o, "outcome") }
 
 // MarshalText writes the kind's snake_case name; a value no constant names
 // is an error.
-func (k Kind) MarshalText() ([]byte, error) { return marshalName(kindNames[:], k, "kind") }
+func (k Kind) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(kindNames, "kind", k)
+}
 
 // UnmarshalText reads a kind's snake_case name, refusing every other text.
-func (k *Kind) UnmarshalText(b []byte) error { return unmarshalName(kindNames[:], b, k, "kind") }
+func (k *Kind) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(kindNames, "kind", b, k)
+}
+
+// Values lists the words MarshalText writes.
+func (Kind) Values() []string { return enumtext.Values(kindNames) }
 
 // MarshalText writes the state's snake_case name; a value no constant names
 // is an error.
-func (st State) MarshalText() ([]byte, error) { return marshalName(stateNames[:], st, "state") }
+func (st State) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(stateNames, "state", st)
+}
 
 // UnmarshalText reads a state's snake_case name, refusing every other text.
-func (st *State) UnmarshalText(b []byte) error { return unmarshalName(stateNames[:], b, st, "state") }
+func (st *State) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(stateNames, "state", b, st)
+}
+
+// Values lists the words MarshalText writes.
+func (State) Values() []string { return enumtext.Values(stateNames) }
 
 // MarshalText writes the outcome's snake_case name, None as "none"; a value
 // no constant names is an error.
-func (o Outcome) MarshalText() ([]byte, error) { return marshalName(outcomeNames[:], o, "outcome") }
+func (o Outcome) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(outcomeNames, "outcome", o)
+}
 
 // UnmarshalText reads an outcome's snake_case name, refusing every other
 // text.
 func (o *Outcome) UnmarshalText(b []byte) error {
-	return unmarshalName(outcomeNames[:], b, o, "outcome")
+	return enumtext.Unmarshal(outcomeNames, "outcome", b, o)
 }
+
+// Values lists the words MarshalText writes.
+func (Outcome) Values() []string { return enumtext.Values(outcomeNames) }
 
 // MarshalText writes the health's snake_case name; a value no constant names
 // is an error.
-func (h Health) MarshalText() ([]byte, error) { return marshalName(healthNames[:], h, "health") }
+func (h Health) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(healthNames, "health", h)
+}
 
 // UnmarshalText reads a health's snake_case name, refusing every other text.
-func (h *Health) UnmarshalText(b []byte) error { return unmarshalName(healthNames[:], b, h, "health") }
+func (h *Health) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(healthNames, "health", b, h)
+}
+
+// Values lists the words MarshalText writes.
+func (Health) Values() []string { return enumtext.Values(healthNames) }
 
 // MarshalText writes the id as is; anything but 32 lowercase hex digits is an
 // error, so no id Begin did not assign reaches the wire.
@@ -380,19 +407,4 @@ func nameOf[T ~uint8](names []string, v T, what string) string {
 		return names[v]
 	}
 	return what + "(" + strconv.Itoa(int(v)) + ")"
-}
-
-func marshalName[T ~uint8](names []string, v T, what string) ([]byte, error) {
-	if int(v) < len(names) && names[v] != "" {
-		return []byte(names[v]), nil
-	}
-	return nil, errtext.Errorf("no %s is named %d", errtext.Own(what), uint8(v))
-}
-
-func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error {
-	if i := slices.Index(names, string(b)); i >= 0 && names[i] != "" {
-		*v = T(i)
-		return nil
-	}
-	return errtext.Errorf("the %s is unknown", errtext.Own(what))
 }

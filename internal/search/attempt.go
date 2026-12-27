@@ -58,7 +58,7 @@ func storedRefusal(s string) string {
 	case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined:
 		return s
 	}
-	if slices.Contains(whyNotText[:], s) {
+	if slices.Contains(whyNotText, s) {
 		return s
 	}
 	return ""

@@ -213,12 +213,6 @@ func TestEnumText(t *testing.T) {
 			wirespec.TestSection(0),
 			func(b []byte) (textEnum, error) { var v wirespec.TestSection; err := v.UnmarshalText(b); return v, err },
 		},
-		"TimingKind": {
-			[]textEnum{wirespec.TimingIdentity, wirespec.TimingShift, wirespec.TimingLinear, wirespec.TimingPiecewise},
-			[]string{"identity", "shift", "linear", "piecewise"},
-			wirespec.TimingKind(0),
-			func(b []byte) (textEnum, error) { var v wirespec.TimingKind; err := v.UnmarshalText(b); return v, err },
-		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
