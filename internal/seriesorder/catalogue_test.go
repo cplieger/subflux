@@ -1,6 +1,7 @@
 package seriesorder
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -206,16 +207,27 @@ func TestAskedOrderOutageIsUnavailable(t *testing.T) {
 	r.unread(t, q)
 }
 
+// stallingShows lists three orders beside the aired one and answers one of
+// them, whichever is asked first.
+type stallingShows struct{ asked int }
+
+func (s *stallingShows) Show(_ context.Context, _ int, _, order string) (skyhook.Show, bool, error) {
+	if order == airedOrder {
+		return skyhook.Show{Orders: []skyhook.Order{{Type: "alternate"}, {Type: "dvd"}, {Type: "regional"}}}, true, nil
+	}
+	if s.asked++; s.asked > 1 {
+		return skyhook.Show{}, false, context.DeadlineExceeded
+	}
+	return skyhook.Show{}, true, nil
+}
+
 // TestAskedOrderReadFirst: the order a series follows is read before the
 // others, so a slow one nobody follows takes none of its time.
 func TestAskedOrderReadFirst(t *testing.T) {
-	for asked, want := range map[string][]string{
-		"dvd": {"dvd", "alternate", "regional"}, "regional": {"regional", "alternate", "dvd"}, "": {"alternate", "dvd", "regional"},
-	} {
-		got := []string{"alternate", "dvd", "regional"}
-		slices.SortStableFunc(got, func(a, b string) int { return Wanted(a, b, asked) })
-		if !slices.Equal(got, want) {
-			t.Errorf("asked for %q the orders are read as %q, want %q", asked, got, want)
+	for _, asked := range []string{"alternate", "dvd", "regional"} {
+		got, err := skyReader{sky: &stallingShows{}}.Read(t.Context(), firefly, asked)
+		if err != nil || len(got.Orders) != 1 || got.Orders[0].ID != asked || !got.Partial {
+			t.Errorf("%s: orders %+v, partial %v, %v; want it alone, partial", asked, got.Orders, got.Partial, err)
 		}
 	}
 }
