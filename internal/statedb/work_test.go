@@ -246,6 +246,33 @@ func TestDeferWorkGenChecked(t *testing.T) {
 	}
 }
 
+func TestRepeatWork(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	putInstances(t, s, 1)
+	enqueueWork(t, s, Item, 1)
+	w := nextWork(t, s, 1)[0]
+	at := time.Now().Add(6 * time.Hour)
+	if _, _, err := s.DeferWork(t.Context(), w, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RepeatWork(t.Context(), w, at); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := storedWork(t, s, 1)
+	if row.Gen != w.Gen+1 || row.Cause != uint8(Scan) || !row.NotBefore.Equal(at) || !row.FirstDeferral.IsZero() {
+		t.Errorf("row %+v, want a scan's of the next generation due at %v, its deferral forgotten", row, at)
+	}
+	for name, other := range map[string]Work{"an older generation": w, "no row": {Inst: 9, Gen: 1}} {
+		if err := s.RepeatWork(t.Context(), other, time.Now()); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if after, _ := storedWork(t, s, 1); after != row {
+		t.Errorf("row %+v, want %+v left alone", after, row)
+	}
+}
+
 func TestNextWorkDueOnly(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "subflux.bolt")

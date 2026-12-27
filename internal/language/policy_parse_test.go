@@ -420,3 +420,23 @@ func TestCollidingTagsRefusedAsTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestHICounts(t *testing.T) {
+	for doc, want := range map[string]bool{
+		"{tag: en}":                               true,
+		"{tag: en, hi_counts: true}":              true,
+		"{tag: en, hi_counts: false}":             false,
+		"{tag: en, variants: [standard, hi]}":     false,
+		"{tag: en, variants: [standard, forced]}": true,
+	} {
+		p := mustPolicy(t, "languages: {default: ["+doc+"]}")
+		for _, got := range [][]Target{p.TargetsFor(Tag{}, nil), p.Targets()} {
+			if len(got) != 1 || got[0].HICounts() != want {
+				t.Errorf("%s: targets %+v, want HICounts %v", doc, got, want)
+			}
+		}
+	}
+	if _, errs := ParsePolicy(section(t, "languages: {default: [{tag: en, hi_counts: perhaps}]}")); len(errs) != 1 || errs[0].Path != "languages.default[0].hi_counts" {
+		t.Errorf("errors %v, want one at languages.default[0].hi_counts", errs)
+	}
+}

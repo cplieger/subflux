@@ -33,7 +33,9 @@ type pair struct {
 // run is one work row's run as planned: the instance's facts read once, the
 // pairs it wants and the providers it asks.
 type run struct {
-	now     time.Time
+	now time.Time
+	// arrived is the video file's modification time, zero when unknown.
+	arrived time.Time
 	inst    statedb.Instance
 	root    mediasource.Root
 	video   rank.Release
@@ -51,6 +53,8 @@ type run struct {
 	// mixed: the items name two roots, as a source correcting a series id
 	// between two reads leaves them.
 	mixed bool
+	// unanswered: a provider asked gave no complete answer.
+	unanswered bool
 }
 
 // runItem is one item of the instance.
@@ -84,6 +88,8 @@ type want struct {
 	// gainOrClose: over a no-reference Unverified file under a user's run,
 	// a strict gain or a candidate fitting the release qualifies.
 	gainOrClose bool
+	// betterFit: the pair is held, and a better fit alone would replace it.
+	betterFit bool
 }
 
 // qualifies reports whether a candidate of standing st and fit would
@@ -165,6 +171,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, e.unopened(&inst, err)
 	}
 	defer func() { _ = video.Close() }()
+	r.arrived = modified(video)
 	probe, err := e.probe(ctx, inst.ID, video)
 	if err != nil {
 		return nil, err
@@ -190,6 +197,15 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		r.query.OSHash = e.hash(inst.ID, video)
 	}
 	return r, nil
+}
+
+// modified is f's modification time, zero when it cannot be read.
+func modified(f *os.File) time.Time {
+	info, err := f.Stat()
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // readSeries reads, for an episode, what 8.11's steps check names against:
@@ -439,8 +455,10 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 			w.gainOrClose, upgradable = true, true
 		case unverified:
 			w.anyUntried, upgradable = true, true
-		case prov.MachineTranslated || prov.Fit < rank.Exact && r.withinWindow(e, p):
+		case prov.MachineTranslated:
 			upgradable = true
+		case prov.Fit < rank.Exact && r.withinWindow(e, p):
+			w.betterFit, upgradable = !upgradable, true
 		}
 	}
 	return w, upgradable
