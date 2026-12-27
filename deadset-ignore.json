@@ -130,67 +130,43 @@
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#CoverageCount.Items",
-      "path": "internal/statedb/counts.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#CoverageCount.Exact",
-      "path": "internal/statedb/counts.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#CoverageCount.Substitute",
-      "path": "internal/statedb/counts.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#CoverageCount.Missing",
-      "path": "internal/statedb/counts.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#CoverageCount.Locked",
-      "path": "internal/statedb/counts.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrCursorInvalid",
-      "path": "internal/statedb/cursor.go",
+      "path": "internal/statedb/history.go",
       "reason": "Retained until AP-1 (internal/statedb#ErrCursorInvalid): its first caller outside the package lands there."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#MarkHistory",
-      "path": "internal/statedb/feed.go",
-      "reason": "Retained until AP-1b (internal/statedb#MarkHistory): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#MarkUnidentified",
-      "path": "internal/statedb/feed.go",
-      "reason": "Retained until AP-1b (internal/statedb#MarkUnidentified): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#MarkConfig",
-      "path": "internal/statedb/feed.go",
-      "reason": "Retained until AP-1b (internal/statedb#MarkConfig): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#MarkAccounts",
-      "path": "internal/statedb/feed.go",
-      "reason": "Retained until AP-1b (internal/statedb#MarkAccounts): its first caller outside the package lands there."
-    },
-    {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#authTables.sessionByID",
-      "path": "internal/statedb/schema.go",
+      "symbol": "go://github.com/cplieger/subflux/internal/accountdb#authTables.sessionByID",
+      "path": "internal/accountdb/schema.go",
       "reason": "The index exists for its unique constraint, which bolttable applies on every sessions write, so a session ID is unique across users (account rule 4, TestSessionIDUniqueAcrossUsers); no production path looks a session up by ID alone, and the field is the handle TestFormatGolden pins the index's stored entries through."
     },
     {
@@ -206,81 +182,75 @@
       "reason": "Retained until AP-1b (internal/statedb#ParseInstanceID): its first caller outside the package lands there."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrPassUnknown",
-      "path": "internal/statedb/pass.go",
-      "reason": "Retained until AP-1 (internal/statedb#ErrPassUnknown): its first caller outside the package lands there."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#RootRow.Source",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#RootRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#RootRow.Counts",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#RootRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#RootRow.Root",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#RootRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#RootRow.HasHistory",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#RootRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ItemRow.Coverage",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#ItemRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ItemRow.Inst",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#ItemRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ItemRow.HasHistory",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#ItemRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow.Source",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#UnidentifiedRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow.Root",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#UnidentifiedRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow.Item",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#UnidentifiedRow.*): its first reader lands there."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#Store.Root",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#Store.Root): its first caller outside the package lands there."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrSourceInactive",
-      "path": "internal/statedb/pass.go",
+      "path": "internal/statedb/sources.go",
       "reason": "Retained until AP-1 (internal/statedb#ErrSourceInactive): api's error codes, its first reader outside the package, land there."
     },
     {
@@ -556,19 +526,19 @@
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#UnidentifiedRow.Others",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#UnidentifiedRow.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#Claimant.Native",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#Claimant.*): its first reader lands there."
     },
     {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#Claimant.Title",
-      "path": "internal/statedb/reads.go",
+      "path": "internal/statedb/lists.go",
       "reason": "Retained until AP-1b (internal/statedb#Claimant.*): its first reader lands there."
     },
     {
@@ -876,6 +846,12 @@
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SchemasDoc",
       "path": "internal/wirespec/wire.go",
       "reason": "Retained until AP-1i (internal/wirespec#*): SchemasDoc types the answer of settings.schemas, which server.New binds once AP-1i lands."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#RootRow.Key",
+      "path": "internal/statedb/lists.go",
+      "reason": "Retained until AP-1b (internal/statedb#RootRow.*): its first reader lands there."
     }
   ]
 }

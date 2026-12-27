@@ -3,7 +3,6 @@
 package accountdb
 
 import (
-	"sync"
 	"time"
 
 	"github.com/cplieger/bolttable"
@@ -15,9 +14,6 @@ type Store struct {
 	db     storeDB
 	a      *authTables
 	health bolttable.WriteHealth
-	// backupMu runs one Backup at a time, so the stranded temporaries one
-	// removes are never another's in progress.
-	backupMu sync.Mutex
 }
 
 // Open opens or creates the file at path and holds path.lock until Close. It

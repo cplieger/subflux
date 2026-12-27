@@ -253,7 +253,7 @@ func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst 
 
 func (s *Store) lockables(ctx context.Context, tx *sqlitestore.Tx, r *rules, names []string, inst InstanceID, p pair) (at []place, serves bool, err error) {
 	for _, name := range names {
-		places, ok, e := s.lockable(ctx, tx, r, name, inst, p)
+		places, ok, e := lockable(ctx, tx, r, name, inst, p)
 		if e != nil {
 			return nil, false, e
 		}
@@ -272,7 +272,7 @@ var errNoRules = errtext.New("no language rules are in force yet")
 
 // lockable are inst's places in name where a rule wants p, and whether something
 // of inst serves it.
-func (s *Store) lockable(ctx context.Context, tx *sqlitestore.Tx, r *rules, name string, inst InstanceID, p pair) (at []place, serves bool, err error) {
+func lockable(ctx context.Context, tx *sqlitestore.Tx, r *rules, name string, inst InstanceID, p pair) (at []place, serves bool, err error) {
 	all, err := seats(ctx, tx, name)
 	if err != nil {
 		return nil, false, err

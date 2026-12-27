@@ -79,10 +79,6 @@ func (d storeDB) batch(ctx context.Context, fn func(*bolttable.Tx) error) error 
 	return storeError(d.db.Batch(ctx, fn))
 }
 
-func (d storeDB) backup(ctx context.Context, path string) error {
-	return storeError(d.db.Backup(ctx, path))
-}
-
 func (d storeDB) stats(ctx context.Context) (bolttable.Stats, error) {
 	st, err := d.db.Stats(ctx)
 	return st, storeError(err)
