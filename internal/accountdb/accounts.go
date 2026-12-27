@@ -192,7 +192,7 @@ func (x *accountTx) deleteExpiredSessions(now time.Time, timeouts access.Session
 // after now and returns how many it deleted.
 func (a *AccountStore) CleanupExpiredOneTimeTokens(ctx context.Context, now time.Time) (int64, error) {
 	n, err := singleValue(ctx, a, "cleanup tokens", func(x *accountTx) (int, error) {
-		return x.deleteTokensIn(x.s.a.tokensByExpiry, bolttable.Range{To: append(appendTime(nil, now), 0)})
+		return x.deleteTokensIn(x.s.a.tokensByExpiry, bolttable.Range{To: append(timeKey(now), 0)})
 	})
 	return int64(n), err
 }

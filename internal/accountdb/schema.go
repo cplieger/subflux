@@ -274,7 +274,7 @@ func waitingEntries(id int64, v *userRow) []bolttable.Entry {
 	if !v.WaitingApproval {
 		return nil
 	}
-	return one(idKeys.AppendKey(appendTime(nil, v.CreatedAt), id))
+	return one(idKeys.AppendKey(timeKey(v.CreatedAt), id))
 }
 
 func sessionHashEntries(_ access.SessionRef, v *sessionRow) []bolttable.Entry {
@@ -308,7 +308,7 @@ func tokenPurposeEntries(_ string, v *tokenRow) []bolttable.Entry {
 }
 
 func tokenExpiryEntries(_ string, v *tokenRow) []bolttable.Entry {
-	return one(appendTime(nil, v.ExpiresAt))
+	return one(timeKey(v.ExpiresAt))
 }
 
 // tokenIssuerEntries is sparse: a token no key issued has no entry, so
@@ -335,5 +335,5 @@ func attributionUserEntries(id int64, v *attributionRow) []bolttable.Entry {
 // scan in Seq order, and projects At, which a Before prune compares without
 // reading the row.
 func logClassEntries(seq uint64, v *logRow) []bolttable.Entry {
-	return []bolttable.Entry{{Key: appendUint64(logClassKeys.AppendKey(nil, account.LogClass(v.Class)), seq), Value: appendTime(nil, v.At)}}
+	return []bolttable.Entry{{Key: appendUint64(logClassKeys.AppendKey(nil, account.LogClass(v.Class)), seq), Value: timeKey(v.At)}}
 }

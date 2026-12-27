@@ -18,10 +18,10 @@ const signFlip = 1 << 63
 
 func appendUint64(dst []byte, v uint64) []byte { return binary.BigEndian.AppendUint64(dst, v) }
 
-// appendTime encodes t's UnixNano, so instants a nanosecond apart order as
+// timeKey encodes t's UnixNano, so instants a nanosecond apart order as
 // they happened across every second and the epoch.
-func appendTime(dst []byte, t time.Time) []byte {
-	return appendUint64(dst, uint64(t.UnixNano())^signFlip)
+func timeKey(t time.Time) []byte {
+	return appendUint64(nil, uint64(t.UnixNano())^signFlip)
 }
 
 func appendText(dst []byte, s string) []byte {

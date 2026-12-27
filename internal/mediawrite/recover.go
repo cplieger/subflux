@@ -135,10 +135,10 @@ func (w *Writer) recoverIntents(ctx context.Context, rs *rootState, h *rootHandl
 
 // rootOf is the configured root holding the file it writes and the file's path
 // inside it; nil when no configured root holds it.
-func (w *Writer) rootOf(it *statedb.Intent) (*rootState, string) {
+func (w *Writer) rootOf(it *statedb.Intent) (rs *rootState, rel string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	rs, rel, _ := w.stateOfLocked(filepath.Join(it.Folder, it.Name))
+	rs, rel, _ = w.stateOfLocked(filepath.Join(it.Folder, it.Name))
 	return rs, rel
 }
 

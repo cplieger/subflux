@@ -127,7 +127,7 @@ func (r authReader) classSeqs(class account.LogClass, limit int, keep func(at []
 // pruned returns the Seqs p removes, lowest first.
 func (r authReader) pruned(p *account.LogPrune) ([]uint64, error) {
 	if p.Keep == 0 {
-		before := appendTime(nil, p.Before)
+		before := timeKey(p.Before)
 		return r.classSeqs(p.Class, p.Limit, func(at []byte) bool { return bytes.Compare(at, before) < 0 })
 	}
 	n, err := r.logCount(p.Class)

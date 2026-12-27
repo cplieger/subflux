@@ -192,16 +192,8 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 	}
 	gone = slices.DeleteFunc(gone, func(t stored) bool { return slices.Contains(end.Unread, t.ref) })
 	if r.scope.Titles == nil && !end.Shrunk && len(gone) > 0 {
-		before := 0
-		for _, k := range kinds {
-			n, _, err := sqlitestore.One(ctx, tx, scanInt, "select count(*) from titles where source = ? and kind = ?", string(r.src), int(k))
-			if err != nil {
-				return err
-			}
-			before += int(n)
-		}
-		if len(gone) == before || len(gone) > fewTitles && 2*len(gone) > before {
-			return &ShrunkError{Before: before, Gone: len(gone)}
+		if err := r.believable(ctx, tx, kinds, len(gone)); err != nil {
+			return err
 		}
 	}
 	for _, t := range gone {
@@ -212,6 +204,22 @@ func (r *Read) drop(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind,
 		if _, err := r.s.count(ctx, tx, name); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// believable refuses a list that has suddenly lost all its titles or most of them.
+func (r *Read) believable(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind, gone int) error {
+	before := 0
+	for _, k := range kinds {
+		n, _, err := sqlitestore.One(ctx, tx, scanInt, "select count(*) from titles where source = ? and kind = ?", string(r.src), int(k))
+		if err != nil {
+			return err
+		}
+		before += int(n)
+	}
+	if gone == before || gone > fewTitles && 2*gone > before {
+		return &ShrunkError{Before: before, Gone: gone}
 	}
 	return nil
 }

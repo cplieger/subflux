@@ -395,22 +395,18 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// storeReleased fails t unless both databases open at once, so Run closed them.
+// storeReleased fails t unless both databases open, so Run closed them: a lock Run
+// kept fails the first at once and the second after five seconds.
 func storeReleased(t *testing.T, paths Paths) {
 	t.Helper()
-	started := time.Now()
-	s := statedbtest.OpenAt(t, paths.Store)
-	if took := time.Since(started); took > time.Second {
-		t.Errorf("statedb.Open took %v, waiting on a lock Run kept", took)
+	if err := statedbtest.OpenAt(t, paths.Store).Close(context.Background()); err != nil {
+		t.Error(err)
 	}
 	accts, err := accountdb.Open(paths.Accounts)
 	if err != nil {
 		t.Fatalf("accountdb.Open after Run = %v, want the accounts closed", err)
 	}
 	if err := accts.Close(); err != nil {
-		t.Error(err)
-	}
-	if err := s.Close(context.Background()); err != nil {
 		t.Error(err)
 	}
 }

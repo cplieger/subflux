@@ -173,10 +173,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, e.unopened(&inst, err)
 	}
 	defer func() { _ = video.Close() }()
-	r.version = versionOf(video)
-	if r.version != (statedb.VideoStamp{}) {
-		r.arrived = time.Unix(0, r.version.MtimeNs)
-	}
+	r.opened(video)
 	probe, err := e.probe(ctx, inst.ID, video)
 	if err != nil {
 		return nil, err
@@ -204,13 +201,14 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	return r, nil
 }
 
-// versionOf is which version of the video f is, zero when it cannot be read.
-func versionOf(f *os.File) statedb.VideoStamp {
+// opened notes which version of the video f is, nothing when it cannot be read.
+func (r *run) opened(f *os.File) {
 	info, err := f.Stat()
 	if err != nil {
-		return statedb.VideoStamp{}
+		return
 	}
-	return statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	r.arrived = info.ModTime()
+	r.version = statedb.VideoStamp{Size: info.Size(), MtimeNs: r.arrived.UnixNano()}
 }
 
 // readSeries reads, for an episode, what 8.11's steps check names against:
