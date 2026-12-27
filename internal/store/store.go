@@ -26,6 +26,7 @@ func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
 		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "to_tell"},
+		Restored: earlier, WentBack: earlier,
 	}
 }
 
@@ -75,6 +76,13 @@ func (c Config) opened(set *sqlitestore.Set, err error) (*Store, error) {
 	s := &Store{set: set, db: db, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
+}
+
+// Restore puts the backup at path in the store's place, which must be closed.
+// Without the file of today, which nobody can read then, what it alone holds is
+// lost: only a person may choose that.
+func Restore(ctx context.Context, c Config, path string, withoutToday bool) error {
+	return sqlitestore.Restore(ctx, c.set(), sqlitestore.Restoring{File: file, Backup: path, WithoutToday: withoutToday})
 }
 
 // Close ends every save and closes the file.
