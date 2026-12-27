@@ -412,3 +412,44 @@ func TestPutExternalOrderWritesNothing(t *testing.T) {
 		t.Errorf("the same set in another order moved the head from %d to %d", head, got)
 	}
 }
+
+// TestHICountsAsStandard: a full subtitle for the deaf that a video holds
+// satisfies a wish for the language, unless the wish says no or asks for one
+// of its own; a forced one or a close variety never does.
+func TestHICountsAsStandard(t *testing.T) {
+	hi := language.Flags{HI: true}
+	for _, c := range []struct {
+		name, policy, tag string
+		flags             language.Flags
+		want              Coverage
+	}{
+		{"by default", "default: [{tag: en}]", "en", hi, Exact},
+		{"when the wish says no", "default: [{tag: en, hi_counts: false}]", "en", hi, Missing},
+		{"when one of its own is wanted", "default: [{tag: en, variants: [standard, hi]}]", "en", hi, Missing},
+		{"when it is forced too", "default: [{tag: en}]", "en", language.Flags{HI: true, Forced: true}, Missing},
+		{"in a close variety", "close_varieties: true\ndefault: [{tag: pt-BR}]", "pt-PT", hi, Missing},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := covLib(t, tempPath(t), pol(t, c.policy))
+			k, id := showEpisode(t, s, "sonarr", epPath)
+			tr := track(t, c.tag, "subrip")
+			tr.Flags = c.flags
+			putEmbedded(t, s, id, tr)
+			wanted := "en"
+			if c.tag != "en" {
+				wanted = "pt-BR"
+			}
+			wantCoverage(t, s, k, wanted, c.want)
+		})
+	}
+	t.Run("beside a file on disk", func(t *testing.T) {
+		s := covLib(t, tempPath(t), pol(t, "default: [{tag: en}]"))
+		k, id := showEpisode(t, s, "sonarr", epPath)
+		f := local(t, "S01E01.en.sdh.srt", "en")
+		f.Flags = hi
+		putExternal(t, s, id, f)
+		wantCoverage(t, s, k, "en", Exact)
+		putExternal(t, s, id)
+		wantCoverage(t, s, k, "en", Missing)
+	})
+}

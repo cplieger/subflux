@@ -149,12 +149,13 @@ func (w *policyWalk) targetList(n *yaml.Node, path string) []Target {
 	listed := map[Tag]bool{}
 	for i, e := range elems {
 		p := path + "[" + strconv.Itoa(i) + "]"
-		fields, ok := w.mapping(e, p, "tag", "variants")
+		fields, ok := w.mapping(e, p, "tag", "variants", "hi_counts")
 		if !ok {
 			continue
 		}
 		tag, tagOK := w.targetTag(fields["tag"], p+".tag")
 		variants, variantsOK := w.variants(fields["variants"], p+".variants")
+		noHI := fields["hi_counts"] != nil && !w.boolean(fields["hi_counts"], p+".hi_counts")
 		if !tagOK {
 			continue
 		}
@@ -165,7 +166,7 @@ func (w *policyWalk) targetList(n *yaml.Node, path string) []Target {
 		listed[tag] = true
 		w.distinct[tag] = true
 		if variantsOK {
-			targets = append(targets, Target{Tag: tag, Variants: variants})
+			targets = append(targets, Target{Tag: tag, Variants: variants, NoHI: noHI})
 		}
 	}
 	return targets

@@ -24,6 +24,8 @@ type pairJudgement struct {
 	tag      language.Tag
 	variant  language.Variant
 	coverage Coverage
+	// hiCounts is Target.HICounts for a Standard pair.
+	hiCounts bool
 	// servable is whether some evidence serving the variant grades other
 	// than ClassUnrelated, which keeps a lock whose coverage reads Missing.
 	servable bool
@@ -50,6 +52,13 @@ func judge(p language.Policy, target language.Tag, v language.Variant, ev []evid
 	return j
 }
 
+// hasExactHI reports whether ev holds a full subtitle for the deaf in target.
+func hasExactHI(p language.Policy, target language.Tag, ev []evidence) bool {
+	return slices.ContainsFunc(ev, func(e evidence) bool {
+		return e.flags == language.Flags{HI: true} && p.Grade(target, e.tag).Class == language.Exact
+	})
+}
+
 // configured lists the pairs a's policy wants for an item with the
 // sighting's languages, in Policy.TargetsFor order.
 func configured(a *activation, sg *sightingRow) []pairJudgement {
@@ -60,7 +69,7 @@ func configured(a *activation, sg *sightingRow) []pairJudgement {
 	var pairs []pairJudgement
 	for _, target := range a.policy.TargetsFor(sg.OriginalLang.t, audio) {
 		for _, v := range target.Variants {
-			pairs = append(pairs, pairJudgement{tag: target.Tag, variant: v})
+			pairs = append(pairs, pairJudgement{tag: target.Tag, variant: v, hiCounts: v == language.Standard && target.HICounts()})
 		}
 	}
 	return pairs
@@ -168,6 +177,9 @@ func (s *Store) judgeKey(r *bolttable.ReadTx, a *activation, k media.Key) (keyJu
 	pairs := configured(a, &sg)
 	for i, p := range pairs {
 		pairs[i] = judge(a.policy, p.tag, p.variant, ev)
+		if p.hiCounts && hasExactHI(a.policy, p.tag, ev) {
+			pairs[i].coverage = Exact
+		}
 	}
 	return keyJudgement{pairs: pairs, complete: complete}, true, nil
 }

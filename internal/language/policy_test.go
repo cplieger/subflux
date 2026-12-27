@@ -171,6 +171,7 @@ func TestDigest(t *testing.T) {
 		"switch":         {"close_varieties: true", "close_varieties: false"},
 		"tag":            {"tag: pt-BR", "tag: pt-PT"},
 		"variant":        {"[standard, forced]", "[standard, hi]"},
+		"hi counts":      {"    - tag: en\n  rules", "    - tag: en\n      hi_counts: false\n  rules"},
 		"variant order":  {"[standard, forced]", "[forced, standard]"},
 		"audio":          {"audio: ja", "audio: ko"},
 		"rule targets":   {"targets: []", "targets: [{tag: es}]"},
