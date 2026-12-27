@@ -46,6 +46,13 @@ func (g *gauges) IncBackupFailure() {
 	g.failures++
 }
 
+// read answers the last success, the failures counted and whether backups are on.
+func (g *gauges) read() (last time.Time, failures int, enabled bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.last, g.failures, g.enabled
+}
+
 // rig is a runner's world inside a synctest bubble, whose clock begins at midnight
 // UTC: a real store and the section the runner reads.
 type rig struct {
@@ -166,8 +173,8 @@ func TestOneEveryNight(t *testing.T) {
 		r := newRig(t, nightly)
 		r.start()
 		r.want("the first start, with none of last night", "", ok)
-		if r.in(r.dir) != 1 || r.m.last.IsZero() || !r.m.enabled {
-			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), r.m.last, r.m.enabled)
+		if last, _, on := r.m.read(); r.in(r.dir) != 1 || last.IsZero() || !on {
+			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), last, on)
 		}
 		r.after(24 * time.Hour)
 		r.want("a day later", "", ok, ok)
@@ -190,8 +197,9 @@ func TestTurnedOff(t *testing.T) {
 		r.start()
 		r.after(48 * time.Hour)
 		r.want("turned off", "")
-		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || r.m.enabled {
-			t.Errorf("the folder is there: %v; the gauge says on: %v", err, r.m.enabled)
+		_, _, on := r.m.read()
+		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || on {
+			t.Errorf("the folder is there: %v; the gauge says on: %v", err, on)
 		}
 		r.set(nightly)
 		r.after(time.Minute)
@@ -225,8 +233,8 @@ func TestChosenFolder(t *testing.T) {
 		if got := r.outcomes(); len(got) < 2 || slices.Contains(got[1:], ok) || r.wrong() != status.StateFolderGone {
 			t.Errorf("away: runs %v, state %q; want failures alone", got, r.wrong())
 		}
-		if r.in(cfg.Path)+r.in(r.dir) > 0 || r.m.failures == 0 {
-			t.Errorf("%d backups in the empty folder, %d in subflux's own, %d failures counted", r.in(cfg.Path), r.in(r.dir), r.m.failures)
+		if _, failures, _ := r.m.read(); r.in(cfg.Path)+r.in(r.dir) > 0 || failures == 0 {
+			t.Errorf("%d backups in the empty folder, %d in subflux's own, %d failures counted", r.in(cfg.Path), r.in(r.dir), failures)
 		}
 		r.failures("MARKER")
 		r.set(nightly)
