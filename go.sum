@@ -44,10 +44,10 @@ github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6
 github.com/cplieger/go/pathinside v1.2.0-dev.4/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1/go.mod h1:gEb62MDwqpedBLboiK6S7UCM/NiyYUuYABbIolKywSQ=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.17 h1:005UJqyVVuUbba68ubCaq4j1WTtjA2BG+3krseiV53I=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.17/go.mod h1:QZBfcvyzUqnsrZGKB1KS5aatFT12bO5M6i63E3it6LM=
-github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=
-github.com/cplieger/go/slogx v1.2.0-dev.6/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.18 h1:3QnF+DzUGVfLpbu2+dzYZIuE15KlEZ+Bqh2k83NY4Gw=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.18/go.mod h1:qj6hB2syGlSC1NVDhAxARP6ctVLgjFwiFi/v25+VeIg=
+github.com/cplieger/go/slogx v1.2.0-dev.7 h1:w1zRNhg0aFCCrTi/9+YGujxMupS5P2RheXF4PnObS9U=
+github.com/cplieger/go/slogx v1.2.0-dev.7/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.42 h1:B7Ybipo1n7QUWL3vguX0Xc25XQJ0h59gFTh8UwctQlc=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.42/go.mod h1:ovVAttMow9ko4Y3PjWTAQgNdtLk1JCqWjVcWU+am+RM=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18 h1:LvH5t3JWweItYiv2B6WlGOFOOw6t5TEO6CYh0LCNFg4=
