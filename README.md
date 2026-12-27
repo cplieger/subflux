@@ -124,7 +124,7 @@ Every other setting, the command line and environment references in `config.yaml
 
 | Mount | Description |
 | --- | --- |
-| `/config` | `config.yaml`, the `subflux.bolt` database, the TLS keys in `tls/` and the public trust bundle in `tls-public/` |
+| `/config` | `config.yaml`, the databases `sqlite-live/` and `accounts.bolt`, the backups in `backups/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/` |
 | `/media` | Your media, where subflux writes subtitle files next to each video |
 
 | Port | Description |
@@ -162,7 +162,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
 - [Security](docs/hardening.md) covers the first admin account, HTTPS, reverse proxies, passkeys, API key permissions, running subflux on the internet and what the image contains.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
-- [Database maintenance](docs/database-maintenance.md) covers format resets, a database that cannot be opened and compaction.
+- [Database maintenance](docs/database-maintenance.md) covers the files subflux keeps, what an update does to them, and what to do when one cannot be opened.
 
 ## Credits
 

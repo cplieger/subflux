@@ -38,9 +38,9 @@ var sourceKinds = []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}
 
 // registries are what settings parses each section with: the adapter kinds,
 // the process's provider table, whose entries every engine shares, and the
-// directory of the store at storePath.
+// store's folder at storePath.
 func registries(t *providers.Table, storePath string) settings.Registries {
-	return settings.Registries{StoreDir: filepath.Dir(storePath), Sources: sourceKinds, Providers: t.Entries}
+	return settings.Registries{StoreDir: storePath, Sources: sourceKinds, Providers: t.Entries}
 }
 
 // catalogueTimeout bounds a request on a catalogue's client; it sits above

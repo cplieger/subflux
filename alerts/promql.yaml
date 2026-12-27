@@ -113,7 +113,7 @@ groups:
         annotations:
           summary: "subflux cannot write its database"
           description: >
-            The last write to /config/subflux.bolt failed and none has
+            The last write to a database in /config failed and none has
             succeeded since. The /config volume may be full, read-only or
             failing. The log names the error.
       # Backups are on and none has succeeded for two backup intervals, an

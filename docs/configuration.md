@@ -180,10 +180,10 @@ Subtitle files named the way other tools name them still count. `movie.pb.srt` r
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `backup.enabled` | `false` | Write scheduled copies of the database |
-| `backup.path` | `/config/backups` | The folder the copies go in, created when missing. An absolute path other than the database's own folder, so a tool backing it up never reads the live database |
+| `backup.enabled` | `false` | Write scheduled copies of the library database |
+| `backup.path` | `/config/backups` | The folder the copies go in, created when missing. An absolute path outside the database's own folder, `/config/sqlite-live`, so a tool backing it up never reads the live database |
 | `backup.frequency` | `24h` | Time between copies, from `1h` to 30 days. A restart never skips a copy that is due, and a failed copy is retried after 15 minutes |
-| `backup.retention` | `7` | How many copies to keep, from 1 to 365. Only files named like `subflux-20060102T150405Z.bolt` are counted or deleted |
+| `backup.retention` | `7` | How many copies to keep, from 1 to 365. Only files named like `subflux-20060102T150405Z.db` are counted or deleted |
 
 ### `metadata`
 
@@ -237,7 +237,7 @@ The other commands ask the running server to act, through a socket that answers 
 | `create-key <user> --label <text> [--scope <scope>]...` | Creates an API key for the user and prints it once. The label is required and must differ from the label of every unexpired key the user holds. Each `--scope` is one of `read`, `operate` and `admin`; with none, the key has the user's full access. No key manages users or creates keys, full access included |
 | `setup-token` | Prints a one-time setup token, valid for 24 hours, while no account exists; a new one voids the last. This build serves no setup page that accepts it: create the first account with `create-user` |
 | `enable-password-login` | Saves the settings subflux runs with, not the file on disk, with `auth.password_login: true`, for when no other sign-in method works. When subflux still runs on the defaults it loaded at start, password sign-in is already on and it writes nothing. Otherwise it reports the errors when those settings hold no document to save, such as a file that is not one mapping, or when the save fails, including by the check of `config.yaml` that [Recovering settings](#recovering-settings) describes |
-| `store [--verify [--repair]]` | Prints the database's counts and sizes, as [Database maintenance](database-maintenance.md#inspecting-the-database) describes |
+| `store [--verify]` | Prints the library database's counts and sizes, as [Database maintenance](database-maintenance.md#looking-at-the-database) describes |
 | `fingerprint` | Prints the SHA-256 fingerprint of the local TLS root on a line starting `root:`, and of the certificate port 8374 serves a new connection now on a line starting `serving:`, each as colon-separated hex pairs, the form browsers and `openssl x509 -fingerprint -sha256` show. The root's stays the same across restarts and saves of `server.allowed_hosts`; the serving certificate's changes each time it is re-issued. Before you type anything past a browser's certificate warning on port 8374, compare the fingerprint the browser shows with the serving line |
 | `stage-root` | Stages a new local TLS root beside the live one and adds it to `/config/tls-public/bundle.pem`; the live root keeps signing. Prints the `root:` and `serving:` lines, then the new root's fingerprint on a line starting `candidate:`. Run again while a candidate is staged, it prints the same one. The first step of [Rotating the root](hardening.md#rotating-the-root) |
 | `activate-root <fingerprint>` | Makes the staged candidate whose fingerprint is given, as `stage-root` printed it, the live root, and prints the new `root:` and `serving:` lines. Any other fingerprint is refused with `root_refused`, and so is every fingerprint but the live root's when no candidate is staged. Run again with the same fingerprint after a run that failed partway, it finishes. The fourth step of [Rotating the root](hardening.md#rotating-the-root) |

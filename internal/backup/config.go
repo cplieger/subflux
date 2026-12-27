@@ -52,8 +52,8 @@ type Config struct {
 }
 
 // ParseConfig decodes the backup section, n being its node or nil when
-// absent, reporting each error at backup.<key>. storeDir is the state
-// store's directory, which path may not name.
+// absent, reporting each error at backup.<key>. storeDir is the
+// folder of the live database, which holds nothing else, so path lies outside it.
 func ParseConfig(n *yaml.Node, storeDir string) (Config, []formschema.FieldError) {
 	vals, errs := Schema.Decode(n)
 	if len(errs) > 0 {
@@ -68,11 +68,17 @@ func ParseConfig(n *yaml.Node, storeDir string) (Config, []formschema.FieldError
 	switch {
 	case !filepath.IsAbs(c.path) || filepath.Clean(c.path) != c.path:
 		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be an absolute folder with no trailing slash, . or .. part"})
-	case c.path == filepath.Clean(storeDir):
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must not be the database's own folder"})
+	case within(storeDir, c.path):
+		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be outside the database's own folder"})
 	}
 	if len(errs) > 0 {
 		return Config{}, formschema.Prefix(SectionKey, errs)
 	}
 	return c, nil
+}
+
+// within reports whether path is dir or lies in it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }

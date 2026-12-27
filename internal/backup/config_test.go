@@ -16,7 +16,7 @@ func section(t *testing.T, src string) *yaml.Node {
 	return doc.Content[0]
 }
 
-const storeDir = "/config"
+const storeDir = "/config/sqlite-live"
 
 func TestBackupDefaults(t *testing.T) {
 	c, errs := ParseConfig(section(t, "enabled: true\n"), storeDir)
@@ -32,7 +32,7 @@ func TestBackupDefaults(t *testing.T) {
 		"a relative path":        {"path: backups\n", "backup.path"},
 		"a trailing slash":       {"path: /srv/backups/\n", "backup.path"},
 		"a dot-dot part":         {"path: /srv/../config\n", "backup.path"},
-		"the store's own folder": {"path: /config\n", "backup.path"},
+		"the store's own folder": {"path: /config/sqlite-live\n", "backup.path"},
 		"a 30-minute frequency":  {"frequency: 30m\n", "backup.frequency"},
 		"a 31-day frequency":     {"frequency: 744h\n", "backup.frequency"},
 		"no copy kept":           {"retention: 0\n", "backup.retention"},
@@ -45,10 +45,12 @@ func TestBackupDefaults(t *testing.T) {
 			}
 		})
 	}
-	if _, errs := ParseConfig(section(t, "path: /config\n"), storeDir); len(errs) != 1 || errs[0].Message != "must not be the database's own folder" {
-		t.Errorf("the store's own folder = %v, want one field error naming no folder", errs)
+	for _, path := range []string{storeDir, storeDir + "/backups"} {
+		if _, errs := ParseConfig(section(t, "path: "+path+"\n"), storeDir); len(errs) != 1 || errs[0].Message != "must be outside the database's own folder" {
+			t.Errorf("the database's own folder = %v, want one field error naming no folder", errs)
+		}
 	}
 	if _, errs := ParseConfig(section(t, "path: /config/backups\n"), storeDir); len(errs) != 0 {
-		t.Errorf("a folder under the store's own = %v, want it accepted", errs)
+		t.Errorf("a folder beside the database's own = %v, want it accepted", errs)
 	}
 }
