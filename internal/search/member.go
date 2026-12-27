@@ -15,7 +15,7 @@ import (
 // member is one gated file of an archive as 8.12 reads it: each fact comes
 // from its base name, else from the nearest folder that states it.
 type member struct {
-	path    string
+	path    string   // the folders that are read, and name
 	name    string   // the bounded base name
 	folders []string // nearest first
 	flags   language.Flags
@@ -37,8 +37,9 @@ const maxFolders = 512
 
 func readMember(titles []string, c *provider.Candidate, path string) member {
 	cut := strings.LastIndexAny(path, `/\`) + 1
-	m := member{path: path, name: boundedBase(path)}
+	m := member{name: boundedBase(path)}
 	dir := strings.ToValidUTF8(path[max(0, cut-maxFolders):cut], "")
+	m.path = dir + m.name
 	m.folders = strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
 	slices.Reverse(m.folders)
 	texts := m.texts()

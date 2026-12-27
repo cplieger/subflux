@@ -18,16 +18,21 @@ type Name struct {
 	// Special is set for a season 0 claim, an episode 0 claim (x00, E00) or
 	// the word "Special".
 	Special bool
-	// Bare marks Claims read from a bare leading number under the pack's
-	// season, which the name itself does not state.
+	// loose marks Claims read from a bare leading number under the pack's
+	// season, which neither the name nor a folder of its states; dir is then
+	// its folders.
+	dir   string
+	loose bool
+	// Bare marks Claims read from a bare leading number under its folder's
+	// season, else the pack's, which the name itself does not state.
 	Bare bool
 }
 
 // ReadPack reads every member name of one pack by its base name. season is
 // the pack's season, the one its search asked for: a name with no claim
-// states its bare leading number under it, marked Bare, but only when no
-// member claims a marker (epmarker.BareEpisode's precondition)
-// and season is 0 or more.
+// states its bare leading number under the season its folder states, else
+// under the pack's, marked Bare, but only when no member claims a marker
+// (epmarker.BareEpisode's precondition) and season is 0 or more.
 func ReadPack(names []string, season int) []Name {
 	out := make([]Name, len(names))
 	marked := false
@@ -39,11 +44,17 @@ func ReadPack(names []string, season int) []Name {
 		return out
 	}
 	for i, n := range names {
-		if ep, ok := epmarker.BareEpisode(baseName(n)); ok {
-			out[i].Claims = []epmarker.Marker{{Season: season, Episode: ep}}
-			out[i].Bare = true
-			out[i].Special = out[i].Special || season == 0 || ep == 0
+		ep, ok := epmarker.BareEpisode(baseName(n))
+		if !ok {
+			continue
 		}
+		in, stated := folderSeason(n)
+		if !stated {
+			in, out[i].loose, out[i].dir = season, true, folders(n)
+		}
+		out[i].Claims = []epmarker.Marker{{Season: in, Episode: ep}}
+		out[i].Bare = true
+		out[i].Special = out[i].Special || in == 0 || ep == 0
 	}
 	return out
 }

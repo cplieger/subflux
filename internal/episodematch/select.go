@@ -72,6 +72,7 @@ type pack struct {
 	ident   []int
 	target  int
 	variant language.Variant
+	manual  bool
 }
 
 // Select runs its matching steps over in, first matching step: a confident
@@ -86,7 +87,7 @@ func Select(in *Input) Choice {
 	for i, m := range in.Members {
 		names[i] = m.Name
 	}
-	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target}
+	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target, manual: in.Manual}
 	p.ident = s.assign(p.names)
 	if i, ok := p.firstServing(p.titled()); ok {
 		return taken(i, false)
@@ -178,11 +179,27 @@ func (p *pack) group(at place) []int {
 	return out
 }
 
+// take takes group's first serving member, one whose season is stated before
+// a loose one. Loose ones in several folders are no versions of one episode
+// ("DVD A/01", "DVD B/01"), so they are compared, but for a person's pick.
 func (p *pack) take(group []int) Choice {
-	if i, ok := p.firstServing(group); ok {
-		return taken(i, true)
+	var loose []int
+	for _, i := range group {
+		switch {
+		case !p.serves(i):
+		case !p.names[i].loose:
+			return taken(i, true)
+		default:
+			loose = append(loose, i)
+		}
 	}
-	return refused(NoMember)
+	switch {
+	case loose == nil:
+		return refused(NoMember)
+	case p.manual || !slices.ContainsFunc(loose, func(i int) bool { return p.names[i].dir != p.names[loose[0]].dir }):
+		return taken(loose[0], true)
+	}
+	return Choice{Member: -1, Compare: loose, ByNumber: true}
 }
 
 // named returns the distinct non-empty groups the orders listing the item's
@@ -218,15 +235,16 @@ type Identity struct {
 	ByNumber bool
 }
 
-// Identify reads one release or file name offered for Items[item]. Its
-// numbers match the item when a claim is its Numbering or SeriesNumbering,
-// or, with no claim, the number it states with no season is its aired
+// Identify reads one release or file name, its folders included, offered for
+// Items[item]. Its numbers match the item when a claim is its Numbering or
+// SeriesNumbering, or, with no claim, no folder states another season
+// (InOtherSeason) and the number it states with no season is its aired
 // absolute number or either numbering's episode. On an index-false series
 // the numbers are trusted and the title is never read.
 func Identify(s *Series, item int, name string) Identity {
 	it := &s.Items[item]
 	n := ReadName(name)
-	fits := numbersFit(it, &n, baseName(name))
+	fits := !InOtherSeason(it, name) && numbersFit(it, &n, baseName(name))
 	ser := newSeries(s, item)
 	if ser.index == indexFalse {
 		return Identity{Refuted: !fits}

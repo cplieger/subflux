@@ -285,6 +285,10 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	if t.barred(m) || !m.flags.Serves(t.want.variant) {
 		return noMember
 	}
+	it := &s.series.Items[s.index[t.item]]
+	if episodematch.InOtherSeason(it, m.path) {
+		return noMember
+	}
 	named := *c
 	named.Release = m.name
 	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
@@ -297,11 +301,26 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		return episodematch.Choice{Member: 0}
 	}
 	ser := s.seriesIn(c.Lang)
-	id := episodematch.Identify(&ser, s.index[t.item], m.name)
+	id := episodematch.Identify(&ser, s.index[t.item], m.path)
 	if id.Refuted {
 		return noMember
 	}
 	return episodematch.Choice{Member: 0, ByNumber: id.ByNumber}
+}
+
+// surest are the members' indices, those that state the candidate's language
+// first, then by path, so that the first of equals is no matter of how the
+// archive was packed.
+func (t *trial) surest() []int {
+	out := make([]int, len(t.members))
+	for i := range out {
+		out[i] = i
+	}
+	slices.SortStableFunc(out, func(i, j int) int {
+		a, b := &t.members[i], &t.members[j]
+		return cmp.Or(cmp.Compare(b.speaks, a.speaks), strings.Compare(a.path, b.path))
+	})
+	return out
 }
 
 // selectMembers runs Select over the members for the trial's item, less
@@ -309,9 +328,9 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 func (t *trial) selectMembers(c *provider.Candidate) episodematch.Choice {
 	var members []episodematch.Member
 	var index []int
-	for i := range t.members {
+	for _, i := range t.surest() {
 		if m := &t.members[i]; !t.barred(m) {
-			members = append(members, episodematch.Member{Name: m.name, Flags: m.flags})
+			members = append(members, episodematch.Member{Name: m.path, Flags: m.flags})
 			index = append(index, i)
 		}
 	}

@@ -721,6 +721,36 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 	}
 }
 
+// TestPackOfSeveralSeasons: in an archive of two seasons whose files carry
+// bare numbers, an episode takes the file in its own season's folder.
+func TestPackOfSeveralSeasons(t *testing.T) {
+	const rel = "Show.COMPLETE.720p.WEB-X"
+	pack := []string{"Season 1/01.srt", "Season 1/02.srt", "Season 2/01.srt", "Season 2/02.srt"}
+	var items []mediasource.Item
+	for s := 1; s <= 2; s++ {
+		for n := 1; n <= 2; n++ {
+			it, at := episode(n), media.Numbering{Scheme: media.TVDB, Season: s, Episode: n}
+			it.Native = mediasource.NativeID(fmt.Sprintf("s%de%d", s, n))
+			it.VideoPath = fmt.Sprintf("Show/Show.S%02dE%02d.mkv", s, n)
+			it.Numbering, it.SeriesNumbering = at, at
+			items = append(items, it)
+		}
+	}
+	for i, want := range pack {
+		t.Run(items[i].VideoPath[5:], func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+				inst := r.seed(show, nil, slices.Clone(items)...)[i]
+				rec := r.script(alignedAs(t, timing.Unverified))
+				r.mustRun(inst, statedb.Scan)
+				if got := alignedMembers(rec, pack); !slices.Equal(got, []string{want}) {
+					t.Errorf("aligned %q, want %s", got, want)
+				}
+			})
+		})
+	}
+}
+
 // breakingBad is Breaking Bad's root (TVDB 81189) in the aired order, the
 // series testdata's recorded pilot ZIP answers for.
 var breakingBad = mediasource.Root{
@@ -753,6 +783,11 @@ func placedOn(release string, episode int) provider.Candidate {
 	c := packCand(release)
 	c.Title, c.MatchedBy, c.Placed = "", rank.Title, true
 	c.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: episode}}
+	return c
+}
+
+func placed(c provider.Candidate, at media.Numbering) provider.Candidate {
+	c.Covers, c.Placed = []media.Numbering{at}, true
 	return c
 }
 
@@ -798,6 +833,18 @@ func TestSingleMemberArchive(t *testing.T) {
 		{
 			name: "a member naming another season", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
 			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), payload: zipOf(t, "Breaking.Bad.S02.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in another season's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Season 2/01.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in another season's folder the site places here", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: placed(packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), bbItem.Numbering), payload: zipOf(t, "Season 2/01.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in its season's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Season 1/01.srt"),
 		},
 		{
 			name: "a member covering a double episode", seed: double, root: show, item: episode(1),
