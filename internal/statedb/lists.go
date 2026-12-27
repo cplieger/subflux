@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // CoverageCount is one wanted pair over a title's files that no tag leaves out:
@@ -167,15 +170,133 @@ func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 	return it, nil
 }
 
-// Roots answers up to limit titles by name.
-func (s *Store) Roots(ctx context.Context, from From, limit int) (Page[RootRow], error) {
-	l := list{from: "(select distinct name from titles where name is not null) where true", order: []string{"name"}}
-	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
-		return eachPlace(places, func(name [1]string) (RootRow, error) {
-			row, _, err := s.rootRow(ctx, tx, name[0])
-			return row, err
-		})
+// Standing is how a title stands with what the rules want for its videos.
+type Standing uint8
+
+// The standings: some video lacks a subtitle, some has only a close one, a
+// person has locked some. A title can have several.
+const (
+	StandsMissing Standing = iota + 1
+	StandsSubstitute
+	StandsLocked
+)
+
+var standingNames = []string{StandsMissing: "missing", StandsSubstitute: "substitute", StandsLocked: "locked"}
+
+// MarshalText is missing, substitute or locked.
+func (s Standing) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(standingNames, "standing", s)
+}
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (s *Standing) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(standingNames, "standing", b, s)
+}
+
+// Values lists the words MarshalText writes.
+func (Standing) Values() []string { return enumtext.Values(standingNames) }
+
+// RootFilter chooses titles; its zero value chooses all.
+type RootFilter struct {
+	Text     string // part of one of its names, as titlenorm compares
+	Target   language.Tag
+	Kind     media.Kind
+	Standing Standing // for Target when that is set, else for any
+	// MostMissing lists the titles that lack most first, not by title.
+	MostMissing bool
+}
+
+// RootCounts are the titles a filter would leave with another Kind or Standing in
+// place of its own.
+type RootCounts struct{ Series, Movies, Missing, Substitute, Locked int }
+
+const (
+	oneRoot = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
+	wants   = "select 1 from missing m where m.name = t.name and m.rules = ?"
+)
+
+// list is the query f makes of the titles under the rules of generation.
+func (f *RootFilter) list(generation int64) *list {
+	l := &list{from: oneRoot, order: []string{"t.sorted", "t.name"}}
+	if text := titlenorm.Normalize(f.Text); text != "" {
+		l.from += " and instr(t.search, ?) > 0"
+		l.args = append(l.args, text)
+	}
+	if f.Kind != 0 {
+		l.from += " and t.kind = ?"
+		l.args = append(l.args, int(f.Kind))
+	}
+	if n := map[Standing]string{StandsMissing: "lacking", StandsSubstitute: "close", StandsLocked: "locked"}[f.Standing]; n != "" {
+		l.from += " and exists (" + wants + " and m." + n + " > 0"
+		l.args = append(l.args, generation)
+		if f.Target != (language.Tag{}) {
+			l.from += " and m.target = ?"
+			l.args = append(l.args, f.Target.String())
+		}
+		l.from += ")"
+	}
+	return l
+}
+
+// Roots answers up to limit of the titles f chooses, by title.
+func (s *Store) Roots(ctx context.Context, f RootFilter, from From, limit int) (Page[RootRow], error) {
+	generation := s.generation()
+	l := f.list(generation)
+	if f.MostMissing {
+		l.order = append([]string{fmt.Sprintf("-coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
+	}
+	return pageOf(ctx, s, l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
+		out := make([]RootRow, 0, len(places))
+		for _, place := range places {
+			at, err := cells[[]any](place)
+			if err != nil {
+				return nil, err
+			}
+			name, _ := at[len(at)-1].(string)
+			row, _, err := s.rootRow(ctx, tx, name)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, row)
+		}
+		return out, nil
 	})
+}
+
+// CountRoots counts the titles f would choose for each kind and each standing.
+func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err error) {
+	generation := s.generation()
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		for _, one := range []struct {
+			to       *int
+			kind     media.Kind
+			standing Standing
+		}{
+			{&c.Series, media.Episode, f.Standing},
+			{&c.Movies, media.Movie, f.Standing},
+			{&c.Missing, f.Kind, StandsMissing},
+			{&c.Substitute, f.Kind, StandsSubstitute},
+			{&c.Locked, f.Kind, StandsLocked},
+		} {
+			with := f
+			with.Kind, with.Standing = one.kind, one.standing
+			n, err := with.list(generation).count(ctx, tx, "", "")
+			if err != nil {
+				return err
+			}
+			*one.to = n
+		}
+		return nil
+	})
+	return c, err
+}
+
+// generation is that of the rules in force, 0 for none.
+func (s *Store) generation() int64 {
+	if r := s.rules.Load(); r != nil {
+		return r.generation
+	}
+	return 0
 }
 
 // Root answers root as Roots lists it; false when no source does.

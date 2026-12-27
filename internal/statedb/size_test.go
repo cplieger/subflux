@@ -48,7 +48,12 @@ func TestSize(t *testing.T) {
 	timed("the same read again", pass)
 	l.exec("insert into looks(video, folder_at, probed_at, tracks) select id, 1, 1, '[]' from videos")
 	l.exec("insert into beside(video, name, language, flags, size, modified) select id, 'x.en.srt', 'en', 0, 0, 0 from videos where id % 3 > 0")
-	timed("a page of 50 titles", func() { _, err := l.Roots(t.Context(), From{}, 50); l.must(err) })
+	timed("a page of 50 titles", func() { _, err := l.Roots(t.Context(), RootFilter{}, From{}, 50); l.must(err) })
+	timed("the titles that lack French, most first", func() {
+		_, err := l.Roots(t.Context(), RootFilter{Standing: StandsMissing, Target: tag("fr"), MostMissing: true}, From{}, 50)
+		l.must(err)
+	})
+	timed("the counts for one word", func() { _, err := l.CountRoots(t.Context(), RootFilter{Text: "7"}); l.must(err) })
 	timed("a series of 13", func() { _, err := l.Items(t.Context(), key(t, "tvdb-2000", 1).Root(), From{}, 50); l.must(err) })
 	timed("what is not placed", func() { _, err := l.Unidentified(t.Context(), From{}, 50); l.must(err) })
 	timed("next in line", func() { _, err := l.NextWork(t.Context(), 100); l.must(err) })

@@ -54,7 +54,7 @@ func TestPageEdges(t *testing.T) {
 		id := fmt.Sprint(n + 1)
 		l.report("sonarr", series(id, uint64(n+1)), ep(id, 1, "/tv/"+id+".mkv"))
 	}
-	at := func(n uint64) string { return fmt.Sprintf(`["tvdb-%d"]`, n) }
+	at := func(n uint64) string { return fmt.Sprintf(`["series %d","tvdb-%d"]`, n, n) }
 	for what, c := range map[string]struct {
 		from   From
 		want   []string
@@ -68,10 +68,10 @@ func TestPageEdges(t *testing.T) {
 		"before the fifth":                        {From{Place: at(5), Back: true}, []string{"tvdb-3", "tvdb-4"}, 2, true},
 		"before the second, a full first page":    {From{Place: at(2), Back: true}, []string{"tvdb-1", "tvdb-2"}, 0, true},
 		"before the first, the first page":        {From{Place: at(1), Back: true}, []string{"tvdb-1", "tvdb-2"}, 0, true},
-		"after a title that has gone, in between": {From{Place: `["tvdb-22"]`}, []string{"tvdb-3", "tvdb-4"}, 2, true},
+		"after a title that has gone, in between": {From{Place: at(22)}, []string{"tvdb-3", "tvdb-4"}, 2, true},
 	} {
 		t.Run(what, func(t *testing.T) {
-			p, err := l.Roots(ctx, c.from, 2)
+			p, err := l.Roots(ctx, RootFilter{}, c.from, 2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -85,7 +85,7 @@ func TestPageEdges(t *testing.T) {
 		})
 	}
 	t.Run("a place that is none", func(t *testing.T) {
-		if _, err := l.Roots(ctx, From{Place: "x"}, 2); err == nil {
+		if _, err := l.Roots(ctx, RootFilter{}, From{Place: "x"}, 2); err == nil {
 			t.Error("the store answers a page at no place")
 		}
 	})

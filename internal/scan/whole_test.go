@@ -268,7 +268,7 @@ func TestExcludedNeverObservedUnmarked(t *testing.T) {
 		}
 		r.ad.Fail("Tags", nil)
 		advance(time.Minute)
-		rowsPage, err := r.db.Roots(t.Context(), statedb.From{}, 10)
+		rowsPage, err := r.db.Roots(t.Context(), statedb.RootFilter{}, statedb.From{}, 10)
 		rows := rowsPage.Rows
 		if err != nil || len(rows) != 2 {
 			t.Fatalf("Roots = %d rows, %v; want both movies after the retry", len(rows), err)

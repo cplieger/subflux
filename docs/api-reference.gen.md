@@ -118,7 +118,6 @@ Version\: `1.0`
   - [Shape `Level`](#shape-level)
   - [Shape `List_HistoryDoc`](#shape-list_historydoc)
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
-  - [Shape `List_RootDoc`](#shape-list_rootdoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `LockRequest`](#shape-lockrequest)
   - [Shape `MatchedBy`](#shape-matchedby)
@@ -140,9 +139,12 @@ Version\: `1.0`
   - [Shape `RenderRequest`](#shape-renderrequest)
   - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
+  - [Shape `RootCountsDoc`](#shape-rootcountsdoc)
   - [Shape `RootDoc`](#shape-rootdoc)
   - [Shape `RootFolderDoc`](#shape-rootfolderdoc)
   - [Shape `RootFoldersDoc`](#shape-rootfoldersdoc)
+  - [Shape `RootPage`](#shape-rootpage)
+  - [Shape `RootSort`](#shape-rootsort)
   - [Shape `SchemaDoc`](#shape-schemadoc)
   - [Shape `SchemasDoc`](#shape-schemasdoc)
   - [Shape `Scope`](#shape-scope)
@@ -159,6 +161,7 @@ Version\: `1.0`
   - [Shape `SourceDoc`](#shape-sourcedoc)
   - [Shape `SourceHealthDoc`](#shape-sourcehealthdoc)
   - [Shape `SourceKindDoc`](#shape-sourcekinddoc)
+  - [Shape `Standing`](#shape-standing)
   - [Shape `StatusDoc`](#shape-statusdoc)
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
   - [Shape `SyncRequest`](#shape-syncrequest)
@@ -1387,9 +1390,9 @@ Errors of library.root.get
 
 ### `GET /api/library/roots` library.roots
 
-List library roots
+Find library roots
 
-Series and movies, one page per call.
+Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.
 
 Access\: an API key with scope `read`
 
@@ -1399,14 +1402,20 @@ Parameters of library.roots
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
+| `status` | query | no | [`Standing`](#shape-standing) | | |
+| `target` | query | no | string | | |
+| `q` | query | no | string | at most `256` bytes | |
+| `sort` | query | no | [`RootSort`](#shape-rootsort) | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
 
 Answers of library.roots
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_RootDoc`](#shape-list_rootdoc) |
+| 200 OK | JSON [`RootPage`](#shape-rootpage) |
 
 Errors of library.roots
 
@@ -2512,20 +2521,6 @@ Members of List\_ItemRowDoc
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
-### Shape `List_RootDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of List\_RootDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `items` | array of [`RootDoc`](#shape-rootdoc) or null | yes | |
-| `next_cursor` | string | no | |
-| `offset` | integer | yes | `0` to `999999999999999` |
-| `prev_cursor` | string | no | |
-| `total` | integer | yes | `0` to `999999999999999` |
-
 ### Shape `List_UnidentifiedDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2746,6 +2741,20 @@ Members of ResyncRequest
 | `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
 | `method` | [`TimingMethod`](#shape-timingmethod) | yes | |
 
+### Shape `RootCountsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RootCountsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `locked` | integer | yes | `0` to `9007199254740991` |
+| `missing` | integer | yes | `0` to `9007199254740991` |
+| `movies` | integer | yes | `0` to `9007199254740991` |
+| `series` | integer | yes | `0` to `9007199254740991` |
+| `substitute` | integer | yes | `0` to `9007199254740991` |
+
 ### Shape `RootDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2786,6 +2795,25 @@ Members of RootFoldersDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `folders` | array of [`RootFolderDoc`](#shape-rootfolderdoc) or null | yes | |
+
+### Shape `RootPage`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RootPage
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | [`RootCountsDoc`](#shape-rootcountsdoc) | no | |
+| `items` | array of [`RootDoc`](#shape-rootdoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `RootSort`
+
+Type\: one of `"title"`, `"missing"`
 
 ### Shape `SchemaDoc`
 
@@ -2973,6 +3001,10 @@ Members of SourceKindDoc
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `posters` | boolean | yes | |
 | `rescan` | boolean | yes | |
+
+### Shape `Standing`
+
+Type\: one of `"missing"`, `"substitute"`, `"locked"`
 
 ### Shape `StatusDoc`
 

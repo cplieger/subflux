@@ -23,8 +23,28 @@ func (s *server) library() []httpwire.Binding {
 	}
 }
 
-func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (httpwire.List[wirespec.RootDoc], error) {
-	return page(ctx, &c, s.Store.Roots, rootDoc)
+func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
+	q := &c.Query
+	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), MostMissing: q.Sort == wirespec.SortMissing}
+	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
+		return s.Store.Roots(ctx, f, from, limit)
+	}, rootDoc)
+	if err != nil || !q.Counts {
+		return doc, err
+	}
+	n, err := s.Store.CountRoots(ctx, f)
+	doc.Counts = &wirespec.RootCountsDoc{
+		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked),
+	}
+	return doc, err
+}
+
+// or is what p points to, else the zero value.
+func or[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
 }
 
 func (s *server) root(ctx context.Context, c httpwire.Call[wirespec.RootParams, none, none, none]) (wirespec.RootDoc, error) {

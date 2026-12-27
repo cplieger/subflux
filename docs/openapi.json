@@ -1355,42 +1355,6 @@
         ],
         "type": "object"
       },
-      "List_RootDoc": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RootDoc"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
       "List_UnidentifiedDoc": {
         "additionalProperties": true,
         "properties": {
@@ -1853,6 +1817,44 @@
         ],
         "type": "object"
       },
+      "RootCountsDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "locked": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "movies": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "substitute": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "series",
+          "movies",
+          "missing",
+          "substitute",
+          "locked"
+        ],
+        "type": "object"
+      },
       "RootDoc": {
         "additionalProperties": true,
         "properties": {
@@ -1950,6 +1952,52 @@
           "folders"
         ],
         "type": "object"
+      },
+      "RootPage": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RootCountsDoc"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RootDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "RootSort": {
+        "enum": [
+          "title",
+          "missing"
+        ],
+        "type": "string"
       },
       "SchemaDoc": {
         "additionalProperties": true,
@@ -2377,6 +2425,14 @@
           "posters"
         ],
         "type": "object"
+      },
+      "Standing": {
+        "enum": [
+          "missing",
+          "substitute",
+          "locked"
+        ],
+        "type": "string"
       },
       "StatusDoc": {
         "additionalProperties": true,
@@ -10195,9 +10251,51 @@
     },
     "/api/library/roots": {
       "get": {
-        "description": "Series and movies, one page per call.",
+        "description": "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
         "operationId": "library.roots",
         "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MediaKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Standing"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RootSort"
+            }
+          },
           {
             "in": "query",
             "name": "cursor",
@@ -10217,6 +10315,14 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "counts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -10224,7 +10330,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_RootDoc"
+                  "$ref": "#/components/schemas/RootPage"
                 }
               }
             },
@@ -10458,7 +10564,7 @@
             ]
           }
         ],
-        "summary": "List library roots",
+        "summary": "Find library roots",
         "tags": [
           "library"
         ],

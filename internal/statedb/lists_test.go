@@ -32,7 +32,7 @@ func TestLists(t *testing.T) {
 	l.must(l.RecordAttempts(ctx, []Download{{Target: tag("en"), Items: []media.Key{key(t, "tvdb-1", 1)}}}))
 
 	var names []string
-	for _, r := range everyPage(t, func(from From) (Page[RootRow], error) { return l.Roots(ctx, from, 1) }) {
+	for _, r := range everyPage(t, func(from From) (Page[RootRow], error) { return l.Roots(ctx, RootFilter{}, from, 1) }) {
 		names = append(names, r.Key.String())
 	}
 	if !slices.Equal(names, []string{"tmdb-603", "tvdb-1"}) {

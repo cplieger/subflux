@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -35,8 +36,8 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 		Key: key.Root(), Kind: media.Episode, Source: sonarr, Title: "Ex", Year: 2020, Link: "https://sonarr.example/series/7", AltTitles: []string{"X"},
 		External: wirespec.ExternalIDsDoc{TVDB: 1}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
 	}
-	roots := get[httpwire.List[wirespec.RootDoc]](r, "library.roots", "/api/library/roots")
-	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[0].Title != "Film" || !reflect.DeepEqual(roots.Items[1], want) {
+	roots := get[wirespec.RootPage](r, "library.roots", "/api/library/roots")
+	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[1].Title != "Film" || !reflect.DeepEqual(roots.Items[0], want) {
 		t.Errorf("the titles: %+v, want the film and\n%+v", roots, want)
 	}
 	if got := get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/tvdb-1"); !reflect.DeepEqual(got, want) {
@@ -56,6 +57,32 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	}
 	if items.Total != 2 || !reflect.DeepEqual(items.Items, wantItems) {
 		t.Errorf("the episodes: %+v, want\n%+v", items, wantItems)
+	}
+}
+
+func TestFindTitles(t *testing.T) {
+	r := newRig(t)
+	ex := series("7", "Exposé", 1)
+	r.report(sonarr, ex, episode(1, "/tv/1.mkv"))
+	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/2.mkv"))
+	r.report(radarr, mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
+	for query, want := range map[string][]string{
+		"q=expose": {"Exposé"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
+	} {
+		var got []string
+		for _, d := range get[wirespec.RootPage](r, "library.roots", "/api/library/roots?"+query).Items {
+			got = append(got, d.Title)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s finds %q, want %q", query, got, want)
+		}
+	}
+	got := get[wirespec.RootPage](r, "library.roots", "/api/library/roots?kind=movie&counts=true&limit=1")
+	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1}); got.Counts == nil || *got.Counts != want {
+		t.Errorf("the counts: %+v, want %+v", got.Counts, want)
+	}
+	if status, e := r.call("library.roots", http.MethodGet, "/api/library/roots?sort=size", "", nil); status != http.StatusBadRequest || e.Code != "bad_query" {
+		t.Errorf("an order nobody knows: %d %s, want 400 bad_query", status, e.Code)
 	}
 }
 

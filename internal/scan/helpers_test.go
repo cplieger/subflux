@@ -505,7 +505,7 @@ func (r *rig) put(from, through int) {
 // listed answers the stored roots' titles in key order.
 func (r *rig) listed(t *testing.T) []string {
 	t.Helper()
-	rowsPage, err := r.db.Roots(t.Context(), statedb.From{}, 500)
+	rowsPage, err := r.db.Roots(t.Context(), statedb.RootFilter{}, statedb.From{}, 500)
 	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)

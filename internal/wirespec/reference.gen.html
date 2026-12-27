@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="91fac6de56a407d5">
+<meta name="document-digest" content="87ce52d2a1d0cc3f">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -225,7 +225,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListHistoryDoc">Shape <code>List_HistoryDoc</code></a></li>
 <li><a href="#shapeListItemRowDoc">Shape <code>List_ItemRowDoc</code></a></li>
-<li><a href="#shapeListRootDoc">Shape <code>List_RootDoc</code></a></li>
 <li><a href="#shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></a></li>
 <li><a href="#shapeLockRequest">Shape <code>LockRequest</code></a></li>
 <li><a href="#shapeMatchedBy">Shape <code>MatchedBy</code></a></li>
@@ -247,9 +246,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRenderRequest">Shape <code>RenderRequest</code></a></li>
 <li><a href="#shapeResyncFile">Shape <code>ResyncFile</code></a></li>
 <li><a href="#shapeResyncRequest">Shape <code>ResyncRequest</code></a></li>
+<li><a href="#shapeRootCountsDoc">Shape <code>RootCountsDoc</code></a></li>
 <li><a href="#shapeRootDoc">Shape <code>RootDoc</code></a></li>
 <li><a href="#shapeRootFolderDoc">Shape <code>RootFolderDoc</code></a></li>
 <li><a href="#shapeRootFoldersDoc">Shape <code>RootFoldersDoc</code></a></li>
+<li><a href="#shapeRootPage">Shape <code>RootPage</code></a></li>
+<li><a href="#shapeRootSort">Shape <code>RootSort</code></a></li>
 <li><a href="#shapeSchemaDoc">Shape <code>SchemaDoc</code></a></li>
 <li><a href="#shapeSchemasDoc">Shape <code>SchemasDoc</code></a></li>
 <li><a href="#shapeScope">Shape <code>Scope</code></a></li>
@@ -266,6 +268,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSourceDoc">Shape <code>SourceDoc</code></a></li>
 <li><a href="#shapeSourceHealthDoc">Shape <code>SourceHealthDoc</code></a></li>
 <li><a href="#shapeSourceKindDoc">Shape <code>SourceKindDoc</code></a></li>
+<li><a href="#shapeStanding">Shape <code>Standing</code></a></li>
 <li><a href="#shapeStatusDoc">Shape <code>StatusDoc</code></a></li>
 <li><a href="#shapeSubtitleVariant">Shape <code>SubtitleVariant</code></a></li>
 <li><a href="#shapeSyncRequest">Shape <code>SyncRequest</code></a></li>
@@ -1636,8 +1639,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="opLibraryRoots"><code>GET /api/library/roots</code> library.roots</h3>
-<p>List library roots</p>
-<p>Series and movies, one page per call.</p>
+<p>Find library roots</p>
+<p>Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>read</code></dd>
@@ -1650,8 +1653,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
+<tr><td><code>kind</code></td><td>query</td><td>no</td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td></td><td></td></tr>
+<tr><td><code>status</code></td><td>query</td><td>no</td><td><a href="#shapeStanding"><code>Standing</code></a></td><td></td><td></td></tr>
+<tr><td><code>target</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>sort</code></td><td>query</td><td>no</td><td><a href="#shapeRootSort"><code>RootSort</code></a></td><td></td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -1660,7 +1669,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeListRootDoc"><code>List_RootDoc</code></a></td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRootPage"><code>RootPage</code></a></td></tr>
 </tbody>
 </table>
 <table>
@@ -2865,21 +2874,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
-<h3 id="shapeListRootDoc">Shape <code>List_RootDoc</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of List_RootDoc</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>items</code></td><td>array of <a href="#shapeRootDoc"><code>RootDoc</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
-</tbody>
-</table>
 <h3 id="shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3103,6 +3097,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>method</code></td><td><a href="#shapeTimingMethod"><code>TimingMethod</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRootCountsDoc">Shape <code>RootCountsDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RootCountsDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>locked</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>missing</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>movies</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>series</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>substitute</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRootDoc">Shape <code>RootDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3147,6 +3156,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>folders</code></td><td>array of <a href="#shapeRootFolderDoc"><code>RootFolderDoc</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRootPage">Shape <code>RootPage</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RootPage</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td><a href="#shapeRootCountsDoc"><code>RootCountsDoc</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRootDoc"><code>RootDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRootSort">Shape <code>RootSort</code></h3>
+<p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;missing&#34;</code></p>
 <h3 id="shapeSchemaDoc">Shape <code>SchemaDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3344,6 +3371,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>rescan</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeStanding">Shape <code>Standing</code></h3>
+<p>Type: one of <code>&#34;missing&#34;</code>, <code>&#34;substitute&#34;</code>, <code>&#34;locked&#34;</code></p>
 <h3 id="shapeStatusDoc">Shape <code>StatusDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
