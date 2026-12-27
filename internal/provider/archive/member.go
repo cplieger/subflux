@@ -3,7 +3,6 @@ package archive
 import (
 	"io"
 	"math"
-	"path/filepath"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -46,7 +45,7 @@ func gate(m member) bool {
 	case m.isDir, !subtitleext.ArchiveInput(m.name):
 		return false
 	// The __MACOSX/._name.srt noise a macOS-made archive carries.
-	case strings.HasPrefix(filepath.Base(m.name), "."):
+	case strings.HasPrefix(m.name[strings.LastIndexAny(m.name, `/\`)+1:], "."):
 		return false
 	case m.sizeUnknown || m.packed < 0 || m.unpacked < 0 || m.unpacked > maxMember:
 		return false

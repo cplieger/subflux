@@ -2,6 +2,7 @@ package search
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
@@ -52,6 +53,8 @@ func TestFilmOfArchive(t *testing.T) {
 		of     subject
 		manual bool
 		sure   bool
+		// compared: the one wanted is taken only when it is measured.
+		compared bool
 	}{
 		{name: "another film", pack: []string{"Arrival.2016.srt", "Dune.2021.srt"}, want: []string{"Dune.2021.srt"}},
 		{name: "another film with no year", pack: []string{"Arrival.srt", "Dune.srt"}, want: []string{"Dune.srt"}},
@@ -77,6 +80,9 @@ func TestFilmOfArchive(t *testing.T) {
 		{name: "two releases of it", sure: true, pack: []string{"Dune.2021.WEB.srt", "Dune.2021.BluRay.srt"}, want: []string{"Dune.2021.WEB.srt", "Dune.2021.BluRay.srt"}},
 		{name: "it and its sequel with no year", of: film(2001, "Shrek"), pack: []string{"Shrek.srt", "Shrek.2.srt"}, want: []string{"Shrek.srt", "Shrek.2.srt"}},
 		{name: "numbered parts of it", pack: []string{"Dune.2021.1.srt", "Dune.2021.2.srt"}, want: []string{"Dune.2021.1.srt", "Dune.2021.2.srt"}},
+		{name: "numbered parts of it before a language", pack: []string{"Dune.2021.1.en.srt", "Dune.2021.2.en.sdh.srt", "Dune.2021.2.en.srt"}, want: []string{"Dune.2021.1.en.srt", "Dune.2021.2.en.srt"}},
+		{name: "one numbered part surer than the other", pack: []string{"Dune.2021.1.srt", "Dune.2.srt"}, want: []string{"Dune.2021.1.srt"}, compared: true},
+		{name: "a number alone in its archive", pack: []string{"Dune.2021.1.srt", "Arrival.2016.srt"}, want: []string{"Dune.2021.1.srt"}},
 		{name: "names that say nothing", pack: []string{"1.srt", "2.srt"}, want: []string{"1.srt", "2.srt"}},
 		{name: "names that say nothing, picked by a person", manual: true, sure: true, pack: []string{"1.srt", "2.srt"}, want: []string{"1.srt", "2.srt"}},
 
@@ -84,6 +90,7 @@ func TestFilmOfArchive(t *testing.T) {
 		{name: "a folder for each half", pack: []string{"CD1/dune.srt", "CD2/dune.srt"}},
 		{name: "halves counted", pack: []string{"dune.1of2.srt", "dune.2of2.srt"}},
 		{name: "a whole one beside its halves", pack: []string{"dune-cd1.srt", "dune-cd2.srt", "dune.srt"}, want: []string{"dune.srt"}},
+		{name: "a whole one for a video that is a half", disc: "2", pack: []string{"Dune.CD2.srt", "Dune.2021.srt"}, want: []string{"Dune.CD2.srt"}},
 		{name: "a video that is the second half", disc: "2", pack: []string{"Dune.Disc.1.srt", "Dune.Disc.2.srt"}, want: []string{"Dune.Disc.2.srt"}},
 		{name: "a disc's size", pack: []string{"Dune.2021.DVD9.srt"}, want: []string{"Dune.2021.DVD9.srt"}},
 		{name: "a release of two discs in one file", pack: []string{"Dune.2021.2CD.srt"}, want: []string{"Dune.2021.2CD.srt"}},
@@ -91,6 +98,7 @@ func TestFilmOfArchive(t *testing.T) {
 		{name: "commentary", pack: []string{"Dune.2021.Commentary.srt", "Dune.2021.srt"}, want: []string{"Dune.2021.srt"}},
 		{name: "a folder of extras", pack: []string{"Extras/Dune.2021.srt", "Dune.srt"}, want: []string{"Dune.srt"}},
 		{name: "a film called by that word", of: film(2005, "Extras"), pack: []string{"Extras.2005.srt"}, want: []string{"Extras.2005.srt"}},
+		{name: "a flag its folder denies", pack: []string{"Non-Forced/Dune.2021.forced.srt"}},
 		{name: "a folder for hearing impaired", pack: []string{"SDH/Dune.2021.srt", "Dune.2021.srt"}, want: []string{"Dune.2021.srt"}},
 
 		{name: "another language", pack: []string{"Dune.2021.fr.srt", "Dune.2021.en.srt"}, want: []string{"Dune.2021.en.srt"}},
@@ -98,6 +106,8 @@ func TestFilmOfArchive(t *testing.T) {
 		{name: "a language as the whole name", pack: []string{"fr.srt", "en.srt"}, want: []string{"en.srt"}},
 		{name: "a language in words", pack: []string{"French.srt", "English.srt"}, want: []string{"English.srt"}},
 		{name: "a language in words after the release", pack: []string{"Dune.2021.French.srt", "Dune.2021.English.srt"}, want: []string{"Dune.2021.English.srt"}},
+		{name: "a release in French", pack: []string{"Dune.2021.FRENCH.srt"}, want: []string{"Dune.2021.FRENCH.srt"}},
+		{name: "a language in words and capitals as the whole name", pack: []string{"FRENCH.srt", "ENGLISH.srt"}, want: []string{"ENGLISH.srt"}},
 		{name: "numbered languages in words", pack: []string{"Subs/2_English.srt", "Subs/3_French.srt", "Subs/4_English (SDH).srt"}, want: []string{"Subs/2_English.srt"}},
 		{name: "a folder for each language", pack: []string{"French/Dune.2021.srt", "English/Dune.2021.srt"}, want: []string{"English/Dune.2021.srt"}},
 		{name: "the name before its folder", pack: []string{"English/Dune.2021.fr.srt", "French/Dune.2021.en.srt"}, want: []string{"French/Dune.2021.en.srt"}},
@@ -140,10 +150,25 @@ func TestFilmOfArchive(t *testing.T) {
 					got = append(got, pack[ch.Member])
 				}
 				slices.Sort(got)
-				if !slices.Equal(got, c.want) || tr.sure != c.sure {
+				if !slices.Equal(got, c.want) || tr.sure != c.sure || c.compared && ch.Member >= 0 {
 					t.Errorf("of %q takes %q, sure %v; want %q, %v", pack, got, tr.sure, c.want, c.sure)
 				}
 			})
 		})
+	}
+}
+
+// TestMemberFolders: a folder the bound cuts, or one with bytes that are no
+// text, says nothing.
+func TestMemberFolders(t *testing.T) {
+	c := &provider.Candidate{Lang: tagOf(t, "en")}
+	for _, path := range []string{
+		"NotFrench/" + strings.Repeat("x", maxFolders-len("French/")-1) + "/a.srt",
+		"Ex\xfftras/a.srt",
+		`/\//a.srt`,
+	} {
+		if m := readMember(nil, c, path); m.speaks != speaksNone || m.sideTrack(nil) {
+			t.Errorf("%.20q says %+v, want nothing", path, m)
+		}
 	}
 }

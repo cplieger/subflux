@@ -111,7 +111,7 @@ func packRefusal(chosen bool, r episodematch.Refusal) string {
 }
 
 // maxCompared bounds the members one comparison aligns.
-const maxCompared = 8
+const maxCompared = 32
 
 // comparison is what measuring members said: the most confident fit, the
 // first member left unmeasured, -1 for none of either, and why a member was
@@ -171,17 +171,18 @@ var (
 )
 
 // measureAll measures at most maxCompared of members. A failed read of the
-// reference is the video's, not the member's, so it ends the measuring.
+// reference is the video's, not the member's, and can last minutes, so the
+// second one ends the measuring; the first may be of a track that another
+// member need not rest on.
 func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, members []int) (comparison, error) {
 	r := comparison{best: -1, open: -1}
-	leave := func(m int, why error) {
-		if r.open < 0 {
-			r.open, r.unmeasured = m, why
-		}
-	}
+	failures := 0
 	for k, m := range members {
-		if k == maxCompared {
-			leave(m, errTooMany)
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
+		if k == maxCompared || failures == 2 {
+			r.leave(m, errTooMany)
 			break
 		}
 		data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
@@ -190,24 +191,39 @@ func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, 
 			continue
 		}
 		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
-		failed := errors.Is(err, syncsched.ErrSyncFailed)
-		switch {
-		case errors.Is(err, syncsched.ErrDifferentCut):
-			r.off = err
-		case errors.Is(err, timing.ErrFormatUnsupported):
-			r.damaged = err
-		case err != nil && !failed:
+		if errors.Is(err, syncsched.ErrSyncFailed) && a.Outcome.Method == timing.MethodNone {
+			failures++
+		}
+		if err = r.note(m, a, err); err != nil {
 			return r, err
-		case a.Outcome.Method == timing.MethodNone:
-			leave(m, cmp.Or(err, errNoReference))
-			if failed {
-				return r, nil
-			}
-		case r.best < 0 || a.Outcome.Confidence > r.fit.Outcome.Confidence:
-			r.best, r.fit = m, a
 		}
 	}
 	return r, nil
+}
+
+// note records what aligning member m answered. Its error is Align's when it
+// says nothing of the member.
+func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
+	switch {
+	case errors.Is(err, syncsched.ErrDifferentCut):
+		r.off = err
+	case errors.Is(err, timing.ErrFormatUnsupported):
+		r.damaged = err
+	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
+		return err
+	case a.Outcome.Method == timing.MethodNone:
+		r.leave(m, cmp.Or(err, errNoReference))
+	case r.best < 0 || a.Outcome.Confidence > r.fit.Outcome.Confidence:
+		r.best, r.fit = m, a
+	}
+	return nil
+}
+
+// leave records member m as unmeasured for why, the first one alone.
+func (r *comparison) leave(m int, why error) {
+	if r.open < 0 {
+		r.open, r.unmeasured = m, why
+	}
 }
 
 // choose is the trial's member among an archive's gated names (8.12), which
@@ -233,23 +249,19 @@ func (t *trial) barred(m *member) bool {
 	return m.speaks == speaksOther || m.sideTrack(t.r.subject.titles)
 }
 
+var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
+
 // film is a movie's member: the one that says most surely that it is the
 // film, or every one that says so equally, to compare. t.sure is set when
 // each of those is the whole film, so that one of them is taken even when
-// nothing is measured. A person's pick keeps a file for another disc or year.
+// nothing is measured.
 func (t *trial) film() episodematch.Choice {
-	s := &t.r.subject
 	var top []int
-	var best [3]int
+	var best filmKey
 	for i := range t.members {
-		m := &t.members[i]
-		class, own := s.film(m)
-		if d := m.disc(); t.barred(m) || !m.flags.Serves(t.want.variant) || !t.manual && (class == filmOther || d != "" && d != s.disc) {
+		key, ok := t.filmKey(&t.members[i])
+		if !ok {
 			continue
-		}
-		key := [3]int{int(class), 0, int(m.speaks)}
-		if own {
-			key[1] = 1
 		}
 		switch slices.Compare(key[:], best[:]) {
 		case 1:
@@ -258,18 +270,47 @@ func (t *trial) film() episodematch.Choice {
 			top = append(top, i)
 		}
 	}
-	switch len(top) {
-	case 0:
+	parts := t.parts(top)
+	switch {
+	case len(top) == 0:
 		return noMember
-	case 1:
+	case len(top) == 1 && (t.manual || !parts):
 		return episodematch.Choice{Member: top[0]}
 	}
-	parts := slices.ContainsFunc(top, func(i int) bool { return t.members[i].numbered() })
 	t.sure = t.manual || best[0] >= int(filmNearYear) && !parts
 	return episodematch.Choice{Member: -1, Compare: top}
 }
 
-var noMember = episodematch.Choice{Member: -1, Refusal: episodematch.NoMember}
+// filmKey orders a film's members: the class, whether the name itself holds
+// the title, then what it says of the language.
+type filmKey [3]int
+
+// filmKey is m's, ok false when m is never taken. A person's pick keeps a
+// file for another disc or year.
+func (t *trial) filmKey(m *member) (key filmKey, ok bool) {
+	s := &t.r.subject
+	class, own := s.film(m)
+	if t.barred(m) || !m.flags.Serves(t.want.variant) || !t.manual && (class == filmOther || m.disc() != s.disc) {
+		return filmKey{}, false
+	}
+	key = filmKey{int(class), 0, int(m.speaks)}
+	if own {
+		key[1] = 1
+	}
+	return key, true
+}
+
+// parts reports whether one of top may be a part of a text cut in several:
+// it is numbered, and so is another of the archive's.
+func (t *trial) parts(top []int) bool {
+	n := 0
+	for i := range t.members {
+		if t.members[i].numbered() {
+			n++
+		}
+	}
+	return n > 1 && slices.ContainsFunc(top, func(i int) bool { return t.members[i].numbered() })
+}
 
 // single decides an episode's one-member archive as a single name (8.3):
 // c named as its member passes identify as a bare file would (OK on an
