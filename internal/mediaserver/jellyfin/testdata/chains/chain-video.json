@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=0000000000000000000000000000010c&SearchTerm=Sample%20Clip&IncludeItemTypes=Video&Fields=Path&IsMissing=false: a Video search for \"Sample Clip\" in the Home Videos library (/media/home), the candidate for /media/home/Holiday/Sample Clip.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=0000000000000000000000000000010c&SearchTerm=Sample%20Clip&IncludeItemTypes=Video&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Video search for \"Sample Clip\" in the Home Videos library (/media/home), the candidate for /media/home/Holiday/Sample Clip.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[{\"Name\":\"Sample Clip\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"00000000000000000000000000000111\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/media/home/Holiday/Sample Clip.mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"IsFolder\":false,\"Type\":\"Video\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=00000000000000000000000000000111&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Video answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=00000000000000000000000000000111&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Video answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {

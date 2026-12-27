@@ -1,6 +1,6 @@
 [
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000104&SearchTerm=Version%20Show&IncludeItemTypes=Series&Fields=Path&IsMissing=false: a Series search for \"Version Show\" in the Probe TV library (/srv/jfmedia/tv), the candidate for /srv/jfmedia/tv/Version Show/Season 01/Version Show - S01E01 - 1080p.mkv, with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000104&SearchTerm=Version%20Show&IncludeItemTypes=Series&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: a Series search for \"Version Show\" in the Probe TV library (/srv/jfmedia/tv), the candidate for /srv/jfmedia/tv/Version Show/Season 01/Version Show - S01E01 - 1080p.mkv, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -10,7 +10,7 @@
   "body": "{\"Items\":[{\"Name\":\"Version Show\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"00000000000000000000000000000119\",\"Path\":\"/srv/jfmedia/tv/Version Show\",\"ChannelId\":null,\"IsFolder\":true,\"Type\":\"Series\",\"AirDays\":[],\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Unknown\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000119&IncludeItemTypes=Episode&Fields=Path&IsMissing=false: the episodes under the series 00000000000000000000000000000119 found for \"Version Show\", with an administrator API key",
+  "request": "GET /Items?Recursive=true&ParentId=00000000000000000000000000000119&IncludeItemTypes=Episode&Fields=Path&IsMissing=false&CollapseBoxSetItems=false: the episodes under the series 00000000000000000000000000000119 found for \"Version Show\", with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
@@ -20,7 +20,7 @@
   "body": "{\"Items\":[{\"Name\":\"Version Show - S01E01 -\",\"ServerId\":\"0000000000000000000000000000010e\",\"Id\":\"0000000000000000000000000000011a\",\"HasSubtitles\":true,\"Container\":\"mkv\",\"Path\":\"/srv/jfmedia/tv/Version Show/Season 01/Version Show - S01E01 - 2160p.mkv\",\"ChannelId\":null,\"RunTimeTicks\":30230000,\"IndexNumber\":1,\"ParentIndexNumber\":1,\"IsFolder\":false,\"Type\":\"Episode\",\"SeriesName\":\"Version Show\",\"SeriesId\":\"00000000000000000000000000000119\",\"SeasonId\":\"0000000000000000000000000000011b\",\"SeasonName\":\"Season 1\",\"VideoType\":\"VideoFile\",\"ImageTags\":{},\"BackdropImageTags\":[],\"ImageBlurHashes\":{},\"LocationType\":\"FileSystem\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1,\"StartIndex\":0}"
  },
  {
-  "request": "GET /Items?Ids=0000000000000000000000000000011a&Fields=MediaStreams,MediaSources,Path&IsMissing=false: the items kept from the Series answer, with their media sources and streams, with an administrator API key",
+  "request": "GET /Items?Ids=0000000000000000000000000000011a&Fields=MediaStreams,MediaSources,Path&IsMissing=false&CollapseBoxSetItems=false: the items kept from the Series answer, with their media sources and streams, with an administrator API key",
   "jellyfin": "12.4.0",
   "status": 200,
   "headers": {
