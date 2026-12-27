@@ -177,8 +177,9 @@ func TestSearchMovieRecorded(t *testing.T) {
 				t.Errorf("candidate %+v, want a TMDB id match keeping the site's Inception (2010)", c)
 			}
 		}
-		if en != 56 || fr != 15 || hi < 19 {
-			t.Errorf("%d English, %d French, %d HI; want 56, 15 and at least the 19 the answers flag", en, fr, hi)
+		// 56 and 15 uploads, four of each in two files.
+		if en != 60 || fr != 19 || hi < 19 {
+			t.Errorf("%d English, %d French, %d HI; want 60, 19 and at least the 19 the answers flag", en, fr, hi)
 		}
 		if got[0].Ref.Token() != "12835077" || got[0].Release != "Inception.2010.1080p.WEB-DLx264" || got[0].FPS != 0 {
 			t.Errorf("first candidate %+v", got[0])
@@ -264,6 +265,32 @@ func TestSearchAbsoluteNumbering(t *testing.T) {
 	})
 }
 
+// TestSearchParts: each file of an upload cut in several is a candidate of
+// its own, marked a Part and named as the site names it.
+func TestSearchParts(t *testing.T) {
+	ctx := providertest.Serve(t, t.Context(), &recorded{}, hosts...)
+	got, err := providertest.Build(t, opensubtitles.NewEntry(), values).Search(ctx, movie(t, "en", "fr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, first := 0, 0
+	for _, c := range got {
+		if c.Part {
+			parts++
+		}
+		if c.Part && strings.Contains(strings.ToLower(c.File), "cd1") {
+			first++
+		}
+		if c.File == "" {
+			t.Errorf("candidate %s has no file name", c.Ref.Token())
+		}
+	}
+	t.Logf("%d parts, %d first", parts, first)
+	if parts != 16 || first != 8 {
+		t.Errorf("%d parts, %d of a first disc; want the 16 files of the 8 uploads of two", parts, first)
+	}
+}
+
 // TestSearchFallsBackToTitle: an id finding nothing hands the search to the
 // first title, whose candidates carry the feature's title and year.
 func TestSearchFallsBackToTitle(t *testing.T) {
@@ -279,8 +306,8 @@ func TestSearchFallsBackToTitle(t *testing.T) {
 		q := movie(t, "fr")
 		q.External = media.ExternalIDs{IMDb: 1}
 		got, err := providertest.Build(t, opensubtitles.NewEntry(), values).Search(ctx, q)
-		if err != nil || len(got) != 6 {
-			t.Fatalf("%d candidates, %v; want the 6 French ones", len(got), err)
+		if err != nil || len(got) != 10 {
+			t.Fatalf("%d candidates, %v; want the 10 files of the 6 French ones", len(got), err)
 		}
 		for _, c := range got {
 			if c.MatchedBy != rank.Title || c.Title != "Inception" || c.Year != 2010 {
@@ -382,18 +409,19 @@ func TestTranslationsOptIn(t *testing.T) {
 }
 
 // TestOpenSubtitlesMachineTranslatedMarked reads two recorded answers:
-// Inception in Albanian, whose file 7282844 is machine_translated, and
+// Inception in Albanian, whose files 7282844 and 7282846, one upload, are
+// machine_translated, and
 // Oppenheimer in Latvian, whose 5 files are all ai_translated.
 func TestOpenSubtitlesMachineTranslatedMarked(t *testing.T) {
-	const mt = "7282844"
+	mt := []string{"7282844", "7282846"}
 	for _, tc := range []struct {
 		name, values, file string
 		tmdb               uint64
 		lang               string
 		kept, marked       int
 	}{
-		{"machine translations off", values, "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 8, 0},
-		{"machine translations on", values + "\ninclude_machine_translated: true", "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 9, 1},
+		{"machine translations off", values, "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 10, 0},
+		{"machine translations on", values + "\ninclude_machine_translated: true", "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 12, 2},
 		{"AI translations off", values, "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 0, 0},
 		{"AI translations on", values + "\ninclude_ai_translated: true", "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 5, 5},
 	} {
@@ -415,7 +443,7 @@ func TestOpenSubtitlesMachineTranslatedMarked(t *testing.T) {
 					if c.MachineTranslated {
 						marked++
 					}
-					if tc.lang == "sq" && c.MachineTranslated != (c.Ref.Token() == mt) {
+					if tc.lang == "sq" && c.MachineTranslated != slices.Contains(mt, c.Ref.Token()) {
 						t.Errorf("file %s: MachineTranslated %v, want it only on %s", c.Ref.Token(), c.MachineTranslated, mt)
 					}
 				}

@@ -3,6 +3,7 @@ package search_test
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -743,6 +744,36 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 	}
 }
 
+// TestPackOfSeveralSeasons: in an archive of two seasons whose files carry
+// bare numbers, an episode takes the file in its own season's folder.
+func TestPackOfSeveralSeasons(t *testing.T) {
+	const rel = "Show.COMPLETE.720p.WEB-X"
+	pack := []string{"Season 1/01.srt", "Season 1/02.srt", "Season 2/01.srt", "Season 2/02.srt"}
+	var items []mediasource.Item
+	for s := 1; s <= 2; s++ {
+		for n := 1; n <= 2; n++ {
+			it, at := episode(n), media.Numbering{Scheme: media.TVDB, Season: s, Episode: n}
+			it.Native = mediasource.NativeID(fmt.Sprintf("s%de%d", s, n))
+			it.VideoPath = fmt.Sprintf("Show/Show.S%02dE%02d.mkv", s, n)
+			it.Numbering, it.SeriesNumbering = at, at
+			items = append(items, it)
+		}
+	}
+	for i, want := range pack {
+		t.Run(items[i].VideoPath[5:], func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+				inst := r.seed(show, nil, slices.Clone(items)...)[i]
+				rec := r.script(alignedAs(t, timing.Unverified))
+				r.mustRun(inst, statedb.Scan)
+				if got := alignedMembers(rec, pack); !slices.Equal(got, []string{want}) {
+					t.Errorf("aligned %q, want %s", got, want)
+				}
+			})
+		})
+	}
+}
+
 // breakingBad is Breaking Bad's root (TVDB 81189) in the aired order, the
 // series testdata's recorded pilot ZIP answers for.
 var breakingBad = mediasource.Root{
@@ -775,6 +806,11 @@ func placedOn(release string, episode int) provider.Candidate {
 	c := packCand(release)
 	c.Title, c.MatchedBy, c.Placed = "", rank.Title, true
 	c.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: episode}}
+	return c
+}
+
+func placed(c provider.Candidate, at media.Numbering) provider.Candidate {
+	c.Covers, c.Placed = []media.Numbering{at}, true
 	return c
 }
 
@@ -820,6 +856,30 @@ func TestSingleMemberArchive(t *testing.T) {
 		{
 			name: "a member naming another season", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
 			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), payload: zipOf(t, "Breaking.Bad.S02.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in another season's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Season 2/01.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in another season's folder the site places here", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: placed(packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), bbItem.Numbering), payload: zipOf(t, "Season 2/01.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a member in its episode's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.S01E01.DVDRip.XviD-ORPHEUS"), payload: zipOf(t, "Subs/Breaking.Bad.S01E01/2_English.srt"),
+		},
+		{
+			name: "a member in another episode's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Breaking.Bad.S01E02/en.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a member in another episode's folder the site places here", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: placed(packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), bbItem.Numbering), payload: zipOf(t, "Breaking.Bad.S01E02/2_English.srt"), refusal: search.RefusalFormatUnsupported,
+		},
+		{
+			name: "a numbered member in its season's folder", seed: (*rig).seedBreakingBad, root: breakingBad, item: bbItem,
+			cand: packCand("Breaking.Bad.COMPLETE.DVDRip.XviD"), payload: zipOf(t, "Season 1/01.srt"),
 		},
 		{
 			name: "a member covering a double episode", seed: double, root: show, item: episode(1),
@@ -980,4 +1040,51 @@ func TestOtherSchemeCoversMember(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestHalfAFilmNotTaken: a site's subtitle for one disc of a release cut in
+// two is not taken for a whole video, nor a whole one for a disc.
+func TestHalfAFilmNotTaken(t *testing.T) {
+	const whole = "Dune.2021.DVDRip.XviD-GRP"
+	for _, c := range []struct {
+		name    string
+		release string // the candidate's
+		site    string // the site's name of the candidate's file
+		part    bool   // of several files
+		video   string // the video's release
+		file    string // the video's file name, its own when empty
+		want    int    // subtitles delivered
+	}{
+		{name: "a release of the first disc", release: whole + ".CD1", video: whole},
+		{name: "a file of the first disc under the whole release", release: whole, site: "grp-dune-cd1.srt", video: whole},
+		{name: "a file of the second disc for a video that is it", release: whole, site: "grp-dune-cd2.srt", part: true, video: whole + ".CD2", want: 1},
+		{name: "a file of the first disc for the second", release: whole, site: "grp-dune-cd1.srt", part: true, video: whole + ".CD2"},
+		{name: "one of several files that names no disc", release: whole, site: "dune-a.srt", part: true, video: whole},
+		{name: "a release of the disc the video is", release: whole + ".CD1", video: whole + ".CD1", want: 1},
+		{name: "a video whose file alone says its disc", release: whole + ".CD1", video: whole, file: "Dune (2021) cd1.avi", want: 1},
+		{name: "a whole one for a video that is a disc", release: whole, video: whole + ".CD1"},
+		{name: "a release of two discs in one file", release: "Dune.2021.DVDRip.2CD.XviD-GRP", video: whole, want: 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				cand := movieCand("en", func(p *provider.Candidate) { p.Release, p.File, p.Part = c.release, c.site, c.part })
+				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
+				item := movie()
+				item.ReleaseName = c.video
+				item.VideoPath = filepath.Join(filepath.Dir(item.VideoPath), cmp.Or(c.file, "Dune.mkv"))
+				inst := r.seed(film, nil, item)[0]
+				r.script(alignedAs(t, timing.Verified))
+				r.mustRun(inst, statedb.Scan)
+				if got := r.subtitles(inst); len(got) != c.want {
+					t.Errorf("subtitles %q, want %d", got, c.want)
+				}
+				if c.want == 0 {
+					got := r.candidates(r.engine(), inst, "en").Candidates
+					if len(got) != 1 || got[0].Automatic || got[0].WhyNot != search.PartialCoverage {
+						t.Errorf("candidates %+v, want it offered with PartialCoverage", got)
+					}
+				}
+			})
+		})
+	}
 }

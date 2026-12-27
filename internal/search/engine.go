@@ -70,6 +70,7 @@ type Engine struct {
 	waiters map[statedb.InstanceID][]*waiter
 	running map[statedb.InstanceID]*itemRun
 	handles handleStore
+	kept    keptPayloads
 	next    func(ctx context.Context, limit int) ([]statedb.Work, error)
 	policy  language.Policy
 	// providers are the enabled ones, by priority then id.
@@ -119,7 +120,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		inFlight: map[statedb.InstanceID]bool{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{},
-		handles: newHandleStore(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver,
+		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver,
 	}
 	e.run = e.work
 	e.scans.SetLimit(runsInFlight)

@@ -304,6 +304,7 @@ func (a *adapter) list(ctx context.Context, pace *rate.Limiter, t torrent, q *pr
 			Ref:       provider.NewRef(strconv.Itoa(int(s.ID))),
 			Lang:      tag,
 			Release:   release,
+			File:      s.Filename,
 			Title:     title,
 			Year:      year,
 			Flags:     provider.Flags(language.Flags{}, q.Titles, s.Title, s.Filename),

@@ -72,6 +72,7 @@ type pack struct {
 	ident   []int
 	target  int
 	variant language.Variant
+	manual  bool
 }
 
 // Select runs its matching steps over in, first matching step: a confident
@@ -86,7 +87,7 @@ func Select(in *Input) Choice {
 	for i, m := range in.Members {
 		names[i] = m.Name
 	}
-	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target}
+	p := pack{names: ReadPack(names, item.SeriesNumbering.Season), members: in.Members, variant: in.Variant, target: target, manual: in.Manual}
 	p.ident = s.assign(p.names)
 	if i, ok := p.firstServing(p.titled()); ok {
 		return taken(i, false)
@@ -100,7 +101,7 @@ func Select(in *Input) Choice {
 	case in.Manual:
 	case len(compat) == 0:
 		return refused(OrderUndetermined)
-	case len(kept) == 0:
+	case len(kept) == 0, p.overruns(s, kept, in.Series.Items, item.SeriesNumbering.Season):
 		return refused(EpisodeCount)
 	}
 	if s.index == indexFalse {
@@ -178,11 +179,50 @@ func (p *pack) group(at place) []int {
 	return out
 }
 
+// take takes group's first serving member, one no folder sets apart before
+// one that a folder does. Bare numbers in several such folders are no
+// versions of one episode ("DVD A/01", "DVD B/01"), so they are compared, but
+// for a person's pick.
 func (p *pack) take(group []int) Choice {
-	if i, ok := p.firstServing(group); ok {
-		return taken(i, true)
+	var set []int
+	for _, i := range group {
+		switch {
+		case !p.serves(i):
+		case p.names[i].apart == "":
+			return taken(i, true)
+		default:
+			set = append(set, i)
+		}
 	}
-	return refused(NoMember)
+	switch {
+	case set == nil:
+		return refused(NoMember)
+	case p.manual || !slices.ContainsFunc(set, func(i int) bool { return p.names[i].apart != p.names[set[0]].apart }):
+		return taken(set[0], true)
+	}
+	return Choice{Member: -1, Compare: set, ByNumber: true}
+}
+
+// overruns reports whether a bare number of season is above every episode of
+// it in each of orders: the pack then counts through the whole series
+// ("Season 2/14").
+func (p *pack) overruns(s *series, orders []int, items []mediasource.Item, season int) bool {
+	last := 0
+	for _, o := range orders {
+		for _, at := range s.orders[o].places {
+			if at.Listed && at.Season == season {
+				last = max(last, at.Episode)
+			}
+		}
+	}
+	for i := range items {
+		if n := items[i].SeriesNumbering; n.Season == season {
+			last = max(last, n.Episode)
+		}
+	}
+	return slices.ContainsFunc(p.names, func(n Name) bool {
+		return n.Bare && slices.ContainsFunc(n.Claims, func(c epmarker.Marker) bool { return c.Season == season && c.Episode > last })
+	})
 }
 
 // named returns the distinct non-empty groups the orders listing the item's
@@ -218,15 +258,19 @@ type Identity struct {
 	ByNumber bool
 }
 
-// Identify reads one release or file name offered for Items[item]. Its
-// numbers match the item when a claim is its Numbering or SeriesNumbering,
-// or, with no claim, the number it states with no season is its aired
+// Identify reads one release or file name, its folders included, offered for
+// Items[item]. Its numbers match the item when a claim is its Numbering or
+// SeriesNumbering, or, with no claim, no folder states another season
+// (InOtherFolder) and the number it states with no season is its aired
 // absolute number or either numbering's episode. On an index-false series
 // the numbers are trusted and the title is never read.
 func Identify(s *Series, item int, name string) Identity {
 	it := &s.Items[item]
 	n := ReadName(name)
-	fits := numbersFit(it, &n, baseName(name))
+	if n.Claims == nil {
+		n.claim(folderClaims(name, it.SeriesNumbering.Season))
+	}
+	fits := !InOtherFolder(it, name) && numbersFit(it, &n, baseName(name))
 	ser := newSeries(s, item)
 	if ser.index == indexFalse {
 		return Identity{Refuted: !fits}

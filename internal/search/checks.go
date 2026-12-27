@@ -58,7 +58,7 @@ func (r *run) offers(answers []answer) []*offer {
 			c := &a.cands[j]
 			ident, byNumber := identify(&r.subject, c)
 			ok := ident == identityOK
-			facts := rank.Compare(r.video, r.fps, rank.Read(c.Release, r.subject.kind), c.FPS, c.MatchedBy, ok)
+			facts := rank.Compare(r.video, r.fps, rank.Read(boundedBase(c.Release), r.subject.kind), c.FPS, c.MatchedBy, ok)
 			facts.EpisodeByNumber = byNumber
 			key := attemptKey(a.ask.from.entry.ID, c.Ref)
 			out = append(out, &offer{

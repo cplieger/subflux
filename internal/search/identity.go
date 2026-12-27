@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -30,7 +31,7 @@ const (
 	// either; it is offered for manual search only.
 	identityUnconfirmed
 	// identityPartial: it is the instance's media but covers only some of
-	// its items; manual search only.
+	// its items, or one disc's part of the film (partOnly); manual search only.
 	identityPartial
 )
 
@@ -67,10 +68,31 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 		fit = fitNamed
 	}
 	id, byNumber = s.places(c)
-	if id != identityContradicted && unchecked(s, c, fit) {
+	switch {
+	case id != identityContradicted && unchecked(s, c, fit):
 		return identityUnconfirmed, false
+	case id == identityOK && s.partOnly(c):
+		return identityPartial, false
 	}
 	return id, byNumber
+}
+
+// partOnly reports whether c is for less than the video holds, or for more
+// when the video is one disc: a film's by the disc its file or release name
+// states, and a Part whose own name states none, another or another episode.
+func (s *subject) partOnly(c *provider.Candidate) bool {
+	if c.Part {
+		own := *c
+		own.Release = boundedBase(c.File)
+		if s.kind == media.Episode && epmarker.Present(own.Release) {
+			if fits, _, _ := s.readName(&own); fits == 0 {
+				return true
+			}
+		}
+		disc := discOf(c.File)
+		return disc == "" || disc != s.disc
+	}
+	return s.kind == media.Movie && cmp.Or(discOf(c.File), discOf(c.Release)) != s.disc
 }
 
 // yearOff reports whether year and s's, both known, are more than one apart.
@@ -116,7 +138,7 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		fits = covered
 	case c.Unconfirmed && c.MatchedBy == rank.ID && s.offTVDB():
 		return identityUnconfirmed, false
-	case !otherSeason(s, c.Release):
+	case !otherSeason(s, boundedBase(c.Release)):
 		fits, covered, byNumber = s.readName(c)
 	}
 	switch {
@@ -147,7 +169,7 @@ func (s *subject) readName(c *provider.Candidate) (fits, covered int, byNumber b
 	_, absolute := epmarker.Absolute(filepath.Base(c.Release))
 	states := len(n.Claims) > 0 || absolute
 	for _, i := range s.index {
-		id := episodematch.Identify(&ser, i, c.Release)
+		id := episodematch.Identify(&ser, i, boundedBase(c.Release))
 		if id.Refuted {
 			continue
 		}
