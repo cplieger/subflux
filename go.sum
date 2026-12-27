@@ -6,8 +6,8 @@ github.com/cplieger/access v1.0.0-dev.32 h1:159cD952mPlFyBZjyJODLxqB/jw2Ju6OO6SB
 github.com/cplieger/access v1.0.0-dev.32/go.mod h1:aC/8PfJasyDIvkG/jgtK4d4MRxmxvvsJ16ZZfyFqSuw=
 github.com/cplieger/animap/mapread v0.7.0-dev.1 h1:dG4mIszXTOzgsFPzZ7oP/wgWOGujIws03N0fKkyrrpw=
 github.com/cplieger/animap/mapread v0.7.0-dev.1/go.mod h1:YUtISUrAfFMJtlWqHX8oRDtFl1hT8uxudb680qhpwgA=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.88 h1:PBOQALpTAGcf+dYlou9SgDeVWxch/9V2jHYHijOttyo=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.88/go.mod h1:OFYypUPIh2g0XKLjemBzxMAX/R+HPXgcWyQk8HhrDNo=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.92 h1:mv4/XAzIY5IG8G/ESR2FOvKSfo4hh02kB2Yi6tEIH6g=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.92/go.mod h1:7c2apl3rrcHJCzlnZGslYwYAWIb6YeFoLKF6SpnNZ7g=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/go/apptest v1.0.0-dev.27 h1:++0X+wOcD31GyDvijV2CVCrgh4xJFJ57hZfG8dCqdwY=
@@ -20,8 +20,8 @@ github.com/cplieger/go/filesafe v1.3.0-dev.21 h1:JW4z1KQkI66GvP9yuCskskj4QbnTxPw
 github.com/cplieger/go/filesafe v1.3.0-dev.21/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.17 h1:j+AC1HraIrXIG6ynshWO/661isXtNhAYqibMiFqLyAw=
 github.com/cplieger/go/health/v2 v2.1.0-dev.17/go.mod h1:WF3IzCD7eoeQhP68uocJZxLpbTZvmNyK6rR8QPLHCLg=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.36 h1:aTGoZfFzRmQnT5ve+CKXd3+iVNS5/Be66eJFD4k63yQ=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.36/go.mod h1:G3SwAD/aM0u4IW1HtFdJf9IWXcl3NS0/1cP0J32ChCo=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.37 h1:QQ7/YsIeuHlMkI+TL9YLweFCUO/b/+PlwgHCs1LHS7w=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.37/go.mod h1:y7P1QvcOv8KooT/Mlmw83/xSrujKKTFweafHbc1BJrM=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.80 h1:/1ZitRFyhK6u94RrQgTMpRk5uJoEFsaaZX/CEK6pn4k=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.80/go.mod h1:Y/Z0eXSaRHxl2ewhAlij8PMq+mYwJ5ZOeGLSXJhXY4w=
 github.com/cplieger/go/httpwire v1.0.0-dev.107 h1:d4f69E2AlXeqa8cVq9MCArQq9mRs6l2uEpu3OgidGyo=
