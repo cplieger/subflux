@@ -194,8 +194,8 @@ func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, 
 		if errors.Is(err, syncsched.ErrSyncFailed) && a.Outcome.Method == timing.MethodNone {
 			failures++
 		}
-		if err = r.note(m, a, err); err != nil {
-			return r, err
+		if ended := r.note(m, a, err); ended != nil {
+			return r, ended
 		}
 	}
 	return r, nil
