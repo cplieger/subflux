@@ -5,6 +5,8 @@
 <!-- hub-overview BEGIN -->
 subflux finds, downloads and times subtitles for the shows and movies your media sources list, and saves them next to each video. A media source is an app that manages your library; subflux supports Sonarr and Radarr. It reads the library only through them and does not scan folders on its own.
 
+This page can be ahead of the newest stable release. To install that release, follow [its own README](https://github.com/cplieger/subflux/blob/main/README.md).
+
 ## ⚠️ Alpha software
 
 subflux is under active development and has not reached version 1.0. Any update can change the config format, the saved state, the API or the behavior. Pin a specific image tag instead of `latest`, and read the release notes before you upgrade.
