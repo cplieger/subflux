@@ -5,8 +5,10 @@ package store
 import (
 	"context"
 	_ "embed"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/errtext"
 )
 
 //go:embed tables.sql
@@ -28,6 +30,7 @@ func part() sqlitestore.Part {
 type Store struct {
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
+	now func() time.Time
 }
 
 // Config is where the store lies and which version of subflux opens it.
@@ -55,8 +58,16 @@ func opened(set *sqlitestore.Set, err error) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{set: set, db: db}, nil
+	return &Store{set: set, db: db, now: time.Now}, nil
 }
 
 // Close ends every save and closes the file.
 func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
+
+// save runs do as one save; what names it for the log.
+func (s *Store) save(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
+	if err := s.db.Save(ctx, do); err != nil {
+		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)
+	}
+	return nil
+}
