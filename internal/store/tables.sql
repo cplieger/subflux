@@ -1,0 +1,246 @@
+-- The library as the sources list it: kept, in every backup.
+create table sources(
+  id          text primary key not null,
+  install     integer not null default 1,  -- goes up when another install stands behind the address
+  proof       text,                         -- the install's own id, when it tells one
+  pending     integer not null default 0,   -- the connection changed and nobody knows yet whose it is
+  entry       blob not null,                -- digests of the source's settings
+  connection  blob not null,
+  cursor      blob,                         -- read up to here; null: the next read is a whole one
+  cursor_kinds text not null default '',
+  read_whole  integer
+) strict, without rowid;
+
+create table titles(
+  id         integer primary key autoincrement,
+  source     text not null references sources(id) on delete cascade,
+  install    integer not null,
+  kind       integer not null check(kind in (1, 2)),  -- 1 a film, 2 a series
+  native     text not null,
+  name       text,                          -- the public name; null: not placed
+  name_since integer,
+  name_last  text,                          -- the last one it had
+  reason     integer not null default 0,    -- why it is not placed
+  title      text not null,
+  sorted     text not null,
+  year       integer not null default 0,
+  scheme     integer not null default 0,
+  tvdb       integer not null default 0,
+  tmdb       integer not null default 0,
+  imdb       integer not null default 0,
+  spoken     text not null default '',
+  excluded   integer not null default 0,
+  facts      text not null check(json_valid(facts)),  -- order, link, other titles, outcome
+  digest     blob not null,                 -- of the whole report
+  read_at    integer not null,
+  unique(source, install, kind, native)
+) strict;
+create index titles_name on titles(name) where name is not null;
+
+create table videos(
+  id      integer primary key autoincrement,
+  path    text not null unique,
+  release text not null default ''
+) strict;
+
+create table entries(
+  id          integer primary key autoincrement,
+  title       integer not null references titles(id) on delete cascade,
+  native      text not null,
+  file        text not null default '',     -- the source's number for the file
+  season      integer not null default -1,  -- under the public name; -1, -1 for a film
+  episode     integer not null default -1,
+  own_season  integer not null default -1,  -- as the source shows it
+  own_episode integer not null default -1,
+  absolute    integer not null default 0,
+  own_id      integer not null default 0,   -- the episode's own id in the title's scheme
+  reason      integer not null default 0,
+  name        text not null default '',
+  aired       text not null default '',
+  spoken      text not null default '',
+  excluded    integer not null default 0,
+  video       integer references videos(id),
+  facts       text not null check(json_valid(facts)),
+  unique(title, native, file)
+) strict;
+create index entries_video on entries(video) where video is not null;
+create index entries_place on entries(title, season, episode);
+
+-- Seen on a disk or asked of a catalogue again: may be emptied, in no backup.
+create table looks(
+  video     integer primary key not null references videos(id) on delete cascade,
+  size      integer,
+  modified  integer,
+  folder_at integer,                        -- when the folder beside it was read
+  tracks    text check(tracks is null or json_valid(tracks)),
+  fps       real,
+  probed_size integer,
+  probed_modified integer,
+  probed_at integer,
+  failed    integer not null default 0
+) strict;
+
+create table beside(
+  video    integer not null references videos(id) on delete cascade,
+  name     text not null,
+  language text not null,
+  flags    integer not null,
+  size     integer not null,
+  modified integer not null,
+  sum      blob,
+  primary key(video, name)
+) strict, without rowid;
+
+create table orders(
+  title   integer primary key not null references titles(id) on delete cascade,
+  reading blob not null,
+  held    blob,
+  fetched integer not null
+) strict;
+
+create table missing(
+  name    text not null,
+  target  text not null,
+  variant integer not null,
+  lacking integer not null,
+  counted integer not null,
+  rules   integer not null,                 -- the generation it was counted under
+  primary key(name, target, variant)
+) strict, without rowid;
+
+create table queue(
+  video      integer primary key not null references videos(id) on delete cascade,
+  cause      integer not null,
+  place      integer not null,
+  not_before integer not null default 0,
+  put_off    integer,                       -- when it was first put off
+  turn       integer not null default 1
+) strict;
+create index queue_next on queue(cause desc, place);
+create index queue_due on queue(not_before);
+
+create table to_tell(
+  server text not null,
+  path   text not null,
+  since  integer not null,
+  primary key(server, path)
+) strict, without rowid;
+
+-- What people made, and what cannot be found again.
+create table locks(
+  name    text not null,
+  season  integer not null,
+  episode integer not null,
+  target  text not null,
+  variant integer not null,
+  since   integer not null,
+  by      text not null default '',
+  primary key(name, season, episode, target, variant)
+) strict, without rowid;
+
+create table subtitles(
+  id        integer primary key autoincrement,
+  folder    text not null,
+  name      text not null,
+  video     text not null,                  -- the path of the video it belongs to
+  language  text not null,
+  flags     integer not null,
+  target    text not null,
+  variant   integer not null,
+  sum       blob not null,
+  size      integer not null,
+  modified  integer not null,
+  turn      integer not null default 1,
+  video_size integer not null default 0,    -- the version of the video it was made for
+  video_modified integer not null default 0,
+  video_file text not null default '',
+  site      text not null default '',
+  candidate blob,
+  release   text not null default '',
+  choice    text not null check(json_valid(choice)),
+  timing    text not null check(json_valid(timing)),
+  saved_at  integer not null,
+  lost_at   integer,                        -- since when nobody knows where it is
+  unique(folder, name)
+) strict;
+create index subtitles_video on subtitles(video);
+
+create table originals(
+  id       integer primary key autoincrement,
+  subtitle integer unique references subtitles(id) on delete set null,
+  folder   text not null,
+  name     text not null,
+  saved_at integer not null,
+  body     blob not null
+) strict;
+
+create table plans(
+  id       integer primary key autoincrement,
+  folder   text not null,
+  name     text not null,
+  video    text not null,
+  act      integer not null check(act in (1, 2, 3)),  -- save, retime, delete
+  sum      blob,                            -- what the file must still hold
+  record   text check(record is null or json_valid(record)),
+  tries    text not null default '[]' check(json_valid(tries)),
+  removes  text not null default '[]' check(json_valid(removes)),
+  stage    text not null default '',
+  body     blob,
+  original blob,
+  made_at  integer not null,
+  unique(folder, name)
+) strict;
+create index plans_video on plans(video);
+
+create table history(
+  id        integer primary key autoincrement,
+  at        integer not null,
+  site      text not null,
+  candidate blob,
+  release   text not null default '',
+  target    text not null,
+  variant   integer not null,
+  state     integer not null check(state in (1, 2, 3)),  -- asked, refused, delivered
+  refusal   text not null default '',
+  by_hand   integer not null default 0,
+  path      text not null default '',
+  facts     text not null check(json_valid(facts))
+) strict;
+create index history_at on history(at);
+
+create table history_episodes(
+  name    text not null,
+  season  integer not null,
+  episode integer not null,
+  try     integer not null references history(id) on delete cascade,
+  primary key(name, season, episode, try)
+) strict, without rowid;
+create index history_episodes_try on history_episodes(try);
+
+create table waits(
+  name       text not null,
+  season     integer not null,
+  episode    integer not null,
+  site       text not null,
+  target     text not null,
+  times      integer not null,
+  not_before integer not null,
+  primary key(name, season, episode, site, target)
+) strict, without rowid;
+
+create table sites(
+  site       text primary key not null,
+  off_since  integer,
+  off_reason text not null default '',
+  off_key    blob,                          -- digest of the key it was refused for
+  used       integer not null default 0,
+  used_day   text not null default '',
+  paused_until integer
+) strict, without rowid;
+
+create table rules(
+  only       integer primary key not null check(only = 1),
+  digest     blob not null,
+  generation integer not null,
+  counted    integer not null default 0     -- every title is counted under this generation
+) strict;

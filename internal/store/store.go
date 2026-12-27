@@ -1,0 +1,62 @@
+// Package store keeps what subflux knows and what people made, in one SQLite
+// file. No other package holds SQL.
+package store
+
+import (
+	"context"
+	_ "embed"
+
+	"github.com/cplieger/go/sqlitestore"
+)
+
+//go:embed tables.sql
+var tables string
+
+// file is the database's name in the live folder.
+const file = "subflux"
+
+// part is the app's tables. Those of NoBackup are seen on a disk or asked of a
+// catalogue again.
+func part() sqlitestore.Part {
+	return sqlitestore.Part{
+		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "queue", "to_tell"},
+	}
+}
+
+// Store is subflux's data.
+type Store struct {
+	set *sqlitestore.Set
+	db  *sqlitestore.DB
+}
+
+// Config is where the store lies and which version of subflux opens it.
+type Config struct{ Dir, Version string }
+
+func (c Config) set() sqlitestore.Config {
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part()}}}}
+}
+
+// Create makes the store at an app's first start.
+func Create(ctx context.Context, c Config) (*Store, error) {
+	return opened(sqlitestore.Create(ctx, c.set()))
+}
+
+// Open opens a store that is there.
+func Open(ctx context.Context, c Config) (*Store, error) {
+	return opened(sqlitestore.Open(ctx, c.set()))
+}
+
+func opened(set *sqlitestore.Set, err error) (*Store, error) {
+	if err != nil {
+		return nil, err
+	}
+	db, err := set.DB(file)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{set: set, db: db}, nil
+}
+
+// Close ends every save and closes the file.
+func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
