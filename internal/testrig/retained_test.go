@@ -107,6 +107,7 @@ var retained = []struct{ pattern, until string }{
 	{"internal/search#Test", "AP-1"},
 	{"internal/search#WhyNot.UnmarshalText", "AP-1"},
 	{"internal/seriesorder#Service.Evidence", "AP-1"},
+	{"internal/server#Bindings", "AP-1"},
 	{"internal/settings#Active.Search", "AP-1"},
 	{"internal/settings#Active.Timing", "AP-1"},
 	{"internal/settings#Mode.UnmarshalText", "AP-1"},

@@ -158,12 +158,6 @@
       "reason": "Retained until AP-1b (internal/statedb#CoverageCount.*): its first reader lands there."
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrCursorInvalid",
-      "path": "internal/statedb/history.go",
-      "reason": "Retained until AP-1 (internal/statedb#ErrCursorInvalid): its first caller outside the package lands there."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/accountdb#authTables.sessionByID",
       "path": "internal/accountdb/schema.go",
