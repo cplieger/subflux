@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cplieger/access v1.0.0-dev.32
 	github.com/cplieger/animap/mapread v0.7.0-dev.1
-	github.com/cplieger/arrapi/v4 v4.0.0-dev.82
+	github.com/cplieger/arrapi/v4 v4.0.0-dev.84
 	github.com/cplieger/bolttable v1.3.0-dev.3
 	github.com/cplieger/go/apptest v1.0.0-dev.27
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.24
@@ -44,9 +44,9 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.1 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.2 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.19 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.44 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.45 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.4 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
